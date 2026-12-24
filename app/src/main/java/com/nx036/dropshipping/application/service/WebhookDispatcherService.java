@@ -3,7 +3,7 @@ package com.nx036.dropshipping.application.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.nx036.dropshipping.common.application.service.PublicHttpUrl;
-import com.nx036.dropshipping.common.infrastructure.integration.http.CuerpoAcotado;
+import com.nx036.dropshipping.common.infrastructure.integration.http.BoundedBody;
 import com.nx036.dropshipping.infrastructure.persistence.entity.WebhookDeliveryEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.WebhookSubscriptionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.WebhookDeliveryRepository;
@@ -173,7 +173,7 @@ public class WebhookDispatcherService {
                     .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build();
 
             HttpResponse<String> res = httpClient.send(req,
-                    CuerpoAcotado.texto(CuerpoAcotado.CONFIRMACION, Duration.ofSeconds(10)));
+                    BoundedBody.text(BoundedBody.CONFIRMACION, Duration.ofSeconds(10)));
             d.setResponseStatus(res.statusCode());
             d.setResponseBody(truncate(res.body(), 2000));
             if (res.statusCode() >= 200 && res.statusCode() < 300) {

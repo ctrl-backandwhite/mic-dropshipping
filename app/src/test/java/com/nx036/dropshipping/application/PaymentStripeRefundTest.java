@@ -16,7 +16,7 @@ import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
-import com.nx036.dropshipping.common.application.service.EfectosTrasCommit;
+import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
 import com.nx036.dropshipping.domain.model.Payment;
@@ -115,7 +115,7 @@ class PaymentStripeRefundTest {
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
                 stockService, mock(SupplierPurchaseService.class), mock(OpsAlertService.class),
                 mock(OrderChargeService.class), mock(CartService.class), mock(NotificationUseCase.class),
-                new EfectosTrasCommit(null));
+                new AfterCommitEffects(null));
     }
 
     /** Pago de pedido ya cobrado, con la respuesta del proveedor tal cual quedó guardada. */
@@ -131,11 +131,11 @@ class PaymentStripeRefundTest {
     // --------------------------------------------------- se resuelve el identificador que Stripe acepta
 
     @Test
-    void conElPaymentIntentGuardadoANuloSeRecuperaDeLaSesionDeCheckout() {
-        Map<String, Object> guardado = new HashMap<>();
-        guardado.put("id", SESSION_ID);
-        guardado.put("paymentIntent", null); // lo que devuelve Stripe al CREAR la sesión
-        Payment p = cardPayment(guardado);
+    void withNullStoredPaymentIntentItIsRetrievedFromTheCheckoutSession() {
+        Map<String, Object> stored = new HashMap<>();
+        stored.put("id", SESSION_ID);
+        stored.put("paymentIntent", null); // lo que devuelve Stripe al CREAR la sesión
+        Payment p = cardPayment(stored);
         when(stripeGateway.retrieveCheckoutSession(SESSION_ID))
                 .thenReturn(Map.of("status", "paid", "paymentIntent", REAL_INTENT));
         when(stripeGateway.refund(REAL_INTENT, 0)).thenReturn(Map.of("status", "succeeded", "id", "re_1"));
@@ -149,7 +149,7 @@ class PaymentStripeRefundTest {
     }
 
     @Test
-    void sinLaClavePaymentIntentTampocoSeLeMandaLaSesionComoSiFueraUnCobro() {
+    void withoutPaymentIntentKeyTheSessionIsNotSentAsIfItWereAChargeEither() {
         // Si el JSON guardado perdió la clave, el respaldo era el providerRef: un cs_… que Stripe rechaza.
         Payment p = cardPayment(new HashMap<>(Map.of("id", SESSION_ID)));
         when(stripeGateway.retrieveCheckoutSession(SESSION_ID))
@@ -164,7 +164,7 @@ class PaymentStripeRefundTest {
     }
 
     @Test
-    void conElPaymentIntentYaGuardadoNoSeConsultaLaSesion() {
+    void withStoredPaymentIntentTheSessionIsNotQueried() {
         cardPayment(new HashMap<>(Map.of("paymentIntent", REAL_INTENT)));
         when(stripeGateway.refund(REAL_INTENT, 0)).thenReturn(Map.of("status", "succeeded"));
 
@@ -175,7 +175,7 @@ class PaymentStripeRefundTest {
     }
 
     @Test
-    void elCobroConTarjetaGuardadaSeReembolsaPorSuPropioPaymentIntent() {
+    void aSavedCardChargeIsRefundedByItsOwnPaymentIntent() {
         // Vía off-session/3DS: el identificador viaja bajo otra clave y el providerRef ya es un pi_…
         Payment p = Payment.builder().method(PaymentMethod.CARD).status(PaymentStatus.SUCCEEDED).amountUsdCents(3209)
                 .provider("stripe").providerRef(REAL_INTENT).orderId(orderId).userId(UUID.randomUUID())
@@ -195,7 +195,7 @@ class PaymentStripeRefundTest {
     // --------------------------------------------------- el motivo real de Stripe no se pierde
 
     @Test
-    void siStripeRechazaElReembolsoElMotivoLlegaEnElError() {
+    void ifStripeRejectsTheRefundTheReasonComesInTheError() {
         cardPayment(new HashMap<>(Map.of("paymentIntent", REAL_INTENT)));
         when(stripeGateway.refund(anyString(), anyLong()))
                 .thenReturn(Map.of("status", "failed", "error", "No such payment_intent: 'null'"));
@@ -205,7 +205,7 @@ class PaymentStripeRefundTest {
     }
 
     @Test
-    void siNoHayNingunIdentificadorUtilizableNoSeInventaUnaLlamadaAStripe() {
+    void withoutAnyUsableIdNoStripeCallIsInvented() {
         // Ni pi_ guardado ni sesión recuperable: se aborta ANTES de llamar, con un motivo legible.
         Payment p = cardPayment(new HashMap<>(Map.of("id", SESSION_ID)));
         when(stripeGateway.retrieveCheckoutSession(SESSION_ID))
@@ -221,16 +221,16 @@ class PaymentStripeRefundTest {
     // --------------------------------------------------- el webhook deja de abrir el agujero
 
     @Test
-    void elWebhookGuardaElIdentificadorDelCobroParaPoderReembolsarDespues() {
+    void webhookStoresTheChargeIdSoItCanBeRefundedLater() {
         Payment p = Payment.builder().method(PaymentMethod.CARD).status(PaymentStatus.REQUIRES_ACTION)
                 .amountUsdCents(2500).provider("stripe").providerRef(SESSION_ID).userId(UUID.randomUUID())
                 .userEmail("comprador@nx036.test").providerResponse(nullSeededResponse()).build();
         p.setId(paymentId);
         when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.of(p));
-        String evento = """
+        String event = """
                 {"data":{"object":{"id":"%s","metadata":{"paymentId":"%s"}}}}""".formatted(REAL_INTENT, paymentId);
 
-        String body = subject.handleStripeEvent("payment_intent.succeeded", evento);
+        String body = subject.handleStripeEvent("payment_intent.succeeded", event);
 
         assertThat(body).isEqualTo("ok");
         assertThat(p.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);

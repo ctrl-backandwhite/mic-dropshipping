@@ -33,7 +33,7 @@ class PublicHttpUrlTest {
             "http://100.64.0.1/", // CGNAT, que isSiteLocalAddress no cubre
             "http://[::1]:8080/", // bucle local en IPv6
     })
-    void seRechazaCualquierDireccionQueNoSalgaDeLaRed(String url) {
+    void anyAddressThatDoesNotLeaveTheNetworkIsRejected(String url) {
         assertThatThrownBy(() -> PublicHttpUrl.assertPublic(URI.create(url))).isInstanceOf(SecurityException.class);
     }
 
@@ -41,30 +41,30 @@ class PublicHttpUrlTest {
     @ValueSource(strings = {"file:///etc/passwd", // leer ficheros del servidor
             "ftp://interno/backup", "gopher://127.0.0.1:6379/", // el clásico para hablar con Redis
             "jar:file:///tmp/x.jar!/",})
-    void seRechazaTodoLoQueNoSeaHttpOHttps(String url) {
+    void anythingOtherThanHttpOrHttpsIsRejected(String url) {
         assertThatThrownBy(() -> PublicHttpUrl.assertPublic(URI.create(url))).isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Esquema");
     }
 
     @Test
-    void seRechazaUnaUrlSinHost() {
+    void aUrlWithoutHostIsRejected() {
         assertThatThrownBy(() -> PublicHttpUrl.assertPublic(URI.create("http:///sin-host")))
                 .isInstanceOf(SecurityException.class).hasMessageContaining("sin host");
     }
 
     @Test
-    void unaDireccionPublicaSePermite() {
+    void aPublicAddressIsAllowed() {
         // 8.8.8.8 es pública y no requiere resolver ningún nombre, así que el test no depende de la red.
         assertThat(PublicHttpUrl.isPublic("https://8.8.8.8/webhook")).isTrue();
     }
 
     @Test
-    void unNombreQueNoSeResuelveNoSeDaPorBueno() {
+    void anUnresolvableNameIsNotAccepted() {
         assertThat(PublicHttpUrl.isPublic("https://este-dominio-no-existe.invalid/webhook")).isFalse();
     }
 
     @Test
-    void unaUrlMalFormadaNoSeDaPorBuena() {
+    void aMalformedUrlIsNotAccepted() {
         assertThat(PublicHttpUrl.isPublic("no es una url")).isFalse();
     }
 }

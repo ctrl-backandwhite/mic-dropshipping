@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.application.usecase.impl;
 
-import com.nx036.dropshipping.application.service.FichaParaTiendaExterna;
+import com.nx036.dropshipping.application.service.ExternalShopSheet;
 import com.nx036.dropshipping.application.service.PlanLimitService;
 import com.nx036.dropshipping.application.usecase.ShopConnectionUseCase;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
@@ -53,7 +53,7 @@ public class ShopConnectionUseCaseImpl implements ShopConnectionUseCase {
     private final ShopProductListingRepository listingRepository;
     private final TokenCryptoService tokenCrypto;
     private final ShopConnectorRegistry connectorRegistry;
-    private final FichaParaTiendaExterna fichaParaTienda;
+    private final ExternalShopSheet shopSheet;
     private final UserRepository userRepository;
     private final TransactionTemplate transactions;
     private final PlanLimitService planLimitService;
@@ -166,14 +166,14 @@ public class ShopConnectionUseCaseImpl implements ShopConnectionUseCase {
         if (currency.code() == null) {
             return productIds.stream().map(p -> ShopConnector.PushResult.fail(currency.error())).toList();
         }
-        List<FichaParaTiendaExterna.Ficha> fichas = transactions.execute(tx -> {
+        List<ExternalShopSheet.ProductSheet> sheets = transactions.execute(tx -> {
             UserEntity user = userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User"));
             return productIds.stream()
-                    .map(p -> fichaParaTienda.preparar(p, user.getLanguage(), user.getCountry(), currency.code()))
+                    .map(p -> shopSheet.prepare(p, user.getLanguage(), user.getCountry(), currency.code()))
                     .toList();
         });
-        return fichas.stream().map(
-                f -> f.datos() == null ? ShopConnector.PushResult.fail(f.error()) : connector.push(s, token, f.datos()))
+        return sheets.stream().map(
+                f -> f.data() == null ? ShopConnector.PushResult.fail(f.error()) : connector.push(s, token, f.data()))
                 .toList();
     }
 

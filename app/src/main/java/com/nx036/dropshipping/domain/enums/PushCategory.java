@@ -13,8 +13,8 @@ public enum PushCategory {
 
     MARKETING, PEDIDO;
 
-    private static final String PREFIJO_PEDIDO = "ORDER_";
-    private static final String PREFIJO_AFILIADO = "AFFILIATE_";
+    private static final String ORDER_PREFIX = "ORDER_";
+    private static final String AFFILIATE_PREFIX = "AFFILIATE_";
 
     /**
      * La categoría de un tipo de evento, o {@code null} si no pertenece a ninguna.
@@ -22,14 +22,14 @@ public enum PushCategory {
      * <p>{@code ADMIN_BROADCAST} es marketing: es el envío masivo del panel, y mandarlo como push a quien dio de
      * baja la publicidad infringiría su baja. {@code ADMIN_MESSAGE} (a una sola persona) no lo es.
      */
-    public static PushCategory deTipo(String eventType) {
+    public static PushCategory ofType(String eventType) {
         if (eventType == null || eventType.isBlank()) {
             return null;
         }
-        if (eventType.startsWith(PREFIJO_PEDIDO)) {
+        if (eventType.startsWith(ORDER_PREFIX)) {
             return PEDIDO;
         }
-        if (eventType.startsWith(PREFIJO_AFILIADO)) {
+        if (eventType.startsWith(AFFILIATE_PREFIX)) {
             return MARKETING;
         }
         return switch (eventType) {

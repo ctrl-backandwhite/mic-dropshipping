@@ -41,7 +41,7 @@ import static org.mockito.Mockito.verify;
 class CheckoutPreviewShippingOptionTest {
 
     /** Cotización real de España: la línea de ropa es más barata y más rápida que la generalista. */
-    private static final List<ShippingOption> OPCIONES = List.of(new ShippingOption("FZZXR", "Apparel line", 785, 5, 8),
+    private static final List<ShippingOption> OPTIONS = List.of(new ShippingOption("FZZXR", "Apparel line", 785, 5, 8),
             new ShippingOption("THPHR", "Global line", 821, 6, 10));
 
     private final ShippingQuoteService shipping = mock(ShippingQuoteService.class);
@@ -50,7 +50,7 @@ class CheckoutPreviewShippingOptionTest {
     private final CurrencyRateService currency = mock(CurrencyRateService.class);
     private final ProductRepository products = mock(ProductRepository.class);
     private final AffiliateProgramService affiliate = mock(AffiliateProgramService.class);
-    private final PromotionService promociones = mock(PromotionService.class);
+    private final PromotionService promotions = mock(PromotionService.class);
     private final CustomsDutyLinesService dutyLines = new CustomsDutyLinesService(null);
     private final OrderAmounts orderAmounts = new OrderAmounts(currency);
     /**
@@ -60,15 +60,15 @@ class CheckoutPreviewShippingOptionTest {
     private final CustomsDeclarationGroupService declarationGroups = mock(CustomsDeclarationGroupService.class);
 
     /** Sin escalera de cantidades: estas pruebas miden otra cosa y un tramo la falsearía. */
-    private final ProductPriceTierRepository tramos = mock(ProductPriceTierRepository.class);
+    private final ProductPriceTierRepository tiers = mock(ProductPriceTierRepository.class);
 
-    private final CheckoutPreviewService service = new CheckoutPreviewService(shipping, totals, subvenciones(), pricing,
-            currency, products, tramos, dutyLines, affiliate, promociones, orderAmounts, declarationGroups);
+    private final CheckoutPreviewService service = new CheckoutPreviewService(shipping, totals, subsidies(), pricing,
+            currency, products, tiers, dutyLines, affiliate, promotions, orderAmounts, declarationGroups);
 
     private final UUID productId = UUID.randomUUID();
 
     @BeforeEach
-    void carritoDeUnProductoConDosCanalesCotizados() {
+    void cartOfOneProductWithTwoQuotedChannels() {
         ProductEntity product = mock(ProductEntity.class, RETURNS_DEEP_STUBS);
         lenient().when(products.findById(productId)).thenReturn(Optional.of(product));
         lenient().when(pricing.priceFor(any(), any()).retailUsd()).thenReturn(new BigDecimal("10.00"));
@@ -79,50 +79,50 @@ class CheckoutPreviewShippingOptionTest {
         // El desglose se calcula con la opción cotizada (la recotización por tope de valor declarado solo
         // la cambia si el reparto en bultos cambia): el doble devuelve la misma opción que recibe.
         lenient()
-                .when(totals.computeConTope(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(),
+                .when(totals.computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(),
                         any(), any()))
-                .thenAnswer(inv -> new CheckoutTotalsService.ConTope(
+                .thenAnswer(inv -> new CheckoutTotalsService.WithLimit(
                         mock(CheckoutTotalsService.CheckoutTotals.class, RETURNS_DEEP_STUBS), inv.getArgument(4), null,
                         1));
         lenient().when(affiliate.referralDiscountCents(any(), anyLong())).thenReturn(0L);
         lenient().when(shipping.quote(anyString(), any())).thenReturn(
-                new ShippingQuote(true, "ES", 785, "Standard Shipping", "Standard Shipping", 5, 8, "EU", OPCIONES));
+                new ShippingQuote(true, "ES", 785, "Standard Shipping", "Standard Shipping", 5, 8, "EU", OPTIONS));
     }
 
-    private CheckoutPreviewService.Preview previewCon(String shippingOptionCode) {
+    private CheckoutPreviewService.Preview previewWith(String shippingOptionCode) {
         return service.compute("ES", null, List.of(new CheckoutPreviewService.Line(productId, null, 1)), null, null,
                 shippingOptionCode, null);
     }
 
     /** La tarifa que el desglose ha usado como base del envío (y, con ella, de la base del impuesto). */
-    private int tarifaUsada() {
+    private int usedRate() {
         ArgumentCaptor<Integer> envio = ArgumentCaptor.forClass(Integer.class);
-        verify(totals).computeConTope(anyString(), any(), anyInt(), anyInt(), any(), envio.capture(), any(), any(),
+        verify(totals).computeWithCap(anyString(), any(), anyInt(), anyInt(), any(), envio.capture(), any(), any(),
                 any(), any(), any());
         return envio.getValue();
     }
 
     @Test
     @DisplayName("elegir un canal más caro cotiza el resumen con SU tarifa, no con la más barata")
-    void laOpcionElegidaMandaEnElResumen() {
-        CheckoutPreviewService.Preview preview = previewCon("THPHR");
+    void chosenOptionPrevailsInTheSummary() {
+        CheckoutPreviewService.Preview preview = previewWith("THPHR");
 
-        assertThat(tarifaUsada()).isEqualTo(821);
+        assertThat(usedRate()).isEqualTo(821);
         assertThat(preview.shippingOption().code()).isEqualTo("THPHR");
     }
 
     @Test
     @DisplayName("el desglose se calcula con el transportista de la opción cotizada")
-    void elTransportistaDeLaOpcionLlegaAlCalculoDelImpuesto() {
+    void theOptionCarrierReachesTheTaxCalculation() {
         // El régimen fiscal lo decide quien lleva el paquete. Si la vista previa no pasara el
         // transportista, el impuesto volvería a salir del país y el resumen cobraría IVA en un envío
         // que viaja con el impuesto a cargo del destinatario.
         lenient().when(shipping.quote(anyString(), any())).thenReturn(new ShippingQuote(true, "RS", 1819, "4PX", "4PX",
                 15, 17, "EU", List.of(new ShippingOption("QC", "Standard", 1819, 15, 17, "FOURPX"))));
-        CheckoutPreviewService.Preview preview = previewCon("QC");
+        CheckoutPreviewService.Preview preview = previewWith("QC");
 
         ArgumentCaptor<CheckoutTotalsService.Envio> envio = ArgumentCaptor.forClass(CheckoutTotalsService.Envio.class);
-        verify(totals).computeConTope(anyString(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(),
+        verify(totals).computeWithCap(anyString(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(),
                 envio.capture(), any());
         assertThat(envio.getValue().carrier()).isEqualTo("FOURPX").isEqualTo(preview.shippingOption().carrier());
         assertThat(envio.getValue().canal()).isEqualTo("QC");
@@ -130,45 +130,45 @@ class CheckoutPreviewShippingOptionTest {
 
     @Test
     @DisplayName("sin elegir nada se cotiza la más barata")
-    void sinEleccionSeCotizaLaMasBarata() {
-        CheckoutPreviewService.Preview preview = previewCon(null);
+    void withoutChoiceTheCheapestIsQuoted() {
+        CheckoutPreviewService.Preview preview = previewWith(null);
 
-        assertThat(tarifaUsada()).isEqualTo(785);
+        assertThat(usedRate()).isEqualTo(785);
         assertThat(preview.shippingOption().code()).isEqualTo("FZZXR");
     }
 
     @Test
     @DisplayName("un canal que no cotiza no rebaja el envío: se cae a la más barata")
-    void unCanalInventadoNoAbarataElResumen() {
+    void aMadeUpChannelDoesNotMakeTheSummaryCheaper() {
         // El intento evidente: mandar un postal barato para que el checkout enseñe menos envío.
-        CheckoutPreviewService.Preview preview = previewCon("CNDWA");
+        CheckoutPreviewService.Preview preview = previewWith("CNDWA");
 
-        assertThat(tarifaUsada()).isEqualTo(785);
+        assertThat(usedRate()).isEqualTo(785);
         assertThat(preview.shippingOption().code())
                 .as("el checkout tiene que poder marcar la que de verdad se está cobrando").isEqualTo("FZZXR");
     }
 
     @Test
     @DisplayName("sin canales cotizados (tarifa de tabla de zonas) el envío sigue siendo el de la cotización")
-    void sinOpcionesSeUsaLaTarifaDeLaCotizacion() {
+    void withoutOptionsTheQuoteRateIsUsed() {
         lenient().when(shipping.quote(anyString(), any()))
                 .thenReturn(new ShippingQuote(true, "ES", 750, "Standard Shipping", "Standard Shipping", 5, 12, "EU"));
 
-        CheckoutPreviewService.Preview preview = previewCon("THPHR");
+        CheckoutPreviewService.Preview preview = previewWith("THPHR");
 
-        assertThat(tarifaUsada()).isEqualTo(750);
+        assertThat(usedRate()).isEqualTo(750);
         assertThat(preview.shippingOption()).isNull();
     }
 
     @Test
     @DisplayName("un país sin cobertura no cobra envío aunque se pida un canal")
-    void unPaisSinCoberturaNoCobraEnvio() {
+    void aCountryWithoutCoverageChargesNoShipping() {
         lenient().when(shipping.quote(anyString(), any()))
                 .thenReturn(new ShippingQuote(false, "CU", 0, null, null, 0, 0, null));
 
-        previewCon("THPHR");
+        previewWith("THPHR");
 
-        verify(totals).computeConTope(anyString(), any(), anyInt(), anyInt(), any(), eq(0), any(), any(), any(), any(),
+        verify(totals).computeWithCap(anyString(), any(), anyInt(), anyInt(), any(), eq(0), any(), any(), any(), any(),
                 any());
     }
 
@@ -178,29 +178,29 @@ class CheckoutPreviewShippingOptionTest {
      * <p>Real y no simulada a propósito: estas pruebas miden importes, y un doble que devolviera cero
      * escondería justo el descuento que hoy forma parte del desglose.
      */
-    private static com.nx036.dropshipping.application.service.ProductSubsidyService subvenciones() {
-        com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService divisa = org.mockito.Mockito
+    private static com.nx036.dropshipping.application.service.ProductSubsidyService subsidies() {
+        com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService currency = org.mockito.Mockito
                 .mock(com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService.class);
         org.mockito.Mockito.lenient()
-                .when(divisa.toUsd(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+                .when(currency.toUsd(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(new java.math.BigDecimal("5.85"));
         // El país del precio cobra el cargo por partida (UE): el subsidio de arancel va en el precio.
-        com.nx036.dropshipping.application.service.CustomsValuationService aduana = org.mockito.Mockito
+        com.nx036.dropshipping.application.service.CustomsValuationService customs = org.mockito.Mockito
                 .mock(com.nx036.dropshipping.application.service.CustomsValuationService.class);
-        org.mockito.Mockito.lenient().when(aduana.perArticleFeeUsdCents(org.mockito.ArgumentMatchers.any()))
+        org.mockito.Mockito.lenient().when(customs.perArticleFeeUsdCents(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(500);
-        return new com.nx036.dropshipping.application.service.ProductSubsidyService(divisa, aduana);
+        return new com.nx036.dropshipping.application.service.ProductSubsidyService(currency, customs);
     }
 
     @Test
     @DisplayName("el filtro previo del contrato mide cada bulto con el descuento ya conocido, no el subtotal de lista")
-    void elFiltroDeOpcionesMideCadaBultoEnNeto() {
+    void optionFilterMeasuresEachParcelNet() {
         // Qué se rompía: el filtro y el Envio recibían el subtotal de lista (10,00), sin el descuento (2,00), y comparaban el
         // PEDIDO con un tope que es por bulto.
         org.mockito.Mockito.when(affiliate.referralDiscountCents(any(), anyLong())).thenReturn(200L);
-        ProductEntity sinSubvencion = mock(ProductEntity.class, RETURNS_DEEP_STUBS);
-        lenient().when(sinSubvencion.getDutyUserEur()).thenReturn(null);
-        lenient().when(products.findById(productId)).thenReturn(Optional.of(sinSubvencion));
+        ProductEntity withoutSubsidy = mock(ProductEntity.class, RETURNS_DEEP_STUBS);
+        lenient().when(withoutSubsidy.getDutyUserEur()).thenReturn(null);
+        lenient().when(products.findById(productId)).thenReturn(Optional.of(withoutSubsidy));
         lenient().when(pricing.priceFor(any(), any(), anyInt(), any()).retailUsd()).thenReturn(new BigDecimal("10.00"));
         lenient().when(pricing.priceFor(any(), any(), anyInt(), any()).displayAmount())
                 .thenReturn(new BigDecimal("10.00"));
@@ -208,11 +208,11 @@ class CheckoutPreviewShippingOptionTest {
         service.compute("ES", null, List.of(new CheckoutPreviewService.Line(productId, null, 1)), UUID.randomUUID(),
                 null, "THPHR", null);
 
-        verify(totals, org.mockito.Mockito.atLeastOnce()).opcionesQueNoAdmitenElValorPorBulto(any(), anyString(), any(),
+        verify(totals, org.mockito.Mockito.atLeastOnce()).optionsNotAcceptingValuePerParcel(any(), anyString(), any(),
                 org.mockito.ArgumentMatchers.eq(200));
         ArgumentCaptor<CheckoutTotalsService.Envio> envio = ArgumentCaptor.forClass(CheckoutTotalsService.Envio.class);
-        verify(totals).computeConTope(anyString(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(),
+        verify(totals).computeWithCap(anyString(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(),
                 envio.capture(), any());
-        assertThat(envio.getValue().valorDeclaradoCents()).isEqualTo(800);
+        assertThat(envio.getValue().declaredValueCents()).isEqualTo(800);
     }
 }

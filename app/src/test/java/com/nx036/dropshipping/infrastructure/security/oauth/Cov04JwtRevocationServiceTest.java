@@ -44,22 +44,22 @@ class Cov04JwtRevocationServiceTest {
 
     /** Sin Redis (dev y tests): respaldo en memoria, mismo comportamiento observable. */
     @Nested
-    class SinRedis {
+    class WithoutRedis {
 
         private JwtRevocationService service;
 
         @BeforeEach
         void setUp() {
-            service = new JwtRevocationService(null, mock(RevocacionesGuardadas.class));
+            service = new JwtRevocationService(null, mock(StoredRevocations.class));
         }
 
         @Test
-        void unTokenDeUnSujetoQueNadieHaRevocadoSigueValiendo() {
+        void aTokenOfANeverRevokedSubjectStillWorks() {
             assertThat(service.isStillValid("cliente-1", Instant.now().getEpochSecond())).isTrue();
         }
 
         @Test
-        void alRevocarDejanDeValerLosTokensEmitidosHastaEseInstante() {
+        void revokingInvalidatesTokensIssuedUpToThatInstant() {
             long antes = Instant.now().getEpochSecond() - 60;
             service.revokeAllForClient("cliente-1");
 
@@ -69,14 +69,14 @@ class Cov04JwtRevocationServiceTest {
         }
 
         @Test
-        void laRevocacionDeUnSujetoNoAlcanzaALosDemas() {
+        void revokingASubjectDoesNotAffectTheOthers() {
             service.revokeAllForClient("cliente-1");
 
             assertThat(service.isStillValid("cliente-2", Instant.now().getEpochSecond() - 60)).isTrue();
         }
 
         @Test
-        void unClientIdVacioNoRevocaNadaYNoSeAnotaEnElSnapshot() {
+        void anEmptyClientIdRevokesNothingAndIsNotInTheSnapshot() {
             service.revokeAllForClient(null);
             service.revokeAllForClient("   ");
 
@@ -84,13 +84,13 @@ class Cov04JwtRevocationServiceTest {
         }
 
         @Test
-        void sinSujetoEnElTokenNoHayNadaQueRevocar() {
+        void withoutASubjectInTheTokenThereIsNothingToRevoke() {
             // No se puede identificar a quién revocar; rechazarlo aquí dejaría fuera tokens legítimos.
             assertThat(service.isStillValid(null, 0L)).isTrue();
         }
 
         @Test
-        void revocarVariosClientesDeUnUsuarioLosCubreATodos() {
+        void revokingSeveralClientsOfAUserCoversThemAll() {
             service.revokeAllForClients(List.of("app-1", "app-2"));
 
             long antes = Instant.now().getEpochSecond() - 60;
@@ -99,20 +99,20 @@ class Cov04JwtRevocationServiceTest {
         }
 
         @Test
-        void unRefreshSoloSePuedeCanjearUnaVez() {
+        void aRefreshCanOnlyBeRedeemedOnce() {
             // El segundo canje del mismo jti significa reuso → posible robo del refresh token.
             assertThat(service.consumeRefreshJti("jti-1")).isTrue();
             assertThat(service.consumeRefreshJti("jti-1")).isFalse();
         }
 
         @Test
-        void unRefreshSinIdentificadorSeTrataComoInvalido() {
+        void aRefreshWithoutIdIsTreatedAsInvalid() {
             assertThat(service.consumeRefreshJti(null)).isFalse();
             assertThat(service.consumeRefreshJti("  ")).isFalse();
         }
 
         @Test
-        void elSnapshotEnsenaLasRevocacionesActivasPorSujeto() {
+        void theSnapshotShowsActiveRevocationsBySubject() {
             service.revokeAllForClient("cliente-1");
 
             Map<String, Long> snapshot = service.snapshot();
@@ -126,7 +126,7 @@ class Cov04JwtRevocationServiceTest {
     @Nested
     @ExtendWith(MockitoExtension.class)
     @MockitoSettings(strictness = Strictness.LENIENT)
-    class ConRedis {
+    class WithRedis {
 
         @Mock
         StringRedisTemplate redis;
@@ -142,7 +142,7 @@ class Cov04JwtRevocationServiceTest {
         }
 
         @Test
-        void laMarcaDeRevocacionViveMasQueElRefreshTokenMasLargo() {
+        void theRevocationMarkOutlivesTheLongestRefreshToken() {
             // El refresh de usuario dura 14 días: con un TTL menor, un refresh robado volvería a ser
             // válido en cuanto caducara la entrada.
             service.revokeAllForClient("cliente-1");
@@ -153,23 +153,23 @@ class Cov04JwtRevocationServiceTest {
         }
 
         @Test
-        void seConsultaLaMarcaCompartidaYNoLaMemoriaLocal() {
-            long revocadoEn = Instant.now().getEpochSecond();
-            when(valueOps.get(PREFIX + "cliente-1")).thenReturn(Long.toString(revocadoEn));
+        void theSharedMarkIsQueriedNotLocalMemory() {
+            long revokedAt = Instant.now().getEpochSecond();
+            when(valueOps.get(PREFIX + "cliente-1")).thenReturn(Long.toString(revokedAt));
 
-            assertThat(service.isStillValid("cliente-1", revocadoEn - 1)).isFalse();
-            assertThat(service.isStillValid("cliente-1", revocadoEn + 1)).isTrue();
+            assertThat(service.isStillValid("cliente-1", revokedAt - 1)).isFalse();
+            assertThat(service.isStillValid("cliente-1", revokedAt + 1)).isTrue();
         }
 
         @Test
-        void sinMarcaEnRedisElTokenSigueValiendo() {
+        void withoutAMarkInRedisTheTokenStillWorks() {
             when(valueOps.get(anyString())).thenReturn(null);
 
             assertThat(service.isStillValid("cliente-1", 0L)).isTrue();
         }
 
         @Test
-        void elCanjeDelRefreshEsAtomicoEntreInstancias() {
+        void redeemingTheRefreshIsAtomicAcrossInstances() {
             // setIfAbsent decide el ganador en Redis: dos instancias no pueden canjear el mismo jti.
             when(valueOps.setIfAbsent(any(), any(), any(Duration.class))).thenReturn(true, false);
 
@@ -178,21 +178,21 @@ class Cov04JwtRevocationServiceTest {
         }
 
         @Test
-        void siRedisNoContestaAlCanjeElRefreshNoSeDaPorValido() {
+        void ifRedisDoesNotAnswerOnRedeemTheRefreshIsNotAccepted() {
             when(valueOps.setIfAbsent(any(), any(), any(Duration.class))).thenReturn(null);
 
             assertThat(service.consumeRefreshJti("jti-1")).isFalse();
         }
 
         @Test
-        void unJtiVacioNiSiquieraLlegaARedis() {
+        void anEmptyJtiNeverReachesRedis() {
             assertThat(service.consumeRefreshJti("")).isFalse();
 
             verifyNoInteractions(valueOps);
         }
 
         @Test
-        void elSnapshotQuitaElPrefijoTecnicoDeLasClaves() {
+        void theSnapshotStripsTheTechnicalPrefixFromKeys() {
             // El recorrido va por SCAN y no por KEYS: KEYS bloquea Redis entero mientras barre el
             // keyspace, y esto se abre desde una pantalla de diagnóstico con usuarios conectados.
             // El cursor se construye ANTES del when: crearlo dentro deja un stubbing anidado a medias.
@@ -208,9 +208,9 @@ class Cov04JwtRevocationServiceTest {
         }
 
         @Test
-        void unRedisSinClavesDevuelveUnSnapshotVacio() {
-            Cursor<String> vacio = cursorDe();
-            when(redis.scan(any(ScanOptions.class))).thenReturn(vacio);
+        void aRedisWithoutKeysReturnsAnEmptySnapshot() {
+            Cursor<String> empty = cursorDe();
+            when(redis.scan(any(ScanOptions.class))).thenReturn(empty);
 
             assertThat(service.snapshot()).isEmpty();
         }

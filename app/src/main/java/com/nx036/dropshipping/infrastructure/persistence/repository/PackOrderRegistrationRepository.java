@@ -21,7 +21,7 @@ public interface PackOrderRegistrationRepository extends JpaRepository<PackOrder
             Pageable pageable);
 
     /** Todos los pedidos de almacén de un pedido de cliente, por grupo. */
-    List<PackOrderRegistrationEntity> findByOrderIdOrderByGrupoAsc(UUID orderId);
+    List<PackOrderRegistrationEntity> findByOrderIdOrderByDispatchGroupAsc(UUID orderId);
 
     List<PackOrderRegistrationEntity> findByOrderIdIn(Collection<UUID> orderIds);
 

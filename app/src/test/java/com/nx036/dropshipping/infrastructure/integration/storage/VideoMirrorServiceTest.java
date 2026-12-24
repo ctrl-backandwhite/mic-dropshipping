@@ -49,10 +49,10 @@ class VideoMirrorServiceTest {
     @InjectMocks
     VideoMirrorService service;
 
-    private static final Instant AHORA = Instant.parse("2026-09-03T12:00:00Z");
+    private static final Instant NOW = Instant.parse("2026-09-03T12:00:00Z");
 
     @BeforeEach
-    void habilitarElEspejado() throws Exception {
+    void enableMirroring() throws Exception {
         set("mirrorEnabled", true);
         set("retryBaseMinutes", 15);
         set("retryMaxAttempts", 5);
@@ -68,14 +68,14 @@ class VideoMirrorServiceTest {
      * dominio, y ahí no puede colarse un HTML porque el servidor de enfrente mienta.
      */
     @Test
-    void unMp4DeVerdadSeReconocePorSusBytes() {
+    void aRealMp4IsRecognisedByItsBytes() {
         byte[] mp4 = new byte[]{0, 0, 0, 24, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'};
 
         assertThat(VideoMirrorService.esMp4(mp4)).isTrue();
     }
 
     @Test
-    void unHtmlDisfrazadoDeVideoSeRechaza() {
+    void htmlDisguisedAsVideoIsRejected() {
         byte[] html = "<!DOCTYPE html><html><body>error</body></html>".getBytes(StandardCharsets.UTF_8);
 
         assertThat(VideoMirrorService.esMp4(html)).isFalse();
@@ -91,7 +91,7 @@ class VideoMirrorServiceTest {
     }
 
     @Test
-    void unContenidoDemasiadoCortoNoRevientaLaComprobacion() {
+    void tooShortContentDoesNotBreakTheCheck() {
         assertThat(VideoMirrorService.esMp4(new byte[]{0, 0, 0})).isFalse();
         assertThat(VideoMirrorService.esMp4(new byte[0])).isFalse();
     }
@@ -103,43 +103,43 @@ class VideoMirrorServiceTest {
      * mandar una de navegador.
      */
     @Test
-    void seIdentificaComoNavegadorPorqueSinEsoElOrigenNoSirveElVideo() {
-        assertThat(VideoMirrorService.NAVEGADOR).contains("Mozilla/5.0").contains("Chrome");
+    void identifiesAsABrowserBecauseOtherwiseTheOriginWontServeTheVideo() {
+        assertThat(VideoMirrorService.BROWSER).contains("Mozilla/5.0").contains("Chrome");
     }
 
     // ────────────────────────────────────────────── reintentos
 
     @Test
-    void reencolaSoloLosQueYaCumplieronSuEspera() {
+    void requeuesOnlyThoseWhoseWaitHasElapsed() {
         // base 15 min: el primer intento espera 15, el segundo 30, el tercero 60...
-        ProductEntity listo = fallido(1, AHORA.minus(Duration.ofMinutes(45)));
-        ProductEntity aunNo = fallido(1, AHORA.minus(Duration.ofMinutes(5)));
-        when(productRepository.findVideosFailedForRetry(anyInt(), anyInt())).thenReturn(List.of(listo, aunNo));
+        ProductEntity ready = failed(1, NOW.minus(Duration.ofMinutes(45)));
+        ProductEntity notYet = failed(1, NOW.minus(Duration.ofMinutes(5)));
+        when(productRepository.findVideosFailedForRetry(anyInt(), anyInt())).thenReturn(List.of(ready, notYet));
 
-        service.requeueFailedForRetry(AHORA);
+        service.requeueFailedForRetry(NOW);
 
-        verify(productRepository).requeueVideos(List.of(listo.getId()));
+        verify(productRepository).requeueVideos(List.of(ready.getId()));
     }
 
     @Test
-    void laEsperaSeDuplicaConCadaIntentoFallido() {
+    void theWaitDoublesWithEachFailedAttempt() {
         // Con 3 intentos a la espalda toca esperar 15 x 2^3 = 120 minutos. A los 90 todavía no.
-        ProductEntity tresIntentos = fallido(3, AHORA.minus(Duration.ofMinutes(90)));
-        when(productRepository.findVideosFailedForRetry(anyInt(), anyInt())).thenReturn(List.of(tresIntentos));
+        ProductEntity threeAttempts = failed(3, NOW.minus(Duration.ofMinutes(90)));
+        when(productRepository.findVideosFailedForRetry(anyInt(), anyInt())).thenReturn(List.of(threeAttempts));
 
-        service.requeueFailedForRetry(AHORA);
+        service.requeueFailedForRetry(NOW);
 
         verify(productRepository, never()).requeueVideos(anyList());
     }
 
     @Test
-    void alPasarLaEsperaLargaSiSeReencola() {
-        ProductEntity tresIntentos = fallido(3, AHORA.minus(Duration.ofMinutes(121)));
-        when(productRepository.findVideosFailedForRetry(anyInt(), anyInt())).thenReturn(List.of(tresIntentos));
+    void afterTheLongWaitItIsRequeued() {
+        ProductEntity threeAttempts = failed(3, NOW.minus(Duration.ofMinutes(121)));
+        when(productRepository.findVideosFailedForRetry(anyInt(), anyInt())).thenReturn(List.of(threeAttempts));
 
-        service.requeueFailedForRetry(AHORA);
+        service.requeueFailedForRetry(NOW);
 
-        verify(productRepository).requeueVideos(List.of(tresIntentos.getId()));
+        verify(productRepository).requeueVideos(List.of(threeAttempts.getId()));
     }
 
     /**
@@ -147,30 +147,30 @@ class VideoMirrorServiceTest {
      * no puede hacer estallar el cálculo de la espera.
      */
     @Test
-    void unVideoSinContadorDeIntentosSeTrataComoCero() {
-        ProductEntity sinContador = fallido(1, AHORA.minus(Duration.ofMinutes(60)));
-        sinContador.setVideoMirrorAttempts(null);
-        when(productRepository.findVideosFailedForRetry(anyInt(), anyInt())).thenReturn(List.of(sinContador));
+    void aVideoWithoutAttemptCounterIsTreatedAsZero() {
+        ProductEntity withoutCounter = failed(1, NOW.minus(Duration.ofMinutes(60)));
+        withoutCounter.setVideoMirrorAttempts(null);
+        when(productRepository.findVideosFailedForRetry(anyInt(), anyInt())).thenReturn(List.of(withoutCounter));
 
-        service.requeueFailedForRetry(AHORA);
+        service.requeueFailedForRetry(NOW);
 
-        verify(productRepository).requeueVideos(List.of(sinContador.getId()));
+        verify(productRepository).requeueVideos(List.of(withoutCounter.getId()));
     }
 
     @Test
-    void noPideLosQueYaAgotaronSusIntentos() {
+    void doesNotRequestThoseThatExhaustedTheirAttempts() {
         when(productRepository.findVideosFailedForRetry(anyInt(), anyInt())).thenReturn(List.of());
 
-        service.requeueFailedForRetry(AHORA);
+        service.requeueFailedForRetry(NOW);
 
         verify(productRepository).findVideosFailedForRetry(5, 50);
     }
 
     @Test
-    void sinCandidatosNoLlamaAlReencolado() {
+    void withoutCandidatesRequeueIsNotCalled() {
         when(productRepository.findVideosFailedForRetry(anyInt(), anyInt())).thenReturn(List.of());
 
-        service.requeueFailedForRetry(AHORA);
+        service.requeueFailedForRetry(NOW);
 
         verify(productRepository, never()).requeueVideos(anyList());
     }
@@ -179,10 +179,10 @@ class VideoMirrorServiceTest {
 
     /** Con el espejado apagado no se toca la base: el interruptor manda sobre todo lo demás. */
     @Test
-    void conElEspejadoApagadoNoHaceNada() throws Exception {
+    void withMirroringOffDoesNothing() throws Exception {
         set("mirrorEnabled", false);
 
-        service.requeueFailedForRetry(AHORA);
+        service.requeueFailedForRetry(NOW);
         service.mirrorPendingScheduled();
 
         verify(productRepository, never()).findVideosFailedForRetry(anyInt(), anyInt());
@@ -191,10 +191,10 @@ class VideoMirrorServiceTest {
 
     /** Sin almacenamiento listo tampoco: subir a un bucket que no está solo dejaría fallos falsos. */
     @Test
-    void sinAlmacenamientoListoNoIntentaEspejar() {
+    void withoutStorageReadyItDoesNotTryToMirror() {
         when(storage.isReady()).thenReturn(false);
 
-        service.requeueFailedForRetry(AHORA);
+        service.requeueFailedForRetry(NOW);
         service.mirrorPendingScheduled();
 
         verify(productRepository, never()).findVideosFailedForRetry(anyInt(), anyInt());
@@ -202,7 +202,7 @@ class VideoMirrorServiceTest {
 
     /** Una lista vacía de productos no puede acabar en una consulta a la base. */
     @Test
-    void sinProductosNoConsultaNada() {
+    void withoutProductsItQueriesNothing() {
         service.mirrorProductsAsync(List.of());
         service.mirrorProductsAsync(null);
 
@@ -217,17 +217,17 @@ class VideoMirrorServiceTest {
      * pertenece a OTRO vídeo, y servirlo sería enseñar en la ficha algo que ya no es de este producto.
      */
     @Test
-    void cambiarElVideoLoPoneEnColaYDescartaLoEspejadoDelAnterior() {
+    void changingTheVideoQueuesItAndDiscardsThePreviousMirror() {
         ProductEntity p = new ProductEntity();
         p.setVideoUrl("https://cloud.video.taobao.com/play/u/1/viejo.mp4");
         p.setVideoCdnUrl("https://img.nx036.com/video/aa/aa.mp4");
         p.setVideoHash("aa");
         p.setVideoBytes(1000L);
-        p.setVideoMirroredAt(AHORA);
+        p.setVideoMirroredAt(NOW);
         p.setVideoMirrorStatus(MirrorStatus.MIRRORED);
         p.setVideoMirrorAttempts(4);
 
-        p.cambiarVideoUrl("https://cloud.video.taobao.com/play/u/1/nuevo.mp4");
+        p.changeVideoUrl("https://cloud.video.taobao.com/play/u/1/nuevo.mp4");
 
         assertThat(p.getVideoUrl()).endsWith("nuevo.mp4");
         assertThat(p.getVideoCdnUrl()).isNull();
@@ -245,13 +245,13 @@ class VideoMirrorServiceTest {
      * título volvería a descargarse los 3.674 vídeos del catálogo.
      */
     @Test
-    void guardarConLaMismaDireccionNoReencolaNada() {
+    void savingWithTheSameUrlRequeuesNothing() {
         ProductEntity p = new ProductEntity();
         p.setVideoUrl("https://cloud.video.taobao.com/play/u/1/mismo.mp4");
         p.setVideoCdnUrl("https://img.nx036.com/video/aa/aa.mp4");
         p.setVideoMirrorStatus(MirrorStatus.MIRRORED);
 
-        p.cambiarVideoUrl("https://cloud.video.taobao.com/play/u/1/mismo.mp4");
+        p.changeVideoUrl("https://cloud.video.taobao.com/play/u/1/mismo.mp4");
 
         assertThat(p.getVideoCdnUrl()).isEqualTo("https://img.nx036.com/video/aa/aa.mp4");
         assertThat(p.getVideoMirrorStatus()).isEqualTo(MirrorStatus.MIRRORED);
@@ -259,25 +259,25 @@ class VideoMirrorServiceTest {
 
     /** Quitar el vídeo desde el panel lo saca de la cola: no hay nada que espejar. */
     @Test
-    void quitarElVideoLoSacaDeLaCola() {
+    void removingTheVideoTakesItOutOfTheQueue() {
         ProductEntity p = new ProductEntity();
         p.setVideoUrl("https://cloud.video.taobao.com/play/u/1/viejo.mp4");
         p.setVideoMirrorStatus(MirrorStatus.MIRRORED);
         p.setVideoCdnUrl("https://img.nx036.com/video/aa/aa.mp4");
 
-        p.cambiarVideoUrl(null);
+        p.changeVideoUrl(null);
 
         assertThat(p.getVideoUrl()).isNull();
         assertThat(p.getVideoMirrorStatus()).isNull();
         assertThat(p.getVideoCdnUrl()).isNull();
     }
 
-    private static ProductEntity fallido(int intentos, Instant ultimoIntento) {
+    private static ProductEntity failed(int attempts, Instant lastAttempt) {
         ProductEntity p = new ProductEntity();
         p.setId(UUID.randomUUID());
         p.setVideoMirrorStatus(MirrorStatus.FAILED);
-        p.setVideoMirrorAttempts(intentos);
-        p.setUpdatedAt(ultimoIntento);
+        p.setVideoMirrorAttempts(attempts);
+        p.setUpdatedAt(lastAttempt);
         return p;
     }
 

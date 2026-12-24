@@ -36,8 +36,8 @@ public record CartItemDto(@NotNull UUID productId, UUID variantId, String sku, @
      * inmutable a propósito: la línea que viaja al cliente no puede depender de en qué orden alguien la
      * modificó por el camino.
      */
-    public CartItemDto conImagen(String imagen) {
-        return new CartItemDto(productId, variantId, sku, slug, title, imagen, variantLabel, unitPriceSource,
+    public CartItemDto withImage(String image) {
+        return new CartItemDto(productId, variantId, sku, slug, title, image, variantLabel, unitPriceSource,
                 sourceCurrency, quantity, moq, unitPriceDisplay, displayCurrency, displaySymbol);
     }
 }

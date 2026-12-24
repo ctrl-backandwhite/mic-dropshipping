@@ -24,14 +24,14 @@ class FourPxTrackSegmentTest {
     // ---------------------------------------------------------------- el tramo da el estado
 
     @Test
-    void elTramoSaleDeLaLetraDelMedioYNoDeLaLongitudDelCodigo() {
+    void theSegmentComesFromTheMiddleLetterNotTheCodeLength() {
         // FPX_S_OKCC tiene dos letras más que FPX_S_OK y los dos son el mismo tramo: entregado.
         assertThat(FourPxTrackSegment.from("FPX_S_OK")).isEqualTo(FourPxTrackSegment.ENTREGADO);
         assertThat(FourPxTrackSegment.from("FPX_S_OKCC")).isEqualTo(FourPxTrackSegment.ENTREGADO);
     }
 
     @Test
-    void laEntregaEsLoUnicoQueDaElPedidoPorEntregado() {
+    void deliveryIsTheOnlyThingThatMarksTheOrderDelivered() {
         assertThat(FourPxTrackSegment.ENTREGADO.status()).isEqualTo(OrderStatus.DELIVERED);
         assertThat(FourPxTrackSegment.REPARTO_EN_DESTINO.status()).isEqualTo(OrderStatus.SHIPPED);
         assertThat(FourPxTrackSegment.LINEA_PRINCIPAL.status()).isEqualTo(OrderStatus.SHIPPED);
@@ -42,14 +42,14 @@ class FourPxTrackSegmentTest {
      * ha salido. Darlos por enviado adelantaría el correo de «en camino» y el reloj del plazo.
      */
     @Test
-    void loQueTodaviaNoHaSalidoDeChinaNoEstaEnviado() {
+    void whatHasNotLeftChinaYetIsNotShipped() {
         assertThat(FourPxTrackSegment.PRIMERA_MILLA.status()).isEqualTo(OrderStatus.FORWARDED);
         assertThat(FourPxTrackSegment.ALMACEN_DE_ORIGEN.status()).isEqualTo(OrderStatus.FORWARDED);
         assertThat(FourPxTrackSegment.SALIDA_DEL_PROVEEDOR.status()).isEqualTo(OrderStatus.FORWARDED);
     }
 
     @Test
-    void unCodigoConOtraFormaNoSeFuerzaAUnTramo() {
+    void aCodeWithAnotherShapeIsNotForcedIntoASegment() {
         // Su propio ejemplo de respuesta devuelve "AA", que no coincide con ninguno de los 431. Hasta ver
         // una respuesta real de producción no se sabe si es un ejemplo rancio o un segundo sistema.
         assertThat(FourPxTrackSegment.from("AA")).isNull();
@@ -66,8 +66,8 @@ class FourPxTrackSegmentTest {
      */
     @ParameterizedTest(name = "{0} es tránsito normal, no una incidencia")
     @ValueSource(strings = {"FPX_Q_UEPC", "FPX_Q_AAEC", "FPX_Q_ECC", "FPX_Q_DFEC"})
-    void losCuatroTramitesNormalesDeAduanaNoSonIncidencia(String codigo) {
-        assertThat(FourPxCustomsIssue.esIncidencia(codigo)).isFalse();
+    void theFourNormalCustomsProceduresAreNotIncidents(String codigo) {
+        assertThat(FourPxCustomsIssue.isIncident(codigo)).isFalse();
         assertThat(FourPxTrackSegment.from(codigo)).isEqualTo(FourPxTrackSegment.ADUANA_DE_EXPORTACION);
     }
 
@@ -75,16 +75,16 @@ class FourPxTrackSegmentTest {
     @ValueSource(strings = {"FPX_Q_IP", "FPX_Q_IH", "FPX_Q_HL", "FPX_Q_NW", "FPX_Q_MN", "FPX_Q_PD", "FPX_Q_VE",
             "FPX_Q_DE", "FPX_Q_ER", "FPX_Q_AC", "FPX_Q_HEC", "FPX_Q_ECR", "FPX_Q_ECCD", "FPX_Q_ECI", "FPX_Y_OVER",
             "FPX_Y_DS"})
-    void losDieciseisProblemasSonIncidencia(String codigo) {
-        assertThat(FourPxCustomsIssue.esIncidencia(codigo)).isTrue();
+    void theSixteenProblemsAreIncidents(String codigo) {
+        assertThat(FourPxCustomsIssue.isIncident(codigo)).isTrue();
         assertThat(FourPxCustomsIssue.explica(codigo)).isNotBlank();
     }
 
     @Test
-    void unHitoNormalDeTransitoNuncaEsIncidencia() {
-        assertThat(FourPxCustomsIssue.esIncidencia("FPX_M_HA")).isFalse();
-        assertThat(FourPxCustomsIssue.esIncidencia("FPX_S_OK")).isFalse();
-        assertThat(FourPxCustomsIssue.esIncidencia("FPX_D_FAD")).isFalse();
+    void aNormalTransitMilestoneIsNeverAnIncident() {
+        assertThat(FourPxCustomsIssue.isIncident("FPX_M_HA")).isFalse();
+        assertThat(FourPxCustomsIssue.isIncident("FPX_S_OK")).isFalse();
+        assertThat(FourPxCustomsIssue.isIncident("FPX_D_FAD")).isFalse();
     }
 
     /**
@@ -92,21 +92,21 @@ class FourPxTrackSegmentTest {
      * vea un administrador que mandarle al comprador un correo con el texto literal del transportista.
      */
     @Test
-    void unCodigoDesconocidoDelTramoDeAduanaSeTrataComoProblema() {
-        assertThat(FourPxCustomsIssue.esIncidencia("FPX_Q_LOQUESEA")).isTrue();
+    void anUnknownCodeOfTheCustomsSegmentIsTreatedAsAProblem() {
+        assertThat(FourPxCustomsIssue.isIncident("FPX_Q_LOQUESEA")).isTrue();
         assertThat(FourPxCustomsIssue.of("FPX_Q_LOQUESEA")).isNull();
         assertThat(FourPxCustomsIssue.explica("FPX_Q_LOQUESEA")).contains("no tenemos catalogado");
     }
 
     @Test
-    void unCodigoDesconocidoDeUnTramoNormalNoLevantaAlarma() {
-        assertThat(FourPxCustomsIssue.esIncidencia("FPX_M_LOQUESEA")).isFalse();
+    void anUnknownCodeOfANormalSegmentRaisesNoAlarm() {
+        assertThat(FourPxCustomsIssue.isIncident("FPX_M_LOQUESEA")).isFalse();
     }
 
     @Test
-    void unCodigoConOtraFormaNoEsIncidencia() {
-        assertThat(FourPxCustomsIssue.esIncidencia("AA")).isFalse();
-        assertThat(FourPxCustomsIssue.esIncidencia(null)).isFalse();
+    void aCodeWithAnotherShapeIsNotAnIncident() {
+        assertThat(FourPxCustomsIssue.isIncident("AA")).isFalse();
+        assertThat(FourPxCustomsIssue.isIncident(null)).isFalse();
     }
 
     // ---------------------------------------------------------------- de quién es la culpa
@@ -116,20 +116,20 @@ class FourPxTrackSegmentTest {
      * volver a intentar el envío.
      */
     @Test
-    void laMarcaAjenaYLaPartidaMalPuestaSeArreglanEnElCatalogo() {
-        assertThat(FourPxCustomsIssue.MARCA_AJENA.culpaNuestra()).isTrue();
-        assertThat(FourPxCustomsIssue.PARTIDA_INCOMPLETA.culpaNuestra()).isTrue();
-        assertThat(FourPxCustomsIssue.MARCA_AJENA.causa()).contains("marca");
+    void foreignBrandAndWrongTariffLineAreFixedInTheCatalog() {
+        assertThat(FourPxCustomsIssue.MARCA_AJENA.ourFault()).isTrue();
+        assertThat(FourPxCustomsIssue.PARTIDA_INCOMPLETA.ourFault()).isTrue();
+        assertThat(FourPxCustomsIssue.MARCA_AJENA.cause()).contains("marca");
     }
 
     @Test
-    void unDecomisoNoSeArreglaCorrigiendoLaFicha() {
-        assertThat(FourPxCustomsIssue.DECOMISADO.culpaNuestra()).isFalse();
-        assertThat(FourPxCustomsIssue.DESTRUIDO_EN_DESTINO.culpaNuestra()).isFalse();
+    void aSeizureIsNotFixedByCorrectingTheSheet() {
+        assertThat(FourPxCustomsIssue.DECOMISADO.ourFault()).isFalse();
+        assertThat(FourPxCustomsIssue.DESTRUIDO_EN_DESTINO.ourFault()).isFalse();
     }
 
     @Test
-    void losDieciseisCodigosSonDistintosYNingunoVacio() {
+    void theSixteenCodesAreDistinctAndNoneEmpty() {
         // Un código repetido haría que `of` devolviera siempre el primero y la causa enseñada fuera otra.
         assertThat(FourPxCustomsIssue.values()).extracting(FourPxCustomsIssue::code).doesNotHaveDuplicates()
                 .allSatisfy(c -> assertThat(c).startsWith("FPX_"));

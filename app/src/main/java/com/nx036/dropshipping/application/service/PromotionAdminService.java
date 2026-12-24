@@ -8,7 +8,7 @@ import com.nx036.dropshipping.domain.enums.PromotionAudience;
 import com.nx036.dropshipping.domain.enums.PromotionKind;
 import com.nx036.dropshipping.domain.enums.PromotionScope;
 import com.nx036.dropshipping.domain.enums.ServiceNoticeLabel;
-import com.nx036.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
+import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryTranslationEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionEntity;
@@ -56,7 +56,7 @@ public class PromotionAdminService {
     private final PromotionTargetRepository targetRepository;
     private final CategoryRepository categoryRepository;
     private final NotificationUseCase notificationUseCase;
-    private final InvalidacionDePreciosEntreReplicas invalidacionEntreReplicas;
+    private final CrossReplicaPriceInvalidation crossReplicaInvalidation;
 
     @Transactional(readOnly = true)
     public List<PromotionEntity> list() {
@@ -96,7 +96,7 @@ public class PromotionAdminService {
                 .createdAt(Instant.now()).build();
         p = promotionRepository.save(p);
         replaceTargets(p, req);
-        invalidacionEntreReplicas.publicarTrasCommit();
+        crossReplicaInvalidation.publishAfterCommit();
         if (Boolean.TRUE.equals(req.getNotifyUsers())) {
             announce(p);
         }
@@ -144,7 +144,7 @@ public class PromotionAdminService {
         p.setUpdatedAt(Instant.now());
         p = promotionRepository.save(p);
         replaceTargets(p, req);
-        invalidacionEntreReplicas.publicarTrasCommit();
+        crossReplicaInvalidation.publishAfterCommit();
         if (Boolean.TRUE.equals(req.getNotifyUsers())) {
             announce(p);
         }
@@ -171,7 +171,7 @@ public class PromotionAdminService {
         PromotionEntity p = require(id);
         p.setActive(!p.isActive());
         p.setUpdatedAt(Instant.now());
-        invalidacionEntreReplicas.publicarTrasCommit();
+        crossReplicaInvalidation.publishAfterCommit();
         return promotionRepository.save(p);
     }
 
@@ -193,7 +193,7 @@ public class PromotionAdminService {
     public void delete(UUID id) {
         targetRepository.deleteByPromotionId(id);
         promotionRepository.deleteById(id);
-        invalidacionEntreReplicas.publicarTrasCommit();
+        crossReplicaInvalidation.publishAfterCommit();
     }
 
     /**
@@ -212,23 +212,23 @@ public class PromotionAdminService {
             log.debug("Promoción «{}» es un cupón: no se anuncia en masa", p.getName());
             return 0;
         }
-        int enviadas = notificationUseCase.broadcast(lang -> textoDelAnuncio(p, lang), "PROMOTION_STARTED");
-        log.info("Promoción «{}» anunciada a {} usuario(s)", p.getName(), enviadas);
-        return enviadas;
+        int sentOnes = notificationUseCase.broadcast(lang -> announcementText(p, lang), "PROMOTION_STARTED");
+        log.info("Promoción «{}» anunciada a {} usuario(s)", p.getName(), sentOnes);
+        return sentOnes;
     }
 
     /**
      * El aviso en el idioma de quien lo recibe. El nombre de la promoción lo escribe el admin y va tal cual; lo
      * demás (descuento, alcance, fecha) sale de {@link ServiceNoticeLabel}.
      */
-    private NotificationUseCase.TextoDeAviso textoDelAnuncio(PromotionEntity p, String lang) {
-        String cuerpo = ServiceNoticeLabel.PROMO_BODY.of(lang,
+    private NotificationUseCase.NoticeText announcementText(PromotionEntity p, String lang) {
+        String body = ServiceNoticeLabel.PROMO_BODY.of(lang,
                 Map.of("discount", describeDiscount(p), "scope", describeScope(p, lang)));
         if (p.getEndsAt() != null) {
-            cuerpo += " " + ServiceNoticeLabel.PROMO_UNTIL.of(lang,
+            body += " " + ServiceNoticeLabel.PROMO_UNTIL.of(lang,
                     Map.of("date", p.getEndsAt().toString().substring(0, 10)));
         }
-        return new NotificationUseCase.TextoDeAviso(p.getName(), cuerpo);
+        return new NotificationUseCase.NoticeText(p.getName(), body);
     }
 
     private void replaceTargets(PromotionEntity p, AdminPromotionDtoIn req) {
@@ -236,16 +236,16 @@ public class PromotionAdminService {
         if (p.getScope() == PromotionScope.ALL) {
             return;
         }
-        List<PromotionTargetEntity> filas = new ArrayList<>();
+        List<PromotionTargetEntity> rows = new ArrayList<>();
         if (p.getScope() == PromotionScope.CATEGORY && req.getCategoryIds() != null) {
             req.getCategoryIds().forEach(
-                    c -> filas.add(PromotionTargetEntity.builder().promotionId(p.getId()).categoryId(c).build()));
+                    c -> rows.add(PromotionTargetEntity.builder().promotionId(p.getId()).categoryId(c).build()));
         }
         if (p.getScope() == PromotionScope.PRODUCT && req.getProductIds() != null) {
             req.getProductIds().forEach(
-                    pr -> filas.add(PromotionTargetEntity.builder().promotionId(p.getId()).productId(pr).build()));
+                    pr -> rows.add(PromotionTargetEntity.builder().promotionId(p.getId()).productId(pr).build()));
         }
-        targetRepository.saveAll(filas);
+        targetRepository.saveAll(rows);
     }
 
     /**
@@ -297,8 +297,8 @@ public class PromotionAdminService {
      * rebajaba el catálogo entero sin teclearlo, así que se normaliza. Sin código tiene que ser automático: un
      * COUPON sin código no se podría canjear ni se anunciaría, y se rechaza en vez de guardarlo muerto.
      */
-    private static PromotionKind kindFor(String code, String kindPedido) {
-        PromotionKind kind = parseKind(kindPedido);
+    private static PromotionKind kindFor(String code, String requestedKind) {
+        PromotionKind kind = parseKind(requestedKind);
         if (code != null) {
             return kind == PromotionKind.REFERRAL ? kind : PromotionKind.COUPON;
         }
@@ -357,17 +357,17 @@ public class PromotionAdminService {
         }
         // Los nombres de las categorías, que es lo que el usuario reconoce: «5 categorías» no le dice
         // si la rebaja le interesa. En SU idioma: nunca el chino de origen.
-        List<String> nombres = targets.stream().map(PromotionTargetEntity::getCategoryId)
-                .map(id -> categoryRepository.findById(id).map(c -> nombreDeCategoria(c, lang)).orElse(null))
+        List<String> names = targets.stream().map(PromotionTargetEntity::getCategoryId)
+                .map(id -> categoryRepository.findById(id).map(c -> categoryName(c, lang)).orElse(null))
                 .filter(java.util.Objects::nonNull).limit(4).toList();
-        return nombres.isEmpty() ? ServiceNoticeLabel.PROMO_SCOPE_CATEGORIES.of(lang) : String.join(", ", nombres);
+        return names.isEmpty() ? ServiceNoticeLabel.PROMO_SCOPE_CATEGORIES.of(lang) : String.join(", ", names);
     }
 
     /** Nombre en el idioma pedido; si falta, español, luego inglés, y por último el slug. */
-    private static String nombreDeCategoria(CategoryEntity c, String lang) {
-        for (String idioma : List.of(lang, "es", "en")) {
+    private static String categoryName(CategoryEntity c, String lang) {
+        for (String language : List.of(lang, "es", "en")) {
             for (CategoryTranslationEntity t : c.getTranslations()) {
-                if (idioma.equalsIgnoreCase(t.getLanguage()) && t.getName() != null && !t.getName().isBlank()) {
+                if (language.equalsIgnoreCase(t.getLanguage()) && t.getName() != null && !t.getName().isBlank()) {
                     return t.getName();
                 }
             }

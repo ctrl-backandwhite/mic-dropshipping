@@ -51,7 +51,7 @@ class ShippingQuoteServiceTest {
     @Captor
     ArgumentCaptor<ParcelSpec> parcelCaptor;
     @Captor
-    ArgumentCaptor<List<ParcelSpec>> bultosCaptor;
+    ArgumentCaptor<List<ParcelSpec>> parcelsCaptor;
 
     private static ProductEntity product(Integer packageWeight, Integer weight) {
         return ProductEntity.builder().packageWeightGrams(packageWeight).weightGrams(weight).build();
@@ -62,40 +62,40 @@ class ShippingQuoteServiceTest {
     }
 
     @Test
-    void un_carrito_de_5_kg_se_cotiza_como_tres_bultos_de_2_kg_como_maximo() {
+    void a_5_kg_cart_is_quoted_as_three_parcels_of_2_kg_at_most() {
         // 13-dic-2026: cada bulto de 2 kg es una guía y paga su tarifa. Cotizar 5 kg como un solo bulto
         // cobraba un registro donde se pagan tres, y por encima de 2 kg no hay tarifa guardada.
         UUID id = UUID.randomUUID();
         when(productRepository.findById(id)).thenReturn(Optional.of(product(500, null)));
-        when(router.cotizarBultos(eq("ES"), bultosCaptor.capture(), anyList())).thenReturn(okQuote());
+        when(router.quoteAllParcels(eq("ES"), parcelsCaptor.capture(), anyList())).thenReturn(okQuote());
 
         service.quote("ES", List.of(new ShippingQuoteService.Line(id, null, 10)));
 
-        assertThat(bultosCaptor.getValue()).hasSize(3);
-        assertThat(bultosCaptor.getValue()).allMatch(b -> b.weightGrams() <= 2000);
-        assertThat(bultosCaptor.getValue().stream().mapToInt(ParcelSpec::weightGrams).sum()).isEqualTo(5000);
+        assertThat(parcelsCaptor.getValue()).hasSize(3);
+        assertThat(parcelsCaptor.getValue()).allMatch(b -> b.weightGrams() <= 2000);
+        assertThat(parcelsCaptor.getValue().stream().mapToInt(ParcelSpec::weightGrams).sum()).isEqualTo(5000);
     }
 
     @Test
-    void el_reparto_de_la_cotizacion_tambien_parte_por_valor_como_la_aduana() {
+    void the_quote_split_also_splits_by_value_like_customs() {
         // Medido en PRE (13-dic-2026): la aduana partía por el tope de valor del transportista (155 USD por
         // bulto) y la cotización no, así que se cobraba el envío de 1 bulto y el derecho de 2.
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "maxValorPorBulto", 15_500);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "maxValuePerParcel", 15_500);
         UUID id = UUID.randomUUID();
         when(productRepository.findById(id)).thenReturn(Optional.of(product(300, null)));
-        when(router.cotizarBultos(eq("ES"), bultosCaptor.capture(), anyList())).thenReturn(okQuote());
+        when(router.quoteAllParcels(eq("ES"), parcelsCaptor.capture(), anyList())).thenReturn(okQuote());
 
         service.quote("ES", List.of(new ShippingQuoteService.Line(id, null, 3, 6_000)));
 
         // 3 × 60 USD = 180 USD > 155 USD: dos bultos aunque pesen 900 g.
-        assertThat(bultosCaptor.getValue()).hasSize(2);
+        assertThat(parcelsCaptor.getValue()).hasSize(2);
     }
 
     @Test
     void quote_usesPackageWeightTimesQuantity() {
         UUID id = UUID.randomUUID();
         when(productRepository.findById(id)).thenReturn(Optional.of(product(300, 100)));
-        when(router.cotizar(eq("ES"), parcelCaptor.capture(), anyList())).thenReturn(okQuote());
+        when(router.quote(eq("ES"), parcelCaptor.capture(), anyList())).thenReturn(okQuote());
 
         ShippingQuote result = service.quote("ES", List.of(new ShippingQuoteService.Line(id, null, 2)));
 
@@ -108,7 +108,7 @@ class ShippingQuoteServiceTest {
     void quote_fallsBackToWeightGramsWhenPackageWeightMissing() {
         UUID id = UUID.randomUUID();
         when(productRepository.findById(id)).thenReturn(Optional.of(product(null, 250)));
-        when(router.cotizar(eq("ES"), parcelCaptor.capture(), anyList())).thenReturn(okQuote());
+        when(router.quote(eq("ES"), parcelCaptor.capture(), anyList())).thenReturn(okQuote());
 
         service.quote("ES", List.of(new ShippingQuoteService.Line(id, null, 1)));
 
@@ -119,7 +119,7 @@ class ShippingQuoteServiceTest {
     void quote_defaultsTo500WhenProductHasNoWeights() {
         UUID id = UUID.randomUUID();
         when(productRepository.findById(id)).thenReturn(Optional.of(product(null, 0)));
-        when(router.cotizar(eq("ES"), parcelCaptor.capture(), anyList())).thenReturn(okQuote());
+        when(router.quote(eq("ES"), parcelCaptor.capture(), anyList())).thenReturn(okQuote());
 
         service.quote("ES", List.of(new ShippingQuoteService.Line(id, null, 1)));
 
@@ -130,7 +130,7 @@ class ShippingQuoteServiceTest {
     void quote_defaultsTo500WhenProductNotFound() {
         UUID id = UUID.randomUUID();
         when(productRepository.findById(id)).thenReturn(Optional.empty());
-        when(router.cotizar(eq("ES"), parcelCaptor.capture(), anyList())).thenReturn(okQuote());
+        when(router.quote(eq("ES"), parcelCaptor.capture(), anyList())).thenReturn(okQuote());
 
         service.quote("ES", List.of(new ShippingQuoteService.Line(id, null, 1)));
 
@@ -141,7 +141,7 @@ class ShippingQuoteServiceTest {
     void quote_treatsZeroOrNegativeQuantityAsOne() {
         UUID id = UUID.randomUUID();
         when(productRepository.findById(id)).thenReturn(Optional.of(product(200, null)));
-        when(router.cotizar(eq("ES"), parcelCaptor.capture(), anyList())).thenReturn(okQuote());
+        when(router.quote(eq("ES"), parcelCaptor.capture(), anyList())).thenReturn(okQuote());
 
         service.quote("ES", List.of(new ShippingQuoteService.Line(id, null, 0)));
 
@@ -155,7 +155,7 @@ class ShippingQuoteServiceTest {
         UUID b = UUID.randomUUID();
         when(productRepository.findById(a)).thenReturn(Optional.of(product(100, null)));
         when(productRepository.findById(b)).thenReturn(Optional.of(product(400, null)));
-        when(router.cotizar(eq("ES"), parcelCaptor.capture(), anyList())).thenReturn(okQuote());
+        when(router.quote(eq("ES"), parcelCaptor.capture(), anyList())).thenReturn(okQuote());
 
         service.quote("ES",
                 List.of(new ShippingQuoteService.Line(a, null, 3), new ShippingQuoteService.Line(b, null, 1)));
@@ -166,7 +166,7 @@ class ShippingQuoteServiceTest {
 
     @Test
     void quote_nullLinesProducesMinimumWeightOfOne() {
-        when(router.cotizar(eq("ES"), parcelCaptor.capture(), anyList())).thenReturn(okQuote());
+        when(router.quote(eq("ES"), parcelCaptor.capture(), anyList())).thenReturn(okQuote());
 
         service.quote("ES", null);
 
@@ -177,7 +177,7 @@ class ShippingQuoteServiceTest {
 
     @Test
     void quote_emptyLinesProducesMinimumWeightOfOne() {
-        when(router.cotizar(eq("ES"), parcelCaptor.capture(), anyList())).thenReturn(okQuote());
+        when(router.quote(eq("ES"), parcelCaptor.capture(), anyList())).thenReturn(okQuote());
 
         service.quote("ES", List.of());
 
@@ -186,22 +186,22 @@ class ShippingQuoteServiceTest {
 
     /** Un destino que ningún transportista cubre se devuelve tal cual, sin maquillarlo. */
     @Test
-    void quote_devuelveSinCoberturaTalCual() {
-        ShippingQuote sinCobertura = ShippingQuote.unsupported("XX");
-        when(router.cotizar(eq("XX"), any(ParcelSpec.class), anyList())).thenReturn(sinCobertura);
+    void quote_returnsNoCoverageAsIs() {
+        ShippingQuote noCoverage = ShippingQuote.unsupported("XX");
+        when(router.quote(eq("XX"), any(ParcelSpec.class), anyList())).thenReturn(noCoverage);
 
         ShippingQuote result = service.quote("XX", List.of());
 
-        assertThat(result).isSameAs(sinCobertura);
+        assertThat(result).isSameAs(noCoverage);
         assertThat(result.supported()).isFalse();
     }
 
     @Test
-    void supportedCountries_esLaUnionDeTodosLosTransportistas() {
+    void supportedCountries_isTheUnionOfAllCarriers() {
         // Al ROUTER y no a un transportista: es quien tiene la lista, y la cobertura que se enseña es la
         // UNIÓN. Preguntando a uno, un destino que solo cubre el otro no aparecía en el desplegable.
         FulfillmentProvider.SupportedCountry es = new FulfillmentProvider.SupportedCountry("ES", "Spain");
-        when(router.paisesCubiertos()).thenReturn(List.of(es));
+        when(router.coveredCountries()).thenReturn(List.of(es));
 
         List<FulfillmentProvider.SupportedCountry> result = service.supportedCountries();
 
@@ -210,7 +210,7 @@ class ShippingQuoteServiceTest {
 
     // ── Carritos que mezclan mercancía con batería y sin ella (19-dic-2026) ────────────────────────
 
-    private static ProductEntity bolso() {
+    private static ProductEntity bag() {
         return ProductEntity.builder().hsCode("420222").batteryType("NONE").packageWeightGrams(350).lengthMm(280)
                 .widthMm(200).heightMm(110).build();
     }
@@ -221,97 +221,97 @@ class ShippingQuoteServiceTest {
     }
 
     @Test
-    void un_carrito_con_bolsos_y_relojes_con_pila_se_cotiza_por_el_camino_mixto() {
+    void a_cart_with_bags_and_battery_watches_is_quoted_via_the_mixed_path() {
         // Qué se rompía en PRE: dos bolsos + dos relojes se cotizaban como un solo reparto apilado (280x200x300 mm =
         // 2.100 g facturables) y no tenían ningún canal. Ahora el carrito mixto pide al enrutador las dos familias
         // de opciones: el envío junto y el dividido por clase.
-        UUID idBolso = UUID.randomUUID();
-        UUID idReloj = UUID.randomUUID();
-        when(productRepository.findById(idBolso)).thenReturn(Optional.of(bolso()));
-        when(productRepository.findById(idReloj)).thenReturn(Optional.of(reloj()));
-        org.mockito.ArgumentCaptor<com.nx036.dropshipping.application.service.ParcelAggregator.PorClase> porClase = org.mockito.ArgumentCaptor
-                .forClass(com.nx036.dropshipping.application.service.ParcelAggregator.PorClase.class);
-        when(router.cotizarMixto(eq("ES"), bultosCaptor.capture(), porClase.capture(), anyList()))
+        UUID bagId = UUID.randomUUID();
+        UUID watchId = UUID.randomUUID();
+        when(productRepository.findById(bagId)).thenReturn(Optional.of(bag()));
+        when(productRepository.findById(watchId)).thenReturn(Optional.of(reloj()));
+        org.mockito.ArgumentCaptor<com.nx036.dropshipping.application.service.ParcelAggregator.ByClass> byClass = org.mockito.ArgumentCaptor
+                .forClass(com.nx036.dropshipping.application.service.ParcelAggregator.ByClass.class);
+        when(router.quoteMixed(eq("ES"), parcelsCaptor.capture(), byClass.capture(), anyList()))
                 .thenReturn(okQuote());
 
-        service.quote("ES", List.of(new ShippingQuoteService.Line(idBolso, null, 2),
-                new ShippingQuoteService.Line(idReloj, null, 2)));
+        service.quote("ES", List.of(new ShippingQuoteService.Line(bagId, null, 2),
+                new ShippingQuoteService.Line(watchId, null, 2)));
 
         // Junto: con el volumétrico a 8000 los dos bolsos y los dos relojes ya no caben en uno.
-        assertThat(bultosCaptor.getValue()).hasSize(2);
-        assertThat(porClase.getValue().generales()).hasSize(1);
-        assertThat(porClase.getValue().baterias()).hasSize(1);
-        assertThat(porClase.getValue().generales().get(0).withBattery()).isFalse();
-        assertThat(porClase.getValue().baterias().get(0).withBattery()).isTrue();
-        org.mockito.Mockito.verify(router, org.mockito.Mockito.never()).cotizarBultos(any(), anyList(), anyList());
+        assertThat(parcelsCaptor.getValue()).hasSize(2);
+        assertThat(byClass.getValue().generales()).hasSize(1);
+        assertThat(byClass.getValue().baterias()).hasSize(1);
+        assertThat(byClass.getValue().generales().get(0).withBattery()).isFalse();
+        assertThat(byClass.getValue().baterias().get(0).withBattery()).isTrue();
+        org.mockito.Mockito.verify(router, org.mockito.Mockito.never()).quoteAllParcels(any(), anyList(), anyList());
     }
 
     @Test
-    void un_carrito_sin_mezcla_se_cotiza_como_siempre_sin_tocar_el_camino_mixto() {
+    void an_unmixed_cart_is_quoted_as_usual_without_the_mixed_path() {
         UUID id = UUID.randomUUID();
-        when(productRepository.findById(id)).thenReturn(Optional.of(bolso()));
-        when(router.cotizarBultos(eq("ES"), anyList(), anyList())).thenReturn(okQuote());
+        when(productRepository.findById(id)).thenReturn(Optional.of(bag()));
+        when(router.quoteAllParcels(eq("ES"), anyList(), anyList())).thenReturn(okQuote());
 
         service.quote("ES", List.of(new ShippingQuoteService.Line(id, null, 8)));
 
-        org.mockito.Mockito.verify(router, org.mockito.Mockito.never()).cotizarMixto(any(), any(), any(), anyList());
+        org.mockito.Mockito.verify(router, org.mockito.Mockito.never()).quoteMixed(any(), any(), any(), anyList());
     }
 
     @Test
-    void los_bultos_del_plan_dividido_van_primero_los_generales_y_luego_los_de_bateria() {
-        UUID idBolso = UUID.randomUUID();
-        UUID idReloj = UUID.randomUUID();
-        when(productRepository.findById(idBolso)).thenReturn(Optional.of(bolso()));
-        when(productRepository.findById(idReloj)).thenReturn(Optional.of(reloj()));
-        List<ShippingQuoteService.Line> lineas = List.of(new ShippingQuoteService.Line(idReloj, null, 1),
-                new ShippingQuoteService.Line(idBolso, null, 1));
+    void split_plan_parcels_go_general_first_then_battery() {
+        UUID bagId = UUID.randomUUID();
+        UUID watchId = UUID.randomUUID();
+        when(productRepository.findById(bagId)).thenReturn(Optional.of(bag()));
+        when(productRepository.findById(watchId)).thenReturn(Optional.of(reloj()));
+        List<ShippingQuoteService.Line> lineas = List.of(new ShippingQuoteService.Line(watchId, null, 1),
+                new ShippingQuoteService.Line(bagId, null, 1));
 
-        List<ParcelSpec> divididos = service.bultosDe(lineas, true);
-        List<ParcelSpec> juntos = service.bultosDe(lineas, false);
+        List<ParcelSpec> split = service.parcelsOf(lineas, true);
+        List<ParcelSpec> jointOnes = service.parcelsOf(lineas, false);
 
-        assertThat(divididos).extracting(ParcelSpec::withBattery).containsExactly(false, true);
-        assertThat(juntos).hasSize(1);
+        assertThat(split).extracting(ParcelSpec::withBattery).containsExactly(false, true);
+        assertThat(jointOnes).hasSize(1);
     }
 
     @Test
-    void el_divisor_volumetrico_cero_desactiva_el_reparto_por_volumen() {
-        UUID idBolso = UUID.randomUUID();
-        UUID idReloj = UUID.randomUUID();
-        when(productRepository.findById(idBolso)).thenReturn(Optional.of(bolso()));
-        when(productRepository.findById(idReloj)).thenReturn(Optional.of(reloj()));
+    void a_zero_volumetric_divisor_disables_the_split_by_volume() {
+        UUID bagId = UUID.randomUUID();
+        UUID watchId = UUID.randomUUID();
+        when(productRepository.findById(bagId)).thenReturn(Optional.of(bag()));
+        when(productRepository.findById(watchId)).thenReturn(Optional.of(reloj()));
         org.springframework.test.util.ReflectionTestUtils.setField(service, "divisorVolumetrico", 0);
 
-        List<ParcelSpec> juntos = service.bultosDe(List.of(new ShippingQuoteService.Line(idBolso, null, 2),
-                new ShippingQuoteService.Line(idReloj, null, 2)), false);
+        List<ParcelSpec> jointOnes = service.parcelsOf(List.of(new ShippingQuoteService.Line(bagId, null, 2),
+                new ShippingQuoteService.Line(watchId, null, 2)), false);
 
-        assertThat(juntos).as("sin volumétrico solo cuenta el peso real (820 g): un solo bulto").hasSize(1);
+        assertThat(jointOnes).as("sin volumétrico solo cuenta el peso real (820 g): un solo bulto").hasSize(1);
     }
 
     @Test
-    void si_un_proveedor_cruza_las_dos_clases_no_se_ofrece_la_division_solo_el_envio_junto() {
+    void if_a_supplier_spans_both_classes_no_split_is_offered_only_joint_shipping() {
         // Decisión del titular (19-dic-2026): el proveedor A lleva bolso y reloj y el B otro bolso; el reparto por clase
         // dejaría un pedido de almacén «varios paquetes → varias guías», que el almacén no prepara.
         com.nx036.dropshipping.infrastructure.persistence.entity.SupplierEntity a = new com.nx036.dropshipping.infrastructure.persistence.entity.SupplierEntity();
         a.setId(UUID.randomUUID());
         com.nx036.dropshipping.infrastructure.persistence.entity.SupplierEntity b = new com.nx036.dropshipping.infrastructure.persistence.entity.SupplierEntity();
         b.setId(UUID.randomUUID());
-        ProductEntity bolsoA = bolso();
-        bolsoA.setSupplier(a);
-        ProductEntity relojA = reloj();
-        relojA.setSupplier(a);
-        ProductEntity bolsoB = bolso();
-        bolsoB.setSupplier(b);
+        ProductEntity bagA = bag();
+        bagA.setSupplier(a);
+        ProductEntity watchA = reloj();
+        watchA.setSupplier(a);
+        ProductEntity bagB = bag();
+        bagB.setSupplier(b);
         UUID i1 = UUID.randomUUID();
         UUID i2 = UUID.randomUUID();
         UUID i3 = UUID.randomUUID();
-        when(productRepository.findById(i1)).thenReturn(Optional.of(bolsoA));
-        when(productRepository.findById(i2)).thenReturn(Optional.of(relojA));
-        when(productRepository.findById(i3)).thenReturn(Optional.of(bolsoB));
-        when(router.cotizarBultos(eq("ES"), anyList(), anyList())).thenReturn(okQuote());
+        when(productRepository.findById(i1)).thenReturn(Optional.of(bagA));
+        when(productRepository.findById(i2)).thenReturn(Optional.of(watchA));
+        when(productRepository.findById(i3)).thenReturn(Optional.of(bagB));
+        when(router.quoteAllParcels(eq("ES"), anyList(), anyList())).thenReturn(okQuote());
 
         service.quote("ES", List.of(new ShippingQuoteService.Line(i1, null, 1),
                 new ShippingQuoteService.Line(i2, null, 1), new ShippingQuoteService.Line(i3, null, 1)));
 
-        org.mockito.Mockito.verify(router, org.mockito.Mockito.never()).cotizarMixto(any(), any(), any(), anyList());
+        org.mockito.Mockito.verify(router, org.mockito.Mockito.never()).quoteMixed(any(), any(), any(), anyList());
     }
 }

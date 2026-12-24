@@ -72,12 +72,12 @@ class Cov08AdminCatalogControllerTest {
         return dto;
     }
 
-    private String exportar(int batch) throws IOException {
-        return exportar(batch, null);
+    private String export(int batch) throws IOException {
+        return export(batch, null);
     }
 
     /** La misma exportación acotada por certificación: null = todos, true = solo los certificados. */
-    private String exportar(int batch, Boolean verified) throws IOException {
+    private String export(int batch, Boolean verified) throws IOException {
         ResponseEntity<StreamingResponseBody> response = controller.exportProductsNdjson(batch, null, null, verified,
                 null, null, null, null, null, null, null, null);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -86,11 +86,11 @@ class Cov08AdminCatalogControllerTest {
     }
 
     /** Una página del volcado con las filas dadas, diciendo si detrás queda alguna más. */
-    private static ProductExportBatch lote(boolean hayMas, BulkProductDtoIn... filas) {
-        return new ProductExportBatch(List.of(filas), hayMas);
+    private static ProductExportBatch lote(boolean hayMas, BulkProductDtoIn... rows) {
+        return new ProductExportBatch(List.of(rows), hayMas);
     }
 
-    private static HttpServletRequest cuerpo(String ndjson) {
+    private static HttpServletRequest body(String ndjson) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST",
                 "/api/admin/catalog/products/import/ndjson");
         request.setContent(ndjson.getBytes(StandardCharsets.UTF_8));
@@ -100,35 +100,35 @@ class Cov08AdminCatalogControllerTest {
     // ─────────────────────── exportación NDJSON ───────────────────────
 
     @Test
-    void laExportacionEmiteUnProductoPorLinea() throws IOException {
+    void theExportEmitsOneProductPerLine() throws IOException {
         when(catalogUseCase.exportPage(eq(0), eq(200), any()))
                 .thenReturn(lote(false, producto("Camiseta"), producto("Gorra")));
 
-        String ndjson = exportar(200);
+        String ndjson = export(200);
 
         assertThat(ndjson.lines()).hasSize(2);
         assertThat(ndjson).contains("\"titleEs\":\"Camiseta\"").contains("\"titleEs\":\"Gorra\"");
     }
 
     @Test
-    void laExportacionPasaElFiltroDeCertificacionAlUseCase() throws IOException {
+    void theExportPassesTheCertificationFilterToTheUseCase() throws IOException {
         // Si el filtro se quedara en el controlador, el panel diría «solo certificados» y bajaría todo.
         when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(lote(false, producto("Camiseta")));
 
-        String ndjson = exportar(200, true);
+        String ndjson = export(200, true);
 
         assertThat(ndjson.lines()).hasSize(1);
-        assertThat(filtroVolcado().verified()).isTrue();
+        assertThat(dumpedFilter().verified()).isTrue();
     }
 
     @Test
-    void sinFiltroDeCertificacionSePideElCatalogoEntero() throws IOException {
+    void withoutCertificationFilterTheWholeCatalogIsRequested() throws IOException {
         // «Todos» tiene que viajar como nulo y no como false: false son solo los NO certificados.
         when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(lote(false, producto("Camiseta")));
 
-        exportar(200);
+        export(200);
 
-        assertThat(filtroVolcado().verified()).isNull();
+        assertThat(dumpedFilter().verified()).isNull();
     }
 
     /**
@@ -138,86 +138,86 @@ class Cov08AdminCatalogControllerTest {
      * ofrecía los nueve mil del catálogo, y lo que se descargaba no era lo que se estaba mirando.
      */
     @Test
-    void laExportacionAcotaConLosMismosFiltrosQueLaLista() throws IOException {
+    void theExportIsBoundedByTheSameFiltersAsTheList() throws IOException {
         when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(lote(false));
-        UUID categoria = UUID.randomUUID();
+        UUID category = UUID.randomUUID();
 
         controller
-                .exportProductsNdjson(200, null, null, null, "ACTIVE", categoria, "bailarinas", BigDecimal.ONE,
+                .exportProductsNdjson(200, null, null, null, "ACTIVE", category, "bailarinas", BigDecimal.ONE,
                         BigDecimal.TEN, 50, BigDecimal.valueOf(0.4), " cn ")
                 .getBody().writeTo(new ByteArrayOutputStream());
 
-        CatalogUseCase.ExportFilter filtro = filtroVolcado();
-        assertThat(filtro.status()).isEqualTo("ACTIVE");
-        assertThat(filtro.categoryId()).isEqualTo(categoria);
-        assertThat(filtro.q()).isEqualTo("bailarinas");
-        assertThat(filtro.minCost()).isEqualTo(BigDecimal.ONE);
-        assertThat(filtro.maxCost()).isEqualTo(BigDecimal.TEN);
-        assertThat(filtro.minSales()).isEqualTo(50);
-        assertThat(filtro.minTrend()).isEqualTo(BigDecimal.valueOf(0.4));
+        CatalogUseCase.ExportFilter filter = dumpedFilter();
+        assertThat(filter.status()).isEqualTo("ACTIVE");
+        assertThat(filter.categoryId()).isEqualTo(category);
+        assertThat(filter.q()).isEqualTo("bailarinas");
+        assertThat(filter.minCost()).isEqualTo(BigDecimal.ONE);
+        assertThat(filter.maxCost()).isEqualTo(BigDecimal.TEN);
+        assertThat(filter.minSales()).isEqualTo(50);
+        assertThat(filter.minTrend()).isEqualTo(BigDecimal.valueOf(0.4));
         // El país se normaliza y viaja: filtrar la lista por país y exportar no puede ofrecer todo el catálogo.
-        assertThat(filtro.stockCountry()).isEqualTo("CN");
+        assertThat(filter.stockCountry()).isEqualTo("CN");
     }
 
     /** El rango de fechas del panel llega como día ISO y sale como instante; el superior, EXCLUSIVO. */
     @Test
-    void elRangoDeFechasSeTraduceAInstantesConElLimiteSuperiorExclusivo() throws IOException {
+    void theDateRangeIsTranslatedToInstantsWithExclusiveUpperBound() throws IOException {
         when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(lote(false));
 
         controller.exportProductsNdjson(200, "2026-08-17", "2026-09-17", null, null, null, null, null, null, null, null,
                 null).getBody().writeTo(new ByteArrayOutputStream());
 
-        CatalogUseCase.ExportFilter filtro = filtroVolcado();
-        assertThat(filtro.createdFrom()).isEqualTo(Instant.parse("2026-08-17T00:00:00Z"));
-        assertThat(filtro.createdTo()).isEqualTo(Instant.parse("2026-09-18T00:00:00Z"));
+        CatalogUseCase.ExportFilter filter = dumpedFilter();
+        assertThat(filter.createdFrom()).isEqualTo(Instant.parse("2026-08-17T00:00:00Z"));
+        assertThat(filter.createdTo()).isEqualTo(Instant.parse("2026-09-18T00:00:00Z"));
     }
 
     @Test
-    void laExportacionSigueEncadenandoPaginasHastaQueNoQuedaNinguna() throws IOException {
+    void theExportKeepsChainingPagesUntilNoneIsLeft() throws IOException {
         // Es lo que permite exportar catálogos enteros con memoria acotada: se vuelca página a página y se
         // sigue mientras el caso de uso diga que detrás queda algo.
         when(catalogUseCase.exportPage(eq(0), eq(2), any())).thenReturn(lote(true, producto("A"), producto("B")));
         when(catalogUseCase.exportPage(eq(1), eq(2), any())).thenReturn(lote(false, producto("C")));
 
-        assertThat(exportar(2).lines()).hasSize(3);
+        assertThat(export(2).lines()).hasSize(3);
 
         verify(catalogUseCase).exportPage(eq(0), eq(2), any());
         verify(catalogUseCase).exportPage(eq(1), eq(2), any());
     }
 
     @Test
-    void laExportacionTerminaCuandoElCasoDeUsoDiceQueNoQuedaNada() throws IOException {
+    void theExportEndsWhenTheUseCaseSaysNothingIsLeft() throws IOException {
         // Sin esa condición el bucle pediría páginas vacías para siempre.
         when(catalogUseCase.exportPage(anyInt(), eq(5), any())).thenReturn(lote(false, producto("Único")));
 
-        exportar(5);
+        export(5);
 
         verify(catalogUseCase, times(1)).exportPage(anyInt(), anyInt(), any());
     }
 
     @Test
-    void unCatalogoVacioProduceUnaExportacionVacia() throws IOException {
+    void anEmptyCatalogProducesAnEmptyExport() throws IOException {
         when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(lote(false));
 
-        assertThat(exportar(200)).isEmpty();
+        assertThat(export(200)).isEmpty();
     }
 
     @Test
-    void elTamanoDeLoteSeAcotaAUnRangoRazonable() throws IOException {
+    void theBatchSizeIsBoundedToAReasonableRange() throws IOException {
         // Un 0 dejaría el bucle sin avanzar y un valor enorme se comería la memoria que precisamente se
         // quiere acotar.
         when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(lote(false));
 
-        exportar(0);
-        exportar(999_999);
+        export(0);
+        export(999_999);
 
-        ArgumentCaptor<Integer> tamanos = ArgumentCaptor.forClass(Integer.class);
-        verify(catalogUseCase, times(2)).exportPage(anyInt(), tamanos.capture(), any());
-        assertThat(tamanos.getAllValues()).containsExactly(1, 1000);
+        ArgumentCaptor<Integer> sizes = ArgumentCaptor.forClass(Integer.class);
+        verify(catalogUseCase, times(2)).exportPage(anyInt(), sizes.capture(), any());
+        assertThat(sizes.getAllValues()).containsExactly(1, 1000);
     }
 
     @Test
-    void laExportacionSeSirveComoDescargaNdjson() {
+    void theExportIsServedAsNdjsonDownload() {
         ResponseEntity<StreamingResponseBody> response = controller.exportProductsNdjson(200, null, null, null, null,
                 null, null, null, null, null, null, null);
 
@@ -227,7 +227,7 @@ class Cov08AdminCatalogControllerTest {
     }
 
     /** El filtro con el que el controlador acabó pidiendo el volcado. */
-    private CatalogUseCase.ExportFilter filtroVolcado() {
+    private CatalogUseCase.ExportFilter dumpedFilter() {
         ArgumentCaptor<CatalogUseCase.ExportFilter> captor = ArgumentCaptor.forClass(CatalogUseCase.ExportFilter.class);
         verify(catalogUseCase, atLeastOnce()).exportPage(anyInt(), anyInt(), captor.capture());
         return captor.getValue();
@@ -236,127 +236,127 @@ class Cov08AdminCatalogControllerTest {
     // ─────────────────────── importación NDJSON ───────────────────────
 
     @Test
-    void laImportacionMandaLasFilasEnLotesDelTamanoPedido() {
+    void theImportSendsRowsInBatchesOfTheRequestedSize() {
         when(catalogUseCase.bulkCreateProducts(anyList())).thenReturn(new BulkResultDtoOut(2, 0, List.of()));
         String ndjson = "{\"titleEs\":\"A\"}\n{\"titleEs\":\"B\"}\n{\"titleEs\":\"C\"}\n";
 
-        BulkResultDtoOut resultado = controller.importProductsNdjson(cuerpo(ndjson), 2).getBody();
+        BulkResultDtoOut result = controller.importProductsNdjson(body(ndjson), 2).getBody();
 
         // Dos llamadas: el lote completo de 2 y el resto de 1. Si el resto no se vaciara al final, la
         // última fila del fichero se perdería en silencio.
         verify(catalogUseCase, times(2)).bulkCreateProducts(anyList());
-        assertThat(resultado.getCreated()).isEqualTo(4);
+        assertThat(result.getCreated()).isEqualTo(4);
     }
 
     @Test
-    void unaLineaCorruptaNoAbortaLaImportacionEntera() {
+    void aCorruptLineDoesNotAbortTheWholeImport() {
         // Un fichero de miles de líneas no puede perderse por una sola mal formada: se cuenta como
         // fallida, se anota el motivo y se sigue.
         when(catalogUseCase.bulkCreateProducts(anyList())).thenReturn(new BulkResultDtoOut(2, 0, List.of()));
         String ndjson = "{\"titleEs\":\"A\"}\nesto no es json\n{\"titleEs\":\"B\"}\n";
 
-        BulkResultDtoOut resultado = controller.importProductsNdjson(cuerpo(ndjson), 200).getBody();
+        BulkResultDtoOut result = controller.importProductsNdjson(body(ndjson), 200).getBody();
 
-        assertThat(resultado.getCreated()).isEqualTo(2);
-        assertThat(resultado.getFailed()).isEqualTo(1);
-        assertThat(resultado.getErrors()).hasSize(1);
-        assertThat(resultado.getErrors().get(0)).startsWith("parse:");
+        assertThat(result.getCreated()).isEqualTo(2);
+        assertThat(result.getFailed()).isEqualTo(1);
+        assertThat(result.getErrors()).hasSize(1);
+        assertThat(result.getErrors().get(0)).startsWith("parse:");
     }
 
     @Test
-    void lasLineasEnBlancoSeIgnoranSinContarComoError() {
+    void blankLinesAreIgnoredWithoutCountingAsError() {
         when(catalogUseCase.bulkCreateProducts(anyList())).thenReturn(new BulkResultDtoOut(1, 0, List.of()));
         String ndjson = "\n   \n{\"titleEs\":\"A\"}\n\n";
 
-        BulkResultDtoOut resultado = controller.importProductsNdjson(cuerpo(ndjson), 200).getBody();
+        BulkResultDtoOut result = controller.importProductsNdjson(body(ndjson), 200).getBody();
 
-        assertThat(resultado.getFailed()).isZero();
+        assertThat(result.getFailed()).isZero();
         verify(catalogUseCase, times(1)).bulkCreateProducts(anyList());
     }
 
     @Test
-    void unaImportacionSinFilasNoLlamaAlCasoDeUso() {
-        BulkResultDtoOut resultado = controller.importProductsNdjson(cuerpo(""), 200).getBody();
+    void anImportWithoutRowsDoesNotCallTheUseCase() {
+        BulkResultDtoOut result = controller.importProductsNdjson(body(""), 200).getBody();
 
-        assertThat(resultado.getCreated()).isZero();
-        assertThat(resultado.getFailed()).isZero();
+        assertThat(result.getCreated()).isZero();
+        assertThat(result.getFailed()).isZero();
         verify(catalogUseCase, never()).bulkCreateProducts(anyList());
     }
 
     @Test
-    void laListaDeErroresSeAcotaAunConMilesDeLineasMalas() {
+    void theErrorListIsCappedEvenWithThousandsOfBadLines() {
         // Devolver un error por cada línea de un fichero corrupto de 100.000 filas tumbaría la respuesta.
         StringBuilder ndjson = new StringBuilder();
         for (int i = 0; i < 250; i++) {
             ndjson.append("linea corrupta ").append(i).append('\n');
         }
 
-        BulkResultDtoOut resultado = controller.importProductsNdjson(cuerpo(ndjson.toString()), 200).getBody();
+        BulkResultDtoOut result = controller.importProductsNdjson(body(ndjson.toString()), 200).getBody();
 
-        assertThat(resultado.getFailed()).isEqualTo(250);
-        assertThat(resultado.getErrors()).hasSize(100);
+        assertThat(result.getFailed()).isEqualTo(250);
+        assertThat(result.getErrors()).hasSize(100);
     }
 
     @Test
-    void losErroresDeCadaLoteSeAcumulanEnElResultadoFinal() {
+    void errorsOfEachBatchAccumulateInTheFinalResult() {
         when(catalogUseCase.bulkCreateProducts(anyList()))
                 .thenReturn(new BulkResultDtoOut(1, 1, List.of("fila 2: categoría desconocida")));
         String ndjson = "{\"titleEs\":\"A\"}\n{\"titleEs\":\"B\"}\n";
 
-        BulkResultDtoOut resultado = controller.importProductsNdjson(cuerpo(ndjson), 1).getBody();
+        BulkResultDtoOut result = controller.importProductsNdjson(body(ndjson), 1).getBody();
 
-        assertThat(resultado.getCreated()).isEqualTo(2);
-        assertThat(resultado.getFailed()).isEqualTo(2);
-        assertThat(resultado.getErrors()).hasSize(2);
+        assertThat(result.getCreated()).isEqualTo(2);
+        assertThat(result.getFailed()).isEqualTo(2);
+        assertThat(result.getErrors()).hasSize(2);
     }
 
     @Test
-    void unLoteSinDetalleDeErroresNoRompeElAcumulado() {
+    void aBatchWithoutErrorDetailDoesNotBreakTheTotal() {
         when(catalogUseCase.bulkCreateProducts(anyList())).thenReturn(new BulkResultDtoOut(1, 0, null));
 
-        BulkResultDtoOut resultado = controller.importProductsNdjson(cuerpo("{\"titleEs\":\"A\"}\n"), 200).getBody();
+        BulkResultDtoOut result = controller.importProductsNdjson(body("{\"titleEs\":\"A\"}\n"), 200).getBody();
 
-        assertThat(resultado.getCreated()).isEqualTo(1);
-        assertThat(resultado.getErrors()).isEmpty();
+        assertThat(result.getCreated()).isEqualTo(1);
+        assertThat(result.getErrors()).isEmpty();
     }
 
     @Test
-    void siElCuerpoNoSePuedeLeerSeAvisaEnLugarDeDejarUnaImportacionAMedias() throws IOException {
-        HttpServletRequest roto = mock(HttpServletRequest.class);
-        when(roto.getInputStream()).thenThrow(new IOException("conexión cortada"));
+    void ifTheBodyCannotBeReadItIsReportedInsteadOfAHalfDoneImport() throws IOException {
+        HttpServletRequest broken = mock(HttpServletRequest.class);
+        when(broken.getInputStream()).thenThrow(new IOException("conexión cortada"));
 
-        assertThatThrownBy(() -> controller.importProductsNdjson(roto, 200)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> controller.importProductsNdjson(broken, 200)).isInstanceOf(BusinessException.class);
     }
 
     // ─────────────────────── respuestas en lote ───────────────────────
 
     @Test
-    void elBorradoEnLoteInformaDeLosBorradosYDeCadaFalloPorSeparado() {
+    void bulkDeletionReportsTheDeletedOnesAndEachFailureSeparately() {
         // Los lotes no se paran ante el primer error: un producto con pedidos no puede impedir borrar
         // los demás de la selección, pero el motivo tiene que llegar al panel.
         List<UUID> ids = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         when(catalogUseCase.bulkDeleteProducts(ids))
                 .thenReturn(new BulkOutcome(2, List.of("El producto X tiene pedidos")));
 
-        Map<String, Object> cuerpo = controller.bulkDeleteProducts(ids).getBody();
+        Map<String, Object> body = controller.bulkDeleteProducts(ids).getBody();
 
-        assertThat(cuerpo).containsEntry("deleted", 2).containsEntry("failed", 1);
-        assertThat((List<?>) cuerpo.get("errors")).hasSize(1);
+        assertThat(body).containsEntry("deleted", 2).containsEntry("failed", 1);
+        assertThat((List<?>) body.get("errors")).hasSize(1);
     }
 
     @Test
-    void elCambioDeEstadoEnLoteDevuelveElRecuentoYLosMotivos() {
+    void bulkStatusChangeReturnsTheCountAndReasons() {
         List<UUID> ids = List.of(UUID.randomUUID(), UUID.randomUUID());
         when(catalogUseCase.bulkUpdateStatus(ids, "PAUSED")).thenReturn(new BulkOutcome(1, List.of("no existe")));
 
-        Map<String, Object> cuerpo = controller
+        Map<String, Object> body = controller
                 .bulkProductStatus(new AdminCatalogController.BulkStatusRequest(ids, "PAUSED")).getBody();
 
-        assertThat(cuerpo).containsEntry("succeeded", 1).containsEntry("failed", 1);
+        assertThat(body).containsEntry("succeeded", 1).containsEntry("failed", 1);
     }
 
     @Test
-    void elRecuentoDeExportacionSeDevuelveBajoLaClaveCount() {
+    void theExportCountIsReturnedUnderTheCountKey() {
         when(catalogUseCase.countProducts(any())).thenReturn(1363L);
 
         assertThat(controller.exportCount(null, null, null, null, null, null, null, null, null, null, null).getBody())
@@ -366,7 +366,7 @@ class Cov08AdminCatalogControllerTest {
     // ─────────────────────── códigos de respuesta ───────────────────────
 
     @Test
-    void lasOperacionesSinCuerpoRespondenSinContenido() {
+    void operationsWithoutBodyRespondWithNoContent() {
         UUID id = UUID.randomUUID();
 
         assertThat(controller.deleteProduct(id).getStatusCode().value()).isEqualTo(204);
@@ -381,7 +381,7 @@ class Cov08AdminCatalogControllerTest {
     }
 
     @Test
-    void anadirUnaImagenDevuelveCreado() {
+    void addingAnImageReturnsCreated() {
         // 201 y no 200: el panel encadena la subida con la recarga de la galería según el código.
         UUID productId = UUID.randomUUID();
 
@@ -393,7 +393,7 @@ class Cov08AdminCatalogControllerTest {
     // ─────────────────────── edición puntual desde el panel ───────────────────────
 
     @Test
-    void elMapeoDeCategoriasDe1688ConvierteElIdentificadorRecibido() {
+    void the1688CategoryMappingConvertsTheReceivedIdentifier() {
         UUID categoryId = UUID.randomUUID();
         Map<String, String> body = Map.of("categoryId", categoryId.toString(), "external1688Id", "1688-77",
                 "external1688Name", "女装");
@@ -404,7 +404,7 @@ class Cov08AdminCatalogControllerTest {
     }
 
     @Test
-    void elEsquemaDeAtributosTomaValoresPorDefectoCuandoElPanelNoLosManda() {
+    void theAttributeSchemaTakesDefaultsWhenThePanelDoesNotSendThem() {
         // "required" ausente = no obligatorio, y sin posición el atributo va el primero: son los valores
         // que evitan que un alta incompleta deje el esquema en un estado imposible.
         UUID categoryId = UUID.randomUUID();
@@ -418,7 +418,7 @@ class Cov08AdminCatalogControllerTest {
     }
 
     @Test
-    void elEsquemaDeAtributosAceptaLaPosicionComoNumero() {
+    void theAttributeSchemaAcceptsThePositionAsNumber() {
         UUID categoryId = UUID.randomUUID();
         Map<String, Object> body = new HashMap<>();
         body.put("attrKey", "material");
@@ -435,7 +435,7 @@ class Cov08AdminCatalogControllerTest {
 
     /** Sin filtro (ni productIds ni categoryId) → update masivo para todo el catálogo. */
     @Test
-    void elRecargoSinFiltroSeAplicaATodoElCatalogo() {
+    void theUnfilteredSurchargeAppliesToTheWholeCatalog() {
         com.nx036.dropshipping.api.dto.in.AdminSurchargeBulkDtoIn req = new com.nx036.dropshipping.api.dto.in.AdminSurchargeBulkDtoIn(
                 new java.math.BigDecimal("2.00"), null, null);
         when(catalogUseCase.bulkUpdateSurcharge(null, null, new java.math.BigDecimal("2.00"))).thenReturn(1234);
@@ -448,7 +448,7 @@ class Cov08AdminCatalogControllerTest {
 
     /** Con categoryId → update masivo solo de esa categoría. */
     @Test
-    void elRecargoPorCategoriaSoloTocaLosProductosDeEsaCategoria() {
+    void theCategorySurchargeOnlyTouchesProductsOfThatCategory() {
         UUID cat = UUID.randomUUID();
         com.nx036.dropshipping.api.dto.in.AdminSurchargeBulkDtoIn req = new com.nx036.dropshipping.api.dto.in.AdminSurchargeBulkDtoIn(
                 new java.math.BigDecimal("5.00"), null, cat);
@@ -461,7 +461,7 @@ class Cov08AdminCatalogControllerTest {
 
     /** Con productIds → update solo de esos productos (manda sobre categoryId). */
     @Test
-    void elRecargoPorProductoListaMandaSobreLaCategoria() {
+    void theProductListSurchargeTakesPrecedenceOverCategory() {
         UUID a = UUID.randomUUID();
         UUID b = UUID.randomUUID();
         com.nx036.dropshipping.api.dto.in.AdminSurchargeBulkDtoIn req = new com.nx036.dropshipping.api.dto.in.AdminSurchargeBulkDtoIn(

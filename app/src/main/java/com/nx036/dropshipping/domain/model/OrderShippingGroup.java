@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.domain.model;
 
-import com.nx036.dropshipping.domain.enums.ClaseDeBulto;
+import com.nx036.dropshipping.domain.enums.ParcelClass;
 
 /**
  * Cómo viaja una clase de bultos de un pedido DIVIDIDO: por qué línea de qué transportista y a qué precio.
@@ -11,6 +11,6 @@ import com.nx036.dropshipping.domain.enums.ClaseDeBulto;
  *
  * @param amountCents lo que cuesta el porte de ESE grupo en céntimos USD, antes de subvención y derechos
  */
-public record OrderShippingGroup(ClaseDeBulto clase, String carrier, String channelCode, String channelName,
+public record OrderShippingGroup(ParcelClass itemClass, String carrier, String channelCode, String channelName,
         int amountCents) {
 }

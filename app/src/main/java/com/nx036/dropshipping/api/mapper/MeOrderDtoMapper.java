@@ -48,11 +48,11 @@ public class MeOrderDtoMapper {
      * cobrado en su día en vez de re-convertir los USD canónicos a la tasa actual (que deriva ~% con el
      * tiempo y no coincide con Stripe). {@code null} si no aplica (sin pago, otra moneda, pago con wallet).
      */
-    private BigDecimal settlementTotal(List<PaymentEntity> cobros, String ccy) {
+    private BigDecimal settlementTotal(List<PaymentEntity> charges, String ccy) {
         if (ccy == null) {
             return null;
         }
-        return cobros.stream()
+        return charges.stream()
                 .filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED)
                 .filter(p -> p.getSettlementAmount() != null && ccy.equalsIgnoreCase(p.getSettlementCurrency()))
                 .map(p -> p.getSettlementAmount()).findFirst().orElse(null);
@@ -138,14 +138,14 @@ public class MeOrderDtoMapper {
      *
      * @param cobros los del pedido, el más reciente primero: los trae quien lista, de una vez para toda la página
      */
-    public String formatOrderTotal(Order o, List<PaymentEntity> cobros) {
+    public String formatOrderTotal(Order o, List<PaymentEntity> charges) {
         if (o == null) {
             return null;
         }
         String ccy = CurrencyHolder.get();
         BigDecimal total = orderAmounts.totalOf(o, ccy);
         // Pedido pagado: el total de la lista es EXACTAMENTE lo cobrado (settlement), igual que el detalle.
-        BigDecimal settle = settlementTotal(cobros, ccy);
+        BigDecimal settle = settlementTotal(charges, ccy);
         return currencyRateService.formatDisplay(settle != null ? settle : total, ccy);
     }
 

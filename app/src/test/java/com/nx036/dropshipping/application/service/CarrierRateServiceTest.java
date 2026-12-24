@@ -29,27 +29,27 @@ import static org.mockito.Mockito.when;
 class CarrierRateServiceTest {
 
     /** El nombre con el que YunExpress se identifica como transportista. */
-    private static final String NOMBRE_YUN = "YUNEXPRESS";
+    private static final String YUN_NAME = "YUNEXPRESS";
 
     private CarrierRateRepository repository;
-    private CarrierRateService servicio;
+    private CarrierRateService service;
 
     /** La tarifa real de España el 16-oct-2026. */
-    private static CarrierRateEntity tarifa(String canal, double registro, double precioKg, int minGramos) {
-        CarrierRateEntity t = CarrierRateEntity.builder().carrier(NOMBRE_YUN).channelCode(canal).countryCode("ES")
-                .hastaGramos(2_000).registroRmb(BigDecimal.valueOf(registro)).precioRmbKg(BigDecimal.valueOf(precioKg))
-                .minGramos(minGramos).desvioRmb(BigDecimal.ZERO).diasMin(4).diasMax(14).nombreCanal(canal).activo(true)
+    private static CarrierRateEntity tarifa(String canal, double record, double pricePerKg, int minGrams) {
+        CarrierRateEntity t = CarrierRateEntity.builder().carrier(YUN_NAME).channelCode(canal).countryCode("ES")
+                .upToGrams(2_000).registrationRmb(BigDecimal.valueOf(record)).pricePerKgRmb(BigDecimal.valueOf(pricePerKg))
+                .minGrams(minGrams).deviationRmb(BigDecimal.ZERO).minDays(4).maxDays(14).channelName(canal).active(true)
                 .build();
-        t.setMedidoEn(Instant.now());
+        t.setMeasuredAt(Instant.now());
         return t;
     }
 
     @BeforeEach
-    void preparaLaTarifaDeEspana() {
+    void prepareTheSpainRate() {
         repository = mock(CarrierRateRepository.class);
-        when(repository.findByActivoTrue()).thenReturn(List.of(tarifa("FZZXR", 18, 69, 0), tarifa("THPHR", 18, 74, 0),
+        when(repository.findByActiveTrue()).thenReturn(List.of(tarifa("FZZXR", 18, 69, 0), tarifa("THPHR", 18, 74, 0),
                 tarifa("THZXR", 18, 99, 0), tarifa("ZBZXRPH", 23, 110, 100), tarifa("DHZXRPH", 62, 115, 100)));
-        servicio = new CarrierRateService(repository);
+        service = new CarrierRateService(repository);
     }
 
     // ------------------------------------------------------------------ la recta
@@ -63,62 +63,62 @@ class CarrierRateServiceTest {
             // Y el caso que destapó todo: el par de zapatillas, 936 g por la línea de ropa.
             "FZZXR,  936, 82.58",})
     @DisplayName("el importe reproduce al céntimo lo que cotiza el transportista")
-    void reproduceLaTarifaReal(String canal, int gramos, String esperado) {
-        assertThat(servicio.fleteRmb(NOMBRE_YUN, canal, "ES", gramos)).contains(new BigDecimal(esperado));
+    void reproducesTheRealRate(String canal, int grams, String expected) {
+        assertThat(service.freightRmb(YUN_NAME, canal, "ES", grams)).contains(new BigDecimal(expected));
     }
 
     @ParameterizedTest(name = "ZBZXRPH a {0} g sigue costando 34,00")
     @CsvSource({"1", "10", "50", "100"})
     @DisplayName("el mínimo facturable cobra igual por debajo de su umbral")
-    void respetaElMinimoFacturable(int gramos) {
+    void respectsTheBillableMinimum(int grams) {
         // Sin esto, 10 g saldrían a 24,10 y el transportista cobraría 34,00: diez euros de diferencia
         // cada cien envíos, en el canal que justamente se usa para los bultos medianos.
-        assertThat(servicio.fleteRmb(NOMBRE_YUN, "ZBZXRPH", "ES", gramos)).contains(new BigDecimal("34.00"));
+        assertThat(service.freightRmb(YUN_NAME, "ZBZXRPH", "ES", grams)).contains(new BigDecimal("34.00"));
     }
 
     @Test
     @DisplayName("pasado el mínimo, vuelve a mandar la recta")
-    void superadoElMinimoMandaLaRecta() {
-        assertThat(servicio.fleteRmb(NOMBRE_YUN, "ZBZXRPH", "ES", 200)).contains(new BigDecimal("45.00"));
+    void pastTheMinimumTheStraightLineRules() {
+        assertThat(service.freightRmb(YUN_NAME, "ZBZXRPH", "ES", 200)).contains(new BigDecimal("45.00"));
     }
 
     @Test
     @DisplayName("un bulto de peso cero se cobra como uno de un gramo, no como gratis")
     void elPesoCeroNoEsGratis() {
-        assertThat(servicio.fleteRmb(NOMBRE_YUN, "FZZXR", "ES", 0)).contains(new BigDecimal("18.07"));
+        assertThat(service.freightRmb(YUN_NAME, "FZZXR", "ES", 0)).contains(new BigDecimal("18.07"));
     }
 
     // ------------------------------------------------------------------ lo que no se sabe
 
     @Test
     @DisplayName("sin tarifa medida se responde VACÍO, que no es lo mismo que gratis")
-    void sinTarifaNoSeInventa() {
-        assertThat(servicio.fleteRmb(NOMBRE_YUN, "FZZXR", "JP", 500)).isEmpty();
-        assertThat(servicio.fleteRmb(NOMBRE_YUN, "NO_EXISTE", "ES", 500)).isEmpty();
-        assertThat(servicio.deDestino(NOMBRE_YUN, "JP")).isEmpty();
+    void withoutRateNothingIsMadeUp() {
+        assertThat(service.freightRmb(YUN_NAME, "FZZXR", "JP", 500)).isEmpty();
+        assertThat(service.freightRmb(YUN_NAME, "NO_EXISTE", "ES", 500)).isEmpty();
+        assertThat(service.ofDestination(YUN_NAME, "JP")).isEmpty();
     }
 
     @ParameterizedTest(name = "canal o país en blanco: [{0}] [{1}]")
     @CsvSource(value = {"'',ES", "FZZXR,''", "NULO,ES", "FZZXR,NULO"}, nullValues = "NULO")
     @DisplayName("sin canal o sin país no hay tarifa, y no se revienta")
-    void canalOPaisVacio(String canal, String pais) {
-        assertThat(servicio.fleteRmb(NOMBRE_YUN, canal, pais, 500)).isEmpty();
+    void emptyChannelOrCountry(String canal, String pais) {
+        assertThat(service.freightRmb(YUN_NAME, canal, pais, 500)).isEmpty();
     }
 
     @Test
     @DisplayName("el país y el canal se comparan sin distinguir mayúsculas")
-    void comparaSinMayusculas() {
-        assertThat(servicio.fleteRmb(NOMBRE_YUN, "fzzxr", "es", 500)).contains(new BigDecimal("52.50"));
+    void comparesCaseInsensitively() {
+        assertThat(service.freightRmb(YUN_NAME, "fzzxr", "es", 500)).contains(new BigDecimal("52.50"));
     }
 
     @Test
     @DisplayName("si la base falla, se sigue respondiendo con lo que hubiera en memoria")
-    void laBaseCaidaNoTumbaLaCotizacion() {
-        servicio.fleteRmb(NOMBRE_YUN, "FZZXR", "ES", 500); // llena la caché
-        when(repository.findByActivoTrue()).thenThrow(new IllegalStateException("base caída"));
-        servicio.invalida();
+    void aDownDatabaseDoesNotBreakTheQuote() {
+        service.freightRmb(YUN_NAME, "FZZXR", "ES", 500); // llena la caché
+        when(repository.findByActiveTrue()).thenThrow(new IllegalStateException("base caída"));
+        service.invalida();
 
-        assertThat(servicio.fleteRmb(NOMBRE_YUN, "FZZXR", "ES", 500))
+        assertThat(service.freightRmb(YUN_NAME, "FZZXR", "ES", 500))
                 .as("una tarifa de hace un rato vale mucho más que ninguna").isEmpty();
     }
 
@@ -126,105 +126,105 @@ class CarrierRateServiceTest {
 
     @Test
     @DisplayName("una tarifa sin refrescar en diez horas se denuncia como vieja")
-    void denunciaLasTarifasViejas() {
-        CarrierRateEntity rancia = tarifa("FZZXR", 18, 69, 0);
-        rancia.setMedidoEn(Instant.now().minus(11, ChronoUnit.HOURS));
-        when(repository.findByActivoTrue()).thenReturn(List.of(rancia));
+    void reportsStaleRates() {
+        CarrierRateEntity stale = tarifa("FZZXR", 18, 69, 0);
+        stale.setMeasuredAt(Instant.now().minus(11, ChronoUnit.HOURS));
+        when(repository.findByActiveTrue()).thenReturn(List.of(stale));
 
-        assertThat(servicio.lasQueEstanViejas()).hasSize(1);
+        assertThat(service.staleOnes()).hasSize(1);
     }
 
     @Test
     @DisplayName("con el cron al día no se denuncia ninguna")
-    void conElCronAlDiaNoHayViejas() {
-        assertThat(servicio.lasQueEstanViejas()).isEmpty();
+    void withTheCronUpToDateNothingIsStale() {
+        assertThat(service.staleOnes()).isEmpty();
     }
 
     @Test
     @DisplayName("una tarifa remedida con el MISMO precio no cuenta como vieja")
-    void remedirConElMismoPrecioNoLaEnvejece() {
+    void remeasuringAtTheSamePriceDoesNotAgeIt() {
         // El caso real: el cron corría cada tres horas y la tabla decía que llevaba dos días sin
         // refrescarse. `updatedAt` solo cambia cuando cambia un campo, y Hibernate no emite UPDATE
         // si la medición sale idéntica — así que miles de filas recién medidas salían caducadas.
-        CarrierRateEntity reciente = tarifa("FZZXR", 18, 69, 0);
-        reciente.setUpdatedAt(Instant.now().minus(48, ChronoUnit.HOURS));
-        reciente.setMedidoEn(Instant.now());
-        when(repository.findByActivoTrue()).thenReturn(List.of(reciente));
+        CarrierRateEntity recent = tarifa("FZZXR", 18, 69, 0);
+        recent.setUpdatedAt(Instant.now().minus(48, ChronoUnit.HOURS));
+        recent.setMeasuredAt(Instant.now());
+        when(repository.findByActiveTrue()).thenReturn(List.of(recent));
 
-        assertThat(servicio.lasQueEstanViejas()).isEmpty();
+        assertThat(service.staleOnes()).isEmpty();
     }
 
     @Test
     @DisplayName("una tarifa sin fecha cuenta como vieja: no se sabe de cuándo es")
-    void sinFechaCuentaComoVieja() {
-        CarrierRateEntity sinFecha = tarifa("FZZXR", 18, 69, 0);
-        sinFecha.setMedidoEn(null);
-        when(repository.findByActivoTrue()).thenReturn(List.of(sinFecha));
+    void withoutDateItCountsAsStale() {
+        CarrierRateEntity noDate = tarifa("FZZXR", 18, 69, 0);
+        noDate.setMeasuredAt(null);
+        when(repository.findByActiveTrue()).thenReturn(List.of(noDate));
 
-        assertThat(servicio.lasQueEstanViejas()).hasSize(1);
+        assertThat(service.staleOnes()).hasSize(1);
     }
 
     // ------------------------------------------------------------------ el tramo
 
     @Test
     @DisplayName("un peso por encima del tramo medido no tiene tarifa")
-    void porEncimaDelTramoNoHayTarifa() {
+    void aboveTheTierThereIsNoRate() {
         // El tramo llega a 2 kg porque el contrato no admite más por bulto. Devolver el precio de la
         // recta extrapolado sería inventarse una tarifa que el transportista no ha dado.
-        assertThat(servicio.fleteRmb(NOMBRE_YUN, "FZZXR", "ES", 2_500)).isEmpty();
+        assertThat(service.freightRmb(YUN_NAME, "FZZXR", "ES", 2_500)).isEmpty();
     }
 
     @Test
     @DisplayName("de destino devuelve todos los canales de ese país, para cotizarlos de una vez")
-    void deDestinoDevuelveTodosLosCanales() {
-        assertThat(servicio.deDestino(NOMBRE_YUN, "ES")).hasSize(5);
+    void forDestinationReturnsAllChannels() {
+        assertThat(service.ofDestination(YUN_NAME, "ES")).hasSize(5);
     }
 
     // ------------------------------------------------------------------ un canal, una opción
 
     @Test
     @DisplayName("un canal con muchos TRAMOS sigue siendo UN canal")
-    void losTramosNoMultiplicanElCanal() {
+    void tiersDoNotMultiplyTheChannel() {
         // Cada canal tiene dieciséis tramos guardados. Quien cotiza recorre los CANALES, no las
         // filas: confundirlos ofrecería el mismo envío dieciséis veces en el checkout.
-        List<CarrierRateEntity> tramos = new ArrayList<>();
-        for (int hasta : new int[]{10, 50, 100, 200, 500, 1_000, 2_000}) {
+        List<CarrierRateEntity> tiers = new ArrayList<>();
+        for (int until : new int[]{10, 50, 100, 200, 500, 1_000, 2_000}) {
             CarrierRateEntity t = tarifa("FZZXR", 18, 69, 0);
-            t.setHastaGramos(hasta);
-            tramos.add(t);
+            t.setUpToGrams(until);
+            tiers.add(t);
         }
-        when(repository.findByActivoTrue()).thenReturn(tramos);
-        servicio.invalida();
+        when(repository.findByActiveTrue()).thenReturn(tiers);
+        service.invalida();
 
-        assertThat(servicio.canalesDe(NOMBRE_YUN, "ES")).containsExactly("FZZXR");
-        assertThat(servicio.tramosDe(NOMBRE_YUN, "ES", "FZZXR")).hasSize(7);
+        assertThat(service.canalesDe(YUN_NAME, "ES")).containsExactly("FZZXR");
+        assertThat(service.tiersOf(YUN_NAME, "ES", "FZZXR")).hasSize(7);
     }
 
     @Test
     @DisplayName("los tramos salen ORDENADOS por techo, aunque la base los devuelva barajados")
-    void losTramosSalenOrdenados() {
-        List<CarrierRateEntity> desordenados = new ArrayList<>();
-        for (int hasta : new int[]{2_000, 10, 500, 100}) {
+    void tiersComeOutSorted() {
+        List<CarrierRateEntity> unordered = new ArrayList<>();
+        for (int until : new int[]{2_000, 10, 500, 100}) {
             CarrierRateEntity t = tarifa("FZZXR", 18, 69, 0);
-            t.setHastaGramos(hasta);
-            desordenados.add(t);
+            t.setUpToGrams(until);
+            unordered.add(t);
         }
-        when(repository.findByActivoTrue()).thenReturn(desordenados);
-        servicio.invalida();
+        when(repository.findByActiveTrue()).thenReturn(unordered);
+        service.invalida();
 
         // Se ordenan al cargar y no al consultar: la tabla son miles de filas y se lee miles de veces
         // entre refresco y refresco. Si llegaran sin ordenar, «el primero que cubre el peso» sería
         // cualquiera, y se cobraría el tramo equivocado.
-        assertThat(servicio.tramosDe(NOMBRE_YUN, "ES", "FZZXR")).extracting(CarrierRateEntity::getHastaGramos)
+        assertThat(service.tiersOf(YUN_NAME, "ES", "FZZXR")).extracting(CarrierRateEntity::getUpToGrams)
                 .containsExactly(10, 100, 500, 2_000);
     }
 
     @Test
     @DisplayName("sin canal o sin país, no hay tramos y no se revienta")
-    void tramosSinCanalOSinPais() {
-        assertThat(servicio.tramosDe(NOMBRE_YUN, "ES", "")).isEmpty();
-        assertThat(servicio.tramosDe(NOMBRE_YUN, "", "FZZXR")).isEmpty();
-        assertThat(servicio.canalesDe(NOMBRE_YUN, null)).isEmpty();
+    void tiersWithoutChannelOrCountry() {
+        assertThat(service.tiersOf(YUN_NAME, "ES", "")).isEmpty();
+        assertThat(service.tiersOf(YUN_NAME, "", "FZZXR")).isEmpty();
+        assertThat(service.canalesDe(YUN_NAME, null)).isEmpty();
     }
 
     // ------------------------------------------------------------------ lo que cabe por el mismo precio
@@ -232,26 +232,26 @@ class CarrierRateServiceTest {
     @ParameterizedTest(name = "de {0} g caben {1} más sin pagar otro escalón")
     @CsvSource({"70, 30", "100, 0", "101, 99", "160, 40"})
     @DisplayName("donde se tarifa a escalones de 100 g, dice cuánto falta para el siguiente")
-    void loQueFaltaParaElEscalon(int gramos, int esperado) {
-        CarrierRateEntity emiratos = tarifa("THPHR", 18, 74, 0);
-        emiratos.setCountryCode("AE");
-        emiratos.setEscalonGramos(100);
-        when(repository.findByActivoTrue()).thenReturn(List.of(emiratos));
-        servicio.invalida();
+    void whatIsLeftUntilTheStep(int grams, int expected) {
+        CarrierRateEntity emirates = tarifa("THPHR", 18, 74, 0);
+        emirates.setCountryCode("AE");
+        emirates.setStepGrams(100);
+        when(repository.findByActiveTrue()).thenReturn(List.of(emirates));
+        service.invalida();
 
-        assertThat(servicio.gramosAlMismoPrecio(NOMBRE_YUN, "THPHR", "AE", gramos)).isEqualTo(esperado);
+        assertThat(service.gramsAtSamePrice(YUN_NAME, "THPHR", "AE", grams)).isEqualTo(expected);
     }
 
     @Test
     @DisplayName("bajo el mínimo facturable, lo que falta hasta él también es gratis")
-    void hastaElMinimoFacturableNoSePagaMas() {
-        assertThat(servicio.gramosAlMismoPrecio(NOMBRE_YUN, "ZBZXRPH", "ES", 40)).isEqualTo(60);
+    void upToTheBillableMinimumNothingMoreIsPaid() {
+        assertThat(service.gramsAtSamePrice(YUN_NAME, "ZBZXRPH", "ES", 40)).isEqualTo(60);
     }
 
     @Test
     @DisplayName("en España cada gramo cuenta: no se promete sitio gratis")
-    void enUnaRectaNoHayEscalon() {
-        assertThat(servicio.gramosAlMismoPrecio(NOMBRE_YUN, "THPHR", "ES", 70)).isZero();
-        assertThat(servicio.gramosAlMismoPrecio(NOMBRE_YUN, "THPHR", "JP", 70)).as("sin tarifa medida").isZero();
+    void aStraightLineHasNoStep() {
+        assertThat(service.gramsAtSamePrice(YUN_NAME, "THPHR", "ES", 70)).isZero();
+        assertThat(service.gramsAtSamePrice(YUN_NAME, "THPHR", "JP", 70)).as("sin tarifa medida").isZero();
     }
 }

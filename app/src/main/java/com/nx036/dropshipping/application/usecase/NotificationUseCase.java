@@ -54,7 +54,7 @@ public interface NotificationUseCase {
     void viewedProducts(UUID userId, String lang, List<Map<String, Object>> groups);
 
     /** Título y cuerpo de un aviso ya escritos en un idioma. */
-    record TextoDeAviso(String title, String body) {
+    record NoticeText(String title, String body) {
     }
 
     /**
@@ -65,7 +65,7 @@ public interface NotificationUseCase {
      * <p>Cada usuario lo recibe en SU idioma ({@code users.language}; español si no tiene) y lo lee después en el
      * de la pantalla: {@code textoPorIdioma} se llama una vez por cada uno de los ocho y los textos van guardados.
      */
-    int broadcast(Function<String, TextoDeAviso> textoPorIdioma, String eventType);
+    int broadcast(Function<String, NoticeText> textByLanguage, String eventType);
 
     /**
      * Deja en el buzón (y, por el evento del buzón, en el móvil) el aviso de que el pedido salió o llegó, o de

@@ -38,13 +38,13 @@ class CatalogReindexRunnerTest {
 
     @Test
     @DisplayName("el relleno indexa solo lo que falta y no arrastra el espejado")
-    void elRellenoSoloIndexaLoQueFalta() {
-        when(productIndexer.completaLosQueFaltan()).thenReturn(5_234);
+    void backfillOnlyIndexesWhatIsMissing() {
+        when(productIndexer.completeMissing()).thenReturn(5_234);
         runner.tryAcquire();
 
-        runner.completaAsync();
+        runner.completeAsync();
 
-        verify(productIndexer).completaLosQueFaltan();
+        verify(productIndexer).completeMissing();
         // Ni reconstruye —eso purga— ni dispara el espejado de imágenes: esto es una reparación del
         // índice, no la sincronización completa del panel.
         verify(productIndexer, never()).reindexAll();
@@ -54,18 +54,18 @@ class CatalogReindexRunnerTest {
 
     @Test
     @DisplayName("si el relleno revienta, el cerrojo queda libre")
-    void siElRellenoRevientaSueltaElCerrojo() {
-        when(productIndexer.completaLosQueFaltan()).thenThrow(new IllegalStateException("opensearch caído"));
+    void ifBackfillCrashesItReleasesTheLock() {
+        when(productIndexer.completeMissing()).thenThrow(new IllegalStateException("opensearch caído"));
         runner.tryAcquire();
 
-        runner.completaAsync();
+        runner.completeAsync();
 
         assertThat(runner.isRunning()).isFalse();
     }
 
     @Test
     @DisplayName("el reindexado completo arrastra el espejado pendiente")
-    void elReindexadoCompletoArrastraElEspejado() {
+    void fullReindexAlsoTriggersMirroring() {
         when(productIndexer.reindexAll()).thenReturn(11_968);
         runner.tryAcquire();
 
@@ -80,7 +80,7 @@ class CatalogReindexRunnerTest {
 
     @Test
     @DisplayName("si el reindexado revienta, el cerrojo queda libre")
-    void siElReindexadoRevientaSueltaElCerrojo() {
+    void ifReindexCrashesItReleasesTheLock() {
         when(productIndexer.reindexAll()).thenThrow(new IllegalStateException("opensearch caído"));
         runner.tryAcquire();
 
@@ -92,7 +92,7 @@ class CatalogReindexRunnerTest {
     /** Dos pasadas a la vez se pelearían por el mismo índice; la segunda no debe entrar. */
     @Test
     @DisplayName("solo una pasada puede tomar el cerrojo")
-    void soloUnaPasadaTomaElCerrojo() {
+    void onlyOnePassTakesTheLock() {
         assertThat(runner.tryAcquire()).isTrue();
         assertThat(runner.tryAcquire()).isFalse();
     }
@@ -100,7 +100,7 @@ class CatalogReindexRunnerTest {
     /** Sin pasada terminada todavía, el panel tiene que poder distinguirlo de «cero productos». */
     @Test
     @DisplayName("antes de la primera pasada no dice cero, dice que no hay dato")
-    void antesDeLaPrimeraPasadaNoDiceCero() {
+    void beforeTheFirstPassItDoesNotReportZero() {
         assertThat(runner.lastIndexed()).isEqualTo(-1);
         assertThat(runner.isRunning()).isFalse();
     }

@@ -52,7 +52,7 @@ class CheckoutPreviewQuantityTest {
     private final AffiliateProgramService affiliate = mock(AffiliateProgramService.class);
 
     /** Sin promociones: esta prueba mide el tope de cantidad por línea, no las rebajas. */
-    private final PromotionService promociones = mock(PromotionService.class);
+    private final PromotionService promotions = mock(PromotionService.class);
 
     private final com.nx036.dropshipping.application.service.CustomsDutyLinesService dutyLines = new com.nx036.dropshipping.application.service.CustomsDutyLinesService(
             null);
@@ -66,10 +66,10 @@ class CheckoutPreviewQuantityTest {
     private final CustomsDeclarationGroupService declarationGroups = mock(CustomsDeclarationGroupService.class);
 
     /** Sin escalera de cantidades: estas pruebas miden otra cosa y un tramo la falsearía. */
-    private final ProductPriceTierRepository tramos = mock(ProductPriceTierRepository.class);
+    private final ProductPriceTierRepository tiers = mock(ProductPriceTierRepository.class);
 
-    private final CheckoutPreviewService service = new CheckoutPreviewService(shipping, totals, subvenciones(), pricing,
-            currency, products, tramos, dutyLines, affiliate, promociones, orderAmounts, declarationGroups);
+    private final CheckoutPreviewService service = new CheckoutPreviewService(shipping, totals, subsidies(), pricing,
+            currency, products, tiers, dutyLines, affiliate, promotions, orderAmounts, declarationGroups);
 
     private final UUID productId = UUID.randomUUID();
 
@@ -77,7 +77,7 @@ class CheckoutPreviewQuantityTest {
         ProductEntity product = mock(ProductEntity.class, RETURNS_DEEP_STUBS);
         // La recotización por tope de valor no interesa aquí: sin ella la vista previa no toca la lista de opciones.
         lenient().when(totals
-                .computeConTope(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(), any(), any())
+                .computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(), any(), any())
                 .cotizacion()).thenReturn(null);
         lenient().when(products.findById(productId)).thenReturn(Optional.of(product));
         lenient().when(pricing.priceFor(any(), any(), anyInt(), any()).retailUsd())
@@ -91,7 +91,7 @@ class CheckoutPreviewQuantityTest {
     }
 
     @Test
-    void unaCantidadPorEncimaDelTopeSeAcotaEnLugarDeReventar() {
+    void aQuantityAboveTheCapIsClampedInsteadOfCrashing() {
         stubUnitPriceOf("1.00");
 
         CheckoutPreviewService.Preview preview = service.compute("ES", null,
@@ -102,7 +102,7 @@ class CheckoutPreviewQuantityTest {
     }
 
     @Test
-    void unaCantidadDesmesuradaNoLanzaExcepcion() {
+    void anOversizedQuantityThrowsNoException() {
         stubUnitPriceOf("1.00");
 
         assertThatCode(() -> service.compute("ES", null,
@@ -111,7 +111,7 @@ class CheckoutPreviewQuantityTest {
     }
 
     @Test
-    void unaCantidadCeroONegativaCuentaComoUnaUnidad() {
+    void aZeroOrNegativeQuantityCountsAsOneUnit() {
         stubUnitPriceOf("7.50");
 
         assertThat(service.compute("ES", null, List.of(new CheckoutPreviewService.Line(productId, null, 0)), null)
@@ -121,7 +121,7 @@ class CheckoutPreviewQuantityTest {
     }
 
     @Test
-    void unaCantidadNormalNoSeToca() {
+    void aNormalQuantityIsNotTouched() {
         stubUnitPriceOf("2.50");
 
         assertThat(service.compute("ES", null, List.of(new CheckoutPreviewService.Line(productId, null, 4)), null)
@@ -133,11 +133,11 @@ class CheckoutPreviewQuantityTest {
      * verdad (multiplicar por la tasa y redondear al céntimo) en lugar de una constante: lo que estos
      * casos miden es precisamente CUÁNDO se redondea.
      */
-    private void stubProductoEnEuros(String retailUsd) {
+    private void stubProductInEuros(String retailUsd) {
         ProductEntity product = mock(ProductEntity.class, RETURNS_DEEP_STUBS);
         // La recotización por tope de valor no interesa aquí: sin ella la vista previa no toca la lista de opciones.
         lenient().when(totals
-                .computeConTope(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(), any(), any())
+                .computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(), any(), any())
                 .cotizacion()).thenReturn(null);
         lenient().when(products.findById(productId)).thenReturn(Optional.of(product));
         lenient().when(pricing.priceFor(any(), any(), anyInt(), any()).retailUsd())
@@ -154,11 +154,11 @@ class CheckoutPreviewQuantityTest {
     }
 
     @Test
-    void elImporteDeLineaSeRedondeaUnaSolaVezYNoUnaVezPorUnidad() {
+    void lineAmountIsRoundedOnceAndNotOncePerUnit() {
         // El caso que destapó el cobro de más: 0,15 $ al cambio 0,92 son 0,138 € la unidad, que en
         // pantalla es 0,14 €. Multiplicando ESE número por 100 salían 14,00 €, cuando 100 unidades son
         // 15,00 $ = 13,80 €. Veinte céntimos de más (+1,45 %) que la pasarela liquidaba de verdad.
-        stubProductoEnEuros("0.15");
+        stubProductInEuros("0.15");
 
         CheckoutPreviewService.Preview preview = service.compute("ES", null,
                 List.of(new CheckoutPreviewService.Line(productId, null, 100)), null);
@@ -170,9 +170,9 @@ class CheckoutPreviewQuantityTest {
     }
 
     @Test
-    void conUnaUnidadElImporteDeLineaEsExactamenteElUnitario() {
+    void withOneUnitTheLineAmountIsExactlyTheUnitPrice() {
         // La corrección no puede mover el precio de una unidad suelta: ahí no hay nada que multiplicar.
-        stubProductoEnEuros("0.15");
+        stubProductInEuros("0.15");
 
         CheckoutPreviewService.Preview preview = service.compute("ES", null,
                 List.of(new CheckoutPreviewService.Line(productId, null, 1)), null);
@@ -184,10 +184,10 @@ class CheckoutPreviewQuantityTest {
     }
 
     @Test
-    void elResumenPublicaElImporteDeCadaLineaParaQueLaSumaCuadre() {
+    void summaryExposesEachLineAmountSoTheSumAddsUp() {
         // Contrapartida obligatoria: si el total deja de ser «unitario × cantidad», el cliente tiene que
         // ver de dónde sale. La línea viaja con las dos cifras: 0,14 € /ud y 13,80 € de importe.
-        stubProductoEnEuros("0.15");
+        stubProductInEuros("0.15");
 
         CheckoutPreviewService.Preview preview = service.compute("ES", null,
                 List.of(new CheckoutPreviewService.Line(productId, null, 100)), null);
@@ -209,17 +209,17 @@ class CheckoutPreviewQuantityTest {
      * <p>Real y no simulada a propósito: estas pruebas miden importes, y un doble que devolviera cero
      * escondería justo el descuento que hoy forma parte del desglose.
      */
-    private static com.nx036.dropshipping.application.service.ProductSubsidyService subvenciones() {
-        com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService divisa = org.mockito.Mockito
+    private static com.nx036.dropshipping.application.service.ProductSubsidyService subsidies() {
+        com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService currency = org.mockito.Mockito
                 .mock(com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService.class);
         org.mockito.Mockito.lenient()
-                .when(divisa.toUsd(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+                .when(currency.toUsd(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(new java.math.BigDecimal("5.85"));
         // El país del precio cobra el cargo por partida (UE): el subsidio de arancel va en el precio.
-        com.nx036.dropshipping.application.service.CustomsValuationService aduana = org.mockito.Mockito
+        com.nx036.dropshipping.application.service.CustomsValuationService customs = org.mockito.Mockito
                 .mock(com.nx036.dropshipping.application.service.CustomsValuationService.class);
-        org.mockito.Mockito.lenient().when(aduana.perArticleFeeUsdCents(org.mockito.ArgumentMatchers.any()))
+        org.mockito.Mockito.lenient().when(customs.perArticleFeeUsdCents(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(500);
-        return new com.nx036.dropshipping.application.service.ProductSubsidyService(divisa, aduana);
+        return new com.nx036.dropshipping.application.service.ProductSubsidyService(currency, customs);
     }
 }

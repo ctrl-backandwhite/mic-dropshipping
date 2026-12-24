@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.application.service.GuiasDelPedido;
+import com.nx036.dropshipping.application.service.OrderWaybills;
 import com.nx036.dropshipping.application.service.SupplierPurchaseService;
 import com.nx036.dropshipping.application.service.SupplierPurchaseService.PurchaseView;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
@@ -16,7 +16,7 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.SupplierPurchase
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierPurchaseItemRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository.FilaDeLaCola;
+import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository.QueueRow;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -60,7 +60,7 @@ class SupplierPurchaseServiceTest {
     @Mock
     OrderRepository orderRepository;
     @Mock
-    GuiasDelPedido guias;
+    OrderWaybills waybills;
 
     @InjectMocks
     SupplierPurchaseService service;
@@ -93,14 +93,14 @@ class SupplierPurchaseServiceTest {
     }
 
     @Test
-    void dosLineasDelMismoProveedorSonUnaSolaCompra() {
+    void twoLinesFromTheSameSupplierAreASinglePurchase() {
         withWarehouse();
         UUID product = productOf(SUPPLIER_A);
-        UUID otro = productOf(SUPPLIER_A);
+        UUID other = productOf(SUPPLIER_A);
         when(purchaseRepository.existsByOrderId(ORDER_ID)).thenReturn(false);
-        creaLaCompraAlInsertar();
+        createsThePurchaseOnInsert();
 
-        service.planPurchases(order(List.of(line(product, 1), line(otro, 2))));
+        service.planPurchases(order(List.of(line(product, 1), line(other, 2))));
 
         // Un solo bulto: el proveedor manda un paquete con las dos líneas.
         verify(purchaseRepository, times(1)).insertIfAbsent(eq(ORDER_ID), eq(SUPPLIER_A), any(), any());
@@ -108,19 +108,19 @@ class SupplierPurchaseServiceTest {
     }
 
     @Test
-    void dosProveedoresSonDosCompras() {
+    void twoSuppliersAreTwoPurchases() {
         withWarehouse();
         UUID deA = productOf(SUPPLIER_A);
         UUID deB = productOf(SUPPLIER_B);
         when(purchaseRepository.existsByOrderId(ORDER_ID)).thenReturn(false);
-        creaLaCompraAlInsertar();
+        createsThePurchaseOnInsert();
 
         service.planPurchases(order(List.of(line(deA, 1), line(deB, 1))));
 
-        ArgumentCaptor<UUID> proveedores = ArgumentCaptor.forClass(UUID.class);
-        verify(purchaseRepository, times(2)).insertIfAbsent(eq(ORDER_ID), proveedores.capture(), eq("CNCHASHAN"),
+        ArgumentCaptor<UUID> suppliers = ArgumentCaptor.forClass(UUID.class);
+        verify(purchaseRepository, times(2)).insertIfAbsent(eq(ORDER_ID), suppliers.capture(), eq("CNCHASHAN"),
                 any());
-        assertThat(proveedores.getAllValues()).containsExactlyInAnyOrder(SUPPLIER_A, SUPPLIER_B);
+        assertThat(suppliers.getAllValues()).containsExactlyInAnyOrder(SUPPLIER_A, SUPPLIER_B);
     }
 
     /**
@@ -129,20 +129,20 @@ class SupplierPurchaseServiceTest {
      * Si otra transacción ya creó la compra, el insertar-si-falta devuelve 0 y NO se tocan sus líneas.
      */
     @Test
-    void siOtraTransaccionYaCreoLaCompraNoSeDuplicaNiSeToca() {
+    void ifAnotherTransactionAlreadyCreatedThePurchaseItIsNotDuplicatedOrTouched() {
         withWarehouse();
-        UUID producto = productOf(SUPPLIER_A);
+        UUID product = productOf(SUPPLIER_A);
         when(purchaseRepository.existsByOrderId(ORDER_ID)).thenReturn(false);
         when(purchaseRepository.insertIfAbsent(any(), any(), any(), any())).thenReturn(0);
 
-        service.planPurchases(order(List.of(line(producto, 1))));
+        service.planPurchases(order(List.of(line(product, 1))));
 
         verify(purchaseRepository, never()).save(any());
         verifyNoInteractions(itemRepository);
     }
 
     /** El insertar-si-falta crea la fila (1) y luego se relee con su id, como haría la base. */
-    private void creaLaCompraAlInsertar() {
+    private void createsThePurchaseOnInsert() {
         when(purchaseRepository.insertIfAbsent(any(), any(), any(), any())).thenReturn(1);
         when(purchaseRepository.findByOrderIdAndSupplierId(any(), any())).thenAnswer(inv -> {
             SupplierPurchaseEntity p = new SupplierPurchaseEntity();
@@ -154,7 +154,7 @@ class SupplierPurchaseServiceTest {
     }
 
     @Test
-    void unSegundoWebhookDePagoNoDuplicaLaListaDeLaCompra() {
+    void aSecondPaymentWebhookDoesNotDuplicateThePurchaseList() {
         when(purchaseRepository.existsByOrderId(ORDER_ID)).thenReturn(true);
 
         service.planPurchases(order(List.of(line(UUID.randomUUID(), 1))));
@@ -164,19 +164,19 @@ class SupplierPurchaseServiceTest {
     }
 
     @Test
-    void unaLineaSinProveedorNoFabricaUnaCompraANadie() {
+    void aLineWithoutSupplierDoesNotCreateAPurchaseForNobody() {
         withWarehouse();
-        UUID huerfano = UUID.randomUUID();
-        when(productRepository.findById(huerfano)).thenReturn(Optional.empty());
+        UUID orphan = UUID.randomUUID();
+        when(productRepository.findById(orphan)).thenReturn(Optional.empty());
         when(purchaseRepository.existsByOrderId(ORDER_ID)).thenReturn(false);
 
-        service.planPurchases(order(List.of(line(huerfano, 1))));
+        service.planPurchases(order(List.of(line(orphan, 1))));
 
         verify(purchaseRepository, never()).save(any());
     }
 
     @Test
-    void sinMercanciaCompradaNoSePuedeEmitirLaGuiaInternacional() {
+    void withoutPurchasedGoodsTheInternationalWaybillCannotBeIssued() {
         when(purchaseRepository.existsByOrderId(ORDER_ID)).thenReturn(true);
         when(purchaseRepository.existsByOrderIdAndStatusIn(eq(ORDER_ID), anyCollection())).thenReturn(true);
 
@@ -184,7 +184,7 @@ class SupplierPurchaseServiceTest {
     }
 
     @Test
-    void conTodosLosBultosEnCaminoSePuedeEmitirLaGuia() {
+    void withAllParcelsOnTheWayTheWaybillCanBeIssued() {
         when(purchaseRepository.existsByOrderId(ORDER_ID)).thenReturn(true);
         when(purchaseRepository.existsByOrderIdAndStatusIn(eq(ORDER_ID), anyCollection())).thenReturn(false);
 
@@ -192,7 +192,7 @@ class SupplierPurchaseServiceTest {
     }
 
     @Test
-    void losPedidosAnterioresAEstaFuncionalidadNoSeQuedanBloqueados() {
+    void ordersPriorToThisFeatureDoNotStayBlocked() {
         // Sin compras registradas su mercancía se gestionó fuera del sistema: bloquearlos ahora
         // congelaría envíos que ya estaban en marcha.
         when(purchaseRepository.existsByOrderId(ORDER_ID)).thenReturn(false);
@@ -202,7 +202,7 @@ class SupplierPurchaseServiceTest {
     }
 
     @Test
-    void registrarLaCompraGuardaElCosteRealYPasaAComprada() {
+    void registeringThePurchaseStoresTheRealCostAndMovesToPurchased() {
         UUID id = UUID.randomUUID();
         SupplierPurchaseEntity p = SupplierPurchaseEntity.builder().id(id).status(SupplierPurchaseStatus.PENDING)
                 .build();
@@ -219,7 +219,7 @@ class SupplierPurchaseServiceTest {
     }
 
     @Test
-    void elSeguimientoNacionalSeGuardaSinEspaciosPeroSinCambiarleLasMayusculas() {
+    void domesticTrackingIsStoredWithoutSpacesButKeepingItsCase() {
         // El almacén empareja por coincidencia exacta: normalizar el número rompería el emparejamiento.
         UUID id = UUID.randomUUID();
         SupplierPurchaseEntity p = SupplierPurchaseEntity.builder().id(id).status(SupplierPurchaseStatus.PURCHASED)
@@ -234,44 +234,44 @@ class SupplierPurchaseServiceTest {
     }
 
     @Test
-    void avisaDeLosBultosQueLlevanDemasiadoTiempoEnElAlmacen() {
-        SupplierPurchaseEntity viejo = SupplierPurchaseEntity.builder().id(UUID.randomUUID())
+    void warnsAboutParcelsTooLongInTheWarehouse() {
+        SupplierPurchaseEntity oldOne = SupplierPurchaseEntity.builder().id(UUID.randomUUID())
                 .status(SupplierPurchaseStatus.AT_WAREHOUSE).receivedAt(Instant.now().minus(25, ChronoUnit.DAYS))
                 .build();
-        SupplierPurchaseEntity reciente = SupplierPurchaseEntity.builder().id(UUID.randomUUID())
+        SupplierPurchaseEntity recent = SupplierPurchaseEntity.builder().id(UUID.randomUUID())
                 .status(SupplierPurchaseStatus.AT_WAREHOUSE).receivedAt(Instant.now().minus(3, ChronoUnit.DAYS))
                 .build();
-        SupplierPurchaseEntity sinFecha = SupplierPurchaseEntity.builder().id(UUID.randomUUID())
+        SupplierPurchaseEntity noDate = SupplierPurchaseEntity.builder().id(UUID.randomUUID())
                 .status(SupplierPurchaseStatus.AT_WAREHOUSE).build();
         when(purchaseRepository.findByStatusInOrderByCreatedAtAsc(anyCollection()))
-                .thenReturn(List.of(viejo, reciente, sinFecha));
+                .thenReturn(List.of(oldOne, recent, noDate));
 
-        List<SupplierPurchaseEntity> enRiesgo = service.atRiskOfDestruction();
+        List<SupplierPurchaseEntity> atRisk = service.atRiskOfDestruction();
 
-        assertThat(enRiesgo).containsExactly(viejo);
+        assertThat(atRisk).containsExactly(oldOne);
     }
 
     @Test
-    void unBultoYaRegistradoPorApiNoSaleEnElAvisoDeDestruccion() {
+    void aParcelAlreadyRegisteredViaApiIsNotInTheDestructionWarning() {
         // Qué se rompería: el aviso de «20 días sin instrucciones» saltaría para bultos que SÍ tienen orden
         // en el almacén, y el admin dejaría de fiarse de la lista que le salva de la destrucción.
-        SupplierPurchaseEntity registrado = SupplierPurchaseEntity.builder().id(UUID.randomUUID())
+        SupplierPurchaseEntity registered = SupplierPurchaseEntity.builder().id(UUID.randomUUID())
                 .status(SupplierPurchaseStatus.AT_WAREHOUSE).receivedAt(Instant.now().minus(25, ChronoUnit.DAYS))
                 .packOrderNo("OC-1").build();
-        when(purchaseRepository.findByStatusInOrderByCreatedAtAsc(anyCollection())).thenReturn(List.of(registrado));
+        when(purchaseRepository.findByStatusInOrderByCreatedAtAsc(anyCollection())).thenReturn(List.of(registered));
 
         assertThat(service.atRiskOfDestruction()).isEmpty();
     }
 
     @Test
-    void registrarPorApiAnotaLaOrdenSinMoverElEstadoFisicoDelBulto() {
+    void registeringViaApiNotesTheOrderWithoutMovingThePhysicalParcelStatus() {
         // El registro ocurre con el bulto aún en tránsito: pasarlo a PACKED borraría el seguimiento de
         // llegada que el admin necesita para saber cuándo corre el reloj de los 30 días.
         SupplierPurchaseEntity viva = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.IN_TRANSIT).build();
-        SupplierPurchaseEntity cancelada = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+        SupplierPurchaseEntity cancelled = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.CANCELLED).build();
-        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(viva, cancelada));
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(viva, cancelled));
         when(purchaseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service.markRegisteredByApi(ORDER_ID, List.of(), "OC-9", "REPACKAGING");
@@ -282,45 +282,45 @@ class SupplierPurchaseServiceTest {
         assertThat(viva.getPackSubmittedAt()).isNotNull();
         // exportedAt la saca de la cola del .xls.
         assertThat(viva.getExportedAt()).isNotNull();
-        assertThat(cancelada.getPackOrderNo()).isNull();
-        verify(purchaseRepository, never()).save(cancelada);
+        assertThat(cancelled.getPackOrderNo()).isNull();
+        verify(purchaseRepository, never()).save(cancelled);
     }
 
     @Test
-    void registrarUnGrupoSoloAnotaLasComprasDeEseGrupo() {
+    void registeringAGroupOnlyNotesThatGroupsPurchases() {
         // Qué se rompería: el pedido tiene dos pedidos de almacén y el segundo en registrarse pisaría el
         // número de orden del primero en TODAS las compras; el aviso de destrucción miraría la orden equivocada.
-        SupplierPurchaseEntity delGrupo = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+        SupplierPurchaseEntity ofGroup = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.IN_TRANSIT).domesticTracking("SF1").build();
-        SupplierPurchaseEntity deOtro = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+        SupplierPurchaseEntity ofAnother = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.IN_TRANSIT).domesticTracking("JT2").packOrderNo("OC-1").build();
-        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(delGrupo, deOtro));
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(ofGroup, ofAnother));
         when(purchaseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service.markRegisteredByApi(ORDER_ID, List.of("SF1"), "OC-2", "SPLIT");
 
-        assertThat(delGrupo.getPackOrderNo()).isEqualTo("OC-2");
-        assertThat(deOtro.getPackOrderNo()).isEqualTo("OC-1");
-        verify(purchaseRepository, never()).save(deOtro);
+        assertThat(ofGroup.getPackOrderNo()).isEqualTo("OC-2");
+        assertThat(ofAnother.getPackOrderNo()).isEqualTo("OC-1");
+        verify(purchaseRepository, never()).save(ofAnother);
     }
 
     @Test
-    void anularUnGrupoSoloLimpiaLasComprasDeEseGrupo() {
-        SupplierPurchaseEntity delGrupo = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+    void voidingAGroupOnlyClearsThatGroupsPurchases() {
+        SupplierPurchaseEntity ofGroup = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.IN_TRANSIT).domesticTracking("SF1").packOrderNo("OC-2").build();
-        SupplierPurchaseEntity deOtro = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+        SupplierPurchaseEntity ofAnother = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.IN_TRANSIT).domesticTracking("JT2").packOrderNo("OC-1").build();
-        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(delGrupo, deOtro));
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(ofGroup, ofAnother));
         when(purchaseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service.clearRegistrationByApi(ORDER_ID, List.of("SF1"));
 
-        assertThat(delGrupo.getPackOrderNo()).isNull();
-        assertThat(deOtro.getPackOrderNo()).isEqualTo("OC-1");
+        assertThat(ofGroup.getPackOrderNo()).isNull();
+        assertThat(ofAnother.getPackOrderNo()).isEqualTo("OC-1");
     }
 
     @Test
-    void registrarPorApiRespetaLaFechaDeExportacionYaExistente() {
+    void registeringViaApiKeepsTheExistingExportDate() {
         Instant antes = Instant.now().minus(2, ChronoUnit.DAYS);
         SupplierPurchaseEntity p = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.IN_TRANSIT).exportedAt(antes).build();
@@ -333,15 +333,15 @@ class SupplierPurchaseServiceTest {
     }
 
     @Test
-    void anularLaOrdenDelAlmacenDevuelveLasComprasASuEstadoSinOrden() {
+    void voidingTheWarehouseOrderReturnsPurchasesToTheirStateWithoutOrder() {
         // Qué se rompería: tras cancelar en el almacén las compras seguirían con pack_order_no, el .xls no las
         // incluiría y el bulto llegaría sin instrucciones a contar sus 30 días sin que nadie lo avisara.
         SupplierPurchaseEntity p = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.IN_TRANSIT).packOrderNo("OC-1").packServiceType("REPACKAGING")
                 .packSubmittedAt(Instant.now()).exportedAt(Instant.now()).build();
-        SupplierPurchaseEntity cancelada = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+        SupplierPurchaseEntity cancelled = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.CANCELLED).packOrderNo("X").build();
-        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(p, cancelada));
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(p, cancelled));
         when(purchaseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service.clearRegistrationByApi(ORDER_ID, List.of());
@@ -351,11 +351,11 @@ class SupplierPurchaseServiceTest {
         assertThat(p.getPackSubmittedAt()).isNull();
         assertThat(p.getExportedAt()).isNull();
         assertThat(p.getStatus()).isEqualTo(SupplierPurchaseStatus.IN_TRANSIT);
-        assertThat(cancelada.getPackOrderNo()).isEqualTo("X");
+        assertThat(cancelled.getPackOrderNo()).isEqualTo("X");
     }
 
     @Test
-    void elEstadoCanceladoNoGanaAUnoQueAvanza() {
+    void theCancelledStatusDoesNotBeatOneThatProgresses() {
         assertThat(SupplierPurchaseStatus.CANCELLED.progress()).isLessThan(SupplierPurchaseStatus.PENDING.progress());
         assertThat(SupplierPurchaseStatus.IN_TRANSIT.merchandiseOnTheMove()).isTrue();
         assertThat(SupplierPurchaseStatus.PURCHASED.merchandiseOnTheMove()).isFalse();
@@ -363,7 +363,7 @@ class SupplierPurchaseServiceTest {
     }
 
     @Test
-    void marcarRecibidoYReempaquetadoAvanzaLosEstados() {
+    void markingReceivedAndRepackedAdvancesTheStatuses() {
         UUID id = UUID.randomUUID();
         // Exportada: el número de orden que se teclea al re-empaquetar lo devuelve el OMS al importar
         // el fichero, así que antes de eso no puede existir.
@@ -387,7 +387,7 @@ class SupplierPurchaseServiceTest {
      * almacén no recibía instrucción alguna sobre un bulto que allí sigue contando sus 30 días.
      */
     @Test
-    void noSePuedeReempaquetarSinHaberDescargadoElFichero() {
+    void cannotRepackWithoutHavingDownloadedTheFile() {
         UUID id = UUID.randomUUID();
         SupplierPurchaseEntity p = SupplierPurchaseEntity.builder().id(id).status(SupplierPurchaseStatus.AT_WAREHOUSE)
                 .build();
@@ -403,14 +403,14 @@ class SupplierPurchaseServiceTest {
 
     /** El tablero enseña también lo ya re-empaquetado; la cola de exportación, no. */
     @Test
-    void elTableroSigueMostrandoLoReempaquetado() {
-        when(purchaseRepository.colaPorComprador(anyCollection(), any(), any(Pageable.class)))
+    void theBoardStillShowsRepackedItems() {
+        when(purchaseRepository.queueByBuyer(anyCollection(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 25), 0));
 
         service.openQueueView(null, null, 0, 25);
 
         ArgumentCaptor<Collection<String>> captor = ArgumentCaptor.forClass(Collection.class);
-        verify(purchaseRepository).colaPorComprador(captor.capture(), eq(""), any(Pageable.class));
+        verify(purchaseRepository).queueByBuyer(captor.capture(), eq(""), any(Pageable.class));
         assertThat(captor.getValue()).contains("PACKED");
     }
 
@@ -419,9 +419,9 @@ class SupplierPurchaseServiceTest {
      * falla, la pantalla de Compras vuelve a traer miles de filas y el panel se arrastra.
      */
     @Test
-    void elTableroSePaginaEnServidor() {
+    void theBoardIsPaginatedOnTheServer() {
         Pageable pageable = PageRequest.of(2, 25);
-        when(purchaseRepository.colaPorComprador(anyCollection(), any(), any(Pageable.class)))
+        when(purchaseRepository.queueByBuyer(anyCollection(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), pageable, 1337));
 
         Page<PurchaseView> page = service.openQueueView(null, null, 2, 25);
@@ -436,16 +436,16 @@ class SupplierPurchaseServiceTest {
      * admin veía una guía por pedido y no podía casar el segundo paquete que llega al almacén.
      */
     @Test
-    void laVistaDeComprasEnseñaTodasLasGuiasDelPedido() {
-        SupplierPurchaseEntity compra = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+    void thePurchasesViewShowsAllTheOrderWaybills() {
+        SupplierPurchaseEntity purchase = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.IN_TRANSIT).build();
-        Order pedido = Order.builder().id(ORDER_ID).orderNumber("NX-1").trackingNumber("YT1").build();
-        when(purchaseRepository.colaPorComprador(anyCollection(), any(), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(fila(compra.getId(), 3)), PageRequest.of(0, 25), 1));
-        when(purchaseRepository.findAllById(any())).thenReturn(List.of(compra));
+        Order order = Order.builder().id(ORDER_ID).orderNumber("NX-1").trackingNumber("YT1").build();
+        when(purchaseRepository.queueByBuyer(anyCollection(), any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(fila(purchase.getId(), 3)), PageRequest.of(0, 25), 1));
+        when(purchaseRepository.findAllById(any())).thenReturn(List.of(purchase));
         when(purchaseRepository.compradoresDe(Set.of(ORDER_ID))).thenReturn(List.of());
-        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(pedido));
-        when(guias.de(pedido)).thenReturn(List.of("YT1", "YT2"));
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order));
+        when(waybills.de(order)).thenReturn(List.of("YT1", "YT2"));
 
         Page<PurchaseView> page = service.openQueueView(null, null, 0, 25);
 
@@ -453,35 +453,35 @@ class SupplierPurchaseServiceTest {
                 .satisfies(v -> assertThat(v.orderTracking()).isEqualTo("YT1, YT2"));
     }
 
-    private static FilaDeLaCola fila(UUID id, int compras) {
-        return new FilaDeLaCola() {
+    private static QueueRow fila(UUID id, int purchases) {
+        return new QueueRow() {
             @Override
             public UUID getId() {
                 return id;
             }
 
             @Override
-            public int getComprasDelComprador() {
-                return compras;
+            public int getBuyerPurchases() {
+                return purchases;
             }
         };
     }
 
     /** Filtrar por un estado (lo que eran las columnas del Kanban) restringe la consulta a ese estado. */
     @Test
-    void filtrarPorEstadoRestringeLaConsultaAEseEstado() {
-        when(purchaseRepository.colaPorComprador(anyCollection(), any(), any(Pageable.class)))
+    void filteringByStatusRestrictsTheQueryToThatStatus() {
+        when(purchaseRepository.queueByBuyer(anyCollection(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 25), 0));
 
         service.openQueueView(SupplierPurchaseStatus.AT_WAREHOUSE, " ana@x.es ", 0, 25);
 
         ArgumentCaptor<Collection<String>> captor = ArgumentCaptor.forClass(Collection.class);
-        verify(purchaseRepository).colaPorComprador(captor.capture(), eq("ana@x.es"), any(Pageable.class));
+        verify(purchaseRepository).queueByBuyer(captor.capture(), eq("ana@x.es"), any(Pageable.class));
         assertThat(captor.getValue()).containsExactly("AT_WAREHOUSE");
     }
 
     @Test
-    void laColaDeExportacionNoRepiteLoYaReempaquetado() {
+    void theExportQueueDoesNotRepeatWhatIsAlreadyRepacked() {
         service.exportQueue();
 
         ArgumentCaptor<Set<SupplierPurchaseStatus>> captor = ArgumentCaptor.forClass(Set.class);
@@ -490,7 +490,7 @@ class SupplierPurchaseServiceTest {
     }
 
     @Test
-    void unPedidoYaPagadoSinComprasPuedeGenerarlasMasTarde() {
+    void aPaidOrderWithoutPurchasesCanGenerateThemLater() {
         // Los pedidos cobrados antes de esta funcionalidad se quedaron sin lista de la compra, y sin
         // ella no aparecen en la cola ni se pueden reempaquetar nunca.
         withWarehouse();
@@ -498,7 +498,7 @@ class SupplierPurchaseServiceTest {
         Order o = order(List.of(line(product, 1)));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(o));
         when(purchaseRepository.existsByOrderId(ORDER_ID)).thenReturn(false);
-        creaLaCompraAlInsertar();
+        createsThePurchaseOnInsert();
         when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of());
 
         service.planForExistingOrder(ORDER_ID);
@@ -507,7 +507,7 @@ class SupplierPurchaseServiceTest {
     }
 
     @Test
-    void generarLasComprasDeUnPedidoQueNoExisteEsUn404() {
+    void generatingPurchasesForAMissingOrderIsA404() {
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.planForExistingOrder(ORDER_ID)).isInstanceOf(NotFoundException.class);
@@ -517,7 +517,7 @@ class SupplierPurchaseServiceTest {
 
     /** La cola de exportación excluye lo ya volcado a un fichero (exported_at IS NULL). */
     @Test
-    void laColaDeExportacionSoloTraeLoNoExportado() {
+    void theExportQueueOnlyFetchesWhatIsNotExported() {
         SupplierPurchaseEntity pend = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.AT_WAREHOUSE).build();
         when(purchaseRepository.findByStatusInAndExportedAtIsNullOrderByCreatedAtAsc(any())).thenReturn(List.of(pend));
@@ -528,27 +528,27 @@ class SupplierPurchaseServiceTest {
 
     /** Al descargar se marcan como exportadas las compras de las filas, una sola vez (idempotente). */
     @Test
-    void marcarExportadoSellaLaFechaSoloUnaVez() {
-        SupplierPurchaseEntity sinExportar = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+    void markingAsExportedStampsTheDateOnlyOnce() {
+        SupplierPurchaseEntity notExported = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.AT_WAREHOUSE).build();
-        SupplierPurchaseEntity yaExportada = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+        SupplierPurchaseEntity alreadyExported = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.AT_WAREHOUSE).exportedAt(java.time.Instant.parse("2026-08-01T00:00:00Z"))
                 .build();
-        when(purchaseRepository.findAllById(List.of(sinExportar.getId(), yaExportada.getId())))
-                .thenReturn(List.of(sinExportar, yaExportada));
+        when(purchaseRepository.findAllById(List.of(notExported.getId(), alreadyExported.getId())))
+                .thenReturn(List.of(notExported, alreadyExported));
 
-        service.markExported(List.of(sinExportar.getId(), yaExportada.getId()));
+        service.markExported(List.of(notExported.getId(), alreadyExported.getId()));
 
-        assertThat(sinExportar.getExportedAt()).isNotNull(); // se sella
-        assertThat(yaExportada.getExportedAt()) // no se pisa la fecha previa
+        assertThat(notExported.getExportedAt()).isNotNull(); // se sella
+        assertThat(alreadyExported.getExportedAt()) // no se pisa la fecha previa
                 .isEqualTo(java.time.Instant.parse("2026-08-01T00:00:00Z"));
-        verify(purchaseRepository).save(sinExportar);
-        verify(purchaseRepository, org.mockito.Mockito.never()).save(yaExportada);
+        verify(purchaseRepository).save(notExported);
+        verify(purchaseRepository, org.mockito.Mockito.never()).save(alreadyExported);
     }
 
     /** «Volver a exportar» limpia la fecha para que la compra reentre en el próximo fichero. */
     @Test
-    void volverAExportarLimpiaLaFecha() {
+    void exportingAgainClearsTheDate() {
         SupplierPurchaseEntity p = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.AT_WAREHOUSE).exportedAt(java.time.Instant.parse("2026-08-01T00:00:00Z"))
                 .build();
@@ -563,107 +563,107 @@ class SupplierPurchaseServiceTest {
     // ------- cancelar el pedido retira del tablero SOLO lo que todavía no se ha comprado -------
 
     @Test
-    void cancelarElPedidoRetiraLasComprasQueAunNoSeHabianComprado() {
+    void cancellingTheOrderRemovesPurchasesNotYetBought() {
         // Un pedido cancelado dejaba sus compras en PENDING y el tablero las seguía pintando: el admin
         // acababa comprando en 1688 género de una venta que ya no existe, y ese dinero no se recupera.
-        SupplierPurchaseEntity porComprar = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+        SupplierPurchaseEntity toBuy = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.PENDING).build();
-        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(porComprar));
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(toBuy));
         when(purchaseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        int retiradas = service.cancelUnbought(ORDER_ID, "pedido cancelado");
+        int withdrawnOnes = service.cancelUnbought(ORDER_ID, "pedido cancelado");
 
-        assertThat(retiradas).isEqualTo(1);
-        assertThat(porComprar.getStatus()).isEqualTo(SupplierPurchaseStatus.CANCELLED);
-        assertThat(porComprar.getNotes()).isEqualTo("pedido cancelado");
+        assertThat(withdrawnOnes).isEqualTo(1);
+        assertThat(toBuy.getStatus()).isEqualTo(SupplierPurchaseStatus.CANCELLED);
+        assertThat(toBuy.getNotes()).isEqualTo("pedido cancelado");
     }
 
     @Test
-    void cancelarElPedidoNoRetiraLaMercanciaYaCompradaAlProveedor() {
+    void cancellingTheOrderDoesNotRemoveGoodsAlreadyBoughtFromTheSupplier() {
         // Aquí hay género real pagado y en camino. Esconderlo del tablero es perder el rastro de un
         // bulto que el almacén DESTRUYE sin compensación a los 30 días si nadie da instrucciones.
-        SupplierPurchaseEntity yaComprada = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+        SupplierPurchaseEntity alreadyPurchased = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.PURCHASED).build();
         SupplierPurchaseEntity enCamino = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.IN_TRANSIT).build();
-        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(yaComprada, enCamino));
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(alreadyPurchased, enCamino));
 
-        int retiradas = service.cancelUnbought(ORDER_ID, "pedido cancelado");
+        int withdrawnOnes = service.cancelUnbought(ORDER_ID, "pedido cancelado");
 
-        assertThat(retiradas).isZero();
-        assertThat(yaComprada.getStatus()).isEqualTo(SupplierPurchaseStatus.PURCHASED);
+        assertThat(withdrawnOnes).isZero();
+        assertThat(alreadyPurchased.getStatus()).isEqualTo(SupplierPurchaseStatus.PURCHASED);
         assertThat(enCamino.getStatus()).isEqualTo(SupplierPurchaseStatus.IN_TRANSIT);
         verify(purchaseRepository, never()).save(any());
     }
 
     @Test
-    void cancelarDosVecesElMismoPedidoNoVuelveAContarLoYaRetirado() {
+    void cancellingTheSameOrderTwiceDoesNotRecountWhatWasRemoved() {
         // El admin puede cancelar un pedido ya cancelado (la operación es idempotente): no debe volver
         // a tocar lo que ya estaba retirado ni inflar el recuento.
-        SupplierPurchaseEntity yaRetirada = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+        SupplierPurchaseEntity alreadyRemoved = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.CANCELLED).build();
-        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(yaRetirada));
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(alreadyRemoved));
 
         assertThat(service.cancelUnbought(ORDER_ID, "pedido cancelado")).isZero();
         verify(purchaseRepository, never()).save(any());
     }
 
     @Test
-    void elPedidoDeUnaCompraSaleDeLaCompraYUnaInexistenteEsNoEncontrada() {
+    void theOrderOfAPurchaseComesFromThePurchaseAndAMissingOneIsNotFound() {
         UUID id = UUID.randomUUID();
         when(purchaseRepository.findById(id))
                 .thenReturn(Optional.of(SupplierPurchaseEntity.builder().id(id).orderId(ORDER_ID).build()));
         assertThat(service.orderIdOf(id)).isEqualTo(ORDER_ID);
 
-        UUID otra = UUID.randomUUID();
-        when(purchaseRepository.findById(otra)).thenReturn(Optional.empty());
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.orderIdOf(otra))
+        UUID other = UUID.randomUUID();
+        when(purchaseRepository.findById(other)).thenReturn(Optional.empty());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.orderIdOf(other))
                 .isInstanceOf(com.nx036.dropshipping.common.api.exception.NotFoundException.class);
     }
 
     /* ---------------- etapa del camino al almacén ---------------- */
 
-    private void conCompras(SupplierPurchaseStatus... estados) {
-        List<SupplierPurchaseEntity> compras = java.util.Arrays.stream(estados)
+    private void withPurchases(SupplierPurchaseStatus... statuses) {
+        List<SupplierPurchaseEntity> purchases = java.util.Arrays.stream(statuses)
                 .map(e -> SupplierPurchaseEntity.builder().orderId(ORDER_ID).status(e).build()).toList();
-        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(compras);
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(purchases);
     }
 
     @Test
-    void laEtapaDelPedidoEsLaDeSuCompraMasAtrasada() {
+    void theOrderStageIsThatOfItsLeastAdvancedPurchase() {
         // Con dos proveedores, uno ya enviado y otro solo comprado: avisar «va camino» sería mentir.
-        conCompras(SupplierPurchaseStatus.PURCHASED, SupplierPurchaseStatus.IN_TRANSIT);
+        withPurchases(SupplierPurchaseStatus.PURCHASED, SupplierPurchaseStatus.IN_TRANSIT);
 
         assertThat(service.sourcingStageOf(ORDER_ID)).contains(SourcingStage.PURCHASED);
     }
 
     @Test
-    void unaCompraCanceladaNoFrenaLaEtapa() {
-        conCompras(SupplierPurchaseStatus.IN_TRANSIT, SupplierPurchaseStatus.CANCELLED);
+    void aCancelledPurchaseDoesNotHoldBackTheStage() {
+        withPurchases(SupplierPurchaseStatus.IN_TRANSIT, SupplierPurchaseStatus.CANCELLED);
 
         assertThat(service.sourcingStageOf(ORDER_ID)).contains(SourcingStage.TO_WAREHOUSE);
     }
 
     @Test
-    void reempaquetadoCuentaComoEnElAlmacen() {
-        conCompras(SupplierPurchaseStatus.PACKED);
+    void repackedCountsAsInTheWarehouse() {
+        withPurchases(SupplierPurchaseStatus.PACKED);
 
         assertThat(service.sourcingStageOf(ORDER_ID)).contains(SourcingStage.AT_WAREHOUSE);
     }
 
     @Test
-    void unaRecibidaYOtraEnCaminoDejanElPedidoEnCamino() {
-        conCompras(SupplierPurchaseStatus.AT_WAREHOUSE, SupplierPurchaseStatus.IN_TRANSIT);
+    void oneReceivedAndAnotherOnTheWayLeaveTheOrderOnTheWay() {
+        withPurchases(SupplierPurchaseStatus.AT_WAREHOUSE, SupplierPurchaseStatus.IN_TRANSIT);
 
         assertThat(service.sourcingStageOf(ORDER_ID)).contains(SourcingStage.TO_WAREHOUSE);
     }
 
     @Test
-    void sinComprasOConTodasCanceladasNoHayEtapa() {
+    void withNoPurchasesOrAllCancelledThereIsNoStage() {
         when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of());
         assertThat(service.sourcingStageOf(ORDER_ID)).isEmpty();
 
-        conCompras(SupplierPurchaseStatus.CANCELLED, SupplierPurchaseStatus.CANCELLED);
+        withPurchases(SupplierPurchaseStatus.CANCELLED, SupplierPurchaseStatus.CANCELLED);
         assertThat(service.sourcingStageOf(ORDER_ID)).isEmpty();
     }
 }

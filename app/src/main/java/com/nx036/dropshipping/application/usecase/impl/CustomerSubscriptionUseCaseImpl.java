@@ -149,10 +149,10 @@ public class CustomerSubscriptionUseCaseImpl implements CustomerSubscriptionUseC
         // El filtro por estado se resuelve EN SERVIDOR (findAdminPage), incluida la regla de que un plan
         // gratuito en TRIALING cuenta como ACTIVE. La normalización de aquí es ya solo de PRESENTACIÓN
         // (periodo canónico + ese mismo FREE+TRIALING→ACTIVE) sobre la página, no sobre la tabla entera.
-        SubscriptionStatus filtro = parseStatus(status);
+        SubscriptionStatus filter = parseStatus(status);
         int safeSize = size < 1 ? 25 : Math.min(size, 200);
         PageRequest pageable = PageRequest.of(Math.max(page, 0), safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
-        return customerSubscriptionRepository.findAdminPage(filtro, pageable).map(this::normalizeForAdmin);
+        return customerSubscriptionRepository.findAdminPage(filter, pageable).map(this::normalizeForAdmin);
     }
 
     /** Estado pedido por el admin: en blanco o desconocido → {@code null} (no filtra), nunca revienta. */

@@ -68,13 +68,13 @@ public class ShipmentIncidentService {
                     incident.occurredAt());
             if (created > 0) {
                 opened++;
-                avisaAlEquipo(orderNumber, shipment, carrier, incident);
+                notifyTeam(orderNumber, shipment, carrier, incident);
             }
         }
         return opened;
     }
 
-    private void avisaAlEquipo(String orderNumber, OrderShipmentEntity shipment, String carrier,
+    private void notifyTeam(String orderNumber, OrderShipmentEntity shipment, String carrier,
             TrackingIncident incident) {
         try {
             opsAlertService.shipmentIncident(orderNumber, shipment.getSequenceNo(), carrier, incident.code(),
@@ -87,13 +87,13 @@ public class ShipmentIncidentService {
 
     /** ¿Hay alguna incidencia abierta de este bulto que sea del viaje, no de nuestros datos? */
     @Transactional(readOnly = true)
-    public boolean hayIncidenciaDelViaje(UUID shipmentId) {
+    public boolean hasTransitIncident(UUID shipmentId) {
         return incidents.existsByShipmentIdAndStatusAndOurFaultFalse(shipmentId, Status.OPEN);
     }
 
     /** Incidencias abiertas por bulto, para la ficha del pedido. */
     @Transactional(readOnly = true)
-    public Map<UUID, Integer> abiertasPorBulto(List<UUID> shipmentIds) {
+    public Map<UUID, Integer> openByParcel(List<UUID> shipmentIds) {
         Map<UUID, Integer> out = new HashMap<>();
         if (shipmentIds.isEmpty()) {
             return out;

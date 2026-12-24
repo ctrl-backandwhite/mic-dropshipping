@@ -3,8 +3,8 @@ package com.nx036.dropshipping.application;
 import com.nx036.dropshipping.api.controller.AdminWarehouseServicesController;
 import com.nx036.dropshipping.api.controller.AdminWarehouseServicesController.WarehouseServicesDtoIn;
 import com.nx036.dropshipping.application.service.WarehouseServiceSettingService;
-import com.nx036.dropshipping.application.service.WarehouseServiceSettingService.Importes;
-import com.nx036.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
+import com.nx036.dropshipping.application.service.WarehouseServiceSettingService.Amounts;
+import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
 import com.nx036.dropshipping.infrastructure.persistence.entity.WarehouseServiceSettingEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.WarehouseServiceSettingRepository;
 import jakarta.validation.Validation;
@@ -29,24 +29,24 @@ class WarehouseServiceSettingServiceTest {
 
     private WarehouseServiceSettingRepository repo;
     private WarehouseServiceSettingService service;
-    private InvalidacionDePreciosEntreReplicas invalidacion;
+    private CrossReplicaPriceInvalidation invalidation;
 
     @BeforeEach
     void setUp() {
         repo = mock(WarehouseServiceSettingRepository.class);
-        invalidacion = mock(InvalidacionDePreciosEntreReplicas.class);
-        service = new WarehouseServiceSettingService(repo, invalidacion);
+        invalidation = mock(CrossReplicaPriceInvalidation.class);
+        service = new WarehouseServiceSettingService(repo, invalidation);
     }
 
     @Test
     @DisplayName("lee los importes de la fila única")
     void leeLaFila() {
         WarehouseServiceSettingEntity e = new WarehouseServiceSettingEntity();
-        e.setEtiquetadoCny(new BigDecimal("2"));
-        e.setReempaquetadoCny(new BigDecimal("0.5"));
+        e.setLabelingCny(new BigDecimal("2"));
+        e.setRepackagingCny(new BigDecimal("0.5"));
         when(repo.findById((short) 1)).thenReturn(Optional.of(e));
 
-        Importes i = service.importesCny();
+        Amounts i = service.amountsCny();
 
         assertThat(i.etiquetadoCny()).isEqualByComparingTo("2");
         assertThat(i.reempaquetadoCny()).isEqualByComparingTo("0.5");
@@ -54,10 +54,10 @@ class WarehouseServiceSettingServiceTest {
 
     @Test
     @DisplayName("sin fila valen cero y no revienta: el precio no se mueve")
-    void sinFilaCero() {
+    void zeroWithoutRow() {
         when(repo.findById((short) 1)).thenReturn(Optional.empty());
 
-        Importes i = service.importesCny();
+        Amounts i = service.amountsCny();
 
         assertThat(i.etiquetadoCny()).isZero();
         assertThat(i.reempaquetadoCny()).isZero();
@@ -65,65 +65,65 @@ class WarehouseServiceSettingServiceTest {
 
     @Test
     @DisplayName("lo leído se reutiliza: tarificar un listado no lee la base una vez por ficha")
-    void seReutiliza() {
+    void isReused() {
         when(repo.findById((short) 1)).thenReturn(Optional.empty());
 
-        service.importesCny();
-        service.importesCny();
-        service.importesCny();
+        service.amountsCny();
+        service.amountsCny();
+        service.amountsCny();
 
         verify(repo, times(1)).findById((short) 1);
     }
 
     @Test
     @DisplayName("al actualizar guarda la fila y la propia réplica ve el valor nuevo al instante")
-    void actualizar() {
+    void update() {
         when(repo.findById((short) 1)).thenReturn(Optional.empty());
-        service.importesCny(); // deja una lectura vieja en memoria
+        service.amountsCny(); // deja una lectura vieja en memoria
 
-        Importes nuevos = service.actualizar(new BigDecimal("2"), new BigDecimal("0.5"));
+        Amounts newOnes = service.update(new BigDecimal("2"), new BigDecimal("0.5"));
 
-        ArgumentCaptor<WarehouseServiceSettingEntity> guardada = ArgumentCaptor
+        ArgumentCaptor<WarehouseServiceSettingEntity> stored = ArgumentCaptor
                 .forClass(WarehouseServiceSettingEntity.class);
-        verify(repo).save(guardada.capture());
-        assertThat(guardada.getValue().getId()).isEqualTo((short) 1);
-        assertThat(guardada.getValue().getEtiquetadoCny()).isEqualByComparingTo("2");
-        assertThat(nuevos.reempaquetadoCny()).isEqualByComparingTo("0.5");
+        verify(repo).save(stored.capture());
+        assertThat(stored.getValue().getId()).isEqualTo((short) 1);
+        assertThat(stored.getValue().getLabelingCny()).isEqualByComparingTo("2");
+        assertThat(newOnes.reempaquetadoCny()).isEqualByComparingTo("0.5");
         // Sin refrescar la memoria, el administrador pondría 2 y seguiría viendo 0 hasta 30 s.
-        assertThat(service.importesCny().etiquetadoCny()).isEqualByComparingTo("2");
+        assertThat(service.amountsCny().etiquetadoCny()).isEqualByComparingTo("2");
         // Y avisa a las demás réplicas: sin esto el panel guarda y la ficha de la otra réplica no cambia.
-        verify(invalidacion).publicarTrasCommit();
+        verify(invalidation).publishAfterCommit();
     }
 
     @Test
     @DisplayName("al olvidar lo leído, la siguiente lectura va a la base (aviso de otra réplica)")
-    void olvidarLoLeido() {
+    void forgetRead() {
         when(repo.findById((short) 1)).thenReturn(Optional.empty());
-        service.importesCny();
+        service.amountsCny();
 
-        service.olvidarLoLeido();
-        service.importesCny();
+        service.forgetRead();
+        service.amountsCny();
 
         verify(repo, times(2)).findById((short) 1);
     }
 
     @Test
     @DisplayName("el controlador devuelve los dos importes en GET y PUT")
-    void controlador() {
+    void controller() {
         when(repo.findById((short) 1)).thenReturn(Optional.empty());
         AdminWarehouseServicesController c = new AdminWarehouseServicesController(service);
 
         assertThat(c.get().getBody().etiquetadoCny()).isZero();
-        Importes puesto = c.update(new WarehouseServicesDtoIn(new BigDecimal("0.5"), new BigDecimal("2"))).getBody();
+        Amounts updated = c.update(new WarehouseServicesDtoIn(new BigDecimal("0.5"), new BigDecimal("2"))).getBody();
 
-        assertThat(puesto.etiquetadoCny()).isEqualByComparingTo("0.5");
+        assertThat(updated.etiquetadoCny()).isEqualByComparingTo("0.5");
         assertThat(c.get().getBody().reempaquetadoCny()).isEqualByComparingTo("2");
         verify(repo).save(any(WarehouseServiceSettingEntity.class));
     }
 
     @Test
     @DisplayName("la validación del PUT: obligatorios, no negativos y con hasta 4 decimales")
-    void validacion() {
+    void validation() {
         Validator v = Validation.buildDefaultValidatorFactory().getValidator();
 
         assertThat(v.validate(new WarehouseServicesDtoIn(new BigDecimal("0.5"), BigDecimal.ZERO))).isEmpty();

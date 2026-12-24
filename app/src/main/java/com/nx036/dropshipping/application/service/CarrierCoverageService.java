@@ -41,7 +41,7 @@ public class CarrierCoverageService {
      * Los transportistas registrados, solo para validar el nombre. Se piden en lista y no uno concreto
      * porque la lista es justamente lo que decide qué nombres son válidos.
      */
-    private final List<FulfillmentProvider> transportistas;
+    private final List<FulfillmentProvider> carriers;
 
     /** La tabla entera para el panel, destinos apagados incluidos. */
     @Transactional(readOnly = true)
@@ -50,8 +50,8 @@ public class CarrierCoverageService {
     }
 
     /** Los nombres de transportista que se pueden usar, para que la pantalla ofrezca una lista y no texto libre. */
-    public List<String> transportistasDisponibles() {
-        return transportistas.stream().map(FulfillmentProvider::nombre).filter(n -> n != null && !n.isBlank())
+    public List<String> availableCarriers() {
+        return carriers.stream().map(FulfillmentProvider::name).filter(n -> n != null && !n.isBlank())
                 .map(n -> n.toUpperCase(Locale.ROOT)).distinct().sorted().toList();
     }
 
@@ -65,7 +65,7 @@ public class CarrierCoverageService {
      */
     @Transactional
     public CarrierShippingZoneEntity upsert(CarrierShippingZoneEntity input) {
-        String carrier = exigeTransportista(input.getCarrier());
+        String carrier = requireCarrier(input.getCarrier());
         String pais = exigePais(input.getCountryCode());
         if (input.getEtaMinDays() > input.getEtaMaxDays() && input.getEtaMaxDays() > 0) {
             throw new BusinessException("El plazo mínimo (" + input.getEtaMinDays() + ") no puede ser mayor que el"
@@ -82,11 +82,11 @@ public class CarrierCoverageService {
         fila.setEtaMinDays(input.getEtaMinDays());
         fila.setEtaMaxDays(input.getEtaMaxDays());
         fila.setEnabled(input.isEnabled());
-        CarrierShippingZoneEntity guardada = repository.save(fila);
+        CarrierShippingZoneEntity stored = repository.save(fila);
         log.info("Cobertura {}/{} guardada: {} (plazo {}-{} días)", carrier, pais,
-                guardada.isEnabled() ? "habilitada" : "deshabilitada", guardada.getEtaMinDays(),
-                guardada.getEtaMaxDays());
-        return guardada;
+                stored.isEnabled() ? "habilitada" : "deshabilitada", stored.getEtaMinDays(),
+                stored.getEtaMaxDays());
+        return stored;
     }
 
     /**
@@ -116,14 +116,14 @@ public class CarrierCoverageService {
      * <p>Se valida aunque esté apagado: un transportista sin credenciales sigue teniendo nombre, y lo que
      * no puede pasar es sembrar cobertura para un nombre que no es de nadie.
      */
-    private String exigeTransportista(String carrier) {
-        String nombre = normaliza(carrier);
-        List<String> validos = transportistasDisponibles();
-        if (!validos.contains(nombre)) {
+    private String requireCarrier(String carrier) {
+        String name = normaliza(carrier);
+        List<String> validOnes = availableCarriers();
+        if (!validOnes.contains(name)) {
             throw new BusinessException(
-                    "El transportista '" + carrier + "' no existe. Los que hay: " + String.join(", ", validos));
+                    "El transportista '" + carrier + "' no existe. Los que hay: " + String.join(", ", validOnes));
         }
-        return nombre;
+        return name;
     }
 
     /**

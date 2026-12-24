@@ -17,7 +17,7 @@ import com.nx036.dropshipping.application.service.OperatorCommissionService;
 import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
 import com.nx036.dropshipping.application.service.ParcelAggregator;
-import com.nx036.dropshipping.application.service.PlanDeEnvio;
+import com.nx036.dropshipping.application.service.ShippingPlan;
 import com.nx036.dropshipping.application.service.PostalCodeCheck;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PricingService.PricedAmount;
@@ -41,8 +41,8 @@ import com.nx036.dropshipping.common.application.service.PricingChannelHolder;
 import com.nx036.dropshipping.common.application.service.Texts;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
 import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
-import com.nx036.dropshipping.domain.enums.ClaseDeBulto;
-import com.nx036.dropshipping.domain.enums.MotivoSinEnvio;
+import com.nx036.dropshipping.domain.enums.ParcelClass;
+import com.nx036.dropshipping.domain.enums.NoShippingReason;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
@@ -124,7 +124,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
     private static final String ORDER_RESOURCE = "Order";
     private static final String WALLET = "WALLET";
     /** Un pedido solo está «sin pagar» —y es cancelable sin cobro— en estos dos estados. */
-    private static final List<OrderStatus> SIN_PAGAR = List.of(OrderStatus.PENDING, OrderStatus.AWAITING_PAYMENT);
+    private static final List<OrderStatus> UNPAID = List.of(OrderStatus.PENDING, OrderStatus.AWAITING_PAYMENT);
     /** Tope del campo {@code notes} (columna de 2000). */
     private static final int MAX_NOTES = 2000;
 
@@ -141,14 +141,14 @@ public class OrderUseCaseImpl implements OrderUseCase {
 
     /** Peso máximo por bulto (y por guía): 2 kg desde el 13-dic-2026, decisión del titular. */
     @org.springframework.beans.factory.annotation.Value("${nexadrop.envio.max-peso-por-bulto-gramos:2000}")
-    private int maxPesoPorBulto = 2000;
+    private int maxWeightPerParcel = 2000;
     /** Valor máximo declarado por bulto: el MISMO tope que usan la aduana y la emisión de guías. */
     @org.springframework.beans.factory.annotation.Value("${nexadrop.yunexpress.max-parcel-value-cents:0}")
-    private int maxValorPorBulto;
+    private int maxValuePerParcel;
     /** Divisor del peso volumétrico con que se reparte para cotizar: el MISMO que la vista previa del checkout. */
     @org.springframework.beans.factory.annotation.Value("${nexadrop.envio.divisor-volumetrico-por-bulto:8000}")
     private int divisorVolumetrico = 8000;
-    private static final Duration MAX_ESPERA_CRIPTO = Duration.ofDays(3);
+    private static final Duration MAX_CRYPTO_WAIT = Duration.ofDays(3);
 
     private final OrderRepository orderRepository;
     // Repo JPA de la entidad (mismo nombre simple que el puerto de dominio → FQN): se usa
@@ -177,7 +177,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * se queda para lo que todavía va por uno solo; la cotización ya no puede ir por ahí.
      */
     private final FulfillmentRouter router;
-    private final FulfillmentProviderSelector transportistas;
+    private final FulfillmentProviderSelector carriers;
     private final CheckoutTotalsService checkoutTotalsService;
     private final ProductSubsidyService productSubsidyService;
     private final CustomsDutyLinesService customsDutyLinesService;
@@ -208,14 +208,14 @@ public class OrderUseCaseImpl implements OrderUseCase {
     public Order createShopOrder(UUID shopConnectionId, UUID userId, CreateOrderRequest req) {
         // Una tienda reintenta el mismo aviso si no le contestamos a tiempo, y una petición firmada se puede
         // reenviar tal cual: la referencia de la tienda identifica el pedido y el segundo aviso recibe el primero.
-        orderEntityRepository.esperaTurno("tienda:" + shopConnectionId + ":" + req.externalOrderId());
-        Optional<CustomerOrderEntity> yaCreado = orderEntityRepository
+        orderEntityRepository.awaitTurn("tienda:" + shopConnectionId + ":" + req.externalOrderId());
+        Optional<CustomerOrderEntity> alreadyCreated = orderEntityRepository
                 .findFirstByShopConnectionIdAndExternalOrderId(shopConnectionId, req.externalOrderId());
-        if (yaCreado.isPresent()) {
-            return orderRepository.findById(yaCreado.get().getId())
+        if (alreadyCreated.isPresent()) {
+            return orderRepository.findById(alreadyCreated.get().getId())
                     .orElseThrow(() -> new NotFoundException(ORDER_RESOURCE));
         }
-        exigeDestinoServible(req.shippingAddress());
+        requireServiceableDestination(req.shippingAddress());
         Order creado = newOrder(null, userId, req);
         orderEntityRepository.findById(creado.getId()).ifPresent(e -> {
             e.setShopConnectionId(shopConnectionId);
@@ -261,8 +261,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // PRODUCT/CATEGORY solo a las líneas que alcanza (ver applyTotals).
         Map<UUID, Integer> grossByProduct = new HashMap<>();
         /** Margen de ganancia por producto, en céntimos: el techo de lo que un cupón puede descontar. */
-        Map<UUID, Integer> margenPorProducto = new HashMap<>();
-        UUID cuponAplicado = null;
+        Map<UUID, Integer> marginByProduct = new HashMap<>();
+        UUID appliedCoupon = null;
         // EL MARGEN VA POR EL PAÍS DEL COMPRADOR, NO POR EL DEL DESTINO. NO LO CAMBIES SIN LEER ESTO.
         //
         // Regla de negocio (decisión del dueño, 18-ago-2026): quien se registra en México ve y paga
@@ -285,43 +285,43 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // El IVA y el arancel son otra cosa y NO dependen de esto: los fija la aduana del destino y se
         // calculan con `order.getShippingCountry()` explícito, más abajo, en checkoutTotalsService.
         //
-        // Lo fija PedidoPaisDelMargenTest; ese test falla si alguien vuelve a pisar el país aquí.
+        // Lo fija OrderMarginCountryTest; ese test falla si alguien vuelve a pisar el país aquí.
         // Unidades de cada producto en TODO el pedido, para resolver el tramo por cantidad (23-sep-2026).
         // Se cuenta igual que el pedido mínimo —sumando las líneas del mismo producto— porque el lote se
         // compone mezclando variantes: a quien se lleva cien unidades en dos tallas hay que hacerle el
         // mismo precio que a quien se lleva cien de una, que es lo que le cuesta al proveedor.
-        Map<UUID, Integer> unidadesPorProducto = new HashMap<>();
+        Map<UUID, Integer> unitsPerProduct = new HashMap<>();
         for (OrderItemInput itemReq : req.items()) {
-            unidadesPorProducto.merge(itemReq.productId(), Math.max(0, itemReq.quantity()), Integer::sum);
+            unitsPerProduct.merge(itemReq.productId(), Math.max(0, itemReq.quantity()), Integer::sum);
         }
         // Las escaleras de todos los productos de golpe: una consulta en vez de una por línea.
-        Map<UUID, List<ProductPriceTierEntity>> escaleras = unidadesPorProducto.isEmpty()
+        Map<UUID, List<ProductPriceTierEntity>> ladders = unitsPerProduct.isEmpty()
                 ? Map.of()
-                : priceTierRepository.findByProductIdInOrderByMinQtyAsc(unidadesPorProducto.keySet()).stream()
+                : priceTierRepository.findByProductIdInOrderByMinQtyAsc(unitsPerProduct.keySet()).stream()
                         .collect(Collectors.groupingBy(x -> x.getProduct().getId()));
         // Subtotal que admite descuento: el de arriba menos las líneas cobradas a precio de mayoreo. Es
         // la base del descuento de referido, por la misma regla que deja el cupón fuera del mayoreo.
         int subtotalRebajable = 0;
         for (OrderItemInput itemReq : req.items()) {
-            OrderItem line = buildLine(itemReq, orderLang, parcel, gross, grossByProduct, margenPorProducto,
-                    order.getShippingCountry(), unidadesPorProducto, escaleras);
+            OrderItem line = buildLine(itemReq, orderLang, parcel, gross, grossByProduct, marginByProduct,
+                    order.getShippingCountry(), unitsPerProduct, ladders);
             order.getItems().add(line);
             subtotal = Math.addExact(subtotal, line.getLineTotalCents());
-            if (!pricingService.esPrecioDeMayoreo(escaleras.getOrDefault(itemReq.productId(), List.of()),
-                    unidadesPorProducto.getOrDefault(itemReq.productId(), itemReq.quantity()))) {
+            if (!pricingService.isWholesalePrice(ladders.getOrDefault(itemReq.productId(), List.of()),
+                    unitsPerProduct.getOrDefault(itemReq.productId(), itemReq.quantity()))) {
                 subtotalRebajable = Math.addExact(subtotalRebajable, line.getLineTotalCents());
             }
         }
         requireMinimumOrderQuantities(order.getItems());
-        cuponAplicado = applyTotals(order, userId, subtotal, subtotalRebajable, gross.cents(), parcel, req.couponCode(),
-                grossByProduct, margenPorProducto, req.shippingOptionCode(), req.shippingCarrier());
+        appliedCoupon = applyTotals(order, userId, subtotal, subtotalRebajable, gross.cents(), parcel, req.couponCode(),
+                grossByProduct, marginByProduct, req.shippingOptionCode(), req.shippingCarrier());
 
         Order saved = orderRepository.save(order);
         // El canje se apunta con el pedido ya guardado: si el guardado falla, el cupón no se gasta.
-        if (cuponAplicado != null) {
+        if (appliedCoupon != null) {
             // Solo lo del cupón: el descuento del pedido lleva sumado también el descuento por la compra.
-            int compra = saved.getDescuentoCompraCents() == null ? 0 : saved.getDescuentoCompraCents();
-            promotionService.recordUse(cuponAplicado, userId, saved.getId(), saved.getDiscountCents() - compra);
+            int purchase = saved.getPurchaseDiscountCents() == null ? 0 : saved.getPurchaseDiscountCents();
+            promotionService.recordUse(appliedCoupon, userId, saved.getId(), saved.getDiscountCents() - purchase);
         }
         orderIndexer.indexOrder(saved.getId()); // auto-sync del índice al crear la orden
         return saved;
@@ -352,8 +352,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
     }
 
     private OrderItem buildLine(OrderItemInput itemReq, String orderLang, ParcelAggregator parcel, GrossSubtotal gross,
-            Map<UUID, Integer> grossByProduct, Map<UUID, Integer> margenPorProducto, String shippingCountry,
-            Map<UUID, Integer> unidadesPorProducto, Map<UUID, List<ProductPriceTierEntity>> escaleras) {
+            Map<UUID, Integer> grossByProduct, Map<UUID, Integer> marginByProduct, String shippingCountry,
+            Map<UUID, Integer> unitsPerProduct, Map<UUID, List<ProductPriceTierEntity>> ladders) {
         // Cantidad dentro de un rango sano ANTES de calcular importes. Cierra el desbordamiento de
         // enteros del cobro (unitCents * quantity) y rechaza cantidades ≤ 0 aunque el DTO no valide.
         if (itemReq.quantity() <= 0 || itemReq.quantity() > MAX_LINE_QUANTITY) {
@@ -395,9 +395,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // El precio del TRAMO que corresponde a las unidades de este producto en el pedido. Antes se
         // tarificaba sin mirar la cantidad, así que la tabla de cantidades de la ficha anunciaba una
         // rebaja por volumen que el cobro no aplicaba: se enseñaba «1000+ → 5,14 €» y se cobraban 5,78 €.
-        int unidadesDelProducto = unidadesPorProducto.getOrDefault(itemReq.productId(), itemReq.quantity());
-        PricedAmount priced = pricingService.priceFor(product, variant, unidadesDelProducto,
-                escaleras.getOrDefault(product.getId(), List.of()));
+        int productUnits = unitsPerProduct.getOrDefault(itemReq.productId(), itemReq.quantity());
+        PricedAmount priced = pricingService.priceFor(product, variant, productUnits,
+                ladders.getOrDefault(product.getId(), List.of()));
         BigDecimal unitPrice = priced.retailUsd();
         if (unitPrice == null) {
             throw new BusinessException("Product " + product.getSlug() + " has no price");
@@ -434,9 +434,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
         int lineTotal = Math.multiplyExact(unitCents, itemReq.quantity());
         // Precio de tarifa (antes de la rebaja automática). Cuando el producto no está en promoción
         // coincide con el de venta, así que la resta que mide la rebaja da cero.
-        BigDecimal sinRebaja = priced.originalRetailUsd() != null ? priced.originalRetailUsd() : unitPrice;
+        BigDecimal withoutPromotion = priced.originalRetailUsd() != null ? priced.originalRetailUsd() : unitPrice;
         int lineGross = Math.multiplyExact(
-                sinRebaja.setScale(2, RoundingMode.HALF_UP).movePointRight(2).intValueExact(), itemReq.quantity());
+                withoutPromotion.setScale(2, RoundingMode.HALF_UP).movePointRight(2).intValueExact(), itemReq.quantity());
         gross.add(lineGross);
         // ALCANCE DE LOS DESCUENTOS (regla del titular, 25-sep-2026): una línea que se está cobrando a
         // precio de MAYOREO no entra en el alcance del cupón. El escalón por cantidad ya es el descuento
@@ -448,15 +448,15 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // Al gross total (gross.add) sí suma, y tiene que seguir sumando: ese acumulado sirve para medir
         // cuánto rebajó ya la promoción automática, y una línea de mayoreo aporta lo mismo al bruto que
         // al neto, así que no altera esa medida.
-        if (!pricingService.esPrecioDeMayoreo(escaleras.getOrDefault(product.getId(), List.of()),
-                unidadesDelProducto)) {
+        if (!pricingService.isWholesalePrice(ladders.getOrDefault(product.getId(), List.of()),
+                productUnits)) {
             grossByProduct.merge(product.getId(), lineGross, Integer::sum);
             // EL TECHO DEL CUPÓN: el margen de ganancia de esta línea (28-sep-2026). Un cupón no puede
             // descontar más margen del que hay, o vendería por debajo del precio base —y por debajo de
             // lo que se paga en China—. Las campañas ya lo tenían resuelto con el suelo; el cupón va
             // por otro camino y hasta hoy su único tope era «no más que el subtotal», que solo impide
             // que el pedido quede en negativo.
-            margenPorProducto.merge(product.getId(), margenDeLaLinea(priced, itemReq.quantity()), Integer::sum);
+            marginByProduct.merge(product.getId(), lineMargin(priced, itemReq.quantity()), Integer::sum);
         }
 
         parcel.add(product, variant, itemReq.quantity(), unitCents);
@@ -515,8 +515,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
             return null;
         }
         // La nuestra antes que la de origen: la del proveedor no carga desde otra web y delata la oferta.
-        ProductImageEntity foto = product.getImages().get(0);
-        return foto.getCdnUrl() != null && !foto.getCdnUrl().isBlank() ? foto.getCdnUrl() : foto.getSourceUrl();
+        ProductImageEntity photo = product.getImages().get(0);
+        return photo.getCdnUrl() != null && !photo.getCdnUrl().isBlank() ? photo.getCdnUrl() : photo.getSourceUrl();
     }
 
     /**
@@ -530,7 +530,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         if (quote.supported() && quote.options() != null && !quote.options().isEmpty()) {
             return;
         }
-        if (quote.blockedReason() == MotivoSinEnvio.PRODUCTO_SIN_PARTIDA) {
+        if (quote.blockedReason() == NoShippingReason.PRODUCTO_SIN_PARTIDA) {
             throw new BusinessException(ErrorCode.SHIPPING_PRODUCT_WITHOUT_CUSTOMS_CODE.name(),
                     "Algún producto del pedido no tiene partida arancelaria: no se puede declarar en aduana.");
         }
@@ -546,7 +546,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
      */
     private UUID applyTotals(Order order, UUID userId, int subtotal, int subtotalRebajable, int grossSubtotal,
             ParcelAggregator parcel, String couponCode, Map<UUID, Integer> grossByProduct,
-            Map<UUID, Integer> margenPorProducto, String shippingOptionCode, String shippingCarrier) {
+            Map<UUID, Integer> marginByProduct, String shippingOptionCode, String shippingCarrier) {
         // Envío: el bulto se arma con el MISMO agregador que la vista previa del checkout: peso, medidas
         // del paquete y batería.
         // Se cotiza con el ENRUTADOR, el mismo que usó la vista previa, y no con un transportista
@@ -555,18 +555,18 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // caería a la más barata de quien sí contestó. El cliente elegiría una cosa y se le cobraría y
         // enviaría otra — la misma familia de fallo que el descuadre del 18-ago-2026, por otra puerta.
         // Los MISMOS bultos que la vista previa (2 kg como máximo, cada uno con su tarifa).
-        ParcelAggregator.Topes topes = new ParcelAggregator.Topes(maxPesoPorBulto, maxValorPorBulto,
+        ParcelAggregator.Limits caps = new ParcelAggregator.Limits(maxWeightPerParcel, maxValuePerParcel,
                 divisorVolumetrico);
-        List<FulfillmentProvider.ParcelSpec> bultos = parcel.bultos(topes);
+        List<FulfillmentProvider.ParcelSpec> parcels = parcel.parcels(caps);
         // Un carrito que mezcla mercancía con batería y sin ella ofrece además el envío DIVIDIDO por clase: la
         // misma decisión y el mismo enrutador que la vista previa, o el comprador elegiría una opción que aquí
         // no existe.
-        ShippingQuote quote = parcel.admiteDivision(topes)
-                ? router.cotizarMixto(order.getShippingCountry(), bultos, parcel.bultosPorClase(topes),
-                        productosDe(order))
-                : bultos.size() == 1
-                        ? router.cotizar(order.getShippingCountry(), bultos.get(0), productosDe(order))
-                        : router.cotizarBultos(order.getShippingCountry(), bultos, productosDe(order));
+        ShippingQuote quote = parcel.admiteDivision(caps)
+                ? router.quoteMixed(order.getShippingCountry(), parcels, parcel.parcelsByClass(caps),
+                        productsOf(order))
+                : parcels.size() == 1
+                        ? router.quote(order.getShippingCountry(), parcels.get(0), productsOf(order))
+                        : router.quoteAllParcels(order.getShippingCountry(), parcels, productsOf(order));
         // El pedido NO nace sin un canal por el que despacharlo. Antes, con una cotización no soportada o
         // sin opciones, se creaba igualmente con envío 0 y sin canal ni transportista, y solo lo frenaba
         // el front: quien llamase a la API directamente obtenía mercancía enviada gratis por un canal que
@@ -574,7 +574,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         requireShippableQuote(quote);
         // Una combinada pedida que esta cotización no ofrece (p. ej. el reparto por clase dejaría un pedido de almacén
         // mixto) se rechaza: caer a «la más barata» cobraría y enviaría un plan que el cliente no eligió.
-        ShippingOptionResolver.exigeLaCombinadaPedida(quote, shippingOptionCode);
+        ShippingOptionResolver.requireRequestedCombination(quote, shippingOptionCode);
         // Los descuentos y la bolsa del arancel se conocen ANTES de filtrar por el contrato del transportista: el tope es
         // del valor que el comprador PAGA, no del precio de lista (decisión del titular, 19-dic-2026).
         // Descuento de referido para el COMPRADOR: 10% del subtotal de producto si tiene una atribución
@@ -586,7 +586,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // Cupón tecleado en el checkout. Compite con el descuento de referido y se queda el MAYOR: dos
         // descuentos sumados sobre el mismo pedido se comen el margen entero. La rebaja automática del
         // producto no entra en la cuenta porque ya está descontada del precio de cada línea.
-        UUID cuponAplicado = null;
+        UUID appliedCoupon = null;
         if (couponCode != null && !couponCode.isBlank()) {
             PromotionService.CouponCheck check = promotionService.checkCoupon(couponCode, userId, subtotal);
             if (check.valid()) {
@@ -600,12 +600,12 @@ public class OrderUseCaseImpl implements OrderUseCase {
                 // mide con el mismo método que el bruto para que el alcance —global, categoría o
                 // producto— sea idéntico; si los dos se midieran distinto, un cupón de categoría
                 // podría toparse con el margen de productos que no alcanza.
-                int techo = promotionService.reachableGrossCents(check.promotion(), margenPorProducto);
-                int cupon = cuponTopadoAlMargen(couponDiscountCents(check.promotion(), base), techo);
-                int extra = couponExtraDiscountCents(cupon, grossSubtotal, subtotal, discount);
+                int ceiling = promotionService.reachableGrossCents(check.promotion(), marginByProduct);
+                int coupon = couponCappedToMargin(couponDiscountCents(check.promotion(), base), ceiling);
+                int extra = couponExtraDiscountCents(coupon, grossSubtotal, subtotal, discount);
                 if (extra > 0) {
                     discount = extra;
-                    cuponAplicado = check.promotion().getId();
+                    appliedCoupon = check.promotion().getId();
                 }
             }
             // Un cupón inválido no tumba el pedido: el checkout ya avisó en la vista previa y aquí
@@ -614,27 +614,27 @@ public class OrderUseCaseImpl implements OrderUseCase {
 
         int discountedSubtotal = subtotal - discount;
 
-        ProductSubsidyService.Bags bolsas = productSubsidyService.bagsFor(unidadesDelPedido(order));
+        ProductSubsidyService.Bags bags = productSubsidyService.bagsFor(orderUnits(order));
         // El filtro previo mide cada BULTO en neto de lo que ya se conoce (cupón o referido), SIN restar la bolsa del arancel:
         // el descuento por la compra solo se sabe al calcular los totales. Es la misma medida que usa compute y la emisión; si
         // con el descuento exacto el contrato rechaza la opción elegida, compute bloquea el pedido antes de cobrar.
-        int valorDelPedidoDescontado = discountedSubtotal;
+        int discountedOrderValue = discountedSubtotal;
         // La forma de envío que eligió el cliente, revalidada contra lo que cotiza AHORA: el código
         // llega del navegador y aceptarlo sin comprobar dejaría pagar el precio de un canal más barato
         // —o colarse por uno postal, fuera del IVA prepagado—. El importe sale de la cotización.
         // Y sin las líneas cuyo transportista no acepta el valor de este pedido — las MISMAS que retiró la
         // vista previa, preguntadas al mismo sitio.
-        ShippingQuote ofrecible = ShippingOptionResolver.sin(quote,
-                checkoutTotalsService.opcionesQueNoAdmitenElValorPorBulto(quote, order.getShippingCountry(),
+        ShippingQuote ofrecible = ShippingOptionResolver.without(quote,
+                checkoutTotalsService.optionsNotAcceptingValuePerParcel(quote, order.getShippingCountry(),
                         customsLinesOf(order), discount));
         ShippingOption chosen = ShippingOptionResolver.resolve(ofrecible, shippingOptionCode, shippingCarrier);
         anotaElEnvio(order, chosen);
         int shippingCents = chosen.amountUsdCents();
         // Con plan DIVIDIDO los bultos con que se cuentan los derechos son los de cada clase (la general, primero):
         // los mismos que reparte la emisión de guías.
-        List<FulfillmentProvider.ParcelSpec> bultosDelPlan = PlanDeEnvio.de(chosen) != null
-                ? parcel.bultosPorClase(topes).todos()
-                : bultos;
+        List<FulfillmentProvider.ParcelSpec> planParcels = ShippingPlan.de(chosen) != null
+                ? parcel.parcelsByClass(caps).all()
+                : parcels;
 
         // Impuesto + despacho aduanero. Incluye:
         //  · IVA por estado/provincia (US/CA/BR) o tasa nacional, sobre (subtotal − descuento) + envío.
@@ -648,23 +648,23 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // El MISMO reparto en bultos que hará la emisión de guías, con peso y medidas reales y con el tope de
         // valor declarado: un bulto que con el porte y los derechos llegaría al tope del transportista se
         // parte, y entonces se recotiza (el bulto extra paga su porte) y se cuentan sus derechos.
-        String paisDelEnvio = order.getShippingCountry();
-        boolean envioDividido = chosen != null && chosen.esMixta();
-        CheckoutTotalsService.ConTope conTope = checkoutTotalsService.computeConTope(paisDelEnvio,
-                order.getShippingState(), discountedSubtotal, discount, chosen, shippingCents, bultosDelPlan,
-                customsLinesOf(order), new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()),
+        String shippingCountry = order.getShippingCountry();
+        boolean envioDividido = chosen != null && chosen.isMixed();
+        CheckoutTotalsService.WithLimit withCap = checkoutTotalsService.computeWithCap(shippingCountry,
+                order.getShippingState(), discountedSubtotal, discount, chosen, shippingCents, planParcels,
+                customsLinesOf(order), new CheckoutTotalsService.Subsidy(bags.shippingCents(), bags.dutyCents()),
                 // La MISMA opción que la vista previa: si aquí se leyera el régimen del país, el comprador
                 // aceptaría un total sin impuesto y se le cobraría otro con él.
-                chosen == null ? null : CheckoutTotalsService.Envio.de(chosen, valorDelPedidoDescontado),
+                chosen == null ? null : CheckoutTotalsService.Envio.de(chosen, discountedOrderValue),
                 specs -> envioDividido
-                        ? router.cotizarMixto(paisDelEnvio, null, ParcelAggregator.PorClase.de(specs),
-                                productosDe(order))
+                        ? router.quoteMixed(shippingCountry, null, ParcelAggregator.ByClass.de(specs),
+                                productsOf(order))
                         : specs.size() == 1
-                                ? router.cotizar(paisDelEnvio, specs.get(0), productosDe(order))
-                                : router.cotizarBultos(paisDelEnvio, specs, productosDe(order)));
-        CheckoutTotalsService.CheckoutTotals totals = conTope.totals();
-        if (conTope.opcion() != null && conTope.opcion() != chosen) {
-            chosen = conTope.opcion();
+                                ? router.quote(shippingCountry, specs.get(0), productsOf(order))
+                                : router.quoteAllParcels(shippingCountry, specs, productsOf(order)));
+        CheckoutTotalsService.CheckoutTotals totals = withCap.totals();
+        if (withCap.opcion() != null && withCap.opcion() != chosen) {
+            chosen = withCap.opcion();
             anotaElEnvio(order, chosen);
         }
         // Destino cuya política prohíbe vender por encima del umbral: se rechaza ANTES de cobrar, en vez de
@@ -685,20 +685,20 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // El descuento por la compra (lo que sobró de la subvención del arancel) se SUMA al descuento: así el
         // total, el cobro, el reembolso, la factura y el valor declarado lo restan sin tener que conocerlo. Se
         // guarda además aparte para desglosarlo ante el comprador.
-        int descuentoCompra = totals.descuentoCompraCents();
-        order.setDiscountCents(Math.addExact(discount, descuentoCompra));
-        order.setDescuentoCompraCents(descuentoCompra);
+        int purchaseDiscount = totals.purchaseDiscountCents();
+        order.setDiscountCents(Math.addExact(discount, purchaseDiscount));
+        order.setPurchaseDiscountCents(purchaseDiscount);
         order.setShippingCents(totals.shippingCents());
         // El arancel viaja dentro del envío para el cobro, pero se guarda aparte: la factura lo desglosa y
         // tiene que reflejar lo que se cobró ENTONCES, no lo que la tarifa diga al reimprimirla.
         order.setCustomsDutyCents(totals.customsHandlingCents());
         // Lo que de verdad se cobró de cada concepto, tras las subvenciones: el valor declarado al transportista
-        // reparte estas dos cifras (ValorDeclaradoDelPedido), y el impuesto se cobró sobre ellas.
-        order.setPorteCobradoCents(totals.shippingNetCents());
-        order.setArancelCobradoCents(totals.customsNetCents());
+        // reparte estas dos cifras (OrderDeclaredValue), y el impuesto se cobró sobre ellas.
+        order.setChargedFreightCents(totals.shippingNetCents());
+        order.setChargedDutyCents(totals.customsNetCents());
         order.setTaxCents(totals.taxCents());
         order.setTotalCents(totals.totalCents(discountedSubtotal));
-        return cuponAplicado;
+        return appliedCoupon;
     }
 
     /**
@@ -709,7 +709,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * sigue funcionando; el de batería vive en el grupo.
      */
     private static void anotaElEnvio(Order order, ShippingOption chosen) {
-        PlanDeEnvio plan = PlanDeEnvio.de(chosen);
+        ShippingPlan plan = ShippingPlan.de(chosen);
         if (plan == null) {
             order.setShippingChannelCode(chosen.code());
             // Sin esto, al despachar habría que adivinar a quién pedirle la guía: los códigos de dos
@@ -720,15 +720,15 @@ public class OrderUseCaseImpl implements OrderUseCase {
             order.setShippingGroups(new ArrayList<>());
             return;
         }
-        ShippingOption general = chosen.componentes().get(0);
-        ShippingOption bateria = chosen.componentes().get(1);
+        ShippingOption general = chosen.components().get(0);
+        ShippingOption bateria = chosen.components().get(1);
         order.setShippingChannelCode(general.code());
         order.setShippingCarrier(chosen.carrier());
         order.setShippingChannelName(general.name());
         order.setShippingGroups(new ArrayList<>(List.of(
-                new OrderShippingGroup(ClaseDeBulto.GENERAL, chosen.carrier(), general.code(), general.name(),
+                new OrderShippingGroup(ParcelClass.GENERAL, chosen.carrier(), general.code(), general.name(),
                         general.amountUsdCents()),
-                new OrderShippingGroup(ClaseDeBulto.BATERIA, chosen.carrier(), bateria.code(), bateria.name(),
+                new OrderShippingGroup(ParcelClass.BATERIA, chosen.carrier(), bateria.code(), bateria.name(),
                         bateria.amountUsdCents()))));
     }
 
@@ -747,8 +747,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * <p>Un margen negativo se trata como cero: si una línea ya está en pérdida por otra razón, el
      * cupón no puede hundirla más.
      */
-    public static int cuponTopadoAlMargen(int cuponCents, int margenAlcanzableCents) {
-        return Math.min(cuponCents, Math.max(0, margenAlcanzableCents));
+    public static int couponCappedToMargin(int cuponCents, int reachableMarginCents) {
+        return Math.min(cuponCents, Math.max(0, reachableMarginCents));
     }
 
     /**
@@ -758,12 +758,12 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * cupón no descuenta nada en esa línea. Es la misma regla que ya cumplen las campañas: «si no
      * tiene margen no se puede rebajar».
      */
-    private static int margenDeLaLinea(PricedAmount priced, int cantidad) {
-        BigDecimal margen = priced.margenGananciaUsd();
-        if (margen == null || margen.signum() <= 0) {
+    private static int lineMargin(PricedAmount priced, int quantity) {
+        BigDecimal margin = priced.profitMarginUsd();
+        if (margin == null || margin.signum() <= 0) {
             return 0;
         }
-        return margen.multiply(BigDecimal.valueOf(cantidad)).movePointRight(2).setScale(0, RoundingMode.DOWN)
+        return margin.multiply(BigDecimal.valueOf(quantity)).movePointRight(2).setScale(0, RoundingMode.DOWN)
                 .intValue();
     }
 
@@ -778,11 +778,11 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * total distinto del que se enseñó.
      */
     static int couponExtraDiscountCents(int couponCents, int grossSubtotal, int subtotal, int otherDiscount) {
-        int yaRebajado = Math.max(0, grossSubtotal - subtotal);
-        if (couponCents <= Math.max(yaRebajado, otherDiscount)) {
+        int alreadyDiscounted = Math.max(0, grossSubtotal - subtotal);
+        if (couponCents <= Math.max(alreadyDiscounted, otherDiscount)) {
             return 0;
         }
-        return couponCents - yaRebajado;
+        return couponCents - alreadyDiscounted;
     }
 
     /**
@@ -838,7 +838,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
     @Override
     @Transactional
     public Order createOrderForPartner(Jwt jwt, CreateOrderRequest req) {
-        exigeDestinoServible(req.shippingAddress());
+        requireServiceableDestination(req.shippingAddress());
         return newOrder(resolvePartnerId(jwt), null, req);
     }
 
@@ -915,11 +915,11 @@ public class OrderUseCaseImpl implements OrderUseCase {
             return false;
         }
         ZonedDateTime zdt = ts.atZone(zone);
-        LocalDate fecha = zdt.toLocalDate();
-        if (d.from() != null && fecha.isBefore(d.from())) {
+        LocalDate date = zdt.toLocalDate();
+        if (d.from() != null && date.isBefore(d.from())) {
             return false;
         }
-        if (d.to() != null && fecha.isAfter(d.to())) {
+        if (d.to() != null && date.isAfter(d.to())) {
             return false;
         }
         if (d.year() != null && zdt.getYear() != d.year()) {
@@ -949,10 +949,10 @@ public class OrderUseCaseImpl implements OrderUseCase {
 
     @Override
     @Transactional(readOnly = true)
-    public OrderPage pageAdminOrders(String status, String q, AdminOrderDateFilter dates, Predicate<Order> filtro,
+    public OrderPage pageAdminOrders(String status, String q, AdminOrderDateFilter dates, Predicate<Order> filter,
             int page, int size) {
         // El índice no conoce una propiedad calculada: se filtra sobre la lista de la base de datos.
-        return pageInMemory(adminOrders(status, q, dates).stream().filter(filtro).toList(), page, size);
+        return pageInMemory(adminOrders(status, q, dates).stream().filter(filter).toList(), page, size);
     }
 
     private static OrderPage pageInMemory(List<Order> all, int page, int size) {
@@ -1043,7 +1043,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         o.setStatus(OrderStatus.FORWARDED);
         o.setForwardedAt(Instant.now());
         o = orderRepository.save(o);
-        notificarAvance(o, "FORWARDED");
+        notifyProgress(o, "FORWARDED");
         return publishAndEnrich(o, "order.forwarded");
     }
 
@@ -1068,7 +1068,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         if (o.getItems() == null || o.getItems().isEmpty()) {
             return;
         }
-        List<String> problemas = new ArrayList<>();
+        List<String> problems = new ArrayList<>();
         for (OrderItem item : o.getItems()) {
             if (item.getProductId() == null) {
                 continue;
@@ -1077,22 +1077,22 @@ public class OrderUseCaseImpl implements OrderUseCase {
             if (product == null) {
                 continue;
             }
-            List<CustomsDataCheck.CustomsField> faltantes = CustomsDataCheck.faltantesDe(product);
-            if (!faltantes.isEmpty()) {
-                problemas.add(CustomsDataCheck.describe(nombreDeLinea(item, product), faltantes));
+            List<CustomsDataCheck.CustomsField> missingOnes = CustomsDataCheck.missingOf(product);
+            if (!missingOnes.isEmpty()) {
+                problems.add(CustomsDataCheck.describe(lineName(item, product), missingOnes));
             }
         }
-        if (!problemas.isEmpty()) {
+        if (!problems.isEmpty()) {
             throw new BusinessException("INCOMPLETE_CUSTOMS_DATA",
                     "No se puede enviar al proveedor: faltan datos obligatorios de aduana. "
-                            + String.join(". ", problemas)
+                            + String.join(". ", problems)
                             + ". Complétalos en la ficha del producto y vuelve a intentarlo.")
-                    .withParams(String.join(". ", problemas));
+                    .withParams(String.join(". ", problems));
         }
     }
 
     /** Cómo se nombra el producto en el aviso: por lo que el administrador ve en el pedido. */
-    private static String nombreDeLinea(OrderItem item, ProductEntity product) {
+    private static String lineName(OrderItem item, ProductEntity product) {
         String titulo = item.getTitleSnapshot() != null && !item.getTitleSnapshot().isBlank()
                 ? item.getTitleSnapshot()
                 : product.getTitleZh();
@@ -1116,7 +1116,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // justo cuando alguien escribe preguntando dónde está su pedido.
         appendManualStep(o, OrderStatus.SHIPPED, "Paquete recogido por el transportista");
         sendOrderEmail(o, "shipped");
-        notificarAvance(o, "SHIPPED");
+        notifyProgress(o, "SHIPPED");
         return publishAndEnrich(o, "order.shipped");
     }
 
@@ -1135,22 +1135,22 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // Acredita al operador que entrega la comisión del 15% (CNY) y registra la operación (histórico).
         operatorCommissionService.recordDelivery(o);
         sendOrderEmail(o, "delivered");
-        notificarAvance(o, "DELIVERED");
+        notifyProgress(o, "DELIVERED");
         return publishAndEnrich(o, "order.delivered");
     }
 
     @Override
     @Transactional
     public Order cancelOrder(UUID id) {
-        Order o = bloqueaParaDevolver(id);
+        Order o = lockForRefund(id);
         // Un pedido REEMBOLSADO ya devolvió su dinero: anularlo después lo devolvería otra vez.
         if (o.getStatus() == OrderStatus.CANCELLED || o.getStatus() == OrderStatus.REFUNDED) {
             return enrich(o); // idempotente
         }
         // Se devuelve lo que CONSTE cobrado, no lo que diga el estado: un pedido que avanzó sin pagar no tiene
         // nada que devolver, y suponerlo abonaba en la billetera un dinero que nadie había puesto.
-        Devolucion devolucion = devuelveLoCobrado(o);
-        if (devolucion != Devolucion.NADA) {
+        RefundData devolucion = refundCharged(o);
+        if (devolucion != RefundData.NADA) {
             stockService.restoreForOrder(o); // la venta no se concretó → devolvemos el stock descontado
         }
         // Solo lo que aún no se ha comprado: lo ya pagado al proveedor sigue en el tablero porque esa
@@ -1160,8 +1160,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
         o.setCancelledAt(Instant.now());
         o = orderRepository.save(o);
         affiliateProgramService.rejectForOrder(o.getId()); // DROP-646: void any affiliate commission
-        if (devolucion != Devolucion.NADA) {
-            sendRefundEmail(o, devolucion == Devolucion.A_LA_BILLETERA);
+        if (devolucion != RefundData.NADA) {
+            sendRefundEmail(o, devolucion == RefundData.A_LA_BILLETERA);
         }
         return publishAndEnrich(o, "order.cancelled");
     }
@@ -1180,26 +1180,26 @@ public class OrderUseCaseImpl implements OrderUseCase {
     public Order cancelOrderFromPurchase(UUID purchaseId, String reason) {
         UUID orderId = supplierPurchaseService.orderIdOf(purchaseId);
         Order o = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException(ORDER_NOT_FOUND));
-        boolean yaCerrado = o.getStatus() == OrderStatus.CANCELLED || o.getStatus() == OrderStatus.REFUNDED;
-        Order resultado = yaCerrado ? enrich(o) : cancelOrder(orderId);
+        boolean alreadyClosed = o.getStatus() == OrderStatus.CANCELLED || o.getStatus() == OrderStatus.REFUNDED;
+        Order result = alreadyClosed ? enrich(o) : cancelOrder(orderId);
         // Después de cancelUnbought, que pone un motivo genérico: el de esta compra es el del admin.
         supplierPurchaseService.cancel(purchaseId, reason);
-        return resultado;
+        return result;
     }
 
     @Override
     @Transactional
-    public boolean cancelaSinCobro(UUID orderId, String motivo) {
+    public boolean cancelWithoutCharge(UUID orderId, String reason) {
         Order o = orderRepository.findById(orderId).orElse(null);
-        if (o == null || !SIN_PAGAR.contains(o.getStatus())) {
+        if (o == null || !UNPAID.contains(o.getStatus())) {
             return false; // ya pagado, cerrado o inexistente: no es de esta limpieza
         }
-        if (tienePagoCriptoEnCurso(orderId)) {
+        if (hasCryptoPaymentInProgress(orderId)) {
             return false; // el comprador puede estar enviando el depósito: no se le cierra el pedido
         }
         // Los cobros en curso, ANTES de cerrar el pedido y con el cerrojo de cada pago: si una confirmación
         // se está liquidando ahora mismo, espera a su commit y aquí se ve el pago ya cobrado.
-        if (paymentUseCase.cancelaPagosEnCurso(orderId)) {
+        if (paymentUseCase.cancelPaymentsInProgress(orderId)) {
             log.info("Pedido {} sin cancelar: tiene un pago cobrado", orderId);
             return false;
         }
@@ -1207,43 +1207,43 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // pedido bloqueada y su estado otra vez: un cobro con saldo pudo pagarlo mientras tanto, y ese cobro no
         // deja un pago en curso que lo delate.
         o = orderRepository.findByIdForUpdate(orderId).orElse(null);
-        if (o == null || !SIN_PAGAR.contains(o.getStatus())) {
+        if (o == null || !UNPAID.contains(o.getStatus())) {
             log.info("Pedido {} sin cancelar: se pagó mientras se cancelaba", orderId);
             return false;
         }
-        supplierPurchaseService.cancelUnbought(orderId, motivo);
+        supplierPurchaseService.cancelUnbought(orderId, reason);
         o.setStatus(OrderStatus.CANCELLED);
         o.setCancelledAt(Instant.now());
-        o.setNotes(conMotivo(o.getNotes(), motivo));
+        o.setNotes(withReason(o.getNotes(), reason));
         o = orderRepository.save(o);
-        promotionService.liberaCanje(orderId); // el cupón vuelve al comprador: este pedido no lo disfrutó
+        promotionService.releaseRedemption(orderId); // el cupón vuelve al comprador: este pedido no lo disfrutó
         affiliateProgramService.rejectForOrder(orderId);
         publishAndEnrich(o, "order.cancelled"); // webhooks e índice; ni correo ni aviso al comprador
-        log.info("Pedido {} cancelado sin cobro: {}", orderId, motivo);
+        log.info("Pedido {} cancelado sin cobro: {}", orderId, reason);
         return true;
     }
 
     /** Añade el motivo a las notas SIN borrar lo que el comprador escribió, y sin pasar del tope de la columna. */
-    private static String conMotivo(String notas, String motivo) {
-        String previas = notas == null ? "" : notas.strip();
-        String unidas = previas.isEmpty() ? motivo : previas + " | " + motivo;
+    private static String withReason(String notes, String reason) {
+        String previousOnes = notes == null ? "" : notes.strip();
+        String unidas = previousOnes.isEmpty() ? reason : previousOnes + " | " + reason;
         if (unidas.length() <= MAX_NOTES) {
             return unidas;
         }
         // Lo que se recorta son las notas del comprador, nunca el motivo: es lo que explica el estado.
-        int hueco = Math.max(0, MAX_NOTES - motivo.length() - 3);
-        return previas.substring(0, Math.min(hueco, previas.length())) + " | " + motivo;
+        int gap = Math.max(0, MAX_NOTES - reason.length() - 3);
+        return previousOnes.substring(0, Math.min(gap, previousOnes.length())) + " | " + reason;
     }
 
     /** Un depósito que no ha llegado en tres días ya no llega: sin tope, el pedido conservaba precio y cupón siempre. */
-    private static boolean depositoAbandonado(Payment p) {
-        return p.getCreatedAt() != null && p.getCreatedAt().isBefore(Instant.now().minus(MAX_ESPERA_CRIPTO));
+    private static boolean abandonedDeposit(Payment p) {
+        return p.getCreatedAt() != null && p.getCreatedAt().isBefore(Instant.now().minus(MAX_CRYPTO_WAIT));
     }
 
     /** ¿Espera el pedido un depósito USDT? Cripto en curso: el pago no ha vencido ni fallado. */
-    private boolean tienePagoCriptoEnCurso(UUID orderId) {
+    private boolean hasCryptoPaymentInProgress(UUID orderId) {
         return paymentUseCase.listOrderPayments(orderId).stream()
-                .anyMatch(p -> p.getMethod() == PaymentMethod.USDT && !depositoAbandonado(p)
+                .anyMatch(p -> p.getMethod() == PaymentMethod.USDT && !abandonedDeposit(p)
                         && (p.getStatus() == PaymentStatus.PENDING || p.getStatus() == PaymentStatus.PROCESSING
                                 || p.getStatus() == PaymentStatus.REQUIRES_ACTION));
     }
@@ -1256,31 +1256,31 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * <p>Un fallo aquí NUNCA tumba el checkout: el pedido nuevo es lo que importa, y los viejos los barre la
      * caducidad de 24 h.
      */
-    private void sustituyeLosPedidosSinPagar(UUID userId, Order nuevo) {
+    private void replaceUnpaidOrders(UUID userId, Order newOne) {
         try {
-            for (UUID viejo : orderRepository.findIdsByUserIdAndStatusIn(userId, SIN_PAGAR)) {
-                if (!viejo.equals(nuevo.getId())) {
-                    cancelaSinCobro(viejo, "Sustituido por " + nuevo.getOrderNumber());
+            for (UUID oldOne : orderRepository.findIdsByUserIdAndStatusIn(userId, UNPAID)) {
+                if (!oldOne.equals(newOne.getId())) {
+                    cancelWithoutCharge(oldOne, "Sustituido por " + newOne.getOrderNumber());
                 }
             }
         } catch (RuntimeException e) {
             log.warn("Checkout {}: no se pudieron sustituir los pedidos anteriores sin pagar: {}",
-                    nuevo.getOrderNumber(), ErrorMessages.humanize(e), e);
+                    newOne.getOrderNumber(), ErrorMessages.humanize(e), e);
         }
     }
 
     @Override
     @Transactional
     public Order refundOrder(UUID id) {
-        Order o = bloqueaParaDevolver(id);
+        Order o = lockForRefund(id);
         if (o.getStatus() == OrderStatus.REFUNDED) {
             return enrich(o); // idempotent
         }
         if (o.getStatus() == OrderStatus.CANCELLED) {
             throw new BusinessException("Cannot refund a cancelled order");
         }
-        Devolucion devolucion = devuelveLoCobrado(o);
-        if (devolucion == Devolucion.NADA) {
+        RefundData devolucion = refundCharged(o);
+        if (devolucion == RefundData.NADA) {
             throw new BusinessException(ErrorCode.ORDER_NOT_CHARGED.name(), "Order " + id + " was never charged");
         }
         stockService.restoreForOrder(o); // la venta no se concretó → devolvemos el stock descontado
@@ -1288,7 +1288,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         o.setStatus(OrderStatus.REFUNDED);
         o = orderRepository.save(o);
         affiliateProgramService.rejectForOrder(o.getId()); // DROP-646: void any affiliate commission
-        sendRefundEmail(o, devolucion == Devolucion.A_LA_BILLETERA);
+        sendRefundEmail(o, devolucion == RefundData.A_LA_BILLETERA);
         return publishAndEnrich(o, "order.refunded");
     }
 
@@ -1313,7 +1313,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         if (o.getUserId() == null || !o.getUserId().equals(userId)) {
             throw new NotFoundException("ORDER_NOT_FOUND", ORDER_NOT_FOUND); // no filtramos pedidos ajenos
         }
-        o = bloqueaParaDevolver(orderId);
+        o = lockForRefund(orderId);
         if (o.getStatus() != OrderStatus.PAID) {
             // Ya avanzó (enviado a proveedor/en camino/entregado) o ya está cancelado/reembolsado.
             throw new BusinessException("ORDER_NOT_CANCELLABLE",
@@ -1327,7 +1327,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
             throw new BusinessException("ORDER_NOT_CANCELLABLE",
                     "The order can no longer be cancelled: the goods were already purchased from the supplier.");
         }
-        Devolucion devolucion = devuelveLoCobrado(o);
+        RefundData devolucion = refundCharged(o);
         stockService.restoreForOrder(o); // estaba PAID (stock ya descontado) → lo devolvemos al no concretarse
         // Sin esto la compra se quedaba en el tablero y el admin acababa comprándola en 1688.
         supplierPurchaseService.cancelUnbought(orderId, "Pedido cancelado por el cliente");
@@ -1335,14 +1335,14 @@ public class OrderUseCaseImpl implements OrderUseCase {
         o.setCancelledAt(Instant.now());
         o = orderRepository.save(o);
         affiliateProgramService.rejectForOrder(o.getId());
-        if (devolucion != Devolucion.NADA) {
-            sendRefundEmail(o, devolucion == Devolucion.A_LA_BILLETERA);
+        if (devolucion != RefundData.NADA) {
+            sendRefundEmail(o, devolucion == RefundData.A_LA_BILLETERA);
         }
         return publishAndEnrich(o, "order.cancelled");
     }
 
     /** A dónde ha vuelto el dinero de un pedido. */
-    private enum Devolucion {
+    private enum RefundData {
         /** El pedido no llegó a cobrarse. */
         NADA, A_LA_BILLETERA, AL_METODO_ORIGINAL
     }
@@ -1352,8 +1352,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * mientras el administrador reembolsa— no paguen dos veces. Los pagos primero: es el orden de cerrojos de la
      * confirmación de un cobro, y al revés se bloquearían entre ellos.
      */
-    private Order bloqueaParaDevolver(UUID orderId) {
-        paymentUseCase.bloqueaPagos(orderId);
+    private Order lockForRefund(UUID orderId) {
+        paymentUseCase.lockPayments(orderId);
         return orderRepository.findByIdForUpdate(orderId).orElseThrow(() -> new NotFoundException(ORDER_NOT_FOUND));
     }
 
@@ -1364,20 +1364,20 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * <p>Manda el dinero y no el estado del pedido: sin un cobro que conste no se abona nada. La clave del abono
      * es única por pedido, la devuelva quien la devuelva.
      */
-    private Devolucion devuelveLoCobrado(Order o) {
-        List<Payment> cobros = paymentUseCase.listOrderPayments(o.getId()).stream()
+    private RefundData refundCharged(Order o) {
+        List<Payment> charges = paymentUseCase.listOrderPayments(o.getId()).stream()
                 .filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED).toList();
-        Devolucion devolucion = Devolucion.NADA;
-        for (Payment p : cobros) {
+        RefundData devolucion = RefundData.NADA;
+        for (Payment p : charges) {
             if ("stripe".equals(p.getProvider()) || "paypal".equals(p.getProvider())) {
                 paymentUseCase.refundOrderPayment(o.getId(), p.getId(), 0); // reembolso total en el proveedor
-                devolucion = Devolucion.AL_METODO_ORIGINAL;
+                devolucion = RefundData.AL_METODO_ORIGINAL;
             }
         }
         // Lo demás (saldo, y la cripto que ninguna pasarela sabe devolver) vuelve a la billetera.
-        boolean sinPasarela = cobros.stream().anyMatch(
+        boolean withoutGateway = charges.stream().anyMatch(
                 p -> p.getProvider() != null && !"stripe".equals(p.getProvider()) && !"paypal".equals(p.getProvider()));
-        if (o.getUserId() == null || !(sinPasarela || orderChargeService.cobradoConSaldo(o.getId()))) {
+        if (o.getUserId() == null || !(withoutGateway || orderChargeService.paidWithBalance(o.getId()))) {
             return devolucion;
         }
         // El arancel de la UE no lo reintegra el transportista una vez el paquete entra en su almacén.
@@ -1388,7 +1388,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
             walletUseCase.deposit(o.getUserId(), amountCents, o.getId(), "order-refund-" + o.getId(),
                     "Refund order " + o.getOrderNumber());
         }
-        return devolucion == Devolucion.NADA ? Devolucion.A_LA_BILLETERA : devolucion;
+        return devolucion == RefundData.NADA ? RefundData.A_LA_BILLETERA : devolucion;
     }
 
     @Override
@@ -1415,9 +1415,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
     @Transactional(readOnly = true)
     public List<Order> listMyOrders(UUID userId) {
         // Por el índice de user_id: antes era findAll() de la tienda entera y filtrar en memoria.
-        List<Order> todos = orderRepository.findByUserId(userId);
-        Set<UUID> conDinero = idsConDineroMovido(todos);
-        return todos.stream().filter(o -> !nuncaSeCobro(o, conDinero)).sorted(RECENT_FIRST).toList();
+        List<Order> allOnes = orderRepository.findByUserId(userId);
+        Set<UUID> withMoney = idsWithMoneyMoved(allOnes);
+        return allOnes.stream().filter(o -> !neverCharged(o, withMoney)).sorted(RECENT_FIRST).toList();
     }
 
     @Override
@@ -1430,8 +1430,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * Ids de los pedidos CANCELLED de la lista que alguna vez movieron dinero: un solo viaje a la base para
      * todos, no uno por pedido.
      */
-    private Set<UUID> idsConDineroMovido(List<Order> pedidos) {
-        List<UUID> cancelados = pedidos.stream().filter(o -> o.getStatus() == OrderStatus.CANCELLED).map(Order::getId)
+    private Set<UUID> idsWithMoneyMoved(List<Order> orders) {
+        List<UUID> cancelados = orders.stream().filter(o -> o.getStatus() == OrderStatus.CANCELLED).map(Order::getId)
                 .toList();
         return cancelados.isEmpty() ? Set.of() : Set.copyOf(orderRepository.findIdsWithMoneyMoved(cancelados));
     }
@@ -1442,9 +1442,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * AWAITING_PAYMENT sí se enseña: es el USDT esperando su depósito. El detalle por id sigue abierto: la
      * página de vuelta del pago lo necesita aunque el pedido ya esté cerrado.
      */
-    private static boolean nuncaSeCobro(Order o, Set<UUID> conDinero) {
+    private static boolean neverCharged(Order o, Set<UUID> withMoney) {
         return o.getStatus() == OrderStatus.PENDING
-                || (o.getStatus() == OrderStatus.CANCELLED && !conDinero.contains(o.getId()));
+                || (o.getStatus() == OrderStatus.CANCELLED && !withMoney.contains(o.getId()));
     }
 
     @Override
@@ -1473,7 +1473,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
 
         // Un comprador, un checkout a la vez: dos peticiones simultáneas con la misma clave no se veían entre sí,
         // creaban dos pedidos y, con saldo, cobraban los dos.
-        orderEntityRepository.esperaTurno("checkout:" + userId);
+        orderEntityRepository.awaitTurn("checkout:" + userId);
 
         // Idempotencia a nivel de orden: si este mismo carrito (mismo idem) ya creó una
         // orden AÚN SIN PAGAR, la reutilizamos en vez de crear un duplicado. Así un intento
@@ -1515,7 +1515,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
             // reutilizar la clave del cliente entre pedidos distintos para colar cargos a cero. La compone
             // WalletUseCase y no este método: el pago posterior del mismo pedido entra por otro camino, y
             // con un prefijo distinto en cada uno el monedero no deduplicaba y se debitaba dos veces.
-            String idemKey = WalletUseCase.claveDeCargoDePedido(created.getId());
+            String idemKey = WalletUseCase.orderChargeKey(created.getId());
             walletUseCase.charge(userId, charge, created.getId(), idemKey, "Order " + created.getOrderNumber());
             o.setStatus(OrderStatus.PAID);
             // El dinero ya está cobrado: a la cola de compras de 1688. Los pagos externos (Stripe/PayPal)
@@ -1552,7 +1552,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
             long commissionBase = (long) o.getSubtotalCents() - o.getDiscountCents();
             affiliateProgramService.onOrderPlaced(o.getId(), userId, commissionBase, o.getCurrency());
             // Después de crear el nuevo y en la misma transacción: si la creación falla, los viejos siguen.
-            sustituyeLosPedidosSinPagar(userId, o);
+            replaceUnpaidOrders(userId, o);
         }
 
         notifyCheckout(userId, created, o, reused);
@@ -1613,18 +1613,18 @@ public class OrderUseCaseImpl implements OrderUseCase {
         if (addr == null) {
             throw new BusinessException("SHIPPING_ADDRESS_REQUIRED", "Shipping address is required");
         }
-        exigeDestinoServible(addr);
+        requireServiceableDestination(addr);
         return addr;
     }
 
     /** Lo que se cobra tiene que poder entregarse, venga el pedido de la web, de un socio o de una tienda. */
-    private void exigeDestinoServible(AddressInput addr) {
-        String destino = addr.country();
+    private void requireServiceableDestination(AddressInput addr) {
+        String destination = addr.country();
         // Al ROUTER y no a un transportista suelto: con uno solo se rechazaban los destinos que únicamente
         // cubre el otro. Ver FulfillmentRouter.algunoLlegaA.
-        if (!router.algunoLlegaA(destino)) {
+        if (!router.anyReaches(destination)) {
             throw new BusinessException(
-                    "No realizamos envíos a este destino (" + destino + "). Elige un país soportado.");
+                    "No realizamos envíos a este destino (" + destination + "). Elige un país soportado.");
         }
         // El código postal tiene que ser el del país elegido. Va ANTES del bloqueo de zonas y no es un
         // detalle de formulario: las zonas excluidas se comparan por número, así que un código con una
@@ -1655,13 +1655,13 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * <p>Un fallo al avisar no puede tumbar el avance del pedido, que ya está guardado: la mercancía se
      * movió de verdad y volver atrás por no haber podido mandar un correo sería peor que el silencio.
      */
-    private void notificarAvance(Order o, String estado) {
+    private void notifyProgress(Order o, String status) {
         if (o.getUserId() == null) {
             return;
         }
         try {
             userRepository.findById(o.getUserId()).ifPresent(u -> {
-                switch (estado) {
+                switch (status) {
                     case "SHIPPED" -> notificationsPublisher.orderShipped(o.getUserId(), u.getEmail(),
                             o.getOrderNumber(), o.getCarrier(), o.getTrackingNumber(), u.getLanguage());
                     case "DELIVERED" -> notificationsPublisher.orderDelivered(o.getUserId(), u.getEmail(),
@@ -1671,7 +1671,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
                 }
             });
         } catch (RuntimeException e) {
-            log.warn("No se pudo avisar del avance a {} del pedido {}: {}", estado, o.getOrderNumber(), e.getMessage());
+            log.warn("No se pudo avisar del avance a {} del pedido {}: {}", status, o.getOrderNumber(), e.getMessage());
         }
     }
 
@@ -1727,13 +1727,13 @@ public class OrderUseCaseImpl implements OrderUseCase {
         userRepository.findById(o.getUserId()).ifPresent(u -> {
             switch (kind) {
                 case "shipped" -> {
-                    boolean alRecibir = transportistas.pagaImpuestosAlRecibir(o);
-                    orderEmailService.shipped(o, u.getEmail(), u.getLanguage(), alRecibir);
-                    avisoEnLaApp(o, ShipmentPhase.EN_TRANSITO, u.getLanguage(), alRecibir);
+                    boolean onDelivery = carriers.paysTaxesOnDelivery(o);
+                    orderEmailService.shipped(o, u.getEmail(), u.getLanguage(), onDelivery);
+                    noticeInApp(o, ShipmentPhase.EN_TRANSITO, u.getLanguage(), onDelivery);
                 }
                 case "delivered" -> {
                     orderEmailService.delivered(o, u.getEmail(), u.getLanguage());
-                    avisoEnLaApp(o, ShipmentPhase.ENTREGADO, u.getLanguage(), false);
+                    noticeInApp(o, ShipmentPhase.ENTREGADO, u.getLanguage(), false);
                 }
                 default -> {
                     /* sin email para otros estados */ }
@@ -1746,7 +1746,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * {@code ORDER_DELIVERED}. Va aquí, con el correo y no con los de fase del seguimiento, para que salga una
      * sola vez por pedido y también cuando un administrador lo marca a mano. Best-effort: no tumba la transición.
      */
-    private void avisoEnLaApp(Order o, ShipmentPhase phase, String lang, boolean taxesOnDelivery) {
+    private void noticeInApp(Order o, ShipmentPhase phase, String lang, boolean taxesOnDelivery) {
         try {
             notificationUseCase.orderShipmentPhase(o.getUserId(), o.getId(), o.getOrderNumber(), phase, lang,
                     taxesOnDelivery);
@@ -1942,7 +1942,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
      */
     private void appendManualStep(Order o, OrderStatus status, String description) {
         try {
-            if (yaLoContoElTransportista(o, status)) {
+            if (alreadyReportedByCarrier(o, status)) {
                 return;
             }
             trackingRepository.save(OrderTrackingEventEntity.builder().orderId(o.getId()).status(status.name())
@@ -1965,11 +1965,11 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * {@code SYSTEM} son transiciones internas, así que tomarlos por información del transportista
      * silenciaría el paso en los pedidos que avanzan a mano, que son los que más lo necesitan.
      */
-    private boolean yaLoContoElTransportista(Order o, OrderStatus status) {
-        for (OrderTrackingEventEntity evento : trackingRepository.findByOrderIdOrderByOccurredAtAsc(o.getId())) {
-            boolean delCarrier = evento.getSource() != null && !"ADMIN".equals(evento.getSource())
-                    && !"SYSTEM".equals(evento.getSource());
-            if (delCarrier && status.name().equals(evento.getStatus())) {
+    private boolean alreadyReportedByCarrier(Order o, OrderStatus status) {
+        for (OrderTrackingEventEntity event : trackingRepository.findByOrderIdOrderByOccurredAtAsc(o.getId())) {
+            boolean fromCarrier = event.getSource() != null && !"ADMIN".equals(event.getSource())
+                    && !"SYSTEM".equals(event.getSource());
+            if (fromCarrier && status.name().equals(event.getStatus())) {
                 return true;
             }
         }
@@ -1981,18 +1981,18 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * la de ropa de YunExpress solo lleva textil. Las líneas cuyo producto ya no está en el catálogo se
      * omiten en vez de bloquear: no hay ficha que consultar y dejar el pedido sin envío sería peor.
      */
-    private java.util.List<ProductEntity> productosDe(Order order) {
-        java.util.List<ProductEntity> productos = new java.util.ArrayList<>();
+    private java.util.List<ProductEntity> productsOf(Order order) {
+        java.util.List<ProductEntity> products = new java.util.ArrayList<>();
         if (order.getItems() == null) {
-            return productos;
+            return products;
         }
         for (OrderItem item : order.getItems()) {
             if (item.getProductId() == null) {
                 continue;
             }
-            productRepository.findById(item.getProductId()).ifPresent(productos::add);
+            productRepository.findById(item.getProductId()).ifPresent(products::add);
         }
-        return productos;
+        return products;
     }
 
     /**
@@ -2023,20 +2023,20 @@ public class OrderUseCaseImpl implements OrderUseCase {
             // El SNAPSHOT manda sobre todo lo demás: si el grupo se aprobó después de cobrar, este
             // pedido sigue contando por lo que se declaró. Sin esta prioridad, la vista previa habría
             // contado una línea y el despacho contaría dos, y esos 3 EUR los pondría el comercio.
-            String descripcionDeclarada = item.getDeclaredDescription() != null
+            String declaredDescription = item.getDeclaredDescription() != null
                     && !item.getDeclaredDescription().isBlank()
                             ? item.getDeclaredDescription()
                             : item.getProductTitles() != null && item.getProductTitles().get("en") != null
                                     && !item.getProductTitles().get("en").isBlank()
                                             ? item.getProductTitles().get("en")
                                             : CustomsDutyLinesService.declaredDescriptionOf(p);
-            lines.add(new CustomsDutyLinesService.Line(p.getId(), p.getHsCode(), descripcionDeclarada,
+            lines.add(new CustomsDutyLinesService.Line(p.getId(), p.getHsCode(), declaredDescription,
                     p.getCountryOfOrigin(), Math.max(1, item.getQuantity()), item.getUnitPriceCents(),
                     ParcelAggregator.unitWeightGrams(p, v),
                     ParcelAggregator.dimension(p.getLengthMm(), v != null ? v.getLengthMm() : null),
                     ParcelAggregator.dimension(p.getWidthMm(), v != null ? v.getWidthMm() : null),
                     ParcelAggregator.dimension(p.getHeightMm(), v != null ? v.getHeightMm() : null),
-                    ParcelAggregator.hasBattery(p), CustomsDutyLinesService.grupoDe(p)));
+                    ParcelAggregator.hasBattery(p), CustomsDutyLinesService.groupOf(p)));
         }
         return lines;
     }
@@ -2047,15 +2047,15 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * <p>Con su cantidad: el subsidio va en el precio de cada unidad y la bolsa cuenta el de cada una
      * (13-dic-2026).
      */
-    private List<ProductSubsidyService.Unidades> unidadesDelPedido(Order order) {
-        List<ProductSubsidyService.Unidades> out = new ArrayList<>();
+    private List<ProductSubsidyService.Units> orderUnits(Order order) {
+        List<ProductSubsidyService.Units> out = new ArrayList<>();
         for (OrderItem item : order.getItems()) {
             if (item.getProductId() == null) {
                 continue;
             }
             ProductEntity p = productRepository.findById(item.getProductId()).orElse(null);
             if (p != null) {
-                out.add(new ProductSubsidyService.Unidades(p, item.getQuantity()));
+                out.add(new ProductSubsidyService.Units(p, item.getQuantity()));
             }
         }
         return out;

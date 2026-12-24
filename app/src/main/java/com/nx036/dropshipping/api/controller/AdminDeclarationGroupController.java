@@ -58,41 +58,41 @@ public class AdminDeclarationGroupController implements AdminDeclarationGroupApi
 
     @Override
     public ResponseEntity<AdminDeclarationGroupDtoOut> update(UUID id, AdminDeclarationGroupUpdateDtoIn body) {
-        CustomsDeclarationGroupEntity grupo = buscar(id);
-        grupo.setEname(body.ename().trim());
-        grupo.setCname(body.cname() == null ? "" : body.cname().trim());
+        CustomsDeclarationGroupEntity group = search(id);
+        group.setEname(body.ename().trim());
+        group.setCname(body.cname() == null ? "" : body.cname().trim());
         // Cambiar el texto es cambiar lo que se declara: la firma anterior ya no ampara esto.
-        grupo.setApprovedAt(null);
-        grupo.setApprovedBy(null);
-        grupo.setUpdatedAt(Instant.now());
-        return ResponseEntity.ok(vista(groupRepository.save(grupo)));
+        group.setApprovedAt(null);
+        group.setApprovedBy(null);
+        group.setUpdatedAt(Instant.now());
+        return ResponseEntity.ok(vista(groupRepository.save(group)));
     }
 
     @Override
     public ResponseEntity<AdminDeclarationGroupDtoOut> approve(UUID id, Authentication auth) {
-        CustomsDeclarationGroupEntity grupo = buscar(id);
-        if (grupo.getEname() == null || grupo.getEname().isBlank()) {
+        CustomsDeclarationGroupEntity group = search(id);
+        if (group.getEname() == null || group.getEname().isBlank()) {
             throw new ArgumentException("No se puede aprobar un grupo sin descripción en inglés");
         }
         // Firmar un grupo cuya descripción sigue siendo el relleno de su partida —«Goods of HS heading
         // 611212»— SÍ se permite: es lo que se hace en producción, y quien firma es quien responde de
         // lo que se declara. La vista lo marca como «sin redactar» para que se vea lo que se está
         // firmando, pero no lo impide: el freno estaría decidiendo por quien tiene la responsabilidad.
-        grupo.setApprovedAt(Instant.now());
-        grupo.setApprovedBy(auth != null ? auth.getName() : "admin");
-        grupo.setUpdatedAt(Instant.now());
-        log.info("Grupo de declaración {} ({}) aprobado por {}", grupo.getHs6(), id, grupo.getApprovedBy());
-        return ResponseEntity.ok(vista(groupRepository.save(grupo)));
+        group.setApprovedAt(Instant.now());
+        group.setApprovedBy(auth != null ? auth.getName() : "admin");
+        group.setUpdatedAt(Instant.now());
+        log.info("Grupo de declaración {} ({}) aprobado por {}", group.getHs6(), id, group.getApprovedBy());
+        return ResponseEntity.ok(vista(groupRepository.save(group)));
     }
 
     @Override
     public ResponseEntity<AdminDeclarationGroupDtoOut> unapprove(UUID id) {
-        CustomsDeclarationGroupEntity grupo = buscar(id);
-        grupo.setApprovedAt(null);
-        grupo.setApprovedBy(null);
-        grupo.setUpdatedAt(Instant.now());
-        log.info("Grupo de declaración {} ({}) sin aprobación: vuelve a una línea por producto", grupo.getHs6(), id);
-        return ResponseEntity.ok(vista(groupRepository.save(grupo)));
+        CustomsDeclarationGroupEntity group = search(id);
+        group.setApprovedAt(null);
+        group.setApprovedBy(null);
+        group.setUpdatedAt(Instant.now());
+        log.info("Grupo de declaración {} ({}) sin aprobación: vuelve a una línea por producto", group.getHs6(), id);
+        return ResponseEntity.ok(vista(groupRepository.save(group)));
     }
 
     @Override
@@ -100,13 +100,13 @@ public class AdminDeclarationGroupController implements AdminDeclarationGroupApi
         return ResponseEntity.ok(Map.of("created", this.sync.sync()));
     }
 
-    private CustomsDeclarationGroupEntity buscar(UUID id) {
+    private CustomsDeclarationGroupEntity search(UUID id) {
         return groupRepository.findById(id).orElseThrow(() -> new NotFoundException("DeclarationGroup"));
     }
 
     private static AdminDeclarationGroupDtoOut vista(CustomsDeclarationGroupEntity g) {
         return new AdminDeclarationGroupDtoOut(g.getId(), g.getHs6(), g.getMaterial(), g.getUsageCode(), g.getEname(),
                 g.getCname(), g.getProductCount(), g.getApprovedAt() != null, g.getApprovedAt(), g.getApprovedBy(),
-                CustomsDeclarationGroupSync.esRellenoSinRedactar(g));
+                CustomsDeclarationGroupSync.isUnwrittenPlaceholder(g));
     }
 }

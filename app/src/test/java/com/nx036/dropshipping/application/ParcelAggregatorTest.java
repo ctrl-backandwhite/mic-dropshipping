@@ -22,7 +22,7 @@ class ParcelAggregatorTest {
     }
 
     @Test
-    void tomaLasMedidasDelPaqueteDelProducto() {
+    void takesTheProductPackageMeasures() {
         ParcelAggregator agg = new ParcelAggregator();
         agg.add(product(200, 320, 240, 50, "NONE"), null, 1);
 
@@ -36,7 +36,7 @@ class ParcelAggregatorTest {
     }
 
     @Test
-    void apilaLasAlturasYConservaLargoYAnchoMayores() {
+    void stacksHeightsAndKeepsLargestLengthAndWidth() {
         ParcelAggregator agg = new ParcelAggregator();
         agg.add(product(200, 320, 240, 50, "NONE"), null, 2); // dos camisetas apiladas
         agg.add(product(450, 280, 200, 110, "NONE"), null, 1); // un bolso
@@ -50,7 +50,7 @@ class ParcelAggregatorTest {
     }
 
     @Test
-    void unSoloArticuloConBateriaMarcaTodoElBulto() {
+    void oneItemWithBatteryFlagsTheWholeParcel() {
         ParcelAggregator agg = new ParcelAggregator();
         agg.add(product(200, 320, 240, 50, "NONE"), null, 1);
         agg.add(product(120, 120, 100, 80, "BUILT_IN"), null, 1); // reloj de cuarzo
@@ -59,7 +59,7 @@ class ParcelAggregatorTest {
     }
 
     @Test
-    void sinBateriaElBultoVaComoCargaGeneral() {
+    void withoutBatteryTheParcelShipsAsGeneralCargo() {
         ParcelAggregator agg = new ParcelAggregator();
         agg.add(product(200, 320, 240, 50, "NONE"), null, 1);
         agg.add(product(450, 280, 200, 110, "none"), null, 1);
@@ -68,22 +68,22 @@ class ParcelAggregatorTest {
     }
 
     @Test
-    void unaBateriaSinDeclararSeTrataComoDesconocidaYNoComoAusente() {
+    void anUndeclaredBatteryIsTreatedAsUnknownNotAbsent() {
         // Lo que se rompía: nulo o vacío se leía como «sin batería» y el producto se ofrecía por las
         // líneas 普货, que no aceptan ninguna. Solo `NONE` explícito es una afirmación de que no hay.
-        ParcelAggregator conNulo = new ParcelAggregator();
-        conNulo.add(product(450, 280, 200, 110, null), null, 1);
-        ParcelAggregator conVacio = new ParcelAggregator();
-        conVacio.add(product(450, 280, 200, 110, "  "), null, 1);
+        ParcelAggregator withNull = new ParcelAggregator();
+        withNull.add(product(450, 280, 200, 110, null), null, 1);
+        ParcelAggregator withEmpty = new ParcelAggregator();
+        withEmpty.add(product(450, 280, 200, 110, "  "), null, 1);
 
-        assertThat(conNulo.build().withBattery()).isTrue();
-        assertThat(conVacio.build().withBattery()).isTrue();
+        assertThat(withNull.build().withBattery()).isTrue();
+        assertThat(withEmpty.build().withBattery()).isTrue();
         assertThat(ParcelAggregator.hasBattery(product(1, 1, 1, 1, null))).isTrue();
         assertThat(ParcelAggregator.hasBattery(product(1, 1, 1, 1, " NONE "))).isFalse();
     }
 
     @Test
-    void elPesoDeLaVarianteTienePrioridadSobreElDelProducto() {
+    void variantWeightTakesPriorityOverProductWeight() {
         ProductVariantEntity variant = ProductVariantEntity.builder().weightGrams(98).build();
 
         ParcelAggregator agg = new ParcelAggregator();
@@ -93,21 +93,21 @@ class ParcelAggregatorTest {
     }
 
     @Test
-    void sinVarianteElegidaUsaLaVarianteMasPesadaDelProducto() {
+    void withoutChosenVariantUsesTheHeaviestProductVariant() {
         // El peso del catálogo está en las variantes: al cotizar antes de elegir color no debe caer al
         // valor por defecto de 500 g, que infravaloraría o inflaría el flete según el producto.
-        ProductEntity conVariantes = product(null, 280, 200, 30, "NONE");
-        conVariantes.setVariants(java.util.List.of(ProductVariantEntity.builder().weightGrams(98).build(),
+        ProductEntity withVariants = product(null, 280, 200, 30, "NONE");
+        withVariants.setVariants(java.util.List.of(ProductVariantEntity.builder().weightGrams(98).build(),
                 ProductVariantEntity.builder().weightGrams(130).build()));
 
         ParcelAggregator agg = new ParcelAggregator();
-        agg.add(conVariantes, null, 1);
+        agg.add(withVariants, null, 1);
 
         assertThat(agg.build().weightGrams()).isEqualTo(130);
     }
 
     @Test
-    void lineaSinProductoResuelveConElPesoPorDefecto() {
+    void aLineWithoutProductUsesTheDefaultWeight() {
         ParcelAggregator agg = new ParcelAggregator();
         agg.addUnknown(2);
 
@@ -115,7 +115,7 @@ class ParcelAggregatorTest {
     }
 
     @Test
-    void bultoVacioNoTieneDimensionesNiPesoCero() {
+    void emptyParcelHasNoDimensionsNorZeroWeight() {
         ParcelSpec parcel = new ParcelAggregator().build();
 
         assertThat(parcel.weightGrams()).isEqualTo(1);

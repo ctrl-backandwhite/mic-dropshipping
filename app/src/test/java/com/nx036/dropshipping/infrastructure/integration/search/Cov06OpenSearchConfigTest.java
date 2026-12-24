@@ -22,7 +22,7 @@ class Cov06OpenSearchConfigTest {
     private ObjectMapper objectMapper;
 
     @BeforeEach
-    void preparar() {
+    void prepare() {
         config = new OpenSearchConfig();
         objectMapper = new ObjectMapper();
     }
@@ -32,7 +32,7 @@ class Cov06OpenSearchConfigTest {
      * igualmente enviaría la autenticación básica en claro en cada petición al índice.
      */
     @Test
-    void conCredencialesYSinTlsElArranqueFalla() {
+    void startupFailsWithCredentialsAndNoTls() {
         assertThatThrownBy(
                 () -> config.openSearchClient("http://opensearch:9200", "admin", "secreta", false, objectMapper))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("https");
@@ -45,11 +45,11 @@ class Cov06OpenSearchConfigTest {
      */
     @ParameterizedTest
     @ValueSource(strings = {"http://localhost:9200", " http://localhost:9200 , http://otro:9200", "http://opensearch"})
-    void sinCredencialesElClientePlanoSeConstruyeSeaCualSeaLaFormaDeLaUri(String uris) throws IOException {
-        OpenSearchClient cliente = config.openSearchClient(uris, "", "", false, objectMapper);
+    void withoutCredentialsThePlainClientIsBuiltWhateverTheUriShape(String uris) throws IOException {
+        OpenSearchClient client = config.openSearchClient(uris, "", "", false, objectMapper);
 
-        assertThat(cliente).isNotNull();
-        cliente._transport().close();
+        assertThat(client).isNotNull();
+        client._transport().close();
     }
 
     /**
@@ -57,14 +57,14 @@ class Cov06OpenSearchConfigTest {
      * se pide expresamente Y la URI es https: pedirlo sobre http no cambia nada.
      */
     @Test
-    void elTlsRelajadoSoloAplicaEnHttps() throws IOException {
-        OpenSearchClient conHttps = config.openSearchClient("https://opensearch:9200", "admin", "secreta", true,
+    void relaxedTlsOnlyAppliesOverHttps() throws IOException {
+        OpenSearchClient withHttps = config.openSearchClient("https://opensearch:9200", "admin", "secreta", true,
                 objectMapper);
-        OpenSearchClient conHttp = config.openSearchClient("http://localhost:9200", "", "", true, objectMapper);
+        OpenSearchClient withHttp = config.openSearchClient("http://localhost:9200", "", "", true, objectMapper);
 
-        assertThat(conHttps).isNotNull();
-        assertThat(conHttp).isNotNull();
-        conHttps._transport().close();
-        conHttp._transport().close();
+        assertThat(withHttps).isNotNull();
+        assertThat(withHttp).isNotNull();
+        withHttps._transport().close();
+        withHttp._transport().close();
     }
 }

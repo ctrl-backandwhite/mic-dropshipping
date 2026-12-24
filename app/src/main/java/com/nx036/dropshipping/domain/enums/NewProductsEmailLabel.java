@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.domain.enums;
 
-import com.nx036.dropshipping.common.domain.enums.Idiomas;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 
 /**
  * Textos de la campaña diaria "Nuevos productos" en los 8 idiomas soportados. Mismo patrón que
@@ -58,7 +58,7 @@ public enum NewProductsEmailLabel {
             String nl) {
 
         String of(String lang) {
-            return switch (Idiomas.corto(lang)) {
+            return switch (Languages.shortened(lang)) {
                 case "en" -> en;
                 case "pt" -> pt;
                 case "zh" -> zh;

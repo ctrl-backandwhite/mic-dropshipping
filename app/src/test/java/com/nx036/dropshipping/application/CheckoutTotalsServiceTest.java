@@ -40,11 +40,11 @@ class CheckoutTotalsServiceTest {
     @Mock
     CustomsValuationService customsValuationService;
     @Mock
-    FulfillmentProviderSelector transportistas;
+    FulfillmentProviderSelector carriers;
     @Mock
-    FulfillmentProvider cuatroPx;
+    FulfillmentProvider fourPx;
     @Mock
-    CarrierContractService contrato;
+    CarrierContractService contract;
     @InjectMocks
     CheckoutTotalsService service;
 
@@ -72,7 +72,7 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void el_impuesto_se_calcula_sobre_subtotal_descontado_mas_envio_base() {
+    void tax_is_computed_on_discounted_subtotal_plus_base_shipping() {
         givenTax(2100, 25_20);
         givenCustoms(0, false, false);
 
@@ -83,7 +83,7 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void el_recargo_de_despacho_se_suma_al_envio_y_tambien_a_la_base_imponible() {
+    void clearance_surcharge_is_added_to_shipping_and_also_to_the_tax_base() {
         givenTax(2100, 25_20);
         givenCustoms(3_00, false, false);
 
@@ -98,7 +98,7 @@ class CheckoutTotalsServiceTest {
     }
 
     /** El IVA real de España: 21 % con redondeo HALF_UP, como {@code CountryTaxService}. */
-    private void givenIvaEspaniol() {
+    private void givenSpanishVat() {
         when(customsValuationService.taxModeFor(any())).thenReturn(TaxMode.DDP);
         when(taxService.rateBpsFor(any(), any())).thenReturn(2100);
         when(taxService.taxCentsFor(any(), any(), anyInt())).thenAnswer(inv -> java.math.BigDecimal
@@ -116,8 +116,8 @@ class CheckoutTotalsServiceTest {
      * {@code docs/aduana/BASE-IVA-UE-2026-12-09.md}.
      */
     @Test
-    void elArancelYLaTasaQueSeCobranAlCompradorGravanIva() {
-        givenIvaEspaniol();
+    void dutyAndFeeChargedToTheBuyerAreSubjectToVat() {
+        givenSpanishVat();
         givenCustoms(5_42, false, false);
 
         CheckoutTotals t = service.compute("ES", null, 4_64, 4_75, List.of(new DutyParcel(4_64, 1)));
@@ -129,8 +129,8 @@ class CheckoutTotalsServiceTest {
 
     /** Lo que cubre la bolsa del arancel no lo paga el comprador: no es contraprestación y no grava. */
     @Test
-    void laParteDelArancelQueCubreLaBolsaNoGravaIva() {
-        givenIvaEspaniol();
+    void dutyPortionCoveredByThePotIsNotSubjectToVat() {
+        givenSpanishVat();
         givenCustoms(5_42, false, false);
 
         CheckoutTotals t = service.compute("ES", null, 4_64, 4_75, List.of(new DutyParcel(4_64, 1)),
@@ -143,8 +143,8 @@ class CheckoutTotalsServiceTest {
 
     /** Con el arancel regalado entero, la base vuelve a ser mercancía más porte. */
     @Test
-    void conElArancelCubiertoEnteroLaBaseEsMercanciaMasPorte() {
-        givenIvaEspaniol();
+    void withDutyFullyCoveredTheBaseIsGoodsPlusFreight() {
+        givenSpanishVat();
         givenCustoms(5_42, false, false);
 
         CheckoutTotals t = service.compute("ES", null, 4_64, 4_75, List.of(new DutyParcel(4_64, 1)),
@@ -155,8 +155,8 @@ class CheckoutTotalsServiceTest {
 
     /** Sin arancel (destinos fuera de la UE) el impuesto es el de siempre. */
     @Test
-    void sinArancelElImpuestoNoCambia() {
-        givenIvaEspaniol();
+    void withoutDutyTheTaxDoesNotChange() {
+        givenSpanishVat();
         givenCustoms(0, false, false);
 
         CheckoutTotals t = service.compute("ES", null, 4_64, 4_75, List.of(new DutyParcel(4_64, 1)));
@@ -166,8 +166,8 @@ class CheckoutTotalsServiceTest {
 
     /** Arancel, porte y bolsa a la vez: cada concepto aporta a la base solo lo que de verdad se cobra. */
     @Test
-    void conPorteYArancelSubvencionadosLaBaseEsSoloLoCobrado() {
-        givenIvaEspaniol();
+    void withFreightAndDutySubsidizedTheBaseIsOnlyWhatIsCharged() {
+        givenSpanishVat();
         givenCustoms(10_84, false, false);
 
         CheckoutTotals t = service.compute("ES", null, 20_00, 10_00, List.of(new DutyParcel(20_00, 2)),
@@ -178,7 +178,7 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void el_total_suma_subtotal_descontado_envio_con_recargo_e_impuesto() {
+    void total_adds_discounted_subtotal_shipping_with_surcharge_and_tax() {
         givenTax(2100, 25_20);
         givenCustoms(3_00, false, false);
 
@@ -189,7 +189,7 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void propaga_el_umbral_superado_y_el_bloqueo_del_pais() {
+    void propagates_the_exceeded_threshold_and_the_country_block() {
         givenTax(0, 0);
         givenCustoms(15_00, true, true);
 
@@ -201,7 +201,7 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void un_envio_negativo_o_un_subtotal_negativo_se_normalizan_a_cero() {
+    void a_negative_shipping_or_a_negative_subtotal_are_normalized_to_zero() {
         givenTax(0, 0);
         givenCustoms(0, false, false);
 
@@ -213,7 +213,7 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void el_impuesto_por_region_se_resuelve_con_el_estado_recibido() {
+    void regional_tax_is_resolved_with_the_received_state() {
         givenTax(875, 8_75);
         givenCustoms(0, false, false);
 
@@ -224,7 +224,7 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void laSubvencionBajaLoQueSECOBRASinTocarLoQueCUESTA() {
+    void subsidyLowersWhatISCHARGEDWithoutTouchingWhatItCOSTS() {
         givenTax(2100, 25_20);
         givenCustoms(3_00, false, false);
         // La bolsa se descuenta del envío y el arancel que paga el cliente. Lo que NO se mueve es el porte
@@ -240,22 +240,22 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void elARANCELQueSEDECLARANoBajaConLaSubvencion() {
+    void theDECLAREDDutyDoesNotDropWithTheSubsidy() {
         givenTax(2100, 25_20);
         givenCustoms(3_00, false, false);
         // La invariante que no se puede romper: la bolsa abarata lo que PAGA el cliente, nunca lo que se
         // declara ni lo que se liquida. Declarar menos sería infradeclarar ante 27 aduanas, y de eso
         // responde el declarante.
-        CheckoutTotals conBolsa = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
+        CheckoutTotals withPot = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 new CheckoutTotalsService.Subsidy(50_00, 50_00));
-        CheckoutTotals sinBolsa = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
+        CheckoutTotals withoutBag = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 CheckoutTotalsService.Subsidy.NONE);
 
-        assertThat(conBolsa.customsHandlingCents()).isEqualTo(sinBolsa.customsHandlingCents());
+        assertThat(withPot.customsHandlingCents()).isEqualTo(withoutBag.customsHandlingCents());
     }
 
     @Test
-    void laSubvencionNoDejaImportesNEGATIVOS() {
+    void subsidyLeavesNoNEGATIVEAmounts() {
         givenTax(2100, 25_20);
         givenCustoms(3_00, false, false);
         // Si la bolsa da para más que el envío y el arancel, el envío no baja de cero. Lo que sobra de la
@@ -265,7 +265,7 @@ class CheckoutTotalsServiceTest {
                 new CheckoutTotalsService.Subsidy(999_00, 999_00));
 
         assertThat(t.shippingCents()).isZero();
-        assertThat(t.descuentoCompraCents()).as("topado en la mercancía").isEqualTo(100_00);
+        assertThat(t.purchaseDiscountCents()).as("topado en la mercancía").isEqualTo(100_00);
         assertThat(t.totalCents(100_00) - t.taxCents()).isZero();
         assertThat(t.subsidyCents())
                 .as("solo se apunta lo que de verdad se ha gastado de la bolsa, repartido en sus dos conceptos")
@@ -275,30 +275,30 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void elPorteRegaladoNoGravaIva() {
-        givenIvaEspaniol();
+    void freeFreightIsNotSubjectToVat() {
+        givenSpanishVat();
         givenCustoms(3_00, false, false);
         // La base es lo que el comprador paga. Con el porte regalado entero solo gravan la mercancía y el
         // arancel cobrado: cobrar el IVA de un porte que nadie paga sería repercutir un impuesto sin base.
-        CheckoutTotals conBolsa = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
+        CheckoutTotals withPot = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 new CheckoutTotalsService.Subsidy(20_00, 0));
-        CheckoutTotals sinBolsa = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
+        CheckoutTotals withoutBag = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 CheckoutTotalsService.Subsidy.NONE);
 
-        assertThat(conBolsa.taxCents()).isEqualTo(21_63); // 21 % de 103,00
-        assertThat(sinBolsa.taxCents()).isEqualTo(25_83); // 21 % de 123,00
+        assertThat(withPot.taxCents()).isEqualTo(21_63); // 21 % de 103,00
+        assertThat(withoutBag.taxCents()).isEqualTo(25_83); // 21 % de 123,00
     }
 
     @Test
-    void sinSubvencionElResultadoEsElDeSIEMPRE() {
+    void withoutSubsidyTheResultIsTheUsualOneAsALWAYS() {
         givenTax(2100, 25_20);
         givenCustoms(3_00, false, false);
-        CheckoutTotals conCero = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
+        CheckoutTotals withZero = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 CheckoutTotalsService.Subsidy.NONE);
-        CheckoutTotals sinParametro = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)));
+        CheckoutTotals withoutParameter = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)));
 
-        assertThat(conCero.shippingCents()).isEqualTo(sinParametro.shippingCents());
-        assertThat(conCero.shippingSubsidyCents()).isZero();
+        assertThat(withZero.shippingCents()).isEqualTo(withoutParameter.shippingCents());
+        assertThat(withZero.shippingSubsidyCents()).isZero();
     }
 
     /**
@@ -309,7 +309,7 @@ class CheckoutTotalsServiceTest {
      * busca es justo el que no aparecía.
      */
     @Test
-    void elNetoDelPorteEsLaTarifaMenosLoQueCubrimos() {
+    void netFreightIsTheRateMinusWhatWeCover() {
         givenTax(2100, 25_20);
         givenCustoms(3_00, false, false);
 
@@ -322,7 +322,7 @@ class CheckoutTotalsServiceTest {
 
     /** Cubierto del todo, el neto es cero y nunca negativo por mucho que la bolsa sobrepase la tarifa. */
     @Test
-    void conElPorteCubiertoEnteroElNetoEsCeroNoNegativo() {
+    void withFreightFullyCoveredTheNetIsZeroNotNegative() {
         givenTax(2100, 25_20);
         givenCustoms(3_00, false, false);
 
@@ -340,7 +340,7 @@ class CheckoutTotalsServiceTest {
      * Ahora cada concepto tiene la suya y el arancel solo lo cubre la del arancel.
      */
     @Test
-    void elNetoDelArancelEsElDerechoMenosSuPropiaBolsa() {
+    void netDutyIsTheDutyMinusItsOwnPot() {
         givenTax(2100, 25_20);
         givenCustoms(10_00, false, false);
 
@@ -353,7 +353,7 @@ class CheckoutTotalsServiceTest {
 
     /** Sin bolsa, cada neto es su importe íntegro: es el caso corriente y el que más se pinta. */
     @Test
-    void sinBolsaCadaNetoEsSuImporteIntegro() {
+    void withoutPotEachNetIsItsFullAmount() {
         givenTax(2100, 25_20);
         givenCustoms(3_00, false, false);
 
@@ -373,7 +373,7 @@ class CheckoutTotalsServiceTest {
      * producto: si uno se colara en el otro, lo que ve el cliente dejaría de deducirse de lo asignado.
      */
     @Test
-    void loQueSobraDeLaBolsaDelPorteNoCubreElArancel() {
+    void freightPotLeftoverDoesNotCoverDuty() {
         givenTax(2100, 25_20);
         givenCustoms(6_00, false, false);
 
@@ -387,7 +387,7 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void loQueSobraDeLaBolsaDelArancelNoCubreElPorte() {
+    void dutyPotLeftoverDoesNotCoverFreight() {
         givenTax(2100, 25_20);
         givenCustoms(6_00, false, false);
 
@@ -401,7 +401,7 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void cadaBolsaQueNoLlegaCubreSoloSuParte() {
+    void eachInsufficientPotCoversOnlyItsOwnPart() {
         givenTax(2100, 25_20);
         givenCustoms(6_00, false, false);
 
@@ -420,7 +420,7 @@ class CheckoutTotalsServiceTest {
      * que no ha pagado.
      */
     @Test
-    void elImpuestoSeRecalculaSobreElPorteQueDeVerdadSeCobra() {
+    void taxIsRecalculatedOnTheFreightActuallyCharged() {
         givenTax(2100, 25_20);
         givenCustoms(0, false, false);
 
@@ -433,7 +433,7 @@ class CheckoutTotalsServiceTest {
 
     /** Una bolsa nula es como no tener bolsa: no puede reventar el checkout. */
     @Test
-    void unaBolsaNulaSeTrataComoSinSubvencion() {
+    void aNullPotIsTreatedAsNoSubsidy() {
         givenTax(2100, 25_20);
         givenCustoms(3_00, false, false);
 
@@ -453,8 +453,8 @@ class CheckoutTotalsServiceTest {
 
     /** El ejemplo del titular: 3 camisetas de 15 € con 5 € de arancel dentro, 4 € de porte, España. */
     @Test
-    void loQueSobraDeLaBolsaDelArancelSeDescuentaAntesDelIva() {
-        givenIvaEspaniol();
+    void dutyPotLeftoverIsDiscountedBeforeVat() {
+        givenSpanishVat();
         givenCustoms(5_00, false, false);
 
         CheckoutTotals t = service.compute("ES", null, 45_00, 4_00, List.of(new DutyParcel(45_00, 1)),
@@ -462,7 +462,7 @@ class CheckoutTotalsServiceTest {
 
         assertThat(t.customsSubsidyCents()).as("el arancel real lo cubre la bolsa").isEqualTo(5_00);
         assertThat(t.customsNetCents()).isZero();
-        assertThat(t.descuentoCompraCents()).as("sobran 10 € de los 15 pagados").isEqualTo(10_00);
+        assertThat(t.purchaseDiscountCents()).as("sobran 10 € de los 15 pagados").isEqualTo(10_00);
         assertThat(t.taxCents()).as("21 % de 45 − 10 + 4 = 39").isEqualTo(8_19);
         assertThat(t.totalCents(45_00)).isEqualTo(47_19);
         assertThat(t.customsHandlingCents()).as("lo que cobra la aduana no cambia").isEqualTo(5_00);
@@ -470,28 +470,28 @@ class CheckoutTotalsServiceTest {
 
     /** Una unidad: la bolsa cubre justo el arancel y no hay nada que devolver. El total es el de siempre. */
     @Test
-    void conLaBolsaJustaNoHayDescuento() {
-        givenIvaEspaniol();
+    void withTheExactPotThereIsNoDiscount() {
+        givenSpanishVat();
         givenCustoms(5_00, false, false);
 
         CheckoutTotals t = service.compute("ES", null, 15_00, 4_00, List.of(new DutyParcel(15_00, 1)),
                 new CheckoutTotalsService.Subsidy(0, 5_00));
 
-        assertThat(t.descuentoCompraCents()).isZero();
+        assertThat(t.purchaseDiscountCents()).isZero();
         assertThat(t.taxCents()).isEqualTo(3_99);
         assertThat(t.totalCents(15_00)).isEqualTo(15_00 + 4_00 + 3_99);
     }
 
     /** Una bolsa menor que el arancel no deja sobrante: el comprador paga la diferencia en el envío. */
     @Test
-    void unaBolsaQueNoLlegaNoDejaDescuento() {
-        givenIvaEspaniol();
+    void anInsufficientPotLeavesNoDiscount() {
+        givenSpanishVat();
         givenCustoms(10_00, false, false);
 
         CheckoutTotals t = service.compute("ES", null, 30_00, 4_00, List.of(new DutyParcel(30_00, 2)),
                 new CheckoutTotalsService.Subsidy(0, 6_66));
 
-        assertThat(t.descuentoCompraCents()).isZero();
+        assertThat(t.purchaseDiscountCents()).isZero();
         assertThat(t.customsNetCents()).isEqualTo(3_34);
     }
 
@@ -500,27 +500,27 @@ class CheckoutTotalsServiceTest {
      * devuelve entero.
      */
     @Test
-    void sinArancelEnElDestinoSeDevuelveTodaLaBolsa() {
-        givenIvaEspaniol();
+    void withoutDutyAtDestinationTheWholePotIsReturned() {
+        givenSpanishVat();
         givenCustoms(0, false, false);
 
         CheckoutTotals t = service.compute("MX", null, 30_00, 4_00, List.of(new DutyParcel(30_00, 1)),
                 new CheckoutTotalsService.Subsidy(0, 10_00));
 
-        assertThat(t.descuentoCompraCents()).isEqualTo(10_00);
+        assertThat(t.purchaseDiscountCents()).isEqualTo(10_00);
         assertThat(t.taxCents()).as("21 % de 30 − 10 + 4 = 24").isEqualTo(5_04);
     }
 
     /** En DDU no se cobra arancel aquí: la bolsa entera vuelve, y el impuesto sigue sin cobrarse. */
     @Test
-    void enDduLaBolsaDelArancelVuelveEnteraSinResucitarElImpuesto() {
+    void underDduTheDutyPotComesBackWholeWithoutBringingTheTaxBack() {
         givenDdu(1000);
         givenCustoms(0, false, false);
 
         CheckoutTotals t = service.compute("JP", null, 30_00, 4_00, List.of(new DutyParcel(30_00, 1)),
                 new CheckoutTotalsService.Subsidy(0, 10_00));
 
-        assertThat(t.descuentoCompraCents()).isEqualTo(10_00);
+        assertThat(t.purchaseDiscountCents()).isEqualTo(10_00);
         assertThat(t.taxCents()).isZero();
         assertThat(t.totalCents(30_00)).isEqualTo(30_00 - 10_00 + 4_00);
     }
@@ -532,11 +532,11 @@ class CheckoutTotalsServiceTest {
      * pedido quedaba bloqueado por encima del umbral.
      */
     @Test
-    void elUmbralSeMideConElDescuentoPorLaCompraYaRestado() {
-        givenIvaEspaniol();
+    void thresholdIsMeasuredWithPurchaseDiscountAlreadySubtracted() {
+        givenSpanishVat();
         when(customsValuationService.valuate(any(), anyInt(), anyInt(), anyList(), any(), any())).thenAnswer(inv -> {
-            boolean porEncima = inv.getArgument(1, Integer.class) >= 150_00;
-            return new CustomsValuation("ES", TaxMode.DDP, 0, porEncima, OverThresholdPolicy.BLOCK, 5_00, porEncima,
+            boolean above = inv.getArgument(1, Integer.class) >= 150_00;
+            return new CustomsValuation("ES", TaxMode.DDP, 0, above, OverThresholdPolicy.BLOCK, 5_00, above,
                     "150 EUR", false);
         });
 
@@ -544,25 +544,25 @@ class CheckoutTotalsServiceTest {
                 new CheckoutTotalsService.Subsidy(0, 50_00));
 
         assertThat(t.blocked()).as("se declaran 110 €: por debajo del umbral").isFalse();
-        assertThat(t.descuentoCompraCents()).isEqualTo(45_00);
+        assertThat(t.purchaseDiscountCents()).isEqualTo(45_00);
         verify(customsValuationService).valuate(any(), org.mockito.ArgumentMatchers.eq(110_00), anyInt(), anyList(),
                 any(), any());
     }
 
     /** Lo que sobra de la bolsa del PORTE no se toca en este cambio: no genera descuento. */
     @Test
-    void elSobranteDelPorteNoEsDescuento() {
-        givenIvaEspaniol();
+    void freightLeftoverIsNotADiscount() {
+        givenSpanishVat();
         givenCustoms(0, false, false);
 
         CheckoutTotals t = service.compute("ES", null, 30_00, 4_00, List.of(new DutyParcel(30_00, 1)),
                 new CheckoutTotalsService.Subsidy(20_00, 0));
 
-        assertThat(t.descuentoCompraCents()).isZero();
+        assertThat(t.purchaseDiscountCents()).isZero();
     }
 
     @Test
-    void enDduNoSeCobraImpuestoAqui() {
+    void underDduNoTaxIsChargedHere() {
         // Lo que se rompia en produccion: JP, KR, PH, SG, TH, VN y ZA no tienen IOSS ni prepago del
         // transportista, asi que el IVA que cobraba el checkout no lo liquidaba NADIE en destino. El
         // comprador podia pagarlo otra vez en su puerta. Si esta prueba falla, ha vuelto ese cobro.
@@ -575,7 +575,7 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void enDduTampocoSeEnseniaElTipo() {
+    void underDduTheTaxRateIsNotShownEither() {
         // Con importe a cero y tipo a 10 %, el resumen pintaria «IVA (10 %) 0,00»: el comprador leeria
         // que se le cobra un impuesto que no se le cobra, justo donde hay que decirle lo contrario.
         givenDdu(1000);
@@ -587,7 +587,7 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void enDduNiSiquieraSePreguntaElImporteDelImpuesto() {
+    void underDduTheTaxAmountIsNotEvenRequested() {
         // No es cosmetica: preguntarlo y descartarlo deja la puerta abierta a que alguien «arregle» el
         // cero devolviendo el valor preguntado. En DDU ese importe no se calcula.
         givenDdu(1000);
@@ -599,7 +599,7 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void enDduElPorteSubvencionadoNoResucitaElImpuesto() {
+    void underDduSubsidizedFreightDoesNotBringTheTaxBack() {
         // El recalculo del impuesto sobre el porte realmente cobrado tiene su propio camino. Sin la
         // guarda, una subvencion de envio lo volvia a calcular y el cero se perdia por la puerta de atras.
         givenDdu(1000);
@@ -615,20 +615,20 @@ class CheckoutTotalsServiceTest {
     // ── El régimen lo decide QUIEN LLEVA el paquete, no el país ──────────────────────────────────
 
     /** El país dice DDP —otro transportista lo lleva con el impuesto incluido—, pero este no recauda. */
-    private void elPaisEsDdpPeroEsteTransportistaNoRecauda() {
+    private void countryIsDdpButThisCarrierDoesNotCollect() {
         when(customsValuationService.taxModeFor(any())).thenReturn(TaxMode.DDP);
-        when(transportistas.llamado("FOURPX")).thenReturn(Optional.of(cuatroPx));
-        when(cuatroPx.taxModeFor("RS")).thenReturn(TaxMode.DDU);
+        when(carriers.named("FOURPX")).thenReturn(Optional.of(fourPx));
+        when(fourPx.taxModeFor("RS")).thenReturn(TaxMode.DDU);
         lenient().when(taxService.rateBpsFor(any(), any())).thenReturn(2000);
         lenient().when(taxService.taxCentsFor(any(), any(), anyInt())).thenReturn(24_00);
         givenCustoms(0, false, false);
     }
 
     @Test
-    void conUnTransportistaQueNoRecaudaNoSeCobraElImpuestoAunqueElPaisSeaDdp() {
+    void withACarrierThatDoesNotCollectNoTaxIsChargedEvenIfCountryIsDdp() {
         // Serbia, 11-nov-2026: la regla del país dice DDP, 4PX declara DDU. El checkout cobraba el 20 %
         // y el paquete salía con el impuesto a cargo del destinatario. Si esto falla, ha vuelto.
-        elPaisEsDdpPeroEsteTransportistaNoRecauda();
+        countryIsDdpButThisCarrierDoesNotCollect();
 
         CheckoutTotals totales = service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("FOURPX", "QC", 100_00));
@@ -638,10 +638,10 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void laValoracionRecibeElRegimenDelTransportistaYNoElDelPais() {
+    void valuationReceivesTheCarrierRegimeNotTheCountryOne() {
         // El recargo de despacho y el modo que se le enseña al comprador salen de la valoración. Si
         // siguiera leyendo el país, el resumen diría DDP con el impuesto a cero.
-        elPaisEsDdpPeroEsteTransportistaNoRecauda();
+        countryIsDdpButThisCarrierDoesNotCollect();
 
         service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("FOURPX", "QC", 100_00));
@@ -651,13 +651,13 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void elMismoPaisPorElOtroTransportistaSigueCobrandoElImpuesto() {
+    void sameCountryViaTheOtherCarrierStillChargesTheTax() {
         // La otra mitad de la convivencia: que 4PX no recaude no puede quitarle el impuesto a quien sí
         // lo liquida. Por eso el régimen no se cambió en la regla del país.
         givenTax(2000, 24_00);
         givenCustoms(0, false, false);
         FulfillmentProvider yunExpress = org.mockito.Mockito.mock(FulfillmentProvider.class);
-        when(transportistas.llamado("YUNEXPRESS")).thenReturn(Optional.of(yunExpress));
+        when(carriers.named("YUNEXPRESS")).thenReturn(Optional.of(yunExpress));
         when(yunExpress.taxModeFor("RS")).thenReturn(TaxMode.DDP);
 
         CheckoutTotals totales = service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
@@ -668,12 +668,12 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void unTransportistaDesconocidoNoDejaElCalculoSinRegimen() {
+    void anUnknownCarrierDoesNotLeaveTheCalculationWithoutRegime() {
         // Un nombre que nadie reconoce —un pedido antiguo, un proveedor apagado— cae en la regla del
         // país. Lo contrario sería dejar de cobrar el impuesto por una errata en una columna de texto.
         givenTax(2100, 25_20);
         givenCustoms(0, false, false);
-        when(transportistas.llamado("NADIE")).thenReturn(Optional.empty());
+        when(carriers.named("NADIE")).thenReturn(Optional.empty());
 
         CheckoutTotals totales = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("NADIE", "X", 100_00));
@@ -684,13 +684,13 @@ class CheckoutTotalsServiceTest {
     // ── El tope de valor es del contrato del transportista ───────────────────────────────────────
 
     @Test
-    void elTopeDelTransportistaLlegaALaValoracionParaQueElPedidoSeRechace() {
+    void carrierCapReachesTheValuationSoTheOrderIsRejected() {
         // Serbia por 4PX admite 50 EUR. Si el límite no llegara a la valoración, el pedido se cobraría y
         // el transportista lo rechazaría al recibirlo. El tope es POR BULTO y en neto: se pregunta con el valor del bulto
         // (100,00), no con el del pedido que traía el envío (116,00).
         givenTax(2000, 24_00);
         givenCustoms(0, false, false);
-        when(contrato.rechazoPorValor("FOURPX", "QC", "RS", 100_00)).thenReturn(Optional.of("50 EUR"));
+        when(contract.rejectionByValue("FOURPX", "QC", "RS", 100_00)).thenReturn(Optional.of("50 EUR"));
 
         service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("FOURPX", "QC", 116_00));
@@ -700,13 +700,13 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void sinOpcionCotizadaNoSePreguntaNingunTope() {
+    void withoutQuotedOptionNoCapIsRequested() {
         // La tarifa de la tabla de zonas no tiene canal: no hay contrato que consultar.
         givenTax(2100, 25_20);
         givenCustoms(0, false, false);
 
         service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)));
 
-        verify(contrato, never()).rechazoPorValor(any(), any(), any(), anyInt());
+        verify(contract, never()).rejectionByValue(any(), any(), any(), anyInt());
     }
 }

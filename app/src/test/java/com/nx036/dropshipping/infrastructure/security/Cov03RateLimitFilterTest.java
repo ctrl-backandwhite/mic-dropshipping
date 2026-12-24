@@ -2,7 +2,7 @@ package com.nx036.dropshipping.infrastructure.security;
 
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.PlainJWT;
-import com.nx036.dropshipping.common.infrastructure.security.GeolocalizacionDelCdn;
+import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
 import com.nx036.dropshipping.common.infrastructure.security.ratelimit.BucketFactory;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,12 +30,12 @@ class Cov03RateLimitFilterTest {
     private FilterChain chain;
 
     @BeforeEach
-    void preparaFiltro() {
-        filter = new RateLimitFilter(null, () -> TestigosDePrueba.FIRMADOS, new GeolocalizacionDelCdn());
+    void setUpFilter() {
+        filter = new RateLimitFilter(null, () -> TestTokens.SIGNED, new CdnGeolocation());
         chain = mock(FilterChain.class);
     }
 
-    private MockHttpServletResponse lanza(String path, String ip, String forwardedFor, String bearer) throws Exception {
+    private MockHttpServletResponse send(String path, String ip, String forwardedFor, String bearer) throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest("GET", path);
         req.setRequestURI(path);
         req.setRemoteAddr(ip);
@@ -50,8 +50,8 @@ class Cov03RateLimitFilterTest {
         return res;
     }
 
-    private MockHttpServletResponse lanza(String path, String ip) throws Exception {
-        return lanza(path, ip, null, null);
+    private MockHttpServletResponse send(String path, String ip) throws Exception {
+        return send(path, ip, null, null);
     }
 
     private static String jwt(String sub, String plan) {
@@ -63,36 +63,36 @@ class Cov03RateLimitFilterTest {
     }
 
     @Test
-    void siElCupoDistribuidoFallaSeDegradaAlCuboLocalQueSigueLimitando() throws Exception {
+    void ifTheDistributedQuotaFailsItDegradesToALocalBucketStillLimiting() throws Exception {
         // Con el cupo en Redis caído, NO se abre del todo (eso permitiría fuerza bruta durante el
         // incidente): se degrada al cubo LOCAL en memoria, que sigue limitando por réplica. Es decir:
         // disponibilidad (ninguna petición da 500) Y freno (el límite se sigue aplicando y puede cortar).
-        BucketFactory redisRoto = (key, capacity, period) -> {
+        BucketFactory brokenRedis = (key, capacity, period) -> {
             throw new IllegalStateException("Redis no responde");
         };
-        RateLimitFilter conRedisRoto = new RateLimitFilter(redisRoto, () -> null, new GeolocalizacionDelCdn());
+        RateLimitFilter withBrokenRedis = new RateLimitFilter(brokenRedis, () -> null, new CdnGeolocation());
         FilterChain c = mock(FilterChain.class);
 
-        int ultimoEstado = 0;
+        int lastStatus = 0;
         for (int i = 1; i <= 6; i++) { // auth.register = 5/h; la 6ª debe cortar vía el cubo local
             MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/auth/register");
             req.setRequestURI("/api/auth/register");
             req.setRemoteAddr("10.0.0.9");
             MockHttpServletResponse res = new MockHttpServletResponse();
-            conRedisRoto.doFilter(req, res, c);
-            ultimoEstado = res.getStatus();
+            withBrokenRedis.doFilter(req, res, c);
+            lastStatus = res.getStatus();
             if (i <= 5) {
                 assertThat(res.getStatus()).as("petición " + i + " ni se cae ni se corta").isNotIn(429, 500);
             }
         }
-        assertThat(ultimoEstado).as("el cubo local degradado SÍ limita, no abre del todo").isEqualTo(429);
+        assertThat(lastStatus).as("el cubo local degradado SÍ limita, no abre del todo").isEqualTo(429);
     }
 
     /* ==================== qué rutas llevan cubo ==================== */
 
     @Test
-    void unaRutaSinReglaPasaSinConsumirCuotaYSinCabecerasDeLimite() throws Exception {
-        MockHttpServletResponse res = lanza("/actuator/health", "10.0.0.1");
+    void aRouteWithoutRulePassesWithoutQuotaUseOrLimitHeaders() throws Exception {
+        MockHttpServletResponse res = send("/actuator/health", "10.0.0.1");
 
         assertThat(res.getStatus()).isEqualTo(200);
         assertThat(res.getHeader("RateLimit-Limit")).isNull();
@@ -112,26 +112,26 @@ class Cov03RateLimitFilterTest {
             "/api/v1/rate-limits,                storefront,      60",
             "/api/v1/invoices/1,                 storefront,      60",
             "/api/v1/integrations/shops/7/hook,  inbound.shop,    240"})
-    void cadaRutaCaeEnSuPoliticaYConSuCuota(String path, String politica, int capacidad) throws Exception {
+    void eachRouteFallsIntoItsPolicyWithItsQuota(String path, String policy, int capacity) throws Exception {
         // El orden de evaluación importa: si las reglas de autenticación no fueran primero, /api/auth/login
         // caería en el cubo público de 100/min y el credential-stuffing quedaría prácticamente sin freno.
-        MockHttpServletResponse res = lanza(path, "10.0.0.1");
+        MockHttpServletResponse res = send(path, "10.0.0.1");
 
-        assertThat(res.getHeader("X-RateLimit-Policy")).isEqualTo(politica);
-        assertThat(res.getHeader("RateLimit-Limit")).isEqualTo(String.valueOf(capacidad));
-        assertThat(res.getHeader("RateLimit-Remaining")).isEqualTo(String.valueOf(capacidad - 1));
+        assertThat(res.getHeader("X-RateLimit-Policy")).isEqualTo(policy);
+        assertThat(res.getHeader("RateLimit-Limit")).isEqualTo(String.valueOf(capacity));
+        assertThat(res.getHeader("RateLimit-Remaining")).isEqualTo(String.valueOf(capacity - 1));
         assertThat(res.getHeader("RateLimit-Reset")).isNotNull();
     }
 
     /* ==================== respuesta al agotar la cuota ==================== */
 
     @Test
-    void alAgotarLaCuotaSeResponde429ConLaPoliticaYElTiempoDeEspera() throws Exception {
+    void exhaustingTheQuotaReturns429WithPolicyAndRetryTime() throws Exception {
         for (int i = 0; i < 5; i++) {
-            lanza("/api/auth/register", "10.0.0.1");
+            send("/api/auth/register", "10.0.0.1");
         }
 
-        MockHttpServletResponse res = lanza("/api/auth/register", "10.0.0.1");
+        MockHttpServletResponse res = send("/api/auth/register", "10.0.0.1");
 
         assertThat(res.getStatus()).isEqualTo(429);
         assertThat(Integer.parseInt(res.getHeader("Retry-After"))).isPositive();
@@ -143,81 +143,81 @@ class Cov03RateLimitFilterTest {
     /* ==================== IP real detrás de proxy ==================== */
 
     @Test
-    void laIpDeCuotaEsLaQueAnadeElProxyDeConfianzaYNoLaQueDiceElCliente() throws Exception {
+    void theQuotaIpIsTheOneAddedByTheTrustedProxyNotTheClientClaim() throws Exception {
         // Con un proxy delante, la primera entrada de X-Forwarded-For la escribe el propio cliente: si se
         // usara esa, bastaría con cambiarla en cada petición para no agotar nunca la cuota.
         for (int i = 0; i < 5; i++) {
-            lanza("/api/auth/register", "192.168.0.1", "1.1.1." + i + ", 8.8.8.8", null);
+            send("/api/auth/register", "192.168.0.1", "1.1.1." + i + ", 8.8.8.8", null);
         }
 
-        MockHttpServletResponse res = lanza("/api/auth/register", "192.168.0.1", "9.9.9.9, 8.8.8.8", null);
+        MockHttpServletResponse res = send("/api/auth/register", "192.168.0.1", "9.9.9.9, 8.8.8.8", null);
 
         assertThat(res.getStatus()).isEqualTo(429);
     }
 
     @Test
-    void conDosProxysDeConfianzaSeRetrocedenDosSaltos() throws Exception {
+    void withTwoTrustedProxiesItGoesBackTwoHops() throws Exception {
         ReflectionTestUtils.setField(filter, "trustedProxyCount", 2);
 
         for (int i = 0; i < 5; i++) {
-            lanza("/api/auth/register", "192.168.0.1", "7.7.7.7, 8.8.8.8", null);
+            send("/api/auth/register", "192.168.0.1", "7.7.7.7, 8.8.8.8", null);
         }
 
         // Mismo salto de confianza (7.7.7.7) -> mismo cubo, ya agotado.
-        assertThat(lanza("/api/auth/register", "192.168.0.1", "7.7.7.7, 9.9.9.9", null).getStatus()).isEqualTo(429);
+        assertThat(send("/api/auth/register", "192.168.0.1", "7.7.7.7, 9.9.9.9", null).getStatus()).isEqualTo(429);
         // Otro cliente en ese salto -> cubo propio.
-        assertThat(lanza("/api/auth/register", "192.168.0.1", "6.6.6.6, 8.8.8.8", null).getStatus()).isEqualTo(200);
+        assertThat(send("/api/auth/register", "192.168.0.1", "6.6.6.6, 8.8.8.8", null).getStatus()).isEqualTo(200);
     }
 
     @Test
-    void unaCabeceraDeReenvioVaciaODegeneradaNoRevientaElFiltro() throws Exception {
+    void anEmptyOrDegenerateForwardedHeaderDoesNotBreakTheFilter() throws Exception {
         // split(",") sobre "," devuelve un array VACÍO: sin el corte, el acceso por índice lanzaba
         // ArrayIndexOutOfBounds DENTRO del filtro, es decir un 500 en cada petición.
-        assertThat(lanza("/api/auth/register", "10.0.0.9", ",,,", null).getStatus()).isEqualTo(200);
-        assertThat(lanza("/api/auth/register", "10.0.0.9", "   ", null).getStatus()).isEqualTo(200);
-        assertThat(lanza("/api/auth/register", "10.0.0.9", ", ", null).getStatus()).isEqualTo(200);
+        assertThat(send("/api/auth/register", "10.0.0.9", ",,,", null).getStatus()).isEqualTo(200);
+        assertThat(send("/api/auth/register", "10.0.0.9", "   ", null).getStatus()).isEqualTo(200);
+        assertThat(send("/api/auth/register", "10.0.0.9", ", ", null).getStatus()).isEqualTo(200);
         // Las tres han caído en el MISMO cubo (el de la IP de la conexión): la cuarta y la quinta también.
-        lanza("/api/auth/register", "10.0.0.9", null, null);
-        lanza("/api/auth/register", "10.0.0.9", null, null);
-        assertThat(lanza("/api/auth/register", "10.0.0.9", null, null).getStatus()).isEqualTo(429);
+        send("/api/auth/register", "10.0.0.9", null, null);
+        send("/api/auth/register", "10.0.0.9", null, null);
+        assertThat(send("/api/auth/register", "10.0.0.9", null, null).getStatus()).isEqualTo(429);
     }
 
     /* ==================== cuota del partner por plan ==================== */
 
     @Test
-    void elPartnerDePruebasTieneUnaPeticionPorMinutoYElDePagoCinco() throws Exception {
+    void theTrialPartnerGetsOneRequestPerMinuteAndThePaidOneFive() throws Exception {
         String sandbox = jwt("cliente-sandbox", "sandbox");
-        String pago = jwt("cliente-pago", "paid");
+        String payment = jwt("cliente-pago", "paid");
 
-        assertThat(lanza("/api/v1/partner/catalog/products", "10.0.0.1", null, sandbox).getStatus()).isEqualTo(200);
-        assertThat(lanza("/api/v1/partner/catalog/products", "10.0.0.1", null, sandbox).getStatus()).isEqualTo(429);
+        assertThat(send("/api/v1/partner/catalog/products", "10.0.0.1", null, sandbox).getStatus()).isEqualTo(200);
+        assertThat(send("/api/v1/partner/catalog/products", "10.0.0.1", null, sandbox).getStatus()).isEqualTo(429);
 
         for (int i = 0; i < 5; i++) {
-            assertThat(lanza("/api/v1/partner/catalog/products", "10.0.0.1", null, pago).getStatus()).isEqualTo(200);
+            assertThat(send("/api/v1/partner/catalog/products", "10.0.0.1", null, payment).getStatus()).isEqualTo(200);
         }
-        assertThat(lanza("/api/v1/partner/catalog/products", "10.0.0.1", null, pago).getStatus()).isEqualTo(429);
+        assertThat(send("/api/v1/partner/catalog/products", "10.0.0.1", null, payment).getStatus()).isEqualTo(429);
     }
 
     @Test
-    void sinPlanEnElTokenSeAplicaLaCuotaDePruebas() throws Exception {
-        String sinPlan = jwt("cliente-x", null);
+    void withoutAPlanInTheTokenTheTrialQuotaApplies() throws Exception {
+        String withoutPlan = jwt("cliente-x", null);
 
-        assertThat(lanza("/api/v1/partner/orders", "10.0.0.1", null, sinPlan).getStatus()).isEqualTo(200);
-        assertThat(lanza("/api/v1/partner/orders", "10.0.0.1", null, sinPlan).getStatus()).isEqualTo(429);
+        assertThat(send("/api/v1/partner/orders", "10.0.0.1", null, withoutPlan).getStatus()).isEqualTo(200);
+        assertThat(send("/api/v1/partner/orders", "10.0.0.1", null, withoutPlan).getStatus()).isEqualTo(429);
     }
 
     @Test
-    void dosPartnersDistintosNoSeGastanLaCuotaElUnoAlOtroAunqueCompartanIp() throws Exception {
-        assertThat(lanza("/api/v1/partner/shop/sync", "10.0.0.1", null, jwt("uno", "sandbox")).getStatus())
+    void twoDifferentPartnersDoNotSpendEachOthersQuotaEvenSharingIp() throws Exception {
+        assertThat(send("/api/v1/partner/shop/sync", "10.0.0.1", null, jwt("uno", "sandbox")).getStatus())
                 .isEqualTo(200);
-        assertThat(lanza("/api/v1/partner/shop/sync", "10.0.0.1", null, jwt("dos", "sandbox")).getStatus())
+        assertThat(send("/api/v1/partner/shop/sync", "10.0.0.1", null, jwt("dos", "sandbox")).getStatus())
                 .isEqualTo(200);
     }
 
     @Test
-    void unTokenIlegibleNoTumbaLaPeticionYSeLimitaPorIp() throws Exception {
+    void anUnreadableTokenDoesNotBreakTheRequestAndIsLimitedByIp() throws Exception {
         // Un Authorization mal formado no puede convertirse en un 500: se ignora y se cae al cubo por IP.
-        MockHttpServletResponse res = lanza("/api/v1/partner/catalog/x", "10.0.0.1", null, "esto-no-es-un-jwt");
+        MockHttpServletResponse res = send("/api/v1/partner/catalog/x", "10.0.0.1", null, "esto-no-es-un-jwt");
 
         assertThat(res.getStatus()).isEqualTo(200);
         assertThat(res.getHeader("RateLimit-Limit")).isEqualTo("1"); // sin plan legible -> cuota de pruebas
@@ -226,19 +226,19 @@ class Cov03RateLimitFilterTest {
     /* ==================== webhooks entrantes por tienda ==================== */
 
     @Test
-    void cadaTiendaConectadaTieneSuPropioCuboDeWebhooks() throws Exception {
+    void eachConnectedShopHasItsOwnWebhookBucket() throws Exception {
         // Un comercio con mucho tráfico no puede dejar sin webhooks a los demás.
         for (int i = 0; i < 240; i++) {
-            lanza("/api/v1/integrations/shops/tienda-a/orders", "10.0.0.1");
+            send("/api/v1/integrations/shops/tienda-a/orders", "10.0.0.1");
         }
 
-        assertThat(lanza("/api/v1/integrations/shops/tienda-a/orders", "10.0.0.1").getStatus()).isEqualTo(429);
-        assertThat(lanza("/api/v1/integrations/shops/tienda-b/orders", "10.0.0.1").getStatus()).isEqualTo(200);
+        assertThat(send("/api/v1/integrations/shops/tienda-a/orders", "10.0.0.1").getStatus()).isEqualTo(429);
+        assertThat(send("/api/v1/integrations/shops/tienda-b/orders", "10.0.0.1").getStatus()).isEqualTo(200);
     }
 
     @Test
-    void unaUrlDeWebhookSinIdentificadorDeTiendaSeLimitaPorIp() throws Exception {
-        MockHttpServletResponse res = lanza("/api/v1/integrations/shops/", "10.0.0.1");
+    void aWebhookUrlWithoutShopIdIsLimitedByIp() throws Exception {
+        MockHttpServletResponse res = send("/api/v1/integrations/shops/", "10.0.0.1");
 
         assertThat(res.getStatus()).isEqualTo(200);
         assertThat(res.getHeader("X-RateLimit-Policy")).isEqualTo("inbound.shop");
@@ -247,12 +247,12 @@ class Cov03RateLimitFilterTest {
     /* ==================== catálogo de políticas publicado ==================== */
 
     @Test
-    void elCatalogoDePoliticasPublicaTodasLasReglasVigentes() {
+    void thePolicyCatalogPublishesEveryCurrentRule() {
         // Es documentación viva para los integradores: una regla que existe pero no se publica hace que
         // el cliente descubra su límite a base de 429.
-        List<Map<String, Object>> politicas = filter.policies();
+        List<Map<String, Object>> policies = filter.policies();
 
-        assertThat(politicas).extracting(p -> p.get("name")).containsExactlyInAnyOrder("partner.catalog.read",
+        assertThat(policies).extracting(p -> p.get("name")).containsExactlyInAnyOrder("partner.catalog.read",
                 "partner.orders.write", "partner.shop.sync", "inbound.shop", "inbound.shop.ip", "storefront",
                 "storefront.web", "oauth.token", "auth.login.api", "auth.refresh", "auth.register", "auth.activate",
                 "auth.reset.req", "auth.reset.conf", "chat.ask", "cart.suggestions", "review.ip.pre", "review.ip",
@@ -260,17 +260,17 @@ class Cov03RateLimitFilterTest {
     }
 
     @Test
-    void activarConElCodigoTieneSuPropioFrenoPorIp() throws Exception {
+    void activatingWithTheCodeHasItsOwnIpThrottle() throws Exception {
         // El tope de 5 fallos es por código; sin este freno una sola IP podría probar códigos de muchas cuentas
         // pendientes a la vez.
         for (int i = 0; i < 20; i++) {
-            assertThat(lanza("/api/auth/activate", "10.0.0.9").getStatus()).isEqualTo(200);
+            assertThat(send("/api/auth/activate", "10.0.0.9").getStatus()).isEqualTo(200);
         }
-        assertThat(lanza("/api/auth/activate", "10.0.0.9").getStatus()).isEqualTo(429);
+        assertThat(send("/api/auth/activate", "10.0.0.9").getStatus()).isEqualTo(429);
     }
 
     @Test
-    void lasPoliticasDePartnerPublicanSuCuotaPorPlan() {
+    void partnerPoliciesPublishTheirQuotaByPlan() {
         Map<String, Object> partner = filter.policies().stream()
                 .filter(p -> "partner.catalog.read".equals(p.get("name"))).findFirst().orElseThrow();
 
@@ -278,14 +278,14 @@ class Cov03RateLimitFilterTest {
     }
 
     @Test
-    void reiniciarElFiltroDevuelveLaCuotaCompleta() throws Exception {
+    void resettingTheFilterRestoresTheFullQuota() throws Exception {
         for (int i = 0; i < 5; i++) {
-            lanza("/api/auth/register", "10.0.0.1");
+            send("/api/auth/register", "10.0.0.1");
         }
-        assertThat(lanza("/api/auth/register", "10.0.0.1").getStatus()).isEqualTo(429);
+        assertThat(send("/api/auth/register", "10.0.0.1").getStatus()).isEqualTo(429);
 
         filter.reset();
 
-        assertThat(lanza("/api/auth/register", "10.0.0.1").getStatus()).isEqualTo(200);
+        assertThat(send("/api/auth/register", "10.0.0.1").getStatus()).isEqualTo(200);
     }
 }

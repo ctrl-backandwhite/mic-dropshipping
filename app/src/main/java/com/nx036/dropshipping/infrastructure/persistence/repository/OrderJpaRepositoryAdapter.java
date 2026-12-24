@@ -50,7 +50,7 @@ public interface OrderJpaRepositoryAdapter extends JpaRepository<CustomerOrderEn
               OR EXISTS (SELECT 1 FROM WalletTransactionEntity w WHERE w.orderId = o.id AND w.status <> 'FAILED'))
             """)
     List<UUID> findIdsWithMoneyMoved(@Param("ids") Collection<UUID> ids,
-            @Param("pagados") Collection<PaymentStatus> pagados);
+            @Param("pagados") Collection<PaymentStatus> paidOnes);
 
     Optional<CustomerOrderEntity> findByOrderNumber(String orderNumber);
 

@@ -59,7 +59,7 @@ class Cov01MeBillingControllerTest {
      * comprobaría, y ese formateo es justamente lo que el navegador ya no puede hacer por su cuenta.
      */
     @BeforeEach
-    void montarControlador() {
+    void setUpController() {
         lenient().when(currencyRateService.decimalsOf(anyString())).thenReturn(2);
         lenient().when(currencyRateService.formatDisplay(any(BigDecimal.class), anyString()))
                 .thenAnswer(i -> i.getArgument(0) + " " + i.getArgument(1));
@@ -71,7 +71,7 @@ class Cov01MeBillingControllerTest {
     }
 
     @Test
-    void laConfigDeStripeViajaConLaClavePublicaYSuInterruptor() {
+    void stripeConfigTravelsWithPublicKeyAndItsToggle() {
         authenticatedAs(USER_ID);
         when(useCase.billingConfig(USER_ID))
                 .thenReturn(new CustomerSubscriptionUseCase.BillingConfigInfo("pk_test_123", true, false));
@@ -85,7 +85,7 @@ class Cov01MeBillingControllerTest {
     }
 
     @Test
-    void elSecretoDelSetupIntentSePideParaElUsuarioDelPrincipal() throws Exception {
+    void setupIntentSecretIsRequestedForThePrincipalUser() throws Exception {
         // Si el id saliera del cuerpo, cualquiera podría guardar una tarjeta en la cuenta de otro.
         authenticatedAs(USER_ID);
         when(useCase.createSetupIntentSecret(USER_ID)).thenReturn("seti_123_secret");
@@ -97,7 +97,7 @@ class Cov01MeBillingControllerTest {
     }
 
     @Test
-    void lasTarjetasSeProyectanConLaMarcaLosCuatroDigitosYCualEsLaPredeterminada() throws Exception {
+    void cardsAreProjectedWithBrandLastFourAndWhichIsDefault() throws Exception {
         // Tras la Fase 1, el listado unificado lo sirve SavedPaymentMethodsService (tarjetas Stripe + PayPal).
         authenticatedAs(USER_ID);
         when(savedMethods.list(USER_ID)).thenReturn(List.of(
@@ -120,7 +120,7 @@ class Cov01MeBillingControllerTest {
     }
 
     @Test
-    void marcarPredeterminadaYBorrarTarjetaRespondenSinCuerpo() throws Exception {
+    void setDefaultAndDeleteCardRespondWithoutBody() throws Exception {
         authenticatedAs(USER_ID);
 
         ResponseEntity<Void> setDefault = controller.setDefault(auth, "pm_1");
@@ -133,7 +133,7 @@ class Cov01MeBillingControllerTest {
     }
 
     @Test
-    void suscribirseDevuelveElIdentificadorYElEstadoQueDaLaPasarela() throws Exception {
+    void subscribingReturnsTheIdAndStatusGivenByTheGateway() throws Exception {
         // El estado puede ser "incomplete" (3-D Secure pendiente): el front decide si pide autenticación,
         // así que no se puede dar por buena la suscripción sólo por responder 200.
         authenticatedAs(USER_ID);
@@ -149,7 +149,7 @@ class Cov01MeBillingControllerTest {
     }
 
     @Test
-    void sinSuscripcionSeResponde204YNoUnObjetoVacio() {
+    void withoutSubscriptionItRespondsWith204NotAnEmptyObject() {
         // Un cuerpo con todos los campos nulos haría que el perfil pintara un plan fantasma.
         authenticatedAs(USER_ID);
         when(useCase.currentSubscription(USER_ID)).thenReturn(null);
@@ -161,7 +161,7 @@ class Cov01MeBillingControllerTest {
     }
 
     @Test
-    void laSuscripcionVigenteSeProyectaConPlanEstadoYFechas() {
+    void currentSubscriptionIsProjectedWithPlanStatusAndDates() {
         authenticatedAs(USER_ID);
         UUID planId = UUID.randomUUID();
         Instant end = Instant.parse("2026-12-31T00:00:00Z");
@@ -182,7 +182,7 @@ class Cov01MeBillingControllerTest {
     }
 
     @Test
-    void unaSuscripcionSinPlanNiEstadoNoRompeLaRespuesta() {
+    void aSubscriptionWithoutPlanOrStatusDoesNotBreakTheResponse() {
         // Suscripción a medio crear (Stripe aún no confirmó): debe salir con nulos, no con un 500.
         authenticatedAs(USER_ID);
         when(useCase.currentSubscription(USER_ID)).thenReturn(CustomerSubscription.builder().build());
@@ -196,7 +196,7 @@ class Cov01MeBillingControllerTest {
     }
 
     @Test
-    void cancelarLaSuscripcionRespondeSinCuerpo() throws Exception {
+    void cancellingTheSubscriptionRespondsWithoutBody() throws Exception {
         authenticatedAs(USER_ID);
 
         ResponseEntity<Void> resp = controller.cancelSubscription(auth);
@@ -206,7 +206,7 @@ class Cov01MeBillingControllerTest {
     }
 
     @Test
-    void lasFacturasSeProyectanConSusEnlacesDeDescarga() throws Exception {
+    void invoicesAreProjectedWithTheirDownloadLinks() throws Exception {
         authenticatedAs(USER_ID);
         when(useCase.listInvoices(USER_ID)).thenReturn(List.of(new CustomerSubscriptionUseCase.InvoiceView("F-001",
                 2900L, "eur", "paid", 1750000000L, "https://stripe.test/f.pdf", "https://stripe.test/f")));
@@ -224,7 +224,7 @@ class Cov01MeBillingControllerTest {
     }
 
     @Test
-    void elImporteDeLaFacturaViajaYaFormateadoDesdeElBackend() throws Exception {
+    void invoiceAmountTravelsAlreadyFormattedFromTheBackend() throws Exception {
         // El navegador lo componía con (total / 100) + código de divisa. Eso rompe la norma de que todo
         // importe se formatea aquí y, en las divisas sin céntimos, enseñaba la factura cien veces más
         // barata. La respuesta tiene que traer la cadena hecha para que el perfil se limite a pintarla.
@@ -238,7 +238,7 @@ class Cov01MeBillingControllerTest {
     }
 
     @Test
-    void unPrincipalQueNoEsUnIdentificadorValidoNoLlegaAlCasoDeUso() {
+    void aPrincipalThatIsNotAValidIdDoesNotReachTheUseCase() {
         // Un token con un "sub" manipulado no puede acabar consultando facturas de nadie.
         when(auth.getName()).thenReturn("no-soy-un-uuid");
 

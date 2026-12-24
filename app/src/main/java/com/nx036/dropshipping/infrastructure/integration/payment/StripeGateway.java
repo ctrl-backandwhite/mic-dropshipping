@@ -105,20 +105,20 @@ public class StripeGateway implements PaymentGateway {
      * admite direcciones http(s), y una vuelta al escaparate deja al móvil en una página que no sabe
      * abrir —con el cobro hecho y la app sin enterarse—.
      */
-    String vueltaDeLaApp(PaymentEntity p, boolean aprobado) {
+    String returnFromApp(PaymentEntity p, boolean approved) {
         if (p.getClientTarget() != PaymentClientTarget.MOBILE || appBridgeBaseUrl.isBlank()) {
             return null;
         }
         String base = appBridgeBaseUrl + "/api/payments/app-return?paymentId=" + p.getId();
-        return aprobado ? base + "&status=ok&session_id={CHECKOUT_SESSION_ID}" : base + "&status=cancel";
+        return approved ? base + "&status=ok&session_id={CHECKOUT_SESSION_ID}" : base + "&status=cancel";
     }
 
     /** Checkout hospedado (redirect) para pago de PEDIDO o RECARGA de wallet. */
     private InitiateResult initiateCheckoutSession(PaymentEntity p) {
         try {
             boolean isOrder = p.getOrderId() != null;
-            String successUrl = vueltaDeLaApp(p, true);
-            String cancelUrl = vueltaDeLaApp(p, false);
+            String successUrl = returnFromApp(p, true);
+            String cancelUrl = returnFromApp(p, false);
             if (successUrl == null) {
                 successUrl = isOrder
                         ? storefrontBaseUrl + "/checkout/return?provider=stripe&orderId=" + p.getOrderId()

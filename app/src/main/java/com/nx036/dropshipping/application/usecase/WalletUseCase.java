@@ -24,7 +24,7 @@ public interface WalletUseCase extends BaseUseCase<Wallet, Wallet, UUID> {
      * una tenía su propio prefijo: el monedero deduplica por clave, así que con dos claves distintas no
      * deduplicaba nada y el mismo pedido se debitaba dos veces. Con una sola función no pueden divergir.
      */
-    static String claveDeCargoDePedido(UUID orderId) {
+    static String orderChargeKey(UUID orderId) {
         return "order-charge-" + orderId;
     }
 

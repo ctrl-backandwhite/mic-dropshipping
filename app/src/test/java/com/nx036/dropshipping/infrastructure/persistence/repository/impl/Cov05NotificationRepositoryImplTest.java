@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 
-import com.nx036.dropshipping.application.notifications.AvisoCreado;
+import com.nx036.dropshipping.application.notifications.NoticeCreated;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.PlatformNotification;
 import com.nx036.dropshipping.infrastructure.persistence.entity.NotificationEntity;
@@ -50,7 +50,7 @@ class Cov05NotificationRepositoryImplTest {
     @Mock
     UserRepository userRepository;
     @Mock
-    ApplicationEventPublisher eventos;
+    ApplicationEventPublisher events;
 
     @InjectMocks
     NotificationRepositoryImpl repository;
@@ -81,7 +81,7 @@ class Cov05NotificationRepositoryImplTest {
 
     @Test
     @DisplayName("el alta resuelve el destinatario a partir de su id")
-    void elAltaResuelveElDestinatario() {
+    void creationResolvesTheRecipient() {
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user()));
 
         repository.save(PlatformNotification.builder().userId(USER_ID).eventType("ORDER_PLACED").title("Pedido")
@@ -94,7 +94,7 @@ class Cov05NotificationRepositoryImplTest {
 
     @Test
     @DisplayName("no se puede dejar una notificación a un usuario que no existe")
-    void noSePuedeNotificarAUnUsuarioInexistente() {
+    void aMissingUserCannotBeNotified() {
         when(userRepository.findById(USER_ID)).thenReturn(Optional.empty());
         PlatformNotification model = PlatformNotification.builder().userId(USER_ID).title("x").build();
 
@@ -105,7 +105,7 @@ class Cov05NotificationRepositoryImplTest {
 
     @Test
     @DisplayName("el contenido estructurado se guarda cuando llega con la notificación")
-    void elContenidoEstructuradoSeGuarda() {
+    void structuredContentIsSaved() {
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user()));
         Map<String, Object> payload = Map.of("orderNumber", "NX-1001");
 
@@ -118,7 +118,7 @@ class Cov05NotificationRepositoryImplTest {
 
     @Test
     @DisplayName("actualizar una notificación que no existe falla en vez de crear otra")
-    void actualizarUnaNotificacionInexistenteFalla() {
+    void updatingAMissingNotificationFails() {
         when(notificationJpaRepositoryAdapter.findById(NOTIFICATION_ID)).thenReturn(Optional.empty());
         PlatformNotification model = PlatformNotification.builder().id(NOTIFICATION_ID).userId(USER_ID).build();
 
@@ -128,7 +128,7 @@ class Cov05NotificationRepositoryImplTest {
 
     @Test
     @DisplayName("al actualizar no se vuelve a buscar el destinatario ya enlazado")
-    void alActualizarNoSeVuelveABuscarElDestinatario() {
+    void updatingDoesNotLookUpTheRecipientAgain() {
         NotificationEntity managed = new NotificationEntity();
         managed.setId(NOTIFICATION_ID);
         managed.setUser(user());
@@ -141,7 +141,7 @@ class Cov05NotificationRepositoryImplTest {
 
     @Test
     @DisplayName("canal y contenido nulos NO borran los que ya tenía la notificación")
-    void canalYContenidoNulosNoBorranLosExistentes() {
+    void nullChannelAndContentDoNotEraseExistingOnes() {
         NotificationEntity managed = new NotificationEntity();
         managed.setId(NOTIFICATION_ID);
         managed.setUser(user());
@@ -159,7 +159,7 @@ class Cov05NotificationRepositoryImplTest {
 
     @Test
     @DisplayName("un canal nuevo sí sustituye al anterior")
-    void unCanalNuevoSustituyeAlAnterior() {
+    void aNewChannelReplacesThePreviousOne() {
         NotificationEntity managed = new NotificationEntity();
         managed.setId(NOTIFICATION_ID);
         managed.setUser(user());
@@ -175,7 +175,7 @@ class Cov05NotificationRepositoryImplTest {
 
     @Test
     @DisplayName("la bandeja se lee de la más reciente a la más antigua")
-    void laBandejaSeLeeDeLaMasRecienteALaMasAntigua() {
+    void theInboxIsReadNewestToOldest() {
         List<NotificationEntity> rows = List.of(new NotificationEntity(), new NotificationEntity());
         when(notificationJpaRepositoryAdapter.findByUser_IdOrderByCreatedAtDesc(USER_ID)).thenReturn(rows);
         when(notificationEntityMapper.toDomainList(rows))
@@ -187,7 +187,7 @@ class Cov05NotificationRepositoryImplTest {
 
     @Test
     @DisplayName("el contador de no leídas excluye archivadas y papelera")
-    void elContadorDeNoLeidasExcluyeArchivadasYPapelera() {
+    void theUnreadCounterExcludesArchivedAndTrash() {
         when(notificationJpaRepositoryAdapter
                 .countByUser_IdAndReadAtIsNullAndArchivedAtIsNullAndDeletedAtIsNull(USER_ID)).thenReturn(3L);
 
@@ -197,7 +197,7 @@ class Cov05NotificationRepositoryImplTest {
 
     @Test
     @DisplayName("pedir una notificación inexistente devuelve nulo, no una excepción")
-    void pedirUnaNotificacionInexistenteDevuelveNulo() {
+    void requestingAMissingNotificationReturnsNull() {
         when(notificationJpaRepositoryAdapter.findById(NOTIFICATION_ID)).thenReturn(Optional.empty());
 
         assertThat(repository.getById(NOTIFICATION_ID)).isNull();
@@ -205,7 +205,7 @@ class Cov05NotificationRepositoryImplTest {
 
     @Test
     @DisplayName("borrar y comprobar existencia delegan en el adaptador de JPA")
-    void borrarYComprobarExistenciaDelegan() {
+    void deleteAndExistenceChecksDelegate() {
         when(notificationJpaRepositoryAdapter.existsById(NOTIFICATION_ID)).thenReturn(true);
 
         repository.delete(NOTIFICATION_ID);
@@ -220,7 +220,7 @@ class Cov05NotificationRepositoryImplTest {
      * garantizaba que el quinto se olvidara.
      */
     @Test
-    void elAltaAnunciaElAvisoNuevo() {
+    void creationAnnouncesTheNewNotice() {
         when(notificationEntityMapper.toDomain(any())).thenReturn(PlatformNotification.builder().id(NOTIFICATION_ID)
                 .userId(USER_ID).title("Tu pedido va en camino").body("NX-1").eventType("ORDER_SHIPPED").build());
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user()));
@@ -229,28 +229,28 @@ class Cov05NotificationRepositoryImplTest {
                 .eventType("ORDER_SHIPPED").build());
 
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
-        verify(eventos).publishEvent(captor.capture());
-        assertThat(captor.getValue()).isInstanceOf(AvisoCreado.class);
-        AvisoCreado anunciado = (AvisoCreado) captor.getValue();
-        assertThat(anunciado.userId()).isEqualTo(USER_ID);
-        assertThat(anunciado.titulo()).isEqualTo("Tu pedido va en camino");
+        verify(events).publishEvent(captor.capture());
+        assertThat(captor.getValue()).isInstanceOf(NoticeCreated.class);
+        NoticeCreated announced = (NoticeCreated) captor.getValue();
+        assertThat(announced.userId()).isEqualTo(USER_ID);
+        assertThat(announced.titulo()).isEqualTo("Tu pedido va en camino");
     }
 
     /** El pedido del aviso viaja al push: es lo que hace que tocarlo en el móvil abra el pedido. */
     @Test
-    void elAvisoAnunciadoLlevaElPedidoDelPayload() {
-        UUID pedido = UUID.randomUUID();
+    void theAnnouncedNoticeCarriesTheOrderFromThePayload() {
+        UUID order = UUID.randomUUID();
         when(notificationEntityMapper.toDomain(any())).thenReturn(PlatformNotification.builder().id(NOTIFICATION_ID)
                 .userId(USER_ID).title("t").body("b").eventType("ORDER_OUT_FOR_DELIVERY")
-                .payload(java.util.Map.of("orderId", pedido.toString())).build());
+                .payload(java.util.Map.of("orderId", order.toString())).build());
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user()));
 
         repository.save(PlatformNotification.builder().userId(USER_ID).title("t").body("b")
-                .eventType("ORDER_OUT_FOR_DELIVERY").payload(java.util.Map.of("orderId", pedido.toString())).build());
+                .eventType("ORDER_OUT_FOR_DELIVERY").payload(java.util.Map.of("orderId", order.toString())).build());
 
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
-        verify(eventos).publishEvent(captor.capture());
-        assertThat(((AvisoCreado) captor.getValue()).orderId()).isEqualTo(pedido.toString());
+        verify(events).publishEvent(captor.capture());
+        assertThat(((NoticeCreated) captor.getValue()).orderId()).isEqualTo(order.toString());
     }
 
     /**
@@ -258,13 +258,13 @@ class Cov05NotificationRepositoryImplTest {
      * teléfono cada vez que alguien abre el que ya tenía.
      */
     @Test
-    void actualizarNoAnunciaNada() {
+    void updatingAnnouncesNothing() {
         when(notificationJpaRepositoryAdapter.findById(NOTIFICATION_ID))
                 .thenReturn(Optional.of(new NotificationEntity()));
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user()));
 
         repository.save(PlatformNotification.builder().id(NOTIFICATION_ID).userId(USER_ID).build());
 
-        verify(eventos, never()).publishEvent(any(Object.class));
+        verify(events, never()).publishEvent(any(Object.class));
     }
 }

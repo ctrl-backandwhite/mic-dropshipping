@@ -462,30 +462,30 @@ class ProductRepositoryIT extends PersistenceITBase {
      * que incluir todo el 17, y se traduce a «antes del 18 a las 00:00».
      */
     @Test
-    void searchAdmin_acotaPorFechaDeCargaConElLimiteSuperiorExclusivo() {
+    void searchAdmin_boundsByLoadDateWithExclusiveUpperLimit() {
         Instant elQuince = Instant.parse("2026-09-15T10:00:00Z");
-        Instant elDiecisiete = Instant.parse("2026-09-17T23:30:00Z");
+        Instant theSeventeenth = Instant.parse("2026-09-17T23:30:00Z");
         // JUSTO en el límite: es el único dato que distingue un tope exclusivo de uno inclusivo.
-        Instant elDieciocho = Instant.parse("2026-09-18T00:00:00Z");
+        Instant theEighteenth = Instant.parse("2026-09-18T00:00:00Z");
         repo.save(baseProduct("cargado-el-15", "FEC-15").ingestedAt(elQuince).build());
-        repo.save(baseProduct("cargado-el-17", "FEC-17").ingestedAt(elDiecisiete).build());
-        repo.save(baseProduct("cargado-el-18", "FEC-18").ingestedAt(elDieciocho).build());
+        repo.save(baseProduct("cargado-el-17", "FEC-17").ingestedAt(theSeventeenth).build());
+        repo.save(baseProduct("cargado-el-18", "FEC-18").ingestedAt(theEighteenth).build());
         // La columna es opcional y hay fichas viejas sin ella: entran cuando NO se acota, y no cuando sí.
         repo.save(baseProduct("sin-fecha-de-carga", "FEC-00").build());
         em.flush();
         em.clear();
 
         Pageable firstPage = PageRequest.of(0, 20);
-        Instant desdeEl16 = Instant.parse("2026-09-16T00:00:00Z");
-        Instant antesDel18 = Instant.parse("2026-09-18T00:00:00Z");
+        Instant fromThe16th = Instant.parse("2026-09-16T00:00:00Z");
+        Instant beforeThe18th = Instant.parse("2026-09-18T00:00:00Z");
 
         // Del 16 al 17 (ambos incluidos): entra el del 17 y ni el del 15 ni el del 18.
-        assertThat(adminRepo.searchAdmin(null, null, "", null, "es", false, null, null, null, null, desdeEl16,
-                antesDel18, null, firstPage).getContent()).extracting(ProductEntity::getSlug)
+        assertThat(adminRepo.searchAdmin(null, null, "", null, "es", false, null, null, null, null, fromThe16th,
+                beforeThe18th, null, firstPage).getContent()).extracting(ProductEntity::getSlug)
                 .containsExactly("cargado-el-17");
 
         // Solo límite inferior: del 16 en adelante.
-        assertThat(adminRepo.searchAdmin(null, null, "", null, "es", false, null, null, null, null, desdeEl16, null,
+        assertThat(adminRepo.searchAdmin(null, null, "", null, "es", false, null, null, null, null, fromThe16th, null,
                 null, firstPage).getContent()).extracting(ProductEntity::getSlug)
                 .containsExactlyInAnyOrder("cargado-el-17", "cargado-el-18");
 
@@ -509,26 +509,26 @@ class ProductRepositoryIT extends PersistenceITBase {
      * </ul>
      */
     @Test
-    void busquedaDeTextoLibre_niDescripcionesNiOtrosIdiomasCuelanFalsosPositivos() {
-        ProductEntity botas = conTraduccion(baseProduct("botas-martin", "BOT-1").build(), "es",
+    void freeTextSearch_neitherDescriptionsNorOtherLanguagesLetFalsePositivesThrough() {
+        ProductEntity boots = withTranslation(baseProduct("botas-martin", "BOT-1").build(), "es",
                 "Botas Martin de caña alta para mujer", "Botas de cuero con cordones");
-        ProductEntity falda = conTraduccion(baseProduct("falda-plisada", "FAL-1").build(), "es",
+        ProductEntity skirt = withTranslation(baseProduct("falda-plisada", "FAL-1").build(), "es",
                 "Falda plisada corta para mujer", "Combina con botas altas y medias");
-        ProductEntity blazer = conTraduccion(baseProduct("blazer-boton", "BLZ-1").build(), "pt",
+        ProductEntity blazer = withTranslation(baseProduct("blazer-boton", "BLZ-1").build(), "pt",
                 "Blazer curto de um botao para mulher", "Blazer curto");
-        imagenEspejada(botas);
-        imagenEspejada(falda);
-        imagenEspejada(blazer);
+        mirroredImage(boots);
+        mirroredImage(skirt);
+        mirroredImage(blazer);
         em.flush();
         em.clear();
 
         Pageable page = PageRequest.of(0, 20);
-        List<String> encontrados = adminRepo
+        List<String> foundOnes = adminRepo
                 .searchStorefront(ProductStatus.ACTIVE, "botas", null, null, null, null, null, null, null, null, null,
                         null, null, null, "es", false, true, page)
                 .getContent().stream().map(ProductEntity::getSlug).toList();
 
-        assertThat(encontrados).containsExactly("botas-martin");
+        assertThat(foundOnes).containsExactly("botas-martin");
     }
 
     /**
@@ -536,10 +536,10 @@ class ProductRepositoryIT extends PersistenceITBase {
      * mejor que devolver una página vacía. Por eso el mismo término, con {@code wide}, sí trae la falda.
      */
     @Test
-    void busquedaAmplia_siRastreaLasDescripciones() {
-        ProductEntity falda = conTraduccion(baseProduct("falda-plisada", "FAL-2").build(), "es",
+    void broadSearch_doesScanDescriptions() {
+        ProductEntity skirt = withTranslation(baseProduct("falda-plisada", "FAL-2").build(), "es",
                 "Falda plisada corta para mujer", "Combina con botas altas y medias");
-        imagenEspejada(falda);
+        mirroredImage(skirt);
         em.flush();
         em.clear();
 
@@ -550,23 +550,23 @@ class ProductRepositoryIT extends PersistenceITBase {
 
     /** Los identificadores que manda el buscador se filtran igual: publicado y con imagen utilizable. */
     @Test
-    void busquedaPorIdentificadores_respetaLaVisibilidadDelEscaparate() {
+    void searchByIds_respectsStorefrontVisibility() {
         ProductEntity visible = baseProduct("visible", "VIS-1").build();
-        ProductEntity sinImagen = baseProduct("sin-imagen", "SIN-1").build();
-        ProductEntity pausado = baseProduct("pausado", "PAU-1").status(ProductStatus.PAUSED).build();
+        ProductEntity withoutImage = baseProduct("sin-imagen", "SIN-1").build();
+        ProductEntity paused = baseProduct("pausado", "PAU-1").status(ProductStatus.PAUSED).build();
         repo.save(visible);
-        repo.save(sinImagen);
-        repo.save(pausado);
-        imagenEspejada(visible);
-        imagenEspejada(pausado);
+        repo.save(withoutImage);
+        repo.save(paused);
+        mirroredImage(visible);
+        mirroredImage(paused);
         em.flush();
         em.clear();
 
-        List<String> encontrados = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE,
-                List.of(visible.getId(), sinImagen.getId(), pausado.getId()), null, null, null, null, null, null, null,
+        List<String> foundOnes = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE,
+                List.of(visible.getId(), withoutImage.getId(), paused.getId()), null, null, null, null, null, null, null,
                 null, null, null).stream().map(ProductEntity::getSlug).toList();
 
-        assertThat(encontrados).containsExactly("visible");
+        assertThat(foundOnes).containsExactly("visible");
     }
 
     /**
@@ -577,31 +577,31 @@ class ProductRepositoryIT extends PersistenceITBase {
      * porque esta consulta, la que materializa lo que encuentra el buscador, no recibía el filtro.
      */
     @Test
-    void busquedaPorIdentificadores_filtraVerificadosYTrataElVideoNuloComoSinVideo() {
+    void searchByIds_filtersVerifiedAndTreatsNullVideoAsNoVideo() {
         ProductEntity verificado = baseProduct("verificado", "VER-1").verified(true).hasVideo(true).build();
-        ProductEntity sinVerificar = baseProduct("sin-verificar", "VER-2").verified(false).hasVideo(null).build();
+        ProductEntity unverified = baseProduct("sin-verificar", "VER-2").verified(false).hasVideo(null).build();
         repo.save(verificado);
-        repo.save(sinVerificar);
-        imagenEspejada(verificado);
-        imagenEspejada(sinVerificar);
+        repo.save(unverified);
+        mirroredImage(verificado);
+        mirroredImage(unverified);
         em.flush();
         em.clear();
-        List<UUID> ids = List.of(verificado.getId(), sinVerificar.getId());
+        List<UUID> ids = List.of(verificado.getId(), unverified.getId());
 
-        List<String> soloSinVerificar = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null,
+        List<String> onlyUnverified = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null,
                 null, null, null, null, null, false, null).stream().map(ProductEntity::getSlug).toList();
-        List<String> soloVerificados = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null,
+        List<String> onlyVerified = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null,
                 null, null, null, null, null, true, null).stream().map(ProductEntity::getSlug).toList();
-        List<String> sinVideo = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null, null, null,
+        List<String> withoutVideo = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null, null, null,
                 false, null, null, null, null).stream().map(ProductEntity::getSlug).toList();
 
-        assertThat(soloSinVerificar).containsExactly("sin-verificar");
-        assertThat(soloVerificados).containsExactly("verificado");
-        assertThat(sinVideo).containsExactly("sin-verificar");
+        assertThat(onlyUnverified).containsExactly("sin-verificar");
+        assertThat(onlyVerified).containsExactly("verificado");
+        assertThat(withoutVideo).containsExactly("sin-verificar");
     }
 
     /** Guarda un producto con su traducción (título + descripción) en el idioma dado. */
-    private ProductEntity conTraduccion(ProductEntity p, String lang, String titulo, String descripcion) {
+    private ProductEntity withTranslation(ProductEntity p, String lang, String titulo, String descripcion) {
         ProductTranslationEntity t = ProductTranslationEntity.builder().product(p).language(lang).title(titulo)
                 .description(descripcion).build();
         p.getTranslations().add(t);
@@ -609,7 +609,7 @@ class ProductRepositoryIT extends PersistenceITBase {
     }
 
     /** Una imagen ya espejada a nuestro storage: sin ella el escaparate oculta el producto. */
-    private void imagenEspejada(ProductEntity p) {
+    private void mirroredImage(ProductEntity p) {
         em.persist(ProductImageEntity.builder().product(p).sourceUrl("https://origen/" + p.getSlug() + ".jpg")
                 .cdnUrl("https://cdn/" + p.getSlug() + ".jpg").position(0).build());
     }
@@ -619,17 +619,17 @@ class ProductRepositoryIT extends PersistenceITBase {
      * en la otra, y en cuanto llegaba un producto CON vídeo reventaban las dos. Producción rechazaba esos productos.
      */
     @Test
-    void cuenta_las_otras_fichas_que_llevan_el_mismo_video() {
+    void counts_the_other_product_sheets_with_the_same_video() {
         String video = "https://cloud.video.taobao.com/play/u/1/p/1/e/6/t/1/1.mp4";
-        ProductEntity una = adminRepo.saveAndFlush(baseProduct("con-video-1", "V-1").videoUrl(video).build());
-        ProductEntity otra = adminRepo.saveAndFlush(baseProduct("con-video-2", "V-2").videoUrl(video).build());
+        ProductEntity one = adminRepo.saveAndFlush(baseProduct("con-video-1", "V-1").videoUrl(video).build());
+        ProductEntity other = adminRepo.saveAndFlush(baseProduct("con-video-2", "V-2").videoUrl(video).build());
 
-        assertThat(adminRepo.contarOtrasFichasConEseVideo(video, una.getId())).isEqualTo(1);
-        assertThat(adminRepo.contarOtrasFichasConEseVideo("https://otro.mp4", otra.getId())).isZero();
+        assertThat(adminRepo.countOtherProductsWithVideo(video, one.getId())).isEqualTo(1);
+        assertThat(adminRepo.countOtherProductsWithVideo("https://otro.mp4", other.getId())).isZero();
     }
 
     @Test
-    void marca_el_video_como_copiado() {
+    void marks_the_video_as_copied() {
         ProductEntity p = adminRepo.saveAndFlush(
                 baseProduct("con-video-3", "V-3").videoUrl("https://cloud.video.taobao.com/x.mp4").build());
 
@@ -637,8 +637,8 @@ class ProductRepositoryIT extends PersistenceITBase {
                 Instant.now());
         em.clear();
 
-        ProductEntity leido = adminRepo.findById(p.getId()).orElseThrow();
-        assertThat(leido.getVideoCdnUrl()).isEqualTo("https://img.nx036.com/v.mp4");
-        assertThat(leido.getVideoMirrorStatus()).isEqualTo(MirrorStatus.MIRRORED);
+        ProductEntity readNotice = adminRepo.findById(p.getId()).orElseThrow();
+        assertThat(readNotice.getVideoCdnUrl()).isEqualTo("https://img.nx036.com/v.mp4");
+        assertThat(readNotice.getVideoMirrorStatus()).isEqualTo(MirrorStatus.MIRRORED);
     }
 }

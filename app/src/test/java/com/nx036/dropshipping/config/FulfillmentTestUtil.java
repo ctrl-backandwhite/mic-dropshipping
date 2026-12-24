@@ -28,15 +28,15 @@ public final class FulfillmentTestUtil {
      * por un motivo que no tiene nada que ver con lo que quiere comprobar. Una prueba que sí vaya de
      * cuándo se puede despachar debe decirlo ella misma, después de llamar aquí.
      */
-    public static FulfillmentProviderSelector unSoloTransportista(FulfillmentProvider transportista) {
-        if (mockingDetails(transportista).isMock()) {
-            lenient().when(transportista.readyToShip(any())).thenReturn(true);
+    public static FulfillmentProviderSelector aSingleCarrier(FulfillmentProvider carrier) {
+        if (mockingDetails(carrier).isMock()) {
+            lenient().when(carrier.readyToShip(any())).thenReturn(true);
         }
-        return new FulfillmentProviderSelector(List.of(transportista)) {
+        return new FulfillmentProviderSelector(List.of(carrier)) {
             @Override
-            public java.util.Optional<FulfillmentProvider> para(
-                    com.nx036.dropshipping.domain.model.Order pedido) {
-                return java.util.Optional.of(transportista);
+            public java.util.Optional<FulfillmentProvider> forTarget(
+                    com.nx036.dropshipping.domain.model.Order order) {
+                return java.util.Optional.of(carrier);
             }
         };
     }

@@ -13,8 +13,8 @@ import com.nx036.dropshipping.application.usecase.OrderUseCase;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.common.application.service.TopeDePagina;
-import com.nx036.dropshipping.domain.enums.MotivoCanalNoAdmisible;
+import com.nx036.dropshipping.common.application.service.PageSizeLimit;
+import com.nx036.dropshipping.domain.enums.InadmissibleChannelReason;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.infrastructure.integration.search.OrderIndexer;
 import org.junit.jupiter.api.Test;
@@ -59,7 +59,7 @@ class Cov01AdminOrderControllerTest {
     @Mock
     OrderIndexer orderIndexer;
     @Mock
-    AdminOrderCanalService canalDelPedido;
+    AdminOrderCanalService orderChannel;
     @Mock
     com.nx036.dropshipping.application.service.OrderChargeService orderChargeService;
 
@@ -67,11 +67,11 @@ class Cov01AdminOrderControllerTest {
     AdminOrderController controller;
 
     @org.junit.jupiter.api.BeforeEach
-    void pedidosConElCanalEnRegla() {
+    void ordersWithValidChannel() {
         // Por defecto todo pedido sale por su canal: las pruebas del listado no van de eso.
-        org.mockito.Mockito.lenient().when(canalDelPedido.de(any()))
-                .thenReturn(new AdminOrderCanalService.CanalDelPedido(
-                        com.nx036.dropshipping.domain.enums.TipoDeLinea.GENERAL, true, null, null));
+        org.mockito.Mockito.lenient().when(orderChannel.de(any()))
+                .thenReturn(new AdminOrderCanalService.OrderChannel(
+                        com.nx036.dropshipping.domain.enums.LineType.GENERAL, true, null, null));
     }
 
     private static AdminCreateOrderDtoIn row(String email) {
@@ -81,7 +81,7 @@ class Cov01AdminOrderControllerTest {
     /* ============ listado ============ */
 
     @Test
-    void elListadoConservaElTotalDelCasoDeUsoAunqueLaPaginaTraigaMenosFilas() {
+    void listingKeepsUseCaseTotalEvenIfPageHasFewerRows() {
         // El total es el del filtro completo, no el de la página: el paginador del admin depende de él.
         when(orderUseCase.pageAdminOrders(eq("PAID"), eq("NX"), any(), eq(0), eq(20)))
                 .thenReturn(new OrderUseCase.OrderPage(List.of(Order.builder().build()), 0, 20, 137L));
@@ -98,7 +98,7 @@ class Cov01AdminOrderControllerTest {
     }
 
     @Test
-    void sinFiltroDeCanalElListadoNoPasaPorElFiltroCalculado() {
+    void withoutChannelFilterListingSkipsTheComputedFilter() {
         // Ausente no es lo mismo que false: ausente = no filtres, y el índice sigue sirviendo la página.
         when(orderUseCase.pageAdminOrders(any(), any(), any(), anyInt(), anyInt()))
                 .thenReturn(new OrderUseCase.OrderPage(List.of(), 0, 20, 0L));
@@ -110,87 +110,87 @@ class Cov01AdminOrderControllerTest {
     }
 
     @Test
-    void conCanalProblemaTrueSeFiltraEnElServidorPorLosPedidosSinCanalOInadmisibles() {
+    void withChannelProblemTrueServerFiltersOrdersWithoutOrInadmissibleChannel() {
         // El panel pide «sin canal o canal no admisible»: lo decide la misma función que cotiza y emite.
-        Order malo = Order.builder().id(UUID.randomUUID()).build();
+        Order bad = Order.builder().id(UUID.randomUUID()).build();
         Order bueno = Order.builder().id(UUID.randomUUID()).build();
-        when(canalDelPedido.tieneProblemaDeCanal(malo)).thenReturn(true);
-        when(canalDelPedido.tieneProblemaDeCanal(bueno)).thenReturn(false);
-        ArgumentCaptor<Predicate<Order>> filtro = ArgumentCaptor.forClass(Predicate.class);
-        when(orderUseCase.pageAdminOrders(any(), any(), any(), filtro.capture(), eq(0), eq(20)))
-                .thenReturn(new OrderUseCase.OrderPage(List.of(malo), 0, 20, 1L));
+        when(orderChannel.hasChannelProblem(bad)).thenReturn(true);
+        when(orderChannel.hasChannelProblem(bueno)).thenReturn(false);
+        ArgumentCaptor<Predicate<Order>> filter = ArgumentCaptor.forClass(Predicate.class);
+        when(orderUseCase.pageAdminOrders(any(), any(), any(), filter.capture(), eq(0), eq(20)))
+                .thenReturn(new OrderUseCase.OrderPage(List.of(bad), 0, 20, 1L));
         when(adminOrderMapper.toRows(anyList())).thenReturn(List.of(AdminOrderRowDtoOut.builder().build()));
 
         ResponseEntity<PageResponse<AdminOrderRowDtoOut>> resp = controller.list(null, null, null, null, null, null,
                 null, true, 0, 20);
 
         assertThat(resp.getBody().totalElements()).isEqualTo(1L);
-        assertThat(filtro.getValue().test(malo)).isTrue();
-        assertThat(filtro.getValue().test(bueno)).isFalse();
+        assertThat(filter.getValue().test(bad)).isTrue();
+        assertThat(filter.getValue().test(bueno)).isFalse();
     }
 
     @Test
-    void conCanalProblemaFalseSeFiltraAlReves() {
-        Order malo = Order.builder().id(UUID.randomUUID()).build();
+    void withChannelProblemFalseItFiltersTheOtherWay() {
+        Order bad = Order.builder().id(UUID.randomUUID()).build();
         Order bueno = Order.builder().id(UUID.randomUUID()).build();
-        when(canalDelPedido.tieneProblemaDeCanal(malo)).thenReturn(true);
-        when(canalDelPedido.tieneProblemaDeCanal(bueno)).thenReturn(false);
-        ArgumentCaptor<Predicate<Order>> filtro = ArgumentCaptor.forClass(Predicate.class);
-        when(orderUseCase.pageAdminOrders(any(), any(), any(), filtro.capture(), eq(0), eq(20)))
+        when(orderChannel.hasChannelProblem(bad)).thenReturn(true);
+        when(orderChannel.hasChannelProblem(bueno)).thenReturn(false);
+        ArgumentCaptor<Predicate<Order>> filter = ArgumentCaptor.forClass(Predicate.class);
+        when(orderUseCase.pageAdminOrders(any(), any(), any(), filter.capture(), eq(0), eq(20)))
                 .thenReturn(new OrderUseCase.OrderPage(List.of(bueno), 0, 20, 1L));
         when(adminOrderMapper.toRows(anyList())).thenReturn(List.of(AdminOrderRowDtoOut.builder().build()));
 
         controller.list(null, null, null, null, null, null, null, false, 0, 20);
 
-        assertThat(filtro.getValue().test(malo)).isFalse();
-        assertThat(filtro.getValue().test(bueno)).isTrue();
+        assertThat(filter.getValue().test(bad)).isFalse();
+        assertThat(filter.getValue().test(bueno)).isTrue();
     }
 
     @Test
-    void cadaFilaDelListadoLlevaSuIndicadorDeCanalAdmisible() {
-        Order pedido = Order.builder().id(UUID.randomUUID()).build();
+    void eachListingRowCarriesItsAdmissibleChannelFlag() {
+        Order order = Order.builder().id(UUID.randomUUID()).build();
         when(orderUseCase.pageAdminOrders(any(), any(), any(), anyInt(), anyInt()))
-                .thenReturn(new OrderUseCase.OrderPage(List.of(pedido), 0, 20, 1L));
+                .thenReturn(new OrderUseCase.OrderPage(List.of(order), 0, 20, 1L));
         when(adminOrderMapper.toRows(anyList())).thenReturn(List.of(AdminOrderRowDtoOut.builder().build()));
-        when(canalDelPedido.de(pedido)).thenReturn(new AdminOrderCanalService.CanalDelPedido(
-                com.nx036.dropshipping.domain.enums.TipoDeLinea.DESCONOCIDA, false,
-                MotivoCanalNoAdmisible.SIN_CANAL, "no anota canal"));
+        when(orderChannel.de(order)).thenReturn(new AdminOrderCanalService.OrderChannel(
+                com.nx036.dropshipping.domain.enums.LineType.DESCONOCIDA, false,
+                InadmissibleChannelReason.SIN_CANAL, "no anota canal"));
 
         AdminOrderRowDtoOut fila = controller.list(null, null, null, null, null, null, null, null, 0, 20).getBody()
                 .items().get(0);
 
         assertThat(fila.getCanalAdmisible()).isFalse();
-        assertThat(fila.getCanalMotivo()).isEqualTo(MotivoCanalNoAdmisible.SIN_CANAL);
+        assertThat(fila.getCanalMotivo()).isEqualTo(InadmissibleChannelReason.SIN_CANAL);
     }
 
     @Test
-    void laFichaDelPedidoEnsenaTransportistaLineaYBultos() {
+    void orderDetailShowsCarrierLineAndParcels() {
         UUID id = UUID.randomUUID();
-        Order pedido = Order.builder().id(id).shippingCarrier("FOURPX").shippingChannelCode("QC").build();
-        when(orderUseCase.getAdminOrderDetail(id, "es")).thenReturn(pedido);
-        when(adminOrderMapper.toDetail(pedido)).thenReturn(AdminOrderDetailDtoOut.builder().id(id).build());
-        when(canalDelPedido.de(pedido)).thenReturn(new AdminOrderCanalService.CanalDelPedido(
-                com.nx036.dropshipping.domain.enums.TipoDeLinea.GENERAL, true, null, null));
-        when(canalDelPedido.bultosDe(pedido)).thenReturn(List.of(
-                new AdminOrderCanalService.BultoDelPedido(1, "4PX", "QC", "T1", "W1", "FORWARDED", 500, 1000, true)));
+        Order order = Order.builder().id(id).shippingCarrier("FOURPX").shippingChannelCode("QC").build();
+        when(orderUseCase.getAdminOrderDetail(id, "es")).thenReturn(order);
+        when(adminOrderMapper.toDetail(order)).thenReturn(AdminOrderDetailDtoOut.builder().id(id).build());
+        when(orderChannel.de(order)).thenReturn(new AdminOrderCanalService.OrderChannel(
+                com.nx036.dropshipping.domain.enums.LineType.GENERAL, true, null, null));
+        when(orderChannel.parcelsOf(order)).thenReturn(List.of(
+                new AdminOrderCanalService.OrderParcel(1, "4PX", "QC", "T1", "W1", "FORWARDED", 500, 1000, true)));
 
-        AdminOrderDetailDtoOut ficha = controller.detail(id, "es").getBody();
+        AdminOrderDetailDtoOut sheet = controller.detail(id, "es").getBody();
 
-        assertThat(ficha.getShippingCarrierName()).isEqualTo("4PX");
-        assertThat(ficha.getShippingLineType())
-                .isEqualTo(com.nx036.dropshipping.domain.enums.TipoDeLinea.GENERAL);
-        assertThat(ficha.isCanalAdmisible()).isTrue();
-        assertThat(ficha.getShipments()).extracting(AdminOrderShipmentDtoOut::getProductCode).containsExactly("QC");
+        assertThat(sheet.getShippingCarrierName()).isEqualTo("4PX");
+        assertThat(sheet.getShippingLineType())
+                .isEqualTo(com.nx036.dropshipping.domain.enums.LineType.GENERAL);
+        assertThat(sheet.isCanalAdmisible()).isTrue();
+        assertThat(sheet.getShipments()).extracting(AdminOrderShipmentDtoOut::getProductCode).containsExactly("QC");
     }
 
     @Test
-    void laFichaDelPedidoDiceSiHayFacturaSegunSeHayaCobrado() {
+    void orderDetailSaysWhetherThereIsAnInvoiceDependingOnCharge() {
         UUID id = UUID.randomUUID();
-        Order pedido = Order.builder().id(id).status(com.nx036.dropshipping.domain.enums.OrderStatus.CANCELLED)
+        Order order = Order.builder().id(id).status(com.nx036.dropshipping.domain.enums.OrderStatus.CANCELLED)
                 .build();
-        when(orderUseCase.getAdminOrderDetail(id, "es")).thenReturn(pedido);
-        when(adminOrderMapper.toDetail(pedido)).thenReturn(AdminOrderDetailDtoOut.builder().id(id).build());
-        when(canalDelPedido.bultosDe(pedido)).thenReturn(List.of());
+        when(orderUseCase.getAdminOrderDetail(id, "es")).thenReturn(order);
+        when(adminOrderMapper.toDetail(order)).thenReturn(AdminOrderDetailDtoOut.builder().id(id).build());
+        when(orderChannel.parcelsOf(order)).thenReturn(List.of());
         when(orderChargeService.invoiceAvailable(id, com.nx036.dropshipping.domain.enums.OrderStatus.CANCELLED))
                 .thenReturn(true);
 
@@ -198,7 +198,7 @@ class Cov01AdminOrderControllerTest {
     }
 
     @Test
-    void unaPaginaNegativaOUnTamanoCeroNoRompenLaRespuesta() {
+    void aNegativePageOrZeroSizeDoesNotBreakTheResponse() {
         // PageRequest.of rechaza páginas negativas y tamaños 0 con IllegalArgumentException: sin el
         // acotado, un caso de uso que devolviera size=0 (sin resultados) tumbaría el endpoint con un 500.
         when(orderUseCase.pageAdminOrders(any(), any(), any(), eq(-3), eq(1)))
@@ -216,7 +216,7 @@ class Cov01AdminOrderControllerTest {
     }
 
     @Test
-    void elListadoTrasladaLosFiltrosDeFechaAlCasoDeUso() {
+    void listingPassesDateFiltersToTheUseCase() {
         ArgumentCaptor<OrderUseCase.AdminOrderDateFilter> captor = ArgumentCaptor
                 .forClass(OrderUseCase.AdminOrderDateFilter.class);
         when(orderUseCase.pageAdminOrders(any(), any(), captor.capture(), anyInt(), anyInt()))
@@ -234,7 +234,7 @@ class Cov01AdminOrderControllerTest {
     }
 
     @Test
-    void unaFechaMalformadaOEnBlancoSeIgnoraEnVezDeDevolver400() {
+    void aMalformedOrBlankDateIsIgnoredInsteadOfReturning400() {
         ArgumentCaptor<OrderUseCase.AdminOrderDateFilter> captor = ArgumentCaptor
                 .forClass(OrderUseCase.AdminOrderDateFilter.class);
         when(orderUseCase.pageAdminOrders(any(), any(), captor.capture(), anyInt(), anyInt()))
@@ -248,7 +248,7 @@ class Cov01AdminOrderControllerTest {
     }
 
     @Test
-    void reindexarDevuelveCuantosPedidosSeIndexaron() {
+    void reindexReturnsHowManyOrdersWereIndexed() {
         when(orderIndexer.reindexAll()).thenReturn(342);
 
         ResponseEntity<Map<String, Object>> resp = controller.reindex();
@@ -259,7 +259,7 @@ class Cov01AdminOrderControllerTest {
     /* ============ transiciones individuales ============ */
 
     @Test
-    void cadaTransicionDelegaEnSuOperacionDelCasoDeUso() {
+    void eachTransitionDelegatesToItsUseCaseOperation() {
         Order order = Order.builder().build();
         AdminOrderRowDtoOut rowOut = AdminOrderRowDtoOut.builder().build();
         when(orderUseCase.forwardOrder(ID_OK)).thenReturn(order);
@@ -277,7 +277,7 @@ class Cov01AdminOrderControllerTest {
     }
 
     @Test
-    void crearUnPedidoManualDevuelve201() {
+    void creatingAManualOrderReturns201() {
         Order order = Order.builder().orderNumber("NX-1").build();
         when(orderUseCase.createManualOrder(any(), any())).thenReturn(order);
         when(adminOrderMapper.toRow(order)).thenReturn(AdminOrderRowDtoOut.builder().build());
@@ -288,7 +288,7 @@ class Cov01AdminOrderControllerTest {
     }
 
     @Test
-    void crearElPedidoDeDemostracionDevuelve201() {
+    void creatingTheDemoOrderReturns201() {
         when(orderUseCase.createDemoOrder()).thenReturn(Order.builder().build());
 
         assertThat(controller.createDemo().getStatusCode().value()).isEqualTo(201);
@@ -297,7 +297,7 @@ class Cov01AdminOrderControllerTest {
     /* ============ importación por filas ============ */
 
     @Test
-    void unaFilaMalaNoAbortaLaImportacionYSeReportaConSuNumeroDeFila() {
+    void aBadRowDoesNotAbortTheImportAndIsReportedWithItsRowNumber() {
         // DROP-690: importar 300 pedidos y perderlos todos por el error de uno era el comportamiento
         // anterior. El operador necesita saber EXACTAMENTE qué fila falló para corregirla.
         when(orderUseCase.createManualOrder(eq("ok1@test.com"), any()))
@@ -319,7 +319,7 @@ class Cov01AdminOrderControllerTest {
     }
 
     @Test
-    void unaImportacionCompletaNoDevuelveErrores() {
+    void aCompleteImportReturnsNoErrors() {
         when(orderUseCase.createManualOrder(any(), any())).thenReturn(Order.builder().orderNumber("NX-1").build());
 
         AdminImportResultDtoOut body = controller.importOrders(new AdminImportOrdersDtoIn(List.of(row("a@test.com"))))
@@ -333,7 +333,7 @@ class Cov01AdminOrderControllerTest {
     /* ============ acciones en lote ============ */
 
     @Test
-    void unIdInvalidoEnUnLoteNoImpideQueLosDemasSeProcesen() {
+    void anInvalidIdInABatchDoesNotStopTheRestFromBeingProcessed() {
         // El admin selecciona varias filas de la tabla; alguna puede estar en un estado que no admite la
         // transición. Cortar el lote dejaría el resultado a medias y sin saber por dónde iba.
         when(orderUseCase.shipOrder(ID_OK)).thenReturn(Order.builder().build());
@@ -346,7 +346,7 @@ class Cov01AdminOrderControllerTest {
     }
 
     @Test
-    void unLoteVacioNoFallaYNoTocaNadaDelCasoDeUso() {
+    void anEmptyBatchDoesNotFailAndTouchesNothingInTheUseCase() {
         ResponseEntity<Map<String, Object>> resp = controller.bulkCancel(List.of());
 
         assertThat(resp.getBody()).containsEntry("succeeded", 0).containsEntry("failed", 0);
@@ -354,7 +354,7 @@ class Cov01AdminOrderControllerTest {
     }
 
     @Test
-    void cadaAccionEnLoteUsaSuPropiaTransicion() {
+    void eachBulkActionUsesItsOwnTransition() {
         Order order = Order.builder().build();
         when(orderUseCase.forwardOrder(ID_OK)).thenReturn(order);
         when(orderUseCase.deliverOrder(ID_OK)).thenReturn(order);
@@ -373,7 +373,7 @@ class Cov01AdminOrderControllerTest {
     }
 
     @Test
-    void unPedidoQueNoExisteEnUnLoteSeReportaComoErrorDeEseIdSinTumbarLaLlamada() {
+    void aMissingOrderInABatchIsReportedAsErrorForThatIdWithoutFailingTheCall() {
         when(orderUseCase.deliverOrder(ID_KO)).thenThrow(new NotFoundException("Pedido no encontrado"));
 
         ResponseEntity<Map<String, Object>> resp = controller.bulkDeliver(List.of(ID_KO));
@@ -389,13 +389,13 @@ class Cov01AdminOrderControllerTest {
     }
 
     @Test
-    void unTamanoDesorbitadoSeRecortaAlTope() {
-        when(orderUseCase.pageAdminOrders(any(), any(), any(), eq(0), eq(TopeDePagina.MAXIMO)))
-                .thenReturn(new OrderUseCase.OrderPage(List.of(), 0, TopeDePagina.MAXIMO, 0L));
+    void anExorbitantSizeIsTrimmedToTheCap() {
+        when(orderUseCase.pageAdminOrders(any(), any(), any(), eq(0), eq(PageSizeLimit.MAX)))
+                .thenReturn(new OrderUseCase.OrderPage(List.of(), 0, PageSizeLimit.MAX, 0L));
         when(adminOrderMapper.toRows(anyList())).thenReturn(List.of());
 
         controller.list(null, null, null, null, null, null, null, null, 0, 100_000);
 
-        verify(orderUseCase).pageAdminOrders(any(), any(), any(), eq(0), eq(TopeDePagina.MAXIMO));
+        verify(orderUseCase).pageAdminOrders(any(), any(), any(), eq(0), eq(PageSizeLimit.MAX));
     }
 }

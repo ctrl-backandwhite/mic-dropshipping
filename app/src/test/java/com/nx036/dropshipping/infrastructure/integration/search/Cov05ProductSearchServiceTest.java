@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.infrastructure.integration.search;
 
-import com.nx036.dropshipping.application.service.CategoriasOcultasEnLaApp;
+import com.nx036.dropshipping.application.service.AppHiddenCategories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,7 +50,7 @@ class Cov05ProductSearchServiceTest {
     ProductIndexer indexer;
     /** Sin cabecera de la app no oculta nada: el mock devuelve un conjunto vacío. */
     @Mock
-    CategoriasOcultasEnLaApp categoriasOcultas;
+    AppHiddenCategories hiddenCategories;
 
     @InjectMocks
     ProductSearchService service;
@@ -96,7 +96,7 @@ class Cov05ProductSearchServiceTest {
     @ParameterizedTest
     @CsvSource({"-10,1", "0,1", "20,20", "100,100", "5000,100"})
     @DisplayName("el tamaño de página se acota por arriba y por abajo antes de llegar al motor")
-    void elTamanoDePaginaSeAcota(int requested, int expected) throws IOException {
+    void thePageSizeIsCapped(int requested, int expected) throws IOException {
         stubSearch(response(0L, List.of()));
 
         service.searchTyped("camisa", "es", 0, requested);
@@ -112,11 +112,11 @@ class Cov05ProductSearchServiceTest {
      * —devuelve la referencia del objeto—, así que una aserción sobre ese texto pasa o falla por
      * motivos que no tienen que ver con la pregunta que se le hace al motor.
      */
-    private static int clausulasDePrefijo(SearchRequest peticion) {
-        return cuentaPrefijos(peticion.query());
+    private static int prefixClauses(SearchRequest request) {
+        return countPrefixes(request.query());
     }
 
-    private static int cuentaPrefijos(Query q) {
+    private static int countPrefixes(Query q) {
         if (q == null) {
             return 0;
         }
@@ -128,7 +128,7 @@ class Cov05ProductSearchServiceTest {
         }
         BoolQuery b = q.bool();
         return Stream.of(b.must(), b.should(), b.filter(), b.mustNot()).flatMap(List::stream)
-                .mapToInt(Cov05ProductSearchServiceTest::cuentaPrefijos).sum();
+                .mapToInt(Cov05ProductSearchServiceTest::countPrefixes).sum();
     }
 
     /* ===================== búsqueda mientras se escribe ===================== */
@@ -144,14 +144,14 @@ class Cov05ProductSearchServiceTest {
      */
     @Test
     @DisplayName("una palabra a medias se pregunta también como PREFIJO")
-    void laPalabraAMediasVaComoPrefijo() throws IOException {
+    void aHalfTypedWordGoesAsPrefix() throws IOException {
         // UN acierto, no cero: con cero el servicio lanza la segunda pasada (la amplia) y entonces
         // hay dos llamadas al motor, no una. Lo que se mira aquí es la forma de la PRIMERA.
         stubSearch(response(1L, List.of(hit("11111111-1111-1111-1111-111111111111", 1.0, Map.of()))));
 
         service.searchRelevantIds("zapatil", "es");
 
-        assertThat(clausulasDePrefijo(capturedRequest())).isPositive();
+        assertThat(prefixClauses(capturedRequest())).isPositive();
     }
 
     /**
@@ -160,12 +160,12 @@ class Cov05ProductSearchServiceTest {
      */
     @Test
     @DisplayName("con una o dos letras NO se pregunta por prefijo")
-    void conDosLetrasNoHayPrefijo() throws IOException {
+    void withTwoLettersThereIsNoPrefix() throws IOException {
         stubSearch(response(1L, List.of(hit("11111111-1111-1111-1111-111111111111", 1.0, Map.of()))));
 
         service.searchRelevantIds("za", "es");
 
-        assertThat(clausulasDePrefijo(capturedRequest())).isZero();
+        assertThat(prefixClauses(capturedRequest())).isZero();
     }
 
     /**
@@ -174,9 +174,9 @@ class Cov05ProductSearchServiceTest {
      */
     @Test
     @DisplayName("el umbral se aplica a la última palabra, que es la que se escribe")
-    void elUmbralMiraLaUltimaPalabra() throws IOException {
+    void theThresholdLooksAtTheLastWord() throws IOException {
         stubSearch(response(1L, List.of(hit("11111111-1111-1111-1111-111111111111", 1.0, Map.of()))));
         service.searchRelevantIds("botas de ago", "es");
-        assertThat(clausulasDePrefijo(capturedRequest())).isPositive();
+        assertThat(prefixClauses(capturedRequest())).isPositive();
     }
 }

@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.api.dto.out;
 
-import com.nx036.dropshipping.domain.enums.MotivoCanalNoAdmisible;
-import com.nx036.dropshipping.domain.enums.TipoDeLinea;
+import com.nx036.dropshipping.domain.enums.InadmissibleChannelReason;
+import com.nx036.dropshipping.domain.enums.LineType;
 import lombok.Builder;
 import lombok.Value;
 
@@ -62,14 +62,14 @@ public class AdminOrderDetailDtoOut {
     /** Nombre del transportista tal como se le enseña a una persona ({@code YunExpress}, {@code 4PX}). */
     String shippingCarrierName;
     /** Clase de línea del canal cobrado ({@code ROPA}, {@code GENERAL}, {@code CON_BATERIA}, {@code DESCONOCIDA}). */
-    TipoDeLinea shippingLineType;
+    LineType shippingLineType;
     /**
      * Si el pedido saldría HOY por su canal, calculado con la misma función que cotiza y emite. Falso es lo
      * que hay que ver: el pedido no tiene canal, o el contrato ya no admite su mercancía.
      */
     boolean canalAdmisible;
     /** Por qué no es admisible; nulo si lo es. */
-    MotivoCanalNoAdmisible canalMotivo;
+    InadmissibleChannelReason canalMotivo;
     /** El motivo escrito para una persona; nulo si es admisible. */
     String canalDetalle;
     /** Los bultos emitidos, cada uno con el canal por el que realmente salió. */

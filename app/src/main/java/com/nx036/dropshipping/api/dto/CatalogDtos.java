@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.api.dto;
 
 import com.nx036.dropshipping.application.service.EuComplianceService.ProductComplianceView;
-import com.nx036.dropshipping.application.service.ImagenDelProveedor;
+import com.nx036.dropshipping.application.service.SupplierImage;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -98,7 +98,7 @@ public final class CatalogDtos {
     }
 
     /** Las medidas del PAQUETE del producto, que son las que cotizan el envío. Solo las pide el panel. */
-    public record MedidasDelPaqueteView(Integer lengthMm, Integer widthMm, Integer heightMm) {
+    public record PackageMeasuresView(Integer lengthMm, Integer widthMm, Integer heightMm) {
     }
 
     public record ProductImageView(UUID id, int position, String role, String sourceUrl, String cdnUrl) {
@@ -107,7 +107,7 @@ public final class CatalogDtos {
          * La misma foto sin delatar de dónde salió. {@code sourceUrl} lleva la nuestra y no un nulo porque la app
          * móvil lo exige: con un nulo no abre la ficha.
          */
-        public ProductImageView sinOrigen() {
+        public ProductImageView withoutSource() {
             return new ProductImageView(id, position, role, cdnUrl, cdnUrl);
         }
     }
@@ -122,17 +122,17 @@ public final class CatalogDtos {
             String imageSourceUrl, int position, Map<String, String> translations) {
 
         /** La misma muestra sin la dirección del proveedor. */
-        public VariantValueView sinOrigen() {
+        public VariantValueView withoutSource() {
             return new VariantValueView(id, valueZh, value, valueLocalized,
-                    ImagenDelProveedor.soloSiEsNuestra(imageUrl), null, position, translations);
+                    SupplierImage.onlyIfOurs(imageUrl), null, position, translations);
         }
     }
 
     public record VariantOptionView(UUID id, String nameZh, String name, int position, List<VariantValueView> values) {
 
-        public VariantOptionView sinOrigen() {
+        public VariantOptionView withoutSource() {
             return new VariantOptionView(id, nameZh, name, position,
-                    values == null ? null : values.stream().map(VariantValueView::sinOrigen).toList());
+                    values == null ? null : values.stream().map(VariantValueView::withoutSource).toList());
         }
     }
 
@@ -153,7 +153,7 @@ public final class CatalogDtos {
      *
      * <p>Es SOLO ADMIN, igual que el del producto: nulo para quien compra.
      */
-    public record DesgloseView(String baseFormatted, String margenInternoFormatted, BigDecimal margenInternoPct,
+    public record BreakdownView(String baseFormatted, String margenInternoFormatted, BigDecimal margenInternoPct,
             String shippingFormatted, String surchargeFormatted, BigDecimal surchargePct, String shippingUserFormatted,
             String dutyUserFormatted, String precioBaseFormatted, String margenGananciaFormatted,
             String gananciaFormatted,
@@ -178,7 +178,7 @@ public final class CatalogDtos {
             BigDecimal shippingCny,
             // El desglose de ESTA variante, por la misma razón que la rebaja de aquí arriba: con varias
             // variantes a precios distintos, el del producto es el de otra. Solo admin. Ver DesgloseView.
-            DesgloseView desglose) {
+            BreakdownView desglose) {
 
         /** Sin promoción: atajo para los usos que no la calculan. */
         public VariantView(UUID id, String sku, String title, BigDecimal price, String priceFormatted, int stock,
@@ -189,15 +189,15 @@ public final class CatalogDtos {
         }
 
         /** La misma variante con el desglose fuera: es importe interno, como el recargo del tramo. */
-        public VariantView sinDesglose() {
+        public VariantView withoutBreakdown() {
             return new VariantView(id, sku, title, price, priceFormatted, stock, imageUrl, options, active, weightGrams,
                     lengthMm, widthMm, heightMm, originalFormatted, discountPercent, shippingCny);
         }
 
         /** La misma variante sin una foto que siga en casa del proveedor. */
-        public VariantView sinOrigen() {
+        public VariantView withoutSource() {
             return new VariantView(id, sku, title, price, priceFormatted, stock,
-                    ImagenDelProveedor.soloSiEsNuestra(imageUrl), options, active, weightGrams, lengthMm, widthMm,
+                    SupplierImage.onlyIfOurs(imageUrl), options, active, weightGrams, lengthMm, widthMm,
                     heightMm, originalFormatted, discountPercent, shippingCny, desglose);
         }
 
@@ -224,7 +224,7 @@ public final class CatalogDtos {
             String unitPriceFormatted, BigDecimal surchargePct) {
 
         /** Sin el recargo: lo que ve quien no administra. */
-        public PriceTierView sinRecargo() {
+        public PriceTierView withoutSurcharge() {
             return new PriceTierView(minQty, maxQty, unitPrice, currency, unitPriceFormatted, null);
         }
     }
@@ -239,7 +239,7 @@ public final class CatalogDtos {
      * <p>{@code estado} distingue lo que este entorno no pudo anunciar ({@code FALLIDO}, incluida la
      * puerta de aduana incompleta) de lo que el destino rechazó ({@code RECHAZADO_EN_DESTINO}).
      */
-    public record AnuncioBusFallidoView(UUID id, String externalId, String slug, String title, int intentos,
+    public record FailedBusAnnouncementView(UUID id, String externalId, String slug, String title, int intentos,
             String error, Instant actualizadoEn, String estado) {
     }
 
@@ -304,8 +304,8 @@ public final class CatalogDtos {
         }
 
         /** Sin nada del proveedor: la foto que aún no está en nuestro almacén no se publica. */
-        public ProductSummaryView sinOrigen() {
-            return new ProductSummaryView(id, slug, title, ImagenDelProveedor.soloSiEsNuestra(mainImage), null, null,
+        public ProductSummaryView withoutSource() {
+            return new ProductSummaryView(id, slug, title, SupplierImage.onlyIfOurs(mainImage), null, null,
                     rating, reviewCount, monthlySales, trendScore, status, null, displayPrice, displayCurrency,
                     displaySymbol, displayFormatted, inventoryCount, availableUnits, verified, originalFormatted,
                     discountPercent, promotionName, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered,
@@ -364,11 +364,11 @@ public final class CatalogDtos {
          * y del país y se resuelve fuera de la caché; esto es una propiedad fija del producto. Mezclarlos
          * en un decorador único obligaría a conocer el carrito para contestar algo que no lo necesita.
          */
-        public ProductSummaryView withShippingCovered(boolean cubierto) {
+        public ProductSummaryView withShippingCovered(boolean covered) {
             return new ProductSummaryView(id, slug, title, mainImage, basePrice, currency, rating, reviewCount,
                     monthlySales, trendScore, status, priceUsd, displayPrice, displayCurrency, displaySymbol,
                     displayFormatted, inventoryCount, availableUnits, verified, originalFormatted, discountPercent,
-                    promotionName, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, cubierto,
+                    promotionName, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, covered,
                     stockCountries);
         }
 
@@ -469,9 +469,9 @@ public final class CatalogDtos {
                 List<ProductImageView> images, List<VariantOptionView> variantOptions, List<VariantView> variants,
                 List<PriceTierView> priceTiers, BigDecimal costUsd, BigDecimal retailUsd, BigDecimal displayPrice,
                 String displayCurrency, String displaySymbol, String displayFormatted, BigDecimal appliedMarginPercent,
-                String baseFormatted, String margenInternoFormatted, String shippingFormatted,
-                BigDecimal margenInternoPct, BigDecimal surchargePct, String surchargeFormatted,
-                String gananciaFormatted, String margenGananciaFormatted, String precioBaseFormatted,
+                String baseFormatted, String internalMarginFormatted, String shippingFormatted,
+                BigDecimal internalMarginPct, BigDecimal surchargePct, String surchargeFormatted,
+                String profitFormatted, String profitMarginFormatted, String basePriceFormatted,
                 BigDecimal shippingUserCny, BigDecimal dutyUserEur, String shippingUserFormatted,
                 String dutyUserFormatted, String metaTitle, String metaDescription, boolean verified, String videoUrl,
                 boolean hasVideo, String originalFormatted, Integer discountPercent, String promotionName,
@@ -482,9 +482,9 @@ public final class CatalogDtos {
                     shortDescriptionZh, descriptionZh, brand, moq, basePrice, currency, rating, reviewCount,
                     monthlySales, repurchaseRate, trendScore, status, sourceUrl, ingestedAt, lastSyncedAt, images,
                     variantOptions, variants, priceTiers, costUsd, retailUsd, displayPrice, displayCurrency,
-                    displaySymbol, displayFormatted, appliedMarginPercent, baseFormatted, margenInternoFormatted,
-                    shippingFormatted, margenInternoPct, surchargePct, surchargeFormatted, gananciaFormatted,
-                    margenGananciaFormatted, precioBaseFormatted, shippingUserCny, dutyUserEur, shippingUserFormatted,
+                    displaySymbol, displayFormatted, appliedMarginPercent, baseFormatted, internalMarginFormatted,
+                    shippingFormatted, internalMarginPct, surchargePct, surchargeFormatted, profitFormatted,
+                    profitMarginFormatted, basePriceFormatted, shippingUserCny, dutyUserEur, shippingUserFormatted,
                     dutyUserFormatted, metaTitle, metaDescription, verified, videoUrl, hasVideo, originalFormatted,
                     discountPercent, promotionName, compliance, extraDutyCents, extraDutyFormatted, dutyGroupId,
                     dutyCovered, shippingCovered, etiquetadoCny, reempaquetadoCny, etiquetadoFormatted,
@@ -543,16 +543,16 @@ public final class CatalogDtos {
          * añada un campo, el compilador le obliga a pasar por aquí y a decidir si es público. Un filtro
          * por anotaciones se olvida en silencio, que es exactamente como se llegó a esto.
          */
-        public ProductDetailView sinDatosInternos() {
+        public ProductDetailView withoutInternalData() {
             return new ProductDetailView(id, slug, null, null, null, categoryId, title, shortDescription, description,
                     null, null, null, null, moq, null, null, rating, reviewCount, monthlySales, null, trendScore,
-                    status, null, null, null, imagenesSinOrigen(), ejesSinOrigen(), variantesSinOrigen(),
-                    tramosSinRecargo(), null, null, displayPrice, displayCurrency, displaySymbol, displayFormatted,
+                    status, null, null, null, imagesWithoutSource(), axesWithoutSource(), variantsWithoutSource(),
+                    tiersWithoutSurcharge(), null, null, displayPrice, displayCurrency, displaySymbol, displayFormatted,
                     // margen aplicado, base, margen interno y envio formateados, los crudos, el recargo
                     // y la GANANCIA: nada de esto sale del panel.
                     null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
                     metaDescription, verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName,
-                    cumplimientoConFabricante(), extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered,
+                    complianceWithManufacturer(), extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered,
                     shippingCovered, null, null, null, null, stockCountries);
         }
 
@@ -563,18 +563,18 @@ public final class CatalogDtos {
          * cotejar la galería contra lo que vende el proveedor —sin él la revisión es a ciegas—, y no
          * necesita saber a cuánto sale el artículo ni cuánto se gana con él.
          *
-         * <p>Se limpia UNA de las tres familias que limpia {@link #sinDatosInternos()}: coste, precio de
+         * <p>Se limpia UNA de las tres familias que limpia {@link #withoutInternalData()}: coste, precio de
          * venta interno, margen aplicado, el desglose en yuanes y las dos bolsas de subvención. El origen
          * y las marcas de ingesta se quedan.
          *
          * <p>Va como copia del record, igual que su hermana y por el mismo motivo: el día que alguien
          * añada un campo, el compilador le obliga a pasar por aquí y a decidir de quién es.
          */
-        public ProductDetailView sinImportesInternos() {
+        public ProductDetailView withoutInternalAmounts() {
             return new ProductDetailView(id, slug, source, externalId, supplier, categoryId, title, shortDescription,
                     description, titleZh, shortDescriptionZh, descriptionZh, brand, moq, null, null, rating,
                     reviewCount, monthlySales, repurchaseRate, trendScore, status, sourceUrl, ingestedAt, lastSyncedAt,
-                    images, variantOptions, variantesSinDesglose(), tramosSinRecargo(), null, null, displayPrice,
+                    images, variantOptions, variantsWithoutBreakdown(), tiersWithoutSurcharge(), null, null, displayPrice,
                     displayCurrency, displaySymbol, displayFormatted,
                     // margen aplicado, base, margen interno y envio formateados, los crudos, el recargo
                     // y la GANANCIA: nada de esto sale del panel.
@@ -587,37 +587,37 @@ public final class CatalogDtos {
         /**
          * Las variantes con su desglose fuera.
          *
-         * <p>Hermana de {@link #tramosSinRecargo()} y por el mismo motivo: desde que el desglose viaja
+         * <p>Hermana de {@link #tiersWithoutSurcharge()} y por el mismo motivo: desde que el desglose viaja
          * POR VARIANTE, limpiar solo los campos sueltos de la ficha dejaba las mismas cifras dentro de
          * cada variante. Una lista anidada no la ve quien repasa la lista de nulos de arriba.
          */
-        private List<VariantView> variantesSinDesglose() {
-            return variants == null ? null : variants.stream().map(VariantView::sinDesglose).toList();
+        private List<VariantView> variantsWithoutBreakdown() {
+            return variants == null ? null : variants.stream().map(VariantView::withoutBreakdown).toList();
         }
 
         /** La marca no se publica —es la fábrica—, pero la ley obliga a nombrar al fabricante en la oferta. */
-        private ProductComplianceView cumplimientoConFabricante() {
-            return compliance == null ? null : compliance.conFabricante(brand);
+        private ProductComplianceView complianceWithManufacturer() {
+            return compliance == null ? null : compliance.withManufacturer(brand);
         }
 
-        private List<ProductImageView> imagenesSinOrigen() {
+        private List<ProductImageView> imagesWithoutSource() {
             return images == null
                     ? null
                     : images.stream().filter(i -> i.cdnUrl() != null && !i.cdnUrl().isBlank())
-                            .map(ProductImageView::sinOrigen).toList();
+                            .map(ProductImageView::withoutSource).toList();
         }
 
-        private List<VariantOptionView> ejesSinOrigen() {
-            return variantOptions == null ? null : variantOptions.stream().map(VariantOptionView::sinOrigen).toList();
+        private List<VariantOptionView> axesWithoutSource() {
+            return variantOptions == null ? null : variantOptions.stream().map(VariantOptionView::withoutSource).toList();
         }
 
-        private List<VariantView> variantesSinOrigen() {
-            return variants == null ? null : variantesSinDesglose().stream().map(VariantView::sinOrigen).toList();
+        private List<VariantView> variantsWithoutSource() {
+            return variants == null ? null : variantsWithoutBreakdown().stream().map(VariantView::withoutSource).toList();
         }
 
         /** Los tramos con el recargo fuera: es un importe interno, igual que el resto del desglose. */
-        private List<PriceTierView> tramosSinRecargo() {
-            return priceTiers == null ? null : priceTiers.stream().map(PriceTierView::sinRecargo).toList();
+        private List<PriceTierView> tiersWithoutSurcharge() {
+            return priceTiers == null ? null : priceTiers.stream().map(PriceTierView::withoutSurcharge).toList();
         }
 
         /** Sin promoción: atajo para los usos que no la calculan. */
@@ -629,13 +629,13 @@ public final class CatalogDtos {
                 List<ProductImageView> images, List<VariantOptionView> variantOptions, List<VariantView> variants,
                 List<PriceTierView> priceTiers, BigDecimal costUsd, BigDecimal retailUsd, BigDecimal displayPrice,
                 String displayCurrency, String displaySymbol, String displayFormatted, BigDecimal appliedMarginPercent,
-                String baseFormatted, String margenInternoFormatted, String shippingFormatted, String metaTitle,
+                String baseFormatted, String internalMarginFormatted, String shippingFormatted, String metaTitle,
                 String metaDescription, boolean verified, String videoUrl, boolean hasVideo) {
             this(id, slug, source, externalId, supplier, categoryId, title, shortDescription, description, titleZh,
                     shortDescriptionZh, descriptionZh, brand, moq, basePrice, currency, rating, reviewCount,
                     monthlySales, repurchaseRate, trendScore, status, sourceUrl, ingestedAt, lastSyncedAt, images,
                     variantOptions, variants, priceTiers, costUsd, retailUsd, displayPrice, displayCurrency,
-                    displaySymbol, displayFormatted, appliedMarginPercent, baseFormatted, margenInternoFormatted,
+                    displaySymbol, displayFormatted, appliedMarginPercent, baseFormatted, internalMarginFormatted,
                     shippingFormatted, null, null, null, null, null, null, null, null, null, null, metaTitle,
                     metaDescription, verified, videoUrl, hasVideo, null, null, null, null, null, null, null, false,
                     false, null, null, null, null);

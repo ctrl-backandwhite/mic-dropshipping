@@ -43,22 +43,22 @@ class Cov04BffJwtDecoderTest {
 
     private static final String ISSUER = "https://api.test";
 
-    private static RSAKey firmante;
+    private static RSAKey signer;
     private static JWKSource<SecurityContext> jwkSource;
 
     private JwtRevocationService revocation;
     private NimbusJwtDecoder decoder;
 
     @BeforeAll
-    static void generarClaves() throws Exception {
-        firmante = new RSAKeyGenerator(2048).keyID("k1").generate();
-        jwkSource = new ImmutableJWKSet<>(new JWKSet(firmante));
+    static void generateKeys() throws Exception {
+        signer = new RSAKeyGenerator(2048).keyID("k1").generate();
+        jwkSource = new ImmutableJWKSet<>(new JWKSet(signer));
     }
 
     @BeforeEach
     void setUp() {
         // Sin Redis el servicio de revocación usa su respaldo en memoria: suficiente para fijar la regla.
-        revocation = new JwtRevocationService(null, mock(RevocacionesGuardadas.class));
+        revocation = new JwtRevocationService(null, mock(StoredRevocations.class));
         decoder = (NimbusJwtDecoder) ReflectionTestUtils.invokeMethod(new BffSecurityConfig(), "userJwtDecoder",
                 jwkSource, revocation, ISSUER);
     }
@@ -71,12 +71,12 @@ class Cov04BffJwtDecoderTest {
         }
         SignedJWT jwt = new SignedJWT(
                 new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("k1").type(JOSEObjectType.JWT).build(), claims.build());
-        jwt.sign(new RSASSASigner(firmante));
+        jwt.sign(new RSASSASigner(signer));
         return jwt.serialize();
     }
 
     @Test
-    void unTokenDeAccesoValidoSeAcepta() throws Exception {
+    void aValidAccessTokenIsAccepted() throws Exception {
         Jwt jwt = decoder.decode(token("access", "usuario-1", Instant.now()));
 
         assertThat(jwt.getSubject()).isEqualTo("usuario-1");
@@ -84,7 +84,7 @@ class Cov04BffJwtDecoderTest {
     }
 
     @Test
-    void unRefreshTokenNoSirveComoBearerDeAcceso() throws Exception {
+    void aRefreshTokenDoesNotWorkAsAccessBearer() throws Exception {
         String refresh = token("refresh", "usuario-1", Instant.now());
 
         assertThatThrownBy(() -> decoder.decode(refresh)).isInstanceOf(JwtException.class)
@@ -92,51 +92,51 @@ class Cov04BffJwtDecoderTest {
     }
 
     @Test
-    void unTokenSinTipoDeclaradoTampocoSirve() throws Exception {
+    void aTokenWithoutDeclaredTypeDoesNotWorkEither() throws Exception {
         // Un token de partner o cualquier otro emitido por la misma clave no puede colarse como acceso.
-        String sinTipo = token(null, "usuario-1", Instant.now());
+        String withoutType = token(null, "usuario-1", Instant.now());
 
-        assertThatThrownBy(() -> decoder.decode(sinTipo)).isInstanceOf(JwtException.class)
+        assertThatThrownBy(() -> decoder.decode(withoutType)).isInstanceOf(JwtException.class)
                 .hasMessageContaining("Access token required");
     }
 
     @Test
-    void alRevocarUnSujetoSusTokensYaEmitidosDejanDeValerEnElActo() throws Exception {
-        String emitidoAntes = token("access", "usuario-1", Instant.now().minus(Duration.ofMinutes(5)));
+    void revokingASubjectInvalidatesItsIssuedTokensAtOnce() throws Exception {
+        String issuedBefore = token("access", "usuario-1", Instant.now().minus(Duration.ofMinutes(5)));
         revocation.revokeAllForClient("usuario-1");
 
-        assertThatThrownBy(() -> decoder.decode(emitidoAntes)).isInstanceOf(JwtException.class)
+        assertThatThrownBy(() -> decoder.decode(issuedBefore)).isInstanceOf(JwtException.class)
                 .hasMessageContaining("Token revoked");
     }
 
     @Test
-    void laRevocacionNoAlcanzaAOtrosUsuariosNiALosTokensPosteriores() throws Exception {
+    void revocationAffectsNeitherOtherUsersNorLaterTokens() throws Exception {
         revocation.revokeAllForClient("usuario-1");
-        String deOtro = token("access", "usuario-2", Instant.now());
+        String ofAnother = token("access", "usuario-2", Instant.now());
         // Emitido después de la revocación: es el token nuevo que se entrega al volver a entrar.
         String posterior = token("access", "usuario-1", Instant.now().plus(Duration.ofSeconds(30)));
 
-        assertThat(decoder.decode(deOtro).getSubject()).isEqualTo("usuario-2");
+        assertThat(decoder.decode(ofAnother).getSubject()).isEqualTo("usuario-2");
         assertThat(decoder.decode(posterior).getSubject()).isEqualTo("usuario-1");
     }
 
     @Test
-    void unTokenDeOtroEmisorNoSeAcepta() throws Exception {
+    void aTokenFromAnotherIssuerIsNotAccepted() throws Exception {
         JWTClaimsSet claims = new JWTClaimsSet.Builder().issuer("https://malo.test").subject("usuario-1")
                 .issueTime(Date.from(Instant.now())).expirationTime(Date.from(Instant.now().plus(Duration.ofHours(1))))
                 .claim("typ", "access").build();
         SignedJWT jwt = new SignedJWT(
                 new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("k1").type(JOSEObjectType.JWT).build(), claims);
-        jwt.sign(new RSASSASigner(firmante));
-        String ajeno = jwt.serialize();
+        jwt.sign(new RSASSASigner(signer));
+        String someoneElses = jwt.serialize();
 
-        assertThatThrownBy(() -> decoder.decode(ajeno)).isInstanceOf(JwtException.class);
+        assertThatThrownBy(() -> decoder.decode(someoneElses)).isInstanceOf(JwtException.class);
     }
 
     @Test
-    void unTokenCaducadoNoSeAcepta() throws Exception {
-        String caducado = token("access", "usuario-1", Instant.now().minus(Duration.ofHours(3)));
+    void anExpiredTokenIsNotAccepted() throws Exception {
+        String expired = token("access", "usuario-1", Instant.now().minus(Duration.ofHours(3)));
 
-        assertThatThrownBy(() -> decoder.decode(caducado)).isInstanceOf(JwtException.class);
+        assertThatThrownBy(() -> decoder.decode(expired)).isInstanceOf(JwtException.class);
     }
 }

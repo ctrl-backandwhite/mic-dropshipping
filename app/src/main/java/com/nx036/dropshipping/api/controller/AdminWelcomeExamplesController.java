@@ -49,8 +49,8 @@ public class AdminWelcomeExamplesController {
     /** Fija los ejemplos. Con la lista vacía se devuelve el control a la elección automática. */
     @Operation(summary = "Fijar los productos de la guía (lista vacía = elección automática)")
     @PutMapping
-    public ResponseEntity<Void> fijar(@RequestBody @Size(max = 3) List<UUID> productIds) {
-        service.fijar(productIds, SecurityUtils.currentSubject());
+    public ResponseEntity<Void> pin(@RequestBody @Size(max = 3) List<UUID> productIds) {
+        service.pin(productIds, SecurityUtils.currentSubject());
         log.info("::> [WELCOME] ejemplos de la guía fijados: {}", productIds == null ? 0 : productIds.size());
         return ResponseEntity.noContent().build();
     }

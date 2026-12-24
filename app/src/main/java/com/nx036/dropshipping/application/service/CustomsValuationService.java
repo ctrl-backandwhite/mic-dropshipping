@@ -137,16 +137,16 @@ public class CustomsValuationService {
     }
 
     /** Valoración neutra: sin regla configurada para el país no se altera nada del cálculo actual. */
-    private static CustomsValuation neutral(String countryCode, int intrinsicValueCents, TaxMode regimenEfectivo,
-            String topeDelTransportista) {
+    private static CustomsValuation neutral(String countryCode, int intrinsicValueCents, TaxMode effectiveRegime,
+            String carrierCap) {
         // Sin regla el modo era siempre DDP. Sigue siéndolo salvo que el transportista imponga el suyo:
         // un destino sin regla que sale por quien no recauda es DDU, y decir DDP sería mentirle al comprador.
-        TaxMode modo = regimenEfectivo != null ? regimenEfectivo : TaxMode.DDP;
+        TaxMode mode = effectiveRegime != null ? effectiveRegime : TaxMode.DDP;
         // Un país sin regla de aduana puede tener igualmente un tope del transportista: Sudáfrica o Rusia
         // por 4PX. Sin esto, «sin regla» significaba «sin límite».
-        boolean rechazado = topeDelTransportista != null;
-        return new CustomsValuation(countryCode, modo, intrinsicValueCents, false, OverThresholdPolicy.SURCHARGE, 0,
-                rechazado, rechazado ? topeDelTransportista : "", false, null);
+        boolean rejected = carrierCap != null;
+        return new CustomsValuation(countryCode, mode, intrinsicValueCents, false, OverThresholdPolicy.SURCHARGE, 0,
+                rejected, rejected ? carrierCap : "", false, null);
     }
 
     /**
@@ -195,20 +195,20 @@ public class CustomsValuationService {
      * partida, redondearla a céntimos de dólar y multiplicar después arrastraba el redondeo: tres partidas
      * de 5 EUR salían 14,99 EUR. El cargo es fijo en euros y así tiene que verse: 15,00.
      */
-    private int perLineDuty(CountryCustomsRuleEntity r, List<CustomsDutyLinesService.DutyParcel> bultos) {
-        BigDecimal porLinea = r.getPerArticleFeeAmount();
-        if (porLinea == null || porLinea.signum() <= 0) {
+    private int perLineDuty(CountryCustomsRuleEntity r, List<CustomsDutyLinesService.DutyParcel> splitParcels) {
+        BigDecimal byLine = r.getPerArticleFeeAmount();
+        if (byLine == null || byLine.signum() <= 0) {
             return 0;
         }
         int lineas = 0;
-        for (CustomsDutyLinesService.DutyParcel bulto : bultos) {
-            if (!exceedsDeMinimis(r, bulto.valueCents())) {
-                lineas = Math.addExact(lineas, bulto.tariffLines());
+        for (CustomsDutyLinesService.DutyParcel parcel : splitParcels) {
+            if (!exceedsDeMinimis(r, parcel.valueCents())) {
+                lineas = Math.addExact(lineas, parcel.tariffLines());
             }
         }
         return lineas <= 0
                 ? 0
-                : toUsdCents(porLinea.multiply(BigDecimal.valueOf(lineas)), r.getPerArticleFeeCurrency());
+                : toUsdCents(byLine.multiply(BigDecimal.valueOf(lineas)), r.getPerArticleFeeCurrency());
     }
 
     public CustomsValuation valuate(String countryCode, int intrinsicValueCents, int taxCents,
@@ -227,8 +227,8 @@ public class CustomsValuationService {
      * @param regimenEfectivo el del transportista de la opción cotizada; {@code null} = el del país
      */
     public CustomsValuation valuate(String countryCode, int intrinsicValueCents, int taxCents,
-            List<CustomsDutyLinesService.DutyParcel> parcels, TaxMode regimenEfectivo) {
-        return valuate(countryCode, intrinsicValueCents, taxCents, parcels, regimenEfectivo, null);
+            List<CustomsDutyLinesService.DutyParcel> parcels, TaxMode effectiveRegime) {
+        return valuate(countryCode, intrinsicValueCents, taxCents, parcels, effectiveRegime, null);
     }
 
     /**
@@ -239,17 +239,17 @@ public class CustomsValuationService {
      *                             con el contrato de ese transportista: es SUYO, no del país.
      */
     public CustomsValuation valuate(String countryCode, int intrinsicValueCents, int taxCents,
-            List<CustomsDutyLinesService.DutyParcel> parcels, TaxMode regimenEfectivo, String topeDelTransportista) {
-        boolean loRechazaElTransportista = topeDelTransportista != null && !topeDelTransportista.isBlank();
+            List<CustomsDutyLinesService.DutyParcel> parcels, TaxMode effectiveRegime, String carrierCap) {
+        boolean carrierRejectsIt = carrierCap != null && !carrierCap.isBlank();
         int intrinsic = Math.max(0, intrinsicValueCents);
-        List<CustomsDutyLinesService.DutyParcel> bultos = parcels == null ? List.of() : parcels;
+        List<CustomsDutyLinesService.DutyParcel> splitParcels = parcels == null ? List.of() : parcels;
         Optional<CountryCustomsRuleEntity> found = activeRule(countryCode);
         if (found.isEmpty()) {
-            return neutral(countryCode, intrinsic, regimenEfectivo,
-                    loRechazaElTransportista ? topeDelTransportista : null);
+            return neutral(countryCode, intrinsic, effectiveRegime,
+                    carrierRejectsIt ? carrierCap : null);
         }
         CountryCustomsRuleEntity r = found.get();
-        TaxMode mode = regimenEfectivo != null ? regimenEfectivo : TaxMode.from(r.getTaxMode());
+        TaxMode mode = effectiveRegime != null ? effectiveRegime : TaxMode.from(r.getTaxMode());
         OverThresholdPolicy policy = OverThresholdPolicy.from(r.getOverThresholdPolicy());
         // La franquicia se mide sobre el VALOR INTRÍNSECO DEL PEDIDO COMPLETO, nunca bulto a bulto.
         //
@@ -270,7 +270,7 @@ public class CustomsValuationService {
         // estricto —rechaza «igual o mayor», no «mayor»—, así que un pedido en el borde exacto de la
         // franquicia está dentro del régimen fiscal y fuera de lo que el carrier transporta.
         boolean blocked = (exceeded && policy == OverThresholdPolicy.BLOCK) || carrierRejects(r, intrinsic)
-                || loRechazaElTransportista;
+                || carrierRejectsIt;
 
         // El recargo solo existe en DDP: en DDU el impuesto y su gestión los asume el destinatario.
         int handling = 0;
@@ -281,7 +281,7 @@ public class CustomsValuationService {
             // Derecho temporal de la UE: tarifa × nº de LÍNEAS DE DECLARACIÓN (partidas arancelarias
             // distintas), contadas dentro de cada bulto y solo en los bultos que no superan la franquicia
             // —por encima de ella no se aplica el importe fijo, sino el arancel normal del TARIC—.
-            handling += perLineDuty(r, bultos);
+            handling += perLineDuty(r, splitParcels);
             // El arancel ad valorem del destino. Es la ÚNICA línea que lo cobra, y hoy no se ejecuta en
             // ningún país: los 52 con franquicia real están en BLOCK —el pedido se rechaza antes de
             // superarla— y los 32 de SURCHARGE la tienen a 0, con lo que `exceeded` nunca es true (ver
@@ -295,7 +295,7 @@ public class CustomsValuationService {
         return new CustomsValuation(countryCode, mode, intrinsic, exceeded, policy, Math.max(0, handling), blocked,
                 // Si quien rechaza es el transportista de ESTA opción, el límite que hay que enseñar es
                 // el suyo: es el más bajo de los que están en juego y el único que el comprador puede cumplir.
-                loRechazaElTransportista ? topeDelTransportista : blockingLimitLabel(r, intrinsic),
+                carrierRejectsIt ? carrierCap : blockingLimitLabel(r, intrinsic),
                 r.isCarrierPrepaysVat(), r.getVatPrepayServiceCode());
     }
 
@@ -335,8 +335,8 @@ public class CustomsValuationService {
         }
         int primary = toUsdCents(rule.getCarrierMaxAmount(), rule.getCarrierMaxCurrency());
         int alternate = toUsdCents(rule.getCarrierMaxAltAmount(), rule.getCarrierMaxAltCurrency());
-        boolean mandaElAlternativo = alternate > 0 && (primary <= 0 || alternate < primary);
-        return mandaElAlternativo
+        boolean alternativePrevails = alternate > 0 && (primary <= 0 || alternate < primary);
+        return alternativePrevails
                 ? amountLabel(rule.getCarrierMaxAltAmount(), rule.getCarrierMaxAltCurrency())
                 : amountLabel(rule.getCarrierMaxAmount(), rule.getCarrierMaxCurrency());
     }
@@ -373,17 +373,17 @@ public class CustomsValuationService {
 
     /**
      * Cómo se declara un pedido a ese destino: si el transportista cobra su impuesto sobre el valor declarado
-     * (y entonces se declara lo que paga el comprador sin su impuesto, ver {@link ValorDeclaradoDelPedido}) y
+     * (y entonces se declara lo que paga el comprador sin su impuesto, ver {@link OrderDeclaredValue}) y
      * cuál es el tope de valor declarado por bulto.
      *
      * @param cobraSobreLoDeclarado {@code true} en la UE con el prepago V1 (IOSS) y en México (33,5 %)
      * @param topeCents             a partir de este valor declarado (>=) el transportista rechaza el bulto, en
      *                              céntimos USD; 0 = sin tope
      */
-    public record ReglaDeDeclarado(boolean cobraSobreLoDeclarado, int topeCents) {
+    public record DeclaredValueRule(boolean chargesOnDeclared, int topeCents) {
 
         /** Destino donde se declara solo la mercancía neta de descuento. */
-        public static final ReglaDeDeclarado SOLO_MERCANCIA = new ReglaDeDeclarado(false, 0);
+        public static final DeclaredValueRule GOODS_ONLY = new DeclaredValueRule(false, 0);
     }
 
     /**
@@ -396,10 +396,10 @@ public class CustomsValuationService {
      * quedan como mercancía neta hasta que el contrato lo confirme (ver docs/valor-declarado.md).
      */
     @Transactional(readOnly = true)
-    public ReglaDeDeclarado reglaDeDeclarado(String countryCode) {
+    public DeclaredValueRule declaredValueRule(String countryCode) {
         Optional<CountryCustomsRuleEntity> found = activeRule(countryCode);
         if (found.isEmpty()) {
-            return ReglaDeDeclarado.SOLO_MERCANCIA;
+            return DeclaredValueRule.GOODS_ONLY;
         }
         CountryCustomsRuleEntity r = found.get();
         boolean ddp = TaxMode.from(r.getTaxMode()) == TaxMode.DDP;
@@ -407,13 +407,13 @@ public class CustomsValuationService {
                 .equalsIgnoreCase(r.getVatPrepayServiceCode() == null ? "" : r.getVatPrepayServiceCode().trim());
         boolean mexico = "MX".equalsIgnoreCase(countryCode == null ? "" : countryCode.trim());
         if (!ddp || !r.isCarrierPrepaysVat() || !(ue || mexico)) {
-            return ReglaDeDeclarado.SOLO_MERCANCIA;
+            return DeclaredValueRule.GOODS_ONLY;
         }
         int tope = carrierLimitCents(r);
         if (tope <= 0 && mexico) {
             tope = TOPE_MEXICO_USD_CENTS;
         }
-        return new ReglaDeDeclarado(true, Math.max(0, tope));
+        return new DeclaredValueRule(true, Math.max(0, tope));
     }
 
     /** Modo de despacho fiscal configurado para el país (DDP si no hay regla). */

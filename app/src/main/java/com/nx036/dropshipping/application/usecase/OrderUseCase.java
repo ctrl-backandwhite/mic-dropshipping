@@ -90,7 +90,7 @@ public interface OrderUseCase extends BaseUseCase<Order, Order, UUID> {
      * datos y la página y el total salen de ese resultado. Más lento que el listado normal, y por eso solo
      * se usa cuando el panel pide el filtro.
      */
-    OrderPage pageAdminOrders(String status, String q, AdminOrderDateFilter dates, Predicate<Order> filtro, int page,
+    OrderPage pageAdminOrders(String status, String q, AdminOrderDateFilter dates, Predicate<Order> filter, int page,
             int size);
 
     /** Admin order detail (enriched, with items + shipping address), localised to {@code lang}. */
@@ -127,7 +127,7 @@ public interface OrderUseCase extends BaseUseCase<Order, Order, UUID> {
      *
      * @return cierto si el pedido se canceló
      */
-    boolean cancelaSinCobro(UUID orderId, String motivo);
+    boolean cancelWithoutCharge(UUID orderId, String reason);
 
     /** Administrative refund: mark REFUNDED, credit the buyer wallet and publish {@code order.refunded}. */
     Order refundOrder(UUID id);

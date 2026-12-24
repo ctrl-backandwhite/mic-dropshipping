@@ -43,19 +43,19 @@ public class PaymentAppReturnController {
             @RequestParam(name = "session_id", required = false) String sessionId) {
         // Cualquier estado que no sea un «ok» explícito se trata como cancelado: anunciar un cobro que
         // no consta sería peor que pedir que se reintente.
-        boolean aprobado = "ok".equalsIgnoreCase(status);
-        StringBuilder destino = new StringBuilder(appPaymentReturnUrl).append(aprobado ? "/retorno" : "/cancelado")
+        boolean approved = "ok".equalsIgnoreCase(status);
+        StringBuilder destination = new StringBuilder(appPaymentReturnUrl).append(approved ? "/retorno" : "/cancelado")
                 .append("?paymentId=").append(paymentId);
         // Qué se estaba pagando: la app tiene que cerrar el cobro por un sitio distinto según sea la
         // recarga del monedero o un pedido, y cuando vuelve del navegador ya no le queda contexto.
         UUID orderId = payments.findById(paymentId).map(PaymentEntity::getOrderId).orElse(null);
-        destino.append("&kind=").append(orderId == null ? "recharge" : "order");
+        destination.append("&kind=").append(orderId == null ? "recharge" : "order");
         if (orderId != null) {
-            destino.append("&orderId=").append(orderId);
+            destination.append("&orderId=").append(orderId);
         }
-        if (aprobado && sessionId != null && !sessionId.isBlank()) {
-            destino.append("&sessionId=").append(sessionId);
+        if (approved && sessionId != null && !sessionId.isBlank()) {
+            destination.append("&sessionId=").append(sessionId);
         }
-        return ResponseEntity.status(HttpStatus.FOUND).header(HttpHeaders.LOCATION, destino.toString()).build();
+        return ResponseEntity.status(HttpStatus.FOUND).header(HttpHeaders.LOCATION, destination.toString()).build();
     }
 }

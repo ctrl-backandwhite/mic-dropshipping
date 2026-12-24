@@ -40,7 +40,7 @@ import java.util.stream.Stream;
 @Service
 public class ProductIndexer {
 
-    /** Idiomas con analizador propio en el índice. El chino se indexa aparte, en {@code titleZh} (analizador cjk). */
+    /** Languages con analizador propio en el índice. El chino se indexa aparte, en {@code titleZh} (analizador cjk). */
     private static final Set<String> INDEXED_LANGS = Set.of("es", "en", "pt", "fr", "it", "de", "nl");
 
     /** Ids por viaje al leer qué hay en el índice: ni una petición por producto, ni 12.000 de golpe. */
@@ -60,19 +60,19 @@ public class ProductIndexer {
      *
      * <p>Va con {@link TransactionTemplate} y no con {@code @Transactional} porque el cuerpo se invoca
      * desde esta misma clase: una llamada interna no atraviesa el proxy de Spring y la anotación sería
-     * una promesa que nadie cumple. Es el mismo patrón que {@code AnuncioBusScheduler}.
+     * una promesa que nadie cumple. Es el mismo patrón que {@code BusAnnouncementScheduler}.
      */
-    private final TransactionTemplate lectura;
+    private final TransactionTemplate reading;
 
     public ProductIndexer(OpenSearchClient client, ProductRepository productRepository,
             ProductAttributeRepository productAttributeRepository, ProductIndexSchema schema,
-            PlatformTransactionManager gestorDeTransacciones) {
+            PlatformTransactionManager transactionManager) {
         this.client = client;
         this.productRepository = productRepository;
         this.productAttributeRepository = productAttributeRepository;
         this.schema = schema;
-        this.lectura = new TransactionTemplate(gestorDeTransacciones);
-        this.lectura.setReadOnly(true);
+        this.reading = new TransactionTemplate(transactionManager);
+        this.reading.setReadOnly(true);
     }
 
     @Value("${nexadrop.opensearch.products-index}")
@@ -124,13 +124,13 @@ public class ProductIndexer {
     // a mapa, así que declarar el tipo hacía que Spring no supiera convertirlo y el listener reventara
     // con CADA mensaje del tema, reintentando sin fin. La conversión vive en ProductIngestedEvent.desde.
     @KafkaListener(topics = NexaTopics.PRODUCT_INGESTED, groupId = "nexadrop-search-indexer")
-    public void onProductIngested(Map<String, Object> mensaje) {
-        ProductIngestedEvent event = ProductIngestedEvent.desde(mensaje);
+    public void onProductIngested(Map<String, Object> message) {
+        ProductIngestedEvent event = ProductIngestedEvent.from(message);
         if (event == null) {
             log.warn("Indexado: mensaje de product.ingested sin identificador utilizable, se ignora");
             return;
         }
-        indexaProducto(event.productId());
+        indexOne(event.productId());
     }
 
     /** Removes a single product document from the search index (best-effort). */
@@ -167,10 +167,10 @@ public class ProductIndexer {
         // la búsqueda (documento huérfano con un UUID que ya no existe) porque el reindex solo hacía upsert.
         purgeIndex();
         // Solo los ids: con findAll() el barrido se quedaba con miles de entidades vivas en la sesión.
-        List<UUID> ids = lectura.execute(estado -> productRepository.findAllIds());
+        List<UUID> ids = reading.execute(status -> productRepository.findAllIds());
         int[] counters = {0, 0};
         for (UUID id : Objects.requireNonNullElse(ids, List.<UUID>of())) {
-            if (indexaProducto(id)) {
+            if (indexOne(id)) {
                 counters[0]++;
             } else {
                 counters[1]++;
@@ -207,20 +207,20 @@ public class ProductIndexer {
      * @return cuántos productos entraron, o -1 si no se pudo leer qué había ya en el índice (sin esa
      *         lista, «lo que falta» sería todo el catálogo y esto se convertiría en un reindexado).
      */
-    public int completaLosQueFaltan() {
-        Set<String> yaEstaban = idsEnElIndice();
-        if (yaEstaban == null) {
+    public int completeMissing() {
+        Set<String> alreadyThere = idsEnElIndice();
+        if (alreadyThere == null) {
             return -1;
         }
-        List<UUID> ids = lectura.execute(estado -> productRepository.findAllIds());
-        int puestos = 0;
+        List<UUID> ids = reading.execute(status -> productRepository.findAllIds());
+        int placed = 0;
         int fallados = 0;
         for (UUID id : Objects.requireNonNullElse(ids, List.<UUID>of())) {
-            if (yaEstaban.contains(id.toString())) {
+            if (alreadyThere.contains(id.toString())) {
                 continue;
             }
-            if (indexaProducto(id)) {
-                puestos++;
+            if (indexOne(id)) {
+                placed++;
             } else {
                 fallados++;
             }
@@ -229,9 +229,9 @@ public class ProductIndexer {
             log.error("::> [COMPLETAR] {} productos NO se pudieron indexar en '{}' (ver errores arriba)", fallados,
                     index);
         }
-        log.info("::> [COMPLETAR] {} productos añadidos a '{}' ({} ya estaban; sin purgar)", puestos, index,
-                yaEstaban.size());
-        return puestos;
+        log.info("::> [COMPLETAR] {} productos añadidos a '{}' ({} ya estaban; sin purgar)", placed, index,
+                alreadyThere.size());
+        return placed;
     }
 
     /**
@@ -245,10 +245,10 @@ public class ProductIndexer {
      */
     private Set<String> idsEnElIndice() {
         Set<String> ids = new HashSet<>();
-        List<String> desde = null;
+        List<String> from = null;
         try {
             while (true) {
-                final List<String> cursor = desde;
+                final List<String> cursor = from;
                 SearchResponse<Map> pagina = client.search(s -> {
                     s.index(index).size(PAGINA_DE_IDS).query(q -> q.matchAll(m -> m)).source(src -> src.fetch(false))
                             .sort(srt -> srt.field(f -> f.field("id").order(SortOrder.Asc)));
@@ -264,10 +264,10 @@ public class ProductIndexer {
                 for (Hit<Map> h : hits) {
                     ids.add(h.id());
                 }
-                desde = hits.get(hits.size() - 1).sort();
+                from = hits.get(hits.size() - 1).sort();
                 // Sin esto haría una vuelta más para descubrir que no hay nada, y con el índice vacío
                 // de sort() no saldría cursor con el que seguir.
-                if (hits.size() < PAGINA_DE_IDS || desde == null || desde.isEmpty()) {
+                if (hits.size() < PAGINA_DE_IDS || from == null || from.isEmpty()) {
                     break;
                 }
             }
@@ -289,7 +289,7 @@ public class ProductIndexer {
     }
 
     public void indexProduct(UUID productId) {
-        indexaProducto(productId);
+        indexOne(productId);
     }
 
     /**
@@ -302,8 +302,8 @@ public class ProductIndexer {
      * barrido entero fue lo que congeló el catálogo de preproducción diecisiete minutos. Lo comprueba
      * {@code ReindexTransactionBoundariesIT}.
      */
-    private boolean indexaProducto(UUID productId) {
-        Map<String, Object> doc = lectura.execute(estado -> construyeDoc(productId));
+    private boolean indexOne(UUID productId) {
+        Map<String, Object> doc = reading.execute(status -> construyeDoc(productId));
         if (doc == null) {
             return false;
         }
@@ -321,7 +321,7 @@ public class ProductIndexer {
     }
 
     /**
-     * Arma el documento de un producto. Corre SIEMPRE dentro de {@link #lectura}: recorre colecciones
+     * Arma el documento de un producto. Corre SIEMPRE dentro de {@link #reading}: recorre colecciones
      * perezosas y fuera de sesión reventaría. Devuelve {@code null} si el producto ya no existe.
      */
     private Map<String, Object> construyeDoc(UUID productId) {
@@ -427,11 +427,11 @@ public class ProductIndexer {
      * veces guarda español. Lo que decide si algo debe ir al campo con analizador `cjk` es lo que hay
      * escrito, no de qué columna viene.
      */
-    private static boolean esChino(String texto) {
-        if (texto == null || texto.isBlank()) {
+    private static boolean esChino(String text) {
+        if (text == null || text.isBlank()) {
             return false;
         }
-        return texto.codePoints().anyMatch(cp -> Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN);
+        return text.codePoints().anyMatch(cp -> Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN);
     }
 
     private static String normalizeLang(String language) {

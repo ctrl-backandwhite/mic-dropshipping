@@ -211,8 +211,8 @@ public class FourPxClient {
     }
 
     private String writeJson(Object payload) {
-        if (payload instanceof String texto) {
-            return texto;
+        if (payload instanceof String text) {
+            return text;
         }
         try {
             return JSON.writeValueAsString(payload);

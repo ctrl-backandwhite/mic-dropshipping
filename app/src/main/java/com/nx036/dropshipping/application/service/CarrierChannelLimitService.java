@@ -46,7 +46,7 @@ import java.util.Optional;
 public class CarrierChannelLimitService {
 
     /** País comodín: el valor por defecto del canal, el que se usa si el destino no es una excepción. */
-    public static final String CUALQUIER_PAIS = "*";
+    public static final String ANY_COUNTRY = "*";
 
     private final CarrierChannelLimitRepository repository;
 
@@ -107,7 +107,7 @@ public class CarrierChannelLimitService {
          * con el global (6000), así que se formaba un bulto que luego no tenía tarifa. Reparto y tarifa no pueden
          * medir con reglas distintas.
          */
-        public int divisorDeReparto() {
+        public int splitDivisor() {
             return volumetricDivisor;
         }
     }
@@ -120,7 +120,7 @@ public class CarrierChannelLimitService {
      */
     @Transactional(readOnly = true)
     public ChannelLimit resolve(String carrier, String channelCode, String countryCode) {
-        String transportista = normalize(carrier);
+        String requestedCarrier = normalize(carrier);
         String canal = normalize(channelCode);
         String pais = normalize(countryCode);
         if (canal.isEmpty()) {
@@ -129,23 +129,23 @@ public class CarrierChannelLimitService {
             return global(canal, pais);
         }
         if (!pais.isEmpty()) {
-            Optional<CarrierChannelLimitEntity> exacta = activa(transportista, canal, pais);
-            if (exacta.isPresent()) {
-                return from(exacta.get(), Origen.EXACTA);
+            Optional<CarrierChannelLimitEntity> exact = isActiveEntry(requestedCarrier, canal, pais);
+            if (exact.isPresent()) {
+                return from(exact.get(), Origen.EXACTA);
             }
         }
-        Optional<CarrierChannelLimitEntity> porDefecto = activa(transportista, canal, CUALQUIER_PAIS);
-        if (porDefecto.isPresent()) {
-            return from(porDefecto.get(), Origen.CANAL);
+        Optional<CarrierChannelLimitEntity> byDefault = isActiveEntry(requestedCarrier, canal, ANY_COUNTRY);
+        if (byDefault.isPresent()) {
+            return from(byDefault.get(), Origen.CANAL);
         }
         // Ni excepción ni valor por defecto: el canal no está sembrado. Es el caso del sandbox.
         log.debug("Sin límites sembrados para el canal {} de {} ({}): se usa la configuración global", canal,
-                transportista, pais);
+                requestedCarrier, pais);
         return global(canal, pais);
     }
 
     /** La fila, si existe y está activa. Desactivarla es volver al escalón siguiente sin perder el dato. */
-    private Optional<CarrierChannelLimitEntity> activa(String carrier, String canal, String pais) {
+    private Optional<CarrierChannelLimitEntity> isActiveEntry(String carrier, String canal, String pais) {
         return repository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(carrier, canal, pais)
                 .filter(CarrierChannelLimitEntity::isActive);
     }
@@ -189,13 +189,13 @@ public class CarrierChannelLimitService {
      */
     @Transactional
     public CarrierChannelLimitEntity upsert(CarrierChannelLimitEntity input) {
-        String transportista = normalize(input.getCarrier());
+        String requestedCarrier = normalize(input.getCarrier());
         String canal = normalize(input.getChannelCode());
         String pais = normalize(input.getCountryCode());
         CarrierChannelLimitEntity e = repository
-                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(transportista, canal, pais)
+                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(requestedCarrier, canal, pais)
                 .orElseGet(CarrierChannelLimitEntity::new);
-        e.setCarrier(transportista);
+        e.setCarrier(requestedCarrier);
         e.setChannelCode(canal);
         e.setCountryCode(pais);
         // Negativos a cero: un tope negativo no significa nada y «0 = sin límite» ya es el neutro.

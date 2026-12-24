@@ -2,7 +2,7 @@ package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.application.service.CarrierRateService;
 import com.nx036.dropshipping.application.service.CarrierRateSyncService;
-import com.nx036.dropshipping.common.domain.enums.NombreDePais;
+import com.nx036.dropshipping.common.domain.enums.CountryName;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierRateRepository;
 import io.swagger.v3.oas.annotations.Operation;
@@ -59,18 +59,18 @@ public class AdminCarrierRatesController {
             int diasMin, int diasMax, BigDecimal desvioRmb, boolean activo, Instant medidoEn, BigDecimal ejemplo500gRmb,
             boolean vieja) {
 
-        static CarrierRateDtoOut from(CarrierRateEntity e, boolean vieja) {
-            BigDecimal ejemplo = ejemploDe(e);
+        static CarrierRateDtoOut from(CarrierRateEntity e, boolean oldOne) {
+            BigDecimal example = exampleOf(e);
             return new CarrierRateDtoOut(e.getId(), e.getCarrier(), e.getChannelCode(), e.getCountryCode(),
-                    NombreDePais.de(e.getCountryCode()), e.getNombreCanal(), e.getHastaGramos(), e.getRegistroRmb(),
-                    e.getPrecioRmbKg(), e.getMinGramos(), e.getDiasMin(), e.getDiasMax(), e.getDesvioRmb(),
-                    e.isActivo(), e.getMedidoEn(), ejemplo, vieja);
+                    CountryName.de(e.getCountryCode()), e.getChannelName(), e.getUpToGrams(), e.getRegistrationRmb(),
+                    e.getPricePerKgRmb(), e.getMinGrams(), e.getMinDays(), e.getMaxDays(), e.getDeviationRmb(),
+                    e.isActive(), e.getMeasuredAt(), example, oldOne);
         }
 
         /** Lo que costaría medio kilo. Es la columna que hace comprensible una tabla de parámetros. */
-        private static BigDecimal ejemploDe(CarrierRateEntity e) {
-            int gramos = Math.max(500, e.getMinGramos());
-            return e.getRegistroRmb().add(e.getPrecioRmbKg().multiply(BigDecimal.valueOf(gramos))
+        private static BigDecimal exampleOf(CarrierRateEntity e) {
+            int grams = Math.max(500, e.getMinGrams());
+            return e.getRegistrationRmb().add(e.getPricePerKgRmb().multiply(BigDecimal.valueOf(grams))
                     .divide(BigDecimal.valueOf(1000), 2, java.math.RoundingMode.HALF_UP))
                     .setScale(2, java.math.RoundingMode.HALF_UP);
         }
@@ -103,17 +103,17 @@ public class AdminCarrierRatesController {
             @RequestParam(required = false, defaultValue = "false") boolean soloDesviadas,
             @RequestParam(required = false, defaultValue = "false") boolean incluirInactivas,
             @RequestParam(required = false) String carrier) {
-        List<UUID> viejas = rateService.lasQueEstanViejas().stream().map(CarrierRateEntity::getId).toList();
-        return ResponseEntity.ok(repository.findAllByOrderByCarrierAscCountryCodeAscChannelCodeAscHastaGramosAsc()
-                .stream().filter(e -> incluirInactivas || e.isActivo())
+        List<UUID> oldOnes = rateService.staleOnes().stream().map(CarrierRateEntity::getId).toList();
+        return ResponseEntity.ok(repository.findAllByOrderByCarrierAscCountryCodeAscChannelCodeAscUpToGramsAsc()
+                .stream().filter(e -> incluirInactivas || e.isActive())
                 .filter(e -> carrier == null || carrier.isBlank() || e.getCarrier().equalsIgnoreCase(carrier.trim()))
                 .filter(e -> country == null || country.isBlank()
                         || e.getCountryCode().equalsIgnoreCase(country.trim()))
                 .filter(e -> channel == null || channel.isBlank()
                         || e.getChannelCode().equalsIgnoreCase(channel.trim()))
-                .filter(e -> !soloViejas || viejas.contains(e.getId()))
-                .filter(e -> !soloDesviadas || e.getDesvioRmb().compareTo(BigDecimal.ZERO) > 0)
-                .map(e -> CarrierRateDtoOut.from(e, viejas.contains(e.getId())))
+                .filter(e -> !soloViejas || oldOnes.contains(e.getId()))
+                .filter(e -> !soloDesviadas || e.getDeviationRmb().compareTo(BigDecimal.ZERO) > 0)
+                .map(e -> CarrierRateDtoOut.from(e, oldOnes.contains(e.getId())))
                 .sorted(Comparator.comparing(CarrierRateDtoOut::carrier).thenComparing(CarrierRateDtoOut::countryCode)
                         .thenComparing(CarrierRateDtoOut::channelCode))
                 .toList());
@@ -129,10 +129,10 @@ public class AdminCarrierRatesController {
     @Operation(summary = "Vuelve a medir la tarifa de un destino")
     @PostMapping("/refresh/{country}")
     public ResponseEntity<RefrescoDtoOut> refreshOne(@PathVariable String country) {
-        int filas = syncService.refrescaDestino(country.trim().toUpperCase(Locale.ROOT));
+        int rows = syncService.refreshDestination(country.trim().toUpperCase(Locale.ROOT));
         rateService.invalida();
-        return ResponseEntity.ok(new RefrescoDtoOut(filas, filas > 0 ? 1 : 0,
-                filas > 0 ? "medido" : "ningún transportista cotizó un canal utilizable para ese destino"));
+        return ResponseEntity.ok(new RefrescoDtoOut(rows, rows > 0 ? 1 : 0,
+                rows > 0 ? "medido" : "ningún transportista cotizó un canal utilizable para ese destino"));
     }
 
     /**
@@ -144,33 +144,33 @@ public class AdminCarrierRatesController {
     @Operation(summary = "Vuelve a medir la tarifa de todos los destinos abiertos")
     @PostMapping("/refresh")
     public ResponseEntity<RefrescoDtoOut> refreshAll() {
-        syncService.refrescaTodoAhora();
-        List<CarrierRateEntity> filas = repository.findByActivoTrue();
-        long destinos = filas.stream().map(CarrierRateEntity::getCountryCode).distinct().count();
-        return ResponseEntity.ok(new RefrescoDtoOut(filas.size(), (int) destinos, "medido"));
+        syncService.refreshAllNow();
+        List<CarrierRateEntity> rows = repository.findByActiveTrue();
+        long destinations = rows.stream().map(CarrierRateEntity::getCountryCode).distinct().count();
+        return ResponseEntity.ok(new RefrescoDtoOut(rows.size(), (int) destinations, "medido"));
     }
 
     @Operation(summary = "Crea o corrige a mano una fila de tarifa")
     @PutMapping
     public ResponseEntity<CarrierRateDtoOut> upsert(@Valid @RequestBody UpsertCarrierRateDtoIn in) {
-        String transportista = in.carrier().trim().toUpperCase(Locale.ROOT);
+        String carrier = in.carrier().trim().toUpperCase(Locale.ROOT);
         String canal = in.channelCode().trim().toUpperCase(Locale.ROOT);
         String pais = in.countryCode().trim().toUpperCase(Locale.ROOT);
         CarrierRateEntity fila = repository
-                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos(transportista,
+                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndUpToGrams(carrier,
                         canal, pais, in.hastaGramos())
-                .orElseGet(() -> CarrierRateEntity.builder().carrier(transportista).channelCode(canal).countryCode(pais)
-                        .hastaGramos(in.hastaGramos()).desvioRmb(BigDecimal.ZERO).build());
-        fila.setRegistroRmb(in.registroRmb());
-        fila.setPrecioRmbKg(in.precioRmbKg());
-        fila.setMinGramos(in.minGramos());
-        fila.setDiasMin(in.diasMin());
-        fila.setDiasMax(in.diasMax());
-        fila.setNombreCanal(in.nombreCanal());
-        fila.setActivo(in.activo());
-        CarrierRateEntity guardada = repository.save(fila);
+                .orElseGet(() -> CarrierRateEntity.builder().carrier(carrier).channelCode(canal).countryCode(pais)
+                        .upToGrams(in.hastaGramos()).deviationRmb(BigDecimal.ZERO).build());
+        fila.setRegistrationRmb(in.registroRmb());
+        fila.setPricePerKgRmb(in.precioRmbKg());
+        fila.setMinGrams(in.minGramos());
+        fila.setMinDays(in.diasMin());
+        fila.setMaxDays(in.diasMax());
+        fila.setChannelName(in.nombreCanal());
+        fila.setActive(in.activo());
+        CarrierRateEntity stored = repository.save(fila);
         rateService.invalida();
-        return ResponseEntity.ok(CarrierRateDtoOut.from(guardada, false));
+        return ResponseEntity.ok(CarrierRateDtoOut.from(stored, false));
     }
 
     /**

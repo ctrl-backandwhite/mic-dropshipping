@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.api.dto;
 
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
-import com.nx036.dropshipping.application.service.ImagenDelProveedor;
+import com.nx036.dropshipping.application.service.SupplierImage;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
@@ -41,8 +41,8 @@ public final class StorefrontViews {
             String imageUrl, Map<String, String> options, boolean active) {
 
         /** La misma variante sin el identificador ni la foto del proveedor. */
-        public VariantView sinOrigen() {
-            return new VariantView(id, sku, null, title, price, stock, ImagenDelProveedor.soloSiEsNuestra(imageUrl),
+        public VariantView withoutSource() {
+            return new VariantView(id, sku, null, title, price, stock, SupplierImage.onlyIfOurs(imageUrl),
                     options, active);
         }
     }

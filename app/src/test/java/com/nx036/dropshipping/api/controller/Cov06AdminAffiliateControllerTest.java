@@ -62,7 +62,7 @@ class Cov06AdminAffiliateControllerTest {
 
     /** El número de páginas se redondea HACIA ARRIBA: si no, la última página quedaría inalcanzable. */
     @Test
-    void elTotalDePaginasRedondeaHaciaArriba() {
+    void theTotalPagesRoundsUp() {
         when(affiliateQuery.page(null, null, 0, 20))
                 .thenReturn(new AdminAffiliateQueryService.AffiliatePage(List.of(), 41));
 
@@ -74,7 +74,7 @@ class Cov06AdminAffiliateControllerTest {
 
     /** Tamaño de página 0 (parámetro manipulado): no puede provocar una división por cero. */
     @Test
-    void tamanoDePaginaCeroNoRompeElCalculo() {
+    void aZeroPageSizeDoesNotBreakTheCalculation() {
         when(affiliateQuery.page(null, null, 0, 0))
                 .thenReturn(new AdminAffiliateQueryService.AffiliatePage(List.of(), 5));
 
@@ -84,7 +84,7 @@ class Cov06AdminAffiliateControllerTest {
     }
 
     @Test
-    void reindexarDevuelveCuantosAfiliadosSeIndexaron() {
+    void reindexingReturnsHowManyAffiliatesWereIndexed() {
         when(affiliateIndexer.reindexAll()).thenReturn(12);
 
         ResponseEntity<Map<String, Object>> resp = controller.reindex();
@@ -95,7 +95,7 @@ class Cov06AdminAffiliateControllerTest {
     /* ------------------------------ detalle ------------------------------ */
 
     @Test
-    void elDetalleDeUnAfiliadoInexistenteEs404() {
+    void theDetailOfAMissingAffiliateIs404() {
         UUID id = UUID.randomUUID();
         when(service.config()).thenReturn(config());
         when(service.allAffiliates()).thenReturn(List.of());
@@ -110,13 +110,13 @@ class Cov06AdminAffiliateControllerTest {
      * usuario asociado se queda sin nombre en vez de reventar la bandeja entera.
      */
     @Test
-    void elNombreDelBeneficiarioPrefiereElNombreVisibleYCaeAlEmail() {
-        UUID conNombre = UUID.randomUUID();
+    void thePayeeNamePrefersDisplayNameAndFallsBackToEmail() {
+        UUID withName = UUID.randomUUID();
         UUID soloEmail = UUID.randomUUID();
-        UUID sinUsuario = UUID.randomUUID();
-        when(service.allAffiliates()).thenReturn(List.of(afiliado(conNombre, usuario("Ana", "ana@x.com")),
-                afiliado(soloEmail, usuario("   ", "bob@x.com")), afiliado(sinUsuario, null)));
-        when(service.pendingPayouts()).thenReturn(List.of(payout(conNombre), payout(soloEmail), payout(sinUsuario)));
+        UUID withoutUser = UUID.randomUUID();
+        when(service.allAffiliates()).thenReturn(List.of(affiliate(withName, user("Ana", "ana@x.com")),
+                affiliate(soloEmail, user("   ", "bob@x.com")), affiliate(withoutUser, null)));
+        when(service.pendingPayouts()).thenReturn(List.of(payout(withName), payout(soloEmail), payout(withoutUser)));
         when(currencyRateService.formatDisplay(any(), eq("EUR"))).thenReturn("25,00 €");
 
         List<PendingPayoutView> vistas = controller.pendingPayouts().getBody();
@@ -126,10 +126,10 @@ class Cov06AdminAffiliateControllerTest {
 
     /** El importe se enseña formateado por el backend a partir de los céntimos (2500 → "25,00 €"). */
     @Test
-    void elImporteDelPagoSeFormateaDesdeLosCentimos() {
-        UUID afiliadoId = UUID.randomUUID();
-        when(service.allAffiliates()).thenReturn(List.of(afiliado(afiliadoId, usuario("Ana", "ana@x.com"))));
-        when(service.pendingPayouts()).thenReturn(List.of(payout(afiliadoId)));
+    void thePayoutAmountIsFormattedFromCents() {
+        UUID affiliateId = UUID.randomUUID();
+        when(service.allAffiliates()).thenReturn(List.of(affiliate(affiliateId, user("Ana", "ana@x.com"))));
+        when(service.pendingPayouts()).thenReturn(List.of(payout(affiliateId)));
         when(currencyRateService.formatDisplay(new BigDecimal("25.00"), "EUR")).thenReturn("25,00 €");
 
         List<PendingPayoutView> vistas = controller.pendingPayouts().getBody();
@@ -142,12 +142,12 @@ class Cov06AdminAffiliateControllerTest {
 
     /** Aprobar sin cuerpo (pago por wallet, sin referencia externa) no puede fallar por el body ausente. */
     @Test
-    void aprobarUnPagoSinCuerpoNoLlevaReferencia() {
+    void approvingAPayoutWithoutBodyHasNoReference() {
         UUID adminId = UUID.randomUUID();
         UUID payoutId = UUID.randomUUID();
         Authentication auth = auth(adminId);
-        AffiliatePayoutEntity pagado = AffiliatePayoutEntity.builder().status("PAID").build();
-        when(service.approvePayout(payoutId, adminId, null)).thenReturn(pagado);
+        AffiliatePayoutEntity paid = AffiliatePayoutEntity.builder().status("PAID").build();
+        when(service.approvePayout(payoutId, adminId, null)).thenReturn(paid);
 
         ResponseEntity<Map<String, Object>> resp = controller.approvePayout(auth, payoutId, null);
 
@@ -157,11 +157,11 @@ class Cov06AdminAffiliateControllerTest {
     }
 
     @Test
-    void aprobarUnPagoConReferenciaLaDevuelveAlAdmin() {
+    void approvingAPayoutWithReferenceReturnsItToTheAdmin() {
         UUID adminId = UUID.randomUUID();
         UUID payoutId = UUID.randomUUID();
-        AffiliatePayoutEntity pagado = AffiliatePayoutEntity.builder().status("PAID").paidReference("TRF-99").build();
-        when(service.approvePayout(payoutId, adminId, "TRF-99")).thenReturn(pagado);
+        AffiliatePayoutEntity paid = AffiliatePayoutEntity.builder().status("PAID").paidReference("TRF-99").build();
+        when(service.approvePayout(payoutId, adminId, "TRF-99")).thenReturn(paid);
 
         ResponseEntity<Map<String, Object>> resp = controller.approvePayout(auth(adminId), payoutId,
                 new ApprovePayoutRequest("TRF-99"));
@@ -170,7 +170,7 @@ class Cov06AdminAffiliateControllerTest {
     }
 
     @Test
-    void rechazarUnPagoSinCuerpoNoLlevaMotivo() {
+    void rejectingAPayoutWithoutBodyHasNoReason() {
         UUID payoutId = UUID.randomUUID();
 
         ResponseEntity<Void> resp = controller.rejectPayout(payoutId, null);
@@ -180,7 +180,7 @@ class Cov06AdminAffiliateControllerTest {
     }
 
     @Test
-    void rechazarUnPagoTrasladaElMotivoAlServicio() {
+    void rejectingAPayoutPassesTheReasonToTheService() {
         UUID payoutId = UUID.randomUUID();
 
         controller.rejectPayout(payoutId, Map.of("reason", "datos bancarios erróneos"));
@@ -191,7 +191,7 @@ class Cov06AdminAffiliateControllerTest {
     /* ------------------------------ estado y comisiones ------------------------------ */
 
     @Test
-    void cambiarElEstadoDelAfiliadoDelegaEnElServicio() {
+    void changingTheAffiliateStatusDelegatesToTheService() {
         UUID id = UUID.randomUUID();
 
         ResponseEntity<Void> resp = controller.setStatus(id, new StatusRequest("SUSPENDED"));
@@ -201,7 +201,7 @@ class Cov06AdminAffiliateControllerTest {
     }
 
     @Test
-    void resolverUnaRevisionDeFraudeTrasladaLaDecision() {
+    void resolvingAFraudReviewPassesTheDecision() {
         UUID commissionId = UUID.randomUUID();
 
         controller.resolveReview(commissionId, false);
@@ -210,7 +210,7 @@ class Cov06AdminAffiliateControllerTest {
     }
 
     @Test
-    void elPagoManualDevuelveLoAbonadoEnCentimos() {
+    void theManualPayoutReturnsThePaidAmountInCents() {
         UUID id = UUID.randomUUID();
         when(service.payoutApproved(id, true)).thenReturn(7500L);
 
@@ -220,7 +220,7 @@ class Cov06AdminAffiliateControllerTest {
     }
 
     @Test
-    void aprobarLasComisionesVencidasDevuelveCuantasSeAprobaron() {
+    void approvingDueCommissionsReturnsHowManyWereApproved() {
         when(service.approveDueCommissions()).thenReturn(4);
 
         ResponseEntity<Map<String, Integer>> resp = controller.approveDue();
@@ -235,14 +235,14 @@ class Cov06AdminAffiliateControllerTest {
                 .defaultPercent(new BigDecimal("5.000")).build();
     }
 
-    private static UserEntity usuario(String displayName, String email) {
+    private static UserEntity user(String displayName, String email) {
         UserEntity u = new UserEntity();
         u.setDisplayName(displayName);
         u.setEmail(email);
         return u;
     }
 
-    private static AffiliateEntity afiliado(UUID id, UserEntity user) {
+    private static AffiliateEntity affiliate(UUID id, UserEntity user) {
         AffiliateEntity a = new AffiliateEntity();
         a.setId(id);
         a.setUser(user);

@@ -127,10 +127,10 @@ public interface PaymentUseCase extends BaseUseCase<Payment, Payment, UUID> {
      * @return cierto si el pedido YA tiene un pago cobrado: entonces no se debe cancelar, el cobro lo está
      *         dando por pagado.
      */
-    boolean cancelaPagosEnCurso(UUID orderId);
+    boolean cancelPaymentsInProgress(UUID orderId);
 
     /** Bloquea las filas de los pagos del pedido hasta el final de la transacción. */
-    void bloqueaPagos(UUID orderId);
+    void lockPayments(UUID orderId);
 
     /* ============ Webhook dispatch (signature verified in the controller) ============ */
 

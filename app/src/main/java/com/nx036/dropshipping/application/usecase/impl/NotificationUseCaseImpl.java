@@ -1,12 +1,12 @@
 package com.nx036.dropshipping.application.usecase.impl;
 
-import com.nx036.dropshipping.application.service.AvisoEnElIdioma;
-import com.nx036.dropshipping.application.service.CorreoOculto;
-import com.nx036.dropshipping.application.service.PieDeCorreo;
+import com.nx036.dropshipping.application.service.LocalizedNotice;
+import com.nx036.dropshipping.application.service.MaskedEmail;
+import com.nx036.dropshipping.application.service.EmailFooter;
 import com.nx036.dropshipping.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.common.domain.enums.Idiomas;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 import com.nx036.dropshipping.domain.enums.NewProductsEmailLabel;
 import com.nx036.dropshipping.domain.enums.OrderEmailLabel;
 import com.nx036.dropshipping.domain.enums.ServiceNoticeLabel;
@@ -177,22 +177,22 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
         String subject = subjObj != null && !subjObj.toString().isBlank() ? subjObj.toString() : model.getTitle();
         // El idioma es el del SOLICITANTE: el de su cuenta si la tiene; si no, el que se guardó al recibir su
         // formulario (payload.lang) y, a falta de ambos, el español. Nunca el del admin que cambia el estado.
-        Optional<User> cuenta = userRepository.findByEmail(email.toLowerCase());
-        String lang = Idiomas.corto(cuenta.map(User::getLanguage)
+        Optional<User> account = userRepository.findByEmail(email.toLowerCase());
+        String lang = Languages.shortened(account.map(User::getLanguage)
                 .orElse(model.getPayload().get("lang") == null ? null : model.getPayload().get("lang").toString()));
         String title = mail.title.of(lang);
-        Map<String, String> datos = Map.of("subject", subject == null ? "" : subject);
-        String body = mail.body.of(lang, datos);
+        Map<String, String> data = Map.of("subject", subject == null ? "" : subject);
+        String body = mail.body.of(lang, data);
         Map<String, Object> vars = new HashMap<>();
         vars.put("title", title);
         vars.put("bodyHtml", "<p>" + escapeHtml(body) + "</p>");
         vars.put("footer", ServiceNoticeLabel.SUPPORT_BRAND.of(lang));
         vars.put("footerNote", ServiceNoticeLabel.SUPPORT_STATUS_FOOTER.of(lang));
-        emailQueue.enqueue(email, title, "emails/notification", PieDeCorreo.enIdioma(vars, lang));
+        emailQueue.enqueue(email, title, "emails/notification", EmailFooter.inLanguage(vars, lang));
         // Buzón in-app si el solicitante tiene cuenta.
-        cuenta.ifPresent(u -> create(u.getId(), title, body, "SUPPORT_STATUS_" + status.name(),
-                AvisoEnElIdioma.conTextos(l -> new TextoDeAviso(mail.title.of(l), mail.body.of(l, datos)))));
-        log.info("::> [SUPPORT] Aviso de estado {} enviado a {}", status, CorreoOculto.de(email));
+        account.ifPresent(u -> create(u.getId(), title, body, "SUPPORT_STATUS_" + status.name(),
+                LocalizedNotice.withTexts(l -> new NoticeText(mail.title.of(l), mail.body.of(l, data)))));
+        log.info("::> [SUPPORT] Aviso de estado {} enviado a {}", status, MaskedEmail.de(email));
     }
 
     private static String escapeHtml(String s) {
@@ -238,9 +238,9 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
     public int sendAdminNotification(String target, String title, String body) {
         if (target == null || target.isBlank() || "all".equalsIgnoreCase(target.trim())) {
             // Lo escribe una persona: sale tal cual para todos.
-            List<User> todos = userRepository.findAll();
-            todos.forEach(u -> create(u.getId(), title, body, "ADMIN_BROADCAST", null));
-            return todos.size();
+            List<User> allOnes = userRepository.findAll();
+            allOnes.forEach(u -> create(u.getId(), title, body, "ADMIN_BROADCAST", null));
+            return allOnes.size();
         }
         User user = userRepository.findByEmail(target.trim().toLowerCase())
                 .orElseThrow(() -> new BusinessException("Usuario no encontrado: " + target));
@@ -250,16 +250,16 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
 
     @Override
     @Transactional
-    public int broadcast(Function<String, TextoDeAviso> textoPorIdioma, String eventType) {
-        Map<String, TextoDeAviso> porIdioma = new HashMap<>();
-        Idiomas.SOPORTADOS.forEach(idioma -> porIdioma.put(idioma, textoPorIdioma.apply(idioma)));
-        Map<String, Object> payload = AvisoEnElIdioma.conTextos(porIdioma::get);
-        List<User> todos = userRepository.findAll();
-        for (User u : todos) {
-            TextoDeAviso t = porIdioma.get(Idiomas.corto(u.getLanguage()));
+    public int broadcast(Function<String, NoticeText> textByLanguage, String eventType) {
+        Map<String, NoticeText> byLanguage = new HashMap<>();
+        Languages.SOPORTADOS.forEach(language -> byLanguage.put(language, textByLanguage.apply(language)));
+        Map<String, Object> payload = LocalizedNotice.withTexts(byLanguage::get);
+        List<User> allOnes = userRepository.findAll();
+        for (User u : allOnes) {
+            NoticeText t = byLanguage.get(Languages.shortened(u.getLanguage()));
             create(u.getId(), t.title(), t.body(), eventType, payload);
         }
-        return todos.size();
+        return allOnes.size();
     }
 
     @Override
@@ -268,7 +268,7 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
         if (userId == null || orderId == null || orderNumber == null || orderNumber.isBlank()) {
             return;
         }
-        guardaAvisoDePedido(userId, orderId, orderNumber, OrderEmailLabel.PAID_TITLE.of(lang),
+        storeOrderNotice(userId, orderId, orderNumber, OrderEmailLabel.PAID_TITLE.of(lang),
                 OrderEmailLabel.PAID_BODY.of(lang, orderNumber), "ORDER_PAID", Map.of());
     }
 
@@ -278,7 +278,7 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
         if (userId == null || orderId == null) {
             return;
         }
-        guardaAvisoDePedido(userId, orderId, orderNumber, OrderEmailLabel.REFUNDED_TITLE.of(lang),
+        storeOrderNotice(userId, orderId, orderNumber, OrderEmailLabel.REFUNDED_TITLE.of(lang),
                 OrderEmailLabel.REFUNDED_INAPP_BODY.of(lang, orderNumber), "ORDER_REFUNDED", Map.of());
     }
 
@@ -295,7 +295,7 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
             payload.put("target", "PRODUCT");
             payload.put("productSlug", productSlug);
         }
-        ponGrupos(payload, groups);
+        putGroups(payload, groups);
         notificationRepository.save(PlatformNotification.builder().userId(userId)
                 .title(NewProductsEmailLabel.TITLE.of(lang)).body(NewProductsEmailLabel.INTRO.of(lang))
                 .eventType("NEW_PRODUCTS").channel(IN_APP).payload(payload).build());
@@ -309,25 +309,25 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
         }
         Map<String, Object> payload = new HashMap<>();
         payload.put("target", "VIEWED_HISTORY");
-        ponGrupos(payload, groups);
+        putGroups(payload, groups);
         notificationRepository.save(PlatformNotification.builder().userId(userId)
                 .title(ViewedProductsEmailLabel.TITLE.of(lang)).body(ViewedProductsEmailLabel.INTRO.of(lang))
                 .eventType("VIEWED_PRODUCTS").channel(IN_APP).payload(payload).build());
     }
 
     /** Los productos del correo viajan en el aviso; sin ninguno no se pone la clave (los avisos viejos no la tienen). */
-    private static void ponGrupos(Map<String, Object> payload, List<Map<String, Object>> groups) {
+    private static void putGroups(Map<String, Object> payload, List<Map<String, Object>> groups) {
         if (groups != null && !groups.isEmpty()) {
             payload.put("groups", groups);
         }
     }
 
-    /** Con el pedido y lo que haga falta para volver a redactarlo en otro idioma ({@link AvisoEnElIdioma}). */
-    private void guardaAvisoDePedido(UUID userId, UUID orderId, String orderNumber, String title, String body,
-            String eventType, Map<String, Object> datos) {
-        Map<String, Object> payload = new HashMap<>(datos);
+    /** Con el pedido y lo que haga falta para volver a redactarlo en otro idioma ({@link LocalizedNotice}). */
+    private void storeOrderNotice(UUID userId, UUID orderId, String orderNumber, String title, String body,
+            String eventType, Map<String, Object> data) {
+        Map<String, Object> payload = new HashMap<>(data);
         payload.put("orderId", orderId.toString());
-        payload.put(AvisoEnElIdioma.ORDER_NUMBER, orderNumber == null ? "" : orderNumber);
+        payload.put(LocalizedNotice.ORDER_NUMBER, orderNumber == null ? "" : orderNumber);
         notificationRepository.save(PlatformNotification.builder().userId(userId).title(title).body(body)
                 .eventType(eventType).channel(IN_APP).payload(payload).build());
     }
@@ -340,9 +340,9 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
         if (userId == null || orderId == null || message == null || phase.eventType() == null) {
             return;
         }
-        guardaAvisoDePedido(userId, orderId, orderNumber, message.title(lang),
-                AvisoEnElIdioma.cuerpoDeLaFase(lang, message, orderNumber, taxesOnDelivery), phase.eventType(),
-                Map.of(AvisoEnElIdioma.TAXES_ON_DELIVERY, taxesOnDelivery));
+        storeOrderNotice(userId, orderId, orderNumber, message.title(lang),
+                LocalizedNotice.phaseBody(lang, message, orderNumber, taxesOnDelivery), phase.eventType(),
+                Map.of(LocalizedNotice.TAXES_ON_DELIVERY, taxesOnDelivery));
     }
 
     @Override
@@ -352,9 +352,9 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
         if (userId == null || orderId == null) {
             return;
         }
-        guardaAvisoDePedido(userId, orderId, orderNumber, ShipmentPhaseMessage.PARCEL_DELIVERED.title(lang),
-                AvisoEnElIdioma.cuerpoDelPaquete(lang, orderNumber, sequenceNo, totalParcels), "ORDER_PARCEL_DELIVERED",
-                Map.of(AvisoEnElIdioma.PARCEL_NO, sequenceNo, AvisoEnElIdioma.PARCEL_COUNT, totalParcels));
+        storeOrderNotice(userId, orderId, orderNumber, ShipmentPhaseMessage.PARCEL_DELIVERED.title(lang),
+                LocalizedNotice.packageBody(lang, orderNumber, sequenceNo, totalParcels), "ORDER_PARCEL_DELIVERED",
+                Map.of(LocalizedNotice.PARCEL_NO, sequenceNo, LocalizedNotice.PARCEL_COUNT, totalParcels));
     }
 
     private void create(UUID userId, String title, String body, String eventType, Map<String, Object> payload) {

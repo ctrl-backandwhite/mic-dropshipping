@@ -38,9 +38,9 @@ import static org.mockito.Mockito.when;
  */
 class CartSuggestionsIT extends BaseIntegration {
 
-    private static final String SUGERENCIAS = "/api/catalog/cart-suggestions";
-    private static final String COTIZAR = "/api/shipping/quote";
-    private static final String PAIS = "ES";
+    private static final String SUGGESTIONS = "/api/catalog/cart-suggestions";
+    private static final String QUOTE = "/api/shipping/quote";
+    private static final String COUNTRY = "ES";
     private static final ObjectMapper JSON = JsonMapper.builder().build();
 
     @MockitoBean
@@ -51,80 +51,80 @@ class CartSuggestionsIT extends BaseIntegration {
 
     private String token;
     private UUID enLaCesta;
-    private UUID gorro;
-    private UUID conTallas;
+    private UUID beanie;
+    private UUID withSizes;
 
     @BeforeEach
-    void prepararEscenario() {
+    void prepareScenario() {
         marginService.invalidateCache();
         UUID userId = UUID.randomUUID();
         token = jwt.userToken(userId, "peso@nx036.local", "USER");
         jdbcTemplate.update("INSERT INTO users (id, email, role, active, language, country, created_at, updated_at)"
-                + " VALUES (?, ?, 'USER', true, 'es', ?, now(), now())", userId, "peso@nx036.local", PAIS);
+                + " VALUES (?, ?, 'USER', true, 'es', ?, now(), now())", userId, "peso@nx036.local", COUNTRY);
         jdbcTemplate.update("INSERT INTO carrier_channel_limit (id, carrier, channel_code, country_code,"
                 + " max_weight_grams, volumetric_divisor, min_billable_grams, max_length_mm, max_width_mm,"
                 + " max_height_mm, single_parcel_only, active, created_by) VALUES (gen_random_uuid(), 'YUNEXPRESS',"
                 + " 'THPHR', '*', 2000, 8000, 0, 0, 0, 0, false, true, 'it')");
         enLaCesta = producto("en-la-cesta", 70, "NONE", 1, "ACTIVE");
-        gorro = producto("gorro", 30, "NONE", 1, "ACTIVE");
-        conTallas = producto("con-tallas", 40, "NONE", 1, "ACTIVE");
-        variante(conTallas, 40);
-        variante(conTallas, 90);
+        beanie = producto("gorro", 30, "NONE", 1, "ACTIVE");
+        withSizes = producto("con-tallas", 40, "NONE", 1, "ACTIVE");
+        variant(withSizes, 40);
+        variant(withSizes, 90);
         producto("no-cabe", 1950, "NONE", 1, "ACTIVE");
         producto("con-pila", 20, "BUTTON_CELL", 1, "ACTIVE");
         producto("de-dos-en-dos", 25, "NONE", 2, "ACTIVE");
         producto("retirado", 25, "NONE", 1, "PAUSED");
 
-        when(fulfillment.nombre()).thenReturn("YUNEXPRESS");
+        when(fulfillment.name()).thenReturn("YUNEXPRESS");
         when(fulfillment.isSupported(anyString())).thenReturn(true);
         when(fulfillment.pesoFacturable(any(), any(), any()))
                 .thenAnswer(i -> i.getArgument(0, ParcelSpec.class).weightGrams());
         when(fulfillment.quote(anyString(), any())).thenAnswer(i -> {
             int centavos = 300 + i.getArgument(1, ParcelSpec.class).weightGrams();
-            return new ShippingQuote(true, PAIS, centavos, "Standard Shipping", "Standard Shipping", 5, 8, "EU",
+            return new ShippingQuote(true, COUNTRY, centavos, "Standard Shipping", "Standard Shipping", 5, 8, "EU",
                     List.of(new ShippingOption("THPHR", "Global general", centavos, 6, 10)));
         });
     }
 
     @Test
     @DisplayName("dice lo que pesa el paquete, lo que cabe y lo que se paga de envío")
-    void diceComoVaElPaquete() {
-        JsonNode paquete = sugiere(linea(enLaCesta, 1)).get("parcel");
+    void saysHowFullThePackageIs() {
+        JsonNode packageBox = suggest(linea(enLaCesta, 1)).get("parcel");
 
-        assertThat(paquete.get("weightGrams").asInt()).isEqualTo(70);
-        assertThat(paquete.get("parcels").asInt()).isEqualTo(1);
-        assertThat(paquete.get("freeGrams").asInt()).isEqualTo(1930);
-        assertThat(paquete.get("capacityGrams").asInt()).isEqualTo(2000);
-        assertThat(paquete.get("freeShipping").asBoolean()).isFalse();
-        assertThat(cifras(paquete.get("shippingFormatted"))).isEqualTo(cotizado(linea(enLaCesta, 1))).isEqualTo(370);
+        assertThat(packageBox.get("weightGrams").asInt()).isEqualTo(70);
+        assertThat(packageBox.get("parcels").asInt()).isEqualTo(1);
+        assertThat(packageBox.get("freeGrams").asInt()).isEqualTo(1930);
+        assertThat(packageBox.get("capacityGrams").asInt()).isEqualTo(2000);
+        assertThat(packageBox.get("freeShipping").asBoolean()).isFalse();
+        assertThat(figures(packageBox.get("shippingFormatted"))).isEqualTo(quoted(linea(enLaCesta, 1))).isEqualTo(370);
     }
 
     @Test
     @DisplayName("solo sugiere lo que está a la venta, cabe, va suelto y no lleva batería")
-    void soloSugiereLoQueSePuedeAnadir() {
-        JsonNode sugerencias = sugiere(linea(enLaCesta, 1)).get("items");
+    void onlySuggestsWhatCanBeAdded() {
+        JsonNode suggestions = suggest(linea(enLaCesta, 1)).get("items");
 
-        assertThat(sugerencias).extracting(s -> UUID.fromString(s.get("id").asString()))
-                .containsExactlyInAnyOrder(gorro, conTallas);
+        assertThat(suggestions).extracting(s -> UUID.fromString(s.get("id").asString()))
+                .containsExactlyInAnyOrder(beanie, withSizes);
     }
 
     @Test
     @DisplayName("lo que dice que sube el envío es lo que sube el pago al añadirlo")
-    void loPrometidoEsLoQueCotizaElPago() {
-        int antes = cotizado(linea(enLaCesta, 1));
+    void whatIsPromisedIsWhatCheckoutQuotes() {
+        int antes = quoted(linea(enLaCesta, 1));
 
-        for (JsonNode s : sugiere(linea(enLaCesta, 1)).get("items")) {
+        for (JsonNode s : suggest(linea(enLaCesta, 1)).get("items")) {
             UUID id = UUID.fromString(s.get("id").asString());
             assertThat(s.get("shippingEffect").asString()).isEqualTo("SUBE");
-            assertThat(cifras(s.get("shippingDeltaFormatted"))).isPositive();
-            if (id.equals(gorro)) {
-                assertThat(cifras(s.get("shippingDeltaFormatted")))
-                        .isEqualTo(cotizado(linea(enLaCesta, 1), linea(gorro, 1)) - antes).isEqualTo(30);
+            assertThat(figures(s.get("shippingDeltaFormatted"))).isPositive();
+            if (id.equals(beanie)) {
+                assertThat(figures(s.get("shippingDeltaFormatted")))
+                        .isEqualTo(quoted(linea(enLaCesta, 1), linea(beanie, 1)) - antes).isEqualTo(30);
             } else {
                 // Con tallas manda la que más pesa: elegir otra solo puede salir más barato que lo prometido.
                 assertThat(s.get("weightGrams").asInt()).isEqualTo(90);
                 assertThat(s.get("hasVariants").asBoolean()).isTrue();
-                assertThat(cifras(s.get("shippingDeltaFormatted"))).isEqualTo(90);
+                assertThat(figures(s.get("shippingDeltaFormatted"))).isEqualTo(90);
             }
         }
     }
@@ -132,66 +132,66 @@ class CartSuggestionsIT extends BaseIntegration {
     /** Todos los candidatos comparten la transacción del carrito: el tropiezo de uno no puede dejar la petición en error. */
     @Test
     @DisplayName("si el pago falla con un candidato, los demás se sugieren igual")
-    void unCandidatoQueFallaNoTumbaALosDemas() {
+    void aFailingCandidateDoesNotBreakTheOthers() {
         doAnswer(i -> {
-            int gramos = i.getArgument(1, ParcelSpec.class).weightGrams();
-            if (gramos == 100) {
+            int grams = i.getArgument(1, ParcelSpec.class).weightGrams();
+            if (grams == 100) {
                 throw new IllegalStateException("el transportista no contesta para el gorro");
             }
-            return new ShippingQuote(true, PAIS, 300 + gramos, "Standard Shipping", "Standard Shipping", 5, 8, "EU",
-                    List.of(new ShippingOption("THPHR", "Global general", 300 + gramos, 6, 10)));
+            return new ShippingQuote(true, COUNTRY, 300 + grams, "Standard Shipping", "Standard Shipping", 5, 8, "EU",
+                    List.of(new ShippingOption("THPHR", "Global general", 300 + grams, 6, 10)));
         }).when(fulfillment).quote(anyString(), any());
 
-        assertThat(sugiere(linea(enLaCesta, 1)).get("items")).extracting(s -> UUID.fromString(s.get("id").asString()))
-                .containsExactly(conTallas);
+        assertThat(suggest(linea(enLaCesta, 1)).get("items")).extracting(s -> UUID.fromString(s.get("id").asString()))
+                .containsExactly(withSizes);
     }
 
     @Test
     @DisplayName("sin sesión no responde: cada petición recalcula el pago varias veces")
-    void exigeSesion() {
-        client.post().uri(SUGERENCIAS).contentType(MediaType.APPLICATION_JSON).bodyValue(cuerpo(linea(enLaCesta, 1)))
+    void requiresSession() {
+        client.post().uri(SUGGESTIONS).contentType(MediaType.APPLICATION_JSON).bodyValue(body(linea(enLaCesta, 1)))
                 .exchange().expectStatus().isUnauthorized();
     }
 
     /* ---------- Peticiones ---------- */
 
-    private static String linea(UUID producto, int cantidad) {
-        return "{\"productId\":\"" + producto + "\",\"quantity\":" + cantidad + "}";
+    private static String linea(UUID product, int quantity) {
+        return "{\"productId\":\"" + product + "\",\"quantity\":" + quantity + "}";
     }
 
-    private static String cuerpo(String... lineas) {
-        return "{\"lang\":\"es\",\"country\":\"" + PAIS + "\",\"items\":[" + String.join(",", lineas) + "]}";
+    private static String body(String... lineas) {
+        return "{\"lang\":\"es\",\"country\":\"" + COUNTRY + "\",\"items\":[" + String.join(",", lineas) + "]}";
     }
 
-    private JsonNode sugiere(String... lineas) {
-        return pide(SUGERENCIAS, lineas);
+    private JsonNode suggest(String... lineas) {
+        return request(SUGGESTIONS, lineas);
     }
 
-    private int cotizado(String... lineas) {
-        return pide(COTIZAR, lineas).get("amountUsdCents").asInt();
+    private int quoted(String... lineas) {
+        return request(QUOTE, lineas).get("amountUsdCents").asInt();
     }
 
-    private JsonNode pide(String ruta, String... lineas) {
-        WebTestClient.ResponseSpec respuesta = client.post().uri(ruta).header(HttpHeaders.AUTHORIZATION, bearer(token))
-                .header("X-Currency", "USD").contentType(MediaType.APPLICATION_JSON).bodyValue(cuerpo(lineas))
+    private JsonNode request(String path, String... lineas) {
+        WebTestClient.ResponseSpec reply = client.post().uri(path).header(HttpHeaders.AUTHORIZATION, bearer(token))
+                .header("X-Currency", "USD").contentType(MediaType.APPLICATION_JSON).bodyValue(body(lineas))
                 .exchange().expectStatus().isOk();
-        return JSON.readTree(respuesta.expectBody(String.class).returnResult().getResponseBody());
+        return JSON.readTree(reply.expectBody(String.class).returnResult().getResponseBody());
     }
 
     /** «3,70 $» o «$3.70» en centavos: aquí se compara el importe, no cómo lo escribe la máquina. */
-    private static int cifras(JsonNode importe) {
-        return Integer.parseInt(importe.asString().replaceAll("\\D", ""));
+    private static int figures(JsonNode amount) {
+        return Integer.parseInt(amount.asString().replaceAll("\\D", ""));
     }
 
     /* ---------- Siembra ---------- */
 
-    private UUID producto(String slug, int gramos, String bateria, int moq, String estado) {
+    private UUID producto(String slug, int grams, String bateria, int moq, String status) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update(
                 "INSERT INTO product (id, slug, external_id, source, title_zh, status, moq, base_price, currency,"
                         + " shipping_cny, iva_cny, weight_grams, hs_code, battery_type, created_at, updated_at)"
                         + " VALUES (?, ?, ?, 'TEST', ?, ?, ?, 10.0000, 'USD', 0, 0, ?, '691200', ?, now(), now())",
-                id, slug, "ext-" + slug, slug, estado, moq, gramos, bateria);
+                id, slug, "ext-" + slug, slug, status, moq, grams, bateria);
         jdbcTemplate.update(
                 "INSERT INTO product_image (id, product_id, position, role, source_url, cdn_url)"
                         + " VALUES (gen_random_uuid(), ?, 0, 'MAIN', ?, ?)",
@@ -199,11 +199,11 @@ class CartSuggestionsIT extends BaseIntegration {
         return id;
     }
 
-    private void variante(UUID producto, int gramos) {
+    private void variant(UUID product, int grams) {
         jdbcTemplate.update(
                 "INSERT INTO product_variant (id, product_id, external_id, sku, title, price, stock, weight_grams,"
                         + " active, created_at, updated_at)"
                         + " VALUES (gen_random_uuid(), ?, ?, ?, ?, 10.0000, 100, ?, true, now(), now())",
-                producto, "var-" + gramos, "SKU-" + gramos, "Talla " + gramos, gramos);
+                product, "var-" + grams, "SKU-" + grams, "Talla " + grams, grams);
     }
 }

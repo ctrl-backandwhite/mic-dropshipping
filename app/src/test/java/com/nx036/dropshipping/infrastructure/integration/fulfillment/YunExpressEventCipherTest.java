@@ -24,13 +24,13 @@ class YunExpressEventCipherTest {
     }
 
     @Test
-    void descifraElVectorDeLaDocumentacionOficial() {
+    void decryptsTheOfficialDocumentationVector() {
         assertThat(YunExpressEventCipher.decrypt("P37w+VZImNgPEO1RBhJ6RtKl7n6zymIbEG1pReEzghk=", KEY))
                 .isEqualTo("hello world");
     }
 
     @Test
-    void aceptaElPushCuandoLaFirmaCuadra() {
+    void acceptsThePushWhenTheSignatureMatches() {
         YunExpressEventCipher cipher = cipherWith(KEY);
         String timestamp = "1785356088184";
         String body = "{\"encrypt\":\"abc\"}";
@@ -40,7 +40,7 @@ class YunExpressEventCipherTest {
     }
 
     @Test
-    void rechazaFirmaAlteradaCuerpoAlteradoYCamposAusentes() {
+    void rejectsTamperedSignatureTamperedBodyAndMissingFields() {
         YunExpressEventCipher cipher = cipherWith(KEY);
         String timestamp = "1785356088184";
         String body = "{\"encrypt\":\"abc\"}";
@@ -54,7 +54,7 @@ class YunExpressEventCipherTest {
     }
 
     @Test
-    void sinClaveConfiguradaRechazaTodo() {
+    void withoutConfiguredKeyRejectsEverything() {
         YunExpressEventCipher cipher = cipherWith("");
         String timestamp = "1785356088184";
         String body = "{}";
@@ -65,7 +65,7 @@ class YunExpressEventCipherTest {
     }
 
     @Test
-    void laFirmaEsElSha256HexDeTimestampMasClaveMasCuerpo() {
+    void theSignatureIsSha256HexOfTimestampPlusKeyPlusBody() {
         // hex(SHA-256("1" + "test key" + "{}")), calculado con el algoritmo documentado.
         assertThat(YunExpressEventCipher.signature("1", KEY, "{}")).hasSize(64)
                 .isEqualTo(YunExpressEventCipher.signature("1", KEY, "{}"))

@@ -106,15 +106,15 @@ public class CustomerOrderEntity extends BaseEntity {
 
     /** Porte realmente cobrado (v210). Nulo en pedidos anteriores. */
     @Column(name = "porte_cobrado_cents")
-    private Integer porteCobradoCents;
+    private Integer chargedFreightCents;
 
     /** Arancel y tasa de gestión realmente cobrados (v210). Nulo en pedidos anteriores. */
     @Column(name = "arancel_cobrado_cents")
-    private Integer arancelCobradoCents;
+    private Integer chargedDutyCents;
 
     /** «Descuento por tu compra», ya sumado en {@code discount_cents} (v211). Nulo en pedidos anteriores. */
     @Column(name = "descuento_compra_cents")
-    private Integer descuentoCompraCents;
+    private Integer purchaseDiscountCents;
 
     @Column(name = "total_cents", nullable = false)
     private int totalCents;

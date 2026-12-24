@@ -54,14 +54,14 @@ class Cov09GlobalExceptionHandlerTest {
     }
 
     @AfterEach
-    void limpiarIdioma() {
+    void clearLanguage() {
         LocaleHolder.clear();
     }
 
     // ---------------------------------------------------------------- jerarquía de dominio
 
     @Test
-    void cadaTipoDeExcepcionDeNegocioTieneSuEstadoHttp() {
+    void eachBusinessExceptionTypeHasItsHttpStatus() {
         assertThat(subject.handleNotFound(new NotFoundException("User")).getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(subject.handleArgument(new ArgumentException("mal")).getStatusCode())
@@ -80,7 +80,7 @@ class Cov09GlobalExceptionHandlerTest {
     }
 
     @Test
-    void elMensajeSaleEnElIdiomaDeLaPeticionCuandoElCodigoEstaCatalogado() {
+    void theMessageComesInTheRequestLanguageWhenTheCodeIsCatalogued() {
         // El usuario nunca debe leer el literal interno ("User"), sino el texto catalogado en su idioma.
         LocaleHolder.set("en");
 
@@ -91,22 +91,22 @@ class Cov09GlobalExceptionHandlerTest {
     }
 
     @Test
-    void elRechazoDelAccesoConGoogleDiceElMotivoTraducidoConUn401() {
+    void aRejectedGoogleSignInGivesTheTranslatedReasonWith401() {
         // A diferencia del 401 genérico, aquí el motivo SÍ viaja: la app no puede contestar «inténtalo de nuevo» a
         // un segundo factor que reintentar no arregla.
         LocaleHolder.set("en");
 
-        ResponseEntity<ApiResponseDtoOut<?>> respuesta = subject
-                .handleAccesoConGoogleRechazado(new AccesoConGoogleRechazadoException(ErrorCode.SOCIAL_MFA_REQUIRED));
+        ResponseEntity<ApiResponseDtoOut<?>> reply = subject
+                .handleGoogleSignInRejected(new GoogleSignInRejectedException(ErrorCode.SOCIAL_MFA_REQUIRED));
 
-        assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(respuesta.getBody().getCode()).isEqualTo("SOCIAL_MFA_REQUIRED");
-        assertThat(respuesta.getBody().getMessage())
+        assertThat(reply.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(reply.getBody().getCode()).isEqualTo("SOCIAL_MFA_REQUIRED");
+        assertThat(reply.getBody().getMessage())
                 .isEqualTo("Your account has two-step verification. Sign in with your email and password.");
     }
 
     @Test
-    void unCodigoSinCatalogarConservaElMensajeDeLaExcepcion() {
+    void anUncataloguedCodeKeepsTheExceptionMessage() {
         // Si no, un error específico (p.ej. "confirma en la pasarela real") se perdería tras un genérico.
         ApiResponseDtoOut<?> body = subject.handleBusiness(new BusinessException("ALGO_SIN_CATALOGAR",
                 "Esta recarga debe completarse en la pasarela de pago real")).getBody();
@@ -115,7 +115,7 @@ class Cov09GlobalExceptionHandlerTest {
     }
 
     @Test
-    void todaRespuestaDeErrorLlevaCodigoYMarcaDeTiempo() {
+    void everyErrorResponseCarriesCodeAndTimestamp() {
         ApiResponseDtoOut<?> body = subject.handleBusiness(new BusinessException("no se puede")).getBody();
 
         assertThat(body.getCode()).isEqualTo("BR001");
@@ -125,7 +125,7 @@ class Cov09GlobalExceptionHandlerTest {
     // ---------------------------------------------------------------- validación
 
     @Test
-    void unaValidacionFallidaDiceQueCampoFalla() {
+    void aFailedValidationSaysWhichFieldFails() {
         // DROP-682: un "Validation error" genérico obligaba a adivinar qué campo estaba mal.
         MethodArgumentNotValidException ex = mock(MethodArgumentNotValidException.class);
         BindingResult binding = mock(BindingResult.class);
@@ -140,7 +140,7 @@ class Cov09GlobalExceptionHandlerTest {
     }
 
     @Test
-    void unaValidacionSinCamposConcretosCaeAlMensajeGenerico() {
+    void aValidationWithoutSpecificFieldsFallsBackToTheGenericMessage() {
         MethodArgumentNotValidException ex = mock(MethodArgumentNotValidException.class);
         BindingResult binding = mock(BindingResult.class);
         when(ex.getBindingResult()).thenReturn(binding);
@@ -150,7 +150,7 @@ class Cov09GlobalExceptionHandlerTest {
     }
 
     @Test
-    void unaViolacionDeRestriccionListaTodosLosMensajes() {
+    void aConstraintViolationListsAllMessages() {
         ConstraintViolation<?> v = mock(ConstraintViolation.class);
         when(v.getMessage()).thenReturn("la cantidad debe ser positiva");
         ConstraintViolationException ex = new ConstraintViolationException(Set.of(v));
@@ -162,7 +162,7 @@ class Cov09GlobalExceptionHandlerTest {
     }
 
     @Test
-    void faltarUnParametroObligatorioEsCulpaDeLaPeticion() {
+    void aMissingRequiredParameterIsTheRequestsFault() {
         ResponseEntity<ApiResponseDtoOut<?>> res = subject
                 .handleMissingParam(new MissingServletRequestParameterException("page", "int"));
 
@@ -171,7 +171,7 @@ class Cov09GlobalExceptionHandlerTest {
     }
 
     @Test
-    void unParametroDelTipoEquivocadoEsCulpaDeLaPeticion() {
+    void aParameterOfTheWrongTypeIsTheRequestsFault() {
         MethodArgumentTypeMismatchException ex = mock(MethodArgumentTypeMismatchException.class);
         when(ex.getMessage()).thenReturn("no se puede convertir 'abc' a UUID");
 
@@ -182,7 +182,7 @@ class Cov09GlobalExceptionHandlerTest {
     }
 
     @Test
-    void unParametroInvalidoNoSeDevuelveComoErrorDelServidor() {
+    void anInvalidParameterIsNotReturnedAsServerError() {
         // size=-1 hacía fallar a PageRequest y salía como 500: ensuciaba los logs y era trivial de provocar.
         ResponseEntity<ApiResponseDtoOut<?>> res = subject
                 .handleIllegalArgument(new IllegalArgumentException("Page size must not be less than one"));
@@ -192,14 +192,14 @@ class Cov09GlobalExceptionHandlerTest {
     }
 
     @Test
-    void unParametroInvalidoSinMensajeNoRompeElCuerpoDeLaRespuesta() {
+    void anInvalidParameterWithoutMessageDoesNotBreakTheResponseBody() {
         ResponseEntity<ApiResponseDtoOut<?>> res = subject.handleIllegalArgument(new IllegalArgumentException());
 
         assertThat(res.getBody().getDetails()).containsExactly("");
     }
 
     @Test
-    void unJsonIlegibleSeExplicaSinFiltrarElDetalleInterno() {
+    void anUnreadableJsonIsExplainedWithoutLeakingInternalDetail() {
         HttpMessageNotReadableException ex = mock(HttpMessageNotReadableException.class);
         when(ex.getMostSpecificCause())
                 .thenReturn(new IllegalStateException("Unexpected character ('}' (code 125)) at [Source: ...]"));
@@ -215,7 +215,7 @@ class Cov09GlobalExceptionHandlerTest {
     // ---------------------------------------------------------------- base de datos
 
     @Test
-    void unaViolacionDeIntegridadSeTraduceYNuncaDevuelveSqlCrudo() {
+    void anIntegrityViolationIsTranslatedAndNeverReturnsRawSql() {
         String sql = "ERROR: duplicate key value violates unique index; Key (email)=(ada@example.com) already exists.";
         DataIntegrityViolationException ex = new DataIntegrityViolationException("could not execute statement",
                 new IllegalStateException(sql));
@@ -230,7 +230,7 @@ class Cov09GlobalExceptionHandlerTest {
     // ---------------------------------------------------------------- seguridad
 
     @Test
-    void unAccesoDenegadoNoRevelaMasDeLaCuenta() {
+    void aDeniedAccessDoesNotRevealTooMuch() {
         ResponseEntity<ApiResponseDtoOut<?>> res = subject.handleForbidden(new AccessDeniedException("Access Denied"));
 
         assertThat(res.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -238,7 +238,7 @@ class Cov09GlobalExceptionHandlerTest {
     }
 
     @Test
-    void unLoginFallidoRespondeSiempreLoMismoSeaCualSeaElMotivo() {
+    void aFailedLoginAlwaysRespondsTheSameWhateverTheReason() {
         // Distinguir "no existe" de "contraseña incorrecta" permitiría enumerar cuentas de la plataforma.
         ResponseEntity<ApiResponseDtoOut<?>> res = subject
                 .handleUnauthorized(new BadCredentialsException("La cuenta ada@example.com está bloqueada"));
@@ -252,7 +252,7 @@ class Cov09GlobalExceptionHandlerTest {
     // ---------------------------------------------------------------- rutas y catch-all
 
     @Test
-    void unaRutaInexistenteEsUnCuatrocientosCuatroConLaRutaPedida() {
+    void anUnknownRouteIsA404WithTheRequestedPath() {
         ResponseEntity<ApiResponseDtoOut<?>> res = subject
                 .handleNoRoute(new NoResourceFoundException(HttpMethod.GET, "/api/no-existe", "/api/no-existe"));
 
@@ -262,7 +262,7 @@ class Cov09GlobalExceptionHandlerTest {
     }
 
     @Test
-    void unMetodoNoPermitidoDevuelveCuatrocientosCinco() {
+    void aNotAllowedMethodReturns405() {
         ResponseEntity<ApiResponseDtoOut<?>> res = subject
                 .handleMethodNotAllowed(new HttpRequestMethodNotSupportedException("PUT"));
 
@@ -271,7 +271,7 @@ class Cov09GlobalExceptionHandlerTest {
     }
 
     @Test
-    void unFalloInesperadoNoFiltraNadaHaciaFuera() {
+    void anUnexpectedFailureLeaksNothingOutside() {
         ResponseEntity<ApiResponseDtoOut<?>> res = subject
                 .handleGlobal(new NullPointerException("Cannot invoke getUser() because user is null"));
 

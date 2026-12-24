@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ShipmentPhaseTest {
 
     @Test
-    void laFaseSoloAvanza() {
+    void thePhaseOnlyMovesForward() {
         assertThat(ShipmentPhase.avanza(ShipmentPhase.EN_REPARTO, ShipmentPhase.EN_ADUANA))
                 .isEqualTo(ShipmentPhase.EN_REPARTO);
         assertThat(ShipmentPhase.avanza(ShipmentPhase.EN_ADUANA, ShipmentPhase.EN_REPARTO))
@@ -21,7 +21,7 @@ class ShipmentPhaseTest {
     }
 
     @Test
-    void unaIncidenciaPuedeLlegarEnCualquierPuntoYSeCierraAlSeguirElViaje() {
+    void anIncidentCanArriveAtAnyPointAndClosesWhenTheJourneyContinues() {
         assertThat(ShipmentPhase.avanza(ShipmentPhase.EN_REPARTO, ShipmentPhase.INCIDENCIA))
                 .isEqualTo(ShipmentPhase.INCIDENCIA);
         assertThat(ShipmentPhase.avanza(ShipmentPhase.INCIDENCIA, ShipmentPhase.EN_TRANSITO))
@@ -29,7 +29,7 @@ class ShipmentPhaseTest {
     }
 
     @Test
-    void unBultoEntregadoODevueltoYaNoCambia() {
+    void aDeliveredOrReturnedParcelNoLongerChanges() {
         assertThat(ShipmentPhase.avanza(ShipmentPhase.ENTREGADO, ShipmentPhase.DEVUELTO))
                 .isEqualTo(ShipmentPhase.ENTREGADO);
         assertThat(ShipmentPhase.avanza(ShipmentPhase.ENTREGADO, ShipmentPhase.EN_ALMACEN))
@@ -41,19 +41,19 @@ class ShipmentPhaseTest {
     }
 
     @Test
-    void laFaseDelPedidoEsLaDelBultoMenosAvanzadoSalvoDevolucionOIncidencia() {
-        assertThat(ShipmentPhase.delPedido(List.of(ShipmentPhase.EN_REPARTO, ShipmentPhase.EN_ADUANA)))
+    void theOrderPhaseIsTheLeastAdvancedParcelUnlessReturnOrIncident() {
+        assertThat(ShipmentPhase.fromOrder(List.of(ShipmentPhase.EN_REPARTO, ShipmentPhase.EN_ADUANA)))
                 .isEqualTo(ShipmentPhase.EN_ADUANA);
-        assertThat(ShipmentPhase.delPedido(Arrays.asList(ShipmentPhase.ENTREGADO, ShipmentPhase.INCIDENCIA)))
+        assertThat(ShipmentPhase.fromOrder(Arrays.asList(ShipmentPhase.ENTREGADO, ShipmentPhase.INCIDENCIA)))
                 .isEqualTo(ShipmentPhase.INCIDENCIA);
-        assertThat(ShipmentPhase.delPedido(List.of(ShipmentPhase.INCIDENCIA, ShipmentPhase.DEVUELTO)))
+        assertThat(ShipmentPhase.fromOrder(List.of(ShipmentPhase.INCIDENCIA, ShipmentPhase.DEVUELTO)))
                 .isEqualTo(ShipmentPhase.DEVUELTO);
-        assertThat(ShipmentPhase.delPedido(Arrays.asList(null, null))).isNull();
-        assertThat(ShipmentPhase.delPedido(List.of())).isNull();
+        assertThat(ShipmentPhase.fromOrder(Arrays.asList(null, null))).isNull();
+        assertThat(ShipmentPhase.fromOrder(List.of())).isNull();
     }
 
     @Test
-    void soloSeAvisaAlCompradorDeLasFasesQueNoCubreElAvisoDelPedido() {
+    void theBuyerIsOnlyNotifiedOfPhasesNotCoveredByTheOrderNotice() {
         assertThat(Arrays.stream(ShipmentPhase.values()).filter(ShipmentPhase::avisaAlComprador))
                 .containsExactly(ShipmentPhase.EN_REPARTO, ShipmentPhase.INCIDENCIA, ShipmentPhase.DEVUELTO);
         assertThat(ShipmentPhase.ENTREGADO.eventType()).isEqualTo("ORDER_DELIVERED");
@@ -64,22 +64,22 @@ class ShipmentPhaseTest {
     }
 
     @Test
-    void cadaTipoDeAvisoVuelveASuFase() {
-        assertThat(ShipmentPhase.deEvento("ORDER_OUT_FOR_DELIVERY")).isEqualTo(ShipmentPhase.EN_REPARTO);
-        assertThat(ShipmentPhase.deEvento("ORDER_PAID")).isNull();
-        assertThat(ShipmentPhase.deEvento(null)).isNull();
+    void eachNoticeTypeMapsBackToItsPhase() {
+        assertThat(ShipmentPhase.fromEvent("ORDER_OUT_FOR_DELIVERY")).isEqualTo(ShipmentPhase.EN_REPARTO);
+        assertThat(ShipmentPhase.fromEvent("ORDER_PAID")).isNull();
+        assertThat(ShipmentPhase.fromEvent(null)).isNull();
     }
 
     @Test
-    void elNombreGuardadoSeLeeYUnoQueYaNoExisteDaNulo() {
-        assertThat(ShipmentPhase.deNombre("EN_ADUANA")).isEqualTo(ShipmentPhase.EN_ADUANA);
-        assertThat(ShipmentPhase.deNombre(" ")).isNull();
-        assertThat(ShipmentPhase.deNombre(null)).isNull();
-        assertThat(ShipmentPhase.deNombre("YA_NO_EXISTE")).isNull();
+    void theStoredNameIsReadAndOneThatNoLongerExistsGivesNull() {
+        assertThat(ShipmentPhase.fromName("EN_ADUANA")).isEqualTo(ShipmentPhase.EN_ADUANA);
+        assertThat(ShipmentPhase.fromName(" ")).isNull();
+        assertThat(ShipmentPhase.fromName(null)).isNull();
+        assertThat(ShipmentPhase.fromName("YA_NO_EXISTE")).isNull();
     }
 
     @Test
-    void entregadoYDevueltoSonFinales() {
+    void deliveredAndReturnedAreFinal() {
         assertThat(ShipmentPhase.ENTREGADO.esFinal()).isTrue();
         assertThat(ShipmentPhase.DEVUELTO.esFinal()).isTrue();
         assertThat(ShipmentPhase.EN_REPARTO.esFinal()).isFalse();

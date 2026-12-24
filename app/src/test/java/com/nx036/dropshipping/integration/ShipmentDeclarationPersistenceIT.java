@@ -43,14 +43,14 @@ class ShipmentDeclarationPersistenceIT extends PersistenceITBase {
      * {@code customer_order}, así que no vale un identificador inventado.
      */
     private UUID pedido(String orderNumber) {
-        AddressEntity direccion = em.persist(AddressEntity.builder().fullName("Ana López").line1("Calle Mayor 1")
+        AddressEntity address = em.persist(AddressEntity.builder().fullName("Ana López").line1("Calle Mayor 1")
                 .city("Zaragoza").postalCode("50001").country("ES").createdAt(Instant.now()).build());
-        CustomerOrderEntity pedido = em.persist(CustomerOrderEntity.builder().orderNumber(orderNumber)
-                .source("PLATFORM").shippingAddress(direccion).status(OrderStatus.FORWARDED).subtotalCents(1200)
+        CustomerOrderEntity order = em.persist(CustomerOrderEntity.builder().orderNumber(orderNumber)
+                .source("PLATFORM").shippingAddress(address).status(OrderStatus.FORWARDED).subtotalCents(1200)
                 .shippingCents(0).taxCents(0).customsDutyCents(0).totalCents(1200).discountCents(0).currency("USD")
                 .placedAt(Instant.now()).build());
         em.flush();
-        return pedido.getId();
+        return order.getId();
     }
 
     private static OrderShipmentEntity bulto(UUID orderId, String waybill, Map<String, Object> declaration) {
@@ -60,7 +60,7 @@ class ShipmentDeclarationPersistenceIT extends PersistenceITBase {
     }
 
     /** Lo que se le declara al transportista: a quién va el paquete y qué lleva. */
-    private static Map<String, Object> declaracion() {
+    private static Map<String, Object> declaration() {
         Map<String, Object> receptor = new LinkedHashMap<>();
         receptor.put("firstName", "Ana");
         receptor.put("lastName", "López");
@@ -78,28 +78,28 @@ class ShipmentDeclarationPersistenceIT extends PersistenceITBase {
         linea.put("nspid", "1688-1000019252366-7654321");
         linea.put("spid", "4006381333931");
         linea.put("salesUrl", "https://nx036.com/catalog/reloj-1000019252366");
-        Map<String, Object> declaracion = new LinkedHashMap<>();
-        declaracion.put("receiver", receptor);
-        declaracion.put("lines", List.of(linea));
-        return declaracion;
+        Map<String, Object> declaration = new LinkedHashMap<>();
+        declaration.put("receiver", receptor);
+        declaration.put("lines", List.of(linea));
+        return declaration;
     }
 
     @Test
-    void laDeclaracionSeGuardaYSeReleeTalCualSeTransmitio() {
-        shipments.saveAndFlush(bulto(pedido("NX-DECL-1"), "WB-DECL-1", declaracion()));
+    void theDeclarationIsStoredAndReadBackExactlyAsTransmitted() {
+        shipments.saveAndFlush(bulto(pedido("NX-DECL-1"), "WB-DECL-1", declaration()));
         em.clear(); // sin vaciar la sesión se leería el objeto en memoria, no lo que hay en la columna
 
-        Optional<OrderShipmentEntity> releido = shipments.findByWaybillNumber("WB-DECL-1");
+        Optional<OrderShipmentEntity> reread = shipments.findByWaybillNumber("WB-DECL-1");
 
-        assertThat(releido).isPresent();
-        Map<String, Object> archivada = releido.get().getDeclaration();
-        assertThat(archivada).isNotNull();
+        assertThat(reread).isPresent();
+        Map<String, Object> archived = reread.get().getDeclaration();
+        assertThat(archived).isNotNull();
         @SuppressWarnings("unchecked")
-        Map<String, Object> receptor = (Map<String, Object>) archivada.get("receiver");
+        Map<String, Object> receptor = (Map<String, Object>) archived.get("receiver");
         assertThat(receptor).containsEntry("city", "Zaragoza").containsEntry("countryCode", "ES");
         assertThat(receptor.get("addressLines")).isEqualTo(List.of("Calle Mayor 1"));
         @SuppressWarnings("unchecked")
-        List<Map<String, Object>> lineas = (List<Map<String, Object>>) archivada.get("lines");
+        List<Map<String, Object>> lineas = (List<Map<String, Object>>) archived.get("lines");
         // Los ideogramas del CName tienen que llegar intactos: es el campo por el que el transportista
         // rechaza la guía si viene mal.
         assertThat(lineas).singleElement().satisfies(l -> {
@@ -113,13 +113,13 @@ class ShipmentDeclarationPersistenceIT extends PersistenceITBase {
     }
 
     @Test
-    void unEnvioSinDeclaracionSeGuardaIgualYSeReleeVacio() {
+    void aShipmentWithoutDeclarationIsStoredAnywayAndReadBackEmpty() {
         shipments.saveAndFlush(bulto(pedido("NX-DECL-2"), "WB-DECL-2", null));
         em.clear();
 
-        Optional<OrderShipmentEntity> releido = shipments.findByWaybillNumber("WB-DECL-2");
+        Optional<OrderShipmentEntity> reread = shipments.findByWaybillNumber("WB-DECL-2");
 
-        assertThat(releido).isPresent();
-        assertThat(releido.get().getDeclaration()).isNull();
+        assertThat(reread).isPresent();
+        assertThat(reread.get().getDeclaration()).isNull();
     }
 }

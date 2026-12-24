@@ -59,7 +59,7 @@ class BulkProductFieldsTest {
     // ---------------------------------------------------------------- lo que no viene, no se toca
 
     @Test
-    void unaFilaVaciaNoBorraNingunDatoYaCargado() {
+    void anEmptyRowErasesNoLoadedData() {
         ProductEntity p = existing();
         BulkProductDtoIn r = emptyRow();
 
@@ -79,7 +79,7 @@ class BulkProductFieldsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "   "})
-    void unTextoEnBlancoCuentaComoAusenteYNoPisaElDatoBueno(String blank) {
+    void aBlankTextCountsAsAbsentAndDoesNotOverwriteGoodData(String blank) {
         // Un CSV mal exportado llena las columnas vacías con "": tomarlo por bueno dejaría el producto
         // sin partida arancelaria y el envío sin poder declararse.
         ProductEntity p = existing();
@@ -100,7 +100,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unaListaVaciaTampocoPisaLaQueYaHabia() {
+    void anEmptyListDoesNotOverwriteTheExistingOneEither() {
         ProductEntity p = existing();
         p.setCertifications(List.of("CE"));
         BulkProductDtoIn r = emptyRow();
@@ -115,7 +115,7 @@ class BulkProductFieldsTest {
     // ---------------------------------------------------------------- lo que sí viene, se actualiza
 
     @Test
-    void lasMedidasQueLleganSustituyenALasAnteriores() {
+    void incomingMeasuresReplaceThePreviousOnes() {
         ProductEntity p = existing();
         BulkProductDtoIn r = emptyRow();
         r.setPackageWeightGrams(320);
@@ -129,7 +129,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void elTipoDeBateriaSeNormalizaAMayusculasPorqueSeComparaConConstantes() {
+    void batteryTypeIsUppercasedSinceItIsComparedWithConstants() {
         // De ese valor depende que el bulto vaya por un canal restringido o no.
         ProductEntity p = existing();
         BulkProductDtoIn r = emptyRow();
@@ -141,7 +141,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unVideoMarcaElProductoComoQueTieneVideo() {
+    void aVideoFlagsTheProductAsHavingVideo() {
         ProductEntity p = new ProductEntity();
         BulkProductDtoIn r = emptyRow();
         r.setVideoUrl("https://cdn/demo.mp4");
@@ -153,7 +153,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unaListaDeVideosTambienMarcaElProductoComoQueTieneVideo() {
+    void aVideoListAlsoFlagsTheProductAsHavingVideo() {
         ProductEntity p = new ProductEntity();
         BulkProductDtoIn r = emptyRow();
         r.setVideoUrls(List.of("https://cdn/a.mp4", "https://cdn/b.mp4"));
@@ -167,7 +167,7 @@ class BulkProductFieldsTest {
     // ---------------------------------------------------------------- desglose de reseñas
 
     @Test
-    void elNumeroDeResenasEsLaSumaDelDesgloseYLaMediaSaleDeEl() {
+    void reviewCountIsTheBreakdownSumAndTheAverageComesFromIt() {
         // 10×5 + 5×4 + 1×3 = 73 sobre 16 reseñas = 4,5625 -> 4,56
         ProductEntity p = new ProductEntity();
         BulkProductDtoIn r = emptyRow();
@@ -180,7 +180,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void siElProveedorDeclaraSuMediaNoSeSobrescribeConLaCalculada() {
+    void aSupplierDeclaredAverageIsNotOverwrittenByTheComputedOne() {
         // La media declarada es el dato del proveedor; la derivada es una aproximación nuestra.
         ProductEntity p = new ProductEntity();
         BulkProductDtoIn r = emptyRow();
@@ -194,7 +194,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unaClaveQueNoEsUnNumeroSeIgnoraSinTumbarLaFila() {
+    void aNonNumericKeyIsIgnoredWithoutFailingTheRow() {
         // Las claves llegan como texto desde JSON y a veces traen basura; tumbar la importación entera
         // por una clave rara costaría el lote completo.
         ProductEntity p = new ProductEntity();
@@ -214,7 +214,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unConteoNuloDentroDelDesgloseCuentaComoCero() {
+    void aNullCountInsideTheBreakdownCountsAsZero() {
         ProductEntity p = new ProductEntity();
         BulkProductDtoIn r = emptyRow();
         Map<String, Integer> breakdown = new LinkedHashMap<>();
@@ -229,7 +229,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unDesgloseTodoAceroNoInventaUnaMedia() {
+    void anAllZeroBreakdownDoesNotInventAnAverage() {
         // Dividir entre cero reventaría; y una media inventada engañaría al comprador.
         ProductEntity p = new ProductEntity();
         BulkProductDtoIn r = emptyRow();
@@ -242,7 +242,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void sinDesgloseElProductoConservaSusResenasAnteriores() {
+    void withoutBreakdownTheProductKeepsItsPreviousReviews() {
         ProductEntity p = existing();
         BulkProductDtoIn r = emptyRow();
         r.setRatingBreakdown(Map.of());
@@ -256,7 +256,7 @@ class BulkProductFieldsTest {
     // ---------------------------------------------------------------- logística por variante
 
     @Test
-    void elPesoYLasMedidasSeAplicanALaVarianteQueCoincidePorSku() {
+    void weightAndDimensionsApplyToTheVariantMatchedBySku() {
         // Es lo que permite que la reimportación de la "báscula" actualice cada talla sin tocar el resto.
         ProductEntity p = new ProductEntity();
         VariantEntityPair pair = variants("SKU-M", "SKU-L");
@@ -274,7 +274,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unaVarianteDeLaFilaQueNoCasaConNingunSkuSeIgnoraSinRomper() {
+    void aRowVariantMatchingNoSkuIsIgnoredWithoutBreaking() {
         ProductEntity p = new ProductEntity();
         VariantEntityPair pair = variants("SKU-M", "SKU-L");
         p.setVariants(List.of(pair.a(), pair.b()));
@@ -287,7 +287,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unaFilaSinVariantesNoTocaLasDelProducto() {
+    void aRowWithoutVariantsDoesNotTouchTheProducts() {
         ProductEntity p = new ProductEntity();
         VariantEntityPair pair = variants("SKU-M", "SKU-L");
         pair.a().setPackageWeightGrams(400);
@@ -301,7 +301,7 @@ class BulkProductFieldsTest {
     // ---------------------------------------------------------------- envío nacional por variante
 
     @Test
-    void cadaVarianteGuardaSuPropioEnvioNacional() {
+    void eachVariantStoresItsOwnDomesticShipping() {
         // El scraper calcula el envío chino por tramos de peso y lo manda POR VARIANTE: 6 CNY por
         // debajo de 500 g, 10 hasta 1 kg, 16 por encima. Si esto no se copiase, el campo llegaría en
         // el JSON y se perdería en silencio —Spring ignora lo que no conoce— y el ecommerce
@@ -312,8 +312,8 @@ class BulkProductFieldsTest {
         p.setVariants(List.of(pair.a(), pair.b()));
 
         BulkProductDtoIn r = emptyRow();
-        r.setVariants(List.of(variantConEnvio("SKU-M", new java.math.BigDecimal("10")),
-                variantConEnvio("SKU-L", new java.math.BigDecimal("16"))));
+        r.setVariants(List.of(variantWithShipping("SKU-M", new java.math.BigDecimal("10")),
+                variantWithShipping("SKU-L", new java.math.BigDecimal("16"))));
 
         BulkProductFields.applyVariantLogistics(p, r);
 
@@ -322,7 +322,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void siLaFilaNoTraeEnvioNoSePisaElQueYaTeniaLaVariante() {
+    void ifTheRowHasNoShippingTheVariantsIsNotOverwritten() {
         // Un null es "no hablo de esto", igual que el resto de la logística. Pisarlo con null
         // borraría el envío de cada variante en cualquier reimportación parcial —por ejemplo la
         // pasada de sólo pesos— y el pedido saldría sin flete.
@@ -340,7 +340,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unEnvioDeCeroSiSeGuardaPorqueEsUnImporteYNoUnaAusencia() {
+    void aZeroShippingIsStoredBecauseItIsAnAmountNotAnAbsence() {
         // Cero y "no viene" no son lo mismo: un proveedor con envío gratis declara 0, y tratarlo
         // como ausencia dejaría puesto el importe anterior y cobraría un flete que nadie paga.
         ProductEntity p = new ProductEntity();
@@ -349,7 +349,7 @@ class BulkProductFieldsTest {
         p.setVariants(List.of(pair.a(), pair.b()));
 
         BulkProductDtoIn r = emptyRow();
-        r.setVariants(List.of(variantConEnvio("SKU-M", java.math.BigDecimal.ZERO)));
+        r.setVariants(List.of(variantWithShipping("SKU-M", java.math.BigDecimal.ZERO)));
 
         BulkProductFields.applyVariantLogistics(p, r);
 
@@ -359,7 +359,7 @@ class BulkProductFieldsTest {
     // ---------------------------------------------------------------- traducciones extra
 
     @Test
-    void unIdiomaNuevoSeAnadeYUnoExistenteSeActualizaEnVezDeDuplicarse() {
+    void aNewLanguageIsAddedAndAnExistingOneUpdatedNotDuplicated() {
         // El catálogo se reimporta a menudo: acumular traducciones dejaría la vieja conviviendo con la nueva.
         ProductEntity p = new ProductEntity();
         p.setTranslations(new java.util.ArrayList<>(List.of(translationEntity("fr", "Ancien titre"))));
@@ -377,7 +377,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unaTraduccionSinTituloSeIgnoraPorqueDejariaElProductoSinNombreEnEseIdioma() {
+    void anUntitledTranslationIsIgnoredAsItWouldLeaveNoName() {
         ProductEntity p = new ProductEntity();
         p.setTranslations(new java.util.ArrayList<>());
 
@@ -390,7 +390,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unaDescripcionCortaDemasiadoLargaSeCapaEnVezDeTumbarLaFila() {
+    void anOverlongShortDescriptionIsCappedInsteadOfFailingTheRow() {
         // La columna admite 2000 caracteres; una descripción larga de 1688 la desbordaba.
         ProductEntity p = new ProductEntity();
         p.setTranslations(new java.util.ArrayList<>());
@@ -404,7 +404,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void sinDescripcionSeUsaElTituloParaNoDejarElCampoVacio() {
+    void withoutDescriptionTheTitleIsUsedSoTheFieldIsNotEmpty() {
         ProductEntity p = new ProductEntity();
         p.setTranslations(new java.util.ArrayList<>());
 
@@ -439,7 +439,7 @@ class BulkProductFieldsTest {
         return v;
     }
 
-    private static BulkProductDtoIn.BulkVariant variantConEnvio(String sku, java.math.BigDecimal envio) {
+    private static BulkProductDtoIn.BulkVariant variantWithShipping(String sku, java.math.BigDecimal envio) {
         BulkProductDtoIn.BulkVariant v = new BulkProductDtoIn.BulkVariant();
         v.setSku(sku);
         v.setShippingCny(envio);
@@ -460,7 +460,7 @@ class BulkProductFieldsTest {
     // ---------------------------------------------------------------- traducciones de los ejes
 
     @Test
-    void lasTraduccionesDelValorSeEmparejanPorSuTextoEnChino() {
+    void valueTranslationsAreMatchedByTheirChineseText() {
         // El chino es la clave estable que viene del proveedor; el texto traducido cambia entre cargas.
         ProductEntity p = productWithColour("红色");
         BulkProductDtoIn r = emptyRow();
@@ -474,7 +474,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void reimportarReemplazaLasTraduccionesDelValorEnVezDeAcumularlas() {
+    void reimportingReplacesValueTranslationsInsteadOfPilingThemUp() {
         // Reimportar es la forma de corregir una traducción mala: acumular dejaría la vieja conviviendo
         // con la nueva y el escaparate mostraría una u otra según el orden.
         ProductEntity p = productWithColour("红色");
@@ -492,7 +492,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unValorSinTraduccionesEnLaFilaConservaLasQueYaTenia() {
+    void aValueWithoutTranslationsInTheRowKeepsItsExistingOnes() {
         ProductEntity p = productWithColour("红色");
         VariantValueEntity value = p.getVariantOptions().get(0).getValues().get(0);
         value.getTranslations()
@@ -508,7 +508,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unaTraduccionConIdiomaOValorEnBlancoSeDescarta() {
+    void aTranslationWithBlankLanguageOrValueIsDiscarded() {
         ProductEntity p = productWithColour("红色");
         BulkProductDtoIn r = emptyRow();
         Map<String, String> trs = new LinkedHashMap<>();
@@ -523,7 +523,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unaFilaSinEjesNoTocaLasTraduccionesExistentes() {
+    void aRowWithoutAxesDoesNotTouchExistingTranslations() {
         ProductEntity p = productWithColour("红色");
         VariantValueEntity value = p.getVariantOptions().get(0).getValues().get(0);
         value.getTranslations()
@@ -552,7 +552,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void lasSenalesDeCalidadDelOrigenSeGuardanCuandoLleganEnLaFila() {
+    void sourceQualitySignalsAreStoredWhenTheyArriveInTheRow() {
         ProductEntity p = new ProductEntity();
         BulkProductDtoIn r = new BulkProductDtoIn();
         r.setRepurchaseRate(new BigDecimal("55.0"));
@@ -565,7 +565,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unaFilaSinSenalesDeCalidadNoBorraLasQueYaTeniaElProducto() {
+    void aRowWithoutQualitySignalsDoesNotEraseExistingOnes() {
         ProductEntity p = new ProductEntity();
         p.setRepurchaseRate(new BigDecimal("42.0"));
         p.setReviewsSummary("resumen anterior");
@@ -578,7 +578,7 @@ class BulkProductFieldsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "   "})
-    void unResumenDeOpinionesEnBlancoNoPisaElQueYaHabia(String blank) {
+    void aBlankReviewSummaryDoesNotOverwriteTheExistingOne(String blank) {
         ProductEntity p = new ProductEntity();
         p.setReviewsSummary("resumen bueno");
         BulkProductDtoIn r = new BulkProductDtoIn();
@@ -592,7 +592,7 @@ class BulkProductFieldsTest {
     // ---------------------------------------------------------------- países donde está el producto
 
     @Test
-    void sinPaisesEnLaFilaLosQueYaTieneElProductoSeConservan() {
+    void withoutCountriesInTheRowTheProductKeepsItsOwn() {
         // Una reimportación del scraper no habla de países: si los borrase, cada pasada dejaría el filtro por
         // país vacío hasta que alguien los volviera a teclear en el panel.
         ProductEntity p = existing();
@@ -604,7 +604,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void conPaisesEnLaFilaQuedaExactamenteLoQueLlega() {
+    void withCountriesInTheRowExactlyWhatArrivesRemains() {
         ProductEntity p = existing();
         p.getStockCountries().addAll(List.of("CN", "ES"));
         BulkProductDtoIn r = emptyRow();
@@ -616,7 +616,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unaListaVaciaQuitaTodos() {
+    void anEmptyListRemovesAll() {
         // El bus es un «así queda ahora»: si en PRE se quitaron todos, en PRO también.
         ProductEntity p = existing();
         p.getStockCountries().add("ES");
@@ -629,7 +629,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unPaisQueNoEsIsoRechazaLaFila() {
+    void aNonIsoCountryRejectsTheRow() {
         BulkProductDtoIn r = emptyRow();
         r.setStockCountries(List.of("ES", "ZZ"));
 
@@ -639,7 +639,7 @@ class BulkProductFieldsTest {
 
     /** El mapa de idiomas se escribe DESPUÉS del escritor: sin la misma regla, la basura volvía a entrar. */
     @Test
-    void elMapaDeIdiomasTampocoMeteBasuraEnLaFichaChina() {
+    void theLanguageMapPutsNoGarbageInTheChineseSheetEither() {
         ProductEntity p = ProductEntity.builder().build();
         BulkProductDtoIn.BulkTranslation zh = new BulkProductDtoIn.BulkTranslation();
         zh.setTitle("浅色修身弹力九分裤");
@@ -656,7 +656,7 @@ class BulkProductFieldsTest {
     }
 
     @Test
-    void unaDescripcionChinaBuenaDelMapaSiEntra() {
+    void aGoodChineseDescriptionFromTheMapGoesIn() {
         ProductEntity p = ProductEntity.builder().build();
         BulkProductDtoIn.BulkTranslation zh = new BulkProductDtoIn.BulkTranslation();
         zh.setTitle("九分裤");

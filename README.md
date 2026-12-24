@@ -114,7 +114,7 @@ Cinco reglas que ya costaron dinero cuando no se respetaron:
   **Al cambiar el global** (y en `quickEdit`, `bulkUpdateSurcharge`, `bulkUpdateSubsidy`, las promociones,
   las **reglas de margen** y el **ajuste MOQ**) la réplica que recibe la petición vacía sus cachés de precio
   y **avisa a las demás por Redis pub/sub** (canal `nexadrop:precio:invalidado`,
-  `InvalidacionDePreciosEntreReplicas`, después del commit): cada réplica vacía `pricing`, `pdp`, `summary`,
+  `CrossReplicaPriceInvalidation`, después del commit): cada réplica vacía `pricing`, `pdp`, `summary`,
   `product-list` y `home-sections`, olvida las reglas de margen que `MarginService` guarda en memoria y
   recarga el global, en segundos. Hasta el 17-dic-2026 las reglas de margen y el MOQ no avisaban: una regla
   nueva tardó unos 7 minutos en verse en la otra réplica de PRE, y el MOQ ni siquiera vaciaba los precios de
@@ -124,7 +124,7 @@ Cinco reglas que ya costaron dinero cuando no se respetaron:
   caché `pricing` (5 min en memoria; 20 con caché distribuida). Los endpoints de administración responden
   `Cache-Control: no-store`, así que el navegador no congela la ficha del admin.
   Los cambios por lote (bus, carga masiva) se anotan con `anotaCambioDePrecio(ids)` y se vuelcan como mucho cada
-  15 s; una rebaja que empieza o acaba sola la detecta `VigilanteDeRebajas` cada minuto en cada réplica
+  15 s; una rebaja que empieza o acaba sola la detecta `PromotionWatcher` cada minuto en cada réplica
   (17-dic-2026).
 - **Manda el porcentaje MÁS INMEDIATO** (28-sep-2026): si un tramo declara el suyo, ese sustituye a
   los del producto —margen interno y recargo—, no se suma. Antes se sumaban, y un tramo escrito al

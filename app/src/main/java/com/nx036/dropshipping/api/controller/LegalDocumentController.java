@@ -32,17 +32,17 @@ public class LegalDocumentController {
     @GetMapping("/{docType}")
     public ResponseEntity<Map<String, Object>> get(@PathVariable String docType,
             @RequestParam(defaultValue = "es") String lang) {
-        if (!service.tipoValido(docType)) {
+        if (!service.isValidType(docType)) {
             return ResponseEntity.notFound().build();
         }
         return service.publicado(docType, lang).map(d -> ResponseEntity.ok()
                 // Cinco minutos: un texto legal cambia muy de tarde en tarde, pero cuando cambia
                 // conviene que llegue pronto — el usuario acaba de recibir un correo diciéndoselo.
-                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePublic()).body(cuerpo(d)))
+                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePublic()).body(body(d)))
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
-    private Map<String, Object> cuerpo(LegalDocumentEntity d) {
+    private Map<String, Object> body(LegalDocumentEntity d) {
         return Map.of("docType", d.getDocType(), "lang", d.getLang(), "title", d.getTitle(), "version", d.getVersion(),
                 "body", d.getBody());
     }

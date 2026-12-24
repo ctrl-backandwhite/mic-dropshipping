@@ -38,38 +38,38 @@ class PasswordResetCodeIT extends BaseIntegration {
 
     private static final String CONFIRM = "/api/auth/password-reset/confirm";
     private static final String EMAIL = "olvido@nx036.test";
-    private static final String NUEVA = "N3w-P@ssw0rd!x";
-    private static final Pattern SEIS_CIFRAS = Pattern.compile("(?<!\\d)\\d{6}(?!\\d)");
+    private static final String NEW = "N3w-P@ssw0rd!x";
+    private static final Pattern SIX_DIGITS = Pattern.compile("(?<!\\d)\\d{6}(?!\\d)");
 
     @MockitoBean
     private EmailQueueService emailQueue;
     @Autowired
     private UserUseCase userUseCase;
 
-    private UUID usuario;
+    private UUID user;
     private String codigo;
     private String enlace;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
-    void pedirElCodigo() {
-        usuario = UUID.randomUUID();
+    void requestTheCode() {
+        user = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO users (id, email, role, active, language, country, display_name, created_at,"
                 + " updated_at, google_linked, marketing_opt_out, free_trial_used) VALUES (?, ?, 'USER', true, 'es',"
-                + " 'ES', 'Olvido', now(), now(), false, false, false)", usuario, EMAIL);
+                + " 'ES', 'Olvido', now(), now(), false, false, false)", user, EMAIL);
 
         userUseCase.requestPasswordReset(EMAIL);
 
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
         verify(emailQueue, atLeastOnce()).enqueue(eq(EMAIL), anyString(), anyString(), vars.capture());
-        Matcher m = SEIS_CIFRAS.matcher((String) vars.getValue().get("bodyHtml"));
+        Matcher m = SIX_DIGITS.matcher((String) vars.getValue().get("bodyHtml"));
         assertThat(m.find()).isTrue();
         codigo = m.group();
         enlace = ((String) vars.getValue().get("ctaUrl")).replaceAll(".*token=", "");
     }
 
-    private WebTestClient.ResponseSpec confirma(Map<String, Object> cuerpo) {
-        return client.post().uri(CONFIRM).contentType(MediaType.APPLICATION_JSON).bodyValue(cuerpo).exchange();
+    private WebTestClient.ResponseSpec confirm(Map<String, Object> body) {
+        return client.post().uri(CONFIRM).contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange();
     }
 
     private static String otro(String codigo) {
@@ -78,39 +78,39 @@ class PasswordResetCodeIT extends BaseIntegration {
 
     @Test
     @DisplayName("el código correcto cambia la contraseña y consume la solicitud (el enlace del mismo correo también muere)")
-    void codigoCorrecto() {
+    void correctCode() {
         String antes = jdbcTemplate.queryForObject("SELECT coalesce(password_hash, '') FROM users WHERE id = ?",
-                String.class, usuario);
+                String.class, user);
 
-        confirma(Map.of("email", EMAIL, "code", codigo, "newPassword", NUEVA)).expectStatus().isNoContent();
+        confirm(Map.of("email", EMAIL, "code", codigo, "newPassword", NEW)).expectStatus().isNoContent();
 
-        String despues = jdbcTemplate.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class,
-                usuario);
-        assertThat(despues).isNotBlank().isNotEqualTo(antes);
+        String after = jdbcTemplate.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class,
+                user);
+        assertThat(after).isNotBlank().isNotEqualTo(antes);
         assertThat(
                 jdbcTemplate.queryForObject("SELECT consumed_at IS NOT NULL FROM password_reset_token", Boolean.class))
                 .isTrue();
-        confirma(Map.of("token", enlace, "newPassword", NUEVA + "2")).expectStatus().is4xxClientError();
+        confirm(Map.of("token", enlace, "newPassword", NEW + "2")).expectStatus().is4xxClientError();
     }
 
     @Test
     @DisplayName("el enlace de siempre sigue funcionando")
-    void elEnlaceSigue() {
-        confirma(Map.of("token", enlace, "newPassword", NUEVA)).expectStatus().isNoContent();
-        assertThat(jdbcTemplate.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class, usuario))
+    void theLinkStillWorks() {
+        confirm(Map.of("token", enlace, "newPassword", NEW)).expectStatus().isNoContent();
+        assertThat(jdbcTemplate.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class, user))
                 .isNotBlank();
     }
 
     @Test
     @DisplayName("cada código erróneo queda anotado en la base y al 5.º la solicitud muere: el bueno ya no sirve")
-    void cincoIntentosPersisten() {
+    void fiveAttemptsPersist() {
         for (int i = 1; i <= 4; i++) {
-            confirma(Map.of("email", EMAIL, "code", otro(codigo), "newPassword", NUEVA)).expectStatus().isEqualTo(422);
+            confirm(Map.of("email", EMAIL, "code", otro(codigo), "newPassword", NEW)).expectStatus().isEqualTo(422);
             assertThat(jdbcTemplate.queryForObject("SELECT code_attempts FROM password_reset_token", Integer.class))
                     .isEqualTo(i);
         }
         // El 5.º: error, y la fila queda consumida.
-        confirma(Map.of("email", EMAIL, "code", otro(codigo), "newPassword", NUEVA)).expectStatus().isEqualTo(422);
+        confirm(Map.of("email", EMAIL, "code", otro(codigo), "newPassword", NEW)).expectStatus().isEqualTo(422);
         assertThat(jdbcTemplate.queryForObject("SELECT code_attempts FROM password_reset_token", Integer.class))
                 .isEqualTo(5);
         assertThat(
@@ -119,29 +119,29 @@ class PasswordResetCodeIT extends BaseIntegration {
 
         // Con el código BUENO, pero tarde: no entra (aquí puede cortar antes el límite por IP, 5 por hora, que también
         // vale; lo que se afirma es que la contraseña NO cambia).
-        confirma(Map.of("email", EMAIL, "code", codigo, "newPassword", NUEVA)).expectStatus().is4xxClientError();
+        confirm(Map.of("email", EMAIL, "code", codigo, "newPassword", NEW)).expectStatus().is4xxClientError();
         assertThat(jdbcTemplate.queryForObject("SELECT coalesce(password_hash, '') FROM users WHERE id = ?",
-                String.class, usuario)).isEmpty();
+                String.class, user)).isEmpty();
     }
 
     @Test
     @DisplayName("un correo que no existe da el MISMO estado y cuerpo de error que un código malo")
-    void sinEnumeracion() {
-        byte[] malo = confirma(Map.of("email", EMAIL, "code", otro(codigo), "newPassword", NUEVA)).expectStatus()
+    void noEnumeration() {
+        byte[] bad = confirm(Map.of("email", EMAIL, "code", otro(codigo), "newPassword", NEW)).expectStatus()
                 .isEqualTo(422).expectBody().returnResult().getResponseBody();
-        byte[] inexistente = confirma(Map.of("email", "nadie@nx036.test", "code", codigo, "newPassword", NUEVA))
+        byte[] missing = confirm(Map.of("email", "nadie@nx036.test", "code", codigo, "newPassword", NEW))
                 .expectStatus().isEqualTo(422).expectBody().returnResult().getResponseBody();
 
-        assertThat(new String(inexistente).replaceAll("\"timestamp\":\"[^\"]*\"", ""))
-                .isEqualTo(new String(malo).replaceAll("\"timestamp\":\"[^\"]*\"", ""));
+        assertThat(new String(missing).replaceAll("\"timestamp\":\"[^\"]*\"", ""))
+                .isEqualTo(new String(bad).replaceAll("\"timestamp\":\"[^\"]*\"", ""));
     }
 
     @Test
     @DisplayName("pedir otro correo invalida el código anterior")
-    void otroCorreoInvalidaElAnterior() {
+    void anotherEmailInvalidatesThePrevious() {
         userUseCase.requestPasswordReset(EMAIL);
 
-        confirma(Map.of("email", EMAIL, "code", codigo, "newPassword", NUEVA)).expectStatus().isEqualTo(422);
+        confirm(Map.of("email", EMAIL, "code", codigo, "newPassword", NEW)).expectStatus().isEqualTo(422);
     }
 
     /**
@@ -151,32 +151,32 @@ class PasswordResetCodeIT extends BaseIntegration {
      */
     @Test
     @DisplayName("las confirmaciones simultáneas no se saltan los 5 intentos: el contador llega a 5 y la solicitud muere")
-    void confirmacionesSimultaneasNoSeSaltanElTope() throws InterruptedException {
-        int hilos = 12;
-        ExecutorService pool = Executors.newFixedThreadPool(hilos);
-        CountDownLatch salida = new CountDownLatch(1);
-        AtomicInteger fallos = new AtomicInteger();
-        for (int i = 0; i < hilos; i++) {
+    void simultaneousConfirmationsDoNotBypassTheCap() throws InterruptedException {
+        int threads = 12;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch output = new CountDownLatch(1);
+        AtomicInteger failures = new AtomicInteger();
+        for (int i = 0; i < threads; i++) {
             pool.submit(() -> {
                 try {
-                    salida.await();
-                    userUseCase.confirmPasswordResetWithCode(EMAIL, otro(codigo), NUEVA);
+                    output.await();
+                    userUseCase.confirmPasswordResetWithCode(EMAIL, otro(codigo), NEW);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 } catch (RuntimeException e) {
-                    fallos.incrementAndGet();
+                    failures.incrementAndGet();
                 }
             });
         }
-        salida.countDown();
+        output.countDown();
         pool.shutdown();
         assertThat(pool.awaitTermination(60, TimeUnit.SECONDS)).isTrue();
 
-        assertThat(fallos.get()).isEqualTo(hilos);
-        Integer intentos = jdbcTemplate.queryForObject("SELECT code_attempts FROM password_reset_token", Integer.class);
-        Boolean consumida = jdbcTemplate.queryForObject("SELECT consumed_at IS NOT NULL FROM password_reset_token",
+        assertThat(failures.get()).isEqualTo(threads);
+        Integer attempts = jdbcTemplate.queryForObject("SELECT code_attempts FROM password_reset_token", Integer.class);
+        Boolean consumed = jdbcTemplate.queryForObject("SELECT consumed_at IS NOT NULL FROM password_reset_token",
                 Boolean.class);
-        assertThat(intentos).isEqualTo(5);
-        assertThat(consumida).isTrue();
+        assertThat(attempts).isEqualTo(5);
+        assertThat(consumed).isTrue();
     }
 }

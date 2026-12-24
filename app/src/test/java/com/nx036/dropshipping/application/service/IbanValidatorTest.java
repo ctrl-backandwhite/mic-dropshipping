@@ -7,13 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class IbanValidatorTest {
     @Test
-    void aceptaIbanValido() {
+    void acceptsValidIban() {
         assertTrue(IbanValidator.isValid("ES9121000418450200051332"));
         assertTrue(IbanValidator.isValid("es91 2100 0418 4502 0005 1332"));
     }
 
     @Test
-    void rechazaIbanInvalido() {
+    void rejectsInvalidIban() {
         assertFalse(IbanValidator.isValid("ES0021000418450200051332"));
         assertFalse(IbanValidator.isValid("XX"));
         assertFalse(IbanValidator.isValid(null));

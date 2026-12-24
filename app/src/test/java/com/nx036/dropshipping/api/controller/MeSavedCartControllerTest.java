@@ -49,7 +49,7 @@ class MeSavedCartControllerTest {
     }
 
     @Test
-    void listarUsaElUsuarioAutenticado() {
+    void listUsesTheAuthenticatedUser() {
         List<SavedCartItemDto> expected = List.of(dto());
         when(service.list(userId)).thenReturn(expected);
 
@@ -57,7 +57,7 @@ class MeSavedCartControllerTest {
     }
 
     @Test
-    void guardarDelegaEnUpsertConElUsuario() {
+    void saveDelegatesToUpsertWithTheUser() {
         SavedCartItemDto item = dto();
         controller.save(auth, item);
 
@@ -65,7 +65,7 @@ class MeSavedCartControllerTest {
     }
 
     @Test
-    void fusionarDelegaEnMergeConLaLista() {
+    void mergeDelegatesToMergeWithTheList() {
         List<SavedCartItemDto> items = List.of(dto());
         controller.merge(auth, items);
 
@@ -73,7 +73,7 @@ class MeSavedCartControllerTest {
     }
 
     @Test
-    void quitarConVariantePasaElVariantId() {
+    void removeWithVariantPassesTheVariantId() {
         UUID variantId = UUID.randomUUID();
         controller.remove(auth, productId, variantId);
 
@@ -81,7 +81,7 @@ class MeSavedCartControllerTest {
     }
 
     @Test
-    void quitarSinVariantePasaNull() {
+    void removeWithoutVariantPassesNull() {
         controller.remove(auth, productId, null);
 
         verify(service).remove(userId, productId, null);

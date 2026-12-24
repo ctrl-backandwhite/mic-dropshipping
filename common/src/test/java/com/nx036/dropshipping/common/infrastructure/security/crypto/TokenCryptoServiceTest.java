@@ -82,24 +82,24 @@ class TokenCryptoServiceTest {
      * rotar se podía leer: claves de firma JWK, secretos 2FA, tokens de tiendas e IBAN de afiliados.
      */
     @Test
-    void tras_rotar_poniendo_la_clave_nueva_delante_lo_cifrado_con_la_vieja_se_sigue_leyendo() {
-        String vieja = kek();
-        String nueva = kek();
-        String cifradoAntes = service(vieja).encrypt("ES9121000418450200051332");
+    void after_rotating_with_the_new_key_first_old_ciphertext_is_still_read() {
+        String oldOne = kek();
+        String newOne = kek();
+        String encryptedBefore = service(oldOne).encrypt("ES9121000418450200051332");
 
-        TokenCryptoService rotado = service(nueva + "," + vieja);
+        TokenCryptoService rotated = service(newOne + "," + oldOne);
 
-        assertThat(rotado.decrypt(cifradoAntes)).isEqualTo("ES9121000418450200051332");
-        assertThat(service(nueva).decrypt(rotado.encrypt("nuevo"))).isEqualTo("nuevo");
+        assertThat(rotated.decrypt(encryptedBefore)).isEqualTo("ES9121000418450200051332");
+        assertThat(service(newOne).decrypt(rotated.encrypt("nuevo"))).isEqualTo("nuevo");
     }
 
     @Test
-    void sin_ninguna_clave_que_lo_abra_el_descifrado_falla_y_no_devuelve_basura() {
-        String cifrado = service(kek()).encrypt("secreto");
+    void with_no_key_that_opens_it_decryption_fails_and_returns_no_garbage() {
+        String encrypted = service(kek()).encrypt("secreto");
 
-        TokenCryptoService otra = service(kek() + "," + kek());
+        TokenCryptoService other = service(kek() + "," + kek());
 
-        assertThatExceptionOfType(TokenCryptoService.CryptoException.class).isThrownBy(() -> otra.decrypt(cifrado));
+        assertThatExceptionOfType(TokenCryptoService.CryptoException.class).isThrownBy(() -> other.decrypt(encrypted));
     }
 
     /*-
@@ -107,7 +107,7 @@ class TokenCryptoServiceTest {
      * normal, y en el siguiente reinicio todo lo guardado (IBAN, 2FA, claves de firma) quedaba ilegible.
      */
     @Test
-    void con_la_clave_obligatoria_y_sin_configurar_no_arranca() {
+    void with_the_key_required_and_not_configured_it_does_not_start() {
         TokenCryptoService svc = new TokenCryptoService("", true);
 
         assertThatIllegalStateException().isThrownBy(() -> ReflectionTestUtils.invokeMethod(svc, "init"))
@@ -115,7 +115,7 @@ class TokenCryptoServiceTest {
     }
 
     @Test
-    void con_la_clave_obligatoria_y_configurada_arranca_normal() {
+    void with_the_key_required_and_configured_it_starts_normally() {
         TokenCryptoService svc = new TokenCryptoService(kek(), true);
         ReflectionTestUtils.invokeMethod(svc, "init");
 

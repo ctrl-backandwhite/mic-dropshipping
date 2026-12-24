@@ -36,14 +36,14 @@ import static org.mockito.Mockito.when;
 class PartnerWebhookDispatcherServiceTest {
 
     @BeforeAll
-    static void permitirDestinosLocales() {
+    static void allowLocalDestinations() {
         // Estos casos llaman a un servidor de pruebas en 127.0.0.1, que la protección anti-SSRF rechaza
         // por diseño. Se abre aquí y se cierra al terminar, para no dejarlo abierto a otros tests.
         PublicHttpUrl.allowPrivateTargets(true);
     }
 
     @AfterAll
-    static void restaurarProteccion() {
+    static void restoreProtection() {
         PublicHttpUrl.allowPrivateTargets(false);
     }
 
@@ -55,25 +55,25 @@ class PartnerWebhookDispatcherServiceTest {
     PartnerWebhookDispatcherService service;
 
     private static final String SELECT_APPS = "SELECT id FROM partner_app WHERE active = true AND webhook_url IS NOT NULL AND webhook_url <> ''";
-    private static final String SELECT_DUENO = "SELECT id FROM partner_app WHERE id = ? AND active = true AND webhook_url IS NOT NULL AND webhook_url <> ''";
+    private static final String SELECT_OWNER = "SELECT id FROM partner_app WHERE id = ? AND active = true AND webhook_url IS NOT NULL AND webhook_url <> ''";
 
     // ----- publish -----
 
     @Test
-    void unEventoDePedidoSoloLlegaAlSocioDuenoDelPedido() {
-        UUID dueno = UUID.randomUUID();
-        when(jdbc.queryForList(SELECT_DUENO, dueno)).thenReturn(List.of(Map.of("id", dueno)));
+    void anOrderEventReachesOnlyThePartnerOwningTheOrder() {
+        UUID owner = UUID.randomUUID();
+        when(jdbc.queryForList(SELECT_OWNER, owner)).thenReturn(List.of(Map.of("id", owner)));
 
-        service.publish("order.created", "evt-1", Map.of("orderId", "1", "partnerAppId", dueno));
+        service.publish("order.created", "evt-1", Map.of("orderId", "1", "partnerAppId", owner));
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
-        verify(jdbc).update(sql.capture(), any(), eq(dueno), any(), any());
+        verify(jdbc).update(sql.capture(), any(), eq(owner), any(), any());
         assertThat(sql.getValue()).contains("INSERT INTO partner_webhook_delivery").contains("'PENDING'");
         verify(jdbc, never()).queryForList(SELECT_APPS);
     }
 
     @Test
-    void unPedidoDelEscaparateNoSeAvisaANingunSocio() {
+    void aStorefrontOrderIsNotNotifiedToAnyPartner() {
         service.publish("order.created", "evt-1", Map.of("orderId", "1"));
 
         verifyNoInteractions(jdbc);
@@ -82,7 +82,7 @@ class PartnerWebhookDispatcherServiceTest {
     @Test
     void publish_serializesEnvelopeWithEventMetadataIntoPayload() {
         UUID app1 = UUID.randomUUID();
-        when(jdbc.queryForList(SELECT_DUENO, app1)).thenReturn(List.of(Map.of("id", app1)));
+        when(jdbc.queryForList(SELECT_OWNER, app1)).thenReturn(List.of(Map.of("id", app1)));
 
         service.publish("order.shipped", "evt-9", Map.of("partnerAppId", app1));
 

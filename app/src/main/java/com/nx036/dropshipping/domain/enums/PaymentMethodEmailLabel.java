@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.domain.enums;
 
-import com.nx036.dropshipping.common.domain.enums.Idiomas;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 
 /**
  * Textos del correo con el CÓDIGO para confirmar la eliminación de un método de pago, en los 8 idiomas.
@@ -42,7 +42,7 @@ public enum PaymentMethodEmailLabel {
             String nl) {
 
         String of(String lang) {
-            return switch (Idiomas.corto(lang)) {
+            return switch (Languages.shortened(lang)) {
                 case "en" -> en;
                 case "pt" -> pt;
                 case "zh" -> zh;

@@ -2,7 +2,7 @@ package com.nx036.dropshipping.infrastructure.security.oauth;
 
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
-import com.nx036.dropshipping.common.infrastructure.security.RutaDeLaPeticion;
+import com.nx036.dropshipping.common.infrastructure.security.RequestPath;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,7 +31,7 @@ public class JwtRevocationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
-        String path = RutaDeLaPeticion.de(req);
+        String path = RequestPath.de(req);
         if (!path.startsWith("/api/v1/partner/")) {
             chain.doFilter(req, res);
             return;

@@ -41,7 +41,7 @@ class PackOrderRegistrationRepositoryIT extends BaseIntegration {
 
     @Test
     @DisplayName("un mismo grupo de un pedido no puede registrarse dos veces: el índice único (pedido, grupo) lo impide")
-    void unGrupoNoPuedeTenerDosRegistros() {
+    void aGroupCannotHaveTwoRegistrations() {
         UUID order = UUID.randomUUID();
         repository.saveAndFlush(row(order, PackOrderRegistrationStatus.SUBMITTING));
 
@@ -51,35 +51,35 @@ class PackOrderRegistrationRepositoryIT extends BaseIntegration {
 
     @Test
     @DisplayName("un pedido repartido puede tener un registro por grupo, y vuelven en orden de grupo")
-    void unPedidoPuedeTenerUnRegistroPorGrupo() {
+    void anOrderCanHaveOneRegistrationPerGroup() {
         // Qué se rompería: con el índice único antiguo (solo order_id) el segundo grupo de un pedido de
         // varias guías no podía guardarse, y el pedido se quedaba sin registrar en el almacén.
         UUID order = UUID.randomUUID();
         PackOrderRegistrationEntity segundo = row(order, PackOrderRegistrationStatus.PENDING);
-        segundo.setGrupo(2);
+        segundo.setDispatchGroup(2);
         repository.saveAndFlush(segundo);
         repository.saveAndFlush(row(order, PackOrderRegistrationStatus.REGISTERED));
 
-        assertThat(repository.findByOrderIdOrderByGrupoAsc(order)).extracting(PackOrderRegistrationEntity::getGrupo)
+        assertThat(repository.findByOrderIdOrderByDispatchGroupAsc(order)).extracting(PackOrderRegistrationEntity::getDispatchGroup)
                 .containsExactly(1, 2);
     }
 
     @Test
     @DisplayName("yt_number admite las guías de un grupo grande, más de 64 caracteres")
-    void ytNumberAdmiteMuchasGuias() {
+    void ytNumberAcceptsManyWaybills() {
         // Qué se rompería: con varchar(64), la cuarta guía (18 caracteres cada una y una coma) reventaba el alta.
         UUID order = UUID.randomUUID();
         PackOrderRegistrationEntity r = row(order, PackOrderRegistrationStatus.PENDING);
-        String guias = String.join(",", java.util.Collections.nCopies(6, "YT2985214858472369"));
-        r.setYtNumber(guias);
+        String waybills = String.join(",", java.util.Collections.nCopies(6, "YT2985214858472369"));
+        r.setYtNumber(waybills);
         repository.saveAndFlush(r);
 
-        assertThat(repository.findByOrderIdOrderByGrupoAsc(order).get(0).getYtNumber()).isEqualTo(guias);
+        assertThat(repository.findByOrderIdOrderByDispatchGroupAsc(order).get(0).getYtNumber()).isEqualTo(waybills);
     }
 
     @Test
     @DisplayName("la migración v200 se puede aplicar dos veces sin romper y deja el índice único por (pedido, grupo)")
-    void laMigracionEsIdempotente() throws Exception {
+    void theMigrationIsIdempotent() throws Exception {
         // Qué se rompería: una migración que falla al repetirse tumba el despliegue si Liquibase la reaplica
         // tras una restauración o un cambio de checksum.
         String sql;
@@ -87,11 +87,11 @@ class PackOrderRegistrationRepositoryIT extends BaseIntegration {
                 .getResourceAsStream("/db/changelog/schema-v200-pedido-de-almacen-por-grupo.sql")) {
             sql = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         }
-        String sinComentarios = sql.lines().filter(l -> !l.startsWith("--"))
+        String withoutComments = sql.lines().filter(l -> !l.startsWith("--"))
                 .collect(java.util.stream.Collectors.joining("\n"));
 
-        jdbcTemplate.execute(sinComentarios);
-        jdbcTemplate.execute(sinComentarios);
+        jdbcTemplate.execute(withoutComments);
+        jdbcTemplate.execute(withoutComments);
 
         List<String> indices = jdbcTemplate.queryForList(
                 "SELECT indexname FROM pg_indexes WHERE tablename = 'yunfulfillment_pack_order'", String.class);
@@ -101,55 +101,55 @@ class PackOrderRegistrationRepositoryIT extends BaseIntegration {
 
     @Test
     @DisplayName("la reserva solo parte de los estados permitidos y cuenta el intento")
-    void laReservaSoloParteDeLosEstadosPermitidos() {
+    void reservationOnlyStartsFromAllowedStatuses() {
         UUID order = UUID.randomUUID();
-        PackOrderRegistrationEntity registrado = repository
+        PackOrderRegistrationEntity registered = repository
                 .saveAndFlush(row(order, PackOrderRegistrationStatus.REGISTERED));
 
-        int claimed = repository.claim(registrado.getId(),
+        int claimed = repository.claim(registered.getId(),
                 EnumSet.of(PackOrderRegistrationStatus.FAILED, PackOrderRegistrationStatus.PENDING), Instant.now());
 
         assertThat(claimed).isZero();
-        assertThat(repository.findByOrderIdOrderByGrupoAsc(order).get(0).getStatus())
+        assertThat(repository.findByOrderIdOrderByDispatchGroupAsc(order).get(0).getStatus())
                 .isEqualTo(PackOrderRegistrationStatus.REGISTERED);
     }
 
     @Test
     @DisplayName("con varios hilos pisándose, solo uno gana la reserva de un reintento")
-    void soloUnHiloGanaLaReserva() throws Exception {
+    void onlyOneThreadWinsTheReservation() throws Exception {
         UUID order = UUID.randomUUID();
-        PackOrderRegistrationEntity fallido = repository.saveAndFlush(row(order, PackOrderRegistrationStatus.FAILED));
-        int hilos = 6;
-        ExecutorService pool = Executors.newFixedThreadPool(hilos);
-        CountDownLatch salida = new CountDownLatch(1);
+        PackOrderRegistrationEntity failed = repository.saveAndFlush(row(order, PackOrderRegistrationStatus.FAILED));
+        int threads = 6;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch output = new CountDownLatch(1);
         try {
-            List<Future<Integer>> futuros = new java.util.ArrayList<>();
-            for (int i = 0; i < hilos; i++) {
-                Callable<Integer> tarea = () -> {
-                    salida.await();
-                    return repository.claim(fallido.getId(), EnumSet.of(PackOrderRegistrationStatus.FAILED),
+            List<Future<Integer>> futures = new java.util.ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                Callable<Integer> task = () -> {
+                    output.await();
+                    return repository.claim(failed.getId(), EnumSet.of(PackOrderRegistrationStatus.FAILED),
                             Instant.now());
                 };
-                futuros.add(pool.submit(tarea));
+                futures.add(pool.submit(task));
             }
-            salida.countDown();
-            int ganadores = 0;
-            for (Future<Integer> f : futuros) {
-                ganadores += f.get();
+            output.countDown();
+            int winners = 0;
+            for (Future<Integer> f : futures) {
+                winners += f.get();
             }
             // Qué se rompería: dos réplicas llamando a la vez al almacén con el mismo YT.
-            assertThat(ganadores).isEqualTo(1);
+            assertThat(winners).isEqualTo(1);
         } finally {
             pool.shutdownNow();
         }
-        PackOrderRegistrationEntity after = repository.findByOrderIdOrderByGrupoAsc(order).get(0);
+        PackOrderRegistrationEntity after = repository.findByOrderIdOrderByDispatchGroupAsc(order).get(0);
         assertThat(after.getStatus()).isEqualTo(PackOrderRegistrationStatus.SUBMITTING);
         assertThat(after.getAttempts()).isEqualTo(2);
     }
 
     @Test
     @DisplayName("busca por estado y por lista de pedidos")
-    void buscaPorEstadoYPorPedidos() {
+    void searchesByStatusAndByOrders() {
         UUID a = UUID.randomUUID();
         UUID b = UUID.randomUUID();
         repository.saveAndFlush(row(a, PackOrderRegistrationStatus.UNCERTAIN));
@@ -162,16 +162,16 @@ class PackOrderRegistrationRepositoryIT extends BaseIntegration {
 
     @Test
     @DisplayName("guarda pending_since y cancel_reason, y la bandeja pagina por estado")
-    void guardaLasColumnasNuevasYPagina() {
+    void savesNewColumnsAndPaginates() {
         UUID a = UUID.randomUUID();
-        PackOrderRegistrationEntity pendiente = row(a, PackOrderRegistrationStatus.PENDING);
-        pendiente.setPendingSince(Instant.now());
-        repository.saveAndFlush(pendiente);
-        PackOrderRegistrationEntity cancelado = row(UUID.randomUUID(), PackOrderRegistrationStatus.CANCELLED);
-        cancelado.setCancelReason("motivo de prueba");
-        repository.saveAndFlush(cancelado);
+        PackOrderRegistrationEntity pending = row(a, PackOrderRegistrationStatus.PENDING);
+        pending.setPendingSince(Instant.now());
+        repository.saveAndFlush(pending);
+        PackOrderRegistrationEntity cancelled = row(UUID.randomUUID(), PackOrderRegistrationStatus.CANCELLED);
+        cancelled.setCancelReason("motivo de prueba");
+        repository.saveAndFlush(cancelled);
 
-        assertThat(repository.findByOrderIdOrderByGrupoAsc(a).get(0).getPendingSince()).isNotNull();
+        assertThat(repository.findByOrderIdOrderByDispatchGroupAsc(a).get(0).getPendingSince()).isNotNull();
         var page = repository.findByStatusIn(EnumSet.of(PackOrderRegistrationStatus.CANCELLED),
                 org.springframework.data.domain.PageRequest.of(0, 10));
         assertThat(page.getContent()).singleElement()

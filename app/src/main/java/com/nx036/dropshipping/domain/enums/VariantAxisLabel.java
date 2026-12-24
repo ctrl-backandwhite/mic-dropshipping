@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.domain.enums;
 
-import com.nx036.dropshipping.common.domain.enums.Idiomas;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 
 import java.util.Locale;
 import java.util.Map;
@@ -71,7 +71,7 @@ public enum VariantAxisLabel {
                                                                                                                                             "Altezza consigliata",
                                                                                                                                             "Aanbevolen lengte"));
 
-    private static final Map<String, VariantAxisLabel> POR_NOMBRE = Map.ofEntries(Map.entry("color", COLOR),
+    private static final Map<String, VariantAxisLabel> BY_NAME = Map.ofEntries(Map.entry("color", COLOR),
             Map.entry("talla", TALLA), Map.entry("tamaño", TAMANO), Map.entry("tamano", TAMANO),
             Map.entry("medidas", MEDIDAS), Map.entry("estampado", ESTAMPADO), Map.entry("modelo", MODELO),
             Map.entry("capacidad", CAPACIDAD), Map.entry("material", MATERIAL), Map.entry("estilo", ESTILO),
@@ -99,7 +99,7 @@ public enum VariantAxisLabel {
         if (stored == null || stored.isBlank() || language == null || language.isBlank()) {
             return stored;
         }
-        VariantAxisLabel axis = POR_NOMBRE.get(stored.trim().toLowerCase(Locale.ROOT));
+        VariantAxisLabel axis = BY_NAME.get(stored.trim().toLowerCase(Locale.ROOT));
         return axis == null ? stored : axis.translations.of(language);
     }
 
@@ -108,7 +108,7 @@ public enum VariantAxisLabel {
             String nl) {
 
         String of(String lang) {
-            return switch (Idiomas.corto(lang)) {
+            return switch (Languages.shortened(lang)) {
                 case "en" -> en;
                 case "pt" -> pt;
                 case "zh" -> zh;

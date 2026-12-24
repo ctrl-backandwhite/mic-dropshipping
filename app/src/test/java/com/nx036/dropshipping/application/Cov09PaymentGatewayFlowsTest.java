@@ -17,7 +17,7 @@ import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
-import com.nx036.dropshipping.common.application.service.EfectosTrasCommit;
+import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
@@ -135,7 +135,7 @@ class Cov09PaymentGatewayFlowsTest {
                 auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
                 stockService, mock(SupplierPurchaseService.class), opsAlertService, mock(OrderChargeService.class),
-                mock(CartService.class), mock(NotificationUseCase.class), new EfectosTrasCommit(null));
+                mock(CartService.class), mock(NotificationUseCase.class), new AfterCommitEffects(null));
     }
 
     private Payment payment(PaymentMethod method, PaymentStatus status, String providerRef, boolean forOrder) {
@@ -169,7 +169,7 @@ class Cov09PaymentGatewayFlowsTest {
     // ---------------------------------------------------------------- captura de PayPal
 
     @Test
-    void soloSeCapturaEnPaypalUnPagoQueSeAbrioEnPaypal() {
+    void onlyAPaymentOpenedInPaypalIsCapturedInPaypal() {
         payment(PaymentMethod.CARD, PaymentStatus.REQUIRES_ACTION, "cs_test_1", false);
 
         assertThatThrownBy(() -> subject.capturePayPal(userId, paymentId)).isInstanceOf(BusinessException.class)
@@ -177,21 +177,21 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void sinPasarelaDePaypalConfiguradaNoSeCaptura() {
+    void withoutConfiguredPaypalGatewayNothingIsCaptured() {
         // Hay un bean que dice soportar PAYPAL pero no es la pasarela real: no se puede capturar a ciegas.
         payment(PaymentMethod.PAYPAL, PaymentStatus.REQUIRES_ACTION, "PAYID-1", false);
         PaymentGateway impostor = mock(PaymentGateway.class);
         when(impostor.supports(PaymentMethod.PAYPAL)).thenReturn(true);
-        PaymentUseCaseImpl sinPaypal = useCase(List.of(impostor));
+        PaymentUseCaseImpl withoutPaypal = useCase(List.of(impostor));
 
-        assertThatThrownBy(() -> sinPaypal.capturePayPal(userId, paymentId)).isInstanceOf(BusinessException.class)
+        assertThatThrownBy(() -> withoutPaypal.capturePayPal(userId, paymentId)).isInstanceOf(BusinessException.class)
                 .hasMessageContaining("PayPal gateway not configured");
     }
 
     @Test
-    void unaCapturaCompletadaEnPaypalAbonaElSaldoDeLaRecarga() {
+    void aCompletedPaypalCaptureCreditsTheTopUpBalance() {
         Payment p = payment(PaymentMethod.PAYPAL, PaymentStatus.REQUIRES_ACTION, "PAYID-1", false);
-        when(paypal.capture("PAYID-1")).thenReturn(capturaDePayPal("COMPLETED"));
+        when(paypal.capture("PAYID-1")).thenReturn(payPalCapture("COMPLETED"));
 
         Payment out = subject.capturePayPal(userId, paymentId);
 
@@ -200,7 +200,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void unaCapturaRechazadaEnPaypalDejaElPagoFallidoYNoAbonaNada() {
+    void aCaptureRejectedInPaypalLeavesThePaymentFailedAndCreditsNothing() {
         payment(PaymentMethod.PAYPAL, PaymentStatus.REQUIRES_ACTION, "PAYID-1", false);
         when(paypal.capture("PAYID-1")).thenReturn(Map.of("status", "DECLINED"));
 
@@ -214,7 +214,7 @@ class Cov09PaymentGatewayFlowsTest {
     // ---------------------------------------------------------------- confirmar el cobro de un pedido
 
     @Test
-    void confirmarUnPedidoConTarjetaSoloLoDejaPagadoSiStripeDiceQueEstaPagado() {
+    void confirmingACardOrderOnlyMarksItPaidIfStripeSaysItIsPaid() {
         payment(PaymentMethod.CARD, PaymentStatus.REQUIRES_ACTION, "cs_test_real", true);
         Order o = order(OrderStatus.AWAITING_PAYMENT);
         when(stripe.retrieveCheckoutSession("cs_test_real")).thenReturn(Map.of("status", "paid"));
@@ -226,7 +226,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void siLaSesionDeStripeNoEstaPagadaElPedidoNoSeDaPorCobrado() {
+    void ifTheStripeSessionIsNotPaidTheOrderIsNotCharged() {
         // Marcar PAID aquí significaría enviar la mercancía de un carrito que el comprador abandonó.
         payment(PaymentMethod.CARD, PaymentStatus.REQUIRES_ACTION, "cs_test_real", true);
         Order o = order(OrderStatus.AWAITING_PAYMENT);
@@ -240,10 +240,10 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void confirmarUnPedidoDePaypalDelegaEnLaCapturaDelLadoServidor() {
+    void confirmingAPaypalOrderDelegatesToTheServerSideCapture() {
         payment(PaymentMethod.PAYPAL, PaymentStatus.REQUIRES_ACTION, "PAYID-1", true);
         order(OrderStatus.AWAITING_PAYMENT);
-        when(paypal.capture("PAYID-1")).thenReturn(capturaDePayPal("COMPLETED"));
+        when(paypal.capture("PAYID-1")).thenReturn(payPalCapture("COMPLETED"));
 
         assertThat(subject.confirmOrderPayment(userId, orderId, paymentId).getStatus())
                 .isEqualTo(PaymentStatus.SUCCEEDED);
@@ -252,7 +252,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void confirmarUnPedidoYaCobradoNoVuelveATocarLaPasarela() {
+    void confirmingAChargedOrderDoesNotTouchTheGatewayAgain() {
         payment(PaymentMethod.CARD, PaymentStatus.SUCCEEDED, "cs_test_real", true);
 
         assertThat(subject.confirmOrderPayment(userId, orderId, paymentId).getStatus())
@@ -262,7 +262,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void unMetodoSinConfirmacionSoportadaNoDaPorCobradoElPedido() {
+    void aMethodWithoutSupportedConfirmationDoesNotMarkTheOrderCharged() {
         payment(PaymentMethod.USDT, PaymentStatus.REQUIRES_ACTION, "usdt-tx", true);
 
         assertThatThrownBy(() -> subject.confirmOrderPayment(userId, orderId, paymentId))
@@ -272,7 +272,7 @@ class Cov09PaymentGatewayFlowsTest {
     // ---------------------------------------------------------------- confirmar una recarga real
 
     @Test
-    void laRecargaConTarjetaSoloAbonaSaldoSiStripeConfirmaElCobro() {
+    void theCardTopUpOnlyCreditsBalanceIfStripeConfirmsTheCharge() {
         Payment p = payment(PaymentMethod.CARD, PaymentStatus.REQUIRES_ACTION, "cs_test_real", false);
         when(stripe.retrieveCheckoutSession("cs_test_real")).thenReturn(Map.of("status", "paid"));
 
@@ -282,7 +282,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void unaRecargaQueStripeNoDaPorPagadaNoAbonaSaldoYFalla() {
+    void aTopUpStripeDoesNotReportAsPaidCreditsNothingAndFails() {
         // Es la puerta por la que se colaría "saldo gratis": abrir la recarga y confirmarla sin pagar.
         payment(PaymentMethod.CARD, PaymentStatus.REQUIRES_ACTION, "cs_test_real", false);
         when(stripe.retrieveCheckoutSession("cs_test_real")).thenReturn(Map.of("status", "open"));
@@ -294,7 +294,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void unaRecargaEnCriptoNoSeConfirmaAMano() {
+    void aCryptoTopUpIsNotConfirmedByHand() {
         payment(PaymentMethod.USDT, PaymentStatus.REQUIRES_ACTION, "usdt-tx", false);
 
         assertThatThrownBy(() -> subject.confirmRecharge(userId, paymentId)).isInstanceOf(BusinessException.class)
@@ -304,7 +304,7 @@ class Cov09PaymentGatewayFlowsTest {
     // ---------------------------------------------------------------- devoluciones
 
     @Test
-    void elReembolsoDePaypalVaContraLaCapturaNoContraLaOrden() {
+    void thePaypalRefundGoesAgainstTheCaptureNotTheOrder() {
         // Reembolsar la ORDEN en vez de la CAPTURA falla en PayPal: el dinero se devuelve sobre la captura.
         Payment p = payment(PaymentMethod.PAYPAL, PaymentStatus.SUCCEEDED, "PAYID-1", true);
         p.setProviderResponse(Map.of("purchase_units",
@@ -318,7 +318,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void sinIdDeCapturaSeReembolsaContraLaReferenciaDelProveedor() {
+    void withoutCaptureIdItRefundsAgainstTheProviderReference() {
         Payment p = payment(PaymentMethod.PAYPAL, PaymentStatus.SUCCEEDED, "PAYID-1", true);
         p.setProviderResponse(Map.of());
         when(paypal.refund("PAYID-1", 0L)).thenReturn(Map.of("mock", true));
@@ -330,7 +330,7 @@ class Cov09PaymentGatewayFlowsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"DECLINED", "FAILED", ""})
-    void siPaypalNoAceptaLaDevolucionElPagoNoSeMarcaComoDevuelto(String status) {
+    void ifPaypalDoesNotAcceptTheRefundThePaymentIsNotMarkedRefunded(String status) {
         Payment p = payment(PaymentMethod.PAYPAL, PaymentStatus.SUCCEEDED, "PAYID-1", true);
         p.setProviderResponse(Map.of());
         when(paypal.refund(anyString(), anyLong())).thenReturn(Map.of("status", status));
@@ -342,7 +342,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void elReembolsoDeStripeVaContraElPaymentIntentGuardado() {
+    void theStripeRefundGoesAgainstTheStoredPaymentIntent() {
         Payment p = payment(PaymentMethod.CARD, PaymentStatus.SUCCEEDED, "cs_test_real", true);
         p.setProviderResponse(Map.of("paymentIntent", "pi_777"));
         when(stripe.refund("pi_777", 500L)).thenReturn(Map.of("status", "succeeded"));
@@ -356,7 +356,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void sinPaymentIntentGuardadoStripeReembolsaContraLaReferenciaDelProveedor() {
+    void withoutStoredPaymentIntentStripeRefundsAgainstTheProviderReference() {
         Payment p = payment(PaymentMethod.CARD, PaymentStatus.SUCCEEDED, "pi_3Abc", true);
         p.setProviderResponse(Map.of());
         when(stripe.refund("pi_3Abc", 500L)).thenReturn(Map.of("status", "pending"));
@@ -365,7 +365,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void siStripeDiceQueElCargoYaEstabaDevueltoElPagoQuedaDevuelto() {
+    void ifStripeSaysTheChargeWasAlreadyRefundedThePaymentStaysRefunded() {
         // Visto en local el 19-nov-2026: la cancelación falló DESPUÉS de que Stripe devolviera el dinero, la
         // transacción deshizo lo nuestro y el pedido siguió «pagado». Cada reintento chocaba con
         // «charge_already_refunded» y devolvía 422: el pedido quedaba atascado para siempre con el dinero
@@ -379,7 +379,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void siStripeNoAceptaLaDevolucionElPagoNoSeMarcaComoDevuelto() {
+    void ifStripeDoesNotAcceptTheRefundThePaymentIsNotMarkedRefunded() {
         Payment p = payment(PaymentMethod.CARD, PaymentStatus.SUCCEEDED, "pi_3Abc", true);
         p.setProviderResponse(Map.of());
         when(stripe.refund(anyString(), anyLong())).thenReturn(Map.of("status", "failed"));
@@ -393,14 +393,14 @@ class Cov09PaymentGatewayFlowsTest {
     // ---------------------------------------------------------------- consultas y atajos de entrada
 
     @Test
-    void unPagoInexistenteNoSeInventa() {
+    void anUnknownPaymentIsNotInvented() {
         when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> subject.find(paymentId)).isInstanceOf(NotFoundException.class);
     }
 
     @Test
-    void elListadoDePagosDeUnUsuarioVieneOrdenadoDelMasReciente() {
+    void theUserPaymentListComesNewestFirst() {
         Payment p = payment(PaymentMethod.CARD, PaymentStatus.SUCCEEDED, "cs_test_real", false);
         when(paymentRepository.findByUserIdOrderByCreatedAtDesc(userId)).thenReturn(List.of(p));
 
@@ -408,7 +408,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void elListadoDePagosDeUnPedidoSePideAlRepositorioPorPedido() {
+    void theOrderPaymentListIsRequestedFromTheRepositoryByOrder() {
         Payment p = payment(PaymentMethod.CARD, PaymentStatus.SUCCEEDED, "cs_test_real", true);
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(p));
 
@@ -416,7 +416,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void pagarConSaldoNoAbreNingunCobroEnLaPasarela() {
+    void payingWithBalanceOpensNoChargeInTheGateway() {
         // El atajo con wallet=true tiene que ir al monedero: si cayera en la pasarela se cobraría dos veces.
         Order o = order(OrderStatus.AWAITING_PAYMENT);
         when(userRepository.findById(userId)).thenReturn(Optional.of(mock(UserEntity.class)));
@@ -434,28 +434,28 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void elCobroDeUnPartnerSeAtribuyeAUnUsuarioDerivadoDeSuIdentidadOauth() {
+    void aPartnerChargeIsAttributedToAUserDerivedFromItsOauthIdentity() {
         // El id del pagador se deriva del subject del token: dos llamadas del mismo partner deben caer
         // siempre en la misma cuenta, no crear una distinta cada vez.
-        UUID esperado = UUID.nameUUIDFromBytes("partner:acme-client".getBytes());
+        UUID expected = UUID.nameUUIDFromBytes("partner:acme-client".getBytes());
         Order o = order(OrderStatus.AWAITING_PAYMENT);
         o.setUserId(null);
-        o.setPartnerAppId(esperado); // el pedido pertenece a ESTE partner (assertOrderOwnedByPartner)
-        when(userRepository.findById(esperado)).thenReturn(Optional.of(mock(UserEntity.class)));
+        o.setPartnerAppId(expected); // el pedido pertenece a ESTE partner (assertOrderOwnedByPartner)
+        when(userRepository.findById(expected)).thenReturn(Optional.of(mock(UserEntity.class)));
         Wallet w = new Wallet();
         w.setId(UUID.randomUUID());
-        when(walletUseCase.getOrCreate(esperado)).thenReturn(w);
+        when(walletUseCase.getOrCreate(expected)).thenReturn(w);
         Jwt jwt = Jwt.withTokenValue("t").header("alg", "none").subject("acme-client").build();
 
         Payment p = subject.initiatePartnerOrderPayment(jwt, orderId, true, PaymentMethod.CARD, "k1");
 
-        assertThat(p.getUserId()).isEqualTo(esperado);
+        assertThat(p.getUserId()).isEqualTo(expected);
     }
 
     // ---------------------------------------------------------------- seguridad: IDOR y mock en prod
 
     @Test
-    void confirmarElPagoDeUnPedidoDeOtroUsuarioDevuelve404() {
+    void confirmingThePaymentOfAnotherUsersOrderReturns404() {
         // IDOR: el pago pertenece a `userId`; otro usuario autenticado no puede confirmarlo.
         payment(PaymentMethod.CARD, PaymentStatus.REQUIRES_ACTION, "cs_test_real", true);
 
@@ -464,7 +464,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void capturarElPagoDeOtroUsuarioDevuelve404() {
+    void capturingAnotherUsersPaymentReturns404() {
         payment(PaymentMethod.PAYPAL, PaymentStatus.REQUIRES_ACTION, "PAYID-1", false);
 
         assertThatThrownBy(() -> subject.capturePayPal(UUID.randomUUID(), paymentId))
@@ -489,7 +489,7 @@ class Cov09PaymentGatewayFlowsTest {
     // pasarela funcionaba y se confirma o se devuelve después de que se quedara sin credencial.
 
     @Test
-    void enPerfilProUnaDevolucionQueStripeNoHaHechoNoMarcaElPagoComoDevuelto() {
+    void inProProfileARefundStripeHasNotMadeDoesNotMarkThePaymentRefunded() {
         ReflectionTestUtils.setField(subject, "activeProfiles", "pro");
         Payment p = payment(PaymentMethod.CARD, PaymentStatus.SUCCEEDED, "pi_777", true);
         p.setProviderResponse(Map.of());
@@ -502,7 +502,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void enPerfilProUnaDevolucionQuePaypalNoHaHechoNoMarcaElPagoComoDevuelto() {
+    void inProProfileARefundPaypalHasNotMadeDoesNotMarkThePaymentRefunded() {
         ReflectionTestUtils.setField(subject, "activeProfiles", "pre");
         Payment p = payment(PaymentMethod.PAYPAL, PaymentStatus.SUCCEEDED, "PAYID-1", true);
         p.setProviderResponse(Map.of());
@@ -515,7 +515,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void enPerfilProUnPedidoNoSeDaPorCobradoConUnaRespuestaFabricadaPorStripe() {
+    void inProProfileAnOrderIsNotChargedWithAResponseFakedByStripe() {
         ReflectionTestUtils.setField(subject, "activeProfiles", "pro");
         payment(PaymentMethod.CARD, PaymentStatus.REQUIRES_ACTION, "cs_test_real", true);
         Order o = order(OrderStatus.AWAITING_PAYMENT);
@@ -529,7 +529,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void enPerfilProUnaCapturaFabricadaPorPaypalNoDaElPedidoPorCobrado() {
+    void inProProfileACaptureFakedByPaypalDoesNotMarkTheOrderCharged() {
         ReflectionTestUtils.setField(subject, "activeProfiles", "pro");
         Payment p = payment(PaymentMethod.PAYPAL, PaymentStatus.REQUIRES_ACTION, "PAYID-1", true);
         Order o = order(OrderStatus.AWAITING_PAYMENT);
@@ -546,7 +546,7 @@ class Cov09PaymentGatewayFlowsTest {
      * existe. Si esta prueba se pone roja, el arreglo ha dejado el entorno de desarrollo sin poder cobrar.
      */
     @Test
-    void fueraDeProLaRespuestaSimuladaSigueSiendoValida() {
+    void outsideProTheSimulatedResponseIsStillValid() {
         payment(PaymentMethod.CARD, PaymentStatus.REQUIRES_ACTION, "cs_test_real", true);
         Order o = order(OrderStatus.AWAITING_PAYMENT);
         when(stripe.retrieveCheckoutSession("cs_test_real")).thenReturn(Map.of("status", "paid", "mock", true));
@@ -557,7 +557,7 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void enPerfilProLaConfirmacionMockEstaProhibida() {
+    void inProProfileMockConfirmationIsForbidden() {
         // Fail-closed: en pro/pre no se acepta una confirmación simulada (dinero/pedido gratis).
         ReflectionTestUtils.setField(subject, "activeProfiles", "pro,kibana");
         payment(PaymentMethod.CARD, PaymentStatus.REQUIRES_ACTION, "cs_mock_x", false);
@@ -566,16 +566,16 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     /** Lo que contesta PayPal al capturar: la ORDEN siempre completada y, dentro, el estado del dinero. */
-    private static Map<String, Object> capturaDePayPal(String estado) {
+    private static Map<String, Object> payPalCapture(String status) {
         return Map.of("status", "COMPLETED", "purchase_units",
-                List.of(Map.of("payments", Map.of("captures", List.of(Map.of("id", "CAP-1", "status", estado))))));
+                List.of(Map.of("payments", Map.of("captures", List.of(Map.of("id", "CAP-1", "status", status))))));
     }
 
     /** Un eCheck o una revisión de riesgo: la orden sale completada y el dinero no ha llegado. */
     @Test
-    void unaCapturaRetenidaPorPaypalNoAbonaSaldoYSeAvisa() {
+    void aCaptureHeldByPaypalCreditsNoBalanceAndRaisesAnAlert() {
         payment(PaymentMethod.PAYPAL, PaymentStatus.REQUIRES_ACTION, "PAYID-1", false);
-        when(paypal.capture("PAYID-1")).thenReturn(capturaDePayPal("PENDING"));
+        when(paypal.capture("PAYID-1")).thenReturn(payPalCapture("PENDING"));
 
         assertThat(subject.capturePayPal(userId, paymentId).getStatus()).isEqualTo(PaymentStatus.PROCESSING);
 
@@ -584,9 +584,9 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
-    void unaCapturaDenegadaPorPaypalFallaElPago() {
+    void aCaptureDeniedByPaypalFailsThePayment() {
         payment(PaymentMethod.PAYPAL, PaymentStatus.REQUIRES_ACTION, "PAYID-1", false);
-        when(paypal.capture("PAYID-1")).thenReturn(capturaDePayPal("DECLINED"));
+        when(paypal.capture("PAYID-1")).thenReturn(payPalCapture("DECLINED"));
 
         assertThat(subject.capturePayPal(userId, paymentId).getStatus()).isEqualTo(PaymentStatus.FAILED);
     }

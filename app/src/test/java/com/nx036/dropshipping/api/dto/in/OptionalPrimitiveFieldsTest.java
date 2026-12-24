@@ -27,7 +27,7 @@ class OptionalPrimitiveFieldsTest {
             .build();
 
     @Test
-    void elLoginSeDeserializaSinElCampoOpcionalLinkSocial() throws IOException {
+    void loginDeserialisesWithoutTheOptionalLinkSocialField() throws IOException {
         LoginDtoIn dto = mapper.readValue("{\"email\":\"a@b.com\",\"password\":\"secreto123\"}", LoginDtoIn.class);
 
         assertThat(dto.getEmail()).isEqualTo("a@b.com");
@@ -35,7 +35,7 @@ class OptionalPrimitiveFieldsTest {
     }
 
     @Test
-    void elLoginSigueLeyendoElCampoCuandoSiViene() throws IOException {
+    void loginStillReadsTheFieldWhenPresent() throws IOException {
         LoginDtoIn dto = mapper.readValue("{\"email\":\"a@b.com\",\"password\":\"secreto123\",\"linkSocial\":true}",
                 LoginDtoIn.class);
 
@@ -43,7 +43,7 @@ class OptionalPrimitiveFieldsTest {
     }
 
     @Test
-    void unNullExplicitoTampocoRompe() throws IOException {
+    void anExplicitNullDoesNotBreakEither() throws IOException {
         LoginDtoIn dto = mapper.readValue("{\"email\":\"a@b.com\",\"password\":\"secreto123\",\"linkSocial\":null}",
                 LoginDtoIn.class);
 
@@ -51,7 +51,7 @@ class OptionalPrimitiveFieldsTest {
     }
 
     @Test
-    void elCheckoutTambienToleraSusPrimitivosAusentes() throws IOException {
+    void checkoutAlsoToleratesItsMissingPrimitives() throws IOException {
         // MeCheckoutDtoIn lleva primitivos: el mismo fallo dejaría al comprador sin poder pagar.
         MeCheckoutDtoIn dto = mapper.readValue("{}", MeCheckoutDtoIn.class);
 

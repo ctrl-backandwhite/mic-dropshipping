@@ -53,7 +53,7 @@ import static org.mockito.Mockito.when;
 class ViewedProductsDigestServiceTest {
 
     private static final String TEMPLATE = "emails/viewed-products";
-    private static final String TIENDA = "https://tienda.test";
+    private static final String STORE = "https://tienda.test";
     private static final String BACKEND = "https://api.test";
 
     @Mock
@@ -79,29 +79,29 @@ class ViewedProductsDigestServiceTest {
     @BeforeEach
     void setUp() {
         service = new ViewedProductsDigestService(viewRepository, userRepository, outboundEmailRepository,
-                storefrontRead, emailQueue, countryCurrencyService, unsubscribeService, notificationUseCase, TIENDA,
+                storefrontRead, emailQueue, countryCurrencyService, unsubscribeService, notificationUseCase, STORE,
                 BACKEND);
         userId = UUID.randomUUID();
         when(unsubscribeService.tokenFor(any(UUID.class))).thenReturn("tok en+/=");
         when(countryCurrencyService.forCountry(anyString())).thenReturn("EUR");
     }
 
-    private static ProductSummaryView producto(String titulo, String imagen, String slug) {
-        return new ProductSummaryView(UUID.randomUUID(), slug, titulo, imagen, BigDecimal.ONE, "CNY",
+    private static ProductSummaryView producto(String titulo, String image, String slug) {
+        return new ProductSummaryView(UUID.randomUUID(), slug, titulo, image, BigDecimal.ONE, "CNY",
                 BigDecimal.valueOf(4.5), 0, 10, BigDecimal.ONE, "ACTIVE", BigDecimal.TEN, BigDecimal.TEN, "EUR", "€",
                 "10,00 €", 5, 5, true);
     }
 
-    private static UserEntity usuario(UUID id, String email, String idioma) {
-        UserEntity u = UserEntity.builder().email(email).country("ES").language(idioma).active(true).build();
+    private static UserEntity user(UUID id, String email, String language) {
+        UserEntity u = UserEntity.builder().email(email).country("ES").language(language).active(true).build();
         u.setId(id);
         return u;
     }
 
     /** Un usuario activo con una ficha visitada dentro de la ventana: el caso que sí manda correo. */
-    private void escenarioConUnaVisita() {
+    private void scenarioWithOneVisit() {
         when(viewRepository.findUserIdsWithViewsSince(any(Instant.class))).thenReturn(List.of(userId));
-        when(userRepository.findById(userId)).thenReturn(Optional.of(usuario(userId, "yo@test", "es")));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "yo@test", "es")));
         when(viewRepository.findProductIdsByUserIdSince(eq(userId), any(Instant.class), any()))
                 .thenReturn(List.of(UUID.randomUUID()));
         when(storefrontRead.favorites(anyList(), anyInt(), anyInt(), anyString())).thenReturn(
@@ -114,7 +114,7 @@ class ViewedProductsDigestServiceTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static ArgumentCaptor<Map<String, String>> imagenesCaptor() {
+    private static ArgumentCaptor<Map<String, String>> imagesCaptor() {
         return ArgumentCaptor.forClass(Map.class);
     }
 
@@ -124,8 +124,8 @@ class ViewedProductsDigestServiceTest {
      */
     @Test
     @DisplayName("al encolar el correo se deja el aviso del buzón, que abre el historial")
-    void alEnviarElCorreoSeDejaElAvisoDelBuzon() {
-        escenarioConUnaVisita();
+    void sendingTheEmailAlsoLeavesTheInboxNotice() {
+        scenarioWithOneVisit();
 
         assertThat(service.sendDigests()).isEqualTo(1);
 
@@ -138,31 +138,31 @@ class ViewedProductsDigestServiceTest {
      */
     @Test
     @DisplayName("el aviso lleva un grupo sin nombre con los productos vistos y la foto absoluta")
-    void elAvisoLlevaLosProductosVistos() {
-        escenarioConUnaVisita();
+    void theNoticeCarriesTheViewedProducts() {
+        scenarioWithOneVisit();
 
         service.sendDigests();
 
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<Map<String, Object>>> grupos = ArgumentCaptor.forClass(List.class);
-        verify(notificationUseCase).viewedProducts(eq(userId), eq("es"), grupos.capture());
-        assertThat(grupos.getValue()).hasSize(1);
-        Map<String, Object> grupo = grupos.getValue().get(0);
-        assertThat(grupo).doesNotContainKey("name").doesNotContainKey("categoryId");
+        ArgumentCaptor<List<Map<String, Object>>> groups = ArgumentCaptor.forClass(List.class);
+        verify(notificationUseCase).viewedProducts(eq(userId), eq("es"), groups.capture());
+        assertThat(groups.getValue()).hasSize(1);
+        Map<String, Object> group = groups.getValue().get(0);
+        assertThat(group).doesNotContainKey("name").doesNotContainKey("categoryId");
         @SuppressWarnings("unchecked")
-        List<Map<String, Object>> productos = (List<Map<String, Object>>) grupo.get("products");
-        assertThat(productos).singleElement()
+        List<Map<String, Object>> products = (List<Map<String, Object>>) group.get("products");
+        assertThat(products).singleElement()
                 .satisfies(p -> assertThat(p).containsEntry("slug", "camiseta").containsEntry("title", "Camiseta")
                         .containsEntry("image", "https://cdn/1.jpg").containsEntry("price", "10,00 €"));
     }
 
     @Test
     @DisplayName("quien no recibe el correo tampoco recibe el aviso")
-    void sinCorreoNoHayAviso() {
-        escenarioConUnaVisita();
-        UserEntity dadoDeBaja = usuario(userId, "yo@test", "es");
-        dadoDeBaja.setMarketingOptOut(true);
-        when(userRepository.findById(userId)).thenReturn(Optional.of(dadoDeBaja));
+    void withoutEmailThereIsNoNotice() {
+        scenarioWithOneVisit();
+        UserEntity unsubscribed = user(userId, "yo@test", "es");
+        unsubscribed.setMarketingOptOut(true);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(unsubscribed));
 
         service.sendDigests();
 
@@ -171,8 +171,8 @@ class ViewedProductsDigestServiceTest {
 
     @Test
     @DisplayName("si el buzón falla, el correo sale igual")
-    void siElAvisoFallaElCorreoSale() {
-        escenarioConUnaVisita();
+    void ifTheNoticeFailsTheEmailStillGoes() {
+        scenarioWithOneVisit();
         org.mockito.Mockito.doThrow(new IllegalStateException("buzon caido")).when(notificationUseCase)
                 .viewedProducts(any(), anyString(), any());
 
@@ -187,7 +187,7 @@ class ViewedProductsDigestServiceTest {
      */
     @Test
     @DisplayName("nadie ha visitado nada: no se envía ni un correo")
-    void sinVisitasEnLaVentanaNoSeEnviaNada() {
+    void withoutVisitsInTheWindowNothingIsSent() {
         when(viewRepository.findUserIdsWithViewsSince(any(Instant.class))).thenReturn(List.of());
 
         assertThat(service.sendDigests()).isZero();
@@ -201,16 +201,16 @@ class ViewedProductsDigestServiceTest {
      */
     @Test
     @DisplayName("la ventana que se consulta es exactamente de tres días")
-    void laVentanaConsultadaEsDeTresDias() {
+    void theQueriedWindowIsThreeDays() {
         when(viewRepository.findUserIdsWithViewsSince(any(Instant.class))).thenReturn(List.of());
         Instant antes = Instant.now();
 
         service.sendDigests();
 
-        ArgumentCaptor<Instant> desde = ArgumentCaptor.forClass(Instant.class);
-        verify(viewRepository).findUserIdsWithViewsSince(desde.capture());
-        Duration ventana = Duration.between(desde.getValue(), antes);
-        assertThat(ventana).isBetween(Duration.ofDays(3).minusMinutes(1), Duration.ofDays(3).plusMinutes(1));
+        ArgumentCaptor<Instant> from = ArgumentCaptor.forClass(Instant.class);
+        verify(viewRepository).findUserIdsWithViewsSince(from.capture());
+        Duration window = Duration.between(from.getValue(), antes);
+        assertThat(window).isBetween(Duration.ofDays(3).minusMinutes(1), Duration.ofDays(3).plusMinutes(1));
     }
 
     /**
@@ -219,9 +219,9 @@ class ViewedProductsDigestServiceTest {
      */
     @Test
     @DisplayName("las visitas anteriores a la ventana no entran en la cuadrícula")
-    void lasVisitasFueraDeLaVentanaNoEntran() {
+    void visitsOutsideTheWindowAreExcluded() {
         when(viewRepository.findUserIdsWithViewsSince(any(Instant.class))).thenReturn(List.of(userId));
-        when(userRepository.findById(userId)).thenReturn(Optional.of(usuario(userId, "yo@test", "es")));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "yo@test", "es")));
         // Todo lo que tenía es más viejo que la ventana: la consulta acotada no devuelve nada.
         when(viewRepository.findProductIdsByUserIdSince(eq(userId), any(Instant.class), any())).thenReturn(List.of());
 
@@ -238,8 +238,8 @@ class ViewedProductsDigestServiceTest {
      */
     @Test
     @DisplayName("quien ya lo recibió hace menos de tres días no lo recibe otra vez")
-    void noSeRepiteDentroDeLaVentana() {
-        escenarioConUnaVisita();
+    void isNotRepeatedWithinTheWindow() {
+        scenarioWithOneVisit();
         when(outboundEmailRepository.existsByToAddressAndTemplateAndCreatedAtGreaterThanEqual(eq("yo@test"),
                 eq(TEMPLATE), any(Instant.class))).thenReturn(true);
 
@@ -251,11 +251,11 @@ class ViewedProductsDigestServiceTest {
     /** Es comunicación comercial: quien pulsó «dejar de recibir» deja de recibir, y punto. */
     @Test
     @DisplayName("quien se dio de baja de marketing no recibe el recordatorio")
-    void elOptOutDeMarketingLoDejaFuera() {
-        escenarioConUnaVisita();
-        UserEntity dadoDeBaja = usuario(userId, "yo@test", "es");
-        dadoDeBaja.setMarketingOptOut(true);
-        when(userRepository.findById(userId)).thenReturn(Optional.of(dadoDeBaja));
+    void marketingOptOutLeavesThemOut() {
+        scenarioWithOneVisit();
+        UserEntity unsubscribed = user(userId, "yo@test", "es");
+        unsubscribed.setMarketingOptOut(true);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(unsubscribed));
 
         assertThat(service.sendDigests()).isZero();
 
@@ -264,13 +264,13 @@ class ViewedProductsDigestServiceTest {
 
     @Test
     @DisplayName("una cuenta desactivada o sin correo tampoco recibe")
-    void cuentaInactivaOSinCorreoNoRecibe() {
-        UUID otro = UUID.randomUUID();
-        when(viewRepository.findUserIdsWithViewsSince(any(Instant.class))).thenReturn(List.of(userId, otro));
-        UserEntity inactivo = usuario(userId, "yo@test", "es");
-        inactivo.setActive(false);
-        when(userRepository.findById(userId)).thenReturn(Optional.of(inactivo));
-        when(userRepository.findById(otro)).thenReturn(Optional.of(usuario(otro, null, "es")));
+    void inactiveOrEmaillessAccountReceivesNothing() {
+        UUID other = UUID.randomUUID();
+        when(viewRepository.findUserIdsWithViewsSince(any(Instant.class))).thenReturn(List.of(userId, other));
+        UserEntity inactive = user(userId, "yo@test", "es");
+        inactive.setActive(false);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(inactive));
+        when(userRepository.findById(other)).thenReturn(Optional.of(user(other, null, "es")));
 
         assertThat(service.sendDigests()).isZero();
 
@@ -283,8 +283,8 @@ class ViewedProductsDigestServiceTest {
      */
     @Test
     @DisplayName("si el producto visitado se retiró, no se manda un correo vacío ni revienta el barrido")
-    void unProductoRetiradoNoRompeElEnvio() {
-        escenarioConUnaVisita();
+    void aWithdrawnProductDoesNotBreakTheSend() {
+        scenarioWithOneVisit();
         // El listado por IDs descarta lo que ya no está activo: no queda nada que enseñar.
         when(storefrontRead.favorites(anyList(), anyInt(), anyInt(), anyString()))
                 .thenReturn(new PageResponse<>(List.of(), 0, 9, 0, 0));
@@ -298,15 +298,15 @@ class ViewedProductsDigestServiceTest {
 
     @Test
     @DisplayName("el correo lleva la cuadrícula, el enlace al historial y el de baja del usuario")
-    void elCorreoLlevaCuadriculaCtaYBaja() {
-        escenarioConUnaVisita();
+    void theEmailHasGridCtaAndUnsubscribe() {
+        scenarioWithOneVisit();
 
         assertThat(service.sendDigests()).isEqualTo(1);
 
         ArgumentCaptor<Map<String, Object>> captor = varsCaptor();
         verify(emailQueue).enqueue(eq("yo@test"), eq(null), anyString(), eq(TEMPLATE), captor.capture(), any());
         Map<String, Object> vars = captor.getValue();
-        assertThat(vars).containsEntry("ctaUrl", TIENDA + "/history");
+        assertThat(vars).containsEntry("ctaUrl", STORE + "/history");
         assertThat((List<?>) vars.get("rows")).hasSize(1);
         // El token va URL-encoded: sin codificar, un '+' del HMAC llegaría como espacio y la baja fallaría.
         assertThat((String) vars.get("unsubscribeUrl")).startsWith(BACKEND + "/api/campaigns/unsubscribe")
@@ -320,20 +320,20 @@ class ViewedProductsDigestServiceTest {
      */
     @Test
     @DisplayName("las fotos se adjuntan al mensaje (cid:), no se enlazan por URL")
-    void lasFotosVanAdjuntasPorCid() {
-        escenarioConUnaVisita();
+    void photosAreAttachedByCid() {
+        scenarioWithOneVisit();
 
         service.sendDigests();
 
         ArgumentCaptor<Map<String, Object>> vars = varsCaptor();
-        ArgumentCaptor<Map<String, String>> imagenes = imagenesCaptor();
+        ArgumentCaptor<Map<String, String>> images = imagesCaptor();
         verify(emailQueue).enqueue(anyString(), eq(null), anyString(), eq(TEMPLATE), vars.capture(),
-                imagenes.capture());
-        assertThat(imagenes.getValue()).containsExactly(Map.entry("vp0", "https://cdn/1.jpg"));
-        List<?> filas = (List<?>) vars.getValue().get("rows");
+                images.capture());
+        assertThat(images.getValue()).containsExactly(Map.entry("vp0", "https://cdn/1.jpg"));
+        List<?> rows = (List<?>) vars.getValue().get("rows");
         @SuppressWarnings("unchecked")
-        Map<String, Object> celda = ((List<Map<String, Object>>) filas.get(0)).get(0);
-        assertThat(celda).containsEntry("image", "cid:vp0").containsEntry("url", TIENDA + "/catalog/camiseta")
+        Map<String, Object> cell = ((List<Map<String, Object>>) rows.get(0)).get(0);
+        assertThat(cell).containsEntry("image", "cid:vp0").containsEntry("url", STORE + "/catalog/camiseta")
                 .containsEntry("price", "10,00 €");
     }
 
@@ -343,33 +343,33 @@ class ViewedProductsDigestServiceTest {
      */
     @Test
     @DisplayName("la cuadrícula se reparte en filas de tres")
-    void laCuadriculaSeParteEnFilasDeTres() {
-        escenarioConUnaVisita();
-        List<ProductSummaryView> siete = List.of(producto("a", "i", "a"), producto("b", "i", "b"),
+    void theGridIsSplitIntoRowsOfThree() {
+        scenarioWithOneVisit();
+        List<ProductSummaryView> seven = List.of(producto("a", "i", "a"), producto("b", "i", "b"),
                 producto("c", "i", "c"), producto("d", "i", "d"), producto("e", "i", "e"), producto("f", "i", "f"),
                 producto("g", "i", "g"));
         when(storefrontRead.favorites(anyList(), anyInt(), anyInt(), anyString()))
-                .thenReturn(new PageResponse<>(siete, 0, 9, 7, 1));
+                .thenReturn(new PageResponse<>(seven, 0, 9, 7, 1));
 
         service.sendDigests();
 
         ArgumentCaptor<Map<String, Object>> captor = varsCaptor();
         verify(emailQueue).enqueue(anyString(), eq(null), anyString(), eq(TEMPLATE), captor.capture(), any());
         @SuppressWarnings("unchecked")
-        List<List<Map<String, Object>>> filas = (List<List<Map<String, Object>>>) captor.getValue().get("rows");
-        assertThat(filas).hasSize(3);
-        assertThat(filas.get(0)).hasSize(3);
-        assertThat(filas.get(2)).hasSize(3);
-        assertThat(filas.get(2).get(0)).containsKey("title");
-        assertThat(filas.get(2).get(1)).isEmpty();
-        assertThat(filas.get(2).get(2)).isEmpty();
+        List<List<Map<String, Object>>> rows = (List<List<Map<String, Object>>>) captor.getValue().get("rows");
+        assertThat(rows).hasSize(3);
+        assertThat(rows.get(0)).hasSize(3);
+        assertThat(rows.get(2)).hasSize(3);
+        assertThat(rows.get(2).get(0)).containsKey("title");
+        assertThat(rows.get(2).get(1)).isEmpty();
+        assertThat(rows.get(2).get(2)).isEmpty();
     }
 
     /** Con una sola fila NO se rellena: una o dos fichas salen centradas, no arrinconadas a la izquierda. */
     @Test
     @DisplayName("una única fila incompleta no lleva huecos")
-    void unaSolaFilaIncompletaNoLlevaHuecos() {
-        escenarioConUnaVisita();
+    void aSingleIncompleteRowHasNoGaps() {
+        scenarioWithOneVisit();
         List<ProductSummaryView> dos = List.of(producto("a", "i", "a"), producto("b", "i", "b"));
         when(storefrontRead.favorites(anyList(), anyInt(), anyInt(), anyString()))
                 .thenReturn(new PageResponse<>(dos, 0, 9, 2, 1));
@@ -379,18 +379,18 @@ class ViewedProductsDigestServiceTest {
         ArgumentCaptor<Map<String, Object>> captor = varsCaptor();
         verify(emailQueue).enqueue(anyString(), eq(null), anyString(), eq(TEMPLATE), captor.capture(), any());
         @SuppressWarnings("unchecked")
-        List<List<Map<String, Object>>> filas = (List<List<Map<String, Object>>>) captor.getValue().get("rows");
-        assertThat(filas).hasSize(1);
-        assertThat(filas.get(0)).hasSize(2).allSatisfy(celda -> assertThat(celda).containsKey("title"));
+        List<List<Map<String, Object>>> rows = (List<List<Map<String, Object>>>) captor.getValue().get("rows");
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0)).hasSize(2).allSatisfy(cell -> assertThat(cell).containsKey("title"));
     }
 
     @Test
     @DisplayName("el correo sale en el idioma del usuario y sin idioma cae a español")
-    void elCorreoVaEnElIdiomaDelUsuario() {
-        UUID otro = UUID.randomUUID();
-        when(viewRepository.findUserIdsWithViewsSince(any(Instant.class))).thenReturn(List.of(userId, otro));
-        when(userRepository.findById(userId)).thenReturn(Optional.of(usuario(userId, "en@test", "EN")));
-        when(userRepository.findById(otro)).thenReturn(Optional.of(usuario(otro, "sin@test", null)));
+    void theEmailIsInTheUserLanguage() {
+        UUID other = UUID.randomUUID();
+        when(viewRepository.findUserIdsWithViewsSince(any(Instant.class))).thenReturn(List.of(userId, other));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "en@test", "EN")));
+        when(userRepository.findById(other)).thenReturn(Optional.of(user(other, "sin@test", null)));
         when(viewRepository.findProductIdsByUserIdSince(any(UUID.class), any(Instant.class), any()))
                 .thenReturn(List.of(UUID.randomUUID()));
         when(storefrontRead.favorites(anyList(), anyInt(), anyInt(), anyString())).thenReturn(
@@ -398,10 +398,10 @@ class ViewedProductsDigestServiceTest {
 
         assertThat(service.sendDigests()).isEqualTo(2);
 
-        ArgumentCaptor<String> asuntos = ArgumentCaptor.forClass(String.class);
-        verify(emailQueue, times(2)).enqueue(anyString(), eq(null), asuntos.capture(), eq(TEMPLATE), any(), any());
-        assertThat(asuntos.getAllValues().get(0)).isEqualTo("What you've been looking at on NX036");
-        assertThat(asuntos.getAllValues().get(1)).isEqualTo("Lo que has estado mirando en NX036");
+        ArgumentCaptor<String> subjects = ArgumentCaptor.forClass(String.class);
+        verify(emailQueue, times(2)).enqueue(anyString(), eq(null), subjects.capture(), eq(TEMPLATE), any(), any());
+        assertThat(subjects.getAllValues().get(0)).isEqualTo("What you've been looking at on NX036");
+        assertThat(subjects.getAllValues().get(1)).isEqualTo("Lo que has estado mirando en NX036");
     }
 
     /**
@@ -410,11 +410,11 @@ class ViewedProductsDigestServiceTest {
      */
     @Test
     @DisplayName("un usuario que falla no interrumpe el envío del resto")
-    void unUsuarioQueFallaNoCortaElLote() {
-        UUID roto = UUID.randomUUID();
-        when(viewRepository.findUserIdsWithViewsSince(any(Instant.class))).thenReturn(List.of(roto, userId));
-        when(userRepository.findById(roto)).thenThrow(new IllegalStateException("base caída"));
-        when(userRepository.findById(userId)).thenReturn(Optional.of(usuario(userId, "yo@test", "es")));
+    void aFailingUserDoesNotStopTheBatch() {
+        UUID broken = UUID.randomUUID();
+        when(viewRepository.findUserIdsWithViewsSince(any(Instant.class))).thenReturn(List.of(broken, userId));
+        when(userRepository.findById(broken)).thenThrow(new IllegalStateException("base caída"));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "yo@test", "es")));
         when(viewRepository.findProductIdsByUserIdSince(eq(userId), any(Instant.class), any()))
                 .thenReturn(List.of(UUID.randomUUID()));
         when(storefrontRead.favorites(anyList(), anyInt(), anyInt(), anyString())).thenReturn(

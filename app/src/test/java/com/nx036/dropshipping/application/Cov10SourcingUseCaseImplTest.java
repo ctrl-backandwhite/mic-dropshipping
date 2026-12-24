@@ -50,7 +50,7 @@ class Cov10SourcingUseCaseImplTest {
     /* ---------- alta de solicitudes ---------- */
 
     @Test
-    void unTextoLibreNoEsUnEnlaceDeProductoYSeRechaza() {
+    void freeTextIsNotAProductLinkAndIsRejected() {
         UUID userId = UUID.randomUUID();
         when(sourcingRequestRepository.countByUserIdAndCreatedAtAfter(eq(userId), any(Instant.class))).thenReturn(0L);
 
@@ -62,7 +62,7 @@ class Cov10SourcingUseCaseImplTest {
     }
 
     @Test
-    void unMarketplaceDesconocidoSeRechazaAunqueLaUrlSeaValida() {
+    void anUnknownMarketplaceIsRejectedEvenIfTheUrlIsValid() {
         UUID userId = UUID.randomUUID();
         when(sourcingRequestRepository.countByUserIdAndCreatedAtAfter(eq(userId), any(Instant.class))).thenReturn(0L);
 
@@ -72,7 +72,7 @@ class Cov10SourcingUseCaseImplTest {
     }
 
     @Test
-    void cadaMarketplaceSoportadoSeReconocePorSuDominio() {
+    void eachSupportedMarketplaceIsRecognizedByItsDomain() {
         UUID userId = UUID.randomUUID();
         when(sourcingRequestRepository.countByUserIdAndCreatedAtAfter(eq(userId), any(Instant.class))).thenReturn(0L);
         when(sourcingRequestRepository.save(any(SourcingRequest.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -88,7 +88,7 @@ class Cov10SourcingUseCaseImplTest {
     }
 
     @Test
-    void elEnlaceSeGuardaSinEspaciosSobrantes() {
+    void theLinkIsStoredWithoutExtraSpaces() {
         UUID userId = UUID.randomUUID();
         when(sourcingRequestRepository.countByUserIdAndCreatedAtAfter(eq(userId), any(Instant.class))).thenReturn(0L);
         when(sourcingRequestRepository.save(any(SourcingRequest.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -105,7 +105,7 @@ class Cov10SourcingUseCaseImplTest {
     /* ---------- propiedad ---------- */
 
     @Test
-    void elListadoDelUsuarioTraeElNumeroDeOfertasDeCadaSolicitud() {
+    void theUsersListBringsTheOfferCountOfEachRequest() {
         UUID userId = UUID.randomUUID();
         UUID id = UUID.randomUUID();
         when(sourcingRequestRepository.findByUserIdOrderByCreatedAtDesc(userId))
@@ -118,7 +118,7 @@ class Cov10SourcingUseCaseImplTest {
     }
 
     @Test
-    void unaSolicitudSinDuenoNoEsAccesibleParaNadie() {
+    void aRequestWithoutOwnerIsAccessibleToNobody() {
         UUID userId = UUID.randomUUID();
         UUID id = UUID.randomUUID();
         when(sourcingRequestRepository.getById(id)).thenReturn(SourcingRequest.builder().id(id).userId(null).build());
@@ -127,7 +127,7 @@ class Cov10SourcingUseCaseImplTest {
     }
 
     @Test
-    void unaSolicitudInexistenteDaNoEncontrada() {
+    void anUnknownRequestGivesNotFound() {
         UUID userId = UUID.randomUUID();
         UUID id = UUID.randomUUID();
         when(sourcingRequestRepository.getById(id)).thenReturn(null);
@@ -136,17 +136,17 @@ class Cov10SourcingUseCaseImplTest {
     }
 
     @Test
-    void lasOfertasDeOtroUsuarioNoSePuedenLeer() {
-        UUID intruso = UUID.randomUUID();
+    void anotherUsersOffersCannotBeRead() {
+        UUID intruder = UUID.randomUUID();
         UUID id = UUID.randomUUID();
         when(sourcingRequestRepository.getById(id))
                 .thenReturn(SourcingRequest.builder().id(id).userId(UUID.randomUUID()).build());
 
-        assertThatThrownBy(() -> useCase.quotes(intruso, id)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> useCase.quotes(intruder, id)).isInstanceOf(NotFoundException.class);
     }
 
     @Test
-    void cancelarNoBorraLaSolicitudSoloLaMarca() {
+    void cancellingDoesNotDeleteTheRequestOnlyMarksIt() {
         UUID userId = UUID.randomUUID();
         UUID id = UUID.randomUUID();
         SourcingRequest r = SourcingRequest.builder().id(id).userId(userId).status("PENDING").build();
@@ -159,7 +159,7 @@ class Cov10SourcingUseCaseImplTest {
     }
 
     @Test
-    void unaSolicitudSinOfertaAceptadaSePuedeBorrar() {
+    void aRequestWithoutAcceptedOfferCanBeDeleted() {
         UUID userId = UUID.randomUUID();
         UUID id = UUID.randomUUID();
         when(sourcingRequestRepository.getById(id)).thenReturn(SourcingRequest.builder().id(id).userId(userId).build());
@@ -174,7 +174,7 @@ class Cov10SourcingUseCaseImplTest {
     /* ---------- ofertas ---------- */
 
     @Test
-    void noSePuedeOfertarSobreUnaSolicitudQueNoExiste() {
+    void youCannotOfferOnAnUnknownRequest() {
         UUID id = UUID.randomUUID();
         when(sourcingRequestRepository.getById(id)).thenReturn(null);
 
@@ -184,7 +184,7 @@ class Cov10SourcingUseCaseImplTest {
     }
 
     @Test
-    void noSePuedeOfertarEnNombreDeUnAgenteQueNoExiste() {
+    void youCannotOfferOnBehalfOfAnUnknownAgent() {
         UUID id = UUID.randomUUID();
         UUID agentId = UUID.randomUUID();
         when(sourcingRequestRepository.getById(id)).thenReturn(SourcingRequest.builder().id(id).build());
@@ -196,7 +196,7 @@ class Cov10SourcingUseCaseImplTest {
     }
 
     @Test
-    void laPrimeraOfertaPasaLaSolicitudAEnCotizacion() {
+    void theFirstOfferMovesTheRequestToQuoting() {
         UUID id = UUID.randomUUID();
         UUID agentId = UUID.randomUUID();
         SourcingRequest r = SourcingRequest.builder().id(id).status("PENDING").build();
@@ -218,7 +218,7 @@ class Cov10SourcingUseCaseImplTest {
     }
 
     @Test
-    void unaOfertaPosteriorNoReescribeElEstadoDeLaSolicitud() {
+    void aLaterOfferDoesNotRewriteTheRequestStatus() {
         UUID id = UUID.randomUUID();
         SourcingRequest r = SourcingRequest.builder().id(id).status("QUOTING").build();
         when(sourcingRequestRepository.getById(id)).thenReturn(r);
@@ -231,7 +231,7 @@ class Cov10SourcingUseCaseImplTest {
     }
 
     @Test
-    void noSePuedeElegirUnaOfertaQueNoExiste() {
+    void anOfferThatDoesNotExistCannotBeChosen() {
         UUID userId = UUID.randomUUID();
         UUID id = UUID.randomUUID();
         UUID quoteId = UUID.randomUUID();
@@ -244,15 +244,15 @@ class Cov10SourcingUseCaseImplTest {
     /* ---------- agentes ---------- */
 
     @Test
-    void elMercadoDeAgentesSoloMuestraLosActivos() {
-        SourcingAgent activo = SourcingAgent.builder().id(UUID.randomUUID()).active(true).build();
-        when(sourcingAgentRepository.findByActiveTrueOrderBySatisfactionDesc()).thenReturn(List.of(activo));
+    void theAgentMarketOnlyShowsActiveOnes() {
+        SourcingAgent active = SourcingAgent.builder().id(UUID.randomUUID()).active(true).build();
+        when(sourcingAgentRepository.findByActiveTrueOrderBySatisfactionDesc()).thenReturn(List.of(active));
 
-        assertThat(useCase.agentsList()).containsExactly(activo);
+        assertThat(useCase.agentsList()).containsExactly(active);
     }
 
     @Test
-    void laFichaDeUnAgenteInexistenteDaNoEncontrado() {
+    void theSheetOfAnUnknownAgentGivesNotFound() {
         UUID id = UUID.randomUUID();
         when(sourcingAgentRepository.getById(id)).thenReturn(null);
 

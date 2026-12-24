@@ -38,7 +38,7 @@ class AppVersionServiceTest {
     }
 
     @Test
-    void leeLaVersionDeUnaPlataforma() {
+    void readsTheVersionOfAPlatform() {
         when(repo.findById("android")).thenReturn(Optional.of(fila()));
 
         AppVersion v = service.get("android");
@@ -50,27 +50,27 @@ class AppVersionServiceTest {
     }
 
     @Test
-    void laPlataformaSeNormalizaAMinusculas() {
+    void thePlatformIsNormalizedToLowercase() {
         when(repo.findById("android")).thenReturn(Optional.of(fila()));
 
         assertThat(service.get(" Android ").platform()).isEqualTo("android");
     }
 
     @Test
-    void unaPlataformaSinFilaEs404() {
+    void aPlatformWithoutRowIs404() {
         when(repo.findById("ios")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.get("ios")).isInstanceOf(NotFoundException.class);
     }
 
     @Test
-    void sinPlataformaEs404() {
+    void withoutPlatformIs404() {
         assertThatThrownBy(() -> service.get(null)).isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> service.get("  ")).isInstanceOf(NotFoundException.class);
     }
 
     @Test
-    void actualizaGuardandoQuienLoHizo() {
+    void updatesRecordingWhoDidIt() {
         when(repo.findById("android")).thenReturn(Optional.of(fila()));
         when(repo.save(any(AppReleaseEntity.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -85,7 +85,7 @@ class AppVersionServiceTest {
     }
 
     @Test
-    void creaLaFilaDeUnaPlataformaNueva() {
+    void createsTheRowForANewPlatform() {
         when(repo.findById("ios")).thenReturn(Optional.empty());
         when(repo.save(any(AppReleaseEntity.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -95,13 +95,13 @@ class AppVersionServiceTest {
     }
 
     @Test
-    void minimaMayorQueLaUltimaSeRechaza() {
+    void minimumGreaterThanLatestIsRejected() {
         assertThatThrownBy(() -> service.update("android", 8, 9, URL, "a")).isInstanceOf(ArgumentException.class);
         verify(repo, never()).save(any());
     }
 
     @Test
-    void minimaIgualALaUltimaSePermite() {
+    void minimumEqualToLatestIsAllowed() {
         when(repo.findById("android")).thenReturn(Optional.of(fila()));
         when(repo.save(any(AppReleaseEntity.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -109,7 +109,7 @@ class AppVersionServiceTest {
     }
 
     @Test
-    void losNegativosSeRechazan() {
+    void negativesAreRejected() {
         assertThatThrownBy(() -> service.update("android", -1, 0, URL, "a")).isInstanceOf(ArgumentException.class);
         assertThatThrownBy(() -> service.update("android", 8, -1, URL, "a")).isInstanceOf(ArgumentException.class);
         assertThatThrownBy(() -> service.update("android", null, 0, URL, "a")).isInstanceOf(ArgumentException.class);
@@ -117,7 +117,7 @@ class AppVersionServiceTest {
     }
 
     @Test
-    void laUrlTieneQueSerHttps() {
+    void theUrlMustBeHttps() {
         assertThatThrownBy(() -> service.update("android", 8, 0, "http://play.google.com/x", "a"))
                 .isInstanceOf(ArgumentException.class);
         assertThatThrownBy(() -> service.update("android", 8, 0, "javascript:alert(1)", "a"))

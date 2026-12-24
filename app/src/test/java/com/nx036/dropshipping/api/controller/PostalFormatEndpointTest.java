@@ -27,7 +27,7 @@ class PostalFormatEndpointTest {
 
     @Test
     @DisplayName("un país conocido publica su patrón y un ejemplo")
-    void unPaisConocidoPublicaSuPatron() {
+    void aKnownCountryPublishesItsPattern() {
         ShippingQuoteController.PostalFormatOut es = controller.postalFormat("ES").getBody();
 
         assertThat(es.required()).isTrue();
@@ -38,7 +38,7 @@ class PostalFormatEndpointTest {
 
     @Test
     @DisplayName("el patrón que se publica es el mismo con el que se valida, con letras o guion incluidos")
-    void elPatronPublicadoSirveParaValidarEnElFormulario() {
+    void thePublishedPatternWorksForFormValidation() {
         ShippingQuoteController.PostalFormatOut pt = controller.postalFormat("PT").getBody();
         assertThat("1000-001".matches(pt.pattern())).isTrue();
 
@@ -48,7 +48,7 @@ class PostalFormatEndpointTest {
 
     @Test
     @DisplayName("un país cuyo formato no conocemos no exige nada")
-    void unPaisDesconocidoNoExigeNada() {
+    void anUnknownCountryRequiresNothing() {
         // Hong Kong no usa código postal: el formulario no debe pedirlo ni marcarlo en rojo.
         ShippingQuoteController.PostalFormatOut hk = controller.postalFormat("HK").getBody();
 
@@ -59,7 +59,7 @@ class PostalFormatEndpointTest {
 
     @Test
     @DisplayName("sin país no se inventa un formato")
-    void sinPaisNoSeInventaNada() {
+    void withoutCountryNothingIsMadeUp() {
         assertThat(controller.postalFormat(null).getBody().required()).isFalse();
         assertThat(controller.postalFormat("").getBody().required()).isFalse();
     }

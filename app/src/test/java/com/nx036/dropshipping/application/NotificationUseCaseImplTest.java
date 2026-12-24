@@ -85,27 +85,27 @@ class NotificationUseCaseImplTest {
      * cobrado: el pago solo salía por correo y por el bus, y el buzón de la app no se enteraba.
      */
     @Test
-    void orderPaid_dejaElAvisoEnElBuzonEnElIdiomaDelComprador() {
+    void orderPaid_leavesTheNoticeInTheInboxInTheBuyersLanguage() {
         UUID userId = UUID.randomUUID();
 
-        UUID pedido = UUID.randomUUID();
+        UUID order = UUID.randomUUID();
 
-        useCase.orderPaid(userId, pedido, "NX-1788944263-4955", "es");
+        useCase.orderPaid(userId, order, "NX-1788944263-4955", "es");
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
-        PlatformNotification aviso = captor.getValue();
-        assertThat(aviso.getUserId()).isEqualTo(userId);
-        assertThat(aviso.getEventType()).isEqualTo("ORDER_PAID");
-        assertThat(aviso.getChannel()).isEqualTo("IN_APP");
-        assertThat(aviso.getTitle()).isEqualTo("Pago confirmado");
-        assertThat(aviso.getBody()).contains("NX-1788944263-4955");
+        PlatformNotification notice = captor.getValue();
+        assertThat(notice.getUserId()).isEqualTo(userId);
+        assertThat(notice.getEventType()).isEqualTo("ORDER_PAID");
+        assertThat(notice.getChannel()).isEqualTo("IN_APP");
+        assertThat(notice.getTitle()).isEqualTo("Pago confirmado");
+        assertThat(notice.getBody()).contains("NX-1788944263-4955");
         // El pedido va en el payload (y de ahí en data.orderId / data.target=ORDER del push).
-        assertThat(aviso.getPayload()).containsEntry("orderId", pedido.toString());
+        assertThat(notice.getPayload()).containsEntry("orderId", order.toString());
     }
 
     @Test
-    void orderPaid_traduceAlIdiomaConElQueNavega() {
+    void orderPaid_translatesToTheBrowsingLanguage() {
         useCase.orderPaid(UUID.randomUUID(), UUID.randomUUID(), "NX-1", "de");
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
@@ -115,7 +115,7 @@ class NotificationUseCaseImplTest {
 
     /** Sin destinatario o sin pedido no hay nada que dejar: no se guarda una fila vacía. */
     @Test
-    void orderPaid_noGuardaNadaSinDatos() {
+    void orderPaid_savesNothingWithoutData() {
         useCase.orderPaid(null, UUID.randomUUID(), "NX-1", "es");
         useCase.orderPaid(UUID.randomUUID(), UUID.randomUUID(), "  ", "es");
         useCase.orderPaid(UUID.randomUUID(), null, "NX-1", "es");
@@ -128,7 +128,7 @@ class NotificationUseCaseImplTest {
      * para abrir el pedido al tocar el aviso, y lo que el push copia a {@code data.orderId}.
      */
     @Test
-    void orderShipmentPhase_dejaElAvisoConElPedidoEnElPayload() {
+    void orderShipmentPhase_leavesTheNoticeWithTheOrderInThePayload() {
         UUID userId = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();
 
@@ -136,16 +136,16 @@ class NotificationUseCaseImplTest {
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
-        PlatformNotification aviso = captor.getValue();
-        assertThat(aviso.getEventType()).isEqualTo("ORDER_OUT_FOR_DELIVERY");
-        assertThat(aviso.getTitle()).isEqualTo("Your order is out for delivery");
-        assertThat(aviso.getBody()).contains("NX-9").doesNotContain("import taxes");
-        assertThat(aviso.getPayload()).containsEntry("orderId", orderId.toString());
+        PlatformNotification notice = captor.getValue();
+        assertThat(notice.getEventType()).isEqualTo("ORDER_OUT_FOR_DELIVERY");
+        assertThat(notice.getTitle()).isEqualTo("Your order is out for delivery");
+        assertThat(notice.getBody()).contains("NX-9").doesNotContain("import taxes");
+        assertThat(notice.getPayload()).containsEntry("orderId", orderId.toString());
     }
 
     /** En DDU, quien recibe paga el impuesto en la puerta: el aviso de aduana y de reparto lo recuerda. */
     @Test
-    void orderShipmentPhase_enDduRecuerdaElImpuestoAlRecibir() {
+    void orderShipmentPhase_inDduRemindsOfTaxOnDelivery() {
         useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", ShipmentPhase.EN_REPARTO, "es", true);
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
@@ -154,7 +154,7 @@ class NotificationUseCaseImplTest {
     }
 
     @Test
-    void orderShipmentPhase_losAvisosDelPedidoNoLlevanElRecordatorioDelImpuesto() {
+    void orderShipmentPhase_orderNoticesDoNotCarryTheTaxReminder() {
         useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", ShipmentPhase.ENTREGADO, "es", true);
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
@@ -164,7 +164,7 @@ class NotificationUseCaseImplTest {
     }
 
     @Test
-    void orderShipmentPhase_sinDestinatarioPedidoOFaseConAvisoNoGuardaNada() {
+    void orderShipmentPhase_withoutRecipientOrderOrNotifiablePhaseSavesNothing() {
         useCase.orderShipmentPhase(null, UUID.randomUUID(), "NX-9", ShipmentPhase.EN_REPARTO, "es", false);
         useCase.orderShipmentPhase(UUID.randomUUID(), null, "NX-9", ShipmentPhase.EN_REPARTO, "es", false);
         useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", ShipmentPhase.EN_ALMACEN, "es", false);
@@ -174,22 +174,22 @@ class NotificationUseCaseImplTest {
     }
 
     @Test
-    void orderParcelDelivered_dejaElAvisoDelPaqueteConSuNumeroYElPedido() {
+    void orderParcelDelivered_leavesThePackageNoticeWithItsNumberAndOrder() {
         UUID orderId = UUID.randomUUID();
 
         useCase.orderParcelDelivered(UUID.randomUUID(), orderId, "NX-9", 2, 3, "es");
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
-        PlatformNotification aviso = captor.getValue();
-        assertThat(aviso.getEventType()).isEqualTo("ORDER_PARCEL_DELIVERED");
-        assertThat(aviso.getTitle()).isEqualTo("Ha llegado uno de tus paquetes");
-        assertThat(aviso.getBody()).contains("NX-9").contains("El resto sigue en camino").endsWith("Paquete 2 de 3");
-        assertThat(aviso.getPayload()).containsEntry("orderId", orderId.toString());
+        PlatformNotification notice = captor.getValue();
+        assertThat(notice.getEventType()).isEqualTo("ORDER_PARCEL_DELIVERED");
+        assertThat(notice.getTitle()).isEqualTo("Ha llegado uno de tus paquetes");
+        assertThat(notice.getBody()).contains("NX-9").contains("El resto sigue en camino").endsWith("Paquete 2 de 3");
+        assertThat(notice.getPayload()).containsEntry("orderId", orderId.toString());
     }
 
     @Test
-    void orderParcelDelivered_sinDestinatarioOPedidoNoGuardaNada() {
+    void orderParcelDelivered_withoutRecipientOrOrderSavesNothing() {
         useCase.orderParcelDelivered(null, UUID.randomUUID(), "NX-9", 1, 2, "es");
         useCase.orderParcelDelivered(UUID.randomUUID(), null, "NX-9", 1, 2, "es");
 
@@ -198,24 +198,24 @@ class NotificationUseCaseImplTest {
 
     /** El reembolso deja su aviso en el buzón con el pedido: sin él, el correo era lo único que lo contaba. */
     @Test
-    void orderRefunded_dejaElAvisoDePedidoConElPedidoEnElPayload() {
+    void orderRefunded_leavesTheOrderNoticeWithTheOrderInThePayload() {
         UUID userId = UUID.randomUUID();
-        UUID pedido = UUID.randomUUID();
+        UUID order = UUID.randomUUID();
 
-        useCase.orderRefunded(userId, pedido, "NX-7", "en");
+        useCase.orderRefunded(userId, order, "NX-7", "en");
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
-        PlatformNotification aviso = captor.getValue();
-        assertThat(aviso.getEventType()).isEqualTo("ORDER_REFUNDED");
-        assertThat(aviso.getChannel()).isEqualTo("IN_APP");
-        assertThat(aviso.getTitle()).isEqualTo("Refund processed");
-        assertThat(aviso.getBody()).contains("NX-7").doesNotContain("<strong>");
-        assertThat(aviso.getPayload()).containsEntry("orderId", pedido.toString()).containsEntry("orderNumber", "NX-7");
+        PlatformNotification notice = captor.getValue();
+        assertThat(notice.getEventType()).isEqualTo("ORDER_REFUNDED");
+        assertThat(notice.getChannel()).isEqualTo("IN_APP");
+        assertThat(notice.getTitle()).isEqualTo("Refund processed");
+        assertThat(notice.getBody()).contains("NX-7").doesNotContain("<strong>");
+        assertThat(notice.getPayload()).containsEntry("orderId", order.toString()).containsEntry("orderNumber", "NX-7");
     }
 
     @Test
-    void orderRefunded_noGuardaNadaSinDatos() {
+    void orderRefunded_savesNothingWithoutData() {
         useCase.orderRefunded(null, UUID.randomUUID(), "NX-7", "es");
         useCase.orderRefunded(UUID.randomUUID(), null, "NX-7", "es");
 
@@ -224,32 +224,32 @@ class NotificationUseCaseImplTest {
 
     /** Todos los idiomas tienen texto en el cuerpo del reembolso: un hueco dejaría un push vacío. */
     @Test
-    void orderRefunded_tieneTextoEnLosOchoIdiomas() {
-        for (String idioma : new String[]{"es", "en", "pt", "zh", "fr", "de", "it", "nl"}) {
+    void orderRefunded_hasTextInAllEightLanguages() {
+        for (String language : new String[]{"es", "en", "pt", "zh", "fr", "de", "it", "nl"}) {
             org.mockito.Mockito.clearInvocations(notificationRepository);
-            useCase.orderRefunded(UUID.randomUUID(), UUID.randomUUID(), "NX-1", idioma);
+            useCase.orderRefunded(UUID.randomUUID(), UUID.randomUUID(), "NX-1", language);
             ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
             verify(notificationRepository).save(captor.capture());
-            assertThat(captor.getValue().getBody()).as(idioma).isNotBlank().contains("NX-1");
+            assertThat(captor.getValue().getBody()).as(language).isNotBlank().contains("NX-1");
         }
     }
 
     @Test
-    void newProducts_variosProductosAbrenLaListaDeNovedades() {
+    void newProducts_severalProductsOpenTheNewArrivalsList() {
         UUID userId = UUID.randomUUID();
 
         useCase.newProducts(userId, "fr", null, null);
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
-        PlatformNotification aviso = captor.getValue();
-        assertThat(aviso.getEventType()).isEqualTo("NEW_PRODUCTS");
-        assertThat(aviso.getTitle()).isEqualTo("Nouveaux produits disponibles aujourd'hui");
-        assertThat(aviso.getPayload()).containsEntry("target", "NEW_PRODUCTS").doesNotContainKey("productSlug");
+        PlatformNotification notice = captor.getValue();
+        assertThat(notice.getEventType()).isEqualTo("NEW_PRODUCTS");
+        assertThat(notice.getTitle()).isEqualTo("Nouveaux produits disponibles aujourd'hui");
+        assertThat(notice.getPayload()).containsEntry("target", "NEW_PRODUCTS").doesNotContainKey("productSlug");
     }
 
     @Test
-    void newProducts_unSoloProductoAbreEsaFicha() {
+    void newProducts_aSingleProductOpensItsSheet() {
         useCase.newProducts(UUID.randomUUID(), "es", "camiseta-roja", null);
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
@@ -259,19 +259,19 @@ class NotificationUseCaseImplTest {
     }
 
     @Test
-    void viewedProducts_abreElHistorialYEstaEnElIdiomaDelUsuario() {
+    void viewedProducts_opensHistoryAndIsInTheUsersLanguage() {
         useCase.viewedProducts(UUID.randomUUID(), "de", null);
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
-        PlatformNotification aviso = captor.getValue();
-        assertThat(aviso.getEventType()).isEqualTo("VIEWED_PRODUCTS");
-        assertThat(aviso.getTitle()).isEqualTo("Mach da weiter, wo du aufgehört hast");
-        assertThat(aviso.getPayload()).containsEntry("target", "VIEWED_HISTORY");
+        PlatformNotification notice = captor.getValue();
+        assertThat(notice.getEventType()).isEqualTo("VIEWED_PRODUCTS");
+        assertThat(notice.getTitle()).isEqualTo("Mach da weiter, wo du aufgehört hast");
+        assertThat(notice.getPayload()).containsEntry("target", "VIEWED_HISTORY");
     }
 
     @Test
-    void newProductsYViewedProducts_sinUsuarioNoGuardanNada() {
+    void newProductsAndViewedProducts_withoutUserSaveNothing() {
         useCase.newProducts(null, "es", null, null);
         useCase.viewedProducts(null, "es", null);
 
@@ -279,23 +279,23 @@ class NotificationUseCaseImplTest {
     }
 
     @Test
-    void newProducts_conGruposLosGuardaEnElPayload() {
-        List<Map<String, Object>> grupos = List.of(Map.of("name", "Bolsos", "categoryId", "c1", "products",
+    void newProducts_withGroupsStoresThemInThePayload() {
+        List<Map<String, Object>> groups = List.of(Map.of("name", "Bolsos", "categoryId", "c1", "products",
                 List.of(Map.of("slug", "a", "title", "A", "image", "https://i/a.jpg", "price", "1,00 €"))));
 
-        useCase.newProducts(UUID.randomUUID(), "es", null, grupos);
+        useCase.newProducts(UUID.randomUUID(), "es", null, groups);
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
         assertThat(captor.getValue().getPayload()).containsEntry("target", "NEW_PRODUCTS").containsEntry("groups",
-                grupos);
+                groups);
     }
 
     @Test
-    void newProducts_conUnProductoMantieneProductSlugYLlevaGrupos() {
-        List<Map<String, Object>> grupos = List.of(Map.of("products", List.of(Map.of("slug", "a"))));
+    void newProducts_withOneProductKeepsProductSlugAndCarriesGroups() {
+        List<Map<String, Object>> groups = List.of(Map.of("products", List.of(Map.of("slug", "a"))));
 
-        useCase.newProducts(UUID.randomUUID(), "es", "a", grupos);
+        useCase.newProducts(UUID.randomUUID(), "es", "a", groups);
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
@@ -304,7 +304,7 @@ class NotificationUseCaseImplTest {
     }
 
     @Test
-    void sinProductosElPayloadNoLlevaLaClaveGroups() {
+    void withoutProductsThePayloadHasNoGroupsKey() {
         useCase.newProducts(UUID.randomUUID(), "es", null, List.of());
         useCase.viewedProducts(UUID.randomUUID(), "es", List.of());
 
@@ -314,14 +314,14 @@ class NotificationUseCaseImplTest {
     }
 
     @Test
-    void viewedProducts_conGruposLosGuardaYMantieneElTarget() {
-        List<Map<String, Object>> grupos = List.of(Map.of("products", List.of(Map.of("slug", "a"))));
+    void viewedProducts_withGroupsStoresThemAndKeepsTheTarget() {
+        List<Map<String, Object>> groups = List.of(Map.of("products", List.of(Map.of("slug", "a"))));
 
-        useCase.viewedProducts(UUID.randomUUID(), "es", grupos);
+        useCase.viewedProducts(UUID.randomUUID(), "es", groups);
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
         assertThat(captor.getValue().getPayload()).containsEntry("target", "VIEWED_HISTORY").containsEntry("groups",
-                grupos);
+                groups);
     }
 }

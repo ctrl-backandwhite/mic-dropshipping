@@ -43,7 +43,7 @@ import java.util.stream.Collectors;
 public class CarrierRateService {
 
     /** Cada cuánto se releen las filas. Corto: la tabla es diminuta y la consulta, trivial. */
-    private static final Duration VIGENCIA_CACHE = Duration.ofMinutes(5);
+    private static final Duration CACHE_VALIDITY = Duration.ofMinutes(5);
 
     /**
      * A partir de cuándo una tarifa se considera vieja.
@@ -51,7 +51,7 @@ public class CarrierRateService {
      * <p>El refresco va cada tres horas. Con diez se han perdido tres pasadas seguidas y eso ya no es
      * un tropiezo puntual: el cron no está corriendo.
      */
-    private static final Duration DEMASIADO_VIEJA = Duration.ofHours(10);
+    private static final Duration TOO_OLD = Duration.ofHours(10);
 
     private final CarrierRateRepository repository;
 
@@ -74,10 +74,10 @@ public class CarrierRateService {
      * cubo los canales de los dos: el checkout podía cotizar un canal de uno con la tarifa del otro sin
      * que nada diera error. El transportista entra en la clave, no al lado.
      */
-    private record Destino(String carrier, String pais) {
+    private record Destination(String carrier, String pais) {
 
-        static Destino de(String carrier, String pais) {
-            return new Destino(norm(carrier), norm(pais));
+        static Destination de(String carrier, String pais) {
+            return new Destination(norm(carrier), norm(pais));
         }
 
         private static String norm(String v) {
@@ -85,14 +85,14 @@ public class CarrierRateService {
         }
     }
 
-    private record Cache(Map<Destino, Map<String, List<CarrierRateEntity>>> porDestino, Instant leidoEn) {
+    private record Cache(Map<Destination, Map<String, List<CarrierRateEntity>>> byDestination, Instant leidoEn) {
 
         static Cache vacia() {
             return new Cache(Map.of(), Instant.EPOCH);
         }
 
         boolean caducada() {
-            return Duration.between(leidoEn, Instant.now()).compareTo(VIGENCIA_CACHE) > 0;
+            return Duration.between(leidoEn, Instant.now()).compareTo(CACHE_VALIDITY) > 0;
         }
     }
 
@@ -102,8 +102,8 @@ public class CarrierRateService {
      * <p>Vacío cuando no hay tarifa medida para esa pareja, que es distinto de que cueste cero: el
      * llamante debe tratarlo como «no sé», no como «gratis».
      */
-    public Optional<BigDecimal> fleteRmb(String carrier, String canal, String pais, int gramosFacturables) {
-        return tarifaPara(carrier, canal, pais, gramosFacturables).map(t -> calcula(t, gramosFacturables));
+    public Optional<BigDecimal> freightRmb(String carrier, String canal, String pais, int billableGrams) {
+        return rateFor(carrier, canal, pais, billableGrams).map(t -> calcula(t, billableGrams));
     }
 
     /** Hasta dónde se busca el final de un escalón: los que hay son de 10 y de 100 g. */
@@ -116,17 +116,17 @@ public class CarrierRateService {
      * mínimo facturable. Se pregunta a la propia tarifa en vez de suponer el tamaño del escalón: prometer «sin pagar
      * más» donde no es cierto sería enseñar un importe y cobrar otro.
      */
-    public int gramosAlMismoPrecio(String carrier, String canal, String pais, int gramosFacturables) {
-        BigDecimal actual = fleteRmb(carrier, canal, pais, gramosFacturables).orElse(null);
+    public int gramsAtSamePrice(String carrier, String canal, String pais, int billableGrams) {
+        BigDecimal actual = freightRmb(carrier, canal, pais, billableGrams).orElse(null);
         if (actual == null) {
             return 0;
         }
-        int libres = 0;
-        while (libres < ESCALON_MAXIMO && fleteRmb(carrier, canal, pais, gramosFacturables + libres + 1)
+        int freeOnes = 0;
+        while (freeOnes < ESCALON_MAXIMO && freightRmb(carrier, canal, pais, billableGrams + freeOnes + 1)
                 .filter(f -> f.compareTo(actual) == 0).isPresent()) {
-            libres++;
+            freeOnes++;
         }
-        return libres;
+        return freeOnes;
     }
 
     /**
@@ -135,12 +135,12 @@ public class CarrierRateService {
      * <p>Vacío si el peso pasa del último tramo medido. Devolver ahí la recta del último extrapolada
      * sería inventarse una tarifa que el transportista no ha dado.
      */
-    public Optional<CarrierRateEntity> tarifaPara(String carrier, String canal, String pais, int gramos) {
+    public Optional<CarrierRateEntity> rateFor(String carrier, String canal, String pais, int grams) {
         if (canal == null || canal.isBlank() || pais == null || pais.isBlank()) {
             return Optional.empty();
         }
         // Los tramos vienen ordenados de la caché, así que el primero que cubre el peso es el suyo.
-        return tramosDe(carrier, pais, canal).stream().filter(t -> gramos <= t.getHastaGramos()).findFirst();
+        return tiersOf(carrier, pais, canal).stream().filter(t -> grams <= t.getUpToGrams()).findFirst();
     }
 
     /** Los canales de ESE transportista con tarifa medida a ese destino. */
@@ -148,24 +148,24 @@ public class CarrierRateService {
         if (pais == null || pais.isBlank()) {
             return List.of();
         }
-        return List.copyOf(vigente().porDestino().getOrDefault(Destino.de(carrier, pais), Map.of()).keySet());
+        return List.copyOf(inForce().byDestination().getOrDefault(Destination.de(carrier, pais), Map.of()).keySet());
     }
 
     /** Los tramos de un canal de un transportista en un destino, ordenados por techo. */
-    public List<CarrierRateEntity> tramosDe(String carrier, String pais, String canal) {
+    public List<CarrierRateEntity> tiersOf(String carrier, String pais, String canal) {
         if (pais == null || pais.isBlank() || canal == null || canal.isBlank()) {
             return List.of();
         }
-        return vigente().porDestino().getOrDefault(Destino.de(carrier, pais), Map.of())
+        return inForce().byDestination().getOrDefault(Destination.de(carrier, pais), Map.of())
                 .getOrDefault(canal.trim().toUpperCase(Locale.ROOT), List.of());
     }
 
     /** Todas las tarifas vigentes de un transportista en un destino, tramos incluidos. */
-    public List<CarrierRateEntity> deDestino(String carrier, String pais) {
+    public List<CarrierRateEntity> ofDestination(String carrier, String pais) {
         if (pais == null || pais.isBlank()) {
             return List.of();
         }
-        return vigente().porDestino().getOrDefault(Destino.de(carrier, pais), Map.of()).values().stream()
+        return inForce().byDestination().getOrDefault(Destination.de(carrier, pais), Map.of()).values().stream()
                 .flatMap(List::stream).toList();
     }
 
@@ -180,30 +180,30 @@ public class CarrierRateService {
      * <p>Se redondea a dos decimales HALF_UP, que es lo que devuelve el transportista. Sin redondear
      * aquí, la suma de varios bultos se separaría del importe real por acumulación de decimales.
      */
-    private BigDecimal calcula(CarrierRateEntity tarifa, int gramos) {
-        int facturables = Math.max(Math.max(subeAlEscalon(gramos, tarifa.getEscalonGramos()), 1),
-                tarifa.getMinGramos());
+    private BigDecimal calcula(CarrierRateEntity rate, int grams) {
+        int facturables = Math.max(Math.max(subeAlEscalon(grams, rate.getStepGrams()), 1),
+                rate.getMinGrams());
         BigDecimal kg = BigDecimal.valueOf(facturables).divide(BigDecimal.valueOf(1000), 6, RoundingMode.HALF_UP);
-        return tarifa.getRegistroRmb().add(tarifa.getPrecioRmbKg().multiply(kg)).setScale(2, RoundingMode.HALF_UP);
+        return rate.getRegistrationRmb().add(rate.getPricePerKgRmb().multiply(kg)).setScale(2, RoundingMode.HALF_UP);
     }
 
     /** El peso que de verdad se factura cuando el canal redondea. Escalón 0 = se cobra lo que pesa. */
-    private static int subeAlEscalon(int gramos, int escalon) {
-        if (escalon <= 0 || gramos <= 0) {
-            return gramos;
+    private static int subeAlEscalon(int grams, int escalon) {
+        if (escalon <= 0 || grams <= 0) {
+            return grams;
         }
-        return ((gramos + escalon - 1) / escalon) * escalon;
+        return ((grams + escalon - 1) / escalon) * escalon;
     }
 
     /** Las tarifas que se consideran demasiado viejas para fiarse. Vacío es la respuesta sana. */
     @Transactional(readOnly = true)
-    public List<CarrierRateEntity> lasQueEstanViejas() {
-        Instant limite = Instant.now().minus(DEMASIADO_VIEJA);
+    public List<CarrierRateEntity> staleOnes() {
+        Instant limite = Instant.now().minus(TOO_OLD);
         // Por `medidoEn` y no por `updatedAt`: el segundo solo cambia cuando cambia algún campo, y
         // Hibernate no emite UPDATE si la nueva medición sale idéntica. Con el cron corriendo cada
         // tres horas, miles de filas recién medidas salían dadas por caducadas.
-        return repository.findByActivoTrue().stream()
-                .filter(t -> t.getMedidoEn() == null || t.getMedidoEn().isBefore(limite)).toList();
+        return repository.findByActiveTrue().stream()
+                .filter(t -> t.getMeasuredAt() == null || t.getMeasuredAt().isBefore(limite)).toList();
     }
 
     /** Obliga a releer en la próxima consulta. La usa el sincronizador al terminar. */
@@ -211,7 +211,7 @@ public class CarrierRateService {
         cache.set(Cache.vacia());
     }
 
-    private Cache vigente() {
+    private Cache inForce() {
         Cache actual = cache.get();
         if (!actual.caducada()) {
             return actual;
@@ -223,23 +223,23 @@ public class CarrierRateService {
 
     @Transactional(readOnly = true)
     protected Cache lee() {
-        List<CarrierRateEntity> filas;
+        List<CarrierRateEntity> rows;
         try {
-            filas = repository.findByActivoTrue();
+            rows = repository.findByActiveTrue();
         } catch (RuntimeException e) {
             // Si la base falla, se conserva lo que hubiera: una tarifa de hace un rato sirve mucho más
             // que ninguna, y el llamante ya sabe caer a la cotización en vivo si no hay nada.
             log.warn("No se pudieron leer las tarifas del transportista: {}", e.getMessage());
             return cache.get();
         }
-        Map<Destino, Map<String, List<CarrierRateEntity>>> porDestino = filas.stream()
-                .collect(Collectors.groupingBy(t -> Destino.de(t.getCarrier(), t.getCountryCode()),
+        Map<Destination, Map<String, List<CarrierRateEntity>>> byDestination = rows.stream()
+                .collect(Collectors.groupingBy(t -> Destination.de(t.getCarrier(), t.getCountryCode()),
                         Collectors.groupingBy(t -> t.getChannelCode().toUpperCase(Locale.ROOT),
                                 Collectors.collectingAndThen(Collectors.toCollection(ArrayList::new), l -> {
-                                    l.sort(Comparator.comparingInt(CarrierRateEntity::getHastaGramos));
+                                    l.sort(Comparator.comparingInt(CarrierRateEntity::getUpToGrams));
                                     return List.copyOf(l);
                                 }))));
-        log.debug("Tarifas en memoria: {} filas, {} parejas transportista-destino", filas.size(), porDestino.size());
-        return new Cache(porDestino, Instant.now());
+        log.debug("Tarifas en memoria: {} filas, {} parejas transportista-destino", rows.size(), byDestination.size());
+        return new Cache(byDestination, Instant.now());
     }
 }

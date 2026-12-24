@@ -48,7 +48,7 @@ import java.util.List;
 public class ProductSubsidyService {
 
     /** El subsidio de arancel se guarda en esta moneda, sea cual sea la del producto. */
-    public static final String MONEDA_DEL_ARANCEL = "EUR";
+    public static final String DUTY_CURRENCY = "EUR";
 
     private final CurrencyRateService currencyService;
     private final CustomsValuationService customsValuation;
@@ -61,7 +61,7 @@ public class ProductSubsidyService {
     }
 
     /** Una línea del carrito o del pedido: qué producto y cuántas unidades. */
-    public record Unidades(ProductEntity producto, int cantidad) {
+    public record Units(ProductEntity product, int quantity) {
     }
 
     /**
@@ -71,7 +71,7 @@ public class ProductSubsidyService {
      * @param lineas las líneas; admite nulas, que se ignoran
      * @return las dos bolsas en céntimos de dólar; nunca {@code null}
      */
-    public Bags bagsFor(List<Unidades> lineas) {
+    public Bags bagsFor(List<Units> lineas) {
         return bagsFor(lineas, PricingCountryHolder.get());
     }
 
@@ -82,29 +82,29 @@ public class ProductSubsidyService {
      * @param paisDelPrecio el país con el que se pusieron los precios (el del comprador, no el del envío)
      * @return las dos bolsas en céntimos de dólar; nunca {@code null}
      */
-    public Bags bagsFor(List<Unidades> lineas, String paisDelPrecio) {
+    public Bags bagsFor(List<Units> lineas, String priceCountry) {
         if (lineas == null || lineas.isEmpty()) {
             return Bags.NONE;
         }
         // La misma condición que PricingService. Se pregunta por el importe (cacheado como Integer, otro bean: pasa
         // por el proxy de la caché); un booleano en esa caché no se puede leer de vuelta de Redis.
-        boolean arancelEnElPrecio = customsValuation.perArticleFeeUsdCents(paisDelPrecio) > 0;
+        boolean dutyInPrice = customsValuation.perArticleFeeUsdCents(priceCountry) > 0;
         BigDecimal envioUsd = BigDecimal.ZERO;
-        long arancelCents = 0;
-        for (Unidades linea : lineas) {
-            ProductEntity p = linea != null ? linea.producto() : null;
-            if (p == null || linea.cantidad() <= 0) {
+        long dutyCents = 0;
+        for (Units linea : lineas) {
+            ProductEntity p = linea != null ? linea.product() : null;
+            if (p == null || linea.quantity() <= 0) {
                 continue;
             }
-            BigDecimal cantidad = BigDecimal.valueOf(linea.cantidad());
+            BigDecimal quantity = BigDecimal.valueOf(linea.quantity());
             String sourceCurrency = p.getCurrency() != null ? p.getCurrency() : "CNY";
-            envioUsd = envioUsd.add(aUsd(p.getShippingUserCny(), sourceCurrency).multiply(cantidad));
-            if (arancelEnElPrecio) {
+            envioUsd = envioUsd.add(aUsd(p.getShippingUserCny(), sourceCurrency).multiply(quantity));
+            if (dutyInPrice) {
                 // Redondeado POR UNIDAD, como lo suma PricingService al precio de cada una.
-                arancelCents += (long) centimos(aUsd(p.getDutyUserEur(), MONEDA_DEL_ARANCEL)) * linea.cantidad();
+                dutyCents += (long) centimos(aUsd(p.getDutyUserEur(), DUTY_CURRENCY)) * linea.quantity();
             }
         }
-        return new Bags(centimos(envioUsd), Math.toIntExact(arancelCents));
+        return new Bags(centimos(envioUsd), Math.toIntExact(dutyCents));
     }
 
     /**

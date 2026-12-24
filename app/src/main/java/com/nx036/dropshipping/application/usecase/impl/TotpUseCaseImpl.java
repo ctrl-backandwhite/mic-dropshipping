@@ -23,14 +23,14 @@ public class TotpUseCaseImpl implements TotpUseCase {
     private final TotpService totpService;
 
     @Override
-    public TotpSetup setup(UUID userId, String password, UUID dispositivo) {
-        TotpService.SetupResult result = totpService.setup(userId, password, dispositivo);
+    public TotpSetup setup(UUID userId, String password, UUID device) {
+        TotpService.SetupResult result = totpService.setup(userId, password, device);
         return TotpSetup.builder().base32Secret(result.base32Secret()).otpauthUrl(result.otpauthUrl()).build();
     }
 
     @Override
-    public List<String> verifyAndEnable(UUID userId, String otp, String password, UUID dispositivo) {
-        return totpService.verifyAndEnable(userId, otp, password, dispositivo).backupCodes();
+    public List<String> verifyAndEnable(UUID userId, String otp, String password, UUID device) {
+        return totpService.verifyAndEnable(userId, otp, password, device).backupCodes();
     }
 
     @Override

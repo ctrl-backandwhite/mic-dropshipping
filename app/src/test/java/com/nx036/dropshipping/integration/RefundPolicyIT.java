@@ -51,7 +51,7 @@ class RefundPolicyIT extends OrderLifecycleSupport {
      * Clave con la que el pedido sella su abono al monedero. Es UNA, lo cancele quien lo cancele o lo reembolse el
      * admin: con una por vía, cancelar y reembolsar el mismo pedido abonaba dos veces.
      */
-    private static final String CLAVE_DEVOLUCION = "order-refund-";
+    private static final String RETURN_KEY = "order-refund-";
 
     /**
      * El derecho fijo de la Unión, en céntimos USD.
@@ -61,26 +61,26 @@ class RefundPolicyIT extends OrderLifecycleSupport {
      * céntimo en {@code CustomsDutyIT}. Repetirla aquí solo añadiría una fuente de números inestables a
      * una prueba que mide otra cosa: cuánto se devuelve del arancel, no cuánto vale.
      */
-    private static final int ARANCEL_CENTS = 300;
+    private static final int DUTY_CENTS = 300;
 
     /** Unidades de todos los pedidos de la clase; los importes de referencia se calculan sobre ellas. */
-    private static final int UNIDADES = 2;
+    private static final int UNITS = 2;
 
     @Autowired
-    private OrderRepository pedidos;
+    private OrderRepository orders;
 
     @Autowired
-    private PlatformTransactionManager transacciones;
+    private PlatformTransactionManager transactions;
 
     /** El IVA del propio arancel: 21 % de 3,00 $. Desde el 9-dic-2026 el arancel cobrado grava. */
-    private static final int IVA_DEL_ARANCEL_CENTS = 63;
+    private static final int DUTY_VAT_CENTS = 63;
 
     /**
      * Total del pedido con arancel: el de siempre más el derecho, que viaja dentro del envío, más el IVA
      * de ese derecho.
      */
-    private static int totalConArancelCents() {
-        return totalEsperadoCents(UNIDADES) + ARANCEL_CENTS + IVA_DEL_ARANCEL_CENTS;
+    private static int totalWithDutyCents() {
+        return expectedTotalCents(UNITS) + DUTY_CENTS + DUTY_VAT_CENTS;
     }
 
     /* ==================================================================================
@@ -89,25 +89,25 @@ class RefundPolicyIT extends OrderLifecycleSupport {
 
     @Test
     @DisplayName("cancelando antes de despachar, el cliente recupera hasta el último céntimo: nada se ha pagado aún")
-    void antesDeDespacharElClienteRecuperaTodo() {
-        UUID productoId = escenarioConArancel();
-        UUID compradorId = crearCompradorConSaldo();
-        UUID pedidoId = pedidoPagado(compradorId, productoId, UNIDADES);
-        long saldoTrasCobro = saldoDe(compradorId);
+    void beforeDispatchTheCustomerGetsEverythingBack() {
+        UUID productId = scenarioWithDuty();
+        UUID compradorId = createBuyerWithBalance();
+        UUID orderId = paidOrder(compradorId, productId, UNITS);
+        long balanceAfterCharge = balanceOf(compradorId);
 
         // El pedido tiene que llevar arancel de verdad: sin él esta prueba no probaría nada.
-        assertThat(arancelDe(pedidoId)).as("el pedido lleva cobrado el derecho de la Unión").isEqualTo(ARANCEL_CENTS);
-        assertThat(totalDe(pedidoId)).isEqualTo(totalConArancelCents());
+        assertThat(dutyOf(orderId)).as("el pedido lleva cobrado el derecho de la Unión").isEqualTo(DUTY_CENTS);
+        assertThat(totalDe(orderId)).isEqualTo(totalWithDutyCents());
 
-        assertThat(cancelarComoCliente(compradorId, pedidoId)).isEqualTo(200);
+        assertThat(cancelAsCustomer(compradorId, orderId)).isEqualTo(200);
 
-        assertThat(estadoDe(pedidoId)).isEqualTo("CANCELLED");
-        assertThat(saldoDe(compradorId) - saldoTrasCobro)
-                .as("el paquete no salió: se devuelve el total, arancel incluido").isEqualTo(totalConArancelCents());
-        assertThat(saldoDe(compradorId)).as("el monedero vuelve exactamente al saldo de partida")
-                .isEqualTo(SALDO_INICIAL_CENTS);
-        assertThat(sumaMovimientos(compradorId)).as("cobro y abono se anulan en el libro").isZero();
-        assertThat(abonosCon(pedidoId, CLAVE_DEVOLUCION)).as("un único apunte de cancelación").isEqualTo(1);
+        assertThat(statusOf(orderId)).isEqualTo("CANCELLED");
+        assertThat(balanceOf(compradorId) - balanceAfterCharge)
+                .as("el paquete no salió: se devuelve el total, arancel incluido").isEqualTo(totalWithDutyCents());
+        assertThat(balanceOf(compradorId)).as("el monedero vuelve exactamente al saldo de partida")
+                .isEqualTo(INITIAL_BALANCE_CENTS);
+        assertThat(sumTransactions(compradorId)).as("cobro y abono se anulan en el libro").isZero();
+        assertThat(creditsWith(orderId, RETURN_KEY)).as("un único apunte de cancelación").isEqualTo(1);
     }
 
     /* ==================================================================================
@@ -116,37 +116,37 @@ class RefundPolicyIT extends OrderLifecycleSupport {
 
     @Test
     @DisplayName("una vez despachado (FORWARDED), el desistimiento devuelve también el arancel: lo asume el comercio")
-    void despachadoElDesistimientoDevuelveTambienElArancel() {
-        UUID productoId = escenarioConArancel();
-        UUID compradorId = crearCompradorConSaldo();
-        UUID pedidoId = pedidoPagado(compradorId, productoId, UNIDADES);
-        long saldoTrasCobro = saldoDe(compradorId);
-        avanzarHasta(pedidoId, "FORWARDED", jwt.userToken(ADMIN));
+    void afterDispatchWithdrawalAlsoRefundsTheDuty() {
+        UUID productId = scenarioWithDuty();
+        UUID compradorId = createBuyerWithBalance();
+        UUID orderId = paidOrder(compradorId, productId, UNITS);
+        long balanceAfterCharge = balanceOf(compradorId);
+        advanceTo(orderId, "FORWARDED", jwt.userToken(ADMIN));
 
-        assertThat(transicionAdmin(pedidoId, "cancel", jwt.userToken(ADMIN))).isEqualTo(200);
+        assertThat(adminTransition(orderId, "cancel", jwt.userToken(ADMIN))).isEqualTo(200);
 
-        assertThat(saldoDe(compradorId) - saldoTrasCobro)
+        assertThat(balanceOf(compradorId) - balanceAfterCharge)
                 .as("la Directiva 2011/83/UE obliga a devolver todos los pagos recibidos")
-                .isEqualTo(totalConArancelCents());
-        assertThat(saldoDe(compradorId) - saldoTrasCobro)
+                .isEqualTo(totalWithDutyCents());
+        assertThat(balanceOf(compradorId) - balanceAfterCharge)
                 .as("retener aquí los 3,00 $ del arancel sería probablemente una cláusula abusiva")
-                .isNotEqualTo(totalConArancelCents() - ARANCEL_CENTS);
-        assertThat(saldoDe(compradorId)).isEqualTo(SALDO_INICIAL_CENTS);
+                .isNotEqualTo(totalWithDutyCents() - DUTY_CENTS);
+        assertThat(balanceOf(compradorId)).isEqualTo(INITIAL_BALANCE_CENTS);
     }
 
     @Test
     @DisplayName("con el pedido ya entregado la cancelación sigue devolviendo el total, arancel incluido")
-    void entregadoTambienSeDevuelveElTotal() {
-        UUID productoId = escenarioConArancel();
-        UUID compradorId = crearCompradorConSaldo();
-        UUID pedidoId = pedidoPagado(compradorId, productoId, UNIDADES);
-        long saldoTrasCobro = saldoDe(compradorId);
-        avanzarHasta(pedidoId, "DELIVERED", jwt.userToken(ADMIN));
+    void deliveredAlsoRefundsTheTotal() {
+        UUID productId = scenarioWithDuty();
+        UUID compradorId = createBuyerWithBalance();
+        UUID orderId = paidOrder(compradorId, productId, UNITS);
+        long balanceAfterCharge = balanceOf(compradorId);
+        advanceTo(orderId, "DELIVERED", jwt.userToken(ADMIN));
 
-        assertThat(transicionAdmin(pedidoId, "cancel", jwt.userToken(ADMIN))).isEqualTo(200);
+        assertThat(adminTransition(orderId, "cancel", jwt.userToken(ADMIN))).isEqualTo(200);
 
-        assertThat(saldoDe(compradorId) - saldoTrasCobro).isEqualTo(totalConArancelCents());
-        assertThat(abonosCon(pedidoId, CLAVE_DEVOLUCION)).isEqualTo(1);
+        assertThat(balanceOf(compradorId) - balanceAfterCharge).isEqualTo(totalWithDutyCents());
+        assertThat(creditsWith(orderId, RETURN_KEY)).isEqualTo(1);
     }
 
     /* ==================================================================================
@@ -155,27 +155,27 @@ class RefundPolicyIT extends OrderLifecycleSupport {
 
     @Test
     @DisplayName("el arancel solo se puede retener a partir de FORWARDED, que es cuando el transportista lo cobra")
-    void elArancelSoloCuentaDesdeQueElTransportistaLoCobra() {
-        UUID productoId = escenarioConArancel();
-        UUID compradorId = crearCompradorConSaldo();
-        UUID pedidoId = pedidoPagado(compradorId, productoId, UNIDADES);
-        int total = totalConArancelCents();
+    void theDutyOnlyCountsOnceTheCarrierChargesIt() {
+        UUID productId = scenarioWithDuty();
+        UUID compradorId = createBuyerWithBalance();
+        UUID orderId = paidOrder(compradorId, productId, UNITS);
+        int total = totalWithDutyCents();
 
         // El pedido REAL, tal y como quedó persistido tras el cobro: es el que la política lee en
         // producción, con su total y su arancel escritos por el checkout y no por el test.
-        Order pagado = pedidoPersistido(pedidoId);
-        assertThat(RefundPolicy.refundableCents(pagado, RefundPolicy.Reason.WITHDRAWAL)).isEqualTo(total);
-        assertThat(RefundPolicy.refundableCents(pagado, RefundPolicy.Reason.CUSTOMER_FAULT))
+        Order paid = persistedOrder(orderId);
+        assertThat(RefundPolicy.refundableCents(paid, RefundPolicy.Reason.WITHDRAWAL)).isEqualTo(total);
+        assertThat(RefundPolicy.refundableCents(paid, RefundPolicy.Reason.CUSTOMER_FAULT))
                 .as("aún no ha entrado en el almacén del transportista: no hay arancel que retener").isEqualTo(total);
 
-        avanzarHasta(pedidoId, "FORWARDED", jwt.userToken(ADMIN));
+        advanceTo(orderId, "FORWARDED", jwt.userToken(ADMIN));
 
-        Order despachado = pedidoPersistido(pedidoId);
-        assertThat(RefundPolicy.refundableCents(despachado, RefundPolicy.Reason.WITHDRAWAL))
+        Order dispatched = persistedOrder(orderId);
+        assertThat(RefundPolicy.refundableCents(dispatched, RefundPolicy.Reason.WITHDRAWAL))
                 .as("el desistimiento sigue devolviéndolo todo").isEqualTo(total);
-        assertThat(RefundPolicy.refundableCents(despachado, RefundPolicy.Reason.CUSTOMER_FAULT))
+        assertThat(RefundPolicy.refundableCents(dispatched, RefundPolicy.Reason.CUSTOMER_FAULT))
                 .as("por causa del cliente se retienen los 3,00 $ que el transportista no reintegra")
-                .isEqualTo(total - ARANCEL_CENTS);
+                .isEqualTo(total - DUTY_CENTS);
     }
 
     /* ==================================================================================
@@ -184,20 +184,20 @@ class RefundPolicyIT extends OrderLifecycleSupport {
 
     @Test
     @DisplayName("el arancel se cobra dentro del envío pero se guarda aparte, que es lo único que el reembolso puede restar")
-    void elArancelSeCobraEnElEnvioPeroSeGuardaAparte() {
-        UUID productoId = escenarioConArancel();
-        UUID compradorId = crearCompradorConSaldo();
-        UUID pedidoId = pedidoPagado(compradorId, productoId, UNIDADES);
+    void theDutyIsChargedInShippingButStoredSeparately() {
+        UUID productId = scenarioWithDuty();
+        UUID compradorId = createBuyerWithBalance();
+        UUID orderId = paidOrder(compradorId, productId, UNITS);
 
         // Sin esta columna la política no tendría de dónde restar y devolvería siempre el 100%: el fallo
         // sería invisible porque el total seguiría cuadrando con lo cobrado.
-        assertThat(arancelDe(pedidoId)).isEqualTo(ARANCEL_CENTS);
-        assertThat(envioDe(pedidoId)).as("el derecho viaja DENTRO del porte a efectos de cobro")
-                .isEqualTo(ENVIO_CENTS + ARANCEL_CENTS);
-        assertThat(totalDe(pedidoId)).isEqualTo(totalConArancelCents());
-        assertThat(saldoDe(compradorId))
+        assertThat(dutyOf(orderId)).isEqualTo(DUTY_CENTS);
+        assertThat(shippingOf(orderId)).as("el derecho viaja DENTRO del porte a efectos de cobro")
+                .isEqualTo(SHIPPING_CENTS + DUTY_CENTS);
+        assertThat(totalDe(orderId)).isEqualTo(totalWithDutyCents());
+        assertThat(balanceOf(compradorId))
                 .as("y el cliente ha pagado el arancel: sale de su monedero como parte del total")
-                .isEqualTo(SALDO_INICIAL_CENTS - totalConArancelCents());
+                .isEqualTo(INITIAL_BALANCE_CENTS - totalWithDutyCents());
     }
 
     /* ==================================================================================
@@ -206,7 +206,7 @@ class RefundPolicyIT extends OrderLifecycleSupport {
 
     @Test
     @DisplayName("SOSPECHOSO: ningún reembolso por HTTP llega a descontar el arancel, ni con el pedido entregado")
-    void ningunReembolsoPorHttpDescuentaElArancel() {
+    void noHttpRefundDeductsTheDuty() {
         // `OrderUseCaseImpl.issueRefund` llama siempre con `Reason.WITHDRAWAL`, así que la rama
         // CUSTOMER_FAULT de la política —la que retiene el arancel— no la alcanza ningún endpoint: ni la
         // cancelación del cliente, ni la del admin, ni el reembolso. Para el desistimiento es lo correcto
@@ -214,31 +214,31 @@ class RefundPolicyIT extends OrderLifecycleSupport {
         // incorrecta se reembolsan igual, y esos 3,00 $ por pedido salen del margen sin que aparezcan en
         // ninguna cuenta. Queda escrito aquí para que el día que se abra esa vía este caso falle y haya
         // que decidirlo a conciencia, en vez de descubrirlo conciliando la factura del transportista.
-        UUID productoId = escenarioConArancel();
-        UUID compradorId = crearCompradorConSaldo();
-        UUID pedidoId = pedidoPagado(compradorId, productoId, UNIDADES);
-        long saldoTrasCobro = saldoDe(compradorId);
-        avanzarHasta(pedidoId, "DELIVERED", jwt.userToken(ADMIN));
+        UUID productId = scenarioWithDuty();
+        UUID compradorId = createBuyerWithBalance();
+        UUID orderId = paidOrder(compradorId, productId, UNITS);
+        long balanceAfterCharge = balanceOf(compradorId);
+        advanceTo(orderId, "DELIVERED", jwt.userToken(ADMIN));
 
         // Las dos cifras se toman ANTES de reembolsar, con el pedido todavía en DELIVERED: es el estado
         // sobre el que la política decide. Después el pedido pasa a REFUNDED, que ya no es un estado
         // despachado, y las dos causas volverían a dar lo mismo.
-        Order entregado = pedidoPersistido(pedidoId);
-        int porDesistimiento = RefundPolicy.refundableCents(entregado, RefundPolicy.Reason.WITHDRAWAL);
-        int porCausaDelCliente = RefundPolicy.refundableCents(entregado, RefundPolicy.Reason.CUSTOMER_FAULT);
-        assertThat(porDesistimiento - porCausaDelCliente)
+        Order delivered = persistedOrder(orderId);
+        int dueToWithdrawal = RefundPolicy.refundableCents(delivered, RefundPolicy.Reason.WITHDRAWAL);
+        int dueToTheCustomer = RefundPolicy.refundableCents(delivered, RefundPolicy.Reason.CUSTOMER_FAULT);
+        assertThat(dueToWithdrawal - dueToTheCustomer)
                 .as("con el paquete entregado, las dos causas difieren exactamente en el arancel")
-                .isEqualTo(ARANCEL_CENTS);
+                .isEqualTo(DUTY_CENTS);
 
-        assertThat(transicionAdmin(pedidoId, "refund", jwt.userToken(ADMIN))).isEqualTo(200);
+        assertThat(adminTransition(orderId, "refund", jwt.userToken(ADMIN))).isEqualTo(200);
 
-        assertThat(saldoDe(compradorId) - saldoTrasCobro)
+        assertThat(balanceOf(compradorId) - balanceAfterCharge)
                 .as("lo abonado coincide con el desistimiento, la única causa que el sistema sabe invocar")
-                .isEqualTo(porDesistimiento);
-        assertThat(saldoDe(compradorId) - saldoTrasCobro)
+                .isEqualTo(dueToWithdrawal);
+        assertThat(balanceOf(compradorId) - balanceAfterCharge)
                 .as("y por tanto NO coincide con lo que tocaría si la causa fuese del cliente")
-                .isNotEqualTo(porCausaDelCliente);
-        assertThat(abonosCon(pedidoId, CLAVE_DEVOLUCION)).isEqualTo(1);
+                .isNotEqualTo(dueToTheCustomer);
+        assertThat(creditsWith(orderId, RETURN_KEY)).isEqualTo(1);
     }
 
     /* ==================================================================================
@@ -253,16 +253,16 @@ class RefundPolicyIT extends OrderLifecycleSupport {
      * franquicia de 150 $ muy por encima del pedido para que el régimen simplificado siga aplicando y el
      * recargo de despacho formal no se cuele en el total.
      */
-    private UUID escenarioConArancel() {
-        UUID productoId = sembrarEscenarioDeCompra();
+    private UUID scenarioWithDuty() {
+        UUID productId = seedPurchaseScenario();
         jdbcTemplate.update(
                 "INSERT INTO country_customs_rule (id, country_code, tax_mode,"
                         + " de_minimis_amount, de_minimis_currency, over_threshold_policy, handling_fee_cents,"
                         + " handling_percent_bps, per_article_fee_amount, per_article_fee_currency, active,"
                         + " created_at, updated_at)"
                         + " VALUES (?, ?, 'DDP', 150, 'USD', 'SURCHARGE', 0, 0, ?, 'USD', true, now(), now())",
-                UUID.randomUUID(), PAIS, BigDecimal.valueOf(ARANCEL_CENTS, 2));
-        return productoId;
+                UUID.randomUUID(), COUNTRY, BigDecimal.valueOf(DUTY_CENTS, 2));
+        return productId;
     }
 
     /**
@@ -273,22 +273,22 @@ class RefundPolicyIT extends OrderLifecycleSupport {
      * <p>Va dentro de una transacción porque el mapeo recorre las líneas del pedido, que son perezosas:
      * en producción siempre se lee desde un caso de uso transaccional y aquí no hay ninguno alrededor.
      */
-    private Order pedidoPersistido(UUID pedidoId) {
-        return new TransactionTemplate(transacciones).execute(estado -> pedidos.findById(pedidoId)
-                .orElseThrow(() -> new IllegalStateException("No existe el pedido " + pedidoId)));
+    private Order persistedOrder(UUID orderId) {
+        return new TransactionTemplate(transactions).execute(status -> orders.findById(orderId)
+                .orElseThrow(() -> new IllegalStateException("No existe el pedido " + orderId)));
     }
 
     /** Derecho de aduana cobrado en el pedido (céntimos USD). */
-    private int arancelDe(UUID pedidoId) {
+    private int dutyOf(UUID orderId) {
         Integer valor = jdbcTemplate.queryForObject("SELECT customs_duty_cents FROM customer_order WHERE id = ?",
-                Integer.class, pedidoId);
+                Integer.class, orderId);
         return valor == null ? 0 : valor;
     }
 
     /** Envío cobrado en el pedido, que ya incluye el arancel (céntimos USD). */
-    private int envioDe(UUID pedidoId) {
+    private int shippingOf(UUID orderId) {
         Integer valor = jdbcTemplate.queryForObject("SELECT shipping_cents FROM customer_order WHERE id = ?",
-                Integer.class, pedidoId);
+                Integer.class, orderId);
         return valor == null ? 0 : valor;
     }
 }

@@ -25,7 +25,7 @@ class PurchaseEconomicsTest {
 
     @Test
     @DisplayName("compara lo pagado con lo que decía el catálogo")
-    void comparaCosteRealConElTeorico() {
+    void comparesActualCostWithTheoretical() {
         // Catálogo: 100,00 CNY por unidad, dos unidades. Pagado: 250,00 CNY más 20,00 de envío.
         PurchaseEconomics e = PurchaseEconomics.of(List.of(line(10_000L, 1_000, 3_000)), List.of(2), 25_000L, 2_000L);
 
@@ -43,7 +43,7 @@ class PurchaseEconomicsTest {
      */
     @Test
     @DisplayName("el envío nacional no cuenta como sobrecoste de la mercancía")
-    void elEnvioNacionalNoEsSobrecoste() {
+    void domesticShippingIsNotExtraCost() {
         PurchaseEconomics e = PurchaseEconomics.of(List.of(line(750L, 100, 300)), List.of(2), 1_300L, 500L);
 
         assertThat(e.expectedCostCnyCents()).isEqualTo(1_500L);
@@ -55,7 +55,7 @@ class PurchaseEconomicsTest {
 
     @Test
     @DisplayName("avisa de que no hay coste real mientras nadie lo registre")
-    void sinCosteRegistradoNoHayComparacion() {
+    void withoutRecordedCostThereIsNoComparison() {
         PurchaseEconomics e = PurchaseEconomics.of(List.of(line(10_000L, 1_000, 3_000)), List.of(1), null, null);
 
         assertThat(e.realCostCnyCents()).isNull();
@@ -69,7 +69,7 @@ class PurchaseEconomicsTest {
 
     @Test
     @DisplayName("vale con que conste uno de los dos importes")
-    void soloMercanciaOSoloEnvio() {
+    void onlyGoodsOrOnlyShipping() {
         List<OrderItem> lines = List.of(line(10_000L, 1_000, 3_000));
 
         assertThat(PurchaseEconomics.of(lines, List.of(1), 9_000L, null).realCostCnyCents()).isEqualTo(9_000L);
@@ -81,7 +81,7 @@ class PurchaseEconomicsTest {
 
     @Test
     @DisplayName("el margen real usa el cambio del pedido, no el de hoy")
-    void margenRealConElCambioDelPedido() {
+    void actualMarginWithTheOrderExchangeRate() {
         // 100,00 CNY = 10,00 € en este pedido. Se pagaron 120,00 CNY, o sea 12,00 €.
         PurchaseEconomics e = PurchaseEconomics.of(List.of(line(10_000L, 1_000, 3_000)), List.of(1), 12_000L, null);
 
@@ -93,7 +93,7 @@ class PurchaseEconomicsTest {
 
     @Test
     @DisplayName("suma varias líneas con sus cantidades")
-    void variasLineas() {
+    void severalLines() {
         PurchaseEconomics e = PurchaseEconomics.of(List.of(line(10_000L, 1_000, 3_000), line(5_000L, 500, 1_500)),
                 List.of(2, 3), 30_000L, null);
 
@@ -106,7 +106,7 @@ class PurchaseEconomicsTest {
 
     @Test
     @DisplayName("cuenta solo las unidades que entran en esta compra")
-    void cantidadParcial() {
+    void partialQuantity() {
         // La línea es de 10 unidades pero este proveedor solo sirve 3: el resto es otro bulto.
         PurchaseEconomics e = PurchaseEconomics.of(List.of(line(10_000L, 1_000, 3_000)), List.of(3), null, null);
 
@@ -116,7 +116,7 @@ class PurchaseEconomicsTest {
 
     @Test
     @DisplayName("sin coste en CNY no inventa un cambio")
-    void sinCambioDerivable() {
+    void withoutDerivableExchangeRate() {
         // Un producto cargado sin coste en CNY no permite deducir el cambio; dar un margen real ahí
         // sería inventárselo.
         PurchaseEconomics e = PurchaseEconomics.of(List.of(line(0L, 1_000, 3_000)), List.of(1), 5_000L, null);
@@ -128,20 +128,20 @@ class PurchaseEconomicsTest {
 
     @Test
     @DisplayName("aguanta listas descuadradas y cantidades nulas sin reventar")
-    void listasDescuadradas() {
+    void mismatchedLists() {
         List<OrderItem> lines = List.of(line(10_000L, 1_000, 3_000), line(5_000L, 500, 1_500));
 
         // Menos cantidades que líneas: se procesa lo que se puede emparejar.
         PurchaseEconomics e = PurchaseEconomics.of(lines, List.of(1), null, null);
         assertThat(e.expectedCostCnyCents()).isEqualTo(10_000L);
 
-        PurchaseEconomics conNulo = PurchaseEconomics.of(lines, java.util.Arrays.asList(null, 2), null, null);
-        assertThat(conNulo.expectedCostCnyCents()).isEqualTo(10_000L);
+        PurchaseEconomics withNull = PurchaseEconomics.of(lines, java.util.Arrays.asList(null, 2), null, null);
+        assertThat(withNull.expectedCostCnyCents()).isEqualTo(10_000L);
     }
 
     @Test
     @DisplayName("no divide por cero cuando no se cobró nada")
-    void sinIngresoNoHayPorcentaje() {
+    void withoutRevenueThereIsNoPercentage() {
         PurchaseEconomics e = PurchaseEconomics.of(List.of(line(10_000L, 1_000, 0)), List.of(1), 9_000L, null);
 
         assertThat(e.revenueCents()).isZero();
@@ -151,7 +151,7 @@ class PurchaseEconomicsTest {
 
     @Test
     @DisplayName("una compra sin líneas no rompe las cuentas")
-    void sinLineas() {
+    void withoutLines() {
         PurchaseEconomics e = PurchaseEconomics.of(List.of(), List.of(), 5_000L, null);
 
         assertThat(e.expectedCostCnyCents()).isZero();

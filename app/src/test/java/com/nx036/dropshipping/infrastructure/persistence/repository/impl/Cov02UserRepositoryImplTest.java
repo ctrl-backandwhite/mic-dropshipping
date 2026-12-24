@@ -55,7 +55,7 @@ class Cov02UserRepositoryImplTest {
     }
 
     @Test
-    void guardarUsuarioNuevoCreaEntidadDesdeCero() {
+    void savingANewUserCreatesAnEntityFromScratch() {
         when(userJpaRepository.save(any(UserEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
         User saved = repository.save(model(null, "nuevo@nx.com"));
@@ -67,7 +67,7 @@ class Cov02UserRepositoryImplTest {
     }
 
     @Test
-    void guardarUsuarioConIdInexistenteFallaEnVezDeInsertarloDeNuevo() {
+    void savingAUserWithUnknownIdFailsInsteadOfInsertingItAgain() {
         // Si el id llega de fuera y ya no está en BD, insertar en silencio duplicaría cuentas borradas.
         UUID id = UUID.randomUUID();
         when(userJpaRepository.findById(id)).thenReturn(Optional.empty());
@@ -77,80 +77,80 @@ class Cov02UserRepositoryImplTest {
     }
 
     @Test
-    void guardarSobreUsuarioExistenteConservaLaAuditoriaYLaPreferenciaDeMarketing() {
+    void savingAnExistingUserKeepsAuditAndMarketingPreference() {
         UUID id = UUID.randomUUID();
         Instant creado = Instant.parse("2024-01-01T00:00:00Z");
-        UserEntity gestionada = new UserEntity();
-        gestionada.setId(id);
-        gestionada.setEmail("viejo@nx.com");
-        gestionada.setCreatedAt(creado);
-        gestionada.setCreatedBy("registro");
-        gestionada.setMarketingOptOut(true);
-        when(userJpaRepository.findById(id)).thenReturn(Optional.of(gestionada));
+        UserEntity managed = new UserEntity();
+        managed.setId(id);
+        managed.setEmail("viejo@nx.com");
+        managed.setCreatedAt(creado);
+        managed.setCreatedBy("registro");
+        managed.setMarketingOptOut(true);
+        when(userJpaRepository.findById(id)).thenReturn(Optional.of(managed));
         when(userJpaRepository.save(any(UserEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
         repository.save(model(id, "nuevo@nx.com"));
 
-        assertThat(gestionada.getEmail()).isEqualTo("nuevo@nx.com");
-        assertThat(gestionada.getCreatedAt()).isEqualTo(creado);
-        assertThat(gestionada.getCreatedBy()).isEqualTo("registro");
+        assertThat(managed.getEmail()).isEqualTo("nuevo@nx.com");
+        assertThat(managed.getCreatedAt()).isEqualTo(creado);
+        assertThat(managed.getCreatedBy()).isEqualTo("registro");
         // La baja de los correos de campaña la gestiona su propio flujo: editar el perfil no la revierte.
-        assertThat(gestionada.isMarketingOptOut()).isTrue();
+        assertThat(managed.isMarketingOptOut()).isTrue();
     }
 
     @Test
-    void guardarCopiaSiempreCredencialYRolPorqueElAutoMapeoLosIgnora() {
+    void savingAlwaysCopiesCredentialAndRoleBecauseAutoMappingSkipsThem() {
         UUID id = UUID.randomUUID();
-        UserEntity gestionada = new UserEntity();
-        gestionada.setId(id);
-        gestionada.setPasswordHash("hash-viejo");
-        gestionada.setRole(UserRole.USER);
-        when(userJpaRepository.findById(id)).thenReturn(Optional.of(gestionada));
+        UserEntity managed = new UserEntity();
+        managed.setId(id);
+        managed.setPasswordHash("hash-viejo");
+        managed.setRole(UserRole.USER);
+        when(userJpaRepository.findById(id)).thenReturn(Optional.of(managed));
         when(userJpaRepository.save(any(UserEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        User promocionado = model(id, "admin@nx.com").withRole(UserRole.ADMIN).withPasswordHash("hash-nuevo");
-        repository.save(promocionado);
+        User promoted = model(id, "admin@nx.com").withRole(UserRole.ADMIN).withPasswordHash("hash-nuevo");
+        repository.save(promoted);
 
-        assertThat(gestionada.getRole()).isEqualTo(UserRole.ADMIN);
-        assertThat(gestionada.getPasswordHash()).isEqualTo("hash-nuevo");
+        assertThat(managed.getRole()).isEqualTo(UserRole.ADMIN);
+        assertThat(managed.getPasswordHash()).isEqualTo("hash-nuevo");
     }
 
     @Test
-    void actualizarEsElMismoCaminoQueGuardar() {
+    void updatingIsTheSamePathAsSaving() {
         UUID id = UUID.randomUUID();
-        UserEntity gestionada = new UserEntity();
-        gestionada.setId(id);
-        when(userJpaRepository.findById(id)).thenReturn(Optional.of(gestionada));
+        UserEntity managed = new UserEntity();
+        managed.setId(id);
+        when(userJpaRepository.findById(id)).thenReturn(Optional.of(managed));
         when(userJpaRepository.save(any(UserEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        User actualizado = repository.update(model(id, "update@nx.com"));
+        User updated = repository.update(model(id, "update@nx.com"));
 
-        assertThat(actualizado.getEmail()).isEqualTo("update@nx.com");
+        assertThat(updated.getEmail()).isEqualTo("update@nx.com");
         verify(userJpaRepository).findById(id);
     }
 
     @Test
-    void listadoDeAdminDevuelveLosMasRecientesPrimeroYLosSinFechaAlFinal() {
-        UserEntity viejo = new UserEntity();
-        viejo.setId(UUID.randomUUID());
-        viejo.setEmail("viejo@nx.com");
-        viejo.setCreatedAt(Instant.parse("2023-01-01T00:00:00Z"));
-        UserEntity nuevo = new UserEntity();
-        nuevo.setId(UUID.randomUUID());
-        nuevo.setEmail("nuevo@nx.com");
-        nuevo.setCreatedAt(Instant.parse("2025-01-01T00:00:00Z"));
-        UserEntity sinFecha = new UserEntity();
-        sinFecha.setId(UUID.randomUUID());
-        sinFecha.setEmail("sinfecha@nx.com");
-        when(userJpaRepository.findAll()).thenReturn(List.of(viejo, sinFecha, nuevo));
+    void adminListingReturnsNewestFirstAndUndatedLast() {
+        UserEntity oldOne = new UserEntity();
+        oldOne.setId(UUID.randomUUID());
+        oldOne.setEmail("viejo@nx.com");
+        oldOne.setCreatedAt(Instant.parse("2023-01-01T00:00:00Z"));
+        UserEntity newOne = new UserEntity();
+        newOne.setId(UUID.randomUUID());
+        newOne.setEmail("nuevo@nx.com");
+        newOne.setCreatedAt(Instant.parse("2025-01-01T00:00:00Z"));
+        UserEntity noDate = new UserEntity();
+        noDate.setId(UUID.randomUUID());
+        noDate.setEmail("sinfecha@nx.com");
+        when(userJpaRepository.findAll()).thenReturn(List.of(oldOne, noDate, newOne));
 
-        List<User> todos = repository.findAll();
+        List<User> allOnes = repository.findAll();
 
-        assertThat(todos).extracting(User::getEmail).containsExactly("nuevo@nx.com", "viejo@nx.com", "sinfecha@nx.com");
+        assertThat(allOnes).extracting(User::getEmail).containsExactly("nuevo@nx.com", "viejo@nx.com", "sinfecha@nx.com");
     }
 
     @Test
-    void getByIdDevuelveNuloSiNoExisteEnVezDeLanzar() {
+    void getByIdReturnsNullWhenMissingInsteadOfThrowing() {
         // Contrato del puerto: quien llama decide si un usuario ausente es error (login) o no (limpiezas).
         UUID id = UUID.randomUUID();
         when(userJpaRepository.findById(id)).thenReturn(Optional.empty());
@@ -159,28 +159,28 @@ class Cov02UserRepositoryImplTest {
     }
 
     @Test
-    void buscarPorEmailDevuelveVacioSiNoHayCoincidencia() {
+    void findByEmailReturnsEmptyWhenThereIsNoMatch() {
         when(userJpaRepository.findByEmail("nadie@nx.com")).thenReturn(Optional.empty());
 
         assertThat(repository.findByEmail("nadie@nx.com")).isEmpty();
     }
 
     @Test
-    void buscarPorEmailMapeaAlModeloDeDominio() {
-        UserEntity entidad = new UserEntity();
-        entidad.setId(UUID.randomUUID());
-        entidad.setEmail("ana@nx.com");
-        entidad.setRole(UserRole.ADMIN);
-        when(userJpaRepository.findByEmail("ana@nx.com")).thenReturn(Optional.of(entidad));
+    void findByEmailMapsToTheDomainModel() {
+        UserEntity entity = new UserEntity();
+        entity.setId(UUID.randomUUID());
+        entity.setEmail("ana@nx.com");
+        entity.setRole(UserRole.ADMIN);
+        when(userJpaRepository.findByEmail("ana@nx.com")).thenReturn(Optional.of(entity));
 
-        Optional<User> encontrado = repository.findByEmail("ana@nx.com");
+        Optional<User> found = repository.findByEmail("ana@nx.com");
 
-        assertThat(encontrado).isPresent();
-        assertThat(encontrado.get().getRole()).isEqualTo(UserRole.ADMIN);
+        assertThat(found).isPresent();
+        assertThat(found.get().getRole()).isEqualTo(UserRole.ADMIN);
     }
 
     @Test
-    void existenciaYBorradoDeleganEnElRepositorioJpa() {
+    void existenceAndDeletionDelegateToTheJpaRepository() {
         UUID id = UUID.randomUUID();
         when(userJpaRepository.existsByEmail("ana@nx.com")).thenReturn(true);
         when(userJpaRepository.existsById(id)).thenReturn(true);

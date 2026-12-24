@@ -115,7 +115,7 @@ public class EmailQueueService {
      */
     private OutboundEmailEntity doEnqueue(String to, String replyTo, String subject, String template,
             Map<String, Object> vars, Map<String, String> inlineImages, byte[] attachment, String attachmentFilename) {
-        String html = PlantillaDeCorreo.renderizar(templateEngine, template, vars);
+        String html = EmailTemplate.renderizar(templateEngine, template, vars);
         OutboundEmailEntity email = OutboundEmailEntity.builder().toAddress(to).replyTo(replyTo).subject(subject)
                 .bodyHtml(html).template(template).status("PENDING").inlineImages(writeInlineImages(inlineImages))
                 .attachmentBytes(attachment != null && attachment.length > 0 ? attachment : null)
@@ -185,7 +185,7 @@ public class EmailQueueService {
             // así que si otra réplica se le adelantó, este barrido la salta. La lectura de arriba no basta
             // — con dos instancias, ambas leen la misma fila y el cliente recibe el correo dos veces, y un
             // envío SMTP no se puede deshacer al descubrirlo.
-            if (repo.reclamarParaEnvio(email.getId()) == 0) {
+            if (repo.claimForSending(email.getId()) == 0) {
                 continue;
             }
             try {

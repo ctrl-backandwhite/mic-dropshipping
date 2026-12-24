@@ -35,10 +35,10 @@ public class ShippingQuoteService {
      * con ella la cotización repartía distinto que la aduana y las guías (que miran la tabla por canal).
      */
     @org.springframework.beans.factory.annotation.Value("${nexadrop.envio.max-peso-por-bulto-gramos:2000}")
-    private int maxPesoPorBulto = 2000;
+    private int maxWeightPerParcel = 2000;
     /** Valor máximo declarado por bulto: el MISMO tope que usan la aduana y la emisión de guías. */
     @org.springframework.beans.factory.annotation.Value("${nexadrop.yunexpress.max-parcel-value-cents:0}")
-    private int maxValorPorBulto;
+    private int maxValuePerParcel;
 
     /**
      * Divisor del peso volumétrico con que se reparte para cotizar (mm³ por gramo). El más restrictivo de las
@@ -59,7 +59,7 @@ public class ShippingQuoteService {
 
     /** Países cubiertos por CUALQUIER transportista, para el aviso de cobertura del escaparate. */
     public List<FulfillmentProvider.SupportedCountry> supportedCountries() {
-        return router.paisesCubiertos();
+        return router.coveredCountries();
     }
 
     /**
@@ -68,43 +68,43 @@ public class ShippingQuoteService {
      * vista previa del checkout y el importe cobrado no puedan divergir.
      */
     public ShippingQuote quote(String country, List<Line> lines) {
-        List<ProductEntity> productos = new ArrayList<>();
-        ParcelAggregator parcel = agregar(lines, productos);
-        List<FulfillmentProvider.ParcelSpec> bultos = parcel.bultos(topes());
-        if (parcel.admiteDivision(topes())) {
+        List<ProductEntity> products = new ArrayList<>();
+        ParcelAggregator parcel = aggregate(lines, products);
+        List<FulfillmentProvider.ParcelSpec> parcels = parcel.parcels(caps());
+        if (parcel.admiteDivision(caps())) {
             // Carrito con mercancía con batería y sin ella: además del envío junto se ofrece el dividido.
-            return router.cotizarMixto(country, bultos, parcel.bultosPorClase(topes()), productos);
+            return router.quoteMixed(country, parcels, parcel.parcelsByClass(caps()), products);
         }
-        return cotizaConProductos(country, bultos, productos);
+        return quoteWithProducts(country, parcels, products);
     }
 
     /** Los topes por bulto con que se reparte para cotizar (los mismos que usa el cobro del pedido). */
-    public ParcelAggregator.Topes topes() {
-        return new ParcelAggregator.Topes(maxPesoPorBulto, maxValorPorBulto, divisorVolumetrico);
+    public ParcelAggregator.Limits caps() {
+        return new ParcelAggregator.Limits(maxWeightPerParcel, maxValuePerParcel, divisorVolumetrico);
     }
 
     /**
      * Los bultos con que se cotiza un carrito: 2 kg como máximo cada uno, y cada uno con su tarifa (es lo que
      * se emite y lo que se cobra).
      */
-    public List<FulfillmentProvider.ParcelSpec> bultosDe(List<Line> lines) {
-        return bultosDe(lines, new ArrayList<>());
+    public List<FulfillmentProvider.ParcelSpec> parcelsOf(List<Line> lines) {
+        return parcelsOf(lines, new ArrayList<>());
     }
 
     /**
      * Los bultos de un carrito para el plan que se cobra: el JUNTO de siempre o el DIVIDIDO por clase (primero
      * los generales, luego los de batería), que es el que emite la guía.
      */
-    public List<FulfillmentProvider.ParcelSpec> bultosDe(List<Line> lines, boolean dividido) {
-        ParcelAggregator parcel = agregar(lines, new ArrayList<>());
-        return dividido ? parcel.bultosPorClase(topes()).todos() : parcel.bultos(topes());
+    public List<FulfillmentProvider.ParcelSpec> parcelsOf(List<Line> lines, boolean dividido) {
+        ParcelAggregator parcel = aggregate(lines, new ArrayList<>());
+        return dividido ? parcel.parcelsByClass(caps()).all() : parcel.parcels(caps());
     }
 
-    private List<FulfillmentProvider.ParcelSpec> bultosDe(List<Line> lines, List<ProductEntity> productos) {
-        return agregar(lines, productos).bultos(topes());
+    private List<FulfillmentProvider.ParcelSpec> parcelsOf(List<Line> lines, List<ProductEntity> products) {
+        return aggregate(lines, products).parcels(caps());
     }
 
-    private ParcelAggregator agregar(List<Line> lines, List<ProductEntity> productos) {
+    private ParcelAggregator aggregate(List<Line> lines, List<ProductEntity> products) {
         ParcelAggregator parcel = new ParcelAggregator();
         // Los productos del carrito se guardan además de pesarlos: desde que hay dos transportistas, QUÉ
         // se envía decide QUIÉN puede llevarlo. La línea de ropa de YunExpress solo admite textil, así
@@ -113,7 +113,7 @@ public class ShippingQuoteService {
             for (Line line : lines) {
                 ProductEntity product = productRepository.findById(line.productId()).orElse(null);
                 if (product != null) {
-                    productos.add(product);
+                    products.add(product);
                     parcel.add(product, variantOf(product, line.variantId()), line.quantity(), line.unitValueCents());
                 } else {
                     parcel.addUnknown(line.quantity());
@@ -124,36 +124,36 @@ public class ShippingQuoteService {
     }
 
     /** Cotiza ESOS bultos (el reparto final, tras el tope de valor declarado) para las líneas del carrito. */
-    public ShippingQuote cotizaBultos(String country, List<FulfillmentProvider.ParcelSpec> bultos, List<Line> lines) {
-        List<ProductEntity> productos = new ArrayList<>();
+    public ShippingQuote quoteParcels(String country, List<FulfillmentProvider.ParcelSpec> parcels, List<Line> lines) {
+        List<ProductEntity> products = new ArrayList<>();
         if (lines != null) {
             for (Line line : lines) {
-                productRepository.findById(line.productId()).ifPresent(productos::add);
+                productRepository.findById(line.productId()).ifPresent(products::add);
             }
         }
-        return cotizaConProductos(country, bultos, productos);
+        return quoteWithProducts(country, parcels, products);
     }
 
     /**
      * Recotiza el plan DIVIDIDO con esos bultos (ya repartidos por clase): lo que hace el cobro cuando el tope
      * de valor declarado parte un bulto. Se ofrecen solo las opciones combinadas; el junto no pinta aquí.
      */
-    public ShippingQuote cotizaBultosDivididos(String country, List<FulfillmentProvider.ParcelSpec> bultos,
+    public ShippingQuote quoteSplitParcels(String country, List<FulfillmentProvider.ParcelSpec> parcels,
             List<Line> lines) {
-        List<ProductEntity> productos = new ArrayList<>();
+        List<ProductEntity> products = new ArrayList<>();
         if (lines != null) {
             for (Line line : lines) {
-                productRepository.findById(line.productId()).ifPresent(productos::add);
+                productRepository.findById(line.productId()).ifPresent(products::add);
             }
         }
-        return router.cotizarMixto(country, null, ParcelAggregator.PorClase.de(bultos), productos);
+        return router.quoteMixed(country, null, ParcelAggregator.ByClass.de(parcels), products);
     }
 
-    private ShippingQuote cotizaConProductos(String country, List<FulfillmentProvider.ParcelSpec> bultos,
-            List<ProductEntity> productos) {
-        return bultos.size() == 1
-                ? router.cotizar(country, bultos.get(0), productos)
-                : router.cotizarBultos(country, bultos, productos);
+    private ShippingQuote quoteWithProducts(String country, List<FulfillmentProvider.ParcelSpec> parcels,
+            List<ProductEntity> products) {
+        return parcels.size() == 1
+                ? router.quote(country, parcels.get(0), products)
+                : router.quoteAllParcels(country, parcels, products);
     }
 
     /** La variante seleccionada de la línea, o {@code null} si el producto no tiene variantes. */

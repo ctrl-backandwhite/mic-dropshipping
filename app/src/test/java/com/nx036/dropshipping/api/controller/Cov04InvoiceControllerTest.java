@@ -65,41 +65,41 @@ class Cov04InvoiceControllerTest {
 
     private UUID userId;
     private UUID orderId;
-    private Order pedido;
+    private Order order;
     private Authentication auth;
 
     @BeforeEach
     void setUp() {
         userId = UUID.randomUUID();
         orderId = UUID.randomUUID();
-        pedido = Order.builder().id(orderId).orderNumber("NX-100").userId(userId).currency("USD").build();
+        order = Order.builder().id(orderId).orderNumber("NX-100").userId(userId).currency("USD").build();
         auth = mock(Authentication.class);
         when(auth.getName()).thenReturn(userId.toString());
         when(invoiceService.renderPdf(any(Order.class), anyString(), anyString())).thenReturn("%PDF".getBytes());
-        when(orderUseCase.getMyOrderDetail(eq(userId), eq(orderId), anyString())).thenReturn(pedido);
-        when(orderUseCase.getAdminOrderDetail(eq(orderId), any())).thenReturn(pedido);
+        when(orderUseCase.getMyOrderDetail(eq(userId), eq(orderId), anyString())).thenReturn(order);
+        when(orderUseCase.getAdminOrderDetail(eq(orderId), any())).thenReturn(order);
     }
 
-    private User usuarioConIdioma(String idioma) {
-        User u = User.builder().id(userId).email("a@test").language(idioma).build();
+    private User userWithLanguage(String language) {
+        User u = User.builder().id(userId).email("a@test").language(language).build();
         when(userRepository.getById(userId)).thenReturn(u);
         return u;
     }
 
     @Test
-    void laFacturaSeGeneraEnElIdiomaDelUsuarioCuandoNoSePideUnoConcreto() {
+    void theInvoiceUsesTheUserLanguageWhenNoneIsRequested() {
         // Si el detalle se pidiera en un idioma y la plantilla en otro, la factura saldría mezclada.
-        usuarioConIdioma("fr");
+        userWithLanguage("fr");
 
         controller.myInvoice(auth, orderId, null);
 
         verify(orderUseCase).getMyOrderDetail(userId, orderId, "fr");
-        verify(invoiceService).renderPdf(pedido, "fr", "USD");
+        verify(invoiceService).renderPdf(order, "fr", "USD");
     }
 
     @Test
-    void elIdiomaPedidoPorQueryMandaSobreElDelUsuario() {
-        usuarioConIdioma("fr");
+    void theQueryLanguageOverridesTheUserLanguage() {
+        userWithLanguage("fr");
 
         controller.myInvoice(auth, orderId, "de");
 
@@ -107,8 +107,8 @@ class Cov04InvoiceControllerTest {
     }
 
     @Test
-    void sinIdiomaDelUsuarioLaFacturaSaleEnEspanol() {
-        usuarioConIdioma("  ");
+    void withoutAUserLanguageTheInvoiceIsInSpanish() {
+        userWithLanguage("  ");
 
         controller.myInvoice(auth, orderId, null);
 
@@ -116,7 +116,7 @@ class Cov04InvoiceControllerTest {
     }
 
     @Test
-    void unUsuarioQueYaNoExisteNoImpideDescargarLaFactura() {
+    void aUserThatNoLongerExistsDoesNotBlockDownloadingTheInvoice() {
         when(userRepository.getById(userId)).thenReturn(null);
 
         controller.myInvoice(auth, orderId, null);
@@ -125,8 +125,8 @@ class Cov04InvoiceControllerTest {
     }
 
     @Test
-    void elPdfSeSirveEnLineaConElNumeroDePedidoComoNombre() {
-        usuarioConIdioma("es");
+    void thePdfIsServedInlineNamedAfterTheOrderNumber() {
+        userWithLanguage("es");
 
         ResponseEntity<byte[]> resp = controller.myInvoice(auth, orderId, null);
 
@@ -138,53 +138,53 @@ class Cov04InvoiceControllerTest {
     }
 
     @Test
-    void laMonedaDeLaFacturaEsLaQueSeLiquidoEnElPago() {
+    void theInvoiceCurrencyIsTheOneSettledInThePayment() {
         // El PDF tiene que coincidir con el cargo real: si se pagó en euros, la factura va en euros.
-        usuarioConIdioma("es");
+        userWithLanguage("es");
         when(paymentRepository.findSettlementCurrenciesByOrderId(orderId)).thenReturn(List.of("EUR"));
 
         controller.myInvoice(auth, orderId, null);
 
-        verify(invoiceService).renderPdf(pedido, "es", "EUR");
+        verify(invoiceService).renderPdf(order, "es", "EUR");
     }
 
     @Test
-    void unPagoEnCriptoNoSeFacturaEnUsdtSinoEnLaMonedaDelPedido() {
+    void aCryptoPaymentIsInvoicedInTheOrderCurrencyNotUsdt() {
         // USDT no es una divisa de facturación: la factura debe ir en la moneda canónica del pedido.
-        usuarioConIdioma("es");
+        userWithLanguage("es");
         when(paymentRepository.findSettlementCurrenciesByOrderId(orderId)).thenReturn(List.of("USDT", "EUR"));
 
         controller.myInvoice(auth, orderId, null);
 
-        verify(invoiceService).renderPdf(pedido, "es", "EUR");
+        verify(invoiceService).renderPdf(order, "es", "EUR");
     }
 
     @Test
-    void sinMonedaDeLiquidacionNiMonedaDeAsientoSeFacturaEnDolares() {
-        usuarioConIdioma("es");
-        pedido.setCurrency(null);
+    void withoutSettlementOrLedgerCurrencyItIsInvoicedInDollars() {
+        userWithLanguage("es");
+        order.setCurrency(null);
         when(paymentRepository.findSettlementCurrenciesByOrderId(orderId)).thenReturn(List.of());
 
         controller.myInvoice(auth, orderId, null);
 
-        verify(invoiceService).renderPdf(pedido, "es", "USD");
+        verify(invoiceService).renderPdf(order, "es", "USD");
     }
 
     @Test
-    void elAdminResuelveElPedidoConElIdiomaDefinitivoAntesDePintarlo() {
+    void theAdminResolvesTheOrderWithTheFinalLanguageBeforeRendering() {
         // La primera lectura solo sirve para saber de quién es el pedido y en qué idioma habla.
-        usuarioConIdioma("it");
+        userWithLanguage("it");
 
         controller.adminInvoice(orderId, null);
 
         verify(orderUseCase).getAdminOrderDetail(orderId, null);
         verify(orderUseCase).getAdminOrderDetail(orderId, "it");
-        verify(invoiceService).renderPdf(pedido, "it", "USD");
+        verify(invoiceService).renderPdf(order, "it", "USD");
     }
 
     @Test
-    void laFacturaDeUnPlanSeSirveConSuNumeroComoNombreDeFichero() throws StripeException {
-        usuarioConIdioma("es");
+    void aPlanInvoiceIsServedWithItsNumberAsFileName() throws StripeException {
+        userWithLanguage("es");
         when(customerSubscriptionUseCase.renderInvoicePdf(userId, "IN-42", "es")).thenReturn("%PDF".getBytes());
 
         ResponseEntity<byte[]> resp = controller.myPlanInvoice(auth, "IN-42", null);
@@ -195,35 +195,35 @@ class Cov04InvoiceControllerTest {
     }
 
     @Test
-    void elCorreoDePruebaUsaElMetodoDePagoRealDelPedido() {
-        PaymentEntity pago = new PaymentEntity();
-        pago.setMethod(PaymentMethod.PAYPAL);
-        when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(pago));
+    void theTestEmailUsesTheRealOrderPaymentMethod() {
+        PaymentEntity payment = new PaymentEntity();
+        payment.setMethod(PaymentMethod.PAYPAL);
+        when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(payment));
 
         controller.sendTest(orderId, "qa@test", "en");
 
-        verify(orderEmailService).paymentConfirmed(pedido, "qa@test", "en", "PAYPAL", "USD");
+        verify(orderEmailService).paymentConfirmed(order, "qa@test", "en", "PAYPAL", "USD");
     }
 
     @Test
-    void unPedidoPagadoConSaldoSeEnsenaConTarjetaComoMetodoRepresentativo() {
+    void aBalancePaidOrderShowsCardAsRepresentativeMethod() {
         // Sin pago externo registrado no hay método que mostrar; CARD es el marcador de la plantilla.
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of());
 
         ResponseEntity<Map<String, Object>> resp = controller.sendTest(orderId, "qa@test", null);
 
-        verify(orderEmailService).paymentConfirmed(pedido, "qa@test", "es", "CARD", "USD");
+        verify(orderEmailService).paymentConfirmed(order, "qa@test", "es", "CARD", "USD");
         assertThat(resp.getBody()).containsEntry("sent", true).containsEntry("to", "qa@test").containsEntry("order",
                 "NX-100");
     }
 
     @Test
-    void unPagoSinMetodoRegistradoNoRompeElCorreoDePrueba() {
-        PaymentEntity sinMetodo = new PaymentEntity();
-        when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(sinMetodo));
+    void aPaymentWithoutRecordedMethodDoesNotBreakTheTestEmail() {
+        PaymentEntity withoutMethod = new PaymentEntity();
+        when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(withoutMethod));
 
         controller.sendTest(orderId, "qa@test", "es");
 
-        verify(orderEmailService).paymentConfirmed(pedido, "qa@test", "es", "CARD", "USD");
+        verify(orderEmailService).paymentConfirmed(order, "qa@test", "es", "CARD", "USD");
     }
 }

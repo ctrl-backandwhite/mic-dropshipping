@@ -69,18 +69,18 @@ public class Order {
     private int customsDutyCents;
     /**
      * Porte que se cobró al comprador (tarifa menos la subvención del porte). {@code null} en los pedidos
-     * anteriores a la v210: ver {@code ValorDeclaradoDelPedido#cobrados}.
+     * anteriores a la v210: ver {@code OrderDeclaredValue#charged}.
      */
-    private Integer porteCobradoCents;
+    private Integer chargedFreightCents;
     /** Arancel y tasa de gestión cobrados (menos la subvención del arancel); {@code null} en pedidos viejos. */
-    private Integer arancelCobradoCents;
+    private Integer chargedDutyCents;
     /**
      * «Descuento por tu compra» (v211): lo que sobró de la subvención del arancel, que el comprador pagó dentro
      * del precio de cada unidad y la aduana no cobra porque va por partida y bulto. YA está sumado en
      * {@code discountCents}, que es lo que resta el total; aquí viaja aparte solo para desglosarlo.
      * {@code null} en pedidos anteriores.
      */
-    private Integer descuentoCompraCents;
+    private Integer purchaseDiscountCents;
     private int totalCents;
     // Descuento de referido aplicado al comprador (céntimos USD). totalCents ya lo resta.
     private int discountCents;

@@ -62,7 +62,7 @@ class SavedCartServiceTest {
     }
 
     @Test
-    void guardarUnaLineaNuevaLaPersisteConSuCantidadYUsuario() {
+    void savingANewLinePersistsItWithQuantityAndUser() {
         when(repo.findByUserIdAndProductIdAndVariantId(userId, productId, variantId)).thenReturn(Optional.empty());
 
         service.upsert(userId, dto(productId, variantId, 3));
@@ -77,7 +77,7 @@ class SavedCartServiceTest {
     }
 
     @Test
-    void guardarUnaLineaYaExistenteSumaLaCantidadYRefrescaElSnapshot() {
+    void savingAnExistingLineAddsTheQuantityAndRefreshesTheSnapshot() {
         SavedCartItemEntity existing = SavedCartItemEntity.builder().userId(userId).productId(productId)
                 .variantId(variantId).quantity(2).title("viejo").build();
         when(repo.findByUserIdAndProductIdAndVariantId(userId, productId, variantId)).thenReturn(Optional.of(existing));
@@ -90,7 +90,7 @@ class SavedCartServiceTest {
     }
 
     @Test
-    void guardarUnProductoInexistenteFallaYNoPersiste() {
+    void savingANonexistentProductFailsAndPersistsNothing() {
         when(productRepository.existsById(productId)).thenReturn(false);
 
         assertThatThrownBy(() -> service.upsert(userId, dto(productId, variantId, 1)))
@@ -99,7 +99,7 @@ class SavedCartServiceTest {
     }
 
     @Test
-    void elMergeSubeCadaLineaValidaEIgnoraLosNulos() {
+    void theMergeUploadsEachValidLineAndIgnoresNulls() {
         when(repo.findByUserIdAndProductIdAndVariantId(any(), any(), any())).thenReturn(Optional.empty());
 
         service.merge(userId,
@@ -109,14 +109,14 @@ class SavedCartServiceTest {
     }
 
     @Test
-    void quitarUnaLineaBorraPorUsuarioProductoYVariante() {
+    void removingALineDeletesByUserProductAndVariant() {
         service.remove(userId, productId, variantId);
 
         verify(repo).deleteByUserIdAndProductIdAndVariantId(userId, productId, variantId);
     }
 
     @Test
-    void listarMapeaLasEntidadesAsuDto() {
+    void listingMapsEntitiesToTheirDto() {
         SavedCartItemEntity entity = SavedCartItemEntity.builder().userId(userId).productId(productId)
                 .variantId(variantId).quantity(4).slug("camisa-roja").title("Camisa roja")
                 .unitPriceSource(new BigDecimal("10.00")).sourceCurrency("EUR").build();

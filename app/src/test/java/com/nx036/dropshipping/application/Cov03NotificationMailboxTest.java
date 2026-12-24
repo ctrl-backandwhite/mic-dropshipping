@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.application.service.AvisoEnElIdioma;
+import com.nx036.dropshipping.application.service.LocalizedNotice;
 import com.nx036.dropshipping.application.usecase.NotificationUseCase.Folder;
 import com.nx036.dropshipping.application.usecase.NotificationUseCase.Status;
 import com.nx036.dropshipping.application.usecase.impl.NotificationUseCaseImpl;
@@ -73,44 +73,44 @@ class Cov03NotificationMailboxTest {
     /* ==================== carpetas ==================== */
 
     @Test
-    void recibidosDejaFueraLoArchivadoYLoQueEstaEnLaPapelera() {
-        PlatformNotification enBandeja = PlatformNotification.builder().userId(ownerId).title("A").build();
-        PlatformNotification archivada = PlatformNotification.builder().userId(ownerId).title("B")
+    void theInboxExcludesArchivedAndTrashedItems() {
+        PlatformNotification inInbox = PlatformNotification.builder().userId(ownerId).title("A").build();
+        PlatformNotification archived = PlatformNotification.builder().userId(ownerId).title("B")
                 .archivedAt(Instant.now()).build();
-        PlatformNotification borrada = PlatformNotification.builder().userId(ownerId).title("C")
+        PlatformNotification deleted = PlatformNotification.builder().userId(ownerId).title("C")
                 .deletedAt(Instant.now()).build();
-        when(notificationRepository.findByUserId(ownerId)).thenReturn(List.of(enBandeja, archivada, borrada));
+        when(notificationRepository.findByUserId(ownerId)).thenReturn(List.of(inInbox, archived, deleted));
 
-        assertThat(useCase.myNotifications(ownerId, Folder.INBOX)).containsExactly(enBandeja);
+        assertThat(useCase.myNotifications(ownerId, Folder.INBOX)).containsExactly(inInbox);
     }
 
     @Test
-    void archivadosNoMuestraLoQueAdemasSeMandoALaPapelera() {
+    void archivedDoesNotShowWhatWasAlsoSentToTrash() {
         // Una notificación archivada y luego borrada pertenece a la papelera: si saliera en las dos
         // carpetas, restaurarla desde Archivados la duplicaría a ojos del usuario.
-        PlatformNotification archivada = PlatformNotification.builder().userId(ownerId).title("B")
+        PlatformNotification archived = PlatformNotification.builder().userId(ownerId).title("B")
                 .archivedAt(Instant.now()).build();
-        PlatformNotification archivadaYBorrada = PlatformNotification.builder().userId(ownerId).title("C")
+        PlatformNotification archivedAndDeleted = PlatformNotification.builder().userId(ownerId).title("C")
                 .archivedAt(Instant.now()).deletedAt(Instant.now()).build();
-        when(notificationRepository.findByUserId(ownerId)).thenReturn(List.of(archivada, archivadaYBorrada));
+        when(notificationRepository.findByUserId(ownerId)).thenReturn(List.of(archived, archivedAndDeleted));
 
-        assertThat(useCase.myNotifications(ownerId, Folder.ARCHIVED)).containsExactly(archivada);
-        assertThat(useCase.myNotifications(ownerId, Folder.TRASH)).containsExactly(archivadaYBorrada);
+        assertThat(useCase.myNotifications(ownerId, Folder.ARCHIVED)).containsExactly(archived);
+        assertThat(useCase.myNotifications(ownerId, Folder.TRASH)).containsExactly(archivedAndDeleted);
     }
 
     @Test
-    void sinIndicarCarpetaSeAbreRecibidos() {
-        PlatformNotification enBandeja = PlatformNotification.builder().userId(ownerId).build();
-        PlatformNotification borrada = PlatformNotification.builder().userId(ownerId).deletedAt(Instant.now()).build();
-        when(notificationRepository.findByUserId(ownerId)).thenReturn(List.of(enBandeja, borrada));
+    void withoutAFolderTheInboxOpens() {
+        PlatformNotification inInbox = PlatformNotification.builder().userId(ownerId).build();
+        PlatformNotification deleted = PlatformNotification.builder().userId(ownerId).deletedAt(Instant.now()).build();
+        when(notificationRepository.findByUserId(ownerId)).thenReturn(List.of(inInbox, deleted));
 
-        assertThat(useCase.myNotifications(ownerId, null)).containsExactly(enBandeja);
+        assertThat(useCase.myNotifications(ownerId, null)).containsExactly(inInbox);
     }
 
     /* ==================== transiciones de carpeta ==================== */
 
     @Test
-    void archivarSacaDeLaPapeleraParaQueNoQuedeEnDosSitios() {
+    void archivingRemovesFromTrashSoItIsNotInTwoPlaces() {
         UUID id = UUID.randomUUID();
         PlatformNotification n = propia(id);
         n.setDeletedAt(Instant.now());
@@ -124,7 +124,7 @@ class Cov03NotificationMailboxTest {
     }
 
     @Test
-    void desarchivarLaDevuelveARecibidos() {
+    void unarchivingReturnsItToTheInbox() {
         UUID id = UUID.randomUUID();
         PlatformNotification n = propia(id);
         n.setArchivedAt(Instant.now());
@@ -136,7 +136,7 @@ class Cov03NotificationMailboxTest {
     }
 
     @Test
-    void laPapeleraEsUnBorradoLogicoReversible() {
+    void theTrashIsAReversibleSoftDelete() {
         UUID id = UUID.randomUUID();
         PlatformNotification n = propia(id);
         when(notificationRepository.getById(id)).thenReturn(n);
@@ -150,7 +150,7 @@ class Cov03NotificationMailboxTest {
     }
 
     @Test
-    void elBorradoDefinitivoCompruebaLaPropiedadAntesDeTocarLaBaseDeDatos() {
+    void permanentDeletionChecksOwnershipBeforeTouchingTheDb() {
         UUID id = UUID.randomUUID();
         when(notificationRepository.getById(id)).thenReturn(propia(id));
 
@@ -160,22 +160,22 @@ class Cov03NotificationMailboxTest {
     }
 
     @Test
-    void nadiePuedeTocarElBuzonDeOtroAunqueConozcaElIdentificador() {
+    void nobodyCanTouchAnotherMailboxEvenKnowingTheId() {
         // Mismo error para "no existe" y "no es tuya": responder distinto delataría qué identificadores
         // existen en los buzones ajenos.
-        UUID ajena = UUID.randomUUID();
-        UUID intruso = UUID.randomUUID();
-        when(notificationRepository.getById(ajena)).thenReturn(propia(ajena));
+        UUID foreign = UUID.randomUUID();
+        UUID intruder = UUID.randomUUID();
+        when(notificationRepository.getById(foreign)).thenReturn(propia(foreign));
 
-        assertThatThrownBy(() -> useCase.archive(ajena, intruso)).isInstanceOf(NotFoundException.class);
-        assertThatThrownBy(() -> useCase.moveToTrash(ajena, intruso)).isInstanceOf(NotFoundException.class);
-        assertThatThrownBy(() -> useCase.deletePermanently(ajena, intruso)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> useCase.archive(foreign, intruder)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> useCase.moveToTrash(foreign, intruder)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> useCase.deletePermanently(foreign, intruder)).isInstanceOf(NotFoundException.class);
         verify(notificationRepository, never()).update(any());
         verify(notificationRepository, never()).delete(any());
     }
 
     @Test
-    void unaNotificacionQueNoExisteDaNoEncontradoEnLugarDeNuloEnCadena() {
+    void aMissingNotificationReturnsNotFoundInsteadOfNullDownTheLine() {
         UUID id = UUID.randomUUID();
         when(notificationRepository.getById(id)).thenReturn(null);
 
@@ -183,7 +183,7 @@ class Cov03NotificationMailboxTest {
     }
 
     @Test
-    void sinUsuarioAutenticadoNoSePuedeMutarNingunaNotificacion() {
+    void withoutAnAuthenticatedUserNoNotificationCanBeChanged() {
         UUID id = UUID.randomUUID();
         when(notificationRepository.getById(id)).thenReturn(propia(id));
 
@@ -193,7 +193,7 @@ class Cov03NotificationMailboxTest {
     /* ==================== acuse de recibo y estados ==================== */
 
     @Test
-    void abrirlaPorPrimeraVezLaPasaDeNuevaARecibida() {
+    void openingItForTheFirstTimeMovesItFromNewToReceived() {
         UUID id = UUID.randomUUID();
         PlatformNotification n = propia(id);
         n.setStatus("NEW");
@@ -206,7 +206,7 @@ class Cov03NotificationMailboxTest {
     }
 
     @Test
-    void unaNotificacionYaGestionadaNoRetrocedeAlLeerla() {
+    void aHandledNotificationDoesNotGoBackWhenRead() {
         // Si markRead reescribiera el estado, abrir una incidencia RESUELTA la devolvería a la cola.
         UUID id = UUID.randomUUID();
         PlatformNotification n = propia(id);
@@ -221,7 +221,7 @@ class Cov03NotificationMailboxTest {
     }
 
     @Test
-    void cambiarDeEstadoLaDaPorLeidaAunqueNadieLaHubieraAbierto() {
+    void changingStatusMarksItReadEvenIfNobodyOpenedIt() {
         UUID id = UUID.randomUUID();
         PlatformNotification n = propia(id);
         when(notificationRepository.getById(id)).thenReturn(n);
@@ -234,7 +234,7 @@ class Cov03NotificationMailboxTest {
     }
 
     @Test
-    void sinEstadoIndicadoSeAsumeElAcuseDeRecibo() {
+    void withoutAStatusAcknowledgementIsAssumed() {
         UUID id = UUID.randomUUID();
         PlatformNotification n = propia(id);
         when(notificationRepository.getById(id)).thenReturn(n);
@@ -246,28 +246,28 @@ class Cov03NotificationMailboxTest {
 
     @ParameterizedTest
     @EnumSource(value = Status.class, names = {"NEW", "RECEIVED"})
-    void losEstadosInicialesNoGeneranCorreoAlSolicitante(Status estado) {
+    void initialStatusesSendNoEmailToTheRequester(Status status) {
         // El acuse de recibo ya se envía al crear la solicitud: repetirlo sería spam.
         UUID id = UUID.randomUUID();
         PlatformNotification n = propia(id);
         n.setPayload(new HashMap<>(Map.of("email", "cliente@example.com")));
         when(notificationRepository.getById(id)).thenReturn(n);
 
-        useCase.setStatus(id, ownerId, estado);
+        useCase.setStatus(id, ownerId, status);
 
         verifyNoInteractions(emailQueue);
     }
 
     @ParameterizedTest
     @EnumSource(value = Status.class, names = {"IN_PROGRESS", "WAITING", "RESOLVED"})
-    void cadaEstadoGestionableAvisaAlSolicitantePorCorreo(Status estado) {
+    void eachManageableStatusNotifiesTheRequesterByEmail(Status status) {
         UUID id = UUID.randomUUID();
         PlatformNotification n = propia(id);
         n.setPayload(new HashMap<>(Map.of("email", "cliente@example.com", "subject", "Mi pedido")));
         when(notificationRepository.getById(id)).thenReturn(n);
         when(userRepository.findByEmail("cliente@example.com")).thenReturn(Optional.empty());
 
-        useCase.setStatus(id, ownerId, estado);
+        useCase.setStatus(id, ownerId, status);
 
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.captor();
         verify(emailQueue).enqueue(eq("cliente@example.com"), anyString(), eq("emails/notification"), vars.capture());
@@ -275,30 +275,30 @@ class Cov03NotificationMailboxTest {
     }
 
     @Test
-    void siElSolicitanteTieneCuentaTambienRecibeElAvisoEnSuBuzon() {
+    void ifTheRequesterHasAnAccountTheyAlsoGetTheNoticeInTheirMailbox() {
         UUID id = UUID.randomUUID();
-        UUID solicitante = UUID.randomUUID();
+        UUID requester = UUID.randomUUID();
         PlatformNotification n = propia(id);
         n.setPayload(new HashMap<>(Map.of("email", "Cliente@Example.com")));
         when(notificationRepository.getById(id)).thenReturn(n);
         when(userRepository.findByEmail("cliente@example.com"))
-                .thenReturn(Optional.of(User.builder().id(solicitante).email("cliente@example.com").build()));
+                .thenReturn(Optional.of(User.builder().id(requester).email("cliente@example.com").build()));
 
         useCase.setStatus(id, ownerId, Status.RESOLVED);
 
-        ArgumentCaptor<PlatformNotification> creada = ArgumentCaptor.forClass(PlatformNotification.class);
-        verify(notificationRepository).save(creada.capture());
-        assertThat(creada.getValue().getUserId()).isEqualTo(solicitante);
-        assertThat(creada.getValue().getEventType()).isEqualTo("SUPPORT_STATUS_RESOLVED");
-        PlatformNotification enFrances = new AvisoEnElIdioma(mock(ProductRepository.class),
-                mock(CategoryRepository.class)).en("fr", List.of(creada.getValue())).getFirst();
-        assertThat(enFrances.getTitle()).isNotBlank().isNotEqualTo(creada.getValue().getTitle());
-        assertThat(enFrances.getBody()).isNotBlank().isNotEqualTo(creada.getValue().getBody());
-        assertThat(creada.getValue().getChannel()).isEqualTo("IN_APP");
+        ArgumentCaptor<PlatformNotification> created = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(created.capture());
+        assertThat(created.getValue().getUserId()).isEqualTo(requester);
+        assertThat(created.getValue().getEventType()).isEqualTo("SUPPORT_STATUS_RESOLVED");
+        PlatformNotification enFrances = new LocalizedNotice(mock(ProductRepository.class),
+                mock(CategoryRepository.class)).en("fr", List.of(created.getValue())).getFirst();
+        assertThat(enFrances.getTitle()).isNotBlank().isNotEqualTo(created.getValue().getTitle());
+        assertThat(enFrances.getBody()).isNotBlank().isNotEqualTo(created.getValue().getBody());
+        assertThat(created.getValue().getChannel()).isEqualTo("IN_APP");
     }
 
     @Test
-    void elCuerpoDelCorreoEscapaElHtmlQueVengaDelFormulario() {
+    void theEmailBodyEscapesHtmlComingFromTheForm() {
         // El asunto lo escribe un desconocido: insertarlo tal cual en el HTML del correo es una inyección.
         UUID id = UUID.randomUUID();
         PlatformNotification n = propia(id);
@@ -314,12 +314,12 @@ class Cov03NotificationMailboxTest {
     }
 
     @Test
-    void sinCorreoValidoEnLaSolicitudNoSeIntentaEnviarNada() {
+    void withoutAValidEmailInTheRequestNothingIsSent() {
         UUID id = UUID.randomUUID();
-        PlatformNotification sinPayload = propia(id);
-        PlatformNotification correoRoto = propia(id);
-        correoRoto.setPayload(new HashMap<>(Map.of("email", "no-es-un-correo")));
-        when(notificationRepository.getById(id)).thenReturn(sinPayload, correoRoto);
+        PlatformNotification withoutPayload = propia(id);
+        PlatformNotification brokenEmail = propia(id);
+        brokenEmail.setPayload(new HashMap<>(Map.of("email", "no-es-un-correo")));
+        when(notificationRepository.getById(id)).thenReturn(withoutPayload, brokenEmail);
 
         useCase.setStatus(id, ownerId, Status.RESOLVED);
         useCase.setStatus(id, ownerId, Status.RESOLVED);
@@ -330,25 +330,25 @@ class Cov03NotificationMailboxTest {
     /* ==================== marcar todo como leído ==================== */
 
     @Test
-    void marcarTodoComoLeidoSoloEscribeLasQueSeguianSinLeer() {
+    void markingAllAsReadOnlyWritesTheStillUnreadOnes() {
         // Reescribir las ya leídas machacaría la fecha real de lectura y generaría escrituras inútiles.
-        PlatformNotification sinLeer = PlatformNotification.builder().userId(ownerId).build();
-        Instant leidaEl = Instant.now().minusSeconds(3600);
-        PlatformNotification leida = PlatformNotification.builder().userId(ownerId).readAt(leidaEl).build();
-        when(notificationRepository.findByUserId(ownerId)).thenReturn(List.of(sinLeer, leida));
+        PlatformNotification unread = PlatformNotification.builder().userId(ownerId).build();
+        Instant readAt = Instant.now().minusSeconds(3600);
+        PlatformNotification read = PlatformNotification.builder().userId(ownerId).readAt(readAt).build();
+        when(notificationRepository.findByUserId(ownerId)).thenReturn(List.of(unread, read));
 
         useCase.markAllRead(ownerId);
 
-        assertThat(sinLeer.getReadAt()).isNotNull();
-        assertThat(leida.getReadAt()).isEqualTo(leidaEl);
-        verify(notificationRepository).update(sinLeer);
-        verify(notificationRepository, never()).update(leida);
+        assertThat(unread.getReadAt()).isNotNull();
+        assertThat(read.getReadAt()).isEqualTo(readAt);
+        verify(notificationRepository).update(unread);
+        verify(notificationRepository, never()).update(read);
     }
 
     /* ==================== envío desde el panel de administración ==================== */
 
     @Test
-    void elEnvioMasivoLlegaATodosLosUsuariosYDevuelveCuantosSon() {
+    void massSendingReachesEveryUserAndReturnsTheCount() {
         when(userRepository.findAll()).thenReturn(
                 List.of(User.builder().id(UUID.randomUUID()).build(), User.builder().id(UUID.randomUUID()).build()));
 
@@ -357,7 +357,7 @@ class Cov03NotificationMailboxTest {
     }
 
     @Test
-    void sinDestinatarioElEnvioSeInterpretaComoMasivo() {
+    void withoutARecipientSendingIsTreatedAsMass() {
         when(userRepository.findAll()).thenReturn(List.of(User.builder().id(UUID.randomUUID()).build()));
 
         assertThat(useCase.sendAdminNotification(null, "Aviso", "Cuerpo")).isEqualTo(1);
@@ -365,21 +365,21 @@ class Cov03NotificationMailboxTest {
     }
 
     @Test
-    void elEnvioIndividualNormalizaElCorreoDelDestinatario() {
-        UUID destino = UUID.randomUUID();
+    void individualSendingNormalizesTheRecipientEmail() {
+        UUID destination = UUID.randomUUID();
         when(userRepository.findByEmail("cliente@example.com"))
-                .thenReturn(Optional.of(User.builder().id(destino).build()));
+                .thenReturn(Optional.of(User.builder().id(destination).build()));
 
         assertThat(useCase.sendAdminNotification("  Cliente@Example.COM ", "Aviso", "Cuerpo")).isEqualTo(1);
 
-        ArgumentCaptor<PlatformNotification> creada = ArgumentCaptor.forClass(PlatformNotification.class);
-        verify(notificationRepository).save(creada.capture());
-        assertThat(creada.getValue().getUserId()).isEqualTo(destino);
-        assertThat(creada.getValue().getEventType()).isEqualTo("ADMIN_MESSAGE");
+        ArgumentCaptor<PlatformNotification> created = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(created.capture());
+        assertThat(created.getValue().getUserId()).isEqualTo(destination);
+        assertThat(created.getValue().getEventType()).isEqualTo("ADMIN_MESSAGE");
     }
 
     @Test
-    void enviarAUnCorreoQueNoExisteEsUnErrorDeNegocioYNoUnEnvioSilencioso() {
+    void sendingToAnUnknownEmailIsABusinessErrorNotASilentSend() {
         when(userRepository.findByEmail("nadie@example.com")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> useCase.sendAdminNotification("nadie@example.com", "Aviso", "Cuerpo"))

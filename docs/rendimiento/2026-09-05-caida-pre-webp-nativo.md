@@ -50,7 +50,7 @@ señaló la causa.
 
 1. **Cura de urgencia**: `STORAGE_MIRROR_CONCURRENCY=1` en PRE. Los reinicios
    pararon en cuanto rodó el cambio.
-2. **Arreglo de fondo**: un cerrojo estático en `CompresorDeImagen` alrededor de la
+2. **Arreglo de fondo**: un cerrojo estático en `ImageCompressor` alrededor de la
    llamada nativa. Una imagen a la vez por JVM.
 
 Serializar no cuesta donde importa: lo único que se serializa es la codificación,
@@ -74,7 +74,7 @@ de rendimiento. Antes era una bomba con la mecha encendida.
   memoria (OOM); 139 es fallo de segmento. Confundirlos manda a buscar al sitio
   equivocado.
 
-Pruebas que lo fijan: `CompresorConcurrenteTest` — que el cerrojo siga siendo
+Pruebas que lo fijan: `ConcurrentCompressorTest` — que el cerrojo siga siendo
 estático, y que ocho hilos comprimiendo a la vez devuelvan imágenes enteras.
 
 ---
@@ -125,7 +125,7 @@ podía salir solo.
    no gastar los seis reintentos al doble.
 
 2. **Degradar en vez de morir.** Una imagen que ya falló se espeja **sin comprimir**
-   (`CompresorDeImagen.sinComprimir`), conservando sus medidas. Aligerar una foto es
+   (`ImageCompressor.sinComprimir`), conservando sus medidas. Aligerar una foto es
    una mejora; un proceso que se muere deja el escaparate sin servir. Como mucho un
    reinicio por imagen problemática, y esa imagen acaba igualmente en el catálogo.
 

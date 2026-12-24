@@ -38,11 +38,11 @@ public class CarrierChannelRuleEntity extends BaseEntity {
      * Vacío o nulo = mercancía general.
      */
     @Column(name = "capitulos_admitidos", length = 200)
-    private String capitulosAdmitidos;
+    private String allowedChapters;
 
     /** Falso en las líneas 普货: no aceptan ningún bulto con batería. */
     @Column(name = "admite_bateria", nullable = false)
-    private boolean admiteBateria;
+    private boolean allowsBattery;
 
     /** La cita del contrato de donde sale la regla. */
     @Column(name = "notes", length = 600)

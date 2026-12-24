@@ -13,7 +13,7 @@ Cada pedido se reparte en bultos de 2 kg como máximo y cada bulto lleva SU guí
 **un servicio por pedido de almacén**: `更换包装` (un paquete → una YT, sin nota), `一个快递多个YT单`
 (un paquete → varias YT, admite nota) o `多个快递一个YT单` (varios paquetes → una YT, admite nota).
 «Varios paquetes → varias YT» está cerrado, así que el pedido se parte en **grupos de salida**
-(`GruposDeSalida`):
+(`DispatchGroups`):
 
 - Grafo con dos clases de nodos: las compras al proveedor (`supplier_purchase`, un paquete de entrada cada una)
   y los bultos (`order_shipment`, una guía cada uno). Hay arista entre un bulto y cada compra de la que lleva
@@ -115,11 +115,11 @@ Servicio al enviar: ver «Un pedido de almacén por grupo de salida» (2 CNY ree
   `UNCERTAIN`; `daysPending` cuenta desde `pending_since`.
 - **Correo** (`PackOrderAlertScheduler`, ShedLock, 09:00 Madrid): un solo resumen por ADMIN con los PENDING
   vencidos, los FAILED y `SupplierPurchaseService.atRiskOfDestruction()` (20 días en el almacén sin orden).
-  Nada si no hay nada. Plantilla `emails/notification` (`_marca.html`, `ColorDeCorreo`).
+  Nada si no hay nada. Plantilla `emails/notification` (`_marca.html`, `EmailColor`).
 
 ## Seguimiento automático del estado en el almacén (v195, 9-dic-2026)
 
-Yunfulfillment **no tiene webhook**: hay que consultar. `SeguimientoDelAlmacenScheduler` (cron
+Yunfulfillment **no tiene webhook**: hay que consultar. `WarehouseTrackingScheduler` (cron
 `nexadrop.yunfulfillment.track-cron`, por defecto cada 20 min; ShedLock `seguir-ordenes-del-almacen`; solo con
 `nexadrop.yunfulfillment.enabled=true`) recorre las órdenes `REGISTERED` con `outbound_at` nulo y llama a
 `getConsolidationOrderByCode` (`YunFulfillmentClient.consultarOrden`) vía
@@ -135,12 +135,12 @@ Yunfulfillment **no tiene webhook**: hay que consultar. `SeguimientoDelAlmacenSc
 - **Incidencia** (`INCIDENCIA` o `exceptions` no vacío): se guarda `exception_info` y se avisa por correo a los
   ADMIN **una vez por texto de incidencia** (si cambia, vuelve a avisar; si se resuelve, se limpia).
 - **Anulada** (`ANULADA`): aviso al personal una vez; **no cancela nada**.
-- Se guardan siempre `warehouse_status` (nombre del enum `EstadoDelAlmacen`: `EN_REVISION`(0),
+- Se guardan siempre `warehouse_status` (nombre del enum `WarehouseStatus`: `EN_REVISION`(0),
   `PENDIENTE_DE_ENVIO`(1), `ENVIO_PARCIAL`(5), `ENVIADA`(2), `INCIDENCIA`(3), `ANULADA`(4)),
   `arrived_count`/`expected_count`, `warehouse_fee_cny_cents` (suma de tarifas `CNY`/`RMB`; otras monedas se
   ignoran) y `checked_at`. Un código de estado desconocido deja `warehouse_status` a nulo sin romper.
 - Las fechas del OMS son hora de China (`Asia/Shanghai`); `0000-00-00 00:00:00` o vacío = no ocurrido.
-- **El almacén no responde** (SOAP Fault, HTTP 5xx, corte, `Failure`): `AlmacenNoResponde`. No cambia ningún
+- **El almacén no responde** (SOAP Fault, HTTP 5xx, corte, `Failure`): `WarehouseUnreachableException`. No cambia ningún
   estado; se anota `check_error` y `check_failing_since` (solo la primera vez, mide cuánto lleva mudo). Se
   limpian en la primera consulta buena. Medido el 9-dic-2026: tanto `getConsolidationOrderByCode` como
   `getConsolidationOrderList` devuelven HTTP 500 «Allowed memory size of 134217728 bytes exhausted» (fallo de

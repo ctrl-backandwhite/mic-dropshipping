@@ -20,7 +20,7 @@ class Cov01CountryTimeZonesTest {
     private static final ZoneId MADRID = ZoneId.of("Europe/Madrid");
 
     @Test
-    void paisSinMapearCaeEnLaZonaPorDefectoYNoSeQuedaFueraDeLasCampanas() {
+    void unmappedCountryFallsIntoDefaultZoneAndIsNotLeftOutOfCampaigns() {
         // Si un país desconocido devolviera null, la campaña reventaría al calcular su hora local y ese
         // usuario no recibiría jamás el correo.
         assertThat(CountryTimeZones.zoneOf("ZZ")).isEqualTo(MADRID);
@@ -29,14 +29,14 @@ class Cov01CountryTimeZonesTest {
     }
 
     @Test
-    void elCodigoDePaisSeNormalizaEnMinusculasYConEspacios() {
+    void countryCodeIsNormalizedFromLowercaseAndSpaces() {
         // El código llega de la dirección del usuario, tecleada a mano: "  us  " es Estados Unidos.
         assertThat(CountryTimeZones.zoneOf("  us  ")).isEqualTo(ZoneId.of("America/New_York"));
         assertThat(CountryTimeZones.zoneOf("Mx")).isEqualTo(ZoneId.of("America/Mexico_City"));
     }
 
     @Test
-    void cadaPaisMapeadoTieneSuZonaRepresentativaYNoLaPorDefecto() {
+    void eachMappedCountryHasItsRepresentativeZoneNotTheDefault() {
         assertThat(CountryTimeZones.zoneOf("ES")).isEqualTo(MADRID);
         assertThat(CountryTimeZones.zoneOf("BR")).isEqualTo(ZoneId.of("America/Sao_Paulo"));
         assertThat(CountryTimeZones.zoneOf("AR")).isEqualTo(ZoneId.of("America/Argentina/Buenos_Aires"));
@@ -44,7 +44,7 @@ class Cov01CountryTimeZonesTest {
     }
 
     @Test
-    void elMapaDePaisesEsInmutableParaQueNadieLoCorrompaEnCaliente() {
+    void countryMapIsImmutableSoNobodyCorruptsItAtRuntime() {
         // Es estático y compartido por todas las campañas: una modificación accidental afectaría a todos
         // los envíos posteriores del proceso.
         Set<String> countries = CountryTimeZones.allCountries();
@@ -52,7 +52,7 @@ class Cov01CountryTimeZonesTest {
     }
 
     @Test
-    void todosLosPaisesEstanEnAlgunaFranjaHorariaYEnUnaSola() {
+    void allCountriesAreInSomeTimeSlotAndOnlyOne() {
         // Reparto exhaustivo: recorriendo las 24 horas se cubre el censo entero, sin dejar países fuera
         // (nunca recibirían campaña) ni contarlos dos veces (recibirían el correo duplicado).
         Set<String> union = new HashSet<>();
@@ -69,13 +69,13 @@ class Cov01CountryTimeZonesTest {
     }
 
     @Test
-    void unaHoraInexistenteNoDevuelveNingunPais() {
+    void aNonexistentHourReturnsNoCountry() {
         assertThat(CountryTimeZones.countriesAtLocalHour(-1)).isEmpty();
         assertThat(CountryTimeZones.countriesAtLocalHour(24)).isEmpty();
     }
 
     @Test
-    void losPaisesDeUnaFranjaConfirmanEsaMismaHoraLocal() {
+    void countriesOfASlotConfirmThatSameLocalHour() {
         int hour = ZonedDateTime.now(MADRID).getHour();
         Set<String> inSlot = CountryTimeZones.countriesAtLocalHour(hour);
 
@@ -86,7 +86,7 @@ class Cov01CountryTimeZonesTest {
     }
 
     @Test
-    void laHoraLocalSeCalculaEnLaZonaDelPaisNoEnLaDelServidor() {
+    void localTimeIsComputedInTheCountryZoneNotTheServerOne() {
         LocalTime madrid = CountryTimeZones.localTime("ES");
         LocalTime mexico = CountryTimeZones.localTime("MX");
 
@@ -98,7 +98,7 @@ class Cov01CountryTimeZonesTest {
     }
 
     @Test
-    void unPaisDesconocidoSigueLaFranjaDeLaZonaPorDefecto() {
+    void anUnknownCountryFollowsTheDefaultZoneSlot() {
         int madridHour = ZonedDateTime.now(MADRID).getHour();
 
         assertThat(CountryTimeZones.isLocalHour("ZZ", madridHour))

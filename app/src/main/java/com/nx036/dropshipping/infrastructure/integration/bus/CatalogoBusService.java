@@ -53,15 +53,15 @@ import java.util.Set;
 @ConditionalOnExpression("${nexadrop.bus.enabled:false}")
 public class CatalogoBusService {
 
-    private static final String AGREGADO = "producto";
+    private static final String AGGREGATE = "producto";
     /** Marca el evento para que el dispatcher lo mande al bus y no al Kafka interno. */
-    private static final Map<String, String> AL_BUS = Map.of(OutboxDispatcher.CABECERA_DESTINO,
-            OutboxDispatcher.DESTINO_BUS);
+    private static final Map<String, String> AL_BUS = Map.of(OutboxDispatcher.DESTINATION_HEADER,
+            OutboxDispatcher.BUS_DESTINATION);
 
-    private final EventPublisher publicador;
+    private final EventPublisher publisher;
 
-    public CatalogoBusService(EventPublisher publicador) {
-        this.publicador = publicador;
+    public CatalogoBusService(EventPublisher publisher) {
+        this.publisher = publisher;
     }
 
     /**
@@ -71,20 +71,20 @@ public class CatalogoBusService {
      * crear un ciclo: el caso de uso del catálogo depende de este servicio, y si este servicio
      * dependiera del caso de uso, la aplicación no arrancaría.
      */
-    public void publicarCertificado(BulkProductDtoIn ficha) {
+    public void publishCertified(BulkProductDtoIn sheet) {
         // La clave de partición es el identificador de ORIGEN, no el de la base: es lo único que
         // significa lo mismo en los dos entornos, y garantiza que todos los cambios de un mismo
         // producto se procesen en orden.
-        publicador.publish(EventoBus.PRODUCTO_CERTIFICADO, AGREGADO, ficha.getExternalId(), ficha.getExternalId(),
-                ProductoCertificado.de(ficha), AL_BUS);
-        log.info("Bus <- producto certificado {} ({})", ficha.getExternalId(), ficha.getTitleEs());
+        publisher.publish(BusEvent.CERTIFIED_PRODUCT, AGGREGATE, sheet.getExternalId(), sheet.getExternalId(),
+                CertifiedProduct.de(sheet), AL_BUS);
+        log.info("Bus <- producto certificado {} ({})", sheet.getExternalId(), sheet.getTitleEs());
     }
 
     /** Encola la retirada de un producto que deja de estar certificado. */
-    public void publicarRetirado(ProductEntity p, String motivo) {
-        publicador.publish(EventoBus.PRODUCTO_RETIRADO, AGREGADO, p.getExternalId(), p.getExternalId(),
-                ProductoRetirado.de(p.getExternalId(), p.getSlug(), motivo), AL_BUS);
-        log.info("Bus <- producto retirado {} ({}): {}", p.getExternalId(), p.getSlug(), motivo);
+    public void publishWithdrawn(ProductEntity p, String reason) {
+        publisher.publish(BusEvent.WITHDRAWN_PRODUCT, AGGREGATE, p.getExternalId(), p.getExternalId(),
+                WithdrawnProduct.de(p.getExternalId(), p.getSlug(), reason), AL_BUS);
+        log.info("Bus <- producto retirado {} ({}): {}", p.getExternalId(), p.getSlug(), reason);
     }
 
     /**
@@ -92,23 +92,23 @@ public class CatalogoBusService {
      * tiene que existir en el destino antes de que llegue el primer producto que cuelga de ella, o
      * el producto llega huérfano y no aparece en ninguna parte del escaparate.
      */
-    public void publicarCategoria(CategoryEntity c) {
-        Map<String, String> nombre = new HashMap<>();
+    public void publishCategory(CategoryEntity c) {
+        Map<String, String> name = new HashMap<>();
         if (c.getTranslations() != null) {
             c.getTranslations().forEach(t -> {
                 if (t.getName() != null) {
-                    nombre.put(t.getLanguage(), t.getName());
+                    name.put(t.getLanguage(), t.getName());
                 }
             });
         }
         if (c.getNameZh() != null) {
-            nombre.put("zh", c.getNameZh());
+            name.put("zh", c.getNameZh());
         }
         // El padre viaja por su CÓDIGO, por el mismo motivo que la categoría del producto: el
         // identificador de esta base no significa nada en la de destino.
         String padre = c.getParent() != null ? c.getParent().getSlug() : null;
-        publicador.publish(EventoBus.CATEGORIA_PUBLICADA, "categoria", c.getSlug(), c.getSlug(),
-                CategoriaPublicada.de(c.getSlug(), nombre, padre, c.isActive()), AL_BUS);
+        publisher.publish(BusEvent.CATEGORIA_PUBLICADA, "categoria", c.getSlug(), c.getSlug(),
+                PublishedCategory.de(c.getSlug(), name, padre, c.isActive()), AL_BUS);
         log.info("Bus <- categoría {}", c.getSlug());
     }
 
@@ -124,10 +124,10 @@ public class CatalogoBusService {
      * <p>De la raíz hacia abajo, y no al revés, porque cada categoría necesita que su madre exista
      * antes: al contrario, el destino tendría que rechazarlas y esperar a que llegara la que falta.
      */
-    public void publicarCategoriaConAncestros(CategoryEntity hoja) {
+    public void publishCategoryWithAncestors(CategoryEntity sheetPage) {
         List<CategoryEntity> rama = new ArrayList<>();
         Set<String> vistas = new HashSet<>();
-        for (CategoryEntity c = hoja; c != null; c = c.getParent()) {
+        for (CategoryEntity c = sheetPage; c != null; c = c.getParent()) {
             // Un ciclo en el árbol dejaría este bucle dando vueltas para siempre. No debería
             // haberlos, pero el coste de comprobarlo es nada comparado con colgar una petición.
             if (!vistas.add(c.getSlug())) {
@@ -137,6 +137,6 @@ public class CatalogoBusService {
             rama.add(c);
         }
         Collections.reverse(rama);
-        rama.forEach(this::publicarCategoria);
+        rama.forEach(this::publishCategory);
     }
 }

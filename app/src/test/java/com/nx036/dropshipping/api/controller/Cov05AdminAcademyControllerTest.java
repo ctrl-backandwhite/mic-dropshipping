@@ -81,7 +81,7 @@ class Cov05AdminAcademyControllerTest {
 
     @Test
     @DisplayName("el alta deriva el slug del título")
-    void elAltaDerivaElSlugDelTitulo() {
+    void creationDerivesTheSlugFromTheTitle() {
         controller.create(Map.of("title", "Dropshipping desde cero"));
 
         assertThat(captureSaved().getSlug()).isEqualTo("dropshipping-desde-cero");
@@ -89,7 +89,7 @@ class Cov05AdminAcademyControllerTest {
 
     @Test
     @DisplayName("el slug que llega en la petición manda sobre el derivado del título")
-    void elSlugDeLaPeticionManda() {
+    void theRequestSlugWins() {
         controller.create(Map.of("title", "Dropshipping desde cero", "slug", "curso-inicial"));
 
         assertThat(captureSaved().getSlug()).isEqualTo("curso-inicial");
@@ -97,7 +97,7 @@ class Cov05AdminAcademyControllerTest {
 
     @Test
     @DisplayName("el alta aplica idioma y nivel por defecto cuando no llegan")
-    void elAltaAplicaIdiomaYNivelPorDefecto() {
+    void creationAppliesDefaultLanguageAndLevel() {
         controller.create(Map.of("title", "Curso"));
 
         AcademyCourseEntity saved = captureSaved();
@@ -107,7 +107,7 @@ class Cov05AdminAcademyControllerTest {
 
     @Test
     @DisplayName("el alta respeta el idioma y el nivel que llegan en la petición")
-    void elAltaRespetaIdiomaYNivelDeLaPeticion() {
+    void creationRespectsRequestLanguageAndLevel() {
         controller.create(Map.of("title", "Course", "locale", "en", "level", "ADVANCED"));
 
         AcademyCourseEntity saved = captureSaved();
@@ -117,7 +117,7 @@ class Cov05AdminAcademyControllerTest {
 
     @Test
     @DisplayName("la respuesta del alta devuelve el curso ya mapeado")
-    void laRespuestaDelAltaDevuelveElCursoMapeado() {
+    void theCreationReplyReturnsTheMappedCourse() {
         ResponseEntity<Map<String, Object>> response = controller
                 .create(Map.of("title", "Curso", "instructor", "Ana", "durationMinutes", 45));
 
@@ -130,7 +130,7 @@ class Cov05AdminAcademyControllerTest {
 
     @Test
     @DisplayName("editar sin slug NO regenera la URL pública a partir del nuevo título")
-    void editarSinSlugNoRegeneraLaUrlPublica() {
+    void editingWithoutSlugDoesNotRegenerateThePublicUrl() {
         AcademyCourseEntity stored = storedCourse();
         when(repository.findById(COURSE_ID)).thenReturn(Optional.of(stored));
 
@@ -143,7 +143,7 @@ class Cov05AdminAcademyControllerTest {
 
     @Test
     @DisplayName("un slug en blanco no borra el que ya tenía el curso")
-    void unSlugEnBlancoNoBorraElExistente() {
+    void aBlankSlugDoesNotEraseTheExistingOne() {
         AcademyCourseEntity stored = storedCourse();
         when(repository.findById(COURSE_ID)).thenReturn(Optional.of(stored));
 
@@ -154,7 +154,7 @@ class Cov05AdminAcademyControllerTest {
 
     @Test
     @DisplayName("editar un curso que no existe devuelve 'no encontrado' y no guarda nada")
-    void editarUnCursoInexistenteFalla() {
+    void editingAMissingCourseFails() {
         when(repository.findById(COURSE_ID)).thenReturn(Optional.empty());
         Map<String, Object> body = Map.of("title", "X");
 
@@ -164,7 +164,7 @@ class Cov05AdminAcademyControllerTest {
 
     @Test
     @DisplayName("los campos que no llegan en la petición no se tocan")
-    void losCamposQueNoLleganNoSeTocan() {
+    void fieldsNotSentAreLeftUntouched() {
         AcademyCourseEntity stored = storedCourse();
         when(repository.findById(COURSE_ID)).thenReturn(Optional.of(stored));
 
@@ -178,7 +178,7 @@ class Cov05AdminAcademyControllerTest {
 
     @Test
     @DisplayName("un campo opcional que llega en blanco SÍ se vacía (así se puede borrar)")
-    void unCampoOpcionalEnBlancoSeVacia() {
+    void aBlankOptionalFieldIsCleared() {
         AcademyCourseEntity stored = storedCourse();
         when(repository.findById(COURSE_ID)).thenReturn(Optional.of(stored));
         Map<String, Object> body = new HashMap<>();
@@ -193,7 +193,7 @@ class Cov05AdminAcademyControllerTest {
 
     @Test
     @DisplayName("la duración solo se aplica si llega como número")
-    void laDuracionSoloSeAplicaSiEsNumero() {
+    void durationIsOnlyAppliedIfItIsANumber() {
         AcademyCourseEntity stored = storedCourse();
         when(repository.findById(COURSE_ID)).thenReturn(Optional.of(stored));
 
@@ -206,7 +206,7 @@ class Cov05AdminAcademyControllerTest {
 
     @Test
     @DisplayName("la publicación se entiende tanto de un booleano como de su texto")
-    void laPublicacionSeEntiendeDeBooleanoODeTexto() {
+    void publishedIsUnderstoodFromBooleanOrText() {
         AcademyCourseEntity stored = storedCourse();
         when(repository.findById(COURSE_ID)).thenReturn(Optional.of(stored));
 
@@ -219,7 +219,7 @@ class Cov05AdminAcademyControllerTest {
 
     @Test
     @DisplayName("las URLs de portada y vídeo se actualizan cuando llegan")
-    void lasUrlsDePortadaYVideoSeActualizan() {
+    void coverAndVideoUrlsAreUpdated() {
         AcademyCourseEntity stored = storedCourse();
         when(repository.findById(COURSE_ID)).thenReturn(Optional.of(stored));
 
@@ -234,7 +234,7 @@ class Cov05AdminAcademyControllerTest {
 
     @Test
     @DisplayName("el listado devuelve todos los cursos, publicados o no")
-    void elListadoDevuelveTodosLosCursos() {
+    void theListReturnsAllCourses() {
         AcademyCourseEntity draft = storedCourse();
         draft.setPublished(false);
         when(repository.findAll()).thenReturn(List.of(storedCourse(), draft));
@@ -247,7 +247,7 @@ class Cov05AdminAcademyControllerTest {
 
     @Test
     @DisplayName("los campos vacíos se devuelven como cadena vacía para que el formulario no reciba nulos")
-    void losCamposVaciosSeDevuelvenComoCadenaVacia() {
+    void emptyFieldsAreReturnedAsEmptyString() {
         AcademyCourseEntity bare = new AcademyCourseEntity();
         bare.setId(COURSE_ID);
         when(repository.findAll()).thenReturn(List.of(bare));
@@ -261,7 +261,7 @@ class Cov05AdminAcademyControllerTest {
 
     @Test
     @DisplayName("borrar un curso responde sin contenido")
-    void borrarUnCursoRespondeSinContenido() {
+    void deletingACourseRepliesNoContent() {
         ResponseEntity<Void> response = controller.delete(COURSE_ID);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);

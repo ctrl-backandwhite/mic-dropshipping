@@ -3,8 +3,8 @@ package com.nx036.dropshipping.infrastructure.seed;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestProductRequest;
 import com.nx036.dropshipping.application.service.BulkProductFields;
 import com.nx036.dropshipping.application.service.ProductSeoMetadata;
-import com.nx036.dropshipping.application.service.SlugDeProducto;
-import com.nx036.dropshipping.application.service.TextoDeFichaChina;
+import com.nx036.dropshipping.application.service.ProductSlug;
+import com.nx036.dropshipping.application.service.ChineseProductSheetText;
 import com.nx036.dropshipping.application.usecase.CatalogUseCase;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.infrastructure.integration.bus.CatalogoBusService;
@@ -113,7 +113,7 @@ public class CatalogFillWriter {
 
         // Antes de enriquecer: la carga puede cambiar el valor de «verificado», y descertificar también
         // hay que contarlo al destino para que lo retire.
-        boolean estabaCertificado = Boolean.TRUE.equals(managed.getVerified());
+        boolean wasCertified = Boolean.TRUE.equals(managed.getVerified());
         if (enrich != null) {
             enrich.accept(managed);
         }
@@ -121,9 +121,9 @@ public class CatalogFillWriter {
         // upsertProduct construye el slug con el título ZH, y de un título chino no salen letras latinas: aquí
         // sí tenemos el título ES. Solo se rehace el provisional, nunca un slug ya válido (así la reimportación
         // de un producto existente no le cambia la URL).
-        if (SlugDeProducto.esProvisional(managed.getSlug())) {
-            String legible = SlugDeProducto.de(esTitle);
-            if (!SlugDeProducto.esProvisional(legible)) {
+        if (ProductSlug.esProvisional(managed.getSlug())) {
+            String legible = ProductSlug.de(esTitle);
+            if (!ProductSlug.esProvisional(legible)) {
                 managed.setSlug(legible);
             }
         }
@@ -138,8 +138,8 @@ public class CatalogFillWriter {
         managed.setTrendScore(BigDecimal.valueOf(Math.round(score * 10000) / 10000.0));
 
         // Solo se deja la marca, en la MISMA transacción que el cambio; construye y publica el barrido.
-        if (busCatalogo.getIfAvailable() != null && (estabaCertificado || Boolean.TRUE.equals(managed.getVerified()))) {
-            managed.marcarParaAnunciarAlBus();
+        if (busCatalogo.getIfAvailable() != null && (wasCertified || Boolean.TRUE.equals(managed.getVerified()))) {
+            managed.markForBusAnnouncement();
         }
         productRepository.save(managed);
         return saved.getId();
@@ -165,27 +165,27 @@ public class CatalogFillWriter {
      * venir solo en chino se lleve por delante una traducción buena escrita a mano en el panel.
      */
     private static void upsertTranslation(ProductEntity p, String lang, String title, String desc) {
-        boolean filaDelChino = "zh".equalsIgnoreCase(lang);
-        if (!filaDelChino && escritoEnChino(title)) {
+        boolean chineseRow = "zh".equalsIgnoreCase(lang);
+        if (!chineseRow && writtenInChinese(title)) {
             return;
         }
         ProductTranslationEntity existing = p.getTranslations().stream()
                 .filter(t -> lang.equalsIgnoreCase(t.getLanguage())).findFirst().orElse(null);
-        String texto;
-        if (filaDelChino) {
+        String text;
+        if (chineseRow) {
             // En la ficha china no entra la basura del raspado (widgets de 1688, «null null null», español).
-            texto = TextoDeFichaChina.elegir(desc, existing != null ? existing.getDescription() : null, title);
+            text = ChineseProductSheetText.choose(desc, existing != null ? existing.getDescription() : null, title);
         } else {
-            texto = escritoEnChino(desc) ? null : desc;
+            text = writtenInChinese(desc) ? null : desc;
         }
-        String shortDesc = StringUtils.truncate(texto, BulkProductFields.MAX_SHORT_DESCRIPTION);
+        String shortDesc = StringUtils.truncate(text, BulkProductFields.MAX_SHORT_DESCRIPTION);
         if (existing != null) {
             existing.setTitle(title);
             existing.setShortDescription(shortDesc);
-            existing.setDescription(texto);
+            existing.setDescription(text);
         } else {
             p.getTranslations().add(ProductTranslationEntity.builder().product(p).language(lang).title(title)
-                    .shortDescription(shortDesc).description(texto).provider("seed").build());
+                    .shortDescription(shortDesc).description(text).provider("seed").build());
         }
     }
 
@@ -221,14 +221,14 @@ public class CatalogFillWriter {
      * título en español, que es mucho peor que un título con un residuo. Se mira la proporción: si
      * los ideogramas no llegan a la mitad de lo escrito, el texto es de otro idioma.
      */
-    private static boolean escritoEnChino(String texto) {
-        if (!ProductSeoMetadata.hasCjk(texto)) {
+    private static boolean writtenInChinese(String text) {
+        if (!ProductSeoMetadata.hasCjk(text)) {
             return false;
         }
-        long cjk = texto.codePoints().filter(Character::isLetter)
+        long cjk = text.codePoints().filter(Character::isLetter)
                 .filter(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN).count();
-        long letras = texto.codePoints().filter(Character::isLetter).count();
-        return letras > 0 && cjk * 2 > letras;
+        long letters = text.codePoints().filter(Character::isLetter).count();
+        return letters > 0 && cjk * 2 > letters;
     }
 
     private static String blankTo(String v, String fallback) {

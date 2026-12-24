@@ -8,7 +8,7 @@ import com.nx036.dropshipping.api.dto.in.BulkProductDtoIn.BulkSpec;
 import com.nx036.dropshipping.api.dto.in.BulkProductDtoIn.BulkTier;
 import com.nx036.dropshipping.api.dto.in.BulkProductDtoIn.BulkTranslation;
 import com.nx036.dropshipping.api.dto.in.BulkProductDtoIn.BulkVariant;
-import com.nx036.dropshipping.application.service.FirmaDeVariante;
+import com.nx036.dropshipping.application.service.VariantSignature;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductAttributeEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductImageEntity;
@@ -46,10 +46,10 @@ public class ProductBulkExportMapper {
      * escribía los datos de una variante en otra. Con orden estable el mensaje de un producto sin
      * cambios es idéntico al anterior.
      */
-    private static final Comparator<ProductVariantEntity> ORDEN_ESTABLE = Comparator
+    private static final Comparator<ProductVariantEntity> STABLE_ORDER = Comparator
             .comparing(ProductVariantEntity::getExternalId, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(ProductVariantEntity::getSku, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(v -> FirmaDeVariante.de(v.getOptions()));
+            .thenComparing(v -> VariantSignature.de(v.getOptions()));
 
     public BulkProductDtoIn toBulk(ProductEntity p, List<ProductAttributeEntity> attributes,
             List<ProductSpecificationEntity> specifications, List<ProductPriceTierEntity> tiers,
@@ -99,7 +99,7 @@ public class ProductBulkExportMapper {
 
         d.setPrice(p.getBasePrice());
         d.setShippingCny(p.getShippingCny());
-        d.setMargenInternoPct(p.getMargenInternoPct());
+        d.setMargenInternoPct(p.getInternalMarginPct());
         // El recargo (surcharge_pct) viaja en el export igual que el envío y el margen interno: es un
         // componente del precio y el destino (el otro entorno por el bus) tiene que quedárselo igual.
         d.setSurchargePct(p.getSurchargePct());
@@ -112,8 +112,8 @@ public class ProductBulkExportMapper {
         // Los países viajan siempre (también vacíos): el bus es un «así queda ahora», y si en PRE se quitan
         // todos, en PRO también.
         d.setStockCountries(new java.util.ArrayList<>(new java.util.TreeSet<>(p.getStockCountries())));
-        d.setEtiquetadoCny(p.getEtiquetadoCny());
-        d.setReempaquetadoCny(p.getReempaquetadoCny());
+        d.setEtiquetadoCny(p.getLabelingCny());
+        d.setReempaquetadoCny(p.getRepackagingCny());
         d.setMoq(p.getMoq());
         d.setMonthlySales(p.getMonthlySales());
         d.setRating(p.getRating());
@@ -125,8 +125,8 @@ public class ProductBulkExportMapper {
         // este DTO es el que viaja en el evento del bus, o sea LO QUE CRUZA DE PRE A PRO. Exportarlas
         // mezcladas haría que al reimportarlas en producción entraran como galería, y aparecería un
         // cartel en chino dentro del carrusel de la ficha.
-        d.setImageUrls(direccionesDeImagen(p, false));
-        d.setDetailImageUrls(direccionesDeImagen(p, true));
+        d.setImageUrls(imageUrls(p, false));
+        d.setDetailImageUrls(imageUrls(p, true));
 
         // Logistics / customs (direct columns).
         d.setWeightGrams(p.getWeightGrams());
@@ -168,7 +168,7 @@ public class ProductBulkExportMapper {
 
         d.setVariantAxes(safe(p.getVariantOptions()).stream()
                 .sorted(Comparator.comparingInt(VariantOptionEntity::getPosition)).map(this::axis).toList());
-        d.setVariants(safe(p.getVariants()).stream().sorted(ORDEN_ESTABLE).map(this::variant).toList());
+        d.setVariants(safe(p.getVariants()).stream().sorted(STABLE_ORDER).map(this::variant).toList());
 
         d.setAttributes(safe(attributes).stream()
                 .map(a -> new BulkAttr(a.getAttrKey(), a.getAttrValue(), a.getLocale())).toList());
@@ -300,8 +300,8 @@ public class ProductBulkExportMapper {
      * @param deDetalle {@code true} para las de la descripción ({@code role = DETAIL}), {@code false}
      *                  para la galería (todo lo demás: MAIN y GALLERY).
      */
-    private List<String> direccionesDeImagen(ProductEntity p, boolean deDetalle) {
-        return safe(p.getImages()).stream().filter(img -> "DETAIL".equalsIgnoreCase(img.getRole()) == deDetalle)
+    private List<String> imageUrls(ProductEntity p, boolean ofDetail) {
+        return safe(p.getImages()).stream().filter(img -> "DETAIL".equalsIgnoreCase(img.getRole()) == ofDetail)
                 .sorted(Comparator.comparingInt(ProductImageEntity::getPosition))
                 .map(img -> img.getSourceUrl() != null && !img.getSourceUrl().isBlank()
                         ? img.getSourceUrl()

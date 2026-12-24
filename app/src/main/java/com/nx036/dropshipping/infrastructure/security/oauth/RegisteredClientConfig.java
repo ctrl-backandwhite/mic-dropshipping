@@ -91,14 +91,14 @@ public class RegisteredClientConfig {
         // Free / sandbox tier — 1 req/min. UPSERT: re-aplicamos settings y TTL si ya existe.
         upsertPartnerClient("demo-partner", "Demo Partner — Sandbox / Free (server-to-server)", partnerSecret, SANDBOX);
 
-        siembraElDePago();
+        seedPaymentOne();
     }
 
     /**
      * El de pago (5 req/min) tiene su PROPIO secreto: antes era el de sandbox con {@code -paid}, así que quien tenía
      * uno tenía los dos. Sin secreto propio no se registra, y la fila que quedara con el derivado se borra.
      */
-    private void siembraElDePago() {
+    private void seedPaymentOne() {
         if (paidSecret == null || paidSecret.isBlank()) {
             jdbc.update("DELETE FROM oauth2_registered_client WHERE client_id = ?", PAID_CLIENT);
             return;

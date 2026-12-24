@@ -27,48 +27,48 @@ class BusConfigTest {
 
     @Test
     @DisplayName("Apagado por defecto: un entorno sin bus no intenta conectarse a ningún broker")
-    void apagadoPorDefecto() {
-        runner.run(contexto -> {
-            assertThat(contexto).hasNotFailed();
-            assertThat(contexto).doesNotHaveBean("busKafkaTemplate");
-            assertThat(contexto).doesNotHaveBean("busListenerContainerFactory");
+    void offByDefault() {
+        runner.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).doesNotHaveBean("busKafkaTemplate");
+            assertThat(context).doesNotHaveBean("busListenerContainerFactory");
         });
     }
 
     @Test
     @DisplayName("Encendido crea su productor y su consumidor, aparte de los de la tienda")
-    void encendidoCreaLoSuyo() {
+    void whenOnItCreatesItsBeans() {
         runner.withPropertyValues("nexadrop.bus.enabled=true", "nexadrop.bus.bootstrap-servers=172.17.0.1:9122")
-                .run(contexto -> {
-                    assertThat(contexto).hasNotFailed();
-                    assertThat(contexto).hasBean("busKafkaTemplate");
-                    assertThat(contexto).hasBean("busListenerContainerFactory");
-                    assertThat(contexto.getBean("busListenerContainerFactory"))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasBean("busKafkaTemplate");
+                    assertThat(context).hasBean("busListenerContainerFactory");
+                    assertThat(context.getBean("busListenerContainerFactory"))
                             .isInstanceOf(ConcurrentKafkaListenerContainerFactory.class);
                 });
     }
 
     @Test
     @DisplayName("Con el bus encendido, pedir un KafkaTemplate por tipo SIGUE resolviendo al de la tienda")
-    void pedirPorTipoNoSeVuelveAmbiguo() {
+    void lookupByTypeDoesNotBecomeAmbiguous() {
         // Esta es la prueba que importa. Sin marcar los beans del bus como no candidatos, aquí
         // habría dos del mismo tipo y el contexto fallaría: exactamente lo que tumbaría el arranque.
         runner.withPropertyValues("nexadrop.bus.enabled=true", "nexadrop.bus.bootstrap-servers=172.17.0.1:9122")
-                .withUserConfiguration(QuienPideUnKafkaTemplate.class).run(contexto -> {
-                    assertThat(contexto).hasNotFailed();
-                    assertThat(contexto.getBean(QuienPideUnKafkaTemplate.class).plantilla)
-                            .isSameAs(contexto.getBean("kafkaTemplate"));
+                .withUserConfiguration(KafkaTemplateConsumer.class).run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(KafkaTemplateConsumer.class).plantilla)
+                            .isSameAs(context.getBean("kafkaTemplate"));
                 });
     }
 
     @Test
     @DisplayName("El consumidor lleva manejador de errores: un mensaje atascado no puede parar la cola")
-    void llevaManejadorDeErrores() {
+    void hasAnErrorHandler() {
         // Sin él, un mensaje que no se puede aplicar se reintenta sin fin y ningún producto
         // posterior llega a la tienda, sin más señal que un registro que se repite.
         runner.withPropertyValues("nexadrop.bus.enabled=true", "nexadrop.bus.bootstrap-servers=172.17.0.1:9122")
-                .run(contexto -> {
-                    ConcurrentKafkaListenerContainerFactory<?, ?> factoria = (ConcurrentKafkaListenerContainerFactory<?, ?>) contexto
+                .run(context -> {
+                    ConcurrentKafkaListenerContainerFactory<?, ?> factoria = (ConcurrentKafkaListenerContainerFactory<?, ?>) context
                             .getBean("busListenerContainerFactory");
                     // Se mira en el contenedor que la factoría produce, que es la pieza que de
                     // verdad recibe los mensajes.
@@ -78,11 +78,11 @@ class BusConfigTest {
     }
 
     /** Alguien que pide el KafkaTemplate por tipo, como hacen el catálogo y el outbox. */
-    static class QuienPideUnKafkaTemplate {
+    static class KafkaTemplateConsumer {
         final KafkaTemplate<String, Object> plantilla;
 
-        QuienPideUnKafkaTemplate(KafkaTemplate<String, Object> plantilla) {
-            this.plantilla = plantilla;
+        KafkaTemplateConsumer(KafkaTemplate<String, Object> template) {
+            this.plantilla = template;
         }
     }
 }

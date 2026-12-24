@@ -26,20 +26,20 @@ import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nx036.dropshipping.api.mapper.ProductListFilters;
 import com.nx036.dropshipping.application.service.CatalogDutyBadgeService;
 import com.nx036.dropshipping.application.service.CatalogDutyBadgeService.DutyBadge;
-import com.nx036.dropshipping.application.service.CategoriasOcultasEnLaApp;
+import com.nx036.dropshipping.application.service.AppHiddenCategories;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.EuComplianceService.ProductComplianceView;
 import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.ProductDetailQueryService;
-import com.nx036.dropshipping.application.service.VitrinaDelInvitado;
+import com.nx036.dropshipping.application.service.GuestShowcase;
 import com.nx036.dropshipping.application.usecase.CatalogUseCase;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.common.api.exception.SesionRequeridaException;
+import com.nx036.dropshipping.common.api.exception.SessionRequiredException;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
@@ -150,10 +150,10 @@ class Cov03StorefrontCatalogControllerTest {
 
     /** Sin cabecera de la app la regla no oculta nada: el mock responde «no oculto». */
     @Mock
-    CategoriasOcultasEnLaApp ocultasEnLaApp;
+    AppHiddenCategories hiddenInAppOnes;
 
     @org.mockito.Spy
-    VitrinaDelInvitado vitrina = new VitrinaDelInvitado("");
+    GuestShowcase showcase = new GuestShowcase("");
 
     @InjectMocks
     StorefrontCatalogController controller;
@@ -165,14 +165,14 @@ class Cov03StorefrontCatalogControllerTest {
      * mocks, y la conversión se deja 1:1 para que los importes esperados se lean directamente.
      */
     @BeforeEach
-    void laCuentaDeLineaEsLaDeVerdad() {
+    void useRealLineArithmetic() {
         when(currencyService.usdTo(any(BigDecimal.class), anyString())).thenAnswer(inv -> inv.getArgument(0));
         when(currencyService.decimalsOf(anyString())).thenReturn(2);
         ReflectionTestUtils.setField(controller, "orderAmounts", new OrderAmounts(currencyService));
     }
 
     @AfterEach
-    void limpiaSeguridad() {
+    void clearSecurity() {
         SecurityContextHolder.clearContext();
     }
 
@@ -194,16 +194,16 @@ class Cov03StorefrontCatalogControllerTest {
         return s;
     }
 
-    private static ShippingRateEntity tarifa(SupplierEntity s, int baseCents, int perKgCents, Integer minGramos,
-            Integer maxGramos) {
+    private static ShippingRateEntity tarifa(SupplierEntity s, int baseCents, int perKgCents, Integer minGrams,
+            Integer maxGrams) {
         return ShippingRateEntity.builder().id(UUID.randomUUID()).supplier(s).countryCode("ES").method("STANDARD")
                 .carrier("YunExpress").transitDaysMin(7).transitDaysMax(15).baseCents(baseCents).perKgCents(perKgCents)
-                .minWeightGrams(minGramos).maxWeightGrams(maxGramos).active(true).build();
+                .minWeightGrams(minGrams).maxWeightGrams(maxGrams).active(true).build();
     }
 
     /**
      * Precio tarificado con el MISMO importe en dólares y en la divisa mostrada: en esta clase la
-     * conversión es 1:1 (ver {@link #laCuentaDeLineaEsLaDeVerdad()}), así que los importes esperados se
+     * conversión es 1:1 (ver {@link #useRealLineArithmetic()}), así que los importes esperados se
      * leen solos. El canónico en dólares no puede faltar: es la base del importe de línea, que se
      * multiplica en dólares y se convierte al final.
      */
@@ -212,18 +212,18 @@ class Cov03StorefrontCatalogControllerTest {
                 null, null, null);
     }
 
-    private static ProductSummaryView resumen(UUID id) {
+    private static ProductSummaryView summary(UUID id) {
         ProductSummaryView v = mock(ProductSummaryView.class);
         when(v.id()).thenReturn(id);
         return v;
     }
 
-    private void identidadEnDivisa() {
+    private void currencyIdentity() {
         when(currencyService.usdToDisplay(any())).thenAnswer(inv -> inv.getArgument(0));
         when(pricingService.displayCurrencyCode()).thenReturn("EUR");
     }
 
-    private static void autenticaComoAdmin() {
+    private static void authenticateAsAdmin() {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("admin", "x",
                 List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
     }
@@ -231,7 +231,7 @@ class Cov03StorefrontCatalogControllerTest {
     /* ==================== filtro de verificación (permisos) ==================== */
 
     @Test
-    void elFiltroDeProductosVerificadosSoloLoAplicaElAdministrador() {
+    void onlyTheAdministratorAppliesTheVerifiedProductsFilter() {
         // `verified` es una marca interna de revisión: si un usuario cualquiera pudiera filtrar por ella,
         // se le estaría enseñando qué parte del catálogo está sin revisar.
         controller.list(0, 20, "es", null, null, null, null, null, null, null, null, null, null, null, null, null,
@@ -243,7 +243,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void elPaisSeNormalizaAMayusculasAntesDeConstruirElFiltroParaCompartirClaveDeCache() {
+    void theCountryIsUppercasedBeforeBuildingTheFilterToShareCacheKey() {
         // La clave de la caché del listado incluye el filtro: «es» y «ES» deben ser la MISMA entrada.
         controller.list(0, 20, "es", null, null, null, null, null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, " es ");
@@ -254,7 +254,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void unPaisQueNoSonDosLetrasDaPaginaVaciaSinConsultarNiCachear() {
+    void aNonTwoLetterCountryGivesAnEmptyPageWithoutQueryOrCache() {
         var pagina = controller.list(0, 20, "es", null, null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, "ESP' OR 1=1");
 
@@ -264,8 +264,8 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void elAdministradorSiPuedeFiltrarPorProductosVerificados() {
-        autenticaComoAdmin();
+    void theAdministratorCanFilterByVerifiedProducts() {
+        authenticateAsAdmin();
 
         controller.list(0, 20, "es", null, null, null, null, null, null, null, null, null, null, null, null, null,
                 Boolean.FALSE, null, null, null, null, null, null);
@@ -282,19 +282,19 @@ class Cov03StorefrontCatalogControllerTest {
             "https://item.taobao.com/item.htm?id=654321,   taobao,     654321",
             "https://es.aliexpress.com/item/100500.html,   aliexpress, 100500",
             "https://www.ebay.com/itm/zapatos-rojos/98765, ebay,       98765"})
-    void cadaMercadoSeReconocePorSuFormaDeUrl(String url, String fuente, String externo) {
-        when(productRepository.findBySourceAndExternalId(fuente, externo)).thenReturn(Optional.empty());
+    void eachMarketplaceIsRecognizedByItsUrlShape(String url, String source, String external) {
+        when(productRepository.findBySourceAndExternalId(source, external)).thenReturn(Optional.empty());
 
         ImportUrlResponse res = controller.importByUrl(new ImportUrlRequest(url), "es");
 
-        assertThat(res.source()).isEqualTo(fuente);
-        assertThat(res.externalId()).isEqualTo(externo);
+        assertThat(res.source()).isEqualTo(source);
+        assertThat(res.externalId()).isEqualTo(external);
         assertThat(res.matched()).isFalse();
-        assertThat(res.resolveHint()).contains(fuente);
+        assertThat(res.resolveHint()).contains(source);
     }
 
     @Test
-    void unaUrlDeUnMercadoDesconocidoNoInventaUnaOfertaYExplicaQuePegar() {
+    void anUnknownMarketplaceUrlInventsNoOfferAndExplainsWhatToPaste() {
         ImportUrlResponse res = controller.importByUrl(new ImportUrlRequest("https://example.com/cosa"), "es");
 
         assertThat(res.matched()).isFalse();
@@ -305,9 +305,9 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void siLaOfertaYaEstaEnElCatalogoSeDevuelveElProductoExistente() {
+    void ifTheOfferIsAlreadyInTheCatalogTheExistingProductIsReturned() {
         ProductEntity p = producto();
-        ProductSummaryView view = resumen(p.getId());
+        ProductSummaryView view = summary(p.getId());
         when(productRepository.findBySourceAndExternalId("1688", "OFFER-77")).thenReturn(Optional.of(p));
         when(productMapper.toSummary(p, "es")).thenReturn(view);
 
@@ -320,16 +320,16 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void importarSinUrlEsUnErrorDeNegocioYNoUnFalloInterno() {
-        ImportUrlRequest sinUrl = new ImportUrlRequest(null);
+    void importingWithoutUrlIsABusinessErrorNotAnInternalFailure() {
+        ImportUrlRequest withoutUrl = new ImportUrlRequest(null);
 
-        assertThatThrownBy(() -> controller.importByUrl(sinUrl, "es")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> controller.importByUrl(withoutUrl, "es")).isInstanceOf(BusinessException.class);
     }
 
     /* ==================== cotización del carrito ==================== */
 
     @Test
-    void elCarritoSeCotizaAlPrecioActualYElSubtotalEsLaSumaDeLasLineas() {
+    void theCartIsQuotedAtCurrentPriceAndSubtotalIsTheSumOfLines() {
         // El carrito del navegador congela el precio al añadir; el checkout re-cotiza aquí para que lo
         // mostrado sea EXACTAMENTE lo cobrado.
         ProductEntity p = producto();
@@ -355,32 +355,32 @@ class Cov03StorefrontCatalogControllerTest {
      * acota nginx; esto acota el TRABAJO. Se afirma que ni siquiera se consulta el catálogo.
      */
     @Test
-    void unaCestaDesproporcionadaSeRechazaSinTocarLaBase() {
-        List<CartQuoteItemIn> enorme = java.util.Collections.nCopies(201,
+    void anOversizedCartIsRejectedWithoutTouchingTheDb() {
+        List<CartQuoteItemIn> huge = java.util.Collections.nCopies(201,
                 new CartQuoteItemIn(UUID.randomUUID(), null, 1));
 
-        assertThatThrownBy(() -> controller.cartQuote(enorme)).isInstanceOf(ArgumentException.class);
+        assertThatThrownBy(() -> controller.cartQuote(huge)).isInstanceOf(ArgumentException.class);
         verifyNoInteractions(productRepository);
     }
 
     @Test
-    void unaLineaDeUnProductoRetiradoDelCatalogoSeDescartaSinTumbarLaCotizacion() {
-        ProductEntity vivo = producto();
-        UUID borrado = UUID.randomUUID();
+    void aLineOfAWithdrawnProductIsDroppedWithoutBreakingTheQuote() {
+        ProductEntity live = producto();
+        UUID deleted = UUID.randomUUID();
         when(pricingService.displayCurrencyCode()).thenReturn("EUR");
-        when(productRepository.findById(vivo.getId())).thenReturn(Optional.of(vivo));
-        when(productRepository.findById(borrado)).thenReturn(Optional.empty());
-        when(pricingService.priceFor(eq(vivo), isNull(), anyInt(), any())).thenReturn(precio(new BigDecimal("10.00")));
+        when(productRepository.findById(live.getId())).thenReturn(Optional.of(live));
+        when(productRepository.findById(deleted)).thenReturn(Optional.empty());
+        when(pricingService.priceFor(eq(live), isNull(), anyInt(), any())).thenReturn(precio(new BigDecimal("10.00")));
 
         CartQuoteOut out = controller
-                .cartQuote(List.of(new CartQuoteItemIn(borrado, null, 1), new CartQuoteItemIn(vivo.getId(), null, 1)));
+                .cartQuote(List.of(new CartQuoteItemIn(deleted, null, 1), new CartQuoteItemIn(live.getId(), null, 1)));
 
         assertThat(out.items()).hasSize(1);
         assertThat(out.subtotal()).isEqualByComparingTo("10.00");
     }
 
     @Test
-    void unProductoSinPrecioNoSeCotizaEnLugarDeCobrarseACero() {
+    void aProductWithoutPriceIsNotQuotedInsteadOfChargedAtZero() {
         ProductEntity p = producto();
         when(pricingService.displayCurrencyCode()).thenReturn("EUR");
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
@@ -393,7 +393,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void unaCantidadNoPositivaSeCotizaComoUnaUnidadYNuncaComoUnAbono() {
+    void aNonPositiveQuantityIsQuotedAsOneUnitNeverAsACredit() {
         ProductEntity p = producto();
         when(pricingService.displayCurrencyCode()).thenReturn("EUR");
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
@@ -405,7 +405,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void elCarritoVacioONuloCotizaCeroSinConsultarElCatalogo() {
+    void anEmptyOrNullCartQuotesZeroWithoutQueryingTheCatalog() {
         when(pricingService.displayCurrencyCode()).thenReturn("USD");
 
         assertThat(controller.cartQuote(null).subtotal()).isEqualByComparingTo("0");
@@ -414,7 +414,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void laLineaConVarianteSeCotizaConElPrecioDeEsaVariante() {
+    void aLineWithVariantIsQuotedAtThatVariantPrice() {
         ProductEntity p = producto();
         ProductVariantEntity v = new ProductVariantEntity();
         v.setId(UUID.randomUUID());
@@ -432,7 +432,7 @@ class Cov03StorefrontCatalogControllerTest {
     /* ==================== presupuesto de envío ==================== */
 
     @Test
-    void elPorteSeCalculaComoBaseMasPrecioPorKiloDelPesoTotal() {
+    void freightIsBasePlusPricePerKiloOfTheTotalWeight() {
         ProductEntity p = producto();
         SupplierEntity s = proveedor();
         p.setSupplier(s);
@@ -450,7 +450,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void unaTarifaQueNoCubreElPesoDelPaqueteNoSeOfrece() {
+    void aRateNotCoveringThePackageWeightIsNotOffered() {
         // Ofrecer una tarifa fuera de su rango de peso significa cobrar un porte que el transportista
         // rechazará después.
         ProductEntity p = producto();
@@ -468,7 +468,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void lasOpcionesDeEnvioSalenDeLaMasBarataALaMasCara() {
+    void shippingOptionsGoFromCheapestToMostExpensive() {
         ProductEntity p = producto();
         SupplierEntity s = proveedor();
         p.setSupplier(s);
@@ -483,7 +483,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void sinPesoConocidoSeUsanQuinientosGramosParaNoDejarElPorteACero() {
+    void withoutKnownWeight500GramsAreUsedSoFreightIsNotZero() {
         ProductEntity p = producto();
         SupplierEntity s = proveedor();
         p.setSupplier(s);
@@ -497,7 +497,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void unProductoSinProveedorNoSePuedeEnviarYSeAvisaComoNoEncontrado() {
+    void aProductWithoutSupplierCannotShipAndIsReportedNotFound() {
         ProductEntity p = producto();
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
         ShippingQuoteRequest req = new ShippingQuoteRequest(p.getId(), null, 1, "es");
@@ -506,7 +506,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void presupuestarUnProductoInexistenteDaNoEncontrado() {
+    void quotingAMissingProductReturnsNotFound() {
         UUID id = UUID.randomUUID();
         when(productRepository.findById(id)).thenReturn(Optional.empty());
         ShippingQuoteRequest req = new ShippingQuoteRequest(id, null, 1, "es");
@@ -515,7 +515,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void lasTarifasSeConsultanConElPaisEnMayusculasYSePresentanEnEuros() {
+    void ratesAreQueriedWithUppercaseCountryAndShownInEuros() {
         SupplierEntity s = proveedor();
         when(rateRepository.findBySupplier_IdAndCountryCodeAndActiveTrue(s.getId(), "ES"))
                 .thenReturn(List.of(tarifa(s, 1234, 567, null, 3000)));
@@ -529,23 +529,23 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void lasZonasDeEnvioDanElPaisSinDecirQuienEsElProveedor() {
+    void shippingZonesGiveTheCountryWithoutNamingTheSupplier() {
         SupplierEntity s = proveedor();
         ShippingZoneEntity z = ShippingZoneEntity.builder().id(UUID.randomUUID()).supplier(s).countryCode("ES")
                 .region("EU").active(true).build();
         when(zoneRepository.findBySupplier_IdAndActiveTrueOrderByCountryCodeAsc(s.getId())).thenReturn(List.of(z));
 
-        List<ShippingZoneView> zonas = controller.shippingZones(s.getId());
+        List<ShippingZoneView> zones = controller.shippingZones(s.getId());
 
-        assertThat(zonas).hasSize(1);
-        assertThat(zonas.get(0).toString()).doesNotContain("Shenzhen", s.getId().toString());
-        assertThat(zonas.get(0).countryCode()).isEqualTo("ES");
+        assertThat(zones).hasSize(1);
+        assertThat(zones.get(0).toString()).doesNotContain("Shenzhen", s.getId().toString());
+        assertThat(zones.get(0).countryCode()).isEqualTo("ES");
     }
 
     /* ==================== estimación de margen ==================== */
 
     @Test
-    void laEstimacionParteDelTramoDePrecioAplicableALaCantidad() {
+    void theEstimateStartsFromThePriceTierForTheQuantity() {
         // Sin tramo, el coste sale del precio unitario suelto y la rentabilidad estimada engaña: un pedido
         // de 100 unidades no se compra al precio de 1.
         ProductEntity p = producto();
@@ -553,18 +553,18 @@ class Cov03StorefrontCatalogControllerTest {
         p.setSupplier(s);
         p.setCurrency("CNY");
         p.setBasePrice(new BigDecimal("99"));
-        ProductPriceTierEntity tramo1 = ProductPriceTierEntity.builder().minQty(1).maxQty(9)
+        ProductPriceTierEntity tier1 = ProductPriceTierEntity.builder().minQty(1).maxQty(9)
                 .unitPrice(new BigDecimal("90")).build();
-        ProductPriceTierEntity tramo10 = ProductPriceTierEntity.builder().minQty(10).unitPrice(new BigDecimal("70"))
+        ProductPriceTierEntity tier10 = ProductPriceTierEntity.builder().minQty(10).unitPrice(new BigDecimal("70"))
                 .build();
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
-        when(priceTierRepository.findByProductIdOrderByMinQtyAsc(p.getId())).thenReturn(List.of(tramo1, tramo10));
+        when(priceTierRepository.findByProductIdOrderByMinQtyAsc(p.getId())).thenReturn(List.of(tier1, tier10));
         when(currencyService.toUsd(new BigDecimal("70"), "CNY")).thenReturn(new BigDecimal("10"));
         when(marginService.apply(new BigDecimal("10"), p, null)).thenReturn(new MarginService.PriceWithMargin(
                 new BigDecimal("10"), new BigDecimal("25"), null, new BigDecimal("150")));
         when(rateRepository.findBySupplier_IdAndCountryCodeAndActiveTrue(s.getId(), "ES"))
                 .thenReturn(List.of(tarifa(s, 300, 0, null, null), tarifa(s, 900, 0, null, null)));
-        identidadEnDivisa();
+        currencyIdentity();
 
         MarginEstimate est = controller.marginEstimate(p.getId(), "es", 12, null);
 
@@ -580,7 +580,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void sinTramosDePrecioSeUsaElPrecioBaseYNoSeDeclaraTramoAplicado() {
+    void withoutPriceTiersTheBasePriceIsUsedAndNoTierIsDeclared() {
         ProductEntity p = producto();
         p.setBasePrice(new BigDecimal("50"));
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
@@ -589,7 +589,7 @@ class Cov03StorefrontCatalogControllerTest {
         when(currencyService.toUsd(new BigDecimal("50"), "CNY")).thenReturn(new BigDecimal("7"));
         when(marginService.apply(new BigDecimal("7"), p, null))
                 .thenReturn(new MarginService.PriceWithMargin(new BigDecimal("7"), new BigDecimal("17"), null, null));
-        identidadEnDivisa();
+        currencyIdentity();
 
         MarginEstimate est = controller.marginEstimate(p.getId(), "es", 1, null);
 
@@ -600,13 +600,13 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void unProductoSinCosteNiMargenNoDivideEntreCeroAlCalcularElPorcentaje() {
+    void aProductWithoutCostOrMarginDoesNotDivideByZeroOnPercentage() {
         ProductEntity p = producto();
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
         when(priceTierRepository.findByProductIdOrderByMinQtyAsc(p.getId())).thenReturn(List.of());
         when(marginService.apply(BigDecimal.ZERO, p, null))
                 .thenReturn(new MarginService.PriceWithMargin(BigDecimal.ZERO, null, null, null));
-        identidadEnDivisa();
+        currencyIdentity();
 
         MarginEstimate est = controller.marginEstimate(p.getId(), "es", 1, null);
 
@@ -615,7 +615,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void laComisionDePlataformaConfiguradaSeRestaDelBeneficio() {
+    void theConfiguredPlatformCommissionIsSubtractedFromProfit() {
         ProductEntity p = producto();
         p.setBasePrice(new BigDecimal("1"));
         ReflectionTestUtils.setField(controller, "platformCommissionPct", new BigDecimal("10"));
@@ -624,7 +624,7 @@ class Cov03StorefrontCatalogControllerTest {
         when(currencyService.toUsd(new BigDecimal("1"), "CNY")).thenReturn(new BigDecimal("1"));
         when(marginService.apply(new BigDecimal("1"), p, null))
                 .thenReturn(new MarginService.PriceWithMargin(new BigDecimal("1"), new BigDecimal("100"), null, null));
-        identidadEnDivisa();
+        currencyIdentity();
 
         MarginEstimate est = controller.marginEstimate(p.getId(), "es", 1, null);
 
@@ -633,7 +633,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void elPorteEstimadoUsaElPesoDeLaVarianteElegidaAntesQueElDelProducto() {
+    void estimatedFreightUsesTheChosenVariantWeightOverTheProductOne() {
         // DROP-675: dos colores del mismo producto pueden pesar muy distinto; estimar con el peso del
         // producto da un porte que no es el que se pagará.
         ProductEntity p = producto();
@@ -652,7 +652,7 @@ class Cov03StorefrontCatalogControllerTest {
                 .thenReturn(new MarginService.PriceWithMargin(BigDecimal.ONE, new BigDecimal("2"), null, null));
         when(rateRepository.findBySupplier_IdAndCountryCodeAndActiveTrue(s.getId(), "ES"))
                 .thenReturn(List.of(tarifa(s, 0, 100, null, null)));
-        identidadEnDivisa();
+        currencyIdentity();
 
         MarginEstimate est = controller.marginEstimate(p.getId(), "es", 1, v.getId());
 
@@ -660,7 +660,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void estimarElMargenDeUnProductoInexistenteDaNoEncontrado() {
+    void estimatingTheMarginOfAMissingProductReturnsNotFound() {
         UUID id = UUID.randomUUID();
         when(productRepository.findById(id)).thenReturn(Optional.empty());
 
@@ -670,7 +670,7 @@ class Cov03StorefrontCatalogControllerTest {
     /* ==================== histórico de precio ==================== */
 
     @Test
-    void elHistoricoSeLimitaAUnAnioYSeFechaEnHorarioUniversal() {
+    void theHistoryIsLimitedToOneYearAndDatedInUniversalTime() {
         // Calcular la ventana con la zona de la máquina haría que el mismo "últimos N días" devolviera un
         // día más o menos según dónde corriera el servidor.
         UUID id = UUID.randomUUID();
@@ -679,40 +679,40 @@ class Cov03StorefrontCatalogControllerTest {
         when(historyRepository.findByProduct_IdAndSnapshotDateGreaterThanEqualOrderBySnapshotDateAsc(eq(id), any()))
                 .thenReturn(List.of(h));
 
-        List<HistoryPoint> puntos = controller.priceHistory(id, 5000);
+        List<HistoryPoint> points = controller.priceHistory(id, 5000);
 
-        ArgumentCaptor<LocalDate> desde = ArgumentCaptor.forClass(LocalDate.class);
+        ArgumentCaptor<LocalDate> from = ArgumentCaptor.forClass(LocalDate.class);
         verify(historyRepository).findByProduct_IdAndSnapshotDateGreaterThanEqualOrderBySnapshotDateAsc(eq(id),
-                desde.capture());
-        assertThat(desde.getValue()).isEqualTo(LocalDate.now(ZoneOffset.UTC).minusDays(365));
-        assertThat(puntos).hasSize(1);
-        assertThat(puntos.get(0).price()).isEqualByComparingTo("19.99");
-        assertThat(puntos.get(0).stock()).isEqualTo(7);
+                from.capture());
+        assertThat(from.getValue()).isEqualTo(LocalDate.now(ZoneOffset.UTC).minusDays(365));
+        assertThat(points).hasSize(1);
+        assertThat(points.get(0).price()).isEqualByComparingTo("19.99");
+        assertThat(points.get(0).stock()).isEqualTo(7);
     }
 
     /* ==================== sugerencias ==================== */
 
     @Test
-    void unaBusquedaVaciaNoConsultaElCatalogo() {
+    void anEmptySearchDoesNotQueryTheCatalog() {
         assertThat(controller.suggest("   ", "es", 10)).isEmpty();
         assertThat(controller.suggest(null, "es", 10)).isEmpty();
         verify(productRepository, never()).findVisibleByStatus(any(), any());
     }
 
     @Test
-    void laSugerenciaSeMuestraEnElIdiomaPedidoYCaeAlChinoSiNoHayTraduccion() {
-        ProductEntity conTraduccion = producto();
-        conTraduccion.setSlug("chaqueta-roja");
-        conTraduccion.setTitleZh("红夹克");
+    void theSuggestionUsesTheRequestedLanguageElseChinese() {
+        ProductEntity withTranslation = producto();
+        withTranslation.setSlug("chaqueta-roja");
+        withTranslation.setTitleZh("红夹克");
         ProductTranslationEntity t = new ProductTranslationEntity();
         t.setLanguage("es");
         t.setTitle("Chaqueta roja");
-        conTraduccion.getTranslations().add(t);
-        ProductEntity sinTraduccion = producto();
-        sinTraduccion.setSlug("chaqueta-azul");
-        sinTraduccion.setTitleZh("蓝夹克");
+        withTranslation.getTranslations().add(t);
+        ProductEntity withoutTranslation = producto();
+        withoutTranslation.setSlug("chaqueta-azul");
+        withoutTranslation.setTitleZh("蓝夹克");
         when(productRepository.findVisibleByStatus(eq(ProductStatus.ACTIVE), any()))
-                .thenReturn(new PageImpl<>(List.of(conTraduccion, sinTraduccion)));
+                .thenReturn(new PageImpl<>(List.of(withTranslation, withoutTranslation)));
 
         List<SuggestionView> s = controller.suggest("chaqueta", "es", 10);
 
@@ -721,7 +721,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void laSugerenciaTambienEncuentraPorIdentificadorExternoYRespetaElLimite() {
+    void theSuggestionAlsoMatchesByExternalIdAndRespectsTheLimit() {
         ProductEntity a = producto();
         a.setExternalId("OFFER-9911");
         a.setTitleZh("A");
@@ -737,7 +737,7 @@ class Cov03StorefrontCatalogControllerTest {
     /* ==================== atributos y etiquetas ==================== */
 
     @Test
-    void lasClavesDeAtributoSalenOrdenadasPorUsoDeMayorAMenor() {
+    void attributeKeysAreSortedByUsageDescending() {
         // El recuento y el orden los hace la base: aquí no se traen filas a memoria.
         when(attributeRepository.countByKey()).thenReturn(List.of(new AttributeKeyView("color", 2)));
 
@@ -746,11 +746,11 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void laEtiquetaSePaginaEnLaBaseConTopeParaElInvitado() {
-        ProductEntity activo = producto();
+    void theTagIsPagedInTheDbWithACapForGuests() {
+        ProductEntity active = producto();
         when(productRepository.findVisibleByTag(ProductStatus.ACTIVE, "oferta", PageRequest.of(0, 24)))
-                .thenReturn(List.of(activo));
-        ProductSummaryView vista = resumen(activo.getId());
+                .thenReturn(List.of(active));
+        ProductSummaryView vista = summary(active.getId());
         when(productMapper.toSummary(any(), anyString())).thenReturn(vista);
 
         assertThat(controller.productsByTag("oferta", "es", 5000)).hasSize(1);
@@ -759,15 +759,15 @@ class Cov03StorefrontCatalogControllerTest {
     /* ==================== emparejado de variantes ==================== */
 
     @Test
-    void laVarianteSeEmparejaPorTodasLasOpcionesPedidasIgnorandoMayusculas() {
+    void theVariantMatchesByAllRequestedOptionsIgnoringCase() {
         UUID productId = UUID.randomUUID();
-        VariantView rojaM = new VariantView(UUID.randomUUID(), "S1", null, "Roja M", BigDecimal.ONE, 5, null,
+        VariantView redM = new VariantView(UUID.randomUUID(), "S1", null, "Roja M", BigDecimal.ONE, 5, null,
                 Map.of("color", "Rojo", "talla", "M"), true);
-        VariantView rojaL = new VariantView(UUID.randomUUID(), "S2", null, "Roja L", BigDecimal.ONE, 5, null,
+        VariantView redL = new VariantView(UUID.randomUUID(), "S2", null, "Roja L", BigDecimal.ONE, 5, null,
                 Map.of("color", "Rojo", "talla", "L"), true);
-        when(storefrontRead.variantsForProduct(productId)).thenReturn(List.of(rojaM, rojaL));
+        when(storefrontRead.variantsForProduct(productId)).thenReturn(List.of(redM, redL));
 
-        assertThat(controller.variantMatch(productId, Map.of("color", "rojo", "talla", "m"))).containsExactly(rojaM);
+        assertThat(controller.variantMatch(productId, Map.of("color", "rojo", "talla", "m"))).containsExactly(redM);
         assertThat(controller.variantMatch(productId, Map.of("color", "rojo"))).hasSize(2);
         assertThat(controller.variantMatch(productId, Map.of("color", "verde"))).isEmpty();
     }
@@ -775,19 +775,19 @@ class Cov03StorefrontCatalogControllerTest {
     /* ==================== portada ==================== */
 
     @Test
-    void laPortadaTraeLasCuatroSeccionesYSoloCategoriasConProductos() {
+    void theHomePageHasFourSectionsAndOnlyCategoriesWithProducts() {
         // DROP-269: una categoría vacía en "destacadas" lleva a una parrilla en blanco.
-        ProductSummaryView v = resumen(UUID.randomUUID());
+        ProductSummaryView v = summary(UUID.randomUUID());
         when(catalogUseCase.listBestsellers(isNull(), any(), eq("es"))).thenReturn(new PageImpl<>(List.of(v)));
         when(storefrontRead.productList(anyInt(), anyInt(), anyString(), any(), any(), any(), any(), any(),
                 anyString())).thenReturn(new PageResponse<>(List.of(v), 0, 8, 1, 1));
         when(productRepository.findVisibleWithVideo(eq(ProductStatus.ACTIVE), any()))
                 .thenReturn(new PageImpl<>(List.of()));
-        CategoryView vacia = new CategoryView(UUID.randomUUID(), "vacia", "Vacía", null, null, 0, null, 0, List.of());
-        CategoryView hija = new CategoryView(UUID.randomUUID(), "calzado", "Calzado", null, null, 0, null, 30,
+        CategoryView empty = new CategoryView(UUID.randomUUID(), "vacia", "Vacía", null, null, 0, null, 0, List.of());
+        CategoryView child = new CategoryView(UUID.randomUUID(), "calzado", "Calzado", null, null, 0, null, 30,
                 List.of());
         CategoryView raiz = new CategoryView(UUID.randomUUID(), "moda", "Moda", null, null, 0, null, 5,
-                List.of(hija, vacia));
+                List.of(child, empty));
         when(storefrontRead.categoriesTree("es")).thenReturn(List.of(raiz));
 
         HomeSectionsResponse home = controller.homeSections("es", 8);
@@ -798,7 +798,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void laPortadaNuncaPideMasDeVeinticuatroProductosPorSeccion() {
+    void theHomePageNeverAsksForMoreThanTwentyFourProductsPerSection() {
         // El tamaño de página no puede quedar a merced del cliente: una petición con perSection=5000
         // arrastraría el catálogo entero en cada visita a la portada.
         when(catalogUseCase.listBestsellers(isNull(), any(), eq("es"))).thenReturn(new PageImpl<>(List.of()));
@@ -818,50 +818,50 @@ class Cov03StorefrontCatalogControllerTest {
     /* ==================== búsqueda por imagen ==================== */
 
     @Test
-    void laBusquedaPorImagenEsDeterministaYLaFotoSubidaMandaSobreLaUrl() {
+    void imageSearchIsDeterministicAndTheUploadedPhotoWinsOverTheUrl() {
         // Sin resultados estables, recargar la misma búsqueda daría una lista distinta cada vez.
         List<ProductEntity> pool = List.of(producto(), producto(), producto());
         when(productRepository.findVisibleByStatus(eq(ProductStatus.ACTIVE), any())).thenReturn(new PageImpl<>(pool));
         when(productMapper.toSummary(any(), anyString()))
-                .thenAnswer(inv -> resumen(((ProductEntity) inv.getArgument(0)).getId()));
+                .thenAnswer(inv -> summary(((ProductEntity) inv.getArgument(0)).getId()));
 
-        ImageSearchRequest conAmbas = new ImageSearchRequest("BASE64", "https://otra/foto.jpg", 3);
+        ImageSearchRequest withBoth = new ImageSearchRequest("BASE64", "https://otra/foto.jpg", 3);
         ImageSearchRequest soloBase64 = new ImageSearchRequest("BASE64", null, 3);
-        List<UUID> primera = controller.searchByImage(conAmbas, "es").stream().map(r -> r.product().id()).toList();
-        List<UUID> repetida = controller.searchByImage(conAmbas, "es").stream().map(r -> r.product().id()).toList();
-        List<UUID> mismaFoto = controller.searchByImage(soloBase64, "es").stream().map(r -> r.product().id()).toList();
+        List<UUID> first = controller.searchByImage(withBoth, "es").stream().map(r -> r.product().id()).toList();
+        List<UUID> repeated = controller.searchByImage(withBoth, "es").stream().map(r -> r.product().id()).toList();
+        List<UUID> samePhoto = controller.searchByImage(soloBase64, "es").stream().map(r -> r.product().id()).toList();
 
-        assertThat(repetida).isEqualTo(primera);
-        assertThat(mismaFoto).isEqualTo(primera);
+        assertThat(repeated).isEqualTo(first);
+        assertThat(samePhoto).isEqualTo(first);
     }
 
     @ParameterizedTest
     @ValueSource(ints = {50, 24})
-    void laBusquedaPorImagenNuncaDevuelveMasDeVeinticuatroResultados(int pedidos) {
+    void imageSearchNeverReturnsMoreThanTwentyFourResults(int orders) {
         List<ProductEntity> pool = new ArrayList<>();
         for (int i = 0; i < 40; i++) {
             pool.add(producto());
         }
         when(productRepository.findVisibleByStatus(eq(ProductStatus.ACTIVE), any())).thenReturn(new PageImpl<>(pool));
         when(productMapper.toSummary(any(), anyString()))
-                .thenAnswer(inv -> resumen(((ProductEntity) inv.getArgument(0)).getId()));
+                .thenAnswer(inv -> summary(((ProductEntity) inv.getArgument(0)).getId()));
 
         SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken("yo", "x", List.of()));
 
-        assertThat(controller.searchByImage(new ImageSearchRequest(null, "https://x/y.jpg", pedidos), "es"))
+        assertThat(controller.searchByImage(new ImageSearchRequest(null, "https://x/y.jpg", orders), "es"))
                 .hasSize(24);
     }
 
     @Test
-    void sinLimiteLaBusquedaPorImagenDevuelveDoceResultadosOrdenadosPorParecido() {
+    void withoutLimitImageSearchReturnsTwelveResultsSortedBySimilarity() {
         List<ProductEntity> pool = new ArrayList<>();
         for (int i = 0; i < 20; i++) {
             pool.add(producto());
         }
         when(productRepository.findVisibleByStatus(eq(ProductStatus.ACTIVE), any())).thenReturn(new PageImpl<>(pool));
         when(productMapper.toSummary(any(), anyString()))
-                .thenAnswer(inv -> resumen(((ProductEntity) inv.getArgument(0)).getId()));
+                .thenAnswer(inv -> summary(((ProductEntity) inv.getArgument(0)).getId()));
 
         List<ImageSearchResult> res = controller.searchByImage(new ImageSearchRequest(null, null, null), "es");
 
@@ -871,7 +871,7 @@ class Cov03StorefrontCatalogControllerTest {
     /* ==================== paginación de los más vendidos ==================== */
 
     @Test
-    void losMasVendidosNuncaPidenMasDeCienPorPagina() {
+    void bestSellersNeverAskForMoreThanOneHundredPerPage() {
         Page<ProductSummaryView> page = new PageImpl<>(List.of());
         when(catalogUseCase.listBestsellers(isNull(), any(), eq("es"))).thenReturn(page);
 
@@ -887,42 +887,42 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void unInvitadoNoPasaDeLaPrimeraPagina() {
+    void aGuestDoesNotGetPastTheFirstPage() {
         assertThatThrownBy(() -> controller.bestsellers(null, 1, 24, "es"))
-                .isInstanceOf(SesionRequeridaException.class);
-        assertThatThrownBy(() -> controller.newest(1, 24, "es")).isInstanceOf(SesionRequeridaException.class);
+                .isInstanceOf(SessionRequiredException.class);
+        assertThatThrownBy(() -> controller.newest(1, 24, "es")).isInstanceOf(SessionRequiredException.class);
         verifyNoInteractions(catalogUseCase, storefrontRead);
     }
 
     @Test
-    void lasNovedadesDelInvitadoSeRecortanAUnaRejilla() {
+    void guestNewArrivalsAreTrimmedToOneGrid() {
         controller.newest(0, 5000, "es");
 
         verify(storefrontRead).productList(0, 24, "es", null, null, null, null, null, "newest");
     }
 
     @Test
-    void lasTendenciasSonLosMasVendidos() {
+    void trendsAreTheBestSellers() {
         // Son la misma consulta: si dejaran de serlo, la portada mostraría dos parrillas contradictorias.
-        UUID categoria = UUID.randomUUID();
-        when(catalogUseCase.listBestsellers(eq(categoria), any(), eq("es")))
+        UUID category = UUID.randomUUID();
+        when(catalogUseCase.listBestsellers(eq(category), any(), eq("es")))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
 
-        assertThat(controller.trending(categoria, 0, 10, "es")).isNotNull();
-        verify(catalogUseCase).listBestsellers(eq(categoria), any(), eq("es"));
+        assertThat(controller.trending(category, 0, 10, "es")).isNotNull();
+        verify(catalogUseCase).listBestsellers(eq(category), any(), eq("es"));
     }
 
     /* ==================== proyecciones delegadas ==================== */
 
     @Test
-    void lasProyeccionesDeFichaSeSirvenDelServicioDeDetalleYNoDeConsultasPropias() {
+    void sheetProjectionsComeFromTheDetailServiceNotOwnQueries() {
         UUID id = UUID.randomUUID();
-        ProductEntity relacionado = producto();
+        ProductEntity related = producto();
         // El doble se construye ANTES del when(): crear un mock dentro de un thenReturn a medio escribir
         // deja a Mockito con un stub sin terminar.
-        ProductSummaryView vista = resumen(relacionado.getId());
-        when(productDetailQuery.relatedProducts(id, 4)).thenReturn(List.of(relacionado));
-        when(productMapper.toSummary(relacionado, "es")).thenReturn(vista);
+        ProductSummaryView vista = summary(related.getId());
+        when(productDetailQuery.relatedProducts(id, 4)).thenReturn(List.of(related));
+        when(productMapper.toSummary(related, "es")).thenReturn(vista);
         when(productDetailQuery.attributes(id, "es")).thenReturn(Map.of("color", "rojo"));
         when(productDetailQuery.tags(id)).thenReturn(List.of("oferta"));
 
@@ -933,7 +933,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void elListadoDeNovedadesPideExplicitamenteElOrdenPorFecha() {
+    void theNewArrivalsListExplicitlyAsksForDateOrder() {
         // Si el orden se perdiera, "Novedades" mostraría el mismo contenido que el listado por relevancia.
         when(storefrontRead.productList(0, 12, "es", null, null, null, null, null, "newest"))
                 .thenReturn(new PageResponse<>(List.of(), 0, 12, 0, 0));
@@ -943,24 +943,24 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void laFichaPrometeElMismoArancelQueLaTarjeta() {
+    void theSheetPromisesTheSameDutyAsTheCard() {
         // Si la tarjeta del catálogo dijera «sin arancel adicional» y la ficha del mismo producto dijera
         // otra cosa, una de las dos estaría mintiendo. Las dos preguntan al mismo servicio.
         UUID id = UUID.randomUUID();
-        ProductDetailView ficha = fichaVacia(id);
-        UUID grupo = UUID.randomUUID();
-        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(ficha);
+        ProductDetailView sheet = emptySheet(id);
+        UUID group = UUID.randomUUID();
+        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(sheet);
         when(dutyBadges.badgesFor(any(), eq(List.of(id)), any()))
-                .thenReturn(Map.of(id, new DutyBadge(0, "0,00 €", grupo, false)));
+                .thenReturn(Map.of(id, new DutyBadge(0, "0,00 €", group, false)));
 
-        ProductDetailView conArancel = controller.detailBySlug("vestido", "es", List.of(UUID.randomUUID()));
+        ProductDetailView withDuty = controller.detailBySlug("vestido", "es", List.of(UUID.randomUUID()));
 
-        assertThat(conArancel.extraDutyCents()).isZero();
-        assertThat(conArancel.dutyGroupId()).isEqualTo(grupo);
+        assertThat(withDuty.extraDutyCents()).isZero();
+        assertThat(withDuty.dutyGroupId()).isEqualTo(group);
     }
 
     /** Una ficha CON todo lo interno puesto, para comprobar qué sale y qué no según quién pregunte. */
-    private static ProductDetailView fichaConDatosDeProveedor(UUID id) {
+    private static ProductDetailView sheetWithSupplierData(UUID id) {
         return new ProductDetailView(id, "vestido", "1688", "993114937459", null, null, "Vestido", null, null, null,
                 null, null, null, 1, new BigDecimal("35.50"), "CNY", null, 0, 0, new BigDecimal("33.33"), null,
                 "ACTIVE", "https://detail.1688.com/offer/993114937459.html", null, null, List.of(), List.of(),
@@ -985,17 +985,17 @@ class Cov03StorefrontCatalogControllerTest {
      * comprarla al coste. En una tienda de dropshipping eso es el activo entero.
      */
     @Test
-    void laFichaPublicaNoDelataAlProveedor() {
+    void thePublicSheetDoesNotRevealTheSupplier() {
         UUID id = UUID.randomUUID();
-        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(fichaConDatosDeProveedor(id));
+        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(sheetWithSupplierData(id));
 
-        ProductDetailView paraCualquiera = controller.detailBySlug("vestido", "es", List.of());
+        ProductDetailView forAnyone = controller.detailBySlug("vestido", "es", List.of());
 
-        assertThat(paraCualquiera.sourceUrl()).isNull();
-        assertThat(paraCualquiera.externalId()).isNull();
-        assertThat(paraCualquiera.source()).isNull();
-        assertThat(paraCualquiera.supplier()).isNull();
-        assertThat(paraCualquiera.repurchaseRate()).isNull();
+        assertThat(forAnyone.sourceUrl()).isNull();
+        assertThat(forAnyone.externalId()).isNull();
+        assertThat(forAnyone.source()).isNull();
+        assertThat(forAnyone.supplier()).isNull();
+        assertThat(forAnyone.repurchaseRate()).isNull();
     }
 
     /**
@@ -1008,19 +1008,19 @@ class Cov03StorefrontCatalogControllerTest {
      * al lado: la misma fuga, otra puerta.
      */
     @Test
-    void laFichaPorOfertaExternaTampocoDelataAlProveedor() {
+    void theSheetByExternalOfferDoesNotRevealTheSupplierEither() {
         UUID id = UUID.randomUUID();
         when(catalogUseCase.getProductByExternal("1688", "993114937459", "es"))
-                .thenReturn(fichaConDatosDeProveedor(id));
+                .thenReturn(sheetWithSupplierData(id));
 
-        ProductDetailView paraCualquiera = controller.detailByExternal("1688", "993114937459", "es");
+        ProductDetailView forAnyone = controller.detailByExternal("1688", "993114937459", "es");
 
-        assertThat(paraCualquiera.sourceUrl()).isNull();
-        assertThat(paraCualquiera.externalId()).isNull();
-        assertThat(paraCualquiera.source()).isNull();
-        assertThat(paraCualquiera.supplier()).isNull();
-        assertThat(paraCualquiera.costUsd()).isNull();
-        assertThat(paraCualquiera.basePrice()).isNull();
+        assertThat(forAnyone.sourceUrl()).isNull();
+        assertThat(forAnyone.externalId()).isNull();
+        assertThat(forAnyone.source()).isNull();
+        assertThat(forAnyone.supplier()).isNull();
+        assertThat(forAnyone.costUsd()).isNull();
+        assertThat(forAnyone.basePrice()).isNull();
     }
 
     /**
@@ -1032,33 +1032,33 @@ class Cov03StorefrontCatalogControllerTest {
      * prometería en el listado algo que al abrirlo desaparece.
      */
     @Test
-    void laFichaPublicaSiDiceQueLaTiendaPoneParteDelPorte() {
+    void thePublicSheetDoesSayTheShopCoversPartOfTheFreight() {
         UUID id = UUID.randomUUID();
-        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(fichaConDatosDeProveedor(id));
+        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(sheetWithSupplierData(id));
 
-        ProductDetailView paraCualquiera = controller.detailBySlug("vestido", "es", List.of());
+        ProductDetailView forAnyone = controller.detailBySlug("vestido", "es", List.of());
 
-        assertThat(paraCualquiera.shippingCovered()).isTrue();
-        assertThat(paraCualquiera.shippingUserCny()).isNull();
-        assertThat(paraCualquiera.shippingUserFormatted()).isNull();
+        assertThat(forAnyone.shippingCovered()).isTrue();
+        assertThat(forAnyone.shippingUserCny()).isNull();
+        assertThat(forAnyone.shippingUserFormatted()).isNull();
     }
 
     /* ---------- la dirección de las fotos también delata la oferta (10-dic-2026) ---------- */
 
     private static final String DE_1688 = "https://cbu01.alicdn.com/img/ibank/negro.jpg";
-    private static final String NUESTRA = "https://img.nx036.com/product-images/media/ab/negro.webp";
+    private static final String OURS = "https://img.nx036.com/product-images/media/ab/negro.webp";
 
-    private static ProductDetailView fichaConFotos(UUID id) {
-        ProductDetailView f = fichaConDatosDeProveedor(id);
+    private static ProductDetailView sheetWithPhotos(UUID id) {
+        ProductDetailView f = sheetWithSupplierData(id);
         return new ProductDetailView(f.id(), f.slug(), f.source(), f.externalId(), f.supplier(), f.categoryId(),
                 f.title(), f.shortDescription(), f.description(), f.titleZh(), f.shortDescriptionZh(),
                 f.descriptionZh(), f.brand(), f.moq(), f.basePrice(), f.currency(), f.rating(), f.reviewCount(),
                 f.monthlySales(), f.repurchaseRate(), f.trendScore(), f.status(), f.sourceUrl(), f.ingestedAt(),
                 f.lastSyncedAt(),
-                List.of(new CatalogDtos.ProductImageView(UUID.randomUUID(), 0, "MAIN", DE_1688, NUESTRA),
+                List.of(new CatalogDtos.ProductImageView(UUID.randomUUID(), 0, "MAIN", DE_1688, OURS),
                         new CatalogDtos.ProductImageView(UUID.randomUUID(), 1, "GALLERY", DE_1688, null)),
                 List.of(new CatalogDtos.VariantOptionView(UUID.randomUUID(), "颜色", "Color", 0,
-                        List.of(new CatalogDtos.VariantValueView(UUID.randomUUID(), "黑", null, "Negro", NUESTRA,
+                        List.of(new CatalogDtos.VariantValueView(UUID.randomUUID(), "黑", null, "Negro", OURS,
                                 DE_1688, 0, Map.of()),
                                 new CatalogDtos.VariantValueView(UUID.randomUUID(), "白", null, "Blanco", DE_1688,
                                         DE_1688, 1, Map.of())))),
@@ -1076,26 +1076,26 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void lasFotosDeLaFichaPublicaNoApuntanAlProveedor() {
+    void publicSheetPhotosDoNotPointToTheSupplier() {
         UUID id = UUID.randomUUID();
-        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(fichaConFotos(id));
+        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(sheetWithPhotos(id));
 
-        ProductDetailView publica = controller.detailBySlug("vestido", "es", List.of());
+        ProductDetailView publicOne = controller.detailBySlug("vestido", "es", List.of());
 
-        assertThat(publica.toString()).doesNotContain("alicdn");
+        assertThat(publicOne.toString()).doesNotContain("alicdn");
         // La que aún no está copiada no se publica: no se vería, el proveedor responde 403.
-        assertThat(publica.images()).hasSize(1);
+        assertThat(publicOne.images()).hasSize(1);
         // Y no va a nulo: la app móvil exige el campo.
-        assertThat(publica.images().getFirst().sourceUrl()).isEqualTo(NUESTRA);
-        assertThat(publica.variantOptions().getFirst().values().getFirst().imageUrl()).isEqualTo(NUESTRA);
-        assertThat(publica.variantOptions().getFirst().values().get(1).imageUrl()).isNull();
+        assertThat(publicOne.images().getFirst().sourceUrl()).isEqualTo(OURS);
+        assertThat(publicOne.variantOptions().getFirst().values().getFirst().imageUrl()).isEqualTo(OURS);
+        assertThat(publicOne.variantOptions().getFirst().values().get(1).imageUrl()).isNull();
     }
 
     @Test
-    void elAdministradorSigueViendoElOrigenDeLasFotos() {
-        autenticaComoAdmin();
+    void theAdministratorStillSeesThePhotoSource() {
+        authenticateAsAdmin();
         UUID id = UUID.randomUUID();
-        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(fichaConFotos(id));
+        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(sheetWithPhotos(id));
 
         ProductDetailView deAdmin = controller.detailBySlug("vestido", "es", List.of());
 
@@ -1104,40 +1104,40 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void elListadoDeFotosNoDelataAlProveedor() {
+    void thePhotoListingDoesNotRevealTheSupplier() {
         UUID id = UUID.randomUUID();
         when(catalogUseCase.listProductImages(id)).thenReturn(List.of(
-                CatalogImageDtoOut.builder().id(id).position(0).role("MAIN").sourceUrl(DE_1688).cdnUrl(NUESTRA).build(),
+                CatalogImageDtoOut.builder().id(id).position(0).role("MAIN").sourceUrl(DE_1688).cdnUrl(OURS).build(),
                 CatalogImageDtoOut.builder().id(id).position(1).role("GALLERY").sourceUrl(DE_1688).build()));
 
-        assertThat(controller.images(id)).hasSize(1).allSatisfy(f -> assertThat(f.getSourceUrl()).isEqualTo(NUESTRA));
+        assertThat(controller.images(id)).hasSize(1).allSatisfy(f -> assertThat(f.getSourceUrl()).isEqualTo(OURS));
 
-        autenticaComoAdmin();
+        authenticateAsAdmin();
         assertThat(controller.images(id)).hasSize(2);
     }
 
     /** Lo guardado en el tramo es el COSTE en yuanes; se entregaba a cualquiera, sin sesión. */
     @Test
-    void losTramosPublicosDicenLoQueSeCobraYNoLoQueCuesta() {
+    void publicTiersSayWhatIsChargedNotWhatItCosts() {
         UUID id = UUID.randomUUID();
         when(catalogUseCase.listProductPriceTiers(id)).thenReturn(List.of(
                 CatalogPriceTierDtoOut.builder().minQty(1).unitPrice(new BigDecimal("85.00")).currency("CNY").build()));
-        ProductDetailView ficha = mock(ProductDetailView.class);
-        when(ficha.priceTiers()).thenReturn(
+        ProductDetailView sheet = mock(ProductDetailView.class);
+        when(sheet.priceTiers()).thenReturn(
                 List.of(new CatalogDtos.PriceTierView(1, 24, new BigDecimal("53.50"), "USD", "$53.50", null)));
-        when(catalogUseCase.getProductById(id, "en")).thenReturn(ficha);
+        when(catalogUseCase.getProductById(id, "en")).thenReturn(sheet);
 
         assertThat(controller.priceTiers(id)).singleElement().satisfies(t -> {
             assertThat(t.getCurrency()).isEqualTo("USD");
             assertThat(t.getUnitPrice()).isEqualByComparingTo("53.50");
         });
 
-        autenticaComoAdmin();
+        authenticateAsAdmin();
         assertThat(controller.priceTiers(id).getFirst().getUnitPrice()).isEqualByComparingTo("85.00");
     }
 
     @Test
-    void lasVariantesPublicasNoLlevanElIdentificadorDe1688() {
+    void publicVariantsCarryNo1688Id() {
         UUID id = UUID.randomUUID();
         when(storefrontRead.variantsForProduct(id)).thenReturn(List.of(new VariantView(UUID.randomUUID(), "S1",
                 "5834043874266", "Roja", BigDecimal.ONE, 5, DE_1688, Map.of(), true)));
@@ -1150,30 +1150,30 @@ class Cov03StorefrontCatalogControllerTest {
 
     /** El título chino pegado en 1688 encuentra la oferta, y la «marca» es la fábrica. */
     @Test
-    void laFichaPublicaNoLlevaConQueBuscarLaOferta() {
+    void thePublicSheetCarriesNothingToSearchTheOfferWith() {
         UUID id = UUID.randomUUID();
-        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(fichaConDatosDeProveedor(id));
+        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(sheetWithSupplierData(id));
 
-        ProductDetailView publica = controller.detailBySlug("vestido", "es", List.of());
+        ProductDetailView publicOne = controller.detailBySlug("vestido", "es", List.of());
 
-        assertThat(publica.brand()).isNull();
-        assertThat(publica.titleZh()).isNull();
-        assertThat(publica.shortDescriptionZh()).isNull();
-        assertThat(publica.descriptionZh()).isNull();
+        assertThat(publicOne.brand()).isNull();
+        assertThat(publicOne.titleZh()).isNull();
+        assertThat(publicOne.shortDescriptionZh()).isNull();
+        assertThat(publicOne.descriptionZh()).isNull();
     }
 
     /** Art. 19 del Reglamento 2023/988: al fabricante hay que nombrarlo en la oferta. */
     @Test
-    void elFabricanteSigueEnElBloqueLegal() {
-        ProductComplianceView sinFabricante = new ProductComplianceView(null, null, null, false, List.of(), null);
+    void theManufacturerStaysInTheLegalBlock() {
+        ProductComplianceView withoutManufacturer = new ProductComplianceView(null, null, null, false, List.of(), null);
 
-        assertThat(sinFabricante.conFabricante("Wenzhou Senjiang").manufacturerName()).isEqualTo("Wenzhou Senjiang");
-        ProductComplianceView conElSuyo = new ProductComplianceView("Otro", null, null, false, List.of(), null);
-        assertThat(conElSuyo.conFabricante("Wenzhou Senjiang").manufacturerName()).isEqualTo("Otro");
+        assertThat(withoutManufacturer.withManufacturer("Wenzhou Senjiang").manufacturerName()).isEqualTo("Wenzhou Senjiang");
+        ProductComplianceView withItsOwn = new ProductComplianceView("Otro", null, null, false, List.of(), null);
+        assertThat(withItsOwn.withManufacturer("Wenzhou Senjiang").manufacturerName()).isEqualTo("Otro");
     }
 
     @Test
-    void conQuienSeTrabajaSoloLoSabeElAdministrador() {
+    void onlyTheAdministratorKnowsWhoWeWorkWith() {
         UUID id = UUID.randomUUID();
         assertThat(controller.suppliers()).isEmpty();
         assertThatThrownBy(() -> controller.supplierDetail(id)).isInstanceOf(NotFoundException.class);
@@ -1181,45 +1181,45 @@ class Cov03StorefrontCatalogControllerTest {
                 .isInstanceOf(NotFoundException.class);
         verify(storefrontRead, never()).suppliers();
 
-        autenticaComoAdmin();
+        authenticateAsAdmin();
         controller.suppliers();
         verify(storefrontRead).suppliers();
     }
 
     /** Y tampoco los importes internos, que el propio record ya declaraba «SOLO ADMIN». */
     @Test
-    void laFichaPublicaNoDelataElCosteNiElMargen() {
+    void thePublicSheetRevealsNeitherCostNorMargin() {
         UUID id = UUID.randomUUID();
-        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(fichaConDatosDeProveedor(id));
+        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(sheetWithSupplierData(id));
 
-        ProductDetailView paraCualquiera = controller.detailBySlug("vestido", "es", List.of());
+        ProductDetailView forAnyone = controller.detailBySlug("vestido", "es", List.of());
 
-        assertThat(paraCualquiera.costUsd()).isNull();
-        assertThat(paraCualquiera.appliedMarginPercent()).isNull();
-        assertThat(paraCualquiera.surchargePct()).isNull();
-        assertThat(paraCualquiera.shippingUserCny()).isNull();
-        assertThat(paraCualquiera.dutyUserEur()).isNull();
-        assertThat(paraCualquiera.baseFormatted()).isNull();
+        assertThat(forAnyone.costUsd()).isNull();
+        assertThat(forAnyone.appliedMarginPercent()).isNull();
+        assertThat(forAnyone.surchargePct()).isNull();
+        assertThat(forAnyone.shippingUserCny()).isNull();
+        assertThat(forAnyone.dutyUserEur()).isNull();
+        assertThat(forAnyone.baseFormatted()).isNull();
         // basePrice es el COSTE del proveedor en CNY, y currency su etiqueta: también son «SOLO ADMIN».
         // El record ya lo declaraba, pero sinDatosInternos los dejaba pasar: nulaba costUsd y no
         // basePrice, así que el coste en yuanes viajaba a cualquier anónimo. Es la misma clase de fuga
         // que el origen, con otra cara.
-        assertThat(paraCualquiera.basePrice()).isNull();
-        assertThat(paraCualquiera.currency()).isNull();
+        assertThat(forAnyone.basePrice()).isNull();
+        assertThat(forAnyone.currency()).isNull();
     }
 
     /** Lo que SÍ es público sigue estando: si se recortara de más, la ficha dejaría de poder pintarse. */
     @Test
-    void laFichaPublicaConservaLoQueSeVende() {
+    void thePublicSheetKeepsWhatIsSold() {
         UUID id = UUID.randomUUID();
-        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(fichaConDatosDeProveedor(id));
+        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(sheetWithSupplierData(id));
 
-        ProductDetailView paraCualquiera = controller.detailBySlug("vestido", "es", List.of());
+        ProductDetailView forAnyone = controller.detailBySlug("vestido", "es", List.of());
 
-        assertThat(paraCualquiera.id()).isEqualTo(id);
-        assertThat(paraCualquiera.title()).isEqualTo("Vestido");
-        assertThat(paraCualquiera.displayFormatted()).isEqualTo("30,11 €");
-        assertThat(paraCualquiera.status()).isEqualTo("ACTIVE");
+        assertThat(forAnyone.id()).isEqualTo(id);
+        assertThat(forAnyone.title()).isEqualTo("Vestido");
+        assertThat(forAnyone.displayFormatted()).isEqualTo("30,11 €");
+        assertThat(forAnyone.status()).isEqualTo("ACTIVE");
     }
 
     /**
@@ -1227,29 +1227,29 @@ class Cov03StorefrontCatalogControllerTest {
      * producto. Recortársela también le dejaría sin el bloque de origen ni el desglose en yuanes.
      */
     @Test
-    void alAdministradorSeLeSigueDandoElOrigen() {
+    void theAdministratorIsStillGivenTheSource() {
         UUID id = UUID.randomUUID();
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("jefe", "x",
                 List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
-        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(fichaConDatosDeProveedor(id));
+        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(sheetWithSupplierData(id));
 
-        ProductDetailView paraElAdmin = controller.detailBySlug("vestido", "es", List.of());
+        ProductDetailView forAdmin = controller.detailBySlug("vestido", "es", List.of());
 
-        assertThat(paraElAdmin.sourceUrl()).isEqualTo("https://detail.1688.com/offer/993114937459.html");
-        assertThat(paraElAdmin.externalId()).isEqualTo("993114937459");
-        assertThat(paraElAdmin.surchargePct()).isEqualByComparingTo("8.98");
+        assertThat(forAdmin.sourceUrl()).isEqualTo("https://detail.1688.com/offer/993114937459.html");
+        assertThat(forAdmin.externalId()).isEqualTo("993114937459");
+        assertThat(forAdmin.surchargePct()).isEqualByComparingTo("8.98");
         // Y el coste del proveedor: lo que se le oculta al resto es justo lo que el admin necesita ver.
-        assertThat(paraElAdmin.basePrice()).isEqualByComparingTo("35.50");
-        assertThat(paraElAdmin.currency()).isEqualTo("CNY");
+        assertThat(forAdmin.basePrice()).isEqualByComparingTo("35.50");
+        assertThat(forAdmin.currency()).isEqualTo("CNY");
     }
 
     /** Un OPERATOR es personal interno, pero no administra el catálogo: tampoco ve el origen. */
     @Test
-    void elOperadorTampocoVeElOrigen() {
+    void theOperatorDoesNotSeeTheSourceEither() {
         UUID id = UUID.randomUUID();
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("soporte", "x",
                 List.of(new SimpleGrantedAuthority("ROLE_OPERATOR"))));
-        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(fichaConDatosDeProveedor(id));
+        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(sheetWithSupplierData(id));
 
         assertThat(controller.detailBySlug("vestido", "es", List.of()).sourceUrl()).isNull();
     }
@@ -1259,17 +1259,17 @@ class Cov03StorefrontCatalogControllerTest {
      * que de verdad vende el proveedor, que es justo su trabajo. Revisar fotos a ciegas no es revisar.
      */
     @Test
-    void alRevisorSeLeDaElOrigenParaCotejarLasFotos() {
+    void theReviewerIsGivenTheSourceToCompareThePhotos() {
         UUID id = UUID.randomUUID();
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("revisor", "x",
                 List.of(new SimpleGrantedAuthority("ROLE_REVIEWER"))));
-        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(fichaConDatosDeProveedor(id));
+        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(sheetWithSupplierData(id));
 
-        ProductDetailView paraElRevisor = controller.detailBySlug("vestido", "es", List.of());
+        ProductDetailView forReviewer = controller.detailBySlug("vestido", "es", List.of());
 
-        assertThat(paraElRevisor.sourceUrl()).isEqualTo("https://detail.1688.com/offer/993114937459.html");
-        assertThat(paraElRevisor.externalId()).isEqualTo("993114937459");
-        assertThat(paraElRevisor.source()).isEqualTo("1688");
+        assertThat(forReviewer.sourceUrl()).isEqualTo("https://detail.1688.com/offer/993114937459.html");
+        assertThat(forReviewer.externalId()).isEqualTo("993114937459");
+        assertThat(forReviewer.source()).isEqualTo("1688");
     }
 
     /**
@@ -1278,28 +1278,28 @@ class Cov03StorefrontCatalogControllerTest {
      * habría abierto también el coste y el margen.
      */
     @Test
-    void alRevisorNoSeLeDaElDesgloseDePrecio() {
+    void theReviewerIsNotGivenThePriceBreakdown() {
         UUID id = UUID.randomUUID();
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("revisor", "x",
                 List.of(new SimpleGrantedAuthority("ROLE_REVIEWER"))));
-        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(fichaConDatosDeProveedor(id));
+        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(sheetWithSupplierData(id));
 
-        ProductDetailView paraElRevisor = controller.detailBySlug("vestido", "es", List.of());
+        ProductDetailView forReviewer = controller.detailBySlug("vestido", "es", List.of());
 
-        assertThat(paraElRevisor.costUsd()).isNull();
-        assertThat(paraElRevisor.appliedMarginPercent()).isNull();
-        assertThat(paraElRevisor.surchargePct()).isNull();
-        assertThat(paraElRevisor.baseFormatted()).isNull();
-        assertThat(paraElRevisor.shippingUserCny()).isNull();
-        assertThat(paraElRevisor.dutyUserEur()).isNull();
+        assertThat(forReviewer.costUsd()).isNull();
+        assertThat(forReviewer.appliedMarginPercent()).isNull();
+        assertThat(forReviewer.surchargePct()).isNull();
+        assertThat(forReviewer.baseFormatted()).isNull();
+        assertThat(forReviewer.shippingUserCny()).isNull();
+        assertThat(forReviewer.dutyUserEur()).isNull();
         // El coste en CNY es dinero: el revisor tampoco lo ve, aunque sí vea el origen.
-        assertThat(paraElRevisor.basePrice()).isNull();
-        assertThat(paraElRevisor.currency()).isNull();
+        assertThat(forReviewer.basePrice()).isNull();
+        assertThat(forReviewer.currency()).isNull();
         // Y el precio que ve quien compra sigue ahí: el revisor mira la misma página que el cliente.
-        assertThat(paraElRevisor.displayFormatted()).isEqualTo("30,11 €");
+        assertThat(forReviewer.displayFormatted()).isEqualTo("30,11 €");
     }
 
-    private static ProductDetailView fichaVacia(UUID id) {
+    private static ProductDetailView emptySheet(UUID id) {
         return new ProductDetailView(id, "vestido", null, null, null, null, "Vestido", null, null, null, null, null,
                 null, 1, null, null, null, 0, 0, null, null, "ACTIVE", null, null, null, List.of(), List.of(),
                 List.of(), List.of(), null, null, null, null, null, null, null, null, null, null, null, null, false,
@@ -1307,32 +1307,32 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void elFiltroDeArancelDelCarritoUsaTODASSusLineasDeDeclaracion() {
+    void theCartDutyFilterUsesALLItsDeclarationLines() {
         // Un carrito de tres productos de tres ternas paga TRES derechos, y lo que no le suma arancel es
         // lo que encaje en cualquiera de los tres. Filtrar por uno solo —que es lo que hacía— le escondía
         // al comprador dos tercios del catálogo que tampoco le habría costado nada.
-        UUID enCarrito = UUID.randomUUID();
-        List<CatalogDutyBadgeService.LineaDeclarada> tresLineas = List.of(
-                new CatalogDutyBadgeService.LineaDeclarada(UUID.randomUUID(), "CN"),
-                new CatalogDutyBadgeService.LineaDeclarada(UUID.randomUUID(), "CN"),
-                new CatalogDutyBadgeService.LineaDeclarada(UUID.randomUUID(), ""));
+        UUID inCart = UUID.randomUUID();
+        List<CatalogDutyBadgeService.DeclaredLine> threeLines = List.of(
+                new CatalogDutyBadgeService.DeclaredLine(UUID.randomUUID(), "CN"),
+                new CatalogDutyBadgeService.DeclaredLine(UUID.randomUUID(), "CN"),
+                new CatalogDutyBadgeService.DeclaredLine(UUID.randomUUID(), ""));
         when(customsValuation.perArticleFeeUsdCents(any())).thenReturn(300);
-        when(dutyBadges.lineasDe(List.of(enCarrito))).thenReturn(tresLineas);
+        when(dutyBadges.lineasDe(List.of(inCart))).thenReturn(threeLines);
 
         controller.list(0, 20, "es", null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, Boolean.TRUE, List.of(enCarrito), null, null);
+                null, null, Boolean.TRUE, List.of(inCart), null, null);
 
         ArgumentCaptor<ProductListFilters> captor = ArgumentCaptor.forClass(ProductListFilters.class);
         verify(storefrontRead).productListFull(eq(0), eq(20), eq("es"), captor.capture(), isNull(), isNull());
         assertThat(captor.getValue().dutyLines()).extracting(ProductListFilters.DutyLine::groupId)
-                .isEqualTo(tresLineas.stream().map(CatalogDutyBadgeService.LineaDeclarada::grupoId).toList());
+                .isEqualTo(threeLines.stream().map(CatalogDutyBadgeService.DeclaredLine::groupId).toList());
         assertThat(captor.getValue().dutyLines()).extracting(ProductListFilters.DutyLine::originCountry)
                 .as("cada línea lleva SU origen: sin él, productos de otro país sumarían arancel igual")
                 .containsExactly("CN", "CN", "");
     }
 
     @Test
-    void fueraDeLaUnionElFiltroDeArancelSeIGNORA() {
+    void outsideTheUnionTheDutyFilterIsIGNORED() {
         // El régimen de 3 EUR es de los 27. En un destino que no cobra derecho por artículo, un enlace
         // compartido —o quedarse el filtro puesto al cambiar de país— dejaría el catálogo recortado por
         // una promesa que allí no significa nada.

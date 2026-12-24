@@ -20,11 +20,11 @@ import java.time.Duration;
 @ConditionalOnProperty(prefix = "nexadrop.ratelimit", name = "redis-enabled", havingValue = "false", matchIfMissing = true)
 public class InMemoryBucketFactory implements BucketFactory {
 
-    private final CubosEnMemoria buckets = new CubosEnMemoria();
+    private final InMemoryBuckets buckets = new InMemoryBuckets();
 
     @Override
     public Bucket resolve(String key, long capacity, Duration period) {
-        return buckets.cubo(key, capacity, period);
+        return buckets.bucket(key, capacity, period);
     }
 
     /** Aquí es donde vive de verdad la cuota consumida, así que aquí es donde hay que vaciarla. */

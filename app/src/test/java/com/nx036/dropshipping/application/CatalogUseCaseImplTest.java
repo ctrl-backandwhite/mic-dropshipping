@@ -119,7 +119,7 @@ class CatalogUseCaseImplTest {
     @Mock
     org.springframework.beans.factory.ObjectProvider<com.nx036.dropshipping.infrastructure.integration.bus.CatalogoBusService> busCatalogo;
     @Mock
-    com.nx036.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas invalidacionDePrecios;
+    com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation priceInvalidation;
 
     // Con @InjectMocks los colaboradores se pasan por el constructor por tipo:
     // añadir uno nuevo al
@@ -167,7 +167,7 @@ class CatalogUseCaseImplTest {
     }
 
     @Test
-    void reimportar_actualizaLasVariantesPorExternalIdSinBorrarLasReferenciadasPorPedidos() {
+    void reimport_updatesVariantsByExternalIdWithoutDeletingThoseReferencedByOrders() {
         // El bulk es un UPSERT por JSON: reintentar un producto ya cargado debe
         // ACTUALIZAR sus variantes
         // en su mismo registro, no borrarlas y recrearlas (eso rompía la FK
@@ -199,16 +199,16 @@ class CatalogUseCaseImplTest {
         // V-1 se actualizó en su mismo registro (no se borró), V-2 se desactivó (no se
         // borró), V-3 es nueva.
         assertThat(saved.getVariants()).hasSize(3);
-        ProductVariantEntity v1Actualizado = saved.getVariants().stream().filter(v -> "V-1".equals(v.getExternalId()))
+        ProductVariantEntity updatedV1 = saved.getVariants().stream().filter(v -> "V-1".equals(v.getExternalId()))
                 .findFirst().orElseThrow();
-        assertThat(v1Actualizado.getPrice()).isEqualByComparingTo("9.50");
-        assertThat(v1Actualizado.getStock()).isEqualTo(8);
-        assertThat(v1Actualizado.isActive()).isTrue();
-        assertThat(v1Actualizado.getId()).isEqualTo(v1.getId());
-        ProductVariantEntity v2Desactivado = saved.getVariants().stream().filter(v -> "V-2".equals(v.getExternalId()))
+        assertThat(updatedV1.getPrice()).isEqualByComparingTo("9.50");
+        assertThat(updatedV1.getStock()).isEqualTo(8);
+        assertThat(updatedV1.isActive()).isTrue();
+        assertThat(updatedV1.getId()).isEqualTo(v1.getId());
+        ProductVariantEntity deactivatedV2 = saved.getVariants().stream().filter(v -> "V-2".equals(v.getExternalId()))
                 .findFirst().orElseThrow();
-        assertThat(v2Desactivado.isActive()).isFalse();
-        assertThat(v2Desactivado.getId()).isEqualTo(v2.getId());
+        assertThat(deactivatedV2.isActive()).isFalse();
+        assertThat(deactivatedV2.getId()).isEqualTo(v2.getId());
         assertThat(saved.getVariants()).anyMatch(v -> "V-3".equals(v.getExternalId()) && v.isActive());
     }
 
@@ -260,26 +260,26 @@ class CatalogUseCaseImplTest {
      * HTTP, porque el panel las mandaba en serie—. Lo que esta prueba fija es el ahorro: UNA.
      */
     @Test
-    void deleteProductImages_vaciaDeUnaVezYReindexaUnaSolaVez() {
+    void deleteProductImages_emptiesAtOnceAndReindexesOnlyOnce() {
         UUID productId = UUID.randomUUID();
-        UUID uno = UUID.randomUUID();
+        UUID one = UUID.randomUUID();
         UUID dos = UUID.randomUUID();
-        UUID ajena = UUID.randomUUID();
+        UUID foreign = UUID.randomUUID();
         ProductEntity p = ProductEntity.builder().build();
         p.setId(productId);
-        p.setImages(new java.util.ArrayList<>(List.of(imagen(uno), imagen(dos), imagen(ajena))));
+        p.setImages(new java.util.ArrayList<>(List.of(imagen(one), imagen(dos), imagen(foreign))));
         when(productJpaRepository.findById(productId)).thenReturn(java.util.Optional.of(p));
 
-        List<UUID> borradas = useCase.deleteProductImages(productId, List.of(uno, dos));
+        List<UUID> deleted = useCase.deleteProductImages(productId, List.of(one, dos));
 
-        assertThat(borradas).containsExactlyInAnyOrder(uno, dos);
-        assertThat(p.getImages()).extracting(ProductImageEntity::getId).containsExactly(ajena);
+        assertThat(deleted).containsExactlyInAnyOrder(one, dos);
+        assertThat(p.getImages()).extracting(ProductImageEntity::getId).containsExactly(foreign);
         verify(productIndexer, times(1)).indexProduct(productId);
     }
 
     /** Una lista vacía no es un borrado: no toca la base ni gasta un reindex. */
     @Test
-    void deleteProductImages_sinIdsNoHaceNada() {
+    void deleteProductImages_withoutIdsDoesNothing() {
         assertThat(useCase.deleteProductImages(UUID.randomUUID(), List.of())).isEmpty();
         verify(productIndexer, never()).indexProduct(any());
     }
@@ -311,7 +311,7 @@ class CatalogUseCaseImplTest {
 
     /** Update masivo del recargo para TODO el catálogo: un único UPDATE sin filtro. */
     @Test
-    void bulkUpdateSurcharge_sinFiltro_actualizaTodoElCatalogo() {
+    void bulkUpdateSurcharge_withoutFilter_updatesTheWholeCatalog() {
         when(jdbcTemplate.update("UPDATE product SET surcharge_pct = ?, updated_at = now()", new BigDecimal("2.00")))
                 .thenReturn(1234);
 
@@ -322,7 +322,7 @@ class CatalogUseCaseImplTest {
 
     /** Update masivo del recargo por categoría: WHERE category_id = ?. */
     @Test
-    void bulkUpdateSurcharge_porCategoria_filtraPorCategoria() {
+    void bulkUpdateSurcharge_byCategory_filtersByCategory() {
         UUID cat = UUID.randomUUID();
         when(jdbcTemplate.update("UPDATE product SET surcharge_pct = ?, updated_at = now() WHERE category_id = ?",
                 new BigDecimal("5.00"), cat)).thenReturn(42);
@@ -334,7 +334,7 @@ class CatalogUseCaseImplTest {
 
     /** Update masivo del recargo por producto: WHERE id IN (…). */
     @Test
-    void bulkUpdateSurcharge_porProductos_filtraPorIds() {
+    void bulkUpdateSurcharge_byProducts_filtersByIds() {
         UUID a = UUID.randomUUID();
         UUID b = UUID.randomUUID();
         when(jdbcTemplate.update(
@@ -350,7 +350,7 @@ class CatalogUseCaseImplTest {
 
     /** Recargo null se trata como 0 (reset del recargo). */
     @Test
-    void bulkUpdateSurcharge_nullSeTrataComoCero() {
+    void bulkUpdateSurcharge_nullIsTreatedAsZero() {
         when(jdbcTemplate.update("UPDATE product SET surcharge_pct = ?, updated_at = now()", BigDecimal.ZERO))
                 .thenReturn(7);
 
@@ -368,7 +368,7 @@ class CatalogUseCaseImplTest {
      * esa espera ha vuelto.
      */
     @Test
-    void bulkUpdateSurcharge_dejaMarcadosLosCertificadosEnUnaSolaSentencia() {
+    void bulkUpdateSurcharge_marksTheCertifiedOnesInASingleStatement() {
         when(jdbcTemplate.update("UPDATE product SET surcharge_pct = ?, updated_at = now()", new BigDecimal("2.00")))
                 .thenReturn(3);
         when(busCatalogo.getIfAvailable()).thenReturn(
@@ -384,7 +384,7 @@ class CatalogUseCaseImplTest {
 
     /** Sin bus configurado no se marca nada: la cola no debe llenarse en un entorno que no publica. */
     @Test
-    void bulkUpdateSurcharge_sinBusNoMarcaNada() {
+    void bulkUpdateSurcharge_withoutBusMarksNothing() {
         when(jdbcTemplate.update("UPDATE product SET surcharge_pct = ?, updated_at = now()", new BigDecimal("2.00")))
                 .thenReturn(3);
         when(busCatalogo.getIfAvailable()).thenReturn(null);
@@ -399,13 +399,13 @@ class CatalogUseCaseImplTest {
      * en la base de datos desde el 12-sep-2026: una sola secuencia de posiciones, primero el carrusel
      * y después el detalle.
      */
-    private static ProductEntity conGaleriaYDetalle(UUID... ids) {
+    private static ProductEntity withGalleryAndDetail(UUID... ids) {
         ProductEntity p = ProductEntity.builder().source("1688").externalId("OFFER-9").status(ProductStatus.DRAFT)
                 .slug("offer-9").moq(1).build();
         p.setId(UUID.randomUUID());
-        String[] papeles = {"MAIN", "GALLERY", "DETAIL", "DETAIL", "DETAIL"};
+        String[] roles = {"MAIN", "GALLERY", "DETAIL", "DETAIL", "DETAIL"};
         for (int i = 0; i < ids.length; i++) {
-            ProductImageEntity img = ProductImageEntity.builder().product(p).position(i).role(papeles[i])
+            ProductImageEntity img = ProductImageEntity.builder().product(p).position(i).role(roles[i])
                     .sourceUrl("https://x/" + i + ".jpg").build();
             img.setId(ids[i]);
             p.getImages().add(img);
@@ -424,13 +424,13 @@ class CatalogUseCaseImplTest {
      * medidas como foto de portada y las fotos de la descripción desaparecerían de su sección.
      */
     @Test
-    void reorderProductImages_reordenarElDetalleNoLoConvierteEnGaleria() {
+    void reorderProductImages_reorderingDetailDoesNotTurnItIntoGallery() {
         UUID principal = UUID.randomUUID();
-        UUID galeria = UUID.randomUUID();
+        UUID gallery = UUID.randomUUID();
         UUID d1 = UUID.randomUUID();
         UUID d2 = UUID.randomUUID();
         UUID d3 = UUID.randomUUID();
-        ProductEntity p = conGaleriaYDetalle(principal, galeria, d1, d2, d3);
+        ProductEntity p = withGalleryAndDetail(principal, gallery, d1, d2, d3);
         when(productJpaRepository.findById(p.getId())).thenReturn(Optional.of(p));
 
         useCase.reorderProductImages(p.getId(), List.of(d3, d1, d2));
@@ -445,8 +445,8 @@ class CatalogUseCaseImplTest {
         // Y el carrusel no se entera: ni papel ni posición.
         assertThat(porId(p, principal).getRole()).isEqualTo("MAIN");
         assertThat(porId(p, principal).getPosition()).isZero();
-        assertThat(porId(p, galeria).getRole()).isEqualTo("GALLERY");
-        assertThat(porId(p, galeria).getPosition()).isEqualTo(1);
+        assertThat(porId(p, gallery).getRole()).isEqualTo("GALLERY");
+        assertThat(porId(p, gallery).getPosition()).isEqualTo(1);
     }
 
     /**
@@ -455,19 +455,19 @@ class CatalogUseCaseImplTest {
      * papel. Sin esta prueba, arreglar el detalle podía romper lo que ya funcionaba.
      */
     @Test
-    void reorderProductImages_reordenarLaGaleriaDejaElDetalleDetrasYConSuPapel() {
+    void reorderProductImages_reorderingGalleryKeepsDetailBehindWithItsRole() {
         UUID principal = UUID.randomUUID();
-        UUID galeria = UUID.randomUUID();
+        UUID gallery = UUID.randomUUID();
         UUID d1 = UUID.randomUUID();
         UUID d2 = UUID.randomUUID();
         UUID d3 = UUID.randomUUID();
-        ProductEntity p = conGaleriaYDetalle(principal, galeria, d1, d2, d3);
+        ProductEntity p = withGalleryAndDetail(principal, gallery, d1, d2, d3);
         when(productJpaRepository.findById(p.getId())).thenReturn(Optional.of(p));
 
-        useCase.reorderProductImages(p.getId(), List.of(galeria, principal));
+        useCase.reorderProductImages(p.getId(), List.of(gallery, principal));
 
-        assertThat(porId(p, galeria).getRole()).isEqualTo("MAIN");
-        assertThat(porId(p, galeria).getPosition()).isZero();
+        assertThat(porId(p, gallery).getRole()).isEqualTo("MAIN");
+        assertThat(porId(p, gallery).getPosition()).isZero();
         assertThat(porId(p, principal).getRole()).isEqualTo("GALLERY");
         assertThat(porId(p, principal).getPosition()).isEqualTo(1);
         assertThat(porId(p, d1).getRole()).isEqualTo("DETAIL");
@@ -492,15 +492,15 @@ class CatalogUseCaseImplTest {
      * conserva.
      */
     @Test
-    void reimportar_conserva_el_espejado_de_las_imagenes_que_no_cambian() {
+    void reimport_keeps_the_mirroring_of_unchanged_images() {
         ProductEntity p = ProductEntity.builder().source("1688").externalId("OFFER-IMG").status(ProductStatus.DRAFT)
                 .slug("offer-img").moq(1).build();
         p.setId(UUID.randomUUID());
-        ProductImageEntity yaEspejada = ProductImageEntity.builder().product(p).position(0).role("MAIN")
+        ProductImageEntity alreadyMirrored = ProductImageEntity.builder().product(p).position(0).role("MAIN")
                 .sourceUrl("https://cbu01.alicdn.com/img/ibank/O1CN01a.jpg").cdnUrl("https://cdn/media/ab/abc.webp")
-                .mirrorStatus(MirrorStatus.MIRRORED).comprimidaEn(Instant.parse("2026-12-10T00:00:00Z")).build();
-        yaEspejada.setId(UUID.randomUUID());
-        p.getImages().add(yaEspejada);
+                .mirrorStatus(MirrorStatus.MIRRORED).compressedAt(Instant.parse("2026-12-10T00:00:00Z")).build();
+        alreadyMirrored.setId(UUID.randomUUID());
+        p.getImages().add(alreadyMirrored);
         when(productJpaRepository.findBySourceAndExternalId("1688", "OFFER-IMG")).thenReturn(Optional.of(p));
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -511,20 +511,20 @@ class CatalogUseCaseImplTest {
                         new IngestImage("https://cbu01.alicdn.com/img/ibank/O1CN01b.jpg", 1, "GALLERY")),
                 null, null, null);
 
-        ProductEntity guardado = useCase.upsertProduct(req);
+        ProductEntity stored = useCase.upsertProduct(req);
 
-        ProductImageEntity misma = guardado.getImages().stream().filter(i -> i.getSourceUrl().endsWith("O1CN01a.jpg"))
+        ProductImageEntity same = stored.getImages().stream().filter(i -> i.getSourceUrl().endsWith("O1CN01a.jpg"))
                 .findFirst().orElseThrow();
-        assertThat(misma.getCdnUrl()).isEqualTo("https://cdn/media/ab/abc.webp");
-        assertThat(misma.getMirrorStatus()).isEqualTo(MirrorStatus.MIRRORED);
+        assertThat(same.getCdnUrl()).isEqualTo("https://cdn/media/ab/abc.webp");
+        assertThat(same.getMirrorStatus()).isEqualTo(MirrorStatus.MIRRORED);
         // Volver a comprimirla la degradaría un poco más en cada reenvío y le cambiaría la dirección.
-        assertThat(misma.getComprimidaEn()).isEqualTo(Instant.parse("2026-12-10T00:00:00Z"));
+        assertThat(same.getCompressedAt()).isEqualTo(Instant.parse("2026-12-10T00:00:00Z"));
 
         // La nueva sí entra pendiente: esa no se ha espejado nunca.
-        ProductImageEntity nueva = guardado.getImages().stream().filter(i -> i.getSourceUrl().endsWith("O1CN01b.jpg"))
+        ProductImageEntity newOne = stored.getImages().stream().filter(i -> i.getSourceUrl().endsWith("O1CN01b.jpg"))
                 .findFirst().orElseThrow();
-        assertThat(nueva.getMirrorStatus()).isEqualTo(MirrorStatus.PENDING);
-        assertThat(nueva.getCdnUrl()).isNull();
+        assertThat(newOne.getMirrorStatus()).isEqualTo(MirrorStatus.PENDING);
+        assertThat(newOne.getCdnUrl()).isNull();
     }
 
     /**
@@ -532,7 +532,7 @@ class CatalogUseCaseImplTest {
      * copia y la ficha volvía a enlazar al proveedor, que responde 403.
      */
     @Test
-    void reimportar_conserva_la_foto_de_color_que_no_cambia() {
+    void reimport_keeps_the_unchanged_color_photo() {
         ProductEntity p = ProductEntity.builder().source("1688").externalId("OFFER-COLOR").status(ProductStatus.DRAFT)
                 .slug("offer-color").moq(1).build();
         p.setId(UUID.randomUUID());
@@ -545,7 +545,7 @@ class CatalogUseCaseImplTest {
         when(productJpaRepository.findBySourceAndExternalId("1688", "OFFER-COLOR")).thenReturn(Optional.of(p));
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        ProductEntity guardado = useCase.upsertProduct(new IngestProductRequest("1688", "OFFER-COLOR", "标题", null, null,
+        ProductEntity stored = useCase.upsertProduct(new IngestProductRequest("1688", "OFFER-COLOR", "标题", null, null,
                 null, 1, new BigDecimal("10.00"), "CNY", 100, 0, null, null, 0,
                 "https://detail.1688.com/offer/OFFER-COLOR.html", null, null, null,
                 List.of(new CatalogDtos.IngestVariantOption("颜色", 0, List.of(
@@ -553,10 +553,10 @@ class CatalogUseCaseImplTest {
                         new CatalogDtos.IngestVariantValue("棕色", 1, "https://cbu01.alicdn.com/img/ibank/marron.jpg")))),
                 null, null));
 
-        List<VariantValueEntity> valores = guardado.getVariantOptions().get(0).getValues();
-        assertThat(valores.get(0).getImageCdnUrl()).isEqualTo("https://cdn/media/ab/n.webp");
+        List<VariantValueEntity> values = stored.getVariantOptions().get(0).getValues();
+        assertThat(values.get(0).getImageCdnUrl()).isEqualTo("https://cdn/media/ab/n.webp");
         // La nueva no hereda la de otro color: esa no se ha copiado nunca.
-        assertThat(valores.get(1).getImageCdnUrl()).isNull();
+        assertThat(values.get(1).getImageCdnUrl()).isNull();
     }
 
     /**
@@ -566,7 +566,7 @@ class CatalogUseCaseImplTest {
      * hasta la siguiente. Medido el 29-sep-2026: 2.901 fichas así en preproducción.
      */
     @Test
-    void laMarcaEnChinoSeCambiaPorElNombreLatinoDelProveedor() {
+    void chineseBrandIsReplacedWithSupplierLatinName() {
         // El primero con ese nombre chino puede seguir sin romanizar: manda el que ya tiene el latino.
         when(supplierRepository.findByNameZh("石狮市橙亚成服装厂")).thenReturn(List.of(
                 SupplierEntity.builder().name("石狮市橙亚成服装厂").nameZh("石狮市橙亚成服装厂").build(),
@@ -584,7 +584,7 @@ class CatalogUseCaseImplTest {
      * PRE quedaban 19 fábricas a la vista en la insignia de la ficha (22-dic-2026).
      */
     @Test
-    void siNingunProveedorLaResuelveLaMarcaSeRomaniza() {
+    void ifNoSupplierResolvesItTheBrandIsRomanized() {
         when(supplierRepository.findByNameZh("商丘市睢阳区时隅服装厂")).thenReturn(List.of());
         when(productJpaRepository.findBySourceAndExternalId("1688", "OF-2")).thenReturn(Optional.empty());
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -595,7 +595,7 @@ class CatalogUseCaseImplTest {
     }
 
     @Test
-    void unProveedorNuevoEnChinoSeGuardaRomanizadoConElOriginalAparte() {
+    void aNewChineseSupplierIsStoredRomanizedWithOriginalKeptApart() {
         when(supplierRepository.findBySourceAndExternalId("1688", "S7")).thenReturn(Optional.empty());
         when(supplierRepository.save(any(SupplierEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -608,7 +608,7 @@ class CatalogUseCaseImplTest {
 
     /** Una marca que ya venía en latín no se consulta siquiera: no hay nada que resolver. */
     @Test
-    void laMarcaLatinaNoPasaPorElProveedor() {
+    void latinBrandDoesNotGoThroughTheSupplier() {
         when(productJpaRepository.findBySourceAndExternalId("1688", "OF-3")).thenReturn(Optional.empty());
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -623,7 +623,7 @@ class CatalogUseCaseImplTest {
      * cuando el primero está vacío, que era siempre: de ahí el «颜色: Gris» de la ficha.
      */
     @Test
-    void elEjeDeVarianteEntraConNombreCanonico() {
+    void variantAxisComesInWithCanonicalName() {
         when(productJpaRepository.findBySourceAndExternalId("1688", "OF-4")).thenReturn(Optional.empty());
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -643,10 +643,10 @@ class CatalogUseCaseImplTest {
      * al nombre del proveedor —y con él a la insignia de fabricante de todas sus fichas—.
      */
     @Test
-    void unaRecargaNoPisaConChinoElNombreLatinoYaGuardado() {
-        SupplierEntity guardado = SupplierEntity.builder().source("1688").externalId("S9")
+    void aReloadDoesNotOverwriteTheStoredLatinNameWithChinese() {
+        SupplierEntity stored = SupplierEntity.builder().source("1688").externalId("S9")
                 .name("Puning Zhengsen Garment Co., Ltd.").nameZh("普宁市正森服装有限公司").build();
-        when(supplierRepository.findBySourceAndExternalId("1688", "S9")).thenReturn(Optional.of(guardado));
+        when(supplierRepository.findBySourceAndExternalId("1688", "S9")).thenReturn(Optional.of(stored));
         when(supplierRepository.save(any(SupplierEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
         SupplierEntity s = useCase.upsertSupplier(new IngestSupplierRequest("1688", "S9", "普宁市正森服装有限公司", null, "CN",
@@ -658,9 +658,9 @@ class CatalogUseCaseImplTest {
 
     /** Pero un nombre latino nuevo SÍ entra: la protección es solo contra el chino. */
     @Test
-    void unNombreLatinoNuevoSiSustituyeAlAnterior() {
-        SupplierEntity guardado = SupplierEntity.builder().source("1688").externalId("S8").name("Nombre viejo").build();
-        when(supplierRepository.findBySourceAndExternalId("1688", "S8")).thenReturn(Optional.of(guardado));
+    void aNewLatinNameDoesReplaceThePreviousOne() {
+        SupplierEntity stored = SupplierEntity.builder().source("1688").externalId("S8").name("Nombre viejo").build();
+        when(supplierRepository.findBySourceAndExternalId("1688", "S8")).thenReturn(Optional.of(stored));
         when(supplierRepository.save(any(SupplierEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
         SupplierEntity s = useCase.upsertSupplier(new IngestSupplierRequest("1688", "S8", "Nombre nuevo", null, "CN",
@@ -677,10 +677,10 @@ class CatalogUseCaseImplTest {
     }
 
     @Test
-    void laFotoDeUnValorDeVarianteTieneQueEstarEnNuestroAlmacen() {
+    void aVariantValuePhotoMustBeInOurStorage() {
         UUID id = UUID.randomUUID();
         when(variantValueRepository.findById(id)).thenReturn(Optional.of(new VariantValueEntity()));
-        when(objectStorage.esDeNuestroAlmacen("https://ajeno.example/x.jpg")).thenReturn(false);
+        when(objectStorage.isFromOurWarehouse("https://ajeno.example/x.jpg")).thenReturn(false);
 
         assertThatThrownBy(() -> useCase.setVariantValueImage(id, "https://ajeno.example/x.jpg"))
                 .isInstanceOfSatisfying(BusinessException.class,

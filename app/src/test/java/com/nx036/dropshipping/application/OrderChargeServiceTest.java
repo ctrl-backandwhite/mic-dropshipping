@@ -44,10 +44,10 @@ class OrderChargeServiceTest {
     }
 
     @Test
-    void unCanceladoSinCobroNoTieneFactura() {
+    void aCancelledUnchargedOrderHasNoInvoice() {
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(ORDER)).thenReturn(
                 List.of(pago("stripe", PaymentStatus.PENDING, null), pago("stripe", PaymentStatus.FAILED, null)));
-        when(walletTransactionRepository.findByIdempotencyKey(WalletUseCase.claveDeCargoDePedido(ORDER)))
+        when(walletTransactionRepository.findByIdempotencyKey(WalletUseCase.orderChargeKey(ORDER)))
                 .thenReturn(Optional.empty());
 
         assertThat(service.invoiceAvailable(ORDER, OrderStatus.CANCELLED)).isFalse();
@@ -55,19 +55,19 @@ class OrderChargeServiceTest {
     }
 
     @Test
-    void unCanceladoCobradoConTarjetaConservaLaFacturaYSuDestinoEsLaTarjeta() {
-        Instant reembolso = Instant.parse("2026-11-19T10:00:00Z");
+    void aCancelledCardPaidOrderKeepsTheInvoiceAndRefundsToTheCard() {
+        Instant refund = Instant.parse("2026-11-19T10:00:00Z");
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(ORDER))
-                .thenReturn(List.of(pago("stripe", PaymentStatus.REFUNDED, reembolso)));
+                .thenReturn(List.of(pago("stripe", PaymentStatus.REFUNDED, refund)));
 
         assertThat(service.invoiceAvailable(ORDER, OrderStatus.CANCELLED)).isTrue();
-        OrderChargeService.Charge cobro = service.findCharge(ORDER).orElseThrow();
-        assertThat(cobro.refundDestination()).isEqualTo("CARD");
-        assertThat(cobro.refundedAt()).isEqualTo(reembolso);
+        OrderChargeService.Charge charge = service.findCharge(ORDER).orElseThrow();
+        assertThat(charge.refundDestination()).isEqualTo("CARD");
+        assertThat(charge.refundedAt()).isEqualTo(refund);
     }
 
     @Test
-    void paypalVuelveAPaypal() {
+    void paypalGoesBackToPaypal() {
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(ORDER))
                 .thenReturn(List.of(pago("paypal", PaymentStatus.SUCCEEDED, null)));
 
@@ -75,7 +75,7 @@ class OrderChargeServiceTest {
     }
 
     @Test
-    void unPagoConSaldoDesdePagarElPedidoVuelveALaBilletera() {
+    void aBalancePaymentFromPayOrderGoesBackToTheWallet() {
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(ORDER))
                 .thenReturn(List.of(pago("wallet", PaymentStatus.SUCCEEDED, null)));
 
@@ -83,10 +83,10 @@ class OrderChargeServiceTest {
     }
 
     @Test
-    void elCheckoutConBilleteraNoDejaPagoPeroSiElCargoEnElLibro() {
+    void walletCheckoutLeavesNoPaymentButDoesLeaveTheLedgerCharge() {
         // OrderUseCaseImpl.checkout con método WALLET cobra el saldo en el acto sin crear fila en payment.
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(ORDER)).thenReturn(List.of());
-        when(walletTransactionRepository.findByIdempotencyKey(WalletUseCase.claveDeCargoDePedido(ORDER)))
+        when(walletTransactionRepository.findByIdempotencyKey(WalletUseCase.orderChargeKey(ORDER)))
                 .thenReturn(Optional.of(WalletTransaction.builder().kind("PAYMENT").build()));
 
         assertThat(service.invoiceAvailable(ORDER, OrderStatus.CANCELLED)).isTrue();
@@ -94,16 +94,16 @@ class OrderChargeServiceTest {
     }
 
     @Test
-    void losEstadosCobradosTienenFacturaSinConsultarNada() {
-        for (OrderStatus estado : List.of(OrderStatus.PAID, OrderStatus.FORWARDED, OrderStatus.SHIPPED,
+    void chargedStatusesHaveAnInvoiceWithoutQueryingAnything() {
+        for (OrderStatus status : List.of(OrderStatus.PAID, OrderStatus.FORWARDED, OrderStatus.SHIPPED,
                 OrderStatus.DELIVERED)) {
-            assertThat(service.invoiceAvailable(ORDER, estado)).isTrue();
+            assertThat(service.invoiceAvailable(ORDER, status)).isTrue();
         }
         verifyNoInteractions(paymentRepository, walletTransactionRepository);
     }
 
     @Test
-    void unPedidoSinCobrarNoTieneFacturaAunqueNoEsteCancelado() {
+    void anUnchargedOrderHasNoInvoiceEvenIfNotCancelled() {
         assertThat(service.invoiceAvailable(ORDER, OrderStatus.PENDING)).isFalse();
         assertThat(service.invoiceAvailable(ORDER, OrderStatus.AWAITING_PAYMENT)).isFalse();
         assertThat(service.invoiceAvailable(ORDER, null)).isFalse();

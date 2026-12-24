@@ -28,12 +28,12 @@ class SupplierSourceUrlTest {
             "http://detail.1688.com/offer/123456789.html", "https://m.1688.com/offer/123456789.html",
             "https://1688.com/offer/1.html", "https://www.alibaba.com/product-detail/foo_123.html",
             "https://spanish.alibaba.com/product-detail/foo_123.html",})
-    void seAceptaLaFichaDelMercadoDeOrigen(String url) {
+    void theSourceMarketplaceProductPageIsAccepted(String url) {
         assertThatCode(() -> SupplierSourceUrl.requireValid(url)).doesNotThrowAnyException();
     }
 
     @Test
-    void seDevuelveElEnlaceSinEspaciosSobrantes() {
+    void theLinkIsReturnedWithoutExtraSpaces() {
         // El admin pega el enlace desde el navegador y suele arrastrar espacios o un salto de línea.
         assertThat(SupplierSourceUrl.requireValid("  https://detail.1688.com/offer/9.html \n"))
                 .isEqualTo("https://detail.1688.com/offer/9.html");
@@ -44,7 +44,7 @@ class SupplierSourceUrlTest {
             "https://1688.com.attacker.net/offer/1.html", // el dominio permitido como PREFIJO del malicioso
             "https://mi1688.com/offer/1.html", // el dominio permitido como SUFIJO sin punto
             "https://alibaba.com.evil.org/x",})
-    void seRechazaCualquierDominioQueNoSeaElDelProveedor(String url) {
+    void anyDomainOtherThanTheSupplierOneIsRejected(String url) {
         assertThatThrownBy(() -> SupplierSourceUrl.requireValid(url)).isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getCode())
                 .isEqualTo(ErrorCode.PRODUCT_SOURCE_URL_INVALID.name());
@@ -55,21 +55,21 @@ class SupplierSourceUrlTest {
             "data:text/html,<script>x</script>", "file:///etc/passwd", "ftp://detail.1688.com/offer/1.html",
             "detail.1688.com/offer/1.html", // sin esquema no hay host que comprobar
             "no es una url",})
-    void seRechazaTodoLoQueNoSeaHttpOHttps(String url) {
+    void anythingOtherThanHttpOrHttpsIsRejected(String url) {
         assertThatThrownBy(() -> SupplierSourceUrl.requireValid(url)).isInstanceOf(BusinessException.class);
     }
 
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"   ", "\n"})
-    void seRechazaElEnlaceVacio(String url) {
+    void theEmptyLinkIsRejected(String url) {
         assertThatThrownBy(() -> SupplierSourceUrl.requireValid(url)).isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getCode())
                 .isEqualTo(ErrorCode.PRODUCT_SOURCE_URL_INVALID.name());
     }
 
     @Test
-    void seRechazaUnEnlaceMasLargoQueLaColumna() {
+    void aLinkLongerThanTheColumnIsRejected() {
         // 800 caracteres es el tope de product.source_url: por encima, la base de datos lo truncaría y el
         // admin se quedaría con un enlace roto creyendo que se guardó entero.
         String tooLong = "https://detail.1688.com/offer/" + "9".repeat(800) + ".html";
@@ -77,7 +77,7 @@ class SupplierSourceUrlTest {
     }
 
     @Test
-    void elErrorEstaTraducidoALosOchoIdiomas() {
+    void theErrorIsTranslatedIntoTheEightLanguages() {
         // Si faltara un idioma el usuario vería el mensaje genérico en vez del motivo real.
         for (String lang : new String[]{"es", "en", "pt", "zh", "fr", "de", "it", "nl"}) {
             assertThat(ErrorCode.PRODUCT_SOURCE_URL_INVALID.of(lang)).isNotBlank();

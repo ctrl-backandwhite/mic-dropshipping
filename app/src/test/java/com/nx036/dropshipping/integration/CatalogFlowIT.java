@@ -50,10 +50,10 @@ class CatalogFlowIT extends BaseIntegration {
     private static final String ADMIN_CATALOG = "/api/admin/catalog";
     private static final String AUTH = "Authorization";
     private static final String IMG_CDN = "https://cdn.nx036.test/img/";
-    private static final String SLUG_BOTAS = "botas-de-agua";
-    private static final String SLUG_CAMISETA = "camiseta-basica";
-    private static final String SLUG_VESTIDO = "vestido-de-verano";
-    private static final String SLUG_BOTONES = "botones-dorados";
+    private static final String SLUG_BOOTS = "botas-de-agua";
+    private static final String SLUG_TSHIRT = "camiseta-basica";
+    private static final String SLUG_DRESS = "vestido-de-verano";
+    private static final String SLUG_BUTTONS = "botones-dorados";
 
     @Autowired
     private CacheManager cacheManager;
@@ -61,22 +61,22 @@ class CatalogFlowIT extends BaseIntegration {
     private String userToken;
     private String adminToken;
     private UUID userId;
-    private UUID categoriaRopa;
-    private UUID categoriaMerceria;
-    private UUID proveedor;
+    private UUID clothingCategory;
+    private UUID haberdasheryCategory;
+    private UUID supplier;
 
     @BeforeEach
     void seedCatalog() {
         clearAllCaches();
         seedCurrencies();
-        seedMargenGlobal();
+        seedGlobalMargin();
         userId = insertUser("catalogo@nx036.test", "USER");
         userToken = jwt.userToken(userId, "catalogo@nx036.test", "USER");
         adminToken = jwt.userToken("ADMIN");
 
-        proveedor = insertSupplier("SUP-1", "Fábrica Uno");
-        categoriaRopa = insertCategory("ropa", "服装", "Ropa");
-        categoriaMerceria = insertCategory("merceria", "辅料", "Mercería");
+        supplier = insertSupplier("SUP-1", "Fábrica Uno");
+        clothingCategory = insertCategory("ropa", "服装", "Ropa");
+        haberdasheryCategory = insertCategory("merceria", "辅料", "Mercería");
 
         // Muestra estable: cuatro productos visibles con valores DISTINTOS en cada eje que se filtra u
         // ordena (precio, nota, ventas, tendencia, vídeo, subvención del porte, origen), para que ningún
@@ -86,25 +86,25 @@ class CatalogFlowIT extends BaseIntegration {
         // el filtro de subvención y la marca de envío gratis seleccionan conjuntos OPUESTOS, y si alguien
         // volviera a cablear el filtro contra `free_shipping` —de donde salió el 12-oct-2026— esta prueba
         // lo caza en vez de pasar por parecido.
-        Instant ahora = Instant.now();
-        newProduct(SLUG_BOTAS, "Botas de agua para lluvia", "Rain boots", categoriaRopa).basePrice("10.0000")
+        Instant now = Instant.now();
+        newProduct(SLUG_BOOTS, "Botas de agua para lluvia", "Rain boots", clothingCategory).basePrice("10.0000")
                 .rating("4.50").monthlySales(100).trendScore("50").shipFrom("CN").freeShipping(true).hasVideo(false)
-                .subsidioDeEnvio("0").inventory(10).createdAt(ahora.minus(30, ChronoUnit.DAYS)).insert();
-        newProduct(SLUG_CAMISETA, "Camiseta básica de algodón", "Basic t-shirt", categoriaRopa).basePrice("20.0000")
+                .shippingSubsidy("0").inventory(10).createdAt(now.minus(30, ChronoUnit.DAYS)).insert();
+        newProduct(SLUG_TSHIRT, "Camiseta básica de algodón", "Basic t-shirt", clothingCategory).basePrice("20.0000")
                 .rating("3.00").monthlySales(500).trendScore("10").shipFrom("ES").freeShipping(false).hasVideo(true)
-                .subsidioDeEnvio("16.00").inventory(5).createdAt(ahora.minus(20, ChronoUnit.DAYS)).insert();
-        newProduct(SLUG_VESTIDO, "Vestido de verano", "Summer dress", categoriaMerceria).basePrice("30.0000")
+                .shippingSubsidy("16.00").inventory(5).createdAt(now.minus(20, ChronoUnit.DAYS)).insert();
+        newProduct(SLUG_DRESS, "Vestido de verano", "Summer dress", haberdasheryCategory).basePrice("30.0000")
                 .rating("5.00").monthlySales(50).trendScore("90").shipFrom("CN").freeShipping(true).hasVideo(false)
-                .subsidioDeEnvio("0").inventory(0).createdAt(ahora.minus(10, ChronoUnit.DAYS)).insert();
-        newProduct(SLUG_BOTONES, "Botones dorados", "Golden buttons", categoriaMerceria).basePrice("5.0000")
+                .shippingSubsidy("0").inventory(0).createdAt(now.minus(10, ChronoUnit.DAYS)).insert();
+        newProduct(SLUG_BUTTONS, "Botones dorados", "Golden buttons", haberdasheryCategory).basePrice("5.0000")
                 .rating("2.00").monthlySales(1).trendScore("1").shipFrom("CN").freeShipping(false).hasVideo(false)
-                .subsidioDeEnvio("8.50").inventory(999).createdAt(ahora.minus(5, ChronoUnit.DAYS)).insert();
+                .shippingSubsidy("8.50").inventory(999).createdAt(now.minus(5, ChronoUnit.DAYS)).insert();
 
         // Señuelos: NINGUNO debe salir en el escaparate.
-        newProduct("borrador-invisible", "Borrador invisible", "Draft", categoriaRopa).basePrice("11.0000")
-                .status("DRAFT").createdAt(ahora).insert();
-        newProduct("sin-espejar", "Sin imagen espejada", "Unmirrored", categoriaRopa).basePrice("12.0000")
-                .mirroredImage(false).createdAt(ahora).insert();
+        newProduct("borrador-invisible", "Borrador invisible", "Draft", clothingCategory).basePrice("11.0000")
+                .status("DRAFT").createdAt(now).insert();
+        newProduct("sin-espejar", "Sin imagen espejada", "Unmirrored", clothingCategory).basePrice("12.0000")
+                .mirroredImage(false).createdAt(now).insert();
     }
 
     /* ============================================================================================
@@ -113,30 +113,30 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("El listado solo devuelve productos publicados y con imagen espejada")
-    void listadoSoloPublicadosConImagen() {
+    void listingOnlyPublishedWithImage() {
         JsonNode page = getJson(PRODUCTS + "?size=50", userToken);
 
-        assertThat(slugs(page)).containsExactlyInAnyOrder(SLUG_BOTAS, SLUG_CAMISETA, SLUG_VESTIDO, SLUG_BOTONES);
+        assertThat(slugs(page)).containsExactlyInAnyOrder(SLUG_BOOTS, SLUG_TSHIRT, SLUG_DRESS, SLUG_BUTTONS);
         assertThat(page.get("totalElements").asLong()).isEqualTo(4);
     }
 
     @Test
     @DisplayName("El listado sin credencial es 401 (la enumeración del catálogo está cerrada)")
-    void listadoSinCredencialEs401() {
+    void listingWithoutCredentialsIs401() {
         client.get().uri(PRODUCTS).exchange().expectStatus().isUnauthorized();
     }
 
     @Test
     @DisplayName("Filtro por categoría: solo los productos de esa categoría")
-    void filtroPorCategoria() {
-        JsonNode page = getJson(PRODUCTS + "?size=50&categoryId=" + categoriaRopa, userToken);
+    void filterByCategory() {
+        JsonNode page = getJson(PRODUCTS + "?size=50&categoryId=" + clothingCategory, userToken);
 
-        assertThat(slugs(page)).containsExactlyInAnyOrder(SLUG_BOTAS, SLUG_CAMISETA);
+        assertThat(slugs(page)).containsExactlyInAnyOrder(SLUG_BOOTS, SLUG_TSHIRT);
     }
 
     @Test
     @DisplayName("Caso borde: categoría inexistente devuelve página vacía, no un error")
-    void filtroCategoriaInexistente() {
+    void nonexistentCategoryFilter() {
         JsonNode page = getJson(PRODUCTS + "?categoryId=" + UUID.randomUUID(), userToken);
 
         assertThat(slugs(page)).isEmpty();
@@ -145,24 +145,24 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Filtro por precio: acota por el precio que VE el usuario, no por el coste en CNY")
-    void filtroPorPrecio() {
+    void filterByPrice() {
         // El rango se construye a partir de los precios REALES devueltos por la API (dependen del margen y
         // de la conversión vigentes), no de números fijos: así el test comprueba el filtro y no el margen.
-        JsonNode todos = getJson(PRODUCTS + "?size=50", userToken);
-        BigDecimal precioBotones = displayPrice(todos, SLUG_BOTONES);
-        BigDecimal precioVestido = displayPrice(todos, SLUG_VESTIDO);
-        assertThat(precioBotones).isLessThan(precioVestido);
+        JsonNode allOnes = getJson(PRODUCTS + "?size=50", userToken);
+        BigDecimal buttonsPrice = displayPrice(allOnes, SLUG_BUTTONS);
+        BigDecimal dressPrice = displayPrice(allOnes, SLUG_DRESS);
+        assertThat(buttonsPrice).isLessThan(dressPrice);
 
-        JsonNode baratos = getJson(PRODUCTS + "?size=50&maxPrice=" + precioBotones, userToken);
-        assertThat(slugs(baratos)).containsExactly(SLUG_BOTONES);
+        JsonNode cheapOnes = getJson(PRODUCTS + "?size=50&maxPrice=" + buttonsPrice, userToken);
+        assertThat(slugs(cheapOnes)).containsExactly(SLUG_BUTTONS);
 
-        JsonNode caros = getJson(PRODUCTS + "?size=50&minPrice=" + precioVestido, userToken);
-        assertThat(slugs(caros)).containsExactly(SLUG_VESTIDO);
+        JsonNode expensiveOnes = getJson(PRODUCTS + "?size=50&minPrice=" + dressPrice, userToken);
+        assertThat(slugs(expensiveOnes)).containsExactly(SLUG_DRESS);
     }
 
     @Test
     @DisplayName("Caso borde: rango de precio invertido (min > max) devuelve vacío, nunca 500")
-    void filtroPrecioInvertido() {
+    void invertedPriceFilter() {
         JsonNode page = getJson(PRODUCTS + "?size=50&minPrice=9999&maxPrice=1", userToken);
 
         assertThat(slugs(page)).isEmpty();
@@ -171,13 +171,13 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Caso borde: precios negativos no rompen el listado")
-    void filtroPrecioNegativo() {
+    void negativePriceFilter() {
         // minPrice negativo no excluye a nadie; maxPrice negativo excluye a todos. Ninguno es un 500.
-        JsonNode conMinNegativo = getJson(PRODUCTS + "?size=50&minPrice=-100", userToken);
-        assertThat(slugs(conMinNegativo)).hasSize(4);
+        JsonNode withNegativeMin = getJson(PRODUCTS + "?size=50&minPrice=-100", userToken);
+        assertThat(slugs(withNegativeMin)).hasSize(4);
 
-        JsonNode conMaxNegativo = getJson(PRODUCTS + "?size=50&maxPrice=-1", userToken);
-        assertThat(slugs(conMaxNegativo)).isEmpty();
+        JsonNode withNegativeMax = getJson(PRODUCTS + "?size=50&maxPrice=-1", userToken);
+        assertThat(slugs(withNegativeMax)).isEmpty();
     }
 
     /**
@@ -190,39 +190,39 @@ class CatalogFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("Filtro por porte subvencionado, vídeo, nota mínima y país de origen")
-    void filtrosDeFacetas() {
+    void facetFilters() {
         assertThat(slugs(getJson(PRODUCTS + "?size=50&shippingSubsidy=true", userToken)))
-                .containsExactlyInAnyOrder(SLUG_CAMISETA, SLUG_BOTONES);
+                .containsExactlyInAnyOrder(SLUG_TSHIRT, SLUG_BUTTONS);
         // Y el complementario, que es lo que distingue un filtro ausente de uno aplicado con `false`.
         assertThat(slugs(getJson(PRODUCTS + "?size=50&shippingSubsidy=false", userToken)))
-                .containsExactlyInAnyOrder(SLUG_BOTAS, SLUG_VESTIDO);
-        assertThat(slugs(getJson(PRODUCTS + "?size=50&hasVideo=true", userToken))).containsExactly(SLUG_CAMISETA);
-        assertThat(slugs(getJson(PRODUCTS + "?size=50&minRating=4", userToken))).containsExactlyInAnyOrder(SLUG_BOTAS,
-                SLUG_VESTIDO);
+                .containsExactlyInAnyOrder(SLUG_BOOTS, SLUG_DRESS);
+        assertThat(slugs(getJson(PRODUCTS + "?size=50&hasVideo=true", userToken))).containsExactly(SLUG_TSHIRT);
+        assertThat(slugs(getJson(PRODUCTS + "?size=50&minRating=4", userToken))).containsExactlyInAnyOrder(SLUG_BOOTS,
+                SLUG_DRESS);
         // El código de país se normaliza a mayúsculas en el servidor: "cn" tiene que valer igual que "CN".
-        assertThat(slugs(getJson(PRODUCTS + "?size=50&shipFrom=cn", userToken))).containsExactlyInAnyOrder(SLUG_BOTAS,
-                SLUG_VESTIDO, SLUG_BOTONES);
-        assertThat(slugs(getJson(PRODUCTS + "?size=50&inventoryMin=100", userToken))).containsExactly(SLUG_BOTONES);
+        assertThat(slugs(getJson(PRODUCTS + "?size=50&shipFrom=cn", userToken))).containsExactlyInAnyOrder(SLUG_BOOTS,
+                SLUG_DRESS, SLUG_BUTTONS);
+        assertThat(slugs(getJson(PRODUCTS + "?size=50&inventoryMin=100", userToken))).containsExactly(SLUG_BUTTONS);
     }
 
     @Test
     @DisplayName("Caso borde: todos los filtros a la vez devuelven el único producto que los cumple")
-    void todosLosFiltrosALaVez() {
-        JsonNode todos = getJson(PRODUCTS + "?size=50", userToken);
-        BigDecimal precioBotas = displayPrice(todos, SLUG_BOTAS);
+    void allFiltersAtOnce() {
+        JsonNode allOnes = getJson(PRODUCTS + "?size=50", userToken);
+        BigDecimal bootsPrice = displayPrice(allOnes, SLUG_BOOTS);
 
-        String uri = PRODUCTS + "?size=50&lang=es&q=botas&categoryId=" + categoriaRopa + "&supplierId=" + proveedor
-                + "&minPrice=" + precioBotas + "&maxPrice=" + precioBotas
+        String uri = PRODUCTS + "?size=50&lang=es&q=botas&categoryId=" + clothingCategory + "&supplierId=" + supplier
+                + "&minPrice=" + bootsPrice + "&maxPrice=" + bootsPrice
                 + "&shipFrom=CN&shippingSubsidy=false&selfPickup=false&hasVideo=false&minRating=4&inventoryMin=1"
                 + "&sort=price_asc";
 
-        assertThat(slugs(getJson(uri, userToken))).containsExactly(SLUG_BOTAS);
+        assertThat(slugs(getJson(uri, userToken))).containsExactly(SLUG_BOOTS);
     }
 
     @Test
     @DisplayName("Caso borde: una combinación de filtros imposible devuelve vacío, no un error")
-    void combinacionImposibleDeFiltros() {
-        String uri = PRODUCTS + "?size=50&categoryId=" + categoriaRopa
+    void impossibleFilterCombination() {
+        String uri = PRODUCTS + "?size=50&categoryId=" + clothingCategory
                 + "&hasVideo=true&shippingSubsidy=true&minRating=5&shipFrom=JP";
 
         assertThat(slugs(getJson(uri, userToken))).isEmpty();
@@ -255,14 +255,14 @@ class CatalogFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("Con semilla el catálogo se baraja, pero la misma semilla da siempre el mismo orden")
-    void elOrdenSeBarajaConLaSemilla() {
-        List<String> conSemilla = slugs(getJson(PRODUCTS + "?size=50&seed=7", userToken));
-        assertThat(conSemilla).hasSize(4);
-        assertThat(conSemilla).isEqualTo(slugs(getJson(PRODUCTS + "?size=50&seed=7", userToken)));
+    void orderIsShuffledWithTheSeed() {
+        List<String> withSeed = slugs(getJson(PRODUCTS + "?size=50&seed=7", userToken));
+        assertThat(withSeed).hasSize(4);
+        assertThat(withSeed).isEqualTo(slugs(getJson(PRODUCTS + "?size=50&seed=7", userToken)));
 
         // Sin semilla se mantiene el orden fijo de siempre: quien no la manda no nota el cambio.
-        assertThat(slugs(getJson(PRODUCTS + "?size=50", userToken))).containsExactly(SLUG_VESTIDO, SLUG_BOTAS,
-                SLUG_CAMISETA, SLUG_BOTONES);
+        assertThat(slugs(getJson(PRODUCTS + "?size=50", userToken))).containsExactly(SLUG_DRESS, SLUG_BOOTS,
+                SLUG_TSHIRT, SLUG_BUTTONS);
 
         // Una semilla negativa o desbordada tampoco rompe la consulta: se reduce al rango de barajas.
         assertThat(slugs(getJson(PRODUCTS + "?size=50&seed=-1", userToken))).hasSize(4);
@@ -274,23 +274,23 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Ordenación por novedad, por ventas y por relevancia (tendencia) por defecto")
-    void ordenPorNovedadVentasYRelevancia() {
+    void sortByNewnessSalesAndRelevance() {
         // Novedad: el sembrado da fechas descendentes conocidas, así que el orden es exacto.
-        assertThat(slugs(getJson(PRODUCTS + "?size=50&sort=newest", userToken))).containsExactly(SLUG_BOTONES,
-                SLUG_VESTIDO, SLUG_CAMISETA, SLUG_BOTAS);
+        assertThat(slugs(getJson(PRODUCTS + "?size=50&sort=newest", userToken))).containsExactly(SLUG_BUTTONS,
+                SLUG_DRESS, SLUG_TSHIRT, SLUG_BOOTS);
         // Ventas mensuales: 500 > 100 > 50 > 1.
-        assertThat(slugs(getJson(PRODUCTS + "?size=50&sort=sales", userToken))).containsExactly(SLUG_CAMISETA,
-                SLUG_BOTAS, SLUG_VESTIDO, SLUG_BOTONES);
+        assertThat(slugs(getJson(PRODUCTS + "?size=50&sort=sales", userToken))).containsExactly(SLUG_TSHIRT,
+                SLUG_BOOTS, SLUG_DRESS, SLUG_BUTTONS);
         // Sin `sort` manda best_match, que sin texto libre equivale a tendencia: 90 > 50 > 10 > 1.
-        assertThat(slugs(getJson(PRODUCTS + "?size=50", userToken))).containsExactly(SLUG_VESTIDO, SLUG_BOTAS,
-                SLUG_CAMISETA, SLUG_BOTONES);
+        assertThat(slugs(getJson(PRODUCTS + "?size=50", userToken))).containsExactly(SLUG_DRESS, SLUG_BOOTS,
+                SLUG_TSHIRT, SLUG_BUTTONS);
     }
 
     @Test
     @DisplayName("Caso borde: un criterio de orden desconocido cae en el orden por defecto, no falla")
-    void ordenDesconocido() {
+    void unknownSortOrder() {
         assertThat(slugs(getJson(PRODUCTS + "?size=50&sort=orden-que-no-existe", userToken)))
-                .containsExactly(SLUG_VESTIDO, SLUG_BOTAS, SLUG_CAMISETA, SLUG_BOTONES);
+                .containsExactly(SLUG_DRESS, SLUG_BOOTS, SLUG_TSHIRT, SLUG_BUTTONS);
     }
 
     /* ============================================================================================
@@ -299,20 +299,20 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Paginación normal: la suma de páginas es el catálogo completo, sin repetidos")
-    void paginacionNormal() {
-        JsonNode primera = getJson(PRODUCTS + "?page=0&size=2&sort=newest", userToken);
-        JsonNode segunda = getJson(PRODUCTS + "?page=1&size=2&sort=newest", userToken);
+    void normalPagination() {
+        JsonNode first = getJson(PRODUCTS + "?page=0&size=2&sort=newest", userToken);
+        JsonNode second = getJson(PRODUCTS + "?page=1&size=2&sort=newest", userToken);
 
-        assertThat(slugs(primera)).hasSize(2);
-        assertThat(slugs(segunda)).hasSize(2);
-        assertThat(slugs(primera)).doesNotContainAnyElementsOf(slugs(segunda));
-        assertThat(primera.get("totalElements").asLong()).isEqualTo(4);
-        assertThat(primera.get("totalPages").asInt()).isEqualTo(2);
+        assertThat(slugs(first)).hasSize(2);
+        assertThat(slugs(second)).hasSize(2);
+        assertThat(slugs(first)).doesNotContainAnyElementsOf(slugs(second));
+        assertThat(first.get("totalElements").asLong()).isEqualTo(4);
+        assertThat(first.get("totalPages").asInt()).isEqualTo(2);
     }
 
     @Test
     @DisplayName("Caso borde: página -1 se acota a la primera página en vez de reventar")
-    void paginaNegativa() {
+    void negativePage() {
         JsonNode page = getJson(PRODUCTS + "?page=-1&size=2&sort=newest", userToken);
 
         assertThat(page.get("page").asInt()).isZero();
@@ -321,20 +321,20 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Caso borde: tamaño de página 0 se rechaza con 400, nunca con 500")
-    void tamanoDePaginaCero() {
+    void zeroPageSize() {
         client.get().uri(PRODUCTS + "?size=0").header(AUTH, bearer(userToken)).exchange().expectStatus().isBadRequest();
     }
 
     @Test
     @DisplayName("Caso borde: tamaño de página negativo se rechaza con 400, nunca con 500")
-    void tamanoDePaginaNegativo() {
+    void negativePageSize() {
         client.get().uri(PRODUCTS + "?size=-5").header(AUTH, bearer(userToken)).exchange().expectStatus()
                 .isBadRequest();
     }
 
     @Test
     @DisplayName("Caso borde: un tamaño de página enorme se acota a 100")
-    void tamanoDePaginaEnorme() {
+    void hugePageSize() {
         JsonNode page = getJson(PRODUCTS + "?size=100000", userToken);
 
         assertThat(page.get("size").asInt()).isEqualTo(100);
@@ -343,7 +343,7 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Caso borde: una página más allá del final devuelve vacío con el total correcto")
-    void paginaMasAllaDelFinal() {
+    void pageBeyondTheEnd() {
         JsonNode page = getJson(PRODUCTS + "?page=999&size=10", userToken);
 
         assertThat(slugs(page)).isEmpty();
@@ -352,7 +352,7 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Caso borde: una página desmesurada (desbordaría el offset) devuelve vacío, no 500")
-    void paginaDesmesurada() {
+    void oversizedPageNumber() {
         JsonNode page = getJson(PRODUCTS + "?page=2000000000&size=100", userToken);
 
         assertThat(slugs(page)).isEmpty();
@@ -360,7 +360,7 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Caso borde: page y size no numéricos se rechazan con 400")
-    void paginacionNoNumerica() {
+    void nonNumericPagination() {
         client.get().uri(PRODUCTS + "?page=abc").header(AUTH, bearer(userToken)).exchange().expectStatus()
                 .isBadRequest();
         client.get().uri(PRODUCTS + "?size=diez").header(AUTH, bearer(userToken)).exchange().expectStatus()
@@ -369,7 +369,7 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Caso borde: un categoryId que no es UUID se rechaza con 400")
-    void categoriaNoUuid() {
+    void nonUuidCategory() {
         client.get().uri(PRODUCTS + "?categoryId=no-es-un-uuid").header(AUTH, bearer(userToken)).exchange()
                 .expectStatus().isBadRequest();
     }
@@ -380,31 +380,31 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Ficha por slug: devuelve el título del idioma pedido y sus imágenes")
-    void fichaPorSlug() {
-        JsonNode es = getJson("/api/catalog/products/" + SLUG_BOTAS + "?lang=es", null);
+    void productSheetBySlug() {
+        JsonNode es = getJson("/api/catalog/products/" + SLUG_BOOTS + "?lang=es", null);
         assertThat(es.get("title").asText()).isEqualTo("Botas de agua para lluvia");
         assertThat(es.get("images").size()).isPositive();
         assertThat(es.get("images").get(0).get("cdnUrl").asText()).startsWith(IMG_CDN);
 
-        JsonNode en = getJson("/api/catalog/products/" + SLUG_BOTAS + "?lang=en", null);
+        JsonNode en = getJson("/api/catalog/products/" + SLUG_BOOTS + "?lang=en", null);
         assertThat(en.get("title").asText()).isEqualTo("Rain boots");
     }
 
     @Test
     @DisplayName("Ficha por id y por identificador externo")
-    void fichaPorIdYPorExterno() {
-        UUID id = productId(SLUG_BOTAS);
+    void productSheetByIdAndByExternalId() {
+        UUID id = productId(SLUG_BOOTS);
 
-        JsonNode porId = getJson("/api/catalog/products/by-id/" + id, null);
-        assertThat(porId.get("slug").asText()).isEqualTo(SLUG_BOTAS);
+        JsonNode byId = getJson("/api/catalog/products/by-id/" + id, null);
+        assertThat(byId.get("slug").asText()).isEqualTo(SLUG_BOOTS);
 
-        JsonNode porExterno = getJson("/api/catalog/products/by-external/1688/EXT-" + SLUG_BOTAS, null);
-        assertThat(porExterno.get("id").asText()).isEqualTo(id.toString());
+        JsonNode byExternalId = getJson("/api/catalog/products/by-external/1688/EXT-" + SLUG_BOOTS, null);
+        assertThat(byExternalId.get("id").asText()).isEqualTo(id.toString());
     }
 
     @Test
     @DisplayName("Caso borde: ficha inexistente devuelve 404 y un id mal formado 400")
-    void fichaInexistente() {
+    void nonexistentProductSheet() {
         client.get().uri("/api/catalog/products/by-id/" + UUID.randomUUID()).exchange().expectStatus().isNotFound();
         client.get().uri("/api/catalog/products/by-id/no-es-uuid").exchange().expectStatus().isBadRequest();
         client.get().uri("/api/catalog/products/by-external/1688/NO-EXISTE").exchange().expectStatus().isNotFound();
@@ -416,14 +416,14 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Variantes de un producto: se sirve el precio de VENTA, jamás el coste del proveedor")
-    void variantesDevuelvenPrecioDeVenta() {
-        UUID id = productId(SLUG_BOTAS);
+    void variantsReturnSalePrice() {
+        UUID id = productId(SLUG_BOOTS);
         insertVariant(id, "SKU-ROJO", "Rojo", "120.0000", 7, Map.of("Color", "Rojo"));
 
-        JsonNode variantes = getJson(PRODUCTS + "/" + id + "/variants", userToken);
+        JsonNode variants = getJson(PRODUCTS + "/" + id + "/variants", userToken);
 
-        assertThat(variantes.size()).isEqualTo(1);
-        JsonNode v = variantes.get(0);
+        assertThat(variants.size()).isEqualTo(1);
+        JsonNode v = variants.get(0);
         assertThat(v.get("sku").asText()).isEqualTo("SKU-ROJO");
         assertThat(v.get("stock").asInt()).isEqualTo(7);
         // El coste del proveedor son 120 CNY. Lo que se publica es el precio de venta en la divisa del
@@ -435,8 +435,8 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Variante por SKU y caso borde de SKU inexistente (404)")
-    void variantePorSku() {
-        UUID id = productId(SLUG_BOTAS);
+    void variantBySku() {
+        UUID id = productId(SLUG_BOOTS);
         insertVariant(id, "SKU-AZUL", "Azul", "99.0000", 3, Map.of("Color", "Azul"));
 
         JsonNode v = getJson(PRODUCTS + "/" + id + "/variants/by-sku/SKU-AZUL", userToken);
@@ -448,31 +448,31 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Imágenes por color: cada valor del eje Color lleva su foto real en la ficha")
-    void imagenesPorColor() {
-        UUID id = productId(SLUG_BOTAS);
-        UUID eje = insertVariantOption(id, "颜色", "Color");
-        insertVariantValue(eje, "红色", "Rojo", IMG_CDN + "rojo.jpg", 0);
-        insertVariantValue(eje, "蓝色", "Azul", IMG_CDN + "azul.jpg", 1);
+    void imagesByColor() {
+        UUID id = productId(SLUG_BOOTS);
+        UUID axis = insertVariantOption(id, "颜色", "Color");
+        insertVariantValue(axis, "红色", "Rojo", IMG_CDN + "rojo.jpg", 0);
+        insertVariantValue(axis, "蓝色", "Azul", IMG_CDN + "azul.jpg", 1);
 
-        JsonNode ficha = getJson("/api/catalog/products/" + SLUG_BOTAS + "?lang=es", null);
-        JsonNode valores = ficha.get("variantOptions").get(0).get("values");
+        JsonNode sheet = getJson("/api/catalog/products/" + SLUG_BOOTS + "?lang=es", null);
+        JsonNode values = sheet.get("variantOptions").get(0).get("values");
 
-        assertThat(valores.size()).isEqualTo(2);
-        assertThat(valores.get(0).get("imageUrl").asText()).isEqualTo(IMG_CDN + "rojo.jpg");
-        assertThat(valores.get(1).get("imageUrl").asText()).isEqualTo(IMG_CDN + "azul.jpg");
+        assertThat(values.size()).isEqualTo(2);
+        assertThat(values.get(0).get("imageUrl").asText()).isEqualTo(IMG_CDN + "rojo.jpg");
+        assertThat(values.get(1).get("imageUrl").asText()).isEqualTo(IMG_CDN + "azul.jpg");
     }
 
     @Test
     @DisplayName("Imágenes del producto: el endpoint devuelve la galería en orden")
-    void imagenesDelProducto() {
-        UUID id = productId(SLUG_BOTAS);
-        insertImage(id, 1, "GALLERY", IMG_CDN + SLUG_BOTAS + "-2.jpg");
+    void productImages() {
+        UUID id = productId(SLUG_BOOTS);
+        insertImage(id, 1, "GALLERY", IMG_CDN + SLUG_BOOTS + "-2.jpg");
 
-        JsonNode imagenes = getJson(PRODUCTS + "/" + id + "/images", userToken);
+        JsonNode images = getJson(PRODUCTS + "/" + id + "/images", userToken);
 
-        assertThat(imagenes.size()).isEqualTo(2);
-        assertThat(imagenes.get(0).get("position").asInt()).isZero();
-        assertThat(imagenes.get(1).get("position").asInt()).isEqualTo(1);
+        assertThat(images.size()).isEqualTo(2);
+        assertThat(images.get(0).get("position").asInt()).isZero();
+        assertThat(images.get(1).get("position").asInt()).isEqualTo(1);
     }
 
     /* ============================================================================================
@@ -481,21 +481,21 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("La ficha NO expone coste ni margen a un usuario normal, y sí al admin")
-    void costeYMargenSoloParaAdmin() {
-        JsonNode paraUsuario = getJson("/api/catalog/products/" + SLUG_BOTAS, userToken);
-        assertThat(paraUsuario.get("costUsd").isNull()).isTrue();
-        assertThat(paraUsuario.get("retailUsd").isNull()).isTrue();
-        assertThat(paraUsuario.get("appliedMarginPercent").isNull()).isTrue();
-        assertThat(paraUsuario.get("baseFormatted").isNull()).isTrue();
-        assertThat(paraUsuario.get("margenInternoFormatted").isNull()).isTrue();
-        assertThat(paraUsuario.get("shippingFormatted").isNull()).isTrue();
+    void costAndMarginOnlyForAdmin() {
+        JsonNode forUser = getJson("/api/catalog/products/" + SLUG_BOOTS, userToken);
+        assertThat(forUser.get("costUsd").isNull()).isTrue();
+        assertThat(forUser.get("retailUsd").isNull()).isTrue();
+        assertThat(forUser.get("appliedMarginPercent").isNull()).isTrue();
+        assertThat(forUser.get("baseFormatted").isNull()).isTrue();
+        assertThat(forUser.get("margenInternoFormatted").isNull()).isTrue();
+        assertThat(forUser.get("shippingFormatted").isNull()).isTrue();
         // Y sí ve el precio de venta, que es lo único que necesita para comprar.
-        assertThat(paraUsuario.get("displayFormatted").asText()).isNotBlank();
+        assertThat(forUser.get("displayFormatted").asText()).isNotBlank();
 
         clearAllCaches(); // la ficha se cachea con la condición de admin en la clave; se evita cualquier duda
-        JsonNode paraAdmin = getJson("/api/catalog/products/" + SLUG_BOTAS, adminToken);
-        assertThat(paraAdmin.get("costUsd").isNull()).isFalse();
-        assertThat(paraAdmin.get("appliedMarginPercent").isNull()).isFalse();
+        JsonNode forAdmin = getJson("/api/catalog/products/" + SLUG_BOOTS, adminToken);
+        assertThat(forAdmin.get("costUsd").isNull()).isFalse();
+        assertThat(forAdmin.get("appliedMarginPercent").isNull()).isFalse();
     }
 
     /**
@@ -506,25 +506,25 @@ class CatalogFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("La ficha tampoco debe publicar el coste en CNY del proveedor")
-    void fichaNoDeberiaPublicarCosteCny() {
-        JsonNode paraUsuario = getJson("/api/catalog/products/" + SLUG_BOTAS, userToken);
+    void productSheetShouldNotExposeCnyCost() {
+        JsonNode forUser = getJson("/api/catalog/products/" + SLUG_BOOTS, userToken);
 
-        assertThat(paraUsuario.get("basePrice") == null || paraUsuario.get("basePrice").isNull()).isTrue();
-        assertThat(paraUsuario.get("currency") == null || paraUsuario.get("currency").isNull()).isTrue();
+        assertThat(forUser.get("basePrice") == null || forUser.get("basePrice").isNull()).isTrue();
+        assertThat(forUser.get("currency") == null || forUser.get("currency").isNull()).isTrue();
         // Y sigue viendo lo único que necesita para comprar: el precio de venta ya formateado.
-        assertThat(paraUsuario.get("displayFormatted").asText()).isNotBlank();
+        assertThat(forUser.get("displayFormatted").asText()).isNotBlank();
 
         // El editor del admin tarifica con el coste: ocultárselo a todo el mundo rompería el panel.
         clearAllCaches();
-        JsonNode paraAdmin = getJson("/api/catalog/products/" + SLUG_BOTAS, adminToken);
-        assertThat(paraAdmin.get("basePrice").isNull()).isFalse();
-        assertThat(paraAdmin.get("currency").asText()).isEqualTo("CNY");
+        JsonNode forAdmin = getJson("/api/catalog/products/" + SLUG_BOOTS, adminToken);
+        assertThat(forAdmin.get("basePrice").isNull()).isFalse();
+        assertThat(forAdmin.get("currency").asText()).isEqualTo("CNY");
     }
 
     @Test
     @DisplayName("El estimador de margen es exclusivo del admin (403 para un usuario normal)")
-    void estimadorDeMargenSoloAdmin() {
-        UUID id = productId(SLUG_BOTAS);
+    void marginEstimatorAdminOnly() {
+        UUID id = productId(SLUG_BOOTS);
 
         client.get().uri(PRODUCTS + "/" + id + "/margin-estimate").header(AUTH, bearer(userToken)).exchange()
                 .expectStatus().isForbidden();
@@ -540,18 +540,18 @@ class CatalogFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("El listado NO debe publicar el coste en CNY del proveedor")
-    void listadoNoDebePublicarCosteCny() {
+    void listingMustNotExposeCnyCost() {
         JsonNode page = getJson(PRODUCTS + "?size=50", userToken);
-        JsonNode botas = itemPorSlug(page, SLUG_BOTAS);
+        JsonNode boots = itemBySlug(page, SLUG_BOOTS);
 
-        assertThat(botas.get("basePrice") == null || botas.get("basePrice").isNull()).isTrue();
-        assertThat(botas.get("currency") == null || botas.get("currency").isNull()).isTrue();
-        assertThat(botas.get("priceUsd") == null || botas.get("priceUsd").isNull()).isTrue();
+        assertThat(boots.get("basePrice") == null || boots.get("basePrice").isNull()).isTrue();
+        assertThat(boots.get("currency") == null || boots.get("currency").isNull()).isTrue();
+        assertThat(boots.get("priceUsd") == null || boots.get("priceUsd").isNull()).isTrue();
         // Y el admin sí los ve: ocultarlos a todo el mundo rompería el panel, que tarifica con ellos.
         clearAllCaches();
-        JsonNode paraAdmin = itemPorSlug(getJson(PRODUCTS + "?size=50", adminToken), SLUG_BOTAS);
-        assertThat(paraAdmin.get("basePrice").isNull()).isFalse();
-        assertThat(paraAdmin.get("currency").asText()).isEqualTo("CNY");
+        JsonNode forAdmin = itemBySlug(getJson(PRODUCTS + "?size=50", adminToken), SLUG_BOOTS);
+        assertThat(forAdmin.get("basePrice").isNull()).isFalse();
+        assertThat(forAdmin.get("currency").asText()).isEqualTo("CNY");
     }
 
     /**
@@ -562,17 +562,17 @@ class CatalogFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("El coste no se filtra por la caché: lo que pidió un admin no se sirve a un usuario")
-    void costeNoSeFiltraPorLaCacheDelListado() {
+    void costDoesNotLeakThroughTheListingCache() {
         // El admin puebla la caché del listado con los campos de coste dentro.
-        JsonNode paraAdmin = itemPorSlug(getJson(PRODUCTS + "?size=50", adminToken), SLUG_BOTAS);
-        assertThat(paraAdmin.get("basePrice").isNull()).isFalse();
+        JsonNode forAdmin = itemBySlug(getJson(PRODUCTS + "?size=50", adminToken), SLUG_BOOTS);
+        assertThat(forAdmin.get("basePrice").isNull()).isFalse();
 
         // MISMOS filtros y SIN limpiar cachés: el usuario normal no puede recibir la entrada del admin.
-        JsonNode paraUsuario = itemPorSlug(getJson(PRODUCTS + "?size=50", userToken), SLUG_BOTAS);
+        JsonNode forUser = itemBySlug(getJson(PRODUCTS + "?size=50", userToken), SLUG_BOOTS);
 
-        assertThat(paraUsuario.get("basePrice") == null || paraUsuario.get("basePrice").isNull()).isTrue();
-        assertThat(paraUsuario.get("currency") == null || paraUsuario.get("currency").isNull()).isTrue();
-        assertThat(paraUsuario.get("priceUsd") == null || paraUsuario.get("priceUsd").isNull()).isTrue();
+        assertThat(forUser.get("basePrice") == null || forUser.get("basePrice").isNull()).isTrue();
+        assertThat(forUser.get("currency") == null || forUser.get("currency").isNull()).isTrue();
+        assertThat(forUser.get("priceUsd") == null || forUser.get("priceUsd").isNull()).isTrue();
     }
 
     /* ============================================================================================
@@ -581,8 +581,8 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Favoritos: marcar, listar, desmarcar — y todo idempotente")
-    void favoritos() {
-        UUID id = productId(SLUG_BOTAS);
+    void favorites() {
+        UUID id = productId(SLUG_BOOTS);
 
         // Marcar dos veces no duplica.
         postEmpty("/api/me/favorites/" + id, userToken).expectStatus().isOk();
@@ -595,7 +595,7 @@ class CatalogFlowIT extends BaseIntegration {
         assertThat(ids.get(0).asText()).isEqualTo(id.toString());
 
         JsonNode lista = getJson("/api/me/favorites", userToken);
-        assertThat(slugs(lista)).containsExactly(SLUG_BOTAS);
+        assertThat(slugs(lista)).containsExactly(SLUG_BOOTS);
 
         // Desmarcar dos veces tampoco falla.
         client.delete().uri("/api/me/favorites/" + id).header(AUTH, bearer(userToken)).exchange().expectStatus().isOk();
@@ -605,13 +605,13 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Caso borde: marcar como favorito un producto inexistente devuelve 404")
-    void favoritoDeProductoInexistente() {
+    void favoriteOfNonexistentProduct() {
         postEmpty("/api/me/favorites/" + UUID.randomUUID(), userToken).expectStatus().isNotFound();
     }
 
     @Test
     @DisplayName("Caso borde: favoritos sin credencial es 401")
-    void favoritosSinCredencial() {
+    void favoritesWithoutCredentials() {
         client.get().uri("/api/me/favorites/ids").exchange().expectStatus().isUnauthorized();
     }
 
@@ -621,25 +621,25 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Importación masiva: una fila válida crea el producto con su identificador externo")
-    void bulkCreaProducto() {
-        JsonNode res = bulk("[" + filaValida("BULK-A", "Mochila de viaje", "12.50") + "]");
+    void bulkCreatesProduct() {
+        JsonNode res = bulk("[" + validRow("BULK-A", "Mochila de viaje", "12.50") + "]");
 
         assertThat(res.get("created").asInt()).isEqualTo(1);
         assertThat(res.get("failed").asInt()).isZero();
-        assertThat(contarProductos("BULK-A")).isEqualTo(1);
+        assertThat(countProducts("BULK-A")).isEqualTo(1);
     }
 
     @Test
     @DisplayName("Importación masiva: reimportar el MISMO external_id actualiza en sitio (mismo id, sin duplicar)")
-    void bulkReimportarActualizaEnSitio() {
-        bulk("[" + filaValida("BULK-UPSERT", "Mochila de viaje", "12.50") + "]");
-        UUID idOriginal = idPorExternalId("BULK-UPSERT");
+    void bulkReimportUpdatesInPlace() {
+        bulk("[" + validRow("BULK-UPSERT", "Mochila de viaje", "12.50") + "]");
+        UUID idOriginal = idByExternalId("BULK-UPSERT");
 
-        JsonNode res = bulk("[" + filaValida("BULK-UPSERT", "Mochila de viaje XL", "19.90") + "]");
+        JsonNode res = bulk("[" + validRow("BULK-UPSERT", "Mochila de viaje XL", "19.90") + "]");
 
         assertThat(res.get("failed").asInt()).isZero();
-        assertThat(contarProductos("BULK-UPSERT")).as("no debe duplicarse el producto").isEqualTo(1);
-        assertThat(idPorExternalId("BULK-UPSERT")).as("el id NO puede cambiar: cuelgan favoritos y pedidos")
+        assertThat(countProducts("BULK-UPSERT")).as("no debe duplicarse el producto").isEqualTo(1);
+        assertThat(idByExternalId("BULK-UPSERT")).as("el id NO puede cambiar: cuelgan favoritos y pedidos")
                 .isEqualTo(idOriginal);
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT title FROM product_translation WHERE product_id = ? AND language = 'es'", String.class,
@@ -648,7 +648,7 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Caso borde: una fila SIN imágenes se rechaza con su motivo y no entra en el catálogo")
-    void bulkFilaSinImagenes() {
+    void bulkRowWithoutImages() {
         String fila = """
                 {"categorySlug":"ropa","externalId":"BULK-SIN-IMG","titleEs":"Producto sin foto",
                  "price":10,"shippingCny":5,"ivaCny":1,"hsCode":"610910","weightGrams":200}
@@ -659,21 +659,21 @@ class CatalogFlowIT extends BaseIntegration {
         assertThat(res.get("created").asInt()).isZero();
         assertThat(res.get("failed").asInt()).isEqualTo(1);
         assertThat(res.get("errors").get(0).asText()).contains("imágenes");
-        assertThat(contarProductos("BULK-SIN-IMG")).isZero();
+        assertThat(countProducts("BULK-SIN-IMG")).isZero();
     }
 
     @Test
     @DisplayName("Caso borde: una fila SIN variantes es válida (las variantes son opcionales)")
-    void bulkFilaSinVariantes() {
-        JsonNode res = bulk("[" + filaValida("BULK-SIN-VAR", "Producto simple", "8.00") + "]");
+    void bulkRowWithoutVariants() {
+        JsonNode res = bulk("[" + validRow("BULK-SIN-VAR", "Producto simple", "8.00") + "]");
 
         assertThat(res.get("created").asInt()).isEqualTo(1);
-        assertThat(contarProductos("BULK-SIN-VAR")).isEqualTo(1);
+        assertThat(countProducts("BULK-SIN-VAR")).isEqualTo(1);
     }
 
     @Test
     @DisplayName("Caso borde: un lote vacío no crea ni falla nada")
-    void bulkLoteVacio() {
+    void bulkEmptyBatch() {
         JsonNode res = bulk("[]");
 
         assertThat(res.get("created").asInt()).isZero();
@@ -682,27 +682,27 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Caso borde: una fila inválida entre válidas no aborta el lote")
-    void bulkFilaInvalidaEntreValidas() {
-        String invalida = """
+    void bulkInvalidRowAmongValidOnes() {
+        String invalid = """
                 {"categorySlug":"ropa","externalId":"BULK-MALA","titleEs":"Sin precio ni envío",
                  "imageUrls":["https://cdn.nx036.test/img/x.jpg"]}
                 """;
-        String lote = "[" + filaValida("BULK-OK-1", "Primera", "10.00") + "," + invalida + ","
-                + filaValida("BULK-OK-2", "Tercera", "11.00") + "]";
+        String batch = "[" + validRow("BULK-OK-1", "Primera", "10.00") + "," + invalid + ","
+                + validRow("BULK-OK-2", "Tercera", "11.00") + "]";
 
-        JsonNode res = bulk(lote);
+        JsonNode res = bulk(batch);
 
         assertThat(res.get("created").asInt()).isEqualTo(2);
         assertThat(res.get("failed").asInt()).isEqualTo(1);
         assertThat(res.get("errors").get(0).asText()).startsWith("Fila 2");
-        assertThat(contarProductos("BULK-OK-1")).isEqualTo(1);
-        assertThat(contarProductos("BULK-OK-2")).isEqualTo(1);
-        assertThat(contarProductos("BULK-MALA")).isZero();
+        assertThat(countProducts("BULK-OK-1")).isEqualTo(1);
+        assertThat(countProducts("BULK-OK-2")).isEqualTo(1);
+        assertThat(countProducts("BULK-MALA")).isZero();
     }
 
     @Test
     @DisplayName("Caso borde: una categoría inexistente en la fila la rechaza con mensaje claro")
-    void bulkCategoriaInexistente() {
+    void bulkNonexistentCategory() {
         String fila = """
                 {"categorySlug":"no-existe","externalId":"BULK-CAT","titleEs":"Producto",
                  "price":10,"shippingCny":5,"ivaCny":1,"hsCode":"610910","weightGrams":200,"imageUrls":["https://cdn.nx036.test/img/x.jpg"]}
@@ -727,8 +727,8 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Borrado: el producto desaparece del catálogo y de la base de datos")
-    void borradoDeProducto() {
-        UUID id = productId(SLUG_BOTONES);
+    void productDeletion() {
+        UUID id = productId(SLUG_BUTTONS);
 
         client.delete().uri(ADMIN_CATALOG + "/products/" + id).header(AUTH, bearer(adminToken)).exchange()
                 .expectStatus().isNoContent();
@@ -736,20 +736,20 @@ class CatalogFlowIT extends BaseIntegration {
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM product WHERE id = ?", Integer.class, id))
                 .isZero();
         clearAllCaches();
-        assertThat(slugs(getJson(PRODUCTS + "?size=50", userToken))).doesNotContain(SLUG_BOTONES);
+        assertThat(slugs(getJson(PRODUCTS + "?size=50", userToken))).doesNotContain(SLUG_BUTTONS);
     }
 
     @Test
     @DisplayName("Archivado: un producto ARCHIVED deja de listarse en el escaparate")
-    void archivadoDeProducto() {
-        UUID id = productId(SLUG_VESTIDO);
+    void productArchiving() {
+        UUID id = productId(SLUG_DRESS);
 
         client.put().uri(ADMIN_CATALOG + "/products/" + id + "/status").header(AUTH, bearer(adminToken))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"status\":\"ARCHIVED\"}").exchange()
                 .expectStatus().is2xxSuccessful();
 
         clearAllCaches();
-        assertThat(slugs(getJson(PRODUCTS + "?size=50", userToken))).doesNotContain(SLUG_VESTIDO);
+        assertThat(slugs(getJson(PRODUCTS + "?size=50", userToken))).doesNotContain(SLUG_DRESS);
         assertThat(jdbcTemplate.queryForObject("SELECT status FROM product WHERE id = ?", String.class, id))
                 .isEqualTo("ARCHIVED");
     }
@@ -764,47 +764,47 @@ class CatalogFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("La ficha de un producto retirado responde 404 al usuario y al anónimo, y 200 al admin")
-    void fichaDeProductoRetiradoEs404SalvoParaElAdmin() {
-        String ficha = PRODUCTS + "/" + SLUG_BOTAS;
-        for (String estado : List.of("PAUSED", "ARCHIVED", "DRAFT")) {
-            jdbcTemplate.update("UPDATE product SET status = ? WHERE slug = ?", estado, SLUG_BOTAS);
+    void withdrawnProductSheetIs404ExceptForAdmin() {
+        String sheet = PRODUCTS + "/" + SLUG_BOOTS;
+        for (String status : List.of("PAUSED", "ARCHIVED", "DRAFT")) {
+            jdbcTemplate.update("UPDATE product SET status = ? WHERE slug = ?", status, SLUG_BOOTS);
             // La ficha está cacheada y el TRUNCATE/UPDATE por SQL no invalida Caffeine: sin limpiar, la
             // vuelta siguiente del bucle leería la respuesta del estado anterior.
             clearAllCaches();
 
-            client.get().uri(ficha).exchange().expectStatus().isNotFound();
-            client.get().uri(ficha).header(AUTH, bearer(userToken)).exchange().expectStatus().isNotFound();
-            assertThat(getJson(ficha, adminToken).get("status").asText())
-                    .as("el admin sigue viendo la ficha del producto en %s", estado).isEqualTo(estado);
+            client.get().uri(sheet).exchange().expectStatus().isNotFound();
+            client.get().uri(sheet).header(AUTH, bearer(userToken)).exchange().expectStatus().isNotFound();
+            assertThat(getJson(sheet, adminToken).get("status").asText())
+                    .as("el admin sigue viendo la ficha del producto en %s", status).isEqualTo(status);
         }
 
         // Y al reactivarlo vuelve a estar abierta para todo el mundo.
-        jdbcTemplate.update("UPDATE product SET status = 'ACTIVE' WHERE slug = ?", SLUG_BOTAS);
+        jdbcTemplate.update("UPDATE product SET status = 'ACTIVE' WHERE slug = ?", SLUG_BOOTS);
         clearAllCaches();
-        assertThat(getJson(ficha, null).get("slug").asText()).isEqualTo(SLUG_BOTAS);
+        assertThat(getJson(sheet, null).get("slug").asText()).isEqualTo(SLUG_BOOTS);
     }
 
     @Test
     @DisplayName("Archivado en lote: varios productos a la vez, con el recuento de resultados")
-    void archivadoEnLote() {
-        UUID uno = productId(SLUG_BOTAS);
-        UUID dos = productId(SLUG_CAMISETA);
+    void bulkArchiving() {
+        UUID one = productId(SLUG_BOOTS);
+        UUID dos = productId(SLUG_TSHIRT);
 
         JsonNode res = client.put().uri(ADMIN_CATALOG + "/products/bulk-status").header(AUTH, bearer(adminToken))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"ids\":[\"" + uno + "\",\"" + dos + "\"],\"status\":\"ARCHIVED\"}").exchange()
+                .bodyValue("{\"ids\":[\"" + one + "\",\"" + dos + "\"],\"status\":\"ARCHIVED\"}").exchange()
                 .expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody();
 
         assertThat(res).isNotNull();
         assertThat(res.get("succeeded").asInt()).isEqualTo(2);
         clearAllCaches();
-        assertThat(slugs(getJson(PRODUCTS + "?size=50", userToken))).containsExactlyInAnyOrder(SLUG_VESTIDO,
-                SLUG_BOTONES);
+        assertThat(slugs(getJson(PRODUCTS + "?size=50", userToken))).containsExactlyInAnyOrder(SLUG_DRESS,
+                SLUG_BUTTONS);
     }
 
     @Test
     @DisplayName("Caso borde: borrar un producto inexistente devuelve 404, no 500")
-    void borradoDeProductoInexistente() {
+    void deletionOfNonexistentProduct() {
         client.delete().uri(ADMIN_CATALOG + "/products/" + UUID.randomUUID()).header(AUTH, bearer(adminToken))
                 .exchange().expectStatus().isNotFound();
     }
@@ -839,12 +839,12 @@ class CatalogFlowIT extends BaseIntegration {
     }
 
     /** Fila mínima que cumple TODAS las reglas de calidad: categoría, título, precio, envío, IVA e imagen. */
-    private static String filaValida(String externalId, String titulo, String precio) {
+    private static String validRow(String externalId, String titulo, String price) {
         return """
                 {"categorySlug":"ropa","externalId":"%s","titleEs":"%s","price":%s,
                  "shippingCny":5,"ivaCny":1,"hsCode":"610910","weightGrams":200,"imageUrls":["https://cdn.nx036.test/img/%s.jpg"]}
                 """
-                .formatted(externalId, titulo, precio, externalId);
+                .formatted(externalId, titulo, price, externalId);
     }
 
     /* ============================================================================================
@@ -866,10 +866,10 @@ class CatalogFlowIT extends BaseIntegration {
     }
 
     private static BigDecimal displayPrice(JsonNode page, String slug) {
-        return new BigDecimal(itemPorSlug(page, slug).get("displayPrice").asText());
+        return new BigDecimal(itemBySlug(page, slug).get("displayPrice").asText());
     }
 
-    private static JsonNode itemPorSlug(JsonNode page, String slug) {
+    private static JsonNode itemBySlug(JsonNode page, String slug) {
         for (JsonNode n : page.get("items")) {
             if (slug.equals(n.get("slug").asText())) {
                 return n;
@@ -919,7 +919,7 @@ class CatalogFlowIT extends BaseIntegration {
      * <p>Con la regla sembrada aquí, el precio de esta clase lo decide esta clase. Es el mismo 150% que
      * siembra la migración v62 para la tienda propia.
      */
-    private void seedMargenGlobal() {
+    private void seedGlobalMargin() {
         jdbcTemplate.update("INSERT INTO price_rule (id, scope, scope_id, margin_type, margin_value, "
                 + "active, position, channel, description, created_at, updated_at) "
                 + "VALUES (gen_random_uuid(), 'GLOBAL', NULL, 'PERCENTAGE', 150.00, true, 0, 'STOREFRONT', "
@@ -946,21 +946,21 @@ class CatalogFlowIT extends BaseIntegration {
         return id;
     }
 
-    private UUID insertSupplier(String externalId, String nombre) {
+    private UUID insertSupplier(String externalId, String name) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update(
                 "INSERT INTO supplier (id, external_id, source, name, country, rating, years_active, "
                         + "verified, trust_pass) VALUES (?, ?, '1688', ?, 'CN', 4.8, 5, true, true)",
-                id, externalId, nombre);
+                id, externalId, name);
         return id;
     }
 
-    private UUID insertCategory(String slug, String nameZh, String nombreEs) {
+    private UUID insertCategory(String slug, String nameZh, String nameEs) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO category (id, slug, name_zh, position, active, source) "
                 + "VALUES (?, ?, ?, 0, true, '1688')", id, slug, nameZh);
         jdbcTemplate.update("INSERT INTO category_translation (id, category_id, language, name) "
-                + "VALUES (gen_random_uuid(), ?, 'es', ?)", id, nombreEs);
+                + "VALUES (gen_random_uuid(), ?, 'es', ?)", id, nameEs);
         return id;
     }
 
@@ -971,7 +971,7 @@ class CatalogFlowIT extends BaseIntegration {
                 productId, position, role, "https://origen.test/" + productId + "-" + position + ".jpg", cdnUrl);
     }
 
-    private void insertVariant(UUID productId, String sku, String titulo, String precioCny, int stock,
+    private void insertVariant(UUID productId, String sku, String titulo, String priceCny, int stock,
             Map<String, String> opciones) {
         StringBuilder json = new StringBuilder("{");
         boolean first = true;
@@ -986,38 +986,38 @@ class CatalogFlowIT extends BaseIntegration {
         jdbcTemplate.update(
                 "INSERT INTO product_variant (id, product_id, external_id, sku, title, price, stock, "
                         + "options_json, active) VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), true)",
-                productId, "EXT-" + sku, sku, titulo, new BigDecimal(precioCny), stock, json.toString());
+                productId, "EXT-" + sku, sku, titulo, new BigDecimal(priceCny), stock, json.toString());
     }
 
-    private UUID insertVariantOption(UUID productId, String nameZh, String nombre) {
+    private UUID insertVariantOption(UUID productId, String nameZh, String name) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update(
                 "INSERT INTO variant_option (id, product_id, name_zh, name, position) " + "VALUES (?, ?, ?, ?, 0)", id,
-                productId, nameZh, nombre);
+                productId, nameZh, name);
         return id;
     }
 
-    private void insertVariantValue(UUID optionId, String valueZh, String valor, String imagenCdn, int position) {
+    private void insertVariantValue(UUID optionId, String valueZh, String valor, String cdnImage, int position) {
         jdbcTemplate.update("INSERT INTO variant_value (id, option_id, value_zh, value, image_cdn_url, position) "
-                + "VALUES (gen_random_uuid(), ?, ?, ?, ?, ?)", optionId, valueZh, valor, imagenCdn, position);
+                + "VALUES (gen_random_uuid(), ?, ?, ?, ?, ?)", optionId, valueZh, valor, cdnImage, position);
     }
 
     private UUID productId(String slug) {
         return jdbcTemplate.queryForObject("SELECT id FROM product WHERE slug = ?", UUID.class, slug);
     }
 
-    private int contarProductos(String externalId) {
+    private int countProducts(String externalId) {
         Integer n = jdbcTemplate.queryForObject("SELECT count(*) FROM product WHERE external_id = ?", Integer.class,
                 externalId);
         return n == null ? 0 : n;
     }
 
-    private UUID idPorExternalId(String externalId) {
+    private UUID idByExternalId(String externalId) {
         return jdbcTemplate.queryForObject("SELECT id FROM product WHERE external_id = ?", UUID.class, externalId);
     }
 
-    private ProductSeed newProduct(String slug, String tituloEs, String tituloEn, UUID categoryId) {
-        return new ProductSeed(slug, tituloEs, tituloEn, categoryId);
+    private ProductSeed newProduct(String slug, String titleEs, String titleEn, UUID categoryId) {
+        return new ProductSeed(slug, titleEs, titleEn, categoryId);
     }
 
     /**
@@ -1026,8 +1026,8 @@ class CatalogFlowIT extends BaseIntegration {
      */
     private final class ProductSeed {
         private final String slug;
-        private final String tituloEs;
-        private final String tituloEn;
+        private final String titleEs;
+        private final String titleEn;
         private final UUID categoryId;
         private String basePrice = "10.0000";
         private String rating = "4.00";
@@ -1036,17 +1036,17 @@ class CatalogFlowIT extends BaseIntegration {
         private String shipFrom = "CN";
         private boolean freeShipping;
         /** Bolsa de subvención del PORTE, en CNY. Cero = el cliente paga el envío entero. */
-        private String subsidioDeEnvio = "0";
+        private String shippingSubsidy = "0";
         private boolean hasVideo;
         private int inventory = 100;
         private String status = "ACTIVE";
         private boolean mirroredImage = true;
         private Instant createdAt = Instant.now();
 
-        private ProductSeed(String slug, String tituloEs, String tituloEn, UUID categoryId) {
+        private ProductSeed(String slug, String titleEs, String titleEn, UUID categoryId) {
             this.slug = slug;
-            this.tituloEs = tituloEs;
-            this.tituloEn = tituloEn;
+            this.titleEs = titleEs;
+            this.titleEn = titleEn;
             this.categoryId = categoryId;
         }
 
@@ -1080,8 +1080,8 @@ class CatalogFlowIT extends BaseIntegration {
             return this;
         }
 
-        private ProductSeed subsidioDeEnvio(String v) {
-            this.subsidioDeEnvio = v;
+        private ProductSeed shippingSubsidy(String v) {
+            this.shippingSubsidy = v;
             return this;
         }
 
@@ -1117,15 +1117,15 @@ class CatalogFlowIT extends BaseIntegration {
                     + "ship_from, free_shipping, self_pickup, has_video, inventory_count, moq, shipping_cny, "
                     + "iva_cny, shipping_user_cny, created_at, updated_at, ingested_at) "
                     + "VALUES (?, ?, ?, '1688', ?, ?, ?, ?, ?, 'CNY', ?, 0, ?, ?, ?, ?, false, ?, ?, 1, 5, 1, "
-                    + "?, ?, ?, ?)", id, slug, "EXT-" + slug, proveedor, categoryId, tituloEs, status,
+                    + "?, ?, ?, ?)", id, slug, "EXT-" + slug, supplier, categoryId, titleEs, status,
                     new BigDecimal(basePrice), new BigDecimal(rating), monthlySales, new BigDecimal(trendScore),
-                    shipFrom, freeShipping, hasVideo, inventory, new BigDecimal(subsidioDeEnvio),
+                    shipFrom, freeShipping, hasVideo, inventory, new BigDecimal(shippingSubsidy),
                     Timestamp.from(createdAt), Timestamp.from(createdAt), Timestamp.from(createdAt));
             insertImage(id, 0, "MAIN", mirroredImage ? IMG_CDN + slug + ".jpg" : null);
             jdbcTemplate.update("INSERT INTO product_translation (id, product_id, language, title, description) "
-                    + "VALUES (gen_random_uuid(), ?, 'es', ?, ?)", id, tituloEs, tituloEs + " — descripción");
+                    + "VALUES (gen_random_uuid(), ?, 'es', ?, ?)", id, titleEs, titleEs + " — descripción");
             jdbcTemplate.update("INSERT INTO product_translation (id, product_id, language, title, description) "
-                    + "VALUES (gen_random_uuid(), ?, 'en', ?, ?)", id, tituloEn, tituloEn + " — description");
+                    + "VALUES (gen_random_uuid(), ?, 'en', ?, ?)", id, titleEn, titleEn + " — description");
             return id;
         }
     }

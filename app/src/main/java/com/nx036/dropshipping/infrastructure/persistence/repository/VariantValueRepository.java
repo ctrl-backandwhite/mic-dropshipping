@@ -34,7 +34,7 @@ public interface VariantValueRepository extends JpaRepository<VariantValueEntity
     @Modifying
     @Transactional
     @Query("UPDATE VariantValueEntity v SET v.imageCdnUrl = :nueva WHERE v.imageCdnUrl = :anterior")
-    int reapuntaImagenesQueCompartianElOriginal(@Param("anterior") String anterior, @Param("nueva") String nueva);
+    int repointImagesSharingOriginal(@Param("anterior") String anterior, @Param("nueva") String newOne);
 
     @Query("SELECT DISTINCT v.imageCdnUrl FROM VariantValueEntity v WHERE v.imageCdnUrl LIKE :publicPrefix")
     List<String> distinctImageCdnUrls(@Param("publicPrefix") String publicPrefix);

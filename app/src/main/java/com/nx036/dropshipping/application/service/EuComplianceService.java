@@ -62,12 +62,12 @@ public class EuComplianceService {
         /** Dirección en una línea, tal y como se imprime en la factura y en la ficha. */
         public String formattedAddress() {
             StringBuilder sb = new StringBuilder(addressLine == null ? "" : addressLine);
-            boolean conCp = postalCode != null && !postalCode.isBlank();
-            if (conCp) {
+            boolean withPostalCode = postalCode != null && !postalCode.isBlank();
+            if (withPostalCode) {
                 sb.append(", ").append(postalCode);
             }
             if (city != null && !city.isBlank()) {
-                sb.append(conCp ? " " : ", ").append(city);
+                sb.append(withPostalCode ? " " : ", ").append(city);
             }
             if (country != null && !country.isBlank()) {
                 sb.append(" (").append(country).append(')');
@@ -84,17 +84,17 @@ public class EuComplianceService {
          * El mismo bloque con el fabricante puesto si faltaba. El art. 19 del Reglamento 2023/988 obliga a nombrarlo
          * en la oferta: es lo único que se publica de la fábrica, y por eso no puede perderse con la marca.
          */
-        public ProductComplianceView conFabricante(String nombre) {
-            return EuComplianceLookup.relleno(manufacturerName)
+        public ProductComplianceView withManufacturer(String name) {
+            return EuComplianceLookup.padding(manufacturerName)
                     ? this
-                    : new ProductComplianceView(nombre, manufacturerAddress, manufacturerEmail, manufacturerComplete,
+                    : new ProductComplianceView(name, manufacturerAddress, manufacturerEmail, manufacturerComplete,
                             safetyWarnings, responsiblePerson);
         }
     }
 
     /** Operador económico configurado, esté o no publicable. Lo usa el panel de admin. */
     public Optional<ResponsiblePersonView> responsible(String lang) {
-        return lookup.responsible(normalizarIdioma(lang));
+        return lookup.responsible(normalizeLanguage(lang));
     }
 
     /**
@@ -108,15 +108,15 @@ public class EuComplianceService {
 
     /** Advertencias de seguridad que alcanzan a una categoría, heredadas de sus ancestros. */
     public List<String> safetyWarnings(UUID categoryId, String lang) {
-        return lookup.safetyWarnings(categoryId, normalizarIdioma(lang));
+        return lookup.safetyWarnings(categoryId, normalizeLanguage(lang));
     }
 
     /** Bloque completo para la ficha: fabricante del producto + advertencias + operador económico. */
     public ProductComplianceView forProduct(UUID categoryId, String manufacturerName, String manufacturerAddress,
             String manufacturerEmail, String lang) {
-        boolean completo = EuComplianceLookup.relleno(manufacturerName)
-                && EuComplianceLookup.relleno(manufacturerAddress) && EuComplianceLookup.relleno(manufacturerEmail);
-        return new ProductComplianceView(manufacturerName, manufacturerAddress, manufacturerEmail, completo,
+        boolean complete = EuComplianceLookup.padding(manufacturerName)
+                && EuComplianceLookup.padding(manufacturerAddress) && EuComplianceLookup.padding(manufacturerEmail);
+        return new ProductComplianceView(manufacturerName, manufacturerAddress, manufacturerEmail, complete,
                 safetyWarnings(categoryId, lang), publishedResponsible(lang).orElse(null));
     }
 
@@ -128,32 +128,32 @@ public class EuComplianceService {
     @Caching(evict = {@CacheEvict(cacheNames = CacheConfig.CACHE_EU_RESPONSIBLE, allEntries = true),
             @CacheEvict(cacheNames = CacheConfig.CACHE_EU_WARNINGS, allEntries = true)})
     @Transactional
-    public ResponsiblePersonView updateResponsible(ResponsiblePersonView datos, String actor, String lang) {
+    public ResponsiblePersonView updateResponsible(ResponsiblePersonView data, String actor, String lang) {
         EuResponsiblePersonEntity e = responsibleRepository.findById(EuComplianceLookup.FILA_UNICA)
                 .orElseGet(EuResponsiblePersonEntity::new);
         e.setId(EuComplianceLookup.FILA_UNICA);
-        e.setEnabled(datos.enabled());
-        e.setName(trim(datos.name()));
-        e.setAddressLine(trim(datos.addressLine()));
-        e.setPostalCode(trimNulable(datos.postalCode()));
-        e.setCity(trim(datos.city()));
-        e.setRegion(trimNulable(datos.region()));
-        e.setCountry(datos.country() == null ? null : datos.country().trim().toUpperCase());
-        e.setEmail(datos.email() == null ? null : datos.email().trim().toLowerCase());
-        e.setPhone(trimNulable(datos.phone()));
-        e.setRole(EuOperatorRole.from(datos.role()).name());
+        e.setEnabled(data.enabled());
+        e.setName(trim(data.name()));
+        e.setAddressLine(trim(data.addressLine()));
+        e.setPostalCode(trimNulable(data.postalCode()));
+        e.setCity(trim(data.city()));
+        e.setRegion(trimNulable(data.region()));
+        e.setCountry(data.country() == null ? null : data.country().trim().toUpperCase());
+        e.setEmail(data.email() == null ? null : data.email().trim().toLowerCase());
+        e.setPhone(trimNulable(data.phone()));
+        e.setRole(EuOperatorRole.from(data.role()).name());
         e.setUpdatedAt(Instant.now());
         e.setUpdatedBy(actor);
-        EuResponsiblePersonEntity guardado = responsibleRepository.save(e);
-        log.info("Operador económico de la UE actualizado por {} ({} · {})", actor, guardado.getName(),
-                guardado.getCountry());
-        return EuComplianceLookup.toView(guardado, normalizarIdioma(lang));
+        EuResponsiblePersonEntity stored = responsibleRepository.save(e);
+        log.info("Operador económico de la UE actualizado por {} ({} · {})", actor, stored.getName(),
+                stored.getCountry());
+        return EuComplianceLookup.toView(stored, normalizeLanguage(lang));
     }
 
     /** Vacía el caché de cumplimiento. Lo usan las pantallas de advertencias tras crear, editar o borrar. */
     @Caching(evict = {@CacheEvict(cacheNames = CacheConfig.CACHE_EU_RESPONSIBLE, allEntries = true),
             @CacheEvict(cacheNames = CacheConfig.CACHE_EU_WARNINGS, allEntries = true)})
-    public void invalidarCache() {
+    public void invalidateCache() {
         // El vaciado lo hace la anotación; el método existe para poder pedirlo desde otros servicios.
     }
 
@@ -182,25 +182,25 @@ public class EuComplianceService {
     public SafetyWarningView upsertWarning(UUID categoryId, String code, Integer position, Boolean active,
             Map<String, String> texts, String actor) {
         String codigo = code == null ? "" : code.trim().toUpperCase();
-        Instant ahora = Instant.now();
+        Instant now = Instant.now();
         CategorySafetyWarningEntity w = warningRepository.findByCategoryIdOrderByPositionAsc(categoryId).stream()
                 .filter(x -> codigo.equalsIgnoreCase(x.getCode())).findFirst().orElseGet(() -> {
-                    CategorySafetyWarningEntity nueva = new CategorySafetyWarningEntity();
-                    nueva.setId(UUID.randomUUID());
-                    nueva.setCategoryId(categoryId);
-                    nueva.setCode(codigo);
-                    nueva.setCreatedAt(ahora);
-                    nueva.setCreatedBy(actor);
-                    return nueva;
+                    CategorySafetyWarningEntity newOne = new CategorySafetyWarningEntity();
+                    newOne.setId(UUID.randomUUID());
+                    newOne.setCategoryId(categoryId);
+                    newOne.setCode(codigo);
+                    newOne.setCreatedAt(now);
+                    newOne.setCreatedBy(actor);
+                    return newOne;
                 });
         if (position != null) {
             w.setPosition(position);
         }
         w.setActive(active == null || active);
-        w.setUpdatedAt(ahora);
+        w.setUpdatedAt(now);
         w.setUpdatedBy(actor);
         if (texts != null) {
-            aplicarTextos(w, texts, ahora);
+            applyTexts(w, texts, now);
         }
         return toWarningView(warningRepository.save(w));
     }
@@ -214,31 +214,31 @@ public class EuComplianceService {
     }
 
     /** Sustituye o añade los textos de los idiomas mandados, dejando intactos los que no vienen. */
-    private static void aplicarTextos(CategorySafetyWarningEntity w, Map<String, String> texts, Instant ahora) {
-        texts.forEach((idioma, texto) -> {
-            if (idioma == null || idioma.isBlank() || texto == null || texto.isBlank()) {
+    private static void applyTexts(CategorySafetyWarningEntity w, Map<String, String> texts, Instant now) {
+        texts.forEach((language, text) -> {
+            if (language == null || language.isBlank() || text == null || text.isBlank()) {
                 return;
             }
-            String lang = idioma.trim().toLowerCase();
+            String lang = language.trim().toLowerCase();
             CategorySafetyWarningTranslationEntity t = w.getTranslations().stream()
                     .filter(x -> lang.equalsIgnoreCase(x.getLanguage())).findFirst().orElseGet(() -> {
-                        CategorySafetyWarningTranslationEntity nueva = new CategorySafetyWarningTranslationEntity();
-                        nueva.setId(UUID.randomUUID());
-                        nueva.setWarningId(w.getId());
-                        nueva.setLanguage(lang);
-                        nueva.setCreatedAt(ahora);
-                        w.getTranslations().add(nueva);
-                        return nueva;
+                        CategorySafetyWarningTranslationEntity newOne = new CategorySafetyWarningTranslationEntity();
+                        newOne.setId(UUID.randomUUID());
+                        newOne.setWarningId(w.getId());
+                        newOne.setLanguage(lang);
+                        newOne.setCreatedAt(now);
+                        w.getTranslations().add(newOne);
+                        return newOne;
                     });
-            t.setText(texto.trim());
-            t.setUpdatedAt(ahora);
+            t.setText(text.trim());
+            t.setUpdatedAt(now);
         });
     }
 
     private static SafetyWarningView toWarningView(CategorySafetyWarningEntity w) {
-        Map<String, String> textos = new LinkedHashMap<>();
-        w.getTranslations().forEach(t -> textos.put(t.getLanguage(), t.getText()));
-        return new SafetyWarningView(w.getId(), w.getCategoryId(), w.getCode(), w.getPosition(), w.isActive(), textos);
+        Map<String, String> texts = new LinkedHashMap<>();
+        w.getTranslations().forEach(t -> texts.put(t.getLanguage(), t.getText()));
+        return new SafetyWarningView(w.getId(), w.getCategoryId(), w.getCode(), w.getPosition(), w.isActive(), texts);
     }
 
     private static String trim(String s) {
@@ -250,7 +250,7 @@ public class EuComplianceService {
         return t == null || t.isEmpty() ? null : t;
     }
 
-    private static String normalizarIdioma(String lang) {
+    private static String normalizeLanguage(String lang) {
         return lang == null || lang.isBlank() ? "es" : lang.trim().toLowerCase();
     }
 }

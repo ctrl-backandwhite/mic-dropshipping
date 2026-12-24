@@ -74,45 +74,45 @@ import static org.mockito.Mockito.when;
 class PrepaidVatShipmentIT extends BaseIntegration {
 
     /** Alta de envío en la Open Platform: la petición cuyo cuerpo se captura. */
-    private static final String RUTA_ALTA = "/v1/order/package/create";
+    private static final String CREATE_PATH = "/v1/order/package/create";
 
     /** Código del servicio adicional de prepago y su etiqueta, tal y como los nombra el transportista. */
-    private static final String SERVICIO_PREPAGO = "V1";
-    private static final String ETIQUETA_PREPAGO = "云途预缴";
+    private static final String PREPAYMENT_SERVICE = "V1";
+    private static final String PREPAYMENT_LABEL = "云途预缴";
 
     /** El IOSS configurado arriba; se comprueba que acompaña al prepago bajo la franquicia. */
     private static final String IOSS = "IM3720000000";
 
-    /** Franquicia sembrada para todos los destinos de la clase, en dólares (ver {@link #sembrarRegla}). */
-    private static final int FRANQUICIA_USD = 150;
+    /** Franquicia sembrada para todos los destinos de la clase, en dólares (ver {@link #seedRule}). */
+    private static final int DUTY_FREE_THRESHOLD_USD = 150;
 
     /** Valor intrínseco de un pedido normal: 45,00 $, cómodamente por debajo de la franquicia. */
-    private static final int VALOR_BAJO_CENTS = 4_500;
+    private static final int LOW_VALUE_CENTS = 4_500;
     /** Valor intrínseco por encima de la franquicia: 200,00 $, donde el régimen simplificado no aplica. */
     private static final int VALOR_ALTO_CENTS = 20_000;
 
     /** Peso de cada unidad del producto sembrado. Dos unidades no caben en un bulto del canal. */
-    private static final int PESO_UNIDAD_GRAMOS = 500;
+    private static final int UNIT_WEIGHT_GRAMS = 500;
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /** El transportista, sustituido: ver la nota de la clase. */
     @MockitoBean
-    private YunExpressClient transportista;
+    private YunExpressClient carrier;
 
     @Autowired
-    private YunExpressFulfillmentService envios;
+    private YunExpressFulfillmentService shipments;
 
     @Autowired
-    private PlatformTransactionManager transacciones;
+    private PlatformTransactionManager transactions;
 
-    private UUID productoId;
+    private UUID productId;
 
     @BeforeEach
-    void prepararTransportistaYCatalogo() {
-        when(transportista.hasCredentials()).thenReturn(true);
-        when(transportista.post(anyString(), any(Object.class))).thenReturn(respuestaConGuia());
-        productoId = insertarProducto();
+    void setUpCarrierAndCatalog() {
+        when(carrier.hasCredentials()).thenReturn(true);
+        when(carrier.post(anyString(), any(Object.class))).thenReturn(responseWithWaybill());
+        productId = insertProduct();
     }
 
     /* ==================================================================================
@@ -121,21 +121,21 @@ class PrepaidVatShipmentIT extends BaseIntegration {
 
     @Test
     @DisplayName("a un destino de la UE con el IVA prepagado por el transportista, el envío pide el servicio V1")
-    void elDestinoConIvaPrepagadoPideElServicioV1() {
-        sembrarRegla("ES", "DDP", true);
+    void theDestinationWithPrepaidVatRequestsServiceV1() {
+        seedRule("ES", "DDP", true);
 
-        YunExpressRequests.CreateShipment alta = altaDeEnvio(pedido("ES", 1, VALOR_BAJO_CENTS));
+        YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("ES", 1, LOW_VALUE_CENTS));
 
         assertThat(alta.extraServices()).hasSize(1);
-        assertThat(alta.extraServices().getFirst().extraCode()).isEqualTo(SERVICIO_PREPAGO);
-        assertThat(alta.extraServices().getFirst().extraValue()).isEqualTo(ETIQUETA_PREPAGO);
+        assertThat(alta.extraServices().getFirst().extraCode()).isEqualTo(PREPAYMENT_SERVICE);
+        assertThat(alta.extraServices().getFirst().extraValue()).isEqualTo(PREPAYMENT_LABEL);
         assertThat(alta.customsNumber()).as("bajo la franquicia el IOSS del comercio viaja con el prepago").isNotNull();
         assertThat(alta.customsNumber().iossCode()).isEqualTo(IOSS);
     }
 
     @Test
     @DisplayName("donde el canal YA va DDP, el transportista prepaga y NO se le pide ningún servicio")
-    void elDestinoConCanalDdpPrepagaSinPedirServicio() {
+    void theDestinationWithDdpChannelPrepaysWithoutRequestingTheService() {
         // Emiratos, Arabia Saudí, Canadá y México (19-ago-2026): el contrato de YunExpress dice que
         // nuestros canales FZZXR y THPHR ya van DDP en esos destinos y que el transportista cobra el
         // impuesto al remitente —5 %, 15 %, 18 % y 33,5 % del valor declarado—. O sea que SÍ prepaga,
@@ -145,9 +145,9 @@ class PrepaidVatShipmentIT extends BaseIntegration {
         // Por eso la marca de «prepaga» y el código del servicio son dos cosas distintas y viajan en dos
         // columnas: la primera dice que al cliente se le cobra aquí, la segunda qué hay que pedirle al
         // transportista, si es que hay que pedirle algo.
-        sembrarRegla("AE", "DDP", true, null);
+        seedRule("AE", "DDP", true, null);
 
-        YunExpressRequests.CreateShipment alta = altaDeEnvio(pedido("AE", 1, VALOR_BAJO_CENTS));
+        YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("AE", 1, LOW_VALUE_CENTS));
 
         assertThat(alta.extraServices()).as("el canal ya va DDP por contrato: pedir V1 aquí tumba el alta del envío")
                 .isNullOrEmpty();
@@ -155,12 +155,12 @@ class PrepaidVatShipmentIT extends BaseIntegration {
 
     @Test
     @DisplayName("el servicio que se pide sale del PAÍS, no de una constante global")
-    void elServicioSaleDelPais() {
+    void theServiceComesFromTheCountry() {
         // Si el código viviera solo en la configuración, activar un país nuevo obligaría a desplegar, y
         // peor: se mandaría el mismo servicio a todos, que es justo lo que no se puede hacer.
-        sembrarRegla("ES", "DDP", true, "V1");
+        seedRule("ES", "DDP", true, "V1");
 
-        YunExpressRequests.CreateShipment alta = altaDeEnvio(pedido("ES", 1, VALOR_BAJO_CENTS));
+        YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("ES", 1, LOW_VALUE_CENTS));
 
         assertThat(alta.extraServices()).hasSize(1);
         assertThat(alta.extraServices().getFirst().extraCode()).isEqualTo("V1");
@@ -168,41 +168,41 @@ class PrepaidVatShipmentIT extends BaseIntegration {
 
     @Test
     @DisplayName("a un destino sin esa marca NO se pide el prepago: allí el transportista no liquida nada")
-    void elDestinoSinLaMarcaNoPideElPrepago() {
+    void theDestinationWithoutTheFlagDoesNotRequestPrepayment() {
         // Estados Unidos está en DDP como todos los destinos activos, pero fuera del régimen IOSS: pedir
         // ahí el prepago haría fallar el alta del envío y el pedido se quedaría sin guía.
-        sembrarRegla("US", "DDP", false);
+        seedRule("US", "DDP", false);
 
-        YunExpressRequests.CreateShipment alta = altaDeEnvio(pedido("US", 1, VALOR_BAJO_CENTS));
+        YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("US", 1, LOW_VALUE_CENTS));
 
         assertThat(alta.extraServices()).isNullOrEmpty();
     }
 
     @Test
     @DisplayName("lo que decide es la columna del país: con el mismo destino y el mismo pedido, cambiarla cambia la petición")
-    void laColumnaDelPaisEsLaQueDecide() {
+    void theCountryColumnDecides() {
         // El caso que ninguna prueba unitaria puede dar por bueno: que el dato de la base llegue hasta el
         // cuerpo de la petición. Mismo país, mismo pedido, misma configuración: solo cambia la columna.
-        sembrarRegla("DE", "DDP", false);
-        despachar(pedido("DE", 1, VALOR_BAJO_CENTS));
+        seedRule("DE", "DDP", false);
+        dispatch(pedido("DE", 1, LOW_VALUE_CENTS));
 
         jdbcTemplate.update("UPDATE country_customs_rule SET carrier_prepays_vat = true,"
                 + " updated_at = now() WHERE country_code = 'DE'");
-        despachar(pedido("DE", 1, VALOR_BAJO_CENTS));
+        dispatch(pedido("DE", 1, LOW_VALUE_CENTS));
 
-        List<YunExpressRequests.CreateShipment> altas = altasCapturadas();
+        List<YunExpressRequests.CreateShipment> altas = capturedRegistrations();
         assertThat(altas).hasSize(2);
         assertThat(altas.getFirst().extraServices()).as("sin la marca, no se pide").isNullOrEmpty();
         assertThat(altas.getLast().extraServices()).as("con la marca, sí")
-                .extracting(YunExpressRequests.ExtraService::extraCode).containsExactly(SERVICIO_PREPAGO);
+                .extracting(YunExpressRequests.ExtraService::extraCode).containsExactly(PREPAYMENT_SERVICE);
     }
 
     @Test
     @DisplayName("un destino SIN regla aduanera configurada no pide el prepago: la falta de dato no lo inventa")
-    void unDestinoSinReglaNoPideElPrepago() {
+    void aDestinationWithoutRuleDoesNotRequestPrepayment() {
         // Suiza no tiene fila: la valoración sale neutra. Que un país sin configurar acabara pidiendo el
         // prepago sería lo peor de los dos mundos, porque el fallo aparecería al despachar y no al vender.
-        YunExpressRequests.CreateShipment alta = altaDeEnvio(pedido("CH", 1, VALOR_BAJO_CENTS));
+        YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("CH", 1, LOW_VALUE_CENTS));
 
         assertThat(alta.extraServices()).isNullOrEmpty();
     }
@@ -213,24 +213,24 @@ class PrepaidVatShipmentIT extends BaseIntegration {
 
     @Test
     @DisplayName("en DDU no se pide el prepago aunque el país lo tenga marcado: el impuesto lo paga quien recibe")
-    void enDduNoSePideElPrepago() {
+    void underDduPrepaymentIsNotRequested() {
         // Pedirlo aquí cobraría el impuesto dos veces: una al comercio por adelantado y otra al
         // destinatario al recibir.
-        sembrarRegla("MX", "DDU", true);
+        seedRule("MX", "DDU", true);
 
-        YunExpressRequests.CreateShipment alta = altaDeEnvio(pedido("MX", 1, VALOR_BAJO_CENTS));
+        YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("MX", 1, LOW_VALUE_CENTS));
 
         assertThat(alta.extraServices()).isNullOrEmpty();
     }
 
     @Test
     @DisplayName("por encima de la franquicia no se pide prepago ni IOSS: el régimen simplificado deja de aplicar")
-    void porEncimaDeLaFranquiciaNoSePidePrepagoNiIoss() {
+    void aboveTheDutyFreeThresholdNeitherPrepaymentNorIossIsRequested() {
         // Por encima del umbral el despacho es formal: el prepago no tiene dónde liquidarse y declarar el
         // IOSS hace que la aduana rechace la liquidación. Los dos van juntos, y aquí caen juntos.
-        sembrarRegla("ES", "DDP", true);
+        seedRule("ES", "DDP", true);
 
-        YunExpressRequests.CreateShipment alta = altaDeEnvio(pedido("ES", 1, VALOR_ALTO_CENTS));
+        YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("ES", 1, VALOR_ALTO_CENTS));
 
         assertThat(alta.extraServices()).isNullOrEmpty();
         assertThat(alta.customsNumber()).isNull();
@@ -242,16 +242,16 @@ class PrepaidVatShipmentIT extends BaseIntegration {
 
     @Test
     @DisplayName("si el pedido se reparte en varios bultos, TODAS las guías piden el prepago, no solo la primera")
-    void todasLasGuiasDelPedidoRepartidoPidenElPrepago() {
+    void allWaybillsOfTheSplitOrderRequestPrepayment() {
         // El límite de peso del canal parte el pedido en dos envíos independientes. Una guía sin el extra
         // es un paquete que llega con el IVA sin liquidar: el cliente paga en destino lo que ya pagó.
-        sembrarRegla("ES", "DDP", true);
+        seedRule("ES", "DDP", true);
 
-        List<YunExpressRequests.CreateShipment> altas = altasDeEnvio(pedido("ES", 2, VALOR_BAJO_CENTS));
+        List<YunExpressRequests.CreateShipment> altas = shipmentRegistrations(pedido("ES", 2, LOW_VALUE_CENTS));
 
         assertThat(altas).as("dos unidades de 500 g no caben en un bulto de 600 g").hasSize(2);
         assertThat(altas).allSatisfy(alta -> assertThat(alta.extraServices())
-                .extracting(YunExpressRequests.ExtraService::extraCode).containsExactly(SERVICIO_PREPAGO));
+                .extracting(YunExpressRequests.ExtraService::extraCode).containsExactly(PREPAYMENT_SERVICE));
     }
 
     /* ==================================================================================
@@ -272,27 +272,27 @@ class PrepaidVatShipmentIT extends BaseIntegration {
             // El interruptor: si la cuenta del transportista no tiene dado de alta el servicio, mandarlo
             // hace fallar el alta de TODOS los envíos, y eso hay que poder apagarlo sin desplegar.
             "nexadrop.yunexpress.prepaid-vat-service-code="})
-    class ConElServicioDeshabilitado {
+    class WithTheServiceDisabled {
 
         @Test
         @DisplayName("vaciando la propiedad de configuración deja de pedirse el prepago, sin tocar el código")
-        void vaciarLaPropiedadApagaElPrepago() {
-            sembrarRegla("ES", "DDP", true);
+        void emptyingThePropertyDisablesPrepayment() {
+            seedRule("ES", "DDP", true);
 
-            YunExpressRequests.CreateShipment alta = altaDeEnvio(pedido("ES", 1, VALOR_BAJO_CENTS));
+            YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("ES", 1, LOW_VALUE_CENTS));
 
             assertThat(alta.extraServices()).isNullOrEmpty();
         }
 
         @Test
         @DisplayName("apagar el prepago no arrastra al IOSS: el envío se sigue declarando con el número del comercio")
-        void apagarElPrepagoNoSeLlevaPorDelanteElIoss() {
+        void disablingPrepaymentDoesNotRemoveTheIoss() {
             // El interruptor tiene que ser quirúrgico. Si además dejara de declararse el IOSS, apagar un
             // servicio del transportista cambiaría el régimen fiscal del envío, que es otra decisión y
             // mucho más grave.
-            sembrarRegla("ES", "DDP", true);
+            seedRule("ES", "DDP", true);
 
-            YunExpressRequests.CreateShipment alta = altaDeEnvio(pedido("ES", 1, VALOR_BAJO_CENTS));
+            YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("ES", 1, LOW_VALUE_CENTS));
 
             assertThat(alta.customsNumber()).isNotNull();
             assertThat(alta.customsNumber().iossCode()).isEqualTo(IOSS);
@@ -304,16 +304,16 @@ class PrepaidVatShipmentIT extends BaseIntegration {
      * ================================================================================== */
 
     /** El cuerpo de la ÚNICA alta de envío que produce el pedido. */
-    private YunExpressRequests.CreateShipment altaDeEnvio(Order pedido) {
-        List<YunExpressRequests.CreateShipment> altas = altasDeEnvio(pedido);
+    private YunExpressRequests.CreateShipment shipmentRegistration(Order order) {
+        List<YunExpressRequests.CreateShipment> altas = shipmentRegistrations(order);
         assertThat(altas).as("el pedido tenía que producir una sola guía").hasSize(1);
         return altas.getFirst();
     }
 
     /** Despacha el pedido y devuelve los cuerpos que se le iban a mandar al transportista, uno por bulto. */
-    private List<YunExpressRequests.CreateShipment> altasDeEnvio(Order pedido) {
-        despachar(pedido);
-        return altasCapturadas();
+    private List<YunExpressRequests.CreateShipment> shipmentRegistrations(Order order) {
+        dispatch(order);
+        return capturedRegistrations();
     }
 
     /**
@@ -323,8 +323,8 @@ class PrepaidVatShipmentIT extends BaseIntegration {
      * ({@code FulfillmentService.createShipment} es {@code @Transactional}): la declaración aduanera
      * recorre las traducciones del producto, que son perezosas, y sin sesión abierta no se podrían leer.
      */
-    private void despachar(Order pedido) {
-        new TransactionTemplate(transacciones).executeWithoutResult(estado -> envios.createShipments(pedido));
+    private void dispatch(Order order) {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> shipments.createShipments(order));
     }
 
     /**
@@ -332,14 +332,14 @@ class PrepaidVatShipmentIT extends BaseIntegration {
      * ACUMULATIVOS: un caso que despacha dos veces los recibe los dos, que es justo lo que hace falta
      * para comparar el antes y el después de cambiar la regla del país.
      */
-    private List<YunExpressRequests.CreateShipment> altasCapturadas() {
-        ArgumentCaptor<Object> cuerpos = ArgumentCaptor.forClass(Object.class);
-        verify(transportista, atLeastOnce()).post(eq(RUTA_ALTA), cuerpos.capture());
-        return cuerpos.getAllValues().stream().map(YunExpressRequests.CreateShipment.class::cast).toList();
+    private List<YunExpressRequests.CreateShipment> capturedRegistrations() {
+        ArgumentCaptor<Object> bodies = ArgumentCaptor.forClass(Object.class);
+        verify(carrier, atLeastOnce()).post(eq(CREATE_PATH), bodies.capture());
+        return bodies.getAllValues().stream().map(YunExpressRequests.CreateShipment.class::cast).toList();
     }
 
     /** Respuesta del transportista dando la guía por creada; lo que devuelva no altera lo que se le mandó. */
-    private static JsonNode respuestaConGuia() {
+    private static JsonNode responseWithWaybill() {
         try {
             return JSON.readTree("""
                     {"success":true,"result":{"waybill_number":"YT2621101299000001","tracking_number":"LX1ES"}}
@@ -357,33 +357,33 @@ class PrepaidVatShipmentIT extends BaseIntegration {
      * @param intrinsecoCents valor de los bienes que se declara: es sobre él sobre el que se mide la
      *                        franquicia, así que decide si el régimen simplificado aplica
      */
-    private Order pedido(String pais, int unidades, int intrinsecoCents) {
+    private Order pedido(String pais, int unidades, int intrinsicCents) {
         OrderItem linea = new OrderItem();
-        linea.setProductId(productoId);
+        linea.setProductId(productId);
         linea.setQuantity(unidades);
-        linea.setUnitPriceCents(intrinsecoCents / unidades);
+        linea.setUnitPriceCents(intrinsicCents / unidades);
         linea.setTitleSnapshot("Cotton T-shirt");
         // Nombre en chino: el transportista rechaza la guía si falta o si no lleva ideogramas.
         linea.setProductTitleZh("棉T恤");
         linea.setProductTitles(Map.of("en", "Cotton T-shirt"));
         linea.setSkuSnapshot("SKU-1");
 
-        Order pedido = new Order();
-        pedido.setId(UUID.randomUUID());
-        pedido.setOrderNumber("NX-PREPAGO-" + pais);
-        pedido.setCurrency("USD");
-        pedido.setShippingCountry(pais);
+        Order order = new Order();
+        order.setId(UUID.randomUUID());
+        order.setOrderNumber("NX-PREPAGO-" + pais);
+        order.setCurrency("USD");
+        order.setShippingCountry(pais);
         // Con su transportista y su canal: sin ellos la guía no se emite.
-        pedido.setShippingCarrier("YUNEXPRESS");
-        pedido.setShippingChannelCode("THPHR");
-        pedido.setShippingFullName("Ana López");
-        pedido.setShippingLine1("Calle Mayor 1");
-        pedido.setShippingCity("Zaragoza");
-        pedido.setShippingPostalCode("50001");
-        pedido.setSubtotalCents(intrinsecoCents);
-        pedido.setDiscountCents(0);
-        pedido.setItems(new ArrayList<>(List.of(linea)));
-        return pedido;
+        order.setShippingCarrier("YUNEXPRESS");
+        order.setShippingChannelCode("THPHR");
+        order.setShippingFullName("Ana López");
+        order.setShippingLine1("Calle Mayor 1");
+        order.setShippingCity("Zaragoza");
+        order.setShippingPostalCode("50001");
+        order.setSubtotalCents(intrinsicCents);
+        order.setDiscountCents(0);
+        order.setItems(new ArrayList<>(List.of(linea)));
+        return order;
     }
 
     /**
@@ -394,39 +394,39 @@ class PrepaidVatShipmentIT extends BaseIntegration {
      * dependa de la tasa de cambio del día ni de la caché de divisas: lo que se mide es a qué lado del
      * umbral cae el pedido, no cuánto vale el umbral, que ya certifica {@code CustomsDutyIT}.
      */
-    private void sembrarRegla(String pais, String modoFiscal, boolean prepagaElTransportista) {
-        sembrarRegla(pais, modoFiscal, prepagaElTransportista, "V1");
+    private void seedRule(String pais, String taxMode, boolean carrierPrepays) {
+        seedRule(pais, taxMode, carrierPrepays, "V1");
     }
 
     /**
      * @param servicioDePrepago código que hay que pedirle al transportista, o {@code null} si el canal ya
      *                          va DDP por contrato y no hay que pedirle nada
      */
-    private void sembrarRegla(String pais, String modoFiscal, boolean prepagaElTransportista,
-            String servicioDePrepago) {
+    private void seedRule(String pais, String taxMode, boolean carrierPrepays,
+            String prepaymentService) {
         jdbcTemplate.update(
                 "INSERT INTO country_customs_rule (id, country_code, tax_mode,"
                         + " de_minimis_amount, de_minimis_currency, over_threshold_policy, handling_fee_cents,"
                         + " handling_percent_bps, carrier_prepays_vat, vat_prepay_service_code, active,"
                         + " created_at, updated_at)"
                         + " VALUES (?, ?, ?, ?, 'USD', 'SURCHARGE', 0, 0, ?, ?, true, now(), now())",
-                UUID.randomUUID(), pais, modoFiscal, FRANQUICIA_USD, prepagaElTransportista, servicioDePrepago);
+                UUID.randomUUID(), pais, taxMode, DUTY_FREE_THRESHOLD_USD, carrierPrepays, prepaymentService);
     }
 
     /**
      * Producto con lo que la declaración aduanera necesita: partida arancelaria, peso y traducción al
      * inglés. Sin peso no habría reparto en bultos que comprobar.
      */
-    private UUID insertarProducto() {
+    private UUID insertProduct() {
         UUID id = UUID.randomUUID();
-        String sufijo = id.toString().substring(0, 8);
+        String suffix = id.toString().substring(0, 8);
         jdbcTemplate.update(
                 "INSERT INTO product (id, slug, external_id, source, title_zh, status, moq,"
                         + " base_price, currency, shipping_cny, iva_cny, weight_grams, hs_code, customs_material,"
                         + " customs_usage, created_at, updated_at)"
                         + " VALUES (?, ?, ?, 'TEST', '棉T恤', 'ACTIVE', 1, 45.0000, 'USD', 0, 0, ?, '6109100000',"
                         + " 'Cotton', 'Daily wear', now(), now())",
-                id, "producto-" + sufijo, "ext-" + sufijo, PESO_UNIDAD_GRAMOS);
+                id, "producto-" + suffix, "ext-" + suffix, UNIT_WEIGHT_GRAMS);
         jdbcTemplate.update("INSERT INTO product_translation (id, product_id, language, title, created_at,"
                 + " updated_at) VALUES (gen_random_uuid(), ?, 'en', 'Cotton T-shirt', now(), now())", id);
         return id;

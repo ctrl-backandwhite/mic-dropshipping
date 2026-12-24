@@ -79,7 +79,7 @@ public class ProductIndexSchema {
     private static final String DEFINITION = "opensearch/products-index.json";
 
     /** Los que llevan diccionario de sinónimos. El chino no: su campo usa el analizador {@code cjk}. */
-    private static final List<String> IDIOMAS_CON_SINONIMOS = List.of("es", "en", "pt", "fr", "it", "de", "nl");
+    private static final List<String> LANGUAGES_WITH_SYNONYMS = List.of("es", "en", "pt", "fr", "it", "de", "nl");
 
     private final OpenSearchClient client;
 
@@ -98,8 +98,8 @@ public class ProductIndexSchema {
     public boolean createIfMissing(String logicalName) throws IOException {
         String index = indexName(logicalName);
         if (exists(index)) {
-            avisaSiNoLoCreamosNosotros(index);
-            avisaSiFaltanLosSinonimos(index);
+            warnIfNotCreatedByUs(index);
+            warnIfSynonymsMissing(index);
             return false;
         }
         String body = new ClassPathResource(DEFINITION).getContentAsString(StandardCharsets.UTF_8);
@@ -144,12 +144,12 @@ public class ProductIndexSchema {
      * <p>Sin el aviso la carencia es invisible: teclear «trainers», «baskets» o «turnschuhe» devuelve
      * cero, que es indistinguible de «no hay ese producto».
      */
-    private void avisaSiFaltanLosSinonimos(String index) {
+    private void warnIfSynonymsMissing(String index) {
         try (Response r = client.generic()
                 .execute(Requests.builder().endpoint("/" + index + "/_settings").method("GET").build())) {
-            String cuerpo = r.getBody().map(Body::bodyAsString).orElse("");
-            List<String> faltan = IDIOMAS_CON_SINONIMOS.stream()
-                    .filter(idioma -> !cuerpo.contains("nx_" + idioma + "_search")).toList();
+            String body = r.getBody().map(Body::bodyAsString).orElse("");
+            List<String> faltan = LANGUAGES_WITH_SYNONYMS.stream()
+                    .filter(language -> !body.contains("nx_" + language + "_search")).toList();
             if (!faltan.isEmpty()) {
                 log.warn("::> [SEARCH] al índice '{}' le faltan los analizadores de sinónimos de {}: en esos "
                         + "idiomas un sinónimo devolverá CERO. Se aplican sin reindexar con "
@@ -160,11 +160,11 @@ public class ProductIndexSchema {
         }
     }
 
-    private void avisaSiNoLoCreamosNosotros(String index) {
+    private void warnIfNotCreatedByUs(String index) {
         try (Response r = client.generic()
                 .execute(Requests.builder().endpoint("/" + index + "/_mapping/field/status").method("GET").build())) {
-            String cuerpo = r.getBody().map(Body::bodyAsString).orElse("");
-            if (!cuerpo.contains("\"type\":\"keyword\"")) {
+            String body = r.getBody().map(Body::bodyAsString).orElse("");
+            if (!body.contains("\"type\":\"keyword\"")) {
                 log.error("::> [SEARCH] el índice '{}' NO nació de la plantilla: 'status' no es keyword, así que "
                         + "el filtro de visibilidad no casa y la búsqueda devolverá CERO siempre. Lo habrá creado "
                         + "una indexación adelantada. Se arregla borrando el índice y reiniciando, para que se "

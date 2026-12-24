@@ -12,7 +12,7 @@ Comprobado en el OMS el 19-dic-2026 con NX-1796735158-7081 (botas a España): su
 ## La regla (decisión del titular, art. 78 de la Directiva del IVA)
 
 El valor declarado es lo que paga el comprador **sin el propio impuesto**: `subtotal − descuento + shipping_cents`
-(= `total − tax`), repartido por bulto y por partida. Implementado en `ValorDeclaradoDelPedido` (función pura):
+(= `total − tax`), repartido por bulto y por partida. Implementado en `OrderDeclaredValue` (función pura):
 
 | Concepto | Reparto |
 |---|---|
@@ -42,7 +42,7 @@ puede llegar al tope aunque la mercancía no: se **parte** (nunca se bloquea la 
 
 El valor declarado de un bulto depende del porte y los derechos, y estos del número de bultos:
 
-* `RepartoPorTopeDeclarado.aplica(bultosPorPeso, tope, descuento, porteCobrado, arancelCobrado)` es pura y parte SIEMPRE del
+* `SplitByDeclaredCap.aplica(bultosPorPeso, tope, descuento, porteCobrado, arancelCobrado)` es pura y parte SIEMPRE del
   reparto por peso. El porte se atribuye por peso (la tarifa por bulto solo se conoce al cotizar) y los derechos por partidas.
 * **Checkout** (`CheckoutTotalsService.computeConTope`, usado por el cobro y por la vista previa): itera «reparte con los totales
   conocidos → recotiza los bultos resultantes → recalcula derechos» hasta que el reparto no cambia (tope de 5 vueltas).
@@ -78,7 +78,7 @@ líneas conocido (`FourPxFulfillmentService` ~793-808 y ~1335-1350) que no se co
 ## Pedido dividido por clase (19-dic-2026)
 
 Cuando el pedido viaja DIVIDIDO (bolsos por una línea general y relojes con pila por la de batería, `docs/envio-mixto.md`), el
-valor declarado y el reparto del porte se calculan **bulto a bulto con el mismo reparto por clase** (`RepartoPorClase`), y el
+valor declarado y el reparto del porte se calculan **bulto a bulto con el mismo reparto por clase** (`SplitByClass`), y el
 porte de cada bulto se tarifa con el canal de SU clase (`order_shipping_group`). Las reglas de arriba no cambian: lo que cambia es
 qué bultos hay y qué tarifa lleva cada uno.
 
@@ -89,11 +89,11 @@ los paquetes». El valor de cada bulto contra el que se mide la franquicia del d
 y el tope de valor declarado es **lo que el comprador paga por la mercancía**: precio de lista menos su parte del descuento total
 del pedido (cupón o referido + descuento por la compra, que ya va sumado en `discount_cents`).
 
-- **Una sola función:** `ValorDeclaradoDelPedido.unidadesNetas(unidades, descuento)` prorratea el descuento entre las unidades con
+- **Una sola función:** `OrderDeclaredValue.unidadesNetas(unidades, descuento)` prorratea el descuento entre las unidades con
   el mismo resto mayor que la declaración. `CustomsDutyLinesService.parcelsOf(..., descuento, ...)` (cobro) y
-  `DeclaracionDelPedido.unidadesDe(order)` (emisión, con `order.getDiscountCents()`) la aplican, así que cobro y emisión reparten
-  igual. Quien recibe unidades ya netas pasa descuento 0 a lo que descuenta por su cuenta (`RepartoPorTopeDeclarado.aplica`,
-  `DeclaracionDelPedido.valorDeclarado`): restarlo dos veces declararía de menos.
+  `OrderDeclaration.unidadesDe(order)` (emisión, con `order.getDiscountCents()`) la aplican, así que cobro y emisión reparten
+  igual. Quien recibe unidades ya netas pasa descuento 0 a lo que descuenta por su cuenta (`SplitByDeclaredCap.aplica`,
+  `OrderDeclaration.valorDeclarado`): restarlo dos veces declararía de menos.
 - **Ejemplo:** diez relojes de 15,50 con 5,00 de subvención por unidad a España. Bruto 155 (> 150) pero neto 110: la partida se
   cuenta, el arancel es 5 y el descuento por la compra 45 (antes: arancel 0 y descuento 50).
 - **Convergencia.** El descuento por la compra depende de si la partida se cuenta, y esto de cuánto es el neto. `computeConTope`
@@ -106,7 +106,7 @@ del pedido (cupón o referido + descuento por la compra, que ya va sumado en `di
   no converger se rechaza con `SHIPPING_NOT_AVAILABLE`. Antes se cobraba el estado «con la partida contada» guardando otro
   descuento, y la emisión repartía con ese otro.
 - **Contrato del transportista.** El tope es POR BULTO y en NETO, y se comprueban TODOS los bultos (máximos y mínimos: 4PX US 1,
-  MA 5, ZA 5), como hace la emisión (`CanalDelEnvio.verifica`). El filtro previo de opciones
+  MA 5, ZA 5), como hace la emisión (`ShipmentChannel.verifica`). El filtro previo de opciones
   (`CheckoutTotalsService.opcionesQueNoAdmitenElValorPorBulto`, en cobro, vista previa y recotización) reparte con el descuento ya
   conocido (cupón o referido) y mide cada bulto, SIN restar la bolsa del arancel: el descuento por la compra solo se sabe al
   calcular los totales. Puede por eso dejar pasar una opción cuyo bulto pequeño incumple un mínimo una vez descontada la bolsa, y
@@ -119,7 +119,7 @@ del pedido (cupón o referido + descuento por la compra, que ya va sumado en `di
 
 ## Certificación de las guías desde el checkout (20-dic-2026)
 
-`GuiasDesdeElCheckoutIT` recorre checkout real → pedido PAGADO → `forward` admin → `FulfillmentService.createShipment` con
+`WaybillsFromCheckoutIT` recorre checkout real → pedido PAGADO → `forward` admin → `FulfillmentService.createShipment` con
 la clase real `YunExpressFulfillmentService` y el `YunExpressClient` real contra un servidor HTTP local que captura el
 cuerpo de `/v1/order/package/create` (la URL base es 127.0.0.1; nunca llega a YunExpress). Cubre: subvención con bruto > 150 y
 neto < 150 (1 guía), 2 bultos por peso, 2 bultos por tope de valor, mixto G+B (una guía por canal de clase) y México. Afirma

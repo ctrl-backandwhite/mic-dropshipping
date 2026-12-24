@@ -1,11 +1,11 @@
 package com.nx036.dropshipping.application.usecase.impl;
 
-import com.nx036.dropshipping.application.service.AvisoEnElIdioma;
-import com.nx036.dropshipping.application.usecase.NotificationUseCase.TextoDeAviso;
+import com.nx036.dropshipping.application.service.LocalizedNotice;
+import com.nx036.dropshipping.application.usecase.NotificationUseCase.NoticeText;
 import com.nx036.dropshipping.application.usecase.SupportTicketUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.common.domain.enums.Idiomas;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 import com.nx036.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nx036.dropshipping.domain.enums.UserRole;
 import com.nx036.dropshipping.domain.model.PlatformNotification;
@@ -134,15 +134,15 @@ public class SupportTicketUseCaseImpl implements SupportTicketUseCase {
         String snippet = text.length() > 120 ? text.substring(0, 120) + "…" : text;
         if (fromSupport) {
             // El aviso va en el idioma del dueño del ticket (es quien lo lee), no en el del agente que responde.
-            User dueno = userRepository.getById(ticket.getUserId());
-            String lang = Idiomas.corto(dueno == null ? null : dueno.getLanguage());
-            Map<String, String> datos = Map.of("subject", ticket.getSubject() == null ? "" : ticket.getSubject());
+            User owner = userRepository.getById(ticket.getUserId());
+            String lang = Languages.shortened(owner == null ? null : owner.getLanguage());
+            Map<String, String> data = Map.of("subject", ticket.getSubject() == null ? "" : ticket.getSubject());
             // El título se traduce; el cuerpo es lo que ha escrito el agente.
             notificationRepository.save(PlatformNotification.builder().userId(ticket.getUserId())
-                    .title(ServiceNoticeLabel.SUPPORT_REPLY_TITLE.of(lang, datos)).body(snippet)
+                    .title(ServiceNoticeLabel.SUPPORT_REPLY_TITLE.of(lang, data)).body(snippet)
                     .eventType("SUPPORT_REPLY").channel("IN_APP")
-                    .payload(AvisoEnElIdioma.conTextos(
-                            l -> new TextoDeAviso(ServiceNoticeLabel.SUPPORT_REPLY_TITLE.of(l, datos), snippet)))
+                    .payload(LocalizedNotice.withTexts(
+                            l -> new NoticeText(ServiceNoticeLabel.SUPPORT_REPLY_TITLE.of(l, data), snippet)))
                     .build());
         } else {
             List<User> admins = userRepository.findAll().stream().filter(u -> u.getRole() == UserRole.ADMIN).toList();

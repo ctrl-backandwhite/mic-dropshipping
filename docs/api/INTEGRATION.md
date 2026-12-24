@@ -1274,7 +1274,7 @@ cuerpo que `POST /api/auth/login`: `token`, `refreshToken`, `tokenType`, `expire
 El backend comprueba la firma con las claves de Google, el emisor (`accounts.google.com`), la **audiencia** —el
 cliente OAuth **web** de NX036, que es el `serverClientId` que la app pasa a Android—, la caducidad, que el
 `nonce` del token sea el que viene en el cuerpo, que el correo esté verificado y que el token no se haya usado ya: cada ID token abre UNA sesión (se anota su SHA-256 en Redis hasta que caduca), porque el `nonce` lo genera la app y viaja dentro del token, así que por sí solo no impide repetirlo. Las reglas de la cuenta son las
-MISMAS que en el acceso web (`AccesoConGoogle`).
+MISMAS que en el acceso web (`GoogleSignIn`).
 
 Errores, todos `401` con su código traducido por `X-Lang`. Aquí el motivo SÍ se dice: solo se llega con un
 token que Google firmó para esa persona.
@@ -1369,7 +1369,7 @@ texto; uno que no es de los ocho cae en `es`. **Cuenta nueva con Google**: nace 
 (`X-Lang` / `Accept-Language`), ya no siempre con `es`. El alta con correo y contraseña sigue tomando el `language`
 que envía el formulario.
 
-Normas de redacción (las vigila `TextosOchoIdiomasTest`): portugués de Portugal y de usted («a sua encomenda»);
+Normas de redacción (las vigila `EightLanguageTextsTest`): portugués de Portugal y de usted («a sua encomenda»);
 alemán, neerlandés, italiano y español de tú; francés de «vous»; chino de «您» y con signos de ancho completo.
 
 ### Topes y permisos (22-dic-2026)
@@ -1462,7 +1462,7 @@ testigos guardados tienen que venir cifrados: un valor en claro no se acepta.
 Se cifran con AES-256-GCM antes de tocar la BD: los `accessToken` de las shops conectadas, el secreto 2FA,
 el email de PayPal guardado, la clave privada de los JWK y, desde la v194 (9-dic-2026), los datos de cobro de
 los afiliados (`bank_holder`, `bank_iban`, `paypal_email` y sus copias `dest_*` en `affiliate_payout`, vía
-`CifradoEnReposoConverter`). La API no cambia: el afiliado sigue viendo el IBAN enmascarado y el admin lo
+`EncryptedAtRestConverter`). La API no cambia: el afiliado sigue viendo el IBAN enmascarado y el admin lo
 recibe legible en `/api/admin/affiliates/payouts/pending`. AES-256 es resistente a un ordenador cuántico
 (ADR 0001). Formato del valor guardado:
 

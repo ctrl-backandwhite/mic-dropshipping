@@ -65,26 +65,26 @@ class Cov08ContactServiceTest {
         return ArgumentCaptor.forClass(PlatformNotification.class);
     }
 
-    private void adminExiste(String email) {
+    private void adminExists(String email) {
         when(userRepository.findAll()).thenReturn(List.of(user(UserRole.ADMIN, email)));
     }
 
     // ─────────────────────── validación ───────────────────────
 
     @Test
-    void unEmailSinArrobaSeRechazaAntesDeAvisarANadie() {
+    void anEmailWithoutAtSignIsRejectedBeforeNotifyingAnyone() {
         assertThatThrownBy(() -> service.submit("Ana", "ana.example.com", "Hola", "Mensaje"))
                 .isInstanceOf(BusinessException.class);
         verifyNoInteractions(notificationRepository, emailQueue);
     }
 
     @Test
-    void unEmailAusenteSeRechaza() {
+    void aMissingEmailIsRejected() {
         assertThatThrownBy(() -> service.submit("Ana", null, "Hola", "Mensaje")).isInstanceOf(BusinessException.class);
     }
 
     @Test
-    void unMensajeVacioSeRechaza() {
+    void anEmptyMessageIsRejected() {
         // Solo espacios: sin esto, cada admin recibiría una notificación sin contenido.
         assertThatThrownBy(() -> service.submit("Ana", "ana@example.com", "Hola", "   "))
                 .isInstanceOf(BusinessException.class);
@@ -92,9 +92,9 @@ class Cov08ContactServiceTest {
     }
 
     @Test
-    void unMensajeDesmesuradoSeRecortaACuatroMilCaracteres() {
+    void anOversizedMessageIsTrimmedTo4000Characters() {
         // Sin el recorte, un envío automatizado podría reventar la columna de la notificación.
-        adminExiste("admin@nx.local");
+        adminExists("admin@nx.local");
 
         service.submit("Ana", "ana@example.com", "Asunto", "x".repeat(5000));
 
@@ -106,7 +106,7 @@ class Cov08ContactServiceTest {
     // ─────────────────────── reparto ───────────────────────
 
     @Test
-    void cadaAdministradorRecibeLaSolicitudYSoloLosAdministradores() {
+    void eachAdminReceivesTheRequestAndOnlyAdmins() {
         when(userRepository.findAll()).thenReturn(List.of(user(UserRole.ADMIN, "a1@nx.local"),
                 user(UserRole.ADMIN, "a2@nx.local"), user(UserRole.USER, "cliente@nx.local")));
 
@@ -119,9 +119,9 @@ class Cov08ContactServiceTest {
     }
 
     @Test
-    void elCorreoAlAdminLlevaComoReplyToElEmailDelRemitente() {
+    void theEmailToTheAdminCarriesTheSenderEmailAsReplyTo() {
         // Es lo que permite al admin responder desde su bandeja y que la respuesta le llegue al usuario.
-        adminExiste("admin@nx.local");
+        adminExists("admin@nx.local");
 
         service.submit("Ana", "ana@example.com", "Duda", "Tengo una duda");
 
@@ -130,7 +130,7 @@ class Cov08ContactServiceTest {
     }
 
     @Test
-    void unAdminSinEmailNoBloqueaElRestoDelReparto() {
+    void anAdminWithoutEmailDoesNotBlockTheRestOfTheDelivery() {
         when(userRepository.findAll()).thenReturn(List.of(user(UserRole.ADMIN, null), user(UserRole.ADMIN, "   ")));
 
         service.submit("Ana", "ana@example.com", "Duda", "Tengo una duda");
@@ -141,8 +141,8 @@ class Cov08ContactServiceTest {
     }
 
     @Test
-    void sinNombreLaSolicitudSeIdentificaPorElEmail() {
-        adminExiste("admin@nx.local");
+    void withoutNameTheRequestIsIdentifiedByEmail() {
+        adminExists("admin@nx.local");
 
         service.submit("  ", "ana@example.com", "Duda", "Tengo una duda");
 
@@ -152,8 +152,8 @@ class Cov08ContactServiceTest {
     }
 
     @Test
-    void sinAsuntoElTituloNoArrastraUnSeparadorSuelto() {
-        adminExiste("admin@nx.local");
+    void withoutSubjectTheTitleDoesNotCarryADanglingSeparator() {
+        adminExists("admin@nx.local");
 
         service.submit("Ana", "ana@example.com", null, "Tengo una duda");
 
@@ -163,10 +163,10 @@ class Cov08ContactServiceTest {
     }
 
     @Test
-    void elTextoDelUsuarioSeEscapaAntesDeMeterloEnElCorreo() {
+    void userTextIsEscapedBeforeBeingPutInTheEmail() {
         // El cuerpo se pinta con th:utext: sin escapar, cualquiera podría inyectar HTML en la bandeja
         // del administrador desde un formulario público.
-        adminExiste("admin@nx.local");
+        adminExists("admin@nx.local");
 
         service.submit("<b>Ana</b>", "ana@example.com", "Duda", "Hola <script>alert(1)</script>\nadios");
 
@@ -175,21 +175,21 @@ class Cov08ContactServiceTest {
         assertThat((String) vars.getValue().get("bodyHtml")).doesNotContain("<script>").contains("&lt;script&gt;")
                 .contains("<br/>");
         @SuppressWarnings("unchecked")
-        List<List<String>> detalles = (List<List<String>>) vars.getValue().get("details");
-        assertThat(detalles.get(0).get(1)).isEqualTo("&lt;b&gt;Ana&lt;/b&gt;");
+        List<List<String>> details = (List<List<String>>) vars.getValue().get("details");
+        assertThat(details.get(0).get(1)).isEqualTo("&lt;b&gt;Ana&lt;/b&gt;");
     }
 
     // ─────────────────────── respuesta del admin ───────────────────────
 
     @Test
-    void laRespuestaDelAdminExigeDestinatarioValido() {
+    void theAdminReplyRequiresAValidRecipient() {
         assertThatThrownBy(() -> service.replyTo("sin-arroba", "Asunto", "Cuerpo"))
                 .isInstanceOf(BusinessException.class);
         verifyNoInteractions(emailQueue);
     }
 
     @Test
-    void laRespuestaDelAdminExigeAsuntoYMensaje() {
+    void theAdminReplyRequiresSubjectAndMessage() {
         assertThatThrownBy(() -> service.replyTo("ana@example.com", "  ", "Cuerpo"))
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.replyTo("ana@example.com", "Asunto", "  "))
@@ -198,7 +198,7 @@ class Cov08ContactServiceTest {
     }
 
     @Test
-    void laRespuestaDelAdminSeEnviaAlUsuarioConLaPlantillaDeNotificacion() {
+    void theAdminReplyIsSentToTheUserWithTheNotificationTemplate() {
         service.replyTo("  ana@example.com  ", "Sobre tu pedido", "Ya esta resuelto");
 
         ArgumentCaptor<Map<String, Object>> vars = varsCaptor();
@@ -209,7 +209,7 @@ class Cov08ContactServiceTest {
     }
 
     @Test
-    void laRespuestaDelAdminTambienSeRecortaACuatroMilCaracteres() {
+    void theAdminReplyIsAlsoTrimmedTo4000Characters() {
         service.replyTo("ana@example.com", "Asunto", "y".repeat(4500));
 
         ArgumentCaptor<Map<String, Object>> vars = varsCaptor();

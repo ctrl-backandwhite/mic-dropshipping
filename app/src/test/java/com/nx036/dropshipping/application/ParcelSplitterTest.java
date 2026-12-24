@@ -36,7 +36,7 @@ class ParcelSplitterTest {
     }
 
     @Test
-    void sinLimitesTodoViajaEnUnSoloBulto() {
+    void withoutLimitsEverythingTravelsInOneParcel() {
         List<Bin> bins = ParcelSplitter.split(units(10, 900, 1500), new Limits(0, 0, 0));
 
         assertThat(bins).hasSize(1);
@@ -44,7 +44,7 @@ class ParcelSplitterTest {
     }
 
     @Test
-    void reparteCuandoSeExcedeElPesoDelCanal() {
+    void splitsWhenChannelWeightIsExceeded() {
         // 6 unidades de 900 g con tope de 2 kg -> caben 2 por bulto (1800 g), es decir 3 bultos.
         List<Bin> bins = ParcelSplitter.split(units(6, 900, 100), new Limits(2000, 0, 0));
 
@@ -52,7 +52,7 @@ class ParcelSplitterTest {
     }
 
     @Test
-    void reparteCuandoSeExcedeElValorDeclarado() {
+    void splitsWhenDeclaredValueIsExceeded() {
         // 4 unidades de 10 $ con tope de 24 $ -> 2 por bulto.
         List<Bin> bins = ParcelSplitter.split(units(4, 100, 1000), new Limits(0, 2400, 0));
 
@@ -60,7 +60,7 @@ class ParcelSplitterTest {
     }
 
     @Test
-    void respetaAmbosLimitesALaVez() {
+    void respectsBothLimitsAtOnce() {
         List<Unit> mixed = List.of(unit(0, 1500, 500), unit(1, 600, 2000), unit(2, 300, 300), unit(3, 1900, 100));
 
         List<Bin> bins = ParcelSplitter.split(mixed, new Limits(2000, 2400, 0));
@@ -74,10 +74,10 @@ class ParcelSplitterTest {
     }
 
     @Test
-    void unArticuloQueNoCabeNiSoloViajaAparteYNoBloqueaAlResto() {
-        List<Unit> conPesado = List.of(unit(0, 5000, 100), unit(1, 500, 100), unit(2, 500, 100));
+    void anItemThatDoesNotFitAloneTravelsApartWithoutBlockingTheRest() {
+        List<Unit> withHeavy = List.of(unit(0, 5000, 100), unit(1, 500, 100), unit(2, 500, 100));
 
-        List<Bin> bins = ParcelSplitter.split(conPesado, new Limits(2000, 0, 0));
+        List<Bin> bins = ParcelSplitter.split(withHeavy, new Limits(2000, 0, 0));
 
         // El pesado va solo; los otros dos comparten bulto.
         assertThat(bins).hasSize(2);
@@ -86,7 +86,7 @@ class ParcelSplitterTest {
     }
 
     @Test
-    void elRepartoNoPierdeNiDuplicaUnidades() {
+    void splitNeitherLosesNorDuplicatesUnits() {
         List<Bin> bins = ParcelSplitter.split(units(17, 700, 450), new Limits(2000, 2400, 0));
 
         assertThat(bins.stream().mapToInt(b -> b.units().size()).sum()).isEqualTo(17);
@@ -95,19 +95,19 @@ class ParcelSplitterTest {
     }
 
     @Test
-    void seSabeCuantasUnidadesDeCadaLineaLlevaCadaBulto() {
-        List<Unit> dosLineas = List.of(unit(0, 900, 100), unit(0, 900, 100), unit(1, 900, 100));
+    void unitsOfEachLineInEachParcelAreKnown() {
+        List<Unit> twoLines = List.of(unit(0, 900, 100), unit(0, 900, 100), unit(1, 900, 100));
 
-        List<Bin> bins = ParcelSplitter.split(dosLineas, new Limits(2000, 0, 0));
+        List<Bin> bins = ParcelSplitter.split(twoLines, new Limits(2000, 0, 0));
 
-        int totalLinea0 = bins.stream().mapToInt(b -> b.quantityOfLine(0)).sum();
-        int totalLinea1 = bins.stream().mapToInt(b -> b.quantityOfLine(1)).sum();
-        assertThat(totalLinea0).isEqualTo(2);
-        assertThat(totalLinea1).isEqualTo(1);
+        int totalLine0 = bins.stream().mapToInt(b -> b.quantityOfLine(0)).sum();
+        int totalLine1 = bins.stream().mapToInt(b -> b.quantityOfLine(1)).sum();
+        assertThat(totalLine0).isEqualTo(2);
+        assertThat(totalLine1).isEqualTo(1);
     }
 
     @Test
-    void unPedidoVacioDevuelveUnBultoParaNoRomperElFlujo() {
+    void anEmptyOrderReturnsOneParcelSoTheFlowDoesNotBreak() {
         List<Bin> bins = ParcelSplitter.split(List.of(), new Limits(2000, 2400, 0));
 
         assertThat(bins).hasSize(1);
@@ -115,18 +115,18 @@ class ParcelSplitterTest {
     }
 
     @Test
-    void tambienSePuedeLimitarPorNumeroDeArticulos() {
+    void itemCountCanAlsoBeLimited() {
         List<Bin> bins = ParcelSplitter.split(units(5, 100, 100), new Limits(0, 0, 2));
 
         assertThat(bins).hasSize(3).allSatisfy(b -> assertThat(b.units()).hasSizeLessThanOrEqualTo(2));
     }
 
     @Test
-    void elCasoRealDelPedidoRechazadoSeResuelveEnVariosBultos() {
+    void theRealRejectedOrderCaseIsSolvedWithSeveralParcels() {
         // Pedido de 11,853 kg y 70,21 $ que BPA rechazó entero (máx 2 kg / 24 $).
-        List<Unit> pedido = List.of(unit(0, 4000, 2500), unit(1, 300, 1200), unit(2, 300, 1200), unit(3, 7253, 3121));
+        List<Unit> order = List.of(unit(0, 4000, 2500), unit(1, 300, 1200), unit(2, 300, 1200), unit(3, 7253, 3121));
 
-        List<Bin> bins = ParcelSplitter.split(pedido, new Limits(2000, 2400, 0));
+        List<Bin> bins = ParcelSplitter.split(order, new Limits(2000, 2400, 0));
 
         assertThat(bins).isNotEmpty();
         // Los dos artículos que sí caben quedan dentro de límites; los que no, viajan solos.
@@ -140,7 +140,7 @@ class ParcelSplitterTest {
     private static final int DIVISOR = 8000;
 
     /** Un bolso del caso real: 350 g, 280x200x110 mm de producto, sin batería. */
-    private static Unit bolso(int line) {
+    private static Unit bag(int line) {
         return new Unit(line, 350, 3000, 280, 200, 110, false);
     }
 
@@ -150,39 +150,39 @@ class ParcelSplitterTest {
     }
 
     @Test
-    void dosBolsosYUnRelojSePartenPorVolumenAunqueSoloPesenOchocientosGramos() {
+    void twoBagsAndAWatchSplitByVolumeThoughOnly800Grams() {
         // Qué se rompía en producción: 810 g reales caben en 2 kg, pero apilados miden 280x200x300 mm =
         // 2.100 g facturables a divisor 8000, y la tarifa guardada solo llega a 2.000 g: el pedido salía
         // «sin canal admisible». El reparto tiene que contar el peso que tarifa el transportista.
-        List<Unit> carrito = List.of(bolso(0), bolso(0), reloj(1));
+        List<Unit> cart = List.of(bag(0), bag(0), reloj(1));
 
-        List<Bin> bins = ParcelSplitter.split(carrito, new Limits(2000, 0, 0).conDivisor(DIVISOR));
+        List<Bin> bins = ParcelSplitter.split(cart, new Limits(2000, 0, 0).withDivisor(DIVISOR));
 
         assertThat(bins).hasSize(2);
         assertThat(bins).anySatisfy(b -> assertThat(b.units()).hasSize(2));
     }
 
     @Test
-    void conDivisorCeroElReparteEsElDeSiempreYSoloMiraElPesoReal() {
-        List<Unit> carrito = List.of(bolso(0), bolso(0), reloj(1));
+    void withZeroDivisorSplitIsAsUsualAndOnlyLooksAtActualWeight() {
+        List<Unit> cart = List.of(bag(0), bag(0), reloj(1));
 
-        assertThat(ParcelSplitter.split(carrito, new Limits(2000, 0, 0))).hasSize(1);
-        assertThat(ParcelSplitter.split(carrito, new Limits(2000, 0, 0).conDivisor(0))).hasSize(1);
-        assertThat(ParcelSplitter.split(carrito, new Limits(2000, 0, 0, true))).hasSize(1);
+        assertThat(ParcelSplitter.split(cart, new Limits(2000, 0, 0))).hasSize(1);
+        assertThat(ParcelSplitter.split(cart, new Limits(2000, 0, 0).withDivisor(0))).hasSize(1);
+        assertThat(ParcelSplitter.split(cart, new Limits(2000, 0, 0, true))).hasSize(1);
     }
 
     @Test
-    void unBolsoYUnRelojCabenJuntosPorqueSuVolumenNoLlegaAlTope() {
+    void aBagAndAWatchFitTogetherAsTheirVolumeIsBelowTheCap() {
         // 280x200x190 mm / 8000 = 1.330 g: dentro de 2 kg.
-        List<Bin> bins = ParcelSplitter.split(List.of(bolso(0), reloj(1)), new Limits(2000, 0, 0).conDivisor(DIVISOR));
+        List<Bin> bins = ParcelSplitter.split(List.of(bag(0), reloj(1)), new Limits(2000, 0, 0).withDivisor(DIVISOR));
 
         assertThat(bins).hasSize(1);
     }
 
     @Test
-    void dosBolsosYDosRelojesSalenEnDosBultosQueCotizaElCanal() {
-        List<Bin> bins = ParcelSplitter.split(List.of(bolso(0), bolso(0), reloj(1), reloj(1)),
-                new Limits(2000, 0, 0).conDivisor(DIVISOR));
+    void twoBagsAndTwoWatchesGoInTwoParcelsTheChannelQuotes() {
+        List<Bin> bins = ParcelSplitter.split(List.of(bag(0), bag(0), reloj(1), reloj(1)),
+                new Limits(2000, 0, 0).withDivisor(DIVISOR));
 
         assertThat(bins).hasSize(2);
         // Y ninguno pasa de 2 kg facturables: el que se cotiza no pide una tarifa que no existe.
@@ -191,26 +191,26 @@ class ParcelSplitterTest {
     }
 
     @Test
-    void unaUnidadSinMedidasNoAportaVolumen() {
+    void aUnitWithoutMeasuresAddsNoVolume() {
         // Mismo criterio que binDe: solo cuentan las unidades con las tres medidas.
-        Unit sinMedidas = new Unit(0, 900, 100, 0, 0, 0, false);
+        Unit withoutMeasures = new Unit(0, 900, 100, 0, 0, 0, false);
 
-        assertThat(ParcelSplitter.pesoFacturable(List.of(sinMedidas, sinMedidas), List.of(), DIVISOR)).isEqualTo(1800);
+        assertThat(ParcelSplitter.pesoFacturable(List.of(withoutMeasures, withoutMeasures), List.of(), DIVISOR)).isEqualTo(1800);
     }
 
     @Test
-    void elPesoFacturableEsElMayorEntreElRealYElVolumetrico() {
-        assertThat(ParcelSplitter.pesoFacturable(List.of(bolso(0), bolso(0)), List.of(reloj(1)), DIVISOR))
+    void chargeableWeightIsTheGreaterOfActualAndVolumetric() {
+        assertThat(ParcelSplitter.pesoFacturable(List.of(bag(0), bag(0)), List.of(reloj(1)), DIVISOR))
                 .isEqualTo(2100);
         // Un bulto denso: el real gana al volumétrico.
-        Unit denso = new Unit(0, 1500, 100, 100, 100, 100, false);
-        assertThat(ParcelSplitter.pesoFacturable(List.of(denso), List.of(), DIVISOR)).isEqualTo(1500);
+        Unit dense = new Unit(0, 1500, 100, 100, 100, 100, false);
+        assertThat(ParcelSplitter.pesoFacturable(List.of(dense), List.of(), DIVISOR)).isEqualTo(1500);
     }
 
     @Test
-    void unaUnidadQueSolaSePasaPorVolumenViajaSolaYNoSeCuelga() {
-        Unit enorme = new Unit(0, 300, 100, 600, 500, 300, false); // 90.000.000 / 8000 = 11.250 g
-        List<Bin> bins = ParcelSplitter.split(List.of(enorme, bolso(1)), new Limits(2000, 0, 0).conDivisor(DIVISOR));
+    void aUnitOverVolumeAloneTravelsAloneWithoutHanging() {
+        Unit huge = new Unit(0, 300, 100, 600, 500, 300, false); // 90.000.000 / 8000 = 11.250 g
+        List<Bin> bins = ParcelSplitter.split(List.of(huge, bag(1)), new Limits(2000, 0, 0).withDivisor(DIVISOR));
 
         assertThat(bins).hasSize(2);
     }

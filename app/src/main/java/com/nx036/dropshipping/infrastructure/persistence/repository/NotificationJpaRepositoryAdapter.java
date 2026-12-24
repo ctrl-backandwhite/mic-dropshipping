@@ -32,5 +32,5 @@ public interface NotificationJpaRepositoryAdapter extends JpaRepository<Notifica
                  ORDER BY created_at DESC, id DESC
                 OFFSET :maximo)
             """, nativeQuery = true)
-    int borraLosAntiguos(@Param("userId") UUID userId, @Param("maximo") int maximo);
+    int deleteOldOnes(@Param("userId") UUID userId, @Param("maximo") int maximo);
 }

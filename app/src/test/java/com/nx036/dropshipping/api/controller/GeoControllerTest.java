@@ -19,7 +19,7 @@ class GeoControllerTest {
     private final GeoController controller = new GeoController(countryCurrency);
 
     @BeforeEach
-    void porDefectoUsd() {
+    void defaultsToUsd() {
         // El servicio real nunca devuelve null: ante cualquier país que no pueda resolver, devuelve USD.
         // El mock tiene que comportarse igual, o los casos de país ausente o inválido comprueban un null
         // que en producción no puede darse.
@@ -39,7 +39,7 @@ class GeoControllerTest {
     }
 
     @Test
-    void sinPais_devuelveUsd() {
+    void noCountry_returnsUsd() {
         PricingCountryHolder.clear();
         GeoController.GeoResponse r = controller.geo();
         assertThat(r.country()).isNull();
@@ -47,7 +47,7 @@ class GeoControllerTest {
     }
 
     @Test
-    void paisUE_conDivisaActiva_devuelveEsaDivisa() {
+    void euCountry_withActiveCurrency_returnsThatCurrency() {
         when(countryCurrency.forCountry("ES")).thenReturn("EUR");
         PricingCountryHolder.set("ES");
         GeoController.GeoResponse r = controller.geo();
@@ -56,7 +56,7 @@ class GeoControllerTest {
     }
 
     @Test
-    void paisConDivisaNoSoportada_caeEnUsd() {
+    void countryWithUnsupportedCurrency_fallsBackToUsd() {
         // Quien decide que COP no vale es el servicio; aquí solo se comprueba que el controlador
         // devuelve lo que aquel diga.
         when(countryCurrency.forCountry("CO")).thenReturn("USD");
@@ -65,7 +65,7 @@ class GeoControllerTest {
     }
 
     @Test
-    void paisSinDivisaConocida_caeEnUsd() {
+    void countryWithoutKnownCurrency_fallsBackToUsd() {
         // "ZZ" es sintácticamente ISO-2, así que el controlador lo pasa; el servicio devuelve USD.
         when(countryCurrency.forCountry("ZZ")).thenReturn("USD");
         PricingCountryHolder.set("ZZ");
@@ -73,7 +73,7 @@ class GeoControllerTest {
     }
 
     @Test
-    void cabeceraXCountryArbitraria_noSeRefleja_yCaeEnUsd() {
+    void arbitraryXCountryHeader_isNotReflected_andFallsBackToUsd() {
         // Saneo: una X-Country inyectada (larga / con símbolos) NO debe reflejarse; country=null, moneda USD.
         PricingCountryHolder.set("<script>alert(1)</script>");
         GeoController.GeoResponse r1 = controller.geo();

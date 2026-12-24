@@ -41,8 +41,8 @@ public class CheckoutTotalsService {
 
     private final CountryTaxService taxService;
     private final CustomsValuationService customsValuationService;
-    private final FulfillmentProviderSelector transportistas;
-    private final CarrierContractService contrato;
+    private final FulfillmentProviderSelector carriers;
+    private final CarrierContractService contract;
     private final CustomsDutyLinesService customsDutyLines;
 
     /**
@@ -57,17 +57,17 @@ public class CheckoutTotalsService {
      * @param plan                el plan DIVIDIDO (un canal por clase de bultos) o {@code null} si el pedido
      *                            viaja junto por {@code canal}. Con plan, {@code canal} es el del grupo general
      */
-    public record Envio(String carrier, String canal, int valorDeclaradoCents, PlanDeEnvio plan) {
+    public record Envio(String carrier, String canal, int declaredValueCents, ShippingPlan plan) {
 
         /** Envío junto, por una sola línea. */
-        public Envio(String carrier, String canal, int valorDeclaradoCents) {
-            this(carrier, canal, valorDeclaradoCents, null);
+        public Envio(String carrier, String canal, int declaredValueCents) {
+            this(carrier, canal, declaredValueCents, null);
         }
 
         /** El envío de una opción: junto, o dividido si la opción es la combinación de dos líneas. */
-        public static Envio de(ShippingOption opcion, int valorDeclaradoCents) {
-            PlanDeEnvio plan = PlanDeEnvio.de(opcion);
-            return new Envio(opcion.carrier(), plan != null ? plan.canalGeneral() : opcion.code(), valorDeclaradoCents,
+        public static Envio de(ShippingOption opcion, int declaredValueCents) {
+            ShippingPlan plan = ShippingPlan.de(opcion);
+            return new Envio(opcion.carrier(), plan != null ? plan.canalGeneral() : opcion.code(), declaredValueCents,
                     plan);
         }
     }
@@ -80,9 +80,9 @@ public class CheckoutTotalsService {
      * una línea en el checkout y el cobro le aplicaría otra.
      */
     @Transactional(readOnly = true)
-    public List<ShippingOption> opcionesQueNoAdmitenElValor(ShippingQuote quote, String country,
-            int valorDeclaradoCents) {
-        return contrato.queNoAdmitenElValor(quote, country, valorDeclaradoCents);
+    public List<ShippingOption> optionsNotAcceptingValue(ShippingQuote quote, String country,
+            int declaredValueCents) {
+        return contract.thatRejectValue(quote, country, declaredValueCents);
     }
 
     /**
@@ -112,7 +112,7 @@ public class CheckoutTotalsService {
      */
     public record CheckoutTotals(int shippingBaseCents, int customsHandlingCents, int shippingCents, int taxCents,
             int taxRateBps, CustomsValuation customs, int shippingSubsidyCents, int customsSubsidyCents,
-            int descuentoCompraCents) {
+            int purchaseDiscountCents) {
 
         /** Sin subvención: el atajo de los llamantes y las pruebas que no la usan. */
         public CheckoutTotals(int shippingBaseCents, int customsHandlingCents, int shippingCents, int taxCents,
@@ -172,8 +172,8 @@ public class CheckoutTotalsService {
          * menos se cubre, y con el envío gratis sería una división por cero.
          */
         public int subsidyPercent() {
-            int sinBolsa = Math.addExact(shippingBaseCents, customsHandlingCents);
-            return sinBolsa <= 0 ? 0 : (int) Math.round(subsidyCents() * 100.0 / sinBolsa);
+            int withoutBag = Math.addExact(shippingBaseCents, customsHandlingCents);
+            return withoutBag <= 0 ? 0 : (int) Math.round(subsidyCents() * 100.0 / withoutBag);
         }
 
         /**
@@ -183,7 +183,7 @@ public class CheckoutTotalsService {
          *                                compra: ese lo resta aquí, porque es este cálculo el que lo conoce
          */
         public int totalCents(int discountedSubtotalCents) {
-            return Math.addExact(Math.addExact(discountedSubtotalCents - descuentoCompraCents, shippingCents),
+            return Math.addExact(Math.addExact(discountedSubtotalCents - purchaseDiscountCents, shippingCents),
                     taxCents);
         }
 
@@ -274,9 +274,9 @@ public class CheckoutTotalsService {
         TaxMode regimen = regimenDe(country, carrier);
         // El contrato es POR BULTO y se mide en NETO: los bultos que llegan aquí ya llevan el valor menos el descuento que se
         // está suponiendo (ver CustomsDutyLinesService.parcelsOf). Se comprueban TODOS, como hace la emisión
-        // (CanalDelEnvio.verifica): el contrato tiene máximos y también mínimos (4PX: US 1, MA 5, ZA 5), y un bulto pequeño
+        // (ShipmentChannel.verifica): el contrato tiene máximos y también mínimos (4PX: US 1, MA 5, ZA 5), y un bulto pequeño
         // incumple el mínimo aunque el mayor lo cumpla.
-        String topeDelTransportista = envio == null ? null : rechazoDeAlgunBulto(envio, country, parcels);
+        String carrierCap = envio == null ? null : rejectionOfAnyParcel(envio, country, parcels);
         int base = Math.max(0, shippingBaseCents);
         int intrinsic = Math.max(0, discountedSubtotalCents);
         int taxableBase = Math.addExact(intrinsic, base);
@@ -296,7 +296,7 @@ public class CheckoutTotalsService {
         int taxCents = seCobraAqui ? taxService.taxCentsFor(country, region, taxableBase) : 0;
 
         CustomsValuation customs = customsValuationService.valuate(country, intrinsic, taxCents, parcels, regimen,
-                topeDelTransportista);
+                carrierCap);
         int handling = customs.handlingFeeCents();
         if (log.isDebugEnabled() && (handling > 0 || customs.deMinimisExceeded())) {
             log.debug("Despacho {}: modo={} declarado={} umbralSuperado={} recargo={}", country, customs.taxMode(),
@@ -306,10 +306,10 @@ public class CheckoutTotalsService {
         // trasvase. Se llevan por separado además porque el resumen
         // enseña el porcentaje cubierto DE CADA UNO —«envío gratis, subsidio 100 %» y «arancel, subsidio
         // 40 %»—, y con un solo número no se puede.
-        Subsidy bolsas = subsidy != null ? subsidy : Subsidy.NONE;
-        int subvencionPorte = Math.min(Math.max(0, bolsas.shippingCents()), base);
-        int subvencionArancel = Math.min(Math.max(0, bolsas.dutyCents()), handling);
-        int porteCobrado = base - subvencionPorte;
+        Subsidy bags = subsidy != null ? subsidy : Subsidy.NONE;
+        int subvencionPorte = Math.min(Math.max(0, bags.shippingCents()), base);
+        int dutySubsidy = Math.min(Math.max(0, bags.dutyCents()), handling);
+        int chargedFreight = base - subvencionPorte;
 
         // La base imponible es lo que el comprador PAGA de verdad por la venta (art. 73 y 78 de la Directiva
         // del IVA): mercancía, porte cobrado y el arancel con la tasa de gestión de la UE que se le cobran.
@@ -325,7 +325,7 @@ public class CheckoutTotalsService {
         //
         // Lo DECLARADO no cambia: el valor intrínseco (umbral de 150 EUR) sigue siendo solo la mercancía.
         // Ver docs/aduana/BASE-IVA-UE-2026-12-09.md.
-        int arancelCobrado = handling - subvencionArancel;
+        int chargedDuty = handling - dutySubsidy;
         // LO QUE SOBRA DE LA BOLSA DEL ARANCEL VUELVE AL COMPRADOR (19-dic-2026, decisión del titular). El
         // subsidio va dentro del precio de CADA unidad, pero la aduana cobra 5 EUR por partida y bulto: con
         // tres camisetas iguales el comprador pagaba 15 EUR para un arancel de 5, y los 10 se quedaban como
@@ -333,8 +333,8 @@ public class CheckoutTotalsService {
         // transportista DDU). Se descuenta ANTES del IVA —es una rebaja del precio, no del impuesto—, así que
         // el IVA baja con él y lo declarado sigue siendo lo que el comprador paga sin impuestos. Nunca pasa
         // de la mercancía: el pedido no puede quedar en negativo.
-        int descuentoCompra = Math.min(Math.max(0, bolsas.dutyCents() - subvencionArancel), intrinsic);
-        if (descuentoCompra > 0) {
+        int purchaseDiscount = Math.min(Math.max(0, bags.dutyCents() - dutySubsidy), intrinsic);
+        if (purchaseDiscount > 0) {
             // El umbral de 150 EUR y el recargo de prepago se miden sobre la mercancía que de verdad se paga y se
             // declara: sin el descuento, un pedido legítimo podía quedar bloqueado por encima del umbral.
             //
@@ -342,20 +342,20 @@ public class CheckoutTotalsService {
             // por bulto se mide sobre su valor), y los bultos de `parcels` llevan el descuento que se SUPUSO fuera.
             // Si el descuento real difiere del supuesto, quien llama (computeConTope) vuelve a repartir y a contar con
             // el real, y se queda con el estado en que la partida se cuenta si oscila.
-            customs = customsValuationService.valuate(country, intrinsic - descuentoCompra, taxCents, parcels, regimen,
-                    topeDelTransportista);
+            customs = customsValuationService.valuate(country, intrinsic - purchaseDiscount, taxCents, parcels, regimen,
+                    carrierCap);
             handling = customs.handlingFeeCents();
-            subvencionArancel = Math.min(Math.max(0, bolsas.dutyCents()), handling);
-            arancelCobrado = handling - subvencionArancel;
-            descuentoCompra = Math.min(Math.max(0, bolsas.dutyCents() - subvencionArancel), intrinsic);
+            dutySubsidy = Math.min(Math.max(0, bags.dutyCents()), handling);
+            chargedDuty = handling - dutySubsidy;
+            purchaseDiscount = Math.min(Math.max(0, bags.dutyCents() - dutySubsidy), intrinsic);
         }
-        int baseCobrada = Math.addExact(Math.addExact(intrinsic - descuentoCompra, porteCobrado), arancelCobrado);
-        int taxCentsFinal = baseCobrada == taxableBase || !seCobraAqui
+        int chargedBase = Math.addExact(Math.addExact(intrinsic - purchaseDiscount, chargedFreight), chargedDuty);
+        int taxCentsFinal = chargedBase == taxableBase || !seCobraAqui
                 ? taxCents
-                : taxService.taxCentsFor(country, region, baseCobrada);
+                : taxService.taxCentsFor(country, region, chargedBase);
 
-        return new CheckoutTotals(base, handling, porteCobrado + (handling - subvencionArancel), taxCentsFinal,
-                taxRateBps, customs, subvencionPorte, subvencionArancel, descuentoCompra);
+        return new CheckoutTotals(base, handling, chargedFreight + (handling - dutySubsidy), taxCentsFinal,
+                taxRateBps, customs, subvencionPorte, dutySubsidy, purchaseDiscount);
     }
 
     /**
@@ -369,19 +369,19 @@ public class CheckoutTotalsService {
      * {@code compute} la rechaza: lo que se cobra lo decide siempre {@code compute}, con el descuento exacto.
      */
     @Transactional(readOnly = true)
-    public List<ShippingOption> opcionesQueNoAdmitenElValorPorBulto(ShippingQuote quote, String country,
-            List<CustomsDutyLinesService.Line> lineas, int descuentoCents) {
+    public List<ShippingOption> optionsNotAcceptingValuePerParcel(ShippingQuote quote, String country,
+            List<CustomsDutyLinesService.Line> lineas, int discountCents) {
         if (quote == null || quote.options() == null || quote.options().isEmpty()) {
             return List.of();
         }
         List<ShippingOption> rechazadas = new java.util.ArrayList<>();
         for (ShippingOption opcion : quote.options()) {
-            PlanDeEnvio plan = PlanDeEnvio.de(opcion);
+            ShippingPlan plan = ShippingPlan.de(opcion);
             String canal = plan != null ? plan.canalGeneral() : opcion.code();
-            List<CustomsDutyLinesService.DutyParcel> bultos = customsDutyLines.parcelsOf(lineas, opcion.carrier(),
-                    canal, plan, country, Math.max(0, descuentoCents), UnaryOperator.identity());
+            List<CustomsDutyLinesService.DutyParcel> splitParcels = customsDutyLines.parcelsOf(lineas, opcion.carrier(),
+                    canal, plan, country, Math.max(0, discountCents), UnaryOperator.identity());
             Envio envio = new Envio(opcion.carrier(), canal, 0, plan);
-            if (bultos.stream().anyMatch(b -> rechazoPorValor(envio, country, b.valueCents()) != null)) {
+            if (splitParcels.stream().anyMatch(b -> rejectionByValue(envio, country, b.valueCents()) != null)) {
                 rechazadas.add(opcion);
             }
         }
@@ -389,31 +389,31 @@ public class CheckoutTotalsService {
     }
 
     /** El límite del contrato que incumple ALGÚN bulto; sin bultos, el valor que traía el envío. {@code null} si todos lo cumplen. */
-    private String rechazoDeAlgunBulto(Envio envio, String country, List<CustomsDutyLinesService.DutyParcel> parcels) {
+    private String rejectionOfAnyParcel(Envio envio, String country, List<CustomsDutyLinesService.DutyParcel> parcels) {
         if (parcels == null || parcels.isEmpty()) {
-            return rechazoPorValor(envio, country, envio.valorDeclaradoCents());
+            return rejectionByValue(envio, country, envio.declaredValueCents());
         }
-        for (CustomsDutyLinesService.DutyParcel bulto : parcels) {
-            String rechazo = rechazoPorValor(envio, country, bulto.valueCents());
-            if (rechazo != null) {
-                return rechazo;
+        for (CustomsDutyLinesService.DutyParcel parcel : parcels) {
+            String rejection = rejectionByValue(envio, country, parcel.valueCents());
+            if (rejection != null) {
+                return rejection;
             }
         }
         return null;
     }
 
     /** El límite de valor del contrato que se supera, mirando la línea de cada clase si el plan es dividido. */
-    private String rechazoPorValor(Envio envio, String country, int valorCents) {
+    private String rejectionByValue(Envio envio, String country, int valorCents) {
         if (envio.plan() == null) {
-            return contrato.rechazoPorValor(envio.carrier(), envio.canal(), country, valorCents).orElse(null);
+            return contract.rejectionByValue(envio.carrier(), envio.canal(), country, valorCents).orElse(null);
         }
         return java.util.stream.Stream.of(envio.plan().canalGeneral(), envio.plan().canalBateria())
-                .map(canal -> contrato.rechazoPorValor(envio.carrier(), canal, country, valorCents))
+                .map(canal -> contract.rejectionByValue(envio.carrier(), canal, country, valorCents))
                 .flatMap(java.util.Optional::stream).findFirst().orElse(null);
     }
 
     /** Vueltas máximas del ajuste por tope de valor declarado; en la práctica converge en 1 o 2. */
-    private static final int MAX_VUELTAS_TOPE = 8;
+    private static final int MAX_CAP_ROUNDS = 8;
 
     /**
      * El desglose y los bultos con que se cobra, tras aplicar el tope de valor declarado.
@@ -424,7 +424,7 @@ public class CheckoutTotalsService {
      * @param cotizacion la cotización nueva (con todas las opciones) si hubo que repetirla; nulo si no
      * @param bultos     cuántos bultos salen
      */
-    public record ConTope(CheckoutTotals totals, ShippingOption opcion, ShippingQuote cotizacion, int bultos) {
+    public record WithLimit(CheckoutTotals totals, ShippingOption opcion, ShippingQuote cotizacion, int parcels) {
     }
 
     /**
@@ -432,15 +432,15 @@ public class CheckoutTotalsService {
      * valor declarado por bulto (19-dic-2026).
      *
      * <p>El valor declarado de un bulto incluye el porte y los derechos que se le cobran al comprador
-     * ({@link ValorDeclaradoDelPedido}); en la UE y México un bulto que con eso llega al tope del
-     * transportista se PARTE ({@link RepartoPorTopeDeclarado}), y el bulto extra paga su porte y sus
+     * ({@link OrderDeclaredValue}); en la UE y México un bulto que con eso llega al tope del
+     * transportista se PARTE ({@link SplitByDeclaredCap}), y el bulto extra paga su porte y sus
      * derechos. Eso exige recotizar los bultos resultantes y volver a contar las partidas; como los totales
      * a su vez deciden el reparto, se itera hasta que el reparto deja de cambiar (el reparto solo crece: la primera vuelta supone lo declarado por
      * debajo del real, así
      * que acaba; con un tope de vueltas por si acaso).
      *
      * <p>Los totales guardados en el pedido son los de la última vuelta: con ellos
-     * {@link RepartoPorTopeDeclarado#aplica} reproduce en la emisión exactamente el reparto cobrado.
+     * {@link SplitByDeclaredCap#aplica} reproduce en la emisión exactamente el reparto cobrado.
      *
      * @param elegida     la opción cotizada; si es nula no hay nada que recotizar y se calcula una vez
      * @param cotizados   los bultos con los que se cotizó {@code elegida}; si el reparto final es otro se recotiza
@@ -448,95 +448,95 @@ public class CheckoutTotalsService {
      * @param lineas      las líneas con peso y medidas REALES
      */
     @Transactional(readOnly = true)
-    public ConTope computeConTope(String country, String region, int discountedSubtotalCents, int discountCents,
-            ShippingOption elegida, int shippingBaseCents, List<ParcelSpec> cotizados,
+    public WithLimit computeWithCap(String country, String region, int discountedSubtotalCents, int discountCents,
+            ShippingOption chosen, int shippingBaseCents, List<ParcelSpec> quoted,
             List<CustomsDutyLinesService.Line> lineas, Subsidy subsidy, Envio envio,
             Function<List<ParcelSpec>, ShippingQuote> recotiza) {
-        CustomsValuationService.ReglaDeDeclarado regla = customsValuationService.reglaDeDeclarado(country);
-        int tope = regla.cobraSobreLoDeclarado() ? regla.topeCents() : 0;
-        String carrier = elegida != null ? elegida.carrier() : null;
+        CustomsValuationService.DeclaredValueRule rule = customsValuationService.declaredValueRule(country);
+        int tope = rule.chargesOnDeclared() ? rule.topeCents() : 0;
+        String carrier = chosen != null ? chosen.carrier() : null;
         // Con plan dividido el pedido lleva DOS canales: el reparto en bultos los pide por clase, no por uno solo.
-        PlanDeEnvio plan = envio == null ? null : envio.plan();
-        String canal = plan != null ? plan.canalGeneral() : elegida != null ? elegida.code() : null;
-        ShippingOption opcion = elegida;
-        ShippingQuote cotizacionNueva = null;
-        List<ParcelSpec> yaCotizados = cotizados;
-        int porteSupuesto = 0;
-        int arancelSupuesto = 0;
+        ShippingPlan plan = envio == null ? null : envio.plan();
+        String canal = plan != null ? plan.canalGeneral() : chosen != null ? chosen.code() : null;
+        ShippingOption opcion = chosen;
+        ShippingQuote newQuote = null;
+        List<ParcelSpec> alreadyQuoted = quoted;
+        int assumedFreight = 0;
+        int assumedDuty = 0;
         // El descuento por la compra también baja lo que se declara: lo que el comprador paga sin impuestos. La primera
         // vuelta supone la bolsa ENTERA como descuento (y porte y arancel a cero): así lo declarado arranca por debajo
         // del real y el reparto solo crece, sin partir en la primera vuelta un bulto que no hace falta partir.
-        int descuentoCompraSupuesto = Math.min(Math.max(0, subsidy == null ? 0 : subsidy.dutyCents()),
+        int assumedPurchaseDiscount = Math.min(Math.max(0, subsidy == null ? 0 : subsidy.dutyCents()),
                 Math.max(0, discountedSubtotalCents));
         CheckoutTotals totals = null;
-        int bultos = 0;
+        int splitParcels = 0;
         // Los estados de ENTRADA ya vistos. Un cambio de reparto con el mismo descuento NO es una oscilación: el porte y los
         // derechos suponen cosas distintas en la vuelta siguiente y el estado de entrada es otro. Solo si la iteración vuelve
         // a un estado de entrada completo (descuento, porte, arancel y bultos cotizados) está dando vueltas en círculo.
-        java.util.Set<EstadoDeEntrada> vistos = new java.util.HashSet<>();
-        for (int vuelta = 0; vuelta < MAX_VUELTAS_TOPE; vuelta++) {
-            if (!vistos
-                    .add(new EstadoDeEntrada(descuentoCompraSupuesto, porteSupuesto, arancelSupuesto, yaCotizados))) {
-                throw oscilaContraLaFranquicia(country, totals);
+        java.util.Set<EntryStatus> seenOnes = new java.util.HashSet<>();
+        for (int round = 0; round < MAX_CAP_ROUNDS; round++) {
+            if (!seenOnes
+                    .add(new EntryStatus(assumedPurchaseDiscount, assumedFreight, assumedDuty, alreadyQuoted))) {
+                throw oscillatesAroundAllowance(country, totals);
             }
-            RepartoCapturado capturado = new RepartoCapturado();
-            int porte = porteSupuesto;
-            int arancel = arancelSupuesto;
-            int descuento = discountCents + descuentoCompraSupuesto;
+            CapturedSplit capturado = new CapturedSplit();
+            int porte = assumedFreight;
+            int duty = assumedDuty;
+            int discount = discountCents + assumedPurchaseDiscount;
             // Descuento 0 al tope: parcelsOf ya entrega los bultos NETOS del descuento supuesto.
-            UnaryOperator<List<ParcelSplitter.Bin>> ajuste = porPeso -> capturado.registra(porPeso,
-                    RepartoPorTopeDeclarado.aplica(porPeso, tope, 0, porte, arancel));
+            UnaryOperator<List<ParcelSplitter.Bin>> adjustment = byWeight -> capturado.registra(byWeight,
+                    SplitByDeclaredCap.aplica(byWeight, tope, 0, porte, duty));
             List<CustomsDutyLinesService.DutyParcel> parcels = customsDutyLines.parcelsOf(lineas, carrier, canal, plan,
-                    country, descuento, ajuste);
-            bultos = capturado.usados == null ? 0 : capturado.usados.size();
-            if (opcion != null && recotiza != null && capturado.usados != null) {
-                List<ParcelSpec> especificaciones = capturado.usados.stream().map(ParcelSplitter.Bin::spec).toList();
-                if (!especificaciones.equals(yaCotizados)) {
-                    ShippingQuote nueva = recotiza.apply(especificaciones);
-                    yaCotizados = especificaciones;
-                    ShippingOption otra = opcionDe(nueva, opcion, country, envio, lineas, discountCents);
-                    if (otra == null) {
+                    country, discount, adjustment);
+            splitParcels = capturado.usedOnes == null ? 0 : capturado.usedOnes.size();
+            if (opcion != null && recotiza != null && capturado.usedOnes != null) {
+                List<ParcelSpec> especificaciones = capturado.usedOnes.stream().map(ParcelSplitter.Bin::spec).toList();
+                if (!especificaciones.equals(alreadyQuoted)) {
+                    ShippingQuote newOne = recotiza.apply(especificaciones);
+                    alreadyQuoted = especificaciones;
+                    ShippingOption other = opcionDe(newOne, opcion, country, envio, lineas, discountCents);
+                    if (other == null) {
                         // FALLA CERRADO (revisión de seguridad, 19-dic-2026). El reparto cambió y la opción elegida
                         // ya no se cotiza para él: seguir con su importe cobraría el porte de MENOS bultos y el resto
                         // lo pondría el comercio. Se pide elegir otra opción, como cuando ningún canal la admite.
                         throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE.name(),
                                 "Ningún canal de transporte admite este pedido para el destino indicado.");
                     }
-                    cotizacionNueva = nueva;
-                    opcion = otra;
+                    newQuote = newOne;
+                    opcion = other;
                 }
             }
             int base = opcion != null ? opcion.amountUsdCents() : shippingBaseCents;
             totals = compute(country, region, discountedSubtotalCents, base, parcels, subsidy, envio);
-            boolean repartoCambia = false;
-            if (tope > 0 && capturado.porPeso != null) {
-                List<ParcelSplitter.Bin> siguientes = RepartoPorTopeDeclarado.aplica(capturado.porPeso, tope, 0,
+            boolean splitChanges = false;
+            if (tope > 0 && capturado.byWeight != null) {
+                List<ParcelSplitter.Bin> nextOnes = SplitByDeclaredCap.aplica(capturado.byWeight, tope, 0,
                         totals.shippingNetCents(), totals.customsNetCents());
-                repartoCambia = !siguientes.equals(capturado.usados);
+                splitChanges = !nextOnes.equals(capturado.usedOnes);
             }
             // Converge cuando ni el reparto ni el descuento por la compra cambian: el descuento real es el supuesto.
-            boolean descuentoCambia = totals.descuentoCompraCents() != descuentoCompraSupuesto;
-            if (!repartoCambia && !descuentoCambia) {
+            boolean discountChanges = totals.purchaseDiscountCents() != assumedPurchaseDiscount;
+            if (!splitChanges && !discountChanges) {
                 break;
             }
-            porteSupuesto = totals.shippingNetCents();
-            arancelSupuesto = totals.customsNetCents();
-            descuentoCompraSupuesto = totals.descuentoCompraCents();
-            if (vuelta == MAX_VUELTAS_TOPE - 1) {
+            assumedFreight = totals.shippingNetCents();
+            assumedDuty = totals.customsNetCents();
+            assumedPurchaseDiscount = totals.purchaseDiscountCents();
+            if (round == MAX_CAP_ROUNDS - 1) {
                 // FALLA CERRADO: lo cobrado tiene que ser un estado convergido (los bultos contados con el mismo descuento
                 // que se guarda), o la emisión repartiría distinto de lo que se cobró.
                 log.warn("Reparto por tope de valor declarado sin converger en {} vueltas ({}): se rechaza",
-                        MAX_VUELTAS_TOPE, country);
+                        MAX_CAP_ROUNDS, country);
                 throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE.name(),
                         "Ningún canal de transporte admite este pedido para el destino indicado.");
             }
         }
-        return new ConTope(totals, opcion, cotizacionNueva, bultos);
+        return new WithLimit(totals, opcion, newQuote, splitParcels);
     }
 
     /** Lo que decide una vuelta del ajuste: si se repite, la iteración da vueltas en círculo. */
-    private record EstadoDeEntrada(int descuentoCompraSupuesto, int porteSupuesto, int arancelSupuesto,
-            List<ParcelSpec> cotizados) {
+    private record EntryStatus(int assumedPurchaseDiscount, int assumedFreight, int assumedDuty,
+            List<ParcelSpec> quoted) {
     }
 
     /**
@@ -546,7 +546,7 @@ public class CheckoutTotalsService {
      * ({@code CUSTOMS_THRESHOLD_EXCEEDED}), que es el que le dice al comprador lo que puede hacer —bajar el carrito por debajo
      * del límite— y que ya traduce el escaparate; {@code SHIPPING_NOT_AVAILABLE} le diría que no hay canal, que no es verdad.
      */
-    private static RuntimeException oscilaContraLaFranquicia(String country, CheckoutTotals totals) {
+    private static RuntimeException oscillatesAroundAllowance(String country, CheckoutTotals totals) {
         String limite = totals == null ? "" : totals.customs().deMinimisLabel();
         return new BusinessException("CUSTOMS_THRESHOLD_EXCEEDED",
                 "El valor de los productos supera el límite de importación de " + country
@@ -557,35 +557,35 @@ public class CheckoutTotalsService {
     }
 
     /** La misma opción (por código y transportista) en la cotización repetida, o nula si ya no se ofrece. */
-    private ShippingOption opcionDe(ShippingQuote nueva, ShippingOption anterior, String country, Envio envio,
-            List<CustomsDutyLinesService.Line> lineas, int descuentoCents) {
-        if (nueva == null || !nueva.supported() || nueva.options() == null || nueva.options().isEmpty()) {
+    private ShippingOption opcionDe(ShippingQuote newOne, ShippingOption anterior, String country, Envio envio,
+            List<CustomsDutyLinesService.Line> lineas, int discountCents) {
+        if (newOne == null || !newOne.supported() || newOne.options() == null || newOne.options().isEmpty()) {
             return null;
         }
         // Por BULTO y en neto, la misma medida que compute y la emisión.
-        ShippingQuote ofrecible = ShippingOptionResolver.sin(nueva,
-                opcionesQueNoAdmitenElValorPorBulto(nueva, country, lineas, descuentoCents));
+        ShippingQuote ofrecible = ShippingOptionResolver.without(newOne,
+                optionsNotAcceptingValuePerParcel(newOne, country, lineas, discountCents));
         // EXACTA, nunca «la más barata»: plan, canal, transportista y envío ya están fijados con la opción elegida, y
         // caer a otra cobraría con un plan y guardaría el pedido con otro (revisión de seguridad, 19-dic-2026). En una
         // combinada, además, han de ser los mismos componentes.
-        return ofrecible.options().stream().filter(o -> mismaOpcion(o, anterior)).findFirst().orElse(null);
+        return ofrecible.options().stream().filter(o -> sameOption(o, anterior)).findFirst().orElse(null);
     }
 
-    private static boolean mismaOpcion(ShippingOption o, ShippingOption anterior) {
+    private static boolean sameOption(ShippingOption o, ShippingOption anterior) {
         if (o.code() == null || anterior.code() == null || !o.code().equalsIgnoreCase(anterior.code())) {
             return false;
         }
         if (o.carrier() == null || anterior.carrier() == null || !o.carrier().equalsIgnoreCase(anterior.carrier())) {
             return false;
         }
-        if (o.esMixta() != anterior.esMixta()) {
+        if (o.isMixed() != anterior.isMixed()) {
             return false;
         }
-        if (!o.esMixta()) {
+        if (!o.isMixed()) {
             return true;
         }
         for (int i = 0; i < 2; i++) {
-            if (!o.componentes().get(i).code().equalsIgnoreCase(anterior.componentes().get(i).code())) {
+            if (!o.components().get(i).code().equalsIgnoreCase(anterior.components().get(i).code())) {
                 return false;
             }
         }
@@ -593,22 +593,22 @@ public class CheckoutTotalsService {
     }
 
     /** Lo que el gancho del reparto vio: los bultos por peso y los que quedaron tras el tope. */
-    private static final class RepartoCapturado {
-        private List<ParcelSplitter.Bin> porPeso;
-        private List<ParcelSplitter.Bin> usados;
+    private static final class CapturedSplit {
+        private List<ParcelSplitter.Bin> byWeight;
+        private List<ParcelSplitter.Bin> usedOnes;
 
-        private List<ParcelSplitter.Bin> registra(List<ParcelSplitter.Bin> porPeso, List<ParcelSplitter.Bin> usados) {
-            this.porPeso = porPeso;
-            this.usados = usados;
-            return usados;
+        private List<ParcelSplitter.Bin> registra(List<ParcelSplitter.Bin> byWeight, List<ParcelSplitter.Bin> usedOnes) {
+            this.byWeight = byWeight;
+            this.usedOnes = usedOnes;
+            return usedOnes;
         }
     }
 
     /** El régimen del transportista que lleva el paquete; si no se sabe quién es, el del país. */
     private TaxMode regimenDe(String country, String carrier) {
-        TaxMode delPais = customsValuationService.taxModeFor(country);
-        return transportistas.llamado(carrier).map(transportista -> transportista.taxModeFor(country))
+        TaxMode ofCountry = customsValuationService.taxModeFor(country);
+        return carriers.named(carrier).map(quotedCarrier -> quotedCarrier.taxModeFor(country))
                 // Un proveedor que no sepa contestar no puede dejar el cálculo sin régimen.
-                .filter(modo -> modo != null).orElse(delPais);
+                .filter(mode -> mode != null).orElse(ofCountry);
     }
 }

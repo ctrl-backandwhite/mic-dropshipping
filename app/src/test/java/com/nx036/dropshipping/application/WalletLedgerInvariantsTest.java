@@ -108,11 +108,11 @@ class WalletLedgerInvariantsTest {
                     if (actual.isEmpty()) {
                         return false;
                     }
-                    long nuevo = actual.get().getBalanceUsdCents() + (long) inv.getArgument(1);
-                    if (nuevo < 0) {
+                    long newOne = actual.get().getBalanceUsdCents() + (long) inv.getArgument(1);
+                    if (newOne < 0) {
                         return false;
                     }
-                    actual.get().setBalanceUsdCents(nuevo);
+                    actual.get().setBalanceUsdCents(newOne);
                     return true;
                 });
         org.mockito.Mockito.lenient().when(walletRepository.currentBalanceCents(any())).thenAnswer(
@@ -123,7 +123,7 @@ class WalletLedgerInvariantsTest {
     // ---------------------------------------------------------------- no gastar lo que no hay
 
     @Test
-    void noSeCobraMasDeLoQueHayEnElMonedero() {
+    void cannotChargeMoreThanTheWalletHolds() {
         Wallet w = wallet(5_000L, 0L);
 
         assertThatThrownBy(() -> subject.charge(userId, 5_001L, orderId, "k1", "Pedido"))
@@ -134,7 +134,7 @@ class WalletLedgerInvariantsTest {
     }
 
     @Test
-    void cobrarExactamenteElSaldoDisponibleSiSePuedeYDejaElMonederoACero() {
+    void chargingExactlyTheAvailableBalanceWorksAndLeavesTheWalletAtZero() {
         Wallet w = wallet(5_000L, 0L);
 
         WalletTransaction tx = useCase().charge(userId, 5_000L, orderId, "k1", "Pedido");
@@ -146,7 +146,7 @@ class WalletLedgerInvariantsTest {
 
     @ParameterizedTest
     @ValueSource(longs = {0L, -1L, -100_000L})
-    void noSeAdmiteUnCargoDeImporteCeroONegativo(long amount) {
+    void aChargeOfZeroOrNegativeAmountIsNotAllowed(long amount) {
         // Un cargo negativo sería un abono encubierto: dinero regalado sin pasar por la pasarela.
         wallet(5_000L, 0L);
 
@@ -158,7 +158,7 @@ class WalletLedgerInvariantsTest {
 
     @ParameterizedTest
     @ValueSource(longs = {0L, -1L})
-    void noSeAdmiteUnAbonoDeImporteCeroONegativo(long amount) {
+    void aCreditOfZeroOrNegativeAmountIsNotAllowed(long amount) {
         wallet(5_000L, 0L);
 
         assertThatThrownBy(() -> subject.deposit(userId, amount, null, "k1", "Recarga"))
@@ -168,25 +168,25 @@ class WalletLedgerInvariantsTest {
     // ---------------------------------------------------------------- idempotencia
 
     @Test
-    void repetirElMismoAbonoConLaMismaClaveNoDuplicaElSaldo() {
+    void repeatingTheSameCreditWithTheSameKeyDoesNotDuplicateTheBalance() {
         // Es la protección que sostiene los reintentos de webhook: el mismo cobro puede llegar dos veces.
         Wallet w = wallet(0L, 0L);
-        WalletTransaction ya = WalletTransaction.builder().id(UUID.randomUUID()).amountUsdCents(2_500L).build();
-        when(txRepository.findByIdempotencyKey("deposit-1")).thenReturn(Optional.of(ya));
+        WalletTransaction existing = WalletTransaction.builder().id(UUID.randomUUID()).amountUsdCents(2_500L).build();
+        when(txRepository.findByIdempotencyKey("deposit-1")).thenReturn(Optional.of(existing));
 
-        assertThat(useCase().deposit(userId, 2_500L, null, "deposit-1", "Recarga")).isSameAs(ya);
+        assertThat(useCase().deposit(userId, 2_500L, null, "deposit-1", "Recarga")).isSameAs(existing);
 
         assertThat(w.getBalanceUsdCents()).isZero();
         verify(txRepository, never()).save(any());
     }
 
     @Test
-    void repetirElMismoCargoConLaMismaClaveNoCobraDosVeces() {
+    void repeatingTheSameChargeWithTheSameKeyDoesNotChargeTwice() {
         Wallet w = wallet(10_000L, 0L);
-        WalletTransaction ya = WalletTransaction.builder().id(UUID.randomUUID()).amountUsdCents(-5_000L).build();
-        when(txRepository.findByIdempotencyKey("order-1")).thenReturn(Optional.of(ya));
+        WalletTransaction existing = WalletTransaction.builder().id(UUID.randomUUID()).amountUsdCents(-5_000L).build();
+        when(txRepository.findByIdempotencyKey("order-1")).thenReturn(Optional.of(existing));
 
-        assertThat(useCase().charge(userId, 5_000L, orderId, "order-1", "Pedido")).isSameAs(ya);
+        assertThat(useCase().charge(userId, 5_000L, orderId, "order-1", "Pedido")).isSameAs(existing);
 
         assertThat(w.getBalanceUsdCents()).isEqualTo(10_000L);
     }
@@ -194,12 +194,12 @@ class WalletLedgerInvariantsTest {
     // ---------------------------------------------------------------- el libro cuadra
 
     @Test
-    void cadaMovimientoDejaAnotadoElSaldoResultante() {
+    void eachMovementRecordsTheResultingBalance() {
         // Sin balanceAfter no se puede reconstruir el libro ni detectar un descuadre.
         Wallet w = wallet(10_000L, 0L);
 
-        WalletTransaction abono = useCase().deposit(userId, 2_500L, null, "d1", "Recarga");
-        assertThat(abono.getBalanceAfterCents()).isEqualTo(12_500L);
+        WalletTransaction credit = useCase().deposit(userId, 2_500L, null, "d1", "Recarga");
+        assertThat(credit.getBalanceAfterCents()).isEqualTo(12_500L);
         assertThat(w.getBalanceUsdCents()).isEqualTo(12_500L);
 
         WalletTransaction cargo = useCase().charge(userId, 2_000L, orderId, "c1", "Pedido");
@@ -208,7 +208,7 @@ class WalletLedgerInvariantsTest {
     }
 
     @Test
-    void elMovimientoDejaConstanciaDelPedidoOElPagoQueLoOrigino() {
+    void theMovementRecordsTheOrderOrPaymentThatOriginatedIt() {
         // La trazabilidad es lo que permite responder "¿por qué me han cobrado esto?".
         wallet(10_000L, 0L);
         UUID paymentId = UUID.randomUUID();
@@ -220,7 +220,7 @@ class WalletLedgerInvariantsTest {
     // ---------------------------------------------------------------- ajustes manuales del admin
 
     @Test
-    void unAjusteManualNegativoNoPuedeDejarElSaldoEnNegativo() {
+    void aNegativeManualAdjustmentCannotLeaveTheBalanceNegative() {
         Wallet w = wallet(1_000L, 0L);
 
         assertThatThrownBy(() -> subject.adminAdjustEntry(userId, -1_001L, "Corrección", "a1"))
@@ -230,7 +230,7 @@ class WalletLedgerInvariantsTest {
     }
 
     @Test
-    void unAjusteManualNegativoValidoSiDescuenta() {
+    void aValidNegativeManualAdjustmentDoesDeduct() {
         // DROP-603: los ajustes negativos llegaron a fallar; se comprueba que siguen funcionando.
         Wallet w = wallet(5_000L, 0L);
 
@@ -241,7 +241,7 @@ class WalletLedgerInvariantsTest {
     }
 
     @Test
-    void unAjusteManualExigeExplicacionYNoAdmiteImporteCero() {
+    void aManualAdjustmentRequiresAReasonAndRejectsZeroAmount() {
         // Un movimiento de dinero hecho a mano sin motivo escrito es imposible de auditar después.
         wallet(5_000L, 0L);
 
@@ -256,7 +256,7 @@ class WalletLedgerInvariantsTest {
     }
 
     @Test
-    void elIngresoManualDelAdminQuedaEtiquetadoAunqueNoSeEscribaMotivo() {
+    void theAdminManualDepositIsLabelledEvenWithoutAReason() {
         wallet(0L, 0L);
 
         WalletTransaction tx = useCase().adminTopup(userId, 5_000L, null, "t1");
@@ -266,7 +266,7 @@ class WalletLedgerInvariantsTest {
     }
 
     @Test
-    void operarSobreUnMonederoQueNoExisteFalla() {
+    void operatingOnAMissingWalletFails() {
         when(walletRepository.findByUserId(userId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> subject.charge(userId, 100L, orderId, "k1", "Pedido"))
@@ -274,7 +274,7 @@ class WalletLedgerInvariantsTest {
     }
 
     @Test
-    void abrirElMonederoDeUnUsuarioNuevoLoCreaAceroYNoSiembraSaldo() {
+    void openingANewUsersWalletCreatesItAtZeroAndSeedsNoBalance() {
         // El monedero NO se siembra con saldo: si naciera con dinero, sería dinero regalado.
         when(walletRepository.findByUserId(userId)).thenReturn(Optional.empty());
         when(walletRepository.save(any())).thenAnswer(i -> {
@@ -283,9 +283,9 @@ class WalletLedgerInvariantsTest {
             return w;
         });
 
-        Wallet nuevo = useCase().getOrCreate(userId);
+        Wallet newOne = useCase().getOrCreate(userId);
 
-        assertThat(nuevo.getBalanceUsdCents()).isZero();
+        assertThat(newOne.getBalanceUsdCents()).isZero();
         verify(walletRepository).save(any());
     }
 }

@@ -22,7 +22,7 @@ import java.time.Instant;
  * tabla entera son unas 260 filas que caben en memoria.
  *
  * <p>La recta se quiebra en algunos canales —{@code THZXR} a los 2 kg, {@code DHZXRPH} a los 5, donde
- * su registro sube de 62 a 75— y de ahí que la clave lleve {@link #hastaGramos}. Casi todo cae en el
+ * su registro sube de 62 a 75— y de ahí que la clave lleve {@link #upToGrams}. Casi todo cae en el
  * primer tramo porque el contrato limita el bulto a 2 kg.
  *
  * <p>Los importes van en <b>RMB</b>, que es como tarifa el transportista; pasarlos a la divisa del
@@ -60,19 +60,19 @@ public class CarrierRateEntity extends BaseEntity {
 
     /** Techo del tramo en gramos; el tramo empieza donde acaba el anterior. */
     @Column(name = "hasta_gramos", nullable = false)
-    private int hastaGramos;
+    private int upToGrams;
 
     /** Lo que se paga por emitir la guía, haya el peso que haya. */
     @Column(name = "registro_rmb", nullable = false, precision = 10, scale = 2)
-    private BigDecimal registroRmb;
+    private BigDecimal registrationRmb;
 
     /** Lo que se paga por cada kilo facturable. */
     @Column(name = "precio_rmb_kg", nullable = false, precision = 10, scale = 2)
-    private BigDecimal precioRmbKg;
+    private BigDecimal pricePerKgRmb;
 
     /** Peso mínimo que factura el canal. 0 = no tiene. */
     @Column(name = "min_gramos", nullable = false)
-    private int minGramos;
+    private int minGrams;
 
     /**
      * Múltiplo al que el canal redondea el peso hacia arriba antes de tarifar. 0 = no redondea.
@@ -83,18 +83,18 @@ public class CarrierRateEntity extends BaseEntity {
      * sea cero.
      */
     @Column(name = "escalon_gramos", nullable = false)
-    private int escalonGramos;
+    private int stepGrams;
 
     /** Nombre comercial del canal, el que se le enseña al comprador junto al precio. */
     @Column(name = "nombre_canal", length = 160)
-    private String nombreCanal;
+    private String channelName;
 
     /** Plazo que promete el canal a ese destino, en días laborables. */
     @Column(name = "dias_min", nullable = false)
-    private int diasMin;
+    private int minDays;
 
     @Column(name = "dias_max", nullable = false)
-    private int diasMax;
+    private int maxDays;
 
     /**
      * Con qué desvío encajó la recta en los puntos medidos.
@@ -103,11 +103,11 @@ public class CarrierRateEntity extends BaseEntity {
      * importe de una tarifa mal ajustada parece tan razonable como el de una buena.
      */
     @Column(name = "desvio_rmb", nullable = false, precision = 10, scale = 2)
-    private BigDecimal desvioRmb;
+    private BigDecimal deviationRmb;
 
     /** Desactivar una fila la saca del cálculo sin perder el dato medido. */
     @Column(name = "activo", nullable = false)
-    private boolean activo;
+    private boolean active;
 
     /**
      * Cuándo se midió esta tarifa, cambiara o no el precio.
@@ -118,5 +118,5 @@ public class CarrierRateEntity extends BaseEntity {
      * no había forma de saber si el cron seguía vivo.
      */
     @Column(name = "medido_en")
-    private Instant medidoEn;
+    private Instant measuredAt;
 }

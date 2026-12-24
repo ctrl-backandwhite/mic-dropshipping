@@ -34,7 +34,7 @@ public class AdminAppVersionController {
     @PutMapping
     public ResponseEntity<AppVersion> update(Authentication auth, @Valid @RequestBody AppVersionDtoIn body) {
         return ResponseEntity.ok(versiones.update(body.platform(), body.latestVersionCode(), body.minVersionCode(),
-                body.storeUrl(), quien(auth)));
+                body.storeUrl(), who(auth)));
     }
 
     @Operation(summary = "Push «Nueva versión disponible» a los dispositivos con una versión anterior", description = "No escribe en el buzón. Devuelve cuántos dispositivos ha aceptado el servicio de avisos.")
@@ -43,7 +43,7 @@ public class AdminAppVersionController {
         return ResponseEntity.ok(Map.of("notified", announcer.announce(platform)));
     }
 
-    private static String quien(Authentication auth) {
+    private static String who(Authentication auth) {
         if (auth.getPrincipal() instanceof Jwt jwt && jwt.getClaimAsString("email") != null) {
             return jwt.getClaimAsString("email");
         }

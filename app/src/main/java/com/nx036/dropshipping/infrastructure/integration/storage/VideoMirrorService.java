@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.integration.storage;
 
 import com.nx036.dropshipping.common.application.service.PublicHttpUrl;
-import com.nx036.dropshipping.common.infrastructure.integration.http.CuerpoAcotado;
+import com.nx036.dropshipping.common.infrastructure.integration.http.BoundedBody;
 import com.nx036.dropshipping.domain.enums.MirrorStatus;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
@@ -103,8 +103,8 @@ public class VideoMirrorService {
      * minutos. Este plazo no es para el caso normal: es el tope que garantiza que el hilo del
      * planificador SIEMPRE vuelve.
      */
-    private static final Duration PLAZO_DE_DESCARGA = Duration.ofSeconds(120);
-    private static final Duration PLAZO_DEL_LOTE = Duration.ofMinutes(10);
+    private static final Duration DOWNLOAD_TIMEOUT = Duration.ofSeconds(120);
+    private static final Duration BATCH_TIMEOUT = Duration.ofMinutes(10);
 
     private volatile ExecutorService pool;
 
@@ -122,10 +122,10 @@ public class VideoMirrorService {
     volatile Executor orquestador;
 
     /** El que se crea aquí, guardado aparte para poder cerrarlo al apagar. */
-    private volatile ExecutorService orquestadorPropio;
+    private volatile ExecutorService ownOrchestrator;
 
     /** Impide que se solapen dos lotes cuando el anterior tarda más que el intervalo del barrido. */
-    private final AtomicBoolean loteEnMarcha = new AtomicBoolean(false);
+    private final AtomicBoolean batchRunning = new AtomicBoolean(false);
 
     private Executor orquestador() {
         Executor actual = orquestador;
@@ -134,7 +134,7 @@ public class VideoMirrorService {
                 actual = orquestador;
                 if (actual == null) {
                     ExecutorService creado = Executors.newSingleThreadExecutor();
-                    orquestadorPropio = creado;
+                    ownOrchestrator = creado;
                     orquestador = creado;
                     actual = creado;
                 }
@@ -168,7 +168,7 @@ public class VideoMirrorService {
         if (actual != null) {
             actual.shutdownNow();
         }
-        ExecutorService orq = orquestadorPropio;
+        ExecutorService orq = ownOrchestrator;
         if (orq != null) {
             orq.shutdownNow();
         }
@@ -196,7 +196,7 @@ public class VideoMirrorService {
         if (!mirrorEnabled || !storage.isReady()) {
             return;
         }
-        if (!loteEnMarcha.compareAndSet(false, true)) {
+        if (!batchRunning.compareAndSet(false, true)) {
             return;
         }
         orquestador().execute(() -> {
@@ -205,7 +205,7 @@ public class VideoMirrorService {
             } catch (Exception e) {
                 log.warn("Espejado de vídeo: el lote terminó mal: {}", e.toString());
             } finally {
-                loteEnMarcha.set(false);
+                batchRunning.set(false);
             }
         });
     }
@@ -226,42 +226,42 @@ public class VideoMirrorService {
      *
      * @param ahora momento contra el que se mide la espera de cada vídeo
      */
-    public void requeueFailedForRetry(Instant ahora) {
+    public void requeueFailedForRetry(Instant now) {
         if (!mirrorEnabled || !storage.isReady()) {
             return;
         }
-        List<ProductEntity> candidatos = productRepository.findVideosFailedForRetry(retryMaxAttempts, retryBatch);
-        List<UUID> listos = candidatos.stream().filter(p -> esperaCumplida(p, ahora)).map(ProductEntity::getId)
+        List<ProductEntity> candidates = productRepository.findVideosFailedForRetry(retryMaxAttempts, retryBatch);
+        List<UUID> readyOnes = candidates.stream().filter(p -> waitElapsed(p, now)).map(ProductEntity::getId)
                 .toList();
-        if (listos.isEmpty()) {
+        if (readyOnes.isEmpty()) {
             return;
         }
-        productRepository.requeueVideos(listos);
-        log.info("Espejado de vídeo: {} de {} fallidos vuelven a la cola", listos.size(), candidatos.size());
+        productRepository.requeueVideos(readyOnes);
+        log.info("Espejado de vídeo: {} de {} fallidos vuelven a la cola", readyOnes.size(), candidates.size());
     }
 
     /**
      * ¿Le toca ya otro intento? Espera = base × 2^intentos, contada desde el último fallo. Sin fecha se
      * deja pasar: un vídeo sin ese dato es anterior a este mecanismo y no tiene sentido retenerlo.
      */
-    private boolean esperaCumplida(ProductEntity p, Instant ahora) {
+    private boolean waitElapsed(ProductEntity p, Instant now) {
         Instant ultimo = p.getUpdatedAt();
         if (ultimo == null) {
             return true;
         }
-        int intentos = p.getVideoMirrorAttempts() == null ? 0 : p.getVideoMirrorAttempts();
-        long minutos = (long) retryBaseMinutes << Math.min(intentos, 16);
-        return !ultimo.plus(Duration.ofMinutes(minutos)).isAfter(ahora);
+        int attempts = p.getVideoMirrorAttempts() == null ? 0 : p.getVideoMirrorAttempts();
+        long minutes = (long) retryBaseMinutes << Math.min(attempts, 16);
+        return !ultimo.plus(Duration.ofMinutes(minutes)).isAfter(now);
     }
 
     /** Espeja un lote de la cola. Devuelve cuántos se consiguieron. */
     public int mirrorPendingBatch(int limit) {
-        List<ProductEntity> pendientes = productRepository
+        List<ProductEntity> pendingOnes = productRepository
                 .findTop50ByVideoMirrorStatusOrderByUpdatedAtDesc(MirrorStatus.PENDING);
-        if (pendientes.isEmpty()) {
+        if (pendingOnes.isEmpty()) {
             return 0;
         }
-        return mirrorAll(pendientes.subList(0, Math.min(limit, pendientes.size())));
+        return mirrorAll(pendingOnes.subList(0, Math.min(limit, pendingOnes.size())));
     }
 
     /**
@@ -278,28 +278,28 @@ public class VideoMirrorService {
         mirrorAll(productRepository.findByIdInAndVideoMirrorStatus(List.copyOf(productIds), MirrorStatus.PENDING));
     }
 
-    private int mirrorAll(List<ProductEntity> productos) {
-        List<Future<Boolean>> tareas = new ArrayList<>(productos.size());
-        for (ProductEntity p : productos) {
+    private int mirrorAll(List<ProductEntity> products) {
+        List<Future<Boolean>> tasks = new ArrayList<>(products.size());
+        for (ProductEntity p : products) {
             UUID id = p.getId();
             String origen = p.getVideoUrl();
-            tareas.add(pool().submit(() -> mirrorOne(id, origen)));
+            tasks.add(pool().submit(() -> mirrorOne(id, origen)));
         }
         // El lote entero tiene un plazo, y se cuenta desde aquí. Sin esto, esperar un Future que no
         // vuelve deja colgado al HILO DEL PLANIFICADOR, que es UNO para las 18 tareas programadas:
         // pasó el 2-sep-2026 en preproducción, un vídeo no terminó y se pararon el despachador del
         // outbox, el espejado de imágenes y todo lo demás durante cuatro horas, sin un solo error en
         // el registro. Lo que no cabe en el plazo se cancela y se queda para el siguiente barrido.
-        Instant limite = Instant.now().plus(PLAZO_DEL_LOTE);
+        Instant limite = Instant.now().plus(BATCH_TIMEOUT);
         int ok = 0;
-        for (Future<Boolean> t : tareas) {
-            long queda = Duration.between(Instant.now(), limite).toMillis();
+        for (Future<Boolean> t : tasks) {
+            long remaining = Duration.between(Instant.now(), limite).toMillis();
             try {
-                if (queda <= 0) {
+                if (remaining <= 0) {
                     t.cancel(true);
                     continue;
                 }
-                ok += Boolean.TRUE.equals(t.get(queda, TimeUnit.MILLISECONDS)) ? 1 : 0;
+                ok += Boolean.TRUE.equals(t.get(remaining, TimeUnit.MILLISECONDS)) ? 1 : 0;
             } catch (TimeoutException e) {
                 t.cancel(true);
                 log.warn("Espejado de vídeo: se agotó el plazo del lote, lo que falte va al siguiente barrido");
@@ -311,7 +311,7 @@ public class VideoMirrorService {
             }
         }
         if (ok > 0) {
-            log.info("Espejado de vídeo: {} de {} subidos, quedan {} en cola", ok, productos.size(),
+            log.info("Espejado de vídeo: {} de {} subidos, quedan {} en cola", ok, products.size(),
                     productRepository.countByVideoMirrorStatus(MirrorStatus.PENDING));
         }
         return ok;
@@ -325,7 +325,7 @@ public class VideoMirrorService {
             return false;
         }
         try {
-            Guardado g = fetchAndStore(origen.trim());
+            Saved g = fetchAndStore(origen.trim());
             productRepository.markVideoMirrored(id, g.url(), g.bytes(), g.hash(), MirrorStatus.MIRRORED, Instant.now());
             return true;
         } catch (Exception e) {
@@ -339,7 +339,7 @@ public class VideoMirrorService {
     }
 
     /** Resultado de subir un vídeo: dirección pública navegable + metadatos para auditar y no repetir. */
-    private record Guardado(String url, long bytes, String hash) {
+    private record Saved(String url, long bytes, String hash) {
     }
 
     /**
@@ -358,36 +358,36 @@ public class VideoMirrorService {
      * del redirector se revalida contra SSRF, y el contenido tiene que ser un MP4 de verdad según sus
      * primeros bytes, no según lo que diga la cabecera del origen.
      */
-    private Guardado fetchAndStore(String origen) throws IOException, InterruptedException {
+    private Saved fetchAndStore(String origen) throws IOException, InterruptedException {
         HttpResponse<byte[]> res = fetchFollowingRedirects(origen, 5);
-        byte[] datos = res.body();
-        if (res.statusCode() / 100 != 2 || datos == null || datos.length == 0) {
+        byte[] data = res.body();
+        if (res.statusCode() / 100 != 2 || data == null || data.length == 0) {
             throw new IllegalStateException("HTTP " + res.statusCode());
         }
-        if (!esMp4(datos)) {
+        if (!esMp4(data)) {
             throw new IllegalStateException("el contenido no es un MP4");
         }
-        String hash = sha256(datos);
+        String hash = sha256(data);
         String key = "video/" + hash.substring(0, 2) + "/" + hash + ".mp4";
-        return new Guardado(storage.upload(key, datos, "video/mp4"), datos.length, hash);
+        return new Saved(storage.upload(key, data, "video/mp4"), data.length, hash);
     }
 
     /** Sigue los redirects a mano, validando cada dirección antes de pedirla. */
-    private HttpResponse<byte[]> fetchFollowingRedirects(String url, int maxSaltos)
+    private HttpResponse<byte[]> fetchFollowingRedirects(String url, int maxHops)
             throws IOException, InterruptedException {
         String actual = url;
-        for (int salto = 0; salto <= maxSaltos; salto++) {
+        for (int salto = 0; salto <= maxHops; salto++) {
             URI uri = URI.create(actual);
             PublicHttpUrl.assertPublic(uri);
-            HttpResponse<byte[]> res = http.send(HttpRequest.newBuilder(uri).header("User-Agent", NAVEGADOR)
-                    .timeout(PLAZO_DE_DESCARGA).GET().build(),
-                    CuerpoAcotado.bytesCompletos(maxBytes, PLAZO_DE_DESCARGA));
+            HttpResponse<byte[]> res = http.send(HttpRequest.newBuilder(uri).header("User-Agent", BROWSER)
+                    .timeout(DOWNLOAD_TIMEOUT).GET().build(),
+                    BoundedBody.fullBytes(maxBytes, DOWNLOAD_TIMEOUT));
             if (res.statusCode() / 100 == 3) {
-                String destino = res.headers().firstValue("location").orElse(null);
-                if (destino == null) {
+                String destination = res.headers().firstValue("location").orElse(null);
+                if (destination == null) {
                     return res;
                 }
-                actual = uri.resolve(destino).toString();
+                actual = uri.resolve(destination).toString();
                 continue;
             }
             return res;
@@ -399,7 +399,7 @@ public class VideoMirrorService {
      * Alibaba solo sirve el vídeo a quien se identifica como navegador; a cualquier otro le responde
      * {@code 490 非法访问}. No es una preferencia: sin esto no hay vídeo que espejar.
      */
-    static final String NAVEGADOR = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    static final String BROWSER = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
             + "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 
     /**
@@ -413,9 +413,9 @@ public class VideoMirrorService {
         return d.length >= 12 && d[4] == 'f' && d[5] == 't' && d[6] == 'y' && d[7] == 'p';
     }
 
-    private static String sha256(byte[] datos) {
+    private static String sha256(byte[] data) {
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(datos));
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
         } catch (Exception e) {
             throw new IllegalStateException("SHA-256 no disponible", e);
         }

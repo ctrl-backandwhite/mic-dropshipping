@@ -47,7 +47,7 @@ class Cov09AffiliateViewMapperTest {
         return c;
     }
 
-    private static AffiliateCommissionEntity comision(String status, long amountCents, UUID conversionId,
+    private static AffiliateCommissionEntity commission(String status, long amountCents, UUID conversionId,
             Instant createdAt) {
         AffiliateCommissionEntity c = AffiliateCommissionEntity.builder().amountCents(amountCents).currency("USD")
                 .percentage(new BigDecimal("10.00")).status(status).conversionId(conversionId).build();
@@ -66,7 +66,7 @@ class Cov09AffiliateViewMapperTest {
     // ---------------------------------------------------------------- enlace de referido
 
     @Test
-    void elCodigoDeReferidoSePublicaConSuEnlaceParaCompartir() {
+    void theReferralCodeIsPublishedWithItsShareLink() {
         ReferralCodeView view = subject.toCodeView(codigo("ADA10", 7));
 
         assertThat(view.code()).isEqualTo("ADA10");
@@ -78,48 +78,48 @@ class Cov09AffiliateViewMapperTest {
     // ---------------------------------------------------------------- comisiones
 
     @Test
-    void soloUnaComisionPendienteAnunciaCuandoSeAprobara() {
+    void onlyAPendingCommissionAnnouncesWhenItWillBeApproved() {
         // La cuenta atrás de la wallet sale de aquí: creación + periodo de devolución.
-        Instant creada = Instant.parse("2026-01-01T00:00:00Z");
+        Instant created = Instant.parse("2026-01-01T00:00:00Z");
         UUID conversionId = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();
-        Map<UUID, AffiliateConversionEntity> porConversion = Map.of(conversionId,
+        Map<UUID, AffiliateConversionEntity> byConversion = Map.of(conversionId,
                 conversion(conversionId, orderId, 5000L));
 
-        CommissionView pendiente = subject.toCommissionView(comision("PENDING", 500L, conversionId, creada),
-                porConversion, 14);
-        CommissionView aprobada = subject.toCommissionView(comision("APPROVED", 500L, conversionId, creada),
-                porConversion, 14);
+        CommissionView pending = subject.toCommissionView(commission("PENDING", 500L, conversionId, created),
+                byConversion, 14);
+        CommissionView approved = subject.toCommissionView(commission("APPROVED", 500L, conversionId, created),
+                byConversion, 14);
 
-        assertThat(pendiente.approvesAt()).isEqualTo(creada.plus(14, ChronoUnit.DAYS));
-        assertThat(aprobada.approvesAt()).isNull();
-        assertThat(pendiente.orderId()).isEqualTo(orderId);
-        assertThat(pendiente.baseAmountCents()).isEqualTo(5000L);
+        assertThat(pending.approvesAt()).isEqualTo(created.plus(14, ChronoUnit.DAYS));
+        assertThat(approved.approvesAt()).isNull();
+        assertThat(pending.orderId()).isEqualTo(orderId);
+        assertThat(pending.baseAmountCents()).isEqualTo(5000L);
     }
 
     @Test
-    void unPeriodoDeDevolucionNegativoNoAdelantaLaAprobacionAlPasado() {
+    void aNegativeReturnPeriodDoesNotMoveApprovalIntoThePast() {
         // Un valor negativo en la configuración pondría la fecha de aprobación ANTES de la propia comisión.
-        Instant creada = Instant.parse("2026-01-01T00:00:00Z");
+        Instant created = Instant.parse("2026-01-01T00:00:00Z");
 
-        CommissionView view = subject.toCommissionView(comision("PENDING", 500L, UUID.randomUUID(), creada), Map.of(),
+        CommissionView view = subject.toCommissionView(commission("PENDING", 500L, UUID.randomUUID(), created), Map.of(),
                 -30);
 
-        assertThat(view.approvesAt()).isEqualTo(creada);
+        assertThat(view.approvesAt()).isEqualTo(created);
     }
 
     @Test
-    void unaComisionSinFechaDeCreacionNoInventaFechaDeAprobacion() {
-        CommissionView view = subject.toCommissionView(comision("PENDING", 500L, UUID.randomUUID(), null), Map.of(),
+    void aCommissionWithoutCreationDateDoesNotInventAnApprovalDate() {
+        CommissionView view = subject.toCommissionView(commission("PENDING", 500L, UUID.randomUUID(), null), Map.of(),
                 14);
 
         assertThat(view.approvesAt()).isNull();
     }
 
     @Test
-    void unaComisionCuyaConversionNoSeEncuentraNoRompeLaVista() {
+    void aCommissionWhoseConversionIsNotFoundDoesNotBreakTheView() {
         // El pedido de origen puede haberse borrado: la comisión sigue teniendo que poder listarse.
-        CommissionView view = subject.toCommissionView(comision("PAID", 500L, UUID.randomUUID(), Instant.now()),
+        CommissionView view = subject.toCommissionView(commission("PAID", 500L, UUID.randomUUID(), Instant.now()),
                 Map.of(), 14);
 
         assertThat(view.orderId()).isNull();
@@ -127,29 +127,29 @@ class Cov09AffiliateViewMapperTest {
     }
 
     @Test
-    void lasConversionesSeIndexanPorSuIdentificadorSinRomperConDuplicados() {
+    void conversionsAreIndexedByTheirIdWithoutBreakingOnDuplicates() {
         UUID id = UUID.randomUUID();
-        AffiliateConversionEntity primera = conversion(id, UUID.randomUUID(), 100L);
-        AffiliateConversionEntity duplicada = conversion(id, UUID.randomUUID(), 200L);
+        AffiliateConversionEntity first = conversion(id, UUID.randomUUID(), 100L);
+        AffiliateConversionEntity duplicated = conversion(id, UUID.randomUUID(), 200L);
 
-        Map<UUID, AffiliateConversionEntity> index = subject.indexByConversionId(List.of(primera, duplicada));
+        Map<UUID, AffiliateConversionEntity> index = subject.indexByConversionId(List.of(first, duplicated));
 
         assertThat(index).hasSize(1);
-        assertThat(index.get(id)).isSameAs(primera);
+        assertThat(index.get(id)).isSameAs(first);
     }
 
     // ---------------------------------------------------------------- estadísticas
 
     @Test
-    void losImportesSeAgrupanPorEstadoDeLaComision() {
-        List<AffiliateCommissionEntity> comisiones = List.of(
-                comision("PENDING", 100L, UUID.randomUUID(), Instant.now()),
-                comision("PENDING", 200L, UUID.randomUUID(), Instant.now()),
-                comision("APPROVED", 400L, UUID.randomUUID(), Instant.now()),
-                comision("PAID", 800L, UUID.randomUUID(), Instant.now()),
-                comision("REJECTED", 1600L, UUID.randomUUID(), Instant.now()));
+    void amountsAreGroupedByCommissionStatus() {
+        List<AffiliateCommissionEntity> commissions = List.of(
+                commission("PENDING", 100L, UUID.randomUUID(), Instant.now()),
+                commission("PENDING", 200L, UUID.randomUUID(), Instant.now()),
+                commission("APPROVED", 400L, UUID.randomUUID(), Instant.now()),
+                commission("PAID", 800L, UUID.randomUUID(), Instant.now()),
+                commission("REJECTED", 1600L, UUID.randomUUID(), Instant.now()));
 
-        AffiliateStats stats = subject.stats(List.of(codigo("A", 10)), List.of(), comisiones, "USD");
+        AffiliateStats stats = subject.stats(List.of(codigo("A", 10)), List.of(), commissions, "USD");
 
         assertThat(stats.pendingCents()).isEqualTo(300L);
         assertThat(stats.approvedCents()).isEqualTo(400L);
@@ -159,20 +159,20 @@ class Cov09AffiliateViewMapperTest {
     }
 
     @Test
-    void losClicsNuncaPuedenSerMenosQueLasConversiones() {
+    void clicksCanNeverBeFewerThanConversions() {
         // Datos heredados dejaban el contador a 0 con comisiones pagadas: "0 clics pero comisiones cobradas".
-        List<AffiliateConversionEntity> conversiones = List.of(conversion(UUID.randomUUID(), UUID.randomUUID(), 100L),
+        List<AffiliateConversionEntity> conversions = List.of(conversion(UUID.randomUUID(), UUID.randomUUID(), 100L),
                 conversion(UUID.randomUUID(), UUID.randomUUID(), 100L),
                 conversion(UUID.randomUUID(), UUID.randomUUID(), 100L));
 
-        AffiliateStats stats = subject.stats(List.of(codigo("A", 0)), conversiones, List.of(), "USD");
+        AffiliateStats stats = subject.stats(List.of(codigo("A", 0)), conversions, List.of(), "USD");
 
         assertThat(stats.clicks()).isEqualTo(3);
         assertThat(stats.conversions()).isEqualTo(3);
     }
 
     @Test
-    void losClicsRealesDeTodosLosCodigosSeSumanCuandoSuperanALasConversiones() {
+    void realClicksOfAllCodesAreSummedWhenTheyExceedConversions() {
         AffiliateStats stats = subject.stats(List.of(codigo("A", 40), codigo("B", 2)),
                 List.of(conversion(UUID.randomUUID(), UUID.randomUUID(), 100L)), List.of(), "EUR");
 
@@ -182,18 +182,18 @@ class Cov09AffiliateViewMapperTest {
     // ---------------------------------------------------------------- fila del panel de admin
 
     @Test
-    void laFilaDeAdminMuestraAlDuenoYSusImportesPorEstado() {
+    void theAdminRowShowsTheOwnerAndAmountsByStatus() {
         UserEntity user = new UserEntity();
         user.setId(UUID.randomUUID());
         user.setEmail("ada@example.com");
         user.setDisplayName("Ada");
-        AffiliateEntity afiliado = AffiliateEntity.builder().user(user).status("ACTIVE").referralsCount(2)
+        AffiliateEntity affiliate = AffiliateEntity.builder().user(user).status("ACTIVE").referralsCount(2)
                 .earningsUsdCents(5000).payoutUsdCents(1000).commissionPercentOverride(new BigDecimal("12.5")).build();
-        afiliado.setId(UUID.randomUUID());
+        affiliate.setId(UUID.randomUUID());
 
-        AdminAffiliateRow row = subject.toAdminRow(afiliado, List.of(codigo("A", 9)),
-                List.of(comision("PENDING", 100L, UUID.randomUUID(), Instant.now()),
-                        comision("APPROVED", 250L, UUID.randomUUID(), Instant.now())),
+        AdminAffiliateRow row = subject.toAdminRow(affiliate, List.of(codigo("A", 9)),
+                List.of(commission("PENDING", 100L, UUID.randomUUID(), Instant.now()),
+                        commission("APPROVED", 250L, UUID.randomUUID(), Instant.now())),
                 "USD");
 
         assertThat(row.email()).isEqualTo("ada@example.com");
@@ -209,21 +209,21 @@ class Cov09AffiliateViewMapperTest {
     }
 
     @Test
-    void laFilaDeAdminTambienFuerzaElMinimoDeClicsSobreLosReferidos() {
-        AffiliateEntity afiliado = AffiliateEntity.builder().status("ACTIVE").referralsCount(5).build();
-        afiliado.setId(UUID.randomUUID());
+    void theAdminRowAlsoForcesTheMinimumClicksOverReferrals() {
+        AffiliateEntity affiliate = AffiliateEntity.builder().status("ACTIVE").referralsCount(5).build();
+        affiliate.setId(UUID.randomUUID());
 
-        AdminAffiliateRow row = subject.toAdminRow(afiliado, List.of(codigo("A", 1)), List.of(), "USD");
+        AdminAffiliateRow row = subject.toAdminRow(affiliate, List.of(codigo("A", 1)), List.of(), "USD");
 
         assertThat(row.clicks()).isEqualTo(5);
     }
 
     @Test
-    void unAfiliadoSinUsuarioAsociadoSeListaSinNombreNiCorreoEnVezDeReventar() {
-        AffiliateEntity afiliado = AffiliateEntity.builder().status("PENDING").build();
-        afiliado.setId(UUID.randomUUID());
+    void anAffiliateWithoutUserIsListedWithoutNameOrEmailInsteadOfCrashing() {
+        AffiliateEntity affiliate = AffiliateEntity.builder().status("PENDING").build();
+        affiliate.setId(UUID.randomUUID());
 
-        AdminAffiliateRow row = subject.toAdminRow(afiliado, List.of(), List.of(), "USD");
+        AdminAffiliateRow row = subject.toAdminRow(affiliate, List.of(), List.of(), "USD");
 
         assertThat(row.userId()).isNull();
         assertThat(row.name()).isNull();
@@ -233,7 +233,7 @@ class Cov09AffiliateViewMapperTest {
     // ---------------------------------------------------------------- configuración del programa
 
     @Test
-    void laConfiguracionDelProgramaSePublicaEntera() {
+    void theProgramConfigurationIsPublishedInFull() {
         AffiliateProgramConfigEntity config = AffiliateProgramConfigEntity.builder()
                 .defaultPercent(new BigDecimal("10.00")).attributionWindowDays(30).returnPeriodDays(14)
                 .minPayoutCents(5000).currency("USD").attributionModel("LAST_CLICK").maxCommissionPeriodCents(100000)

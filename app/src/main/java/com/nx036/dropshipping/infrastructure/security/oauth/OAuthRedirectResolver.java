@@ -39,12 +39,12 @@ public class OAuthRedirectResolver {
      * quien decide qué hacer con su ausencia.
      */
     public String success(String accessToken, String refreshToken, String nonce) {
-        String destino = mobileCallbackUrl + "#token=" + accessToken + "&refresh=" + refreshToken;
-        return nonce == null || nonce.isBlank() ? destino : destino + "&nonce=" + nonce;
+        String destination = mobileCallbackUrl + "#token=" + accessToken + "&refresh=" + refreshToken;
+        return nonce == null || nonce.isBlank() ? destination : destination + "&nonce=" + nonce;
     }
 
     /** La vuelta de la web con la sesión ya puesta en su cookie: en la dirección solo va el testigo del flujo. */
-    public String successConCookie(String nonce) {
+    public String successWithCookie(String nonce) {
         return frontBaseUrl + "/auth/callback#sesion=1" + (nonce == null || nonce.isBlank() ? "" : "&nonce=" + nonce);
     }
 

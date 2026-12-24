@@ -91,7 +91,7 @@ class Cov08OrderIndexerTest {
     // ─────────────────────── documento indexado ───────────────────────
 
     @Test
-    void elDocumentoLlevaSoloLosCamposConLosQueSeBuscaYSeOrdena() throws IOException {
+    void theDocumentCarriesOnlyTheFieldsUsedForSearchAndSort() throws IOException {
         Order o = order(OrderStatus.PAID, Instant.parse("2026-07-01T10:00:00Z"), null);
         when(orderRepository.findById(o.getId())).thenReturn(Optional.of(o));
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
@@ -108,7 +108,7 @@ class Cov08OrderIndexerTest {
     }
 
     @Test
-    void unPedidoSinFechaDeCompraSeOrdenaPorLaDeCreacion() throws IOException {
+    void anOrderWithoutPurchaseDateIsSortedByCreationDate() throws IOException {
         // Si quedara sin fecha, el pedido caería al final del listado ordenado por más reciente y el
         // administrador no lo vería nunca.
         Order o = order(OrderStatus.PENDING, null, Instant.parse("2026-06-15T08:00:00Z"));
@@ -122,7 +122,7 @@ class Cov08OrderIndexerTest {
     }
 
     @Test
-    void unPedidoSinFechasNiEstadoSeIndexaIgualConEsosCamposVacios() throws IOException {
+    void anOrderWithoutDatesOrStatusIsStillIndexedWithThoseFieldsEmpty() throws IOException {
         Order o = order(null, null, null);
         when(orderRepository.findById(o.getId())).thenReturn(Optional.of(o));
 
@@ -134,7 +134,7 @@ class Cov08OrderIndexerTest {
     }
 
     @Test
-    void indexarUnPedidoInexistenteNoLlamaAlIndice() throws IOException {
+    void indexingAnUnknownOrderDoesNotCallTheIndex() throws IOException {
         UUID id = UUID.randomUUID();
         when(orderRepository.findById(id)).thenReturn(Optional.empty());
 
@@ -144,7 +144,7 @@ class Cov08OrderIndexerTest {
     }
 
     @Test
-    void unFalloDelIndiceNoTumbaElGuardadoDelPedido() throws IOException {
+    void anIndexFailureDoesNotBreakSavingTheOrder() throws IOException {
         Order o = order(OrderStatus.PAID, Instant.now(), null);
         when(orderRepository.findById(o.getId())).thenReturn(Optional.of(o));
         when(client.index(any(IndexRequest.class))).thenThrow(new IOException("opensearch caído"));
@@ -153,14 +153,14 @@ class Cov08OrderIndexerTest {
     }
 
     @Test
-    void borrarDelIndiceNuncaPropagaUnFallo() {
+    void deletingFromTheIndexNeverPropagatesAFailure() {
         UUID id = UUID.randomUUID();
 
         assertThatCode(() -> indexer.deleteFromIndex(id)).doesNotThrowAnyException();
     }
 
     @Test
-    void reindexarDevuelveCuantosPedidosSeIndexaron() throws IOException {
+    void reindexReturnsHowManyOrdersWereIndexed() throws IOException {
         when(orderRepository.findAll()).thenReturn(List.of(order(OrderStatus.PAID, Instant.now(), null),
                 order(OrderStatus.SHIPPED, Instant.now(), null), order(OrderStatus.DELIVERED, Instant.now(), null)));
 
@@ -171,7 +171,7 @@ class Cov08OrderIndexerTest {
     // ─────────────────────── arranque ───────────────────────
 
     @Test
-    void alArrancarConElIndiceVacioSeReconstruyeSolo() throws IOException {
+    void startingWithAnEmptyIndexRebuildsItByItself() throws IOException {
         // Un índice vacío deja el listado del panel en blanco aunque haya pedidos en la base de datos.
         when(orderSearchService.pageIds(null, null, null, 0, 1)).thenReturn(Optional.empty());
         when(orderRepository.findAll()).thenReturn(List.of(order(OrderStatus.PAID, Instant.now(), null)));
@@ -182,7 +182,7 @@ class Cov08OrderIndexerTest {
     }
 
     @Test
-    void alArrancarConElIndicePobladoNoSeReconstruyeNada() {
+    void startingWithAPopulatedIndexRebuildsNothing() {
         // Reindexar en cada arranque castigaría la base de datos sin necesidad.
         when(orderSearchService.pageIds(null, null, null, 0, 1))
                 .thenReturn(Optional.of(new IdPage(List.of(UUID.randomUUID()), 1)));
@@ -193,7 +193,7 @@ class Cov08OrderIndexerTest {
     }
 
     @Test
-    void siElIndiceNoRespondeAlArrancarLaAplicacionSigueLevantando() {
+    void ifTheIndexDoesNotRespondOnStartupTheApplicationStillComesUp() {
         when(orderSearchService.pageIds(null, null, null, 0, 1)).thenThrow(new IllegalStateException("sin conexión"));
 
         assertThatCode(() -> indexer.warmUpOnStartup()).doesNotThrowAnyException();
@@ -203,15 +203,15 @@ class Cov08OrderIndexerTest {
     // ─────────────────────── creación del índice ───────────────────────
 
     /** Matcher para el {@code exists(Function)} del cliente de índices (evita la ambigüedad de sobrecarga). */
-    private static Function<ExistsRequest.Builder, ObjectBuilder<ExistsRequest>> cualquierExists() {
+    private static Function<ExistsRequest.Builder, ObjectBuilder<ExistsRequest>> anyExists() {
         return any();
     }
 
     @Test
-    void siElIndiceYaExisteNoSeVuelveACrear() throws IOException {
+    void ifTheIndexExistsItIsNotCreatedAgain() throws IOException {
         OpenSearchIndicesClient indices = mock(OpenSearchIndicesClient.class);
         when(client.indices()).thenReturn(indices);
-        when(indices.exists(cualquierExists())).thenReturn(new BooleanResponse(true));
+        when(indices.exists(anyExists())).thenReturn(new BooleanResponse(true));
 
         indexer.ensureIndex();
 
@@ -219,12 +219,12 @@ class Cov08OrderIndexerTest {
     }
 
     @Test
-    void elIndiceSeCreaConElEstadoComoClaveYLaFechaComoFecha() throws IOException {
+    void theIndexIsCreatedWithStatusAsKeywordAndDateAsDate() throws IOException {
         // Si "status" se indexara como texto, el filtro por estado dejaría de ser exacto; y sin el
         // mapeo de fecha, el orden "más reciente primero" sería alfabético.
         OpenSearchIndicesClient indices = mock(OpenSearchIndicesClient.class);
         when(client.indices()).thenReturn(indices);
-        when(indices.exists(cualquierExists())).thenReturn(new BooleanResponse(false));
+        when(indices.exists(anyExists())).thenReturn(new BooleanResponse(false));
 
         indexer.ensureIndex();
 
@@ -238,10 +238,10 @@ class Cov08OrderIndexerTest {
     }
 
     @Test
-    void siNoSePuedeComprobarElIndiceLaAplicacionSigueArrancando() throws IOException {
+    void ifTheIndexCannotBeCheckedTheApplicationStillStarts() throws IOException {
         OpenSearchIndicesClient indices = mock(OpenSearchIndicesClient.class);
         when(client.indices()).thenReturn(indices);
-        when(indices.exists(cualquierExists())).thenThrow(new IOException("sin conexión"));
+        when(indices.exists(anyExists())).thenThrow(new IOException("sin conexión"));
 
         assertThatCode(() -> indexer.ensureIndex()).doesNotThrowAnyException();
         verify(indices, never()).create(any(CreateIndexRequest.class));

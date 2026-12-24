@@ -66,87 +66,87 @@ class Cov06SupplierUseCaseImplTest {
     @Mock
     EntityManager em;
     @Mock
-    Query conteoQuery;
+    Query countQuery;
     @Mock
-    TypedQuery<Long> productosQuery;
+    TypedQuery<Long> productsQuery;
 
     @InjectMocks
     SupplierUseCaseImpl useCase;
 
     @BeforeEach
-    void preparar() {
+    void prepare() {
         // El EntityManager entra por @PersistenceContext (inyección de campo): Mockito solo resuelve el
         // constructor, así que hay que ponerlo a mano o quedaría nulo.
         ReflectionTestUtils.setField(useCase, "em", em);
-        when(em.createQuery(anyString())).thenReturn(conteoQuery);
-        when(conteoQuery.getResultList()).thenReturn(List.of());
-        when(em.createQuery(anyString(), eq(Long.class))).thenReturn(productosQuery);
-        when(productosQuery.setParameter(anyString(), any())).thenReturn(productosQuery);
+        when(em.createQuery(anyString())).thenReturn(countQuery);
+        when(countQuery.getResultList()).thenReturn(List.of());
+        when(em.createQuery(anyString(), eq(Long.class))).thenReturn(productsQuery);
+        when(productsQuery.setParameter(anyString(), any())).thenReturn(productsQuery);
     }
 
     /* ------------------------------ KPIs derivados de la valoración ------------------------------ */
 
     /** Sin valoración se asume 4,0: los KPIs de la ficha nunca salen vacíos ni revientan por el nulo. */
     @Test
-    void unProveedorSinValoracionSeTratacomoCuatroEstrellas() {
-        Supplier sinRating = Supplier.builder().id(UUID.randomUUID()).build();
-        when(supplierRepository.findAll()).thenReturn(List.of(sinRating));
+    void aSupplierWithoutRatingIsTreatedAsFourStars() {
+        Supplier withoutRating = Supplier.builder().id(UUID.randomUUID()).build();
+        when(supplierRepository.findAll()).thenReturn(List.of(withoutRating));
 
-        Supplier resultado = useCase.findAll().get(0);
+        Supplier result = useCase.findAll().get(0);
 
-        assertThat(resultado.getOnTimePct()).isEqualTo(92);
-        assertThat(resultado.getDefectRate()).isEqualTo(0.8);
-        assertThat(resultado.getResponseHours()).isEqualTo(24);
-        assertThat(resultado.getLeadTimeDays()).isEqualTo(14);
+        assertThat(result.getOnTimePct()).isEqualTo(92);
+        assertThat(result.getDefectRate()).isEqualTo(0.8);
+        assertThat(result.getResponseHours()).isEqualTo(24);
+        assertThat(result.getLeadTimeDays()).isEqualTo(14);
     }
 
     /** Tramo "excelente" (>= 4,7): los mejores valores de respuesta y plazo de entrega. */
     @Test
-    void unProveedorExcelenteRecibeLosMejoresIndicadores() {
+    void anExcellentSupplierGetsTheBestIndicators() {
         Supplier top = Supplier.builder().id(UUID.randomUUID()).rating(new BigDecimal("5.0")).build();
         when(supplierRepository.findAll()).thenReturn(List.of(top));
 
-        Supplier resultado = useCase.findAll().get(0);
+        Supplier result = useCase.findAll().get(0);
 
-        assertThat(resultado.getOnTimePct()).isEqualTo(100);
-        assertThat(resultado.getDefectRate()).isZero();
-        assertThat(resultado.getResponseHours()).isEqualTo(4);
-        assertThat(resultado.getLeadTimeDays()).isEqualTo(3);
+        assertThat(result.getOnTimePct()).isEqualTo(100);
+        assertThat(result.getDefectRate()).isZero();
+        assertThat(result.getResponseHours()).isEqualTo(4);
+        assertThat(result.getLeadTimeDays()).isEqualTo(3);
     }
 
     /** Tramo intermedio "bueno" (>= 4,3 y < 4,7): valores medios, no los de excelente. */
     @Test
-    void unProveedorBuenoCaeEnElTramoIntermedio() {
+    void aGoodSupplierFallsInTheMiddleTier() {
         Supplier bueno = Supplier.builder().id(UUID.randomUUID()).rating(new BigDecimal("4.5")).build();
         when(supplierRepository.findAll()).thenReturn(List.of(bueno));
 
-        Supplier resultado = useCase.findAll().get(0);
+        Supplier result = useCase.findAll().get(0);
 
-        assertThat(resultado.getResponseHours()).isEqualTo(12);
-        assertThat(resultado.getLeadTimeDays()).isEqualTo(7);
-        assertThat(resultado.getDefectRate()).isEqualTo(0.4);
+        assertThat(result.getResponseHours()).isEqualTo(12);
+        assertThat(result.getLeadTimeDays()).isEqualTo(7);
+        assertThat(result.getDefectRate()).isEqualTo(0.4);
     }
 
     /** El número de productos sale de una sola consulta agrupada; el proveedor sin productos va a 0. */
     @Test
-    void elNumeroDeProductosSeRellenaPorProveedorYCeroSiNoTiene() {
-        UUID conProductos = UUID.randomUUID();
-        UUID sinProductos = UUID.randomUUID();
-        when(conteoQuery.getResultList()).thenReturn(List.<Object[]>of(new Object[]{conProductos, 12L}));
+    void theProductCountIsFilledPerSupplierAndZeroIfNone() {
+        UUID withProducts = UUID.randomUUID();
+        UUID withoutProducts = UUID.randomUUID();
+        when(countQuery.getResultList()).thenReturn(List.<Object[]>of(new Object[]{withProducts, 12L}));
         when(supplierRepository.findAll()).thenReturn(
-                List.of(Supplier.builder().id(conProductos).build(), Supplier.builder().id(sinProductos).build()));
+                List.of(Supplier.builder().id(withProducts).build(), Supplier.builder().id(withoutProducts).build()));
 
-        List<Supplier> resultado = useCase.findAll();
+        List<Supplier> result = useCase.findAll();
 
-        assertThat(resultado.get(0).getProductCount()).isEqualTo(12);
-        assertThat(resultado.get(1).getProductCount()).isZero();
+        assertThat(result.get(0).getProductCount()).isEqualTo(12);
+        assertThat(result.get(1).getProductCount()).isZero();
     }
 
     /* ------------------------------ listado paginado ------------------------------ */
 
     /** Con el índice disponible la página se sirve de ahí y NO se consulta la base de datos. */
     @Test
-    void laPaginaSeSirveDelIndiceCuandoEstaDisponible() {
+    void thePageIsServedFromTheIndexWhenAvailable() {
         IndexedSupplier fila = new IndexedSupplier(UUID.randomUUID(), "ext-1", "Fábrica", "工厂", "CN", "Yiwu",
                 new BigDecimal("4.8"), 6, true, false, 33);
         when(supplierSearchService.pageFromIndex(null, null, null, 0, 20))
@@ -165,21 +165,21 @@ class Cov06SupplierUseCaseImplTest {
      * normaliza a 0 en vez de propagar el error de {@code PageRequest}.
      */
     @Test
-    void sinIndiceSeCaeASqlPaginadoYLaPaginaNegativaSeNormaliza() {
+    void withoutIndexItFallsBackToPagedSqlAndNegativePageIsNormalized() {
         when(supplierSearchService.pageFromIndex(any(), any(), any(), anyInt(), anyInt())).thenReturn(Optional.empty());
-        SupplierEntity entidad = new SupplierEntity();
+        SupplierEntity entity = new SupplierEntity();
         UUID id = UUID.randomUUID();
-        entidad.setId(id);
-        Page<SupplierEntity> pagina = new PageImpl<>(List.of(entidad),
+        entity.setId(id);
+        Page<SupplierEntity> pagina = new PageImpl<>(List.of(entity),
                 PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "createdAt")), 1);
         when(jpaSupplierRepository.findAll(any(Pageable.class))).thenReturn(pagina);
-        when(supplierEntityMapper.toDomain(entidad)).thenReturn(Supplier.builder().id(id).build());
-        when(conteoQuery.getResultList()).thenReturn(List.<Object[]>of(new Object[]{id, 4L}));
+        when(supplierEntityMapper.toDomain(entity)).thenReturn(Supplier.builder().id(id).build());
+        when(countQuery.getResultList()).thenReturn(List.<Object[]>of(new Object[]{id, 4L}));
 
-        SupplierUseCase.SupplierPage resultado = useCase.pageAdmin(null, null, null, -3, 20);
+        SupplierUseCase.SupplierPage result = useCase.pageAdmin(null, null, null, -3, 20);
 
-        assertThat(resultado.items()).hasSize(1);
-        assertThat(resultado.items().get(0).getProductCount()).isEqualTo(4);
+        assertThat(result.items()).hasSize(1);
+        assertThat(result.items().get(0).getProductCount()).isEqualTo(4);
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(jpaSupplierRepository).findAll(captor.capture());
         assertThat(captor.getValue().getPageNumber()).isZero();
@@ -189,10 +189,10 @@ class Cov06SupplierUseCaseImplTest {
     /* ------------------------------ alta ------------------------------ */
 
     @Test
-    void noSePuedeCrearUnProveedorSinNombre() {
-        Supplier sinNombre = Supplier.builder().name("  ").build();
+    void aSupplierWithoutNameCannotBeCreated() {
+        Supplier withoutName = Supplier.builder().name("  ").build();
 
-        assertThatThrownBy(() -> useCase.create(sinNombre)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> useCase.create(withoutName)).isInstanceOf(BusinessException.class);
         verify(supplierRepository, never()).save(any());
     }
 
@@ -201,11 +201,11 @@ class Cov06SupplierUseCaseImplTest {
      * en el esquema, y el id que venga en el cuerpo se ignora para que nunca pise un proveedor existente.
      */
     @Test
-    void elAltaManualRellenaLosValoresObligatoriosEIgnoraElIdRecibido() {
-        Supplier entrante = Supplier.builder().id(UUID.randomUUID()).name("Proveedor Nuevo").build();
+    void manualCreationFillsTheMandatoryValuesAndIgnoresTheReceivedId() {
+        Supplier incoming = Supplier.builder().id(UUID.randomUUID()).name("Proveedor Nuevo").build();
         when(supplierRepository.save(any(Supplier.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Supplier creado = useCase.create(entrante);
+        Supplier creado = useCase.create(incoming);
 
         assertThat(creado.getId()).isNull();
         assertThat(creado.getSource()).isEqualTo("manual");
@@ -214,12 +214,12 @@ class Cov06SupplierUseCaseImplTest {
     }
 
     @Test
-    void elAltaRespetaElOrigenYPaisQueLleganInformados() {
-        Supplier entrante = Supplier.builder().name("Proveedor").source("1688").externalId("ext-9").country("ES")
+    void creationRespectsTheProvidedOriginAndCountry() {
+        Supplier incoming = Supplier.builder().name("Proveedor").source("1688").externalId("ext-9").country("ES")
                 .build();
         when(supplierRepository.save(any(Supplier.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Supplier creado = useCase.create(entrante);
+        Supplier creado = useCase.create(incoming);
 
         assertThat(creado.getSource()).isEqualTo("1688");
         assertThat(creado.getExternalId()).isEqualTo("ext-9");
@@ -229,12 +229,12 @@ class Cov06SupplierUseCaseImplTest {
     /* ------------------------------ edición ------------------------------ */
 
     @Test
-    void editarUnProveedorInexistenteEs404() {
+    void editingAnUnknownSupplierIs404() {
         UUID id = UUID.randomUUID();
         when(supplierRepository.getById(id)).thenReturn(null);
-        Supplier cambios = Supplier.builder().name("X").build();
+        Supplier changes = Supplier.builder().name("X").build();
 
-        assertThatThrownBy(() -> useCase.update(id, cambios)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> useCase.update(id, changes)).isInstanceOf(NotFoundException.class);
     }
 
     /**
@@ -243,21 +243,21 @@ class Cov06SupplierUseCaseImplTest {
      * siempre: son casillas y desmarcarlas tiene que poder desactivarlas.
      */
     @Test
-    void laEdicionIgnoraLosTextosEnBlancoPeroSiempreAplicaLosInterruptores() {
+    void editingIgnoresBlankTextsButAlwaysAppliesTheToggles() {
         UUID id = UUID.randomUUID();
-        Supplier existente = Supplier.builder().id(id).name("Fábrica").country("CN").verified(true).trustPass(true)
+        Supplier existing = Supplier.builder().id(id).name("Fábrica").country("CN").verified(true).trustPass(true)
                 .build();
-        when(supplierRepository.getById(id)).thenReturn(existente);
+        when(supplierRepository.getById(id)).thenReturn(existing);
         when(supplierRepository.update(any(Supplier.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Supplier actualizado = useCase.update(id,
+        Supplier updated = useCase.update(id,
                 Supplier.builder().name("   ").country("").city("Yiwu").verified(false).trustPass(false).build());
 
-        assertThat(actualizado.getName()).isEqualTo("Fábrica");
-        assertThat(actualizado.getCountry()).isEqualTo("CN");
-        assertThat(actualizado.getCity()).isEqualTo("Yiwu");
-        assertThat(actualizado.isVerified()).isFalse();
-        assertThat(actualizado.isTrustPass()).isFalse();
+        assertThat(updated.getName()).isEqualTo("Fábrica");
+        assertThat(updated.getCountry()).isEqualTo("CN");
+        assertThat(updated.getCity()).isEqualTo("Yiwu");
+        assertThat(updated.isVerified()).isFalse();
+        assertThat(updated.isTrustPass()).isFalse();
         verify(supplierIndexer).indexSupplier(id);
     }
 
@@ -268,10 +268,10 @@ class Cov06SupplierUseCaseImplTest {
      * El mensaje dice cuántos productos lo impiden para que el admin sepa qué mover primero.
      */
     @Test
-    void noSeBorraUnProveedorConProductosAsociados() {
+    void aSupplierWithLinkedProductsIsNotDeleted() {
         UUID id = UUID.randomUUID();
         when(supplierRepository.getById(id)).thenReturn(Supplier.builder().id(id).build());
-        when(productosQuery.getSingleResult()).thenReturn(3L);
+        when(productsQuery.getSingleResult()).thenReturn(3L);
 
         assertThatThrownBy(() -> useCase.delete(id)).isInstanceOf(BusinessException.class)
                 .hasMessageContaining("3 productos");
@@ -279,10 +279,10 @@ class Cov06SupplierUseCaseImplTest {
     }
 
     @Test
-    void borrarUnProveedorSinProductosLoQuitaTambienDelIndice() {
+    void deletingASupplierWithoutProductsAlsoRemovesItFromTheIndex() {
         UUID id = UUID.randomUUID();
         when(supplierRepository.getById(id)).thenReturn(Supplier.builder().id(id).build());
-        when(productosQuery.getSingleResult()).thenReturn(0L);
+        when(productsQuery.getSingleResult()).thenReturn(0L);
 
         useCase.delete(id);
 
@@ -291,7 +291,7 @@ class Cov06SupplierUseCaseImplTest {
     }
 
     @Test
-    void borrarUnProveedorInexistenteEs404() {
+    void deletingAnUnknownSupplierIs404() {
         UUID id = UUID.randomUUID();
         when(supplierRepository.getById(id)).thenReturn(null);
 
@@ -303,15 +303,15 @@ class Cov06SupplierUseCaseImplTest {
 
     /** Fijar el verificado a un valor concreto (no alternar) y reindexar para que el listado lo refleje. */
     @Test
-    void fijarElVerificadoGuardaYReindexa() {
+    void settingVerifiedSavesAndReindexes() {
         UUID id = UUID.randomUUID();
-        Supplier proveedor = Supplier.builder().id(id).verified(false).build();
-        when(supplierRepository.getById(id)).thenReturn(proveedor);
+        Supplier supplier = Supplier.builder().id(id).verified(false).build();
+        when(supplierRepository.getById(id)).thenReturn(supplier);
         when(supplierRepository.update(any(Supplier.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Supplier resultado = useCase.setVerified(id, true);
+        Supplier result = useCase.setVerified(id, true);
 
-        assertThat(resultado.isVerified()).isTrue();
+        assertThat(result.isVerified()).isTrue();
         verify(supplierIndexer).indexSupplier(id);
     }
 }

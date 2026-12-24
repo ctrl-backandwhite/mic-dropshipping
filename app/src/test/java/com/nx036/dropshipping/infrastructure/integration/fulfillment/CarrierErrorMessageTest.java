@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CarrierErrorMessageTest {
 
     @Test
-    void traduceLosCodigosConocidosAlEspanol() {
+    void translatesKnownCodesIntoSpanish() {
         assertThat(
                 CarrierErrorMessage.humanize("02039171 Order rule verification failed: Weight : should not exceed 2KG"))
                 .contains("no cumple las reglas del canal");
@@ -24,12 +24,12 @@ class CarrierErrorMessageTest {
     }
 
     @Test
-    void unCodigoDesconocidoNoSeQuedaSinExplicacion() {
+    void anUnknownCodeIsNotLeftWithoutExplanation() {
         assertThat(CarrierErrorMessage.humanize("99999999 algo nuevo")).contains("detalle técnico");
     }
 
     @Test
-    void sinMensajeTampocoSeRompe() {
+    void withoutMessageItDoesNotBreakEither() {
         assertThat(CarrierErrorMessage.humanize(null)).contains("sin indicar motivo");
         assertThat(CarrierErrorMessage.humanize("")).contains("sin indicar motivo");
     }

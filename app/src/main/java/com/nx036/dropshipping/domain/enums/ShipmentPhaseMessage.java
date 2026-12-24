@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.domain.enums;
 
-import com.nx036.dropshipping.common.domain.enums.Idiomas;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 import com.nx036.dropshipping.domain.enums.OrderEmailLabel.Translations;
 
 /**
@@ -156,7 +156,7 @@ public enum ShipmentPhaseMessage {
      * ¿Este aviso recuerda el impuesto en destino? Al salir, para que el comprador lo sepa con tiempo, y en el
      * reparto, que es cuando se lo piden. Después ya lo pagó.
      */
-    public boolean recuerdaElImpuesto() {
+    public boolean rememberTax() {
         return this == SHIPPED || this == OUT_FOR_DELIVERY;
     }
 
@@ -167,7 +167,7 @@ public enum ShipmentPhaseMessage {
 
     /** «Paquete 1 de 2», cuando el pedido viaja en varios bultos. */
     public static String parcel(String lang, int sequenceNo, int total) {
-        String word = switch (Idiomas.corto(lang)) {
+        String word = switch (Languages.shortened(lang)) {
             case "en" -> "Parcel %d of %d";
             case "pt" -> "Volume %d de %d";
             case "zh" -> "包裹 %d/%d";

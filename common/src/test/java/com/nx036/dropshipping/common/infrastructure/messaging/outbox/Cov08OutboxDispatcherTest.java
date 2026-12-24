@@ -56,21 +56,21 @@ class Cov08OutboxDispatcherTest {
     }
 
     /** Instante ya vencido con el que se dan de alta los eventos del outbox. */
-    private static final Instant YA_VENCIDO = Instant.parse("2026-07-01T00:00:00Z");
+    private static final Instant ALREADY_DUE = Instant.parse("2026-07-01T00:00:00Z");
 
-    private static EventOutboxEntity evento(String topic, int intentosPrevios) {
+    private static EventOutboxEntity evento(String topic, int previousAttempts) {
         EventOutboxEntity e = EventOutboxEntity.builder().aggregateType("Order").aggregateId("NX-1").topic(topic)
-                .partitionKey("NX-1").payload(Map.of("k", "v")).attempts(intentosPrevios).nextAttemptAt(YA_VENCIDO)
+                .partitionKey("NX-1").payload(Map.of("k", "v")).attempts(previousAttempts).nextAttemptAt(ALREADY_DUE)
                 .build();
         e.setId(UUID.randomUUID());
         return e;
     }
 
-    private void loteDelOutbox(EventOutboxEntity... eventos) {
-        when(repo.claimBatch(any(Instant.class), any(Pageable.class))).thenReturn(List.of(eventos));
+    private void outboxBatch(EventOutboxEntity... events) {
+        when(repo.claimBatch(any(Instant.class), any(Pageable.class))).thenReturn(List.of(events));
     }
 
-    private void kafkaConfirma() {
+    private void kafkaConfirms() {
         when(kafka.send(anyString(), anyString(), any())).thenReturn(CompletableFuture.completedFuture(sendResult()));
     }
 
@@ -90,7 +90,7 @@ class Cov08OutboxDispatcherTest {
     }
 
     @Test
-    void sinEventosPendientesNoSeTocaNiKafkaNiLaBaseDeDatos() {
+    void withoutPendingEventsNeitherKafkaNorTheDatabaseIsTouched() {
         when(repo.claimBatch(any(Instant.class), any(Pageable.class))).thenReturn(List.of());
 
         dispatcher.drain();
@@ -100,73 +100,73 @@ class Cov08OutboxDispatcherTest {
     }
 
     @Test
-    void unEventoSoloSeMarcaComoEnviadoCuandoElBrokerLoConfirma() {
+    void anEventIsOnlyMarkedAsSentWhenTheBrokerConfirmsIt() {
         // El ack y el marcado van juntos: marcar antes del ack perdería el evento si el envío falla.
-        EventOutboxEntity uno = evento("orders.paid", 0);
+        EventOutboxEntity one = evento("orders.paid", 0);
         EventOutboxEntity dos = evento("orders.shipped", 0);
-        loteDelOutbox(uno, dos);
-        kafkaConfirma();
+        outboxBatch(one, dos);
+        kafkaConfirms();
 
         dispatcher.drain();
 
         ArgumentCaptor<List<UUID>> ids = idsCaptor();
         verify(repo).markSent(ids.capture(), any(Instant.class));
-        assertThat(ids.getValue()).containsExactly(uno.getId(), dos.getId());
+        assertThat(ids.getValue()).containsExactly(one.getId(), dos.getId());
         verify(repo, never()).save(any(EventOutboxEntity.class));
     }
 
     @Test
-    void unFalloDelBrokerProgramaOtroIntentoYDejaConstanciaDelMotivo() {
-        EventOutboxEntity uno = evento("orders.paid", 0);
-        loteDelOutbox(uno);
+    void aBrokerFailureSchedulesAnotherAttemptAndRecordsTheReason() {
+        EventOutboxEntity one = evento("orders.paid", 0);
+        outboxBatch(one);
         kafkaFalla("orders.paid");
 
         dispatcher.drain();
 
-        assertThat(uno.getAttempts()).isEqualTo(1);
-        assertThat(uno.getStatus()).isEqualTo("PENDING");
-        assertThat(uno.getLastError()).contains("broker caído");
-        assertThat(uno.getNextAttemptAt()).isAfter(Instant.now().plus(Duration.ofSeconds(25)))
+        assertThat(one.getAttempts()).isEqualTo(1);
+        assertThat(one.getStatus()).isEqualTo("PENDING");
+        assertThat(one.getLastError()).contains("broker caído");
+        assertThat(one.getNextAttemptAt()).isAfter(Instant.now().plus(Duration.ofSeconds(25)))
                 .isBefore(Instant.now().plus(Duration.ofSeconds(35)));
-        verify(repo).save(uno);
+        verify(repo).save(one);
         verify(repo, never()).markSent(anyList(), any(Instant.class));
     }
 
     @Test
-    void laEsperaEntreIntentosCreceConCadaFalloPeroNoPasaDeUnaHora() {
+    void theWaitBetweenAttemptsGrowsWithEachFailureButNeverExceedsOneHour() {
         // Sin techo, un evento con muchos intentos quedaría programado para dentro de días y el bache
         // duraría mucho más que la caída que lo provocó.
-        EventOutboxEntity castigado = evento("orders.paid", 10);
-        loteDelOutbox(castigado);
+        EventOutboxEntity heavilyRetried = evento("orders.paid", 10);
+        outboxBatch(heavilyRetried);
         kafkaFalla("orders.paid");
 
         dispatcher.drain();
 
-        assertThat(castigado.getAttempts()).isEqualTo(11);
-        assertThat(castigado.getNextAttemptAt()).isBefore(Instant.now().plus(Duration.ofSeconds(3605)))
+        assertThat(heavilyRetried.getAttempts()).isEqualTo(11);
+        assertThat(heavilyRetried.getNextAttemptAt()).isBefore(Instant.now().plus(Duration.ofSeconds(3605)))
                 .isAfter(Instant.now().plus(Duration.ofSeconds(3595)));
     }
 
     @Test
-    void trasDoceIntentosElEventoSeDaPorPerdidoYDejaDeReintentarse() {
+    void afterTwelveAttemptsTheEventIsGivenUpAndNoLongerRetried() {
         // Reintentar para siempre convierte una fila envenenada en un bucle que nadie mira.
-        EventOutboxEntity agotado = evento("orders.paid", 11);
-        loteDelOutbox(agotado);
+        EventOutboxEntity soldOut = evento("orders.paid", 11);
+        outboxBatch(soldOut);
         kafkaFalla("orders.paid");
 
         dispatcher.drain();
 
-        assertThat(agotado.getAttempts()).isEqualTo(12);
-        assertThat(agotado.getStatus()).isEqualTo("FAILED");
-        assertThat(agotado.getNextAttemptAt()).isEqualTo(YA_VENCIDO);
-        verify(repo).save(agotado);
+        assertThat(soldOut.getAttempts()).isEqualTo(12);
+        assertThat(soldOut.getStatus()).isEqualTo("FAILED");
+        assertThat(soldOut.getNextAttemptAt()).isEqualTo(ALREADY_DUE);
+        verify(repo).save(soldOut);
     }
 
     @Test
-    void elFalloDeUnEventoNoImpidePublicarElRestoDelLote() {
-        EventOutboxEntity roto = evento("orders.broken", 0);
-        EventOutboxEntity sano = evento("orders.paid", 0);
-        loteDelOutbox(roto, sano);
+    void theFailureOfOneEventDoesNotPreventPublishingTheRestOfTheBatch() {
+        EventOutboxEntity broken = evento("orders.broken", 0);
+        EventOutboxEntity healthy = evento("orders.paid", 0);
+        outboxBatch(broken, healthy);
         kafkaFalla("orders.broken");
         when(kafka.send(eq("orders.paid"), anyString(), any()))
                 .thenReturn(CompletableFuture.completedFuture(sendResult()));
@@ -175,13 +175,13 @@ class Cov08OutboxDispatcherTest {
 
         ArgumentCaptor<List<UUID>> ids = idsCaptor();
         verify(repo).markSent(ids.capture(), any(Instant.class));
-        assertThat(ids.getValue()).containsExactly(sano.getId());
-        verify(repo).save(roto);
+        assertThat(ids.getValue()).containsExactly(healthy.getId());
+        verify(repo).save(broken);
     }
 
     @Test
     @DisplayName("Sin cabecera de destino el evento va al Kafka interno, no al bus")
-    void sinCabeceraVaAlBrokerInterno() {
+    void withoutHeaderGoesToTheInternalBroker() {
         EventOutboxEntity e = evento(null);
         when(repo.claimBatch(any(), any(Pageable.class))).thenReturn(List.of(e));
         when(kafka.send(anyString(), anyString(), any()))
@@ -195,10 +195,10 @@ class Cov08OutboxDispatcherTest {
 
     @Test
     @DisplayName("Con destino=bus el evento sale por el bus de integración y NUNCA por el interno")
-    void conCabeceraVaAlBus() {
+    void withHeaderGoesToTheBus() {
         // Es la separación que impide que el catálogo que ven los clientes se mezcle con el tráfico
         // interno de la tienda, y al revés.
-        EventOutboxEntity e = evento(Map.of(OutboxDispatcher.CABECERA_DESTINO, OutboxDispatcher.DESTINO_BUS));
+        EventOutboxEntity e = evento(Map.of(OutboxDispatcher.DESTINATION_HEADER, OutboxDispatcher.BUS_DESTINATION));
         when(repo.claimBatch(any(), any(Pageable.class))).thenReturn(List.of(e));
         when(busKafka.send(anyString(), anyString(), any()))
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
@@ -211,10 +211,10 @@ class Cov08OutboxDispatcherTest {
 
     @Test
     @DisplayName("Si el evento pide el bus y el bus está apagado, se reintenta en vez de perderse")
-    void busApagadoReintenta() {
+    void busDisabledRetries() {
         // Descartarlo en silencio dejaría un producto certificado que nunca llega a la tienda.
         when(proveedorBus.getIfAvailable()).thenReturn(null);
-        EventOutboxEntity e = evento(Map.of(OutboxDispatcher.CABECERA_DESTINO, OutboxDispatcher.DESTINO_BUS));
+        EventOutboxEntity e = evento(Map.of(OutboxDispatcher.DESTINATION_HEADER, OutboxDispatcher.BUS_DESTINATION));
         when(repo.claimBatch(any(), any(Pageable.class))).thenReturn(List.of(e));
 
         dispatcher.drain();
@@ -226,7 +226,7 @@ class Cov08OutboxDispatcherTest {
     }
 
     /** Evento del outbox listo para enviarse, con las cabeceras que se quieran probar. */
-    private EventOutboxEntity evento(Map<String, String> cabeceras) {
+    private EventOutboxEntity evento(Map<String, String> headers) {
         EventOutboxEntity e = new EventOutboxEntity();
         e.setId(UUID.randomUUID());
         e.setTopic("catalogo.producto.certificado");
@@ -234,7 +234,7 @@ class Cov08OutboxDispatcherTest {
         e.setAggregateId("1688-123");
         e.setPartitionKey("1688-123");
         e.setPayload(Map.of("externalId", "1688-123"));
-        e.setHeaders(cabeceras);
+        e.setHeaders(headers);
         e.setStatus("PENDING");
         return e;
     }

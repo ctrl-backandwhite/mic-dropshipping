@@ -8,7 +8,7 @@ import com.nx036.dropshipping.api.dto.in.PasswordResetRequestDtoIn;
 import com.nx036.dropshipping.api.dto.in.RefreshTokenDtoIn;
 import com.nx036.dropshipping.api.dto.in.UpdateProfileDtoIn;
 import com.nx036.dropshipping.api.dto.out.MeDtoOut;
-import com.nx036.dropshipping.api.exception.CuentaSinActivarException;
+import com.nx036.dropshipping.api.exception.AccountNotActivatedException;
 import com.nx036.dropshipping.api.mapper.UserDtoMapper;
 import com.nx036.dropshipping.application.service.DeviceSessionService;
 import com.nx036.dropshipping.application.usecase.UserUseCase;
@@ -69,7 +69,7 @@ class Cov05AuthUseCaseImplTest {
     @Mock
     DeviceSessionService deviceSessionService;
     @Mock
-    com.nx036.dropshipping.application.service.Reautenticacion reautenticacion;
+    com.nx036.dropshipping.application.service.Reauthentication reauthentication;
     @Mock
     UserTokenService userTokenService;
     @Mock
@@ -81,7 +81,7 @@ class Cov05AuthUseCaseImplTest {
     AuthUseCaseImpl useCase;
 
     private static final UUID USER_ID = UUID.fromString("11111111-2222-3333-4444-555555555555");
-    private static final UUID DISPOSITIVO = UUID.randomUUID();
+    private static final UUID DEVICE = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
@@ -103,14 +103,14 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("sin autenticación no se devuelve ningún perfil")
-    void sinAutenticacionNoHayPerfil() {
+    void withoutAuthenticationThereIsNoProfile() {
         assertThat(useCase.me(null)).isNull();
         verify(userUseCase, never()).findById(any());
     }
 
     @Test
     @DisplayName("un sujeto sin nombre tampoco devuelve perfil")
-    void unSujetoSinNombreTampocoDevuelvePerfil() {
+    void aSubjectWithoutNameReturnsNoProfileEither() {
         Authentication auth = mock(Authentication.class);
         when(auth.getName()).thenReturn(null);
 
@@ -119,7 +119,7 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("el perfil se resuelve por el id del token cuando el sujeto es un UUID")
-    void elPerfilSeResuelvePorIdCuandoElSujetoEsUuid() {
+    void theProfileIsResolvedByIdWhenTheSubjectIsAUuid() {
         when(userUseCase.findById(USER_ID)).thenReturn(user());
 
         assertThat(useCase.me(authOf(USER_ID.toString()))).isNotNull();
@@ -129,7 +129,7 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("si el sujeto no es un UUID se resuelve por email (tokens heredados)")
-    void elPerfilSeResuelvePorEmailCuandoElSujetoNoEsUuid() {
+    void theProfileIsResolvedByEmailWhenTheSubjectIsNotAUuid() {
         when(userUseCase.findByEmail("ana@example.com")).thenReturn(user());
         when(userUseCase.findById(USER_ID)).thenReturn(user());
 
@@ -146,7 +146,7 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("al cambiar alguna parte del nombre se recompone el nombre visible completo")
-    void alCambiarElNombreSeRecomponeElNombreVisible() {
+    void changingTheNameRebuildsTheDisplayName() {
         User stored = user();
         when(userUseCase.findById(USER_ID)).thenReturn(stored);
         when(userUseCase.updateUser(any())).thenAnswer(i -> i.getArgument(0));
@@ -164,7 +164,7 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("el nombre visible enviado solo se usa si no llega ninguna parte del nombre")
-    void elNombreVisibleEnviadoSoloSeUsaSinPartesDelNombre() {
+    void theSentDisplayNameIsOnlyUsedWithoutNameParts() {
         User stored = user();
         when(userUseCase.findById(USER_ID)).thenReturn(stored);
         when(userUseCase.updateUser(any())).thenAnswer(i -> i.getArgument(0));
@@ -177,7 +177,7 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("el país se guarda siempre en mayúsculas y sin espacios")
-    void elPaisSeGuardaNormalizado() {
+    void theCountryIsStoredNormalized() {
         User stored = user();
         when(userUseCase.findById(USER_ID)).thenReturn(stored);
         when(userUseCase.updateUser(any())).thenAnswer(i -> i.getArgument(0));
@@ -190,7 +190,7 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("los campos que no se envían no se borran del perfil")
-    void losCamposQueNoSeEnvianNoSeBorran() {
+    void fieldsNotSentAreNotErased() {
         User stored = user();
         stored.setFirstName("Ana");
         stored.setCompanyName("ACME");
@@ -211,7 +211,7 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("la empresa y el idioma se actualizan cuando llegan")
-    void laEmpresaYElIdiomaSeActualizan() {
+    void companyAndLanguageAreUpdated() {
         User stored = user();
         when(userUseCase.findById(USER_ID)).thenReturn(stored);
         when(userUseCase.updateUser(any())).thenAnswer(i -> i.getArgument(0));
@@ -224,7 +224,7 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("el perfil devuelto es el que acaba de persistirse, no el de entrada")
-    void elPerfilDevueltoEsElPersistido() {
+    void theReturnedProfileIsThePersistedOne() {
         User stored = user();
         User persisted = user();
         persisted.setDisplayName("Ana Gómez");
@@ -240,26 +240,26 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("cuenta sin activar con la contraseña BUENA: 403 ACCOUNT_NOT_ACTIVATED para ir a teclear el código")
-    void cuentaSinActivarConContrasenaBuenaDiceElMotivo() {
+    void inactiveAccountWithTheRightPasswordSaysWhy() {
         // Con el 401 genérico, quien cerraba la app antes de teclear el código no tenía forma de volver a activar.
         when(authenticationManager.authenticate(any())).thenThrow(new DisabledException("disabled"));
-        when(userUseCase.esperaActivacion("ana@example.com", "pw")).thenReturn(true);
+        when(userUseCase.awaitsActivation("ana@example.com", "pw")).thenReturn(true);
         LoginDtoIn req = LoginDtoIn.builder().email(" Ana@Example.com ").password("pw").build();
 
         assertThatThrownBy(() -> useCase.login(req, mock(HttpServletRequest.class), mock(HttpServletResponse.class)))
-                .isInstanceOf(CuentaSinActivarException.class);
+                .isInstanceOf(AccountNotActivatedException.class);
     }
 
     @Test
     @DisplayName("cuenta deshabilitada con la contraseña MALA (o dada de baja): el 401 genérico de siempre, sin pistas")
-    void cuentaDeshabilitadaSinContrasenaBuenaNoDiceNada() {
-        DisabledException deshabilitada = new DisabledException("disabled");
-        when(authenticationManager.authenticate(any())).thenThrow(deshabilitada);
-        when(userUseCase.esperaActivacion("ana@example.com", "mala")).thenReturn(false);
+    void disabledAccountWithoutTheRightPasswordSaysNothing() {
+        DisabledException disabled = new DisabledException("disabled");
+        when(authenticationManager.authenticate(any())).thenThrow(disabled);
+        when(userUseCase.awaitsActivation("ana@example.com", "mala")).thenReturn(false);
         LoginDtoIn req = LoginDtoIn.builder().email("ana@example.com").password("mala").build();
 
         assertThatThrownBy(() -> useCase.login(req, mock(HttpServletRequest.class), mock(HttpServletResponse.class)))
-                .isSameAs(deshabilitada);
+                .isSameAs(disabled);
         // El fallo lo cuenta LoginAuditListener con el evento de Spring; contarlo aquí también lo sumaba dos veces
         // (lo comprueba CustomerJourneyIT contra la base).
         verify(userUseCase, never()).recordFailedLogin("ana@example.com");
@@ -267,7 +267,7 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("un fallo al avisar del inicio de sesión no puede impedir entrar")
-    void unFalloAlAvisarNoImpideEntrar() {
+    void aNotificationFailureDoesNotBlockSigningIn() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         HttpServletResponse response = mock(HttpServletResponse.class);
         when(request.getSession(false)).thenReturn(null);
@@ -282,7 +282,7 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("el último acceso se registra con el email real, no con el id del token")
-    void elUltimoAccesoSeRegistraConElEmailReal() {
+    void lastAccessIsRecordedWithTheRealEmail() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         HttpServletResponse response = mock(HttpServletResponse.class);
         when(request.getSession(false)).thenReturn(null);
@@ -296,7 +296,7 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("el vínculo social por token solo se aplica DESPUÉS de autenticar con contraseña")
-    void elVinculoSocialSeAplicaTrasAutenticar() {
+    void theSocialLinkIsAppliedAfterAuthenticating() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         HttpServletResponse response = mock(HttpServletResponse.class);
         when(request.getSession(false)).thenReturn(null);
@@ -311,7 +311,7 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("sin petición explícita de vínculo social no se enlaza ninguna cuenta de Google")
-    void sinPeticionDeVinculoNoSeEnlazaGoogle() {
+    void withoutALinkRequestGoogleIsNotLinked() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         HttpServletResponse response = mock(HttpServletResponse.class);
         when(request.getSession(false)).thenReturn(null);
@@ -327,23 +327,23 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("al refrescar, las autoridades salen del rol persistido y no del token viejo")
-    void alRefrescarLasAutoridadesSalenDelRolPersistido() {
+    void onRefreshAuthoritiesComeFromThePersistedRole() {
         User admin = user();
         admin.setRole(UserRole.ADMIN);
-        when(userTokenService.validateAndRotate("rt")).thenReturn(new UserTokenService.Refresco(USER_ID, DISPOSITIVO));
+        when(userTokenService.validateAndRotate("rt")).thenReturn(new UserTokenService.Refresh(USER_ID, DEVICE));
         when(userUseCase.findById(USER_ID)).thenReturn(admin);
 
         useCase.refresh(new RefreshTokenDtoIn("rt"), new MockHttpServletRequest(), new MockHttpServletResponse());
 
         // Un token robado con autoridades infladas no puede reinyectarlas al refrescar.
-        verify(userTokenService).issue(USER_ID, "ana@example.com", "ADMIN", Set.of("ROLE_ADMIN"), DISPOSITIVO);
+        verify(userTokenService).issue(USER_ID, "ana@example.com", "ADMIN", Set.of("ROLE_ADMIN"), DEVICE);
     }
 
     /* ===================== activación y contraseña olvidada ===================== */
 
     @Test
     @DisplayName("activar delega el correo y el código tal cual en el caso de uso de usuarios")
-    void activarDelegaElCodigo() {
+    void activateDelegatesTheCode() {
         useCase.activate(ActivateDtoIn.builder().email("ana@example.com").code("042913").build());
 
         verify(userUseCase).activate("ana@example.com", "042913");
@@ -351,7 +351,7 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("pedir el restablecimiento delega el email")
-    void pedirRestablecimientoDelegaElEmail() {
+    void requestingResetDelegatesTheEmail() {
         useCase.requestReset(PasswordResetRequestDtoIn.builder().email("ana@example.com").build());
 
         verify(userUseCase).requestPasswordReset("ana@example.com");
@@ -359,7 +359,7 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("confirmar el restablecimiento entrega token y contraseña nueva juntos")
-    void confirmarRestablecimientoEntregaTokenYPassword() {
+    void confirmingResetPassesTokenAndPassword() {
         useCase.confirmReset(PasswordResetConfirmDtoIn.builder().token("tok").newPassword("N3w-P@ssw0rd").build());
 
         verify(userUseCase).confirmPasswordReset("tok", "N3w-P@ssw0rd");
@@ -367,7 +367,7 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("confirmar sin token usa el par email + código de 6 cifras")
-    void confirmarSinTokenUsaElCodigo() {
+    void confirmingWithoutTokenUsesTheCode() {
         useCase.confirmReset(PasswordResetConfirmDtoIn.builder().email("ana@x.com").code("123456")
                 .newPassword("N3w-P@ssw0rd").build());
 
@@ -379,14 +379,14 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("no se puede pedir la baja de la cuenta sin sesión")
-    void noSePuedePedirLaBajaSinSesion() {
+    void accountDeletionCannotBeRequestedWithoutSession() {
         assertThatThrownBy(() -> useCase.requestAccountDeletion(null)).isInstanceOf(BusinessException.class);
         verify(userUseCase, never()).requestAccountDeletion(any());
     }
 
     @Test
     @DisplayName("no se puede confirmar la baja de la cuenta sin sesión")
-    void noSePuedeConfirmarLaBajaSinSesion() {
+    void accountDeletionCannotBeConfirmedWithoutSession() {
         DeleteAccountConfirmDtoIn req = DeleteAccountConfirmDtoIn.builder().code("123456").build();
 
         assertThatThrownBy(() -> useCase.confirmAccountDeletion(null, req)).isInstanceOf(BusinessException.class);
@@ -395,7 +395,7 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("la baja se pide y se confirma siempre sobre el usuario de la sesión")
-    void laBajaSeAplicaSobreElUsuarioDeLaSesion() {
+    void accountDeletionAppliesToTheSessionUser() {
         Authentication auth = authOf(USER_ID.toString());
 
         useCase.requestAccountDeletion(auth);
@@ -410,7 +410,7 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("cerrar sesión con un sujeto sin nombre no revoca nada")
-    void cerrarSesionSinNombreNoRevocaNada() {
+    void loggingOutWithoutNameRevokesNothing() {
         Authentication auth = mock(Authentication.class);
         when(auth.getName()).thenReturn(null);
 
@@ -420,8 +420,8 @@ class Cov05AuthUseCaseImplTest {
 
     @Test
     @DisplayName("el login emite el par de tokens con el rol del usuario persistido")
-    void elLoginEmiteLosTokensConElRolDelUsuario() {
-        when(deviceSessionService.recordLogin(any(), any(), any())).thenReturn(DISPOSITIVO);
+    void loginIssuesTokensWithTheUserRole() {
+        when(deviceSessionService.recordLogin(any(), any(), any())).thenReturn(DEVICE);
         HttpServletRequest request = mock(HttpServletRequest.class);
         HttpServletResponse response = mock(HttpServletResponse.class);
         when(request.getSession(false)).thenReturn(null);
@@ -430,7 +430,7 @@ class Cov05AuthUseCaseImplTest {
 
         useCase.login(LoginDtoIn.builder().email("ana@example.com").password("pw").build(), request, response);
 
-        verify(userTokenService).issue(USER_ID, "ana@example.com", "USER", Set.of("ROLE_USER"), DISPOSITIVO);
+        verify(userTokenService).issue(USER_ID, "ana@example.com", "USER", Set.of("ROLE_USER"), DEVICE);
     }
 
     /**
@@ -440,18 +440,18 @@ class Cov05AuthUseCaseImplTest {
      * se quedaba con la divisa que hubiera guardado el teléfono, que podía ser de otra persona.
      */
     @Test
-    void elPerfilTraeLaDivisaDelPaisDeRegistro() {
-        User conPais = user().withCountry("US");
-        when(userUseCase.findById(USER_ID)).thenReturn(conPais);
+    void theProfileBringsTheRegistrationCountryCurrency() {
+        User withCountry = user().withCountry("US");
+        when(userUseCase.findById(USER_ID)).thenReturn(withCountry);
         when(countryCurrencyService.forCountry("US")).thenReturn("USD");
 
         assertThat(useCase.me(authOf(USER_ID.toString())).getCurrency()).isEqualTo("USD");
     }
 
     @Test
-    void unPaisSinDivisaActivaCaeEnDolares() {
-        User conPais = user().withCountry("XX");
-        when(userUseCase.findById(USER_ID)).thenReturn(conPais);
+    void aCountryWithoutActiveCurrencyFallsBackToDollars() {
+        User withCountry = user().withCountry("XX");
+        when(userUseCase.findById(USER_ID)).thenReturn(withCountry);
         when(countryCurrencyService.forCountry("XX")).thenReturn("USD");
 
         assertThat(useCase.me(authOf(USER_ID.toString())).getCurrency()).isEqualTo("USD");

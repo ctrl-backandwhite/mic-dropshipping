@@ -16,7 +16,7 @@ import com.nx036.dropshipping.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
-import com.nx036.dropshipping.common.application.service.EfectosTrasCommit;
+import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
 import com.nx036.dropshipping.domain.model.Payment;
@@ -99,7 +99,7 @@ class PaymentWebhookRetryTest {
                 auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
                 stockService, mock(SupplierPurchaseService.class), opsAlertService, mock(OrderChargeService.class),
-                mock(CartService.class), mock(NotificationUseCase.class), new EfectosTrasCommit(null));
+                mock(CartService.class), mock(NotificationUseCase.class), new AfterCommitEffects(null));
     }
 
     private static final String STRIPE_PAID = """
@@ -122,7 +122,7 @@ class PaymentWebhookRetryTest {
     // ------------------------------------------------------------ el fallo se propaga
 
     @Test
-    void siFallaElProcesadoDelCobroElEventoNoSeDaPorAtendido() {
+    void ifChargeProcessingFailsTheEventIsNotMarkedAsHandled() {
         UUID paymentId = UUID.randomUUID();
         // Un corte de base de datos en mitad de la confirmación.
         when(paymentRepository.findByIdForUpdate(paymentId)).thenThrow(new IllegalStateException("connection reset"));
@@ -134,7 +134,7 @@ class PaymentWebhookRetryTest {
     }
 
     @Test
-    void unFalloDeProcesadoAvisaAlResponsable() {
+    void aProcessingFailureNotifiesTheOwner() {
         UUID paymentId = UUID.randomUUID();
         when(paymentRepository.findByIdForUpdate(paymentId)).thenThrow(new IllegalStateException("connection reset"));
         String event = STRIPE_PAID.formatted(paymentId);
@@ -147,7 +147,7 @@ class PaymentWebhookRetryTest {
     }
 
     @Test
-    void elFalloDePaypalYDeCoinbaseTambienSePropaga() {
+    void paypalAndCoinbaseFailuresAlsoPropagate() {
         when(paymentRepository.findByProviderAndProviderRef(anyString(), anyString()))
                 .thenThrow(new IllegalStateException("connection reset"));
 
@@ -163,7 +163,7 @@ class PaymentWebhookRetryTest {
     // ------------------------------------------------------------ lo que NO se reintenta
 
     @Test
-    void unEventoQueNoCasaConNingunPagoSeDaPorAtendido() {
+    void anEventMatchingNoPaymentIsMarkedAsHandled() {
         // Reintentarlo no lo arreglaría nunca, y la pasarela acabaría desactivando el endpoint.
         when(paymentRepository.findByProviderAndProviderRef(anyString(), anyString())).thenReturn(Optional.empty());
 
@@ -174,7 +174,7 @@ class PaymentWebhookRetryTest {
     }
 
     @Test
-    void unEventoDeStripeSinPagoIdentificableSeDaPorAtendido() {
+    void aStripeEventWithoutIdentifiablePaymentIsMarkedAsHandled() {
         when(paymentRepository.findByProviderAndProviderRef(anyString(), anyString())).thenReturn(Optional.empty());
 
         assertThat(subject.handleStripeEvent("payment_intent.succeeded", """
@@ -182,7 +182,7 @@ class PaymentWebhookRetryTest {
     }
 
     @Test
-    void unEventoDeTipoQueNoNosIncumbeSeDaPorAtendidoSinTocarNada() {
+    void anIrrelevantEventTypeIsMarkedAsHandledWithoutTouchingAnything() {
         UUID paymentId = UUID.randomUUID();
         Payment p = new Payment();
         p.setId(paymentId);
@@ -198,7 +198,7 @@ class PaymentWebhookRetryTest {
     }
 
     @Test
-    void unEventoDeSuscripcionSeSincronizaYNoTocaElCobroDePedidos() {
+    void aSubscriptionEventIsSyncedAndDoesNotTouchOrderCharges() {
         String payload = """
                 {"data":{"object":{"id":"sub_123","status":"active","current_period_end":1800000000}}}""";
 
@@ -209,7 +209,7 @@ class PaymentWebhookRetryTest {
     }
 
     @Test
-    void unFalloDeCobroDeLaSuscripcionAvisaAlTitular() {
+    void aSubscriptionChargeFailureNotifiesTheAccountHolder() {
         String payload = """
                 {"data":{"object":{"id":"in_1","subscription":"sub_123"}}}""";
 

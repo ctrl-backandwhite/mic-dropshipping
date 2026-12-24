@@ -58,12 +58,12 @@ public class ProductViewEntity extends BaseEntity {
      * mirando; lo que se cobra se recalcula en la cesta, como siempre.
      */
     @Column(name = "precio_visto", precision = 18, scale = 4)
-    private BigDecimal precioVisto;
+    private BigDecimal viewedPrice;
 
     @Column(name = "moneda_vista", length = 3)
-    private String monedaVista;
+    private String viewedCurrency;
 
     /** Ya formateado ("28,26 €"): el formato depende del idioma y la moneda de quien miraba. */
     @Column(name = "precio_visto_formateado", length = 40)
-    private String precioVistoFormateado;
+    private String viewedPriceFormatted;
 }

@@ -25,13 +25,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class CustomsRuleUpsertIT extends BaseIntegration {
 
-    private static final String RUTA = "/api/admin/customs-rules/";
+    private static final String PATH = "/api/admin/customs-rules/";
 
     private String tokenAdmin() {
         return jwt.userToken(java.util.UUID.randomUUID(), "admin@nx036.local", "ADMIN");
     }
 
-    private static Map<String, Object> reglaMinima() {
+    private static Map<String, Object> minimalRule() {
         return Map.of("taxMode", "DDP", "deMinimisAmount", 150, "deMinimisCurrency", "EUR", "overThresholdPolicy",
                 "BLOCK", "handlingFeeCents", 0, "handlingPercentBps", 0, "overThresholdSurchargeCents", 0,
                 "dutyRateBps", 0, "active", true);
@@ -39,22 +39,22 @@ class CustomsRuleUpsertIT extends BaseIntegration {
 
     @Test
     @DisplayName("se puede dar de alta la regla de un país que no tenía ninguna")
-    void seCreaLaReglaDeUnPaisNuevo() {
-        client.put().uri(RUTA + "PT").header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin()))
-                .contentType(MediaType.APPLICATION_JSON).bodyValue(reglaMinima()).exchange().expectStatus().isOk();
+    void theRuleOfANewCountryIsCreated() {
+        client.put().uri(PATH + "PT").header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin()))
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(minimalRule()).exchange().expectStatus().isOk();
 
-        Integer filas = jdbcTemplate
+        Integer rows = jdbcTemplate
                 .queryForObject("SELECT COUNT(*) FROM country_customs_rule WHERE country_code = 'PT'", Integer.class);
-        assertThat(filas).isEqualTo(1);
+        assertThat(rows).isEqualTo(1);
     }
 
     @Test
     @DisplayName("la regla nueva nace SIN límite del transportista, no con uno inventado")
-    void laReglaNuevaNaceSinLimiteDelTransportista() {
+    void theNewRuleStartsWithoutACarrierLimit() {
         // Cero significa «sin dato», y sin dato no se bloquea a nadie. Rellenarlo con los 150 EUR de la UE
         // impondría a un país nuevo un tope que quizá su línea no tiene.
-        client.put().uri(RUTA + "MX").header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin()))
-                .contentType(MediaType.APPLICATION_JSON).bodyValue(reglaMinima()).exchange().expectStatus().isOk();
+        client.put().uri(PATH + "MX").header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin()))
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(minimalRule()).exchange().expectStatus().isOk();
 
         Map<String, Object> fila = jdbcTemplate
                 .queryForMap("SELECT carrier_max_amount, carrier_max_currency, carrier_max_alt_amount,"
@@ -70,7 +70,7 @@ class CustomsRuleUpsertIT extends BaseIntegration {
 
     @Test
     @DisplayName("editar una regla no borra el límite del transportista que ya tenía")
-    void editarNoPisaElLimiteYaSembrado() {
+    void editingDoesNotOverwriteTheAlreadySeededLimit() {
         // El formulario del panel no envía esos campos: son datos del contrato, no de la pantalla. Si el
         // guardado los pusiera a cero, la primera edición de España dejaría pasar pedidos que el
         // transportista rechaza, y el pedido se cobraría para morir en el almacén.
@@ -83,8 +83,8 @@ class CustomsRuleUpsertIT extends BaseIntegration {
                 + " VALUES (gen_random_uuid(), 'ES', 'DDP', 150, 'EUR', 'BLOCK', 0, 0, 0, 0, 0,"
                 + " 3.00, 'EUR', 150.00, 'EUR', 155.00, 'USD', true, true, now(), now())");
 
-        client.put().uri(RUTA + "ES").header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin()))
-                .contentType(MediaType.APPLICATION_JSON).bodyValue(reglaMinima()).exchange().expectStatus().isOk();
+        client.put().uri(PATH + "ES").header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin()))
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(minimalRule()).exchange().expectStatus().isOk();
 
         Map<String, Object> fila = jdbcTemplate
                 .queryForMap("SELECT carrier_max_amount, carrier_max_alt_amount, carrier_prepays_vat,"

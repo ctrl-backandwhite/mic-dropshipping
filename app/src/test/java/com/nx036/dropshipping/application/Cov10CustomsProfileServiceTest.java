@@ -32,35 +32,35 @@ class Cov10CustomsProfileServiceTest {
     CustomsProfileService service;
 
     @Test
-    void slugVacioNoConsultaLaTablaDePerfiles() {
+    void anEmptySlugDoesNotQueryTheProfileTable() {
         assertThat(service.resolve(null)).isEmpty();
         assertThat(service.resolve("   ")).isEmpty();
         verify(profileRepository, never()).findByCategorySlug(anyString());
     }
 
     @Test
-    void elPerfilPropioDeLaCategoriaGanaAlDeSuFamilia() {
-        CategoryCustomsProfileEntity propio = CategoryCustomsProfileEntity.builder().categorySlug("moda-muj-01")
+    void theCategoryOwnProfileBeatsItsFamilyProfile() {
+        CategoryCustomsProfileEntity own = CategoryCustomsProfileEntity.builder().categorySlug("moda-muj-01")
                 .hsCode("6104.43").build();
-        when(profileRepository.findByCategorySlug("moda-muj-01")).thenReturn(Optional.of(propio));
+        when(profileRepository.findByCategorySlug("moda-muj-01")).thenReturn(Optional.of(own));
 
-        assertThat(service.resolve(" moda-muj-01 ")).contains(propio);
+        assertThat(service.resolve(" moda-muj-01 ")).contains(own);
         // Si consultara además la familia, un perfil genérico podría acabar pisando al específico.
         verify(profileRepository, never()).findByCategorySlug("moda-muj-*");
     }
 
     @Test
-    void sinPerfilPropioSeHeredaElDeLaFamilia() {
-        CategoryCustomsProfileEntity familia = CategoryCustomsProfileEntity.builder().categorySlug("moda-muj-*")
+    void withoutOwnProfileTheFamilyOneIsInherited() {
+        CategoryCustomsProfileEntity family = CategoryCustomsProfileEntity.builder().categorySlug("moda-muj-*")
                 .hsCode("6104.43").build();
         when(profileRepository.findByCategorySlug("moda-muj-01")).thenReturn(Optional.empty());
-        when(profileRepository.findByCategorySlug("moda-muj-*")).thenReturn(Optional.of(familia));
+        when(profileRepository.findByCategorySlug("moda-muj-*")).thenReturn(Optional.of(family));
 
-        assertThat(service.resolve("moda-muj-01")).contains(familia);
+        assertThat(service.resolve("moda-muj-01")).contains(family);
     }
 
     @Test
-    void unSlugSinDosTramosNoTieneFamiliaQueHeredar() {
+    void aSlugWithoutTwoSegmentsHasNoFamilyToInheritFrom() {
         when(profileRepository.findByCategorySlug("moda")).thenReturn(Optional.empty());
 
         assertThat(service.resolve("moda")).isEmpty();
@@ -68,7 +68,7 @@ class Cov10CustomsProfileServiceTest {
     }
 
     @Test
-    void sinPerfilElProductoQuedaConBateriaNoneYSinTocarNadaMas() {
+    void withoutProfileTheProductGetsBatteryNoneAndNothingElseChanges() {
         ProductEntity product = new ProductEntity();
         product.setBatteryType(null);
         product.setExternalId("1688-1");
@@ -83,10 +83,10 @@ class Cov10CustomsProfileServiceTest {
     }
 
     @Test
-    void elPerfilSoloRellenaHuecosYNuncaPisaLoQueTraeLaCarga() {
+    void theProfileOnlyFillsGapsAndNeverOverwritesTheImportedData() {
         ProductEntity product = ProductEntity.builder().hsCode("9999.99").customsMaterial("Cotton")
                 .customsUsage("Clothing").batteryType("BUILT_IN").lengthMm(100).widthMm(200).heightMm(300).build();
-        when(profileRepository.findByCategorySlug("moda-muj-01")).thenReturn(Optional.of(perfilCompleto()));
+        when(profileRepository.findByCategorySlug("moda-muj-01")).thenReturn(Optional.of(fullProfile()));
 
         boolean touched = service.applyDefaults(product, "moda-muj-01");
 
@@ -99,9 +99,9 @@ class Cov10CustomsProfileServiceTest {
     }
 
     @Test
-    void elPerfilCompletaAduanaYMedidasDePaqueteALaVez() {
+    void theProfileCompletesCustomsAndPackageDimensionsTogether() {
         ProductEntity product = new ProductEntity();
-        when(profileRepository.findByCategorySlug("moda-muj-01")).thenReturn(Optional.of(perfilCompleto()));
+        when(profileRepository.findByCategorySlug("moda-muj-01")).thenReturn(Optional.of(fullProfile()));
 
         boolean touched = service.applyDefaults(product, "moda-muj-01");
 
@@ -116,11 +116,11 @@ class Cov10CustomsProfileServiceTest {
     }
 
     @Test
-    void elEmbalajeSeRellenaAunqueLaAduanaYaEsteCompleta() {
+    void thePackagingIsFilledEvenIfCustomsDataIsAlreadyComplete() {
         // La segunda mitad no puede quedar sin evaluar por un cortocircuito: sin medidas no hay tarifa.
         ProductEntity product = ProductEntity.builder().hsCode("6104.43").customsMaterial("Polyester")
                 .customsUsage("Daily wear").batteryType("BUILT_IN").build();
-        when(profileRepository.findByCategorySlug("moda-muj-01")).thenReturn(Optional.of(perfilCompleto()));
+        when(profileRepository.findByCategorySlug("moda-muj-01")).thenReturn(Optional.of(fullProfile()));
 
         boolean touched = service.applyDefaults(product, "moda-muj-01");
 
@@ -130,7 +130,7 @@ class Cov10CustomsProfileServiceTest {
     }
 
     @Test
-    void unaMedidaDePerfilCeroONegativaNoSeCopia() {
+    void aZeroOrNegativeProfileDimensionIsNotCopied() {
         ProductEntity product = new ProductEntity();
         CategoryCustomsProfileEntity profile = CategoryCustomsProfileEntity.builder().categorySlug("moda-muj-*")
                 .packLengthMm(0).packWidthMm(-5).packHeightMm(40).build();
@@ -145,7 +145,7 @@ class Cov10CustomsProfileServiceTest {
     }
 
     @Test
-    void unaBateriaNoneEnElPerfilNoDegradaLaDelProducto() {
+    void aBatteryNoneInTheProfileDoesNotDowngradeTheProductOne() {
         // "NONE" cuenta como hueco tanto en el producto como en el perfil: no hay nada que heredar.
         ProductEntity product = new ProductEntity();
         CategoryCustomsProfileEntity profile = CategoryCustomsProfileEntity.builder().categorySlug("moda-muj-*")
@@ -158,7 +158,7 @@ class Cov10CustomsProfileServiceTest {
         assertThat(product.getBatteryType()).isEqualTo("NONE");
     }
 
-    private static CategoryCustomsProfileEntity perfilCompleto() {
+    private static CategoryCustomsProfileEntity fullProfile() {
         return CategoryCustomsProfileEntity.builder().categorySlug("moda-muj-*").hsCode("6104.43").material("Polyester")
                 .usageText("Daily wear").batteryType("BUILT_IN").packLengthMm(300).packWidthMm(200).packHeightMm(50)
                 .build();

@@ -22,72 +22,72 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class FulfillmentProviderSelectorTest {
 
-    private final FulfillmentProvider yunExpress = new TransportistaDePrueba("YUNEXPRESS");
-    private final FulfillmentProvider segundo = new TransportistaDePrueba("SEGUNDO");
+    private final FulfillmentProvider yunExpress = new TestCarrier("YUNEXPRESS");
+    private final FulfillmentProvider segundo = new TestCarrier("SEGUNDO");
 
     private final FulfillmentProviderSelector selector = new FulfillmentProviderSelector(List.of(yunExpress, segundo));
 
     @Test
-    void eligeAlTransportistaQueCobroElPorte() {
-        assertThat(selector.para(pedidoDe("SEGUNDO"))).contains(segundo);
-        assertThat(selector.para(pedidoDe("YUNEXPRESS"))).contains(yunExpress);
+    void picksTheCarrierThatChargedTheFreight() {
+        assertThat(selector.forTarget(orderOf("SEGUNDO"))).contains(segundo);
+        assertThat(selector.forTarget(orderOf("YUNEXPRESS"))).contains(yunExpress);
     }
 
     @Test
-    void unPedidoSinTransportistaAnotadoNoVaANingunoNiAlPrimario() {
+    void anOrderWithoutRecordedCarrierGoesToNoneNotEvenThePrimary() {
         // Lo que se rompía: los pedidos anteriores a la columna caían en el primario y se emitían con el
         // canal de configuración, sin mirar qué llevaban. Sin transportista anotado no se elige a nadie.
-        assertThat(selector.para(pedidoDe(null))).isEmpty();
-        assertThat(selector.para(pedidoDe("   "))).isEmpty();
-        assertThat(selector.para(null)).isEmpty();
+        assertThat(selector.forTarget(orderOf(null))).isEmpty();
+        assertThat(selector.forTarget(orderOf("   "))).isEmpty();
+        assertThat(selector.forTarget(null)).isEmpty();
     }
 
     @Test
-    void noEligeANadieSiElTransportistaAnotadoNoEstaDisponible() {
+    void picksNobodyIfTheRecordedCarrierIsUnavailable() {
         // SEGUNDO apagado, o un valor que ya no existe. Despachar por el otro sería pagar un porte distinto
         // del que se cobró, así que aquí no se sustituye: se devuelve vacío y quien llame decide.
-        assertThat(selector.para(pedidoDe("DHL"))).isEmpty();
-        assertThat(selector.para(pedidoDe("DESCONOCIDO"))).isEmpty();
+        assertThat(selector.forTarget(orderOf("DHL"))).isEmpty();
+        assertThat(selector.forTarget(orderOf("DESCONOCIDO"))).isEmpty();
     }
 
     @Test
-    void encuentraAUnTransportistaPorSuNombreCuandoNoHayPedidoEnLaMano() {
+    void findsACarrierByNameWhenThereIsNoOrderAtHand() {
         // El webhook de un transportista llega sin pedido: trae su propio identificador y hay que
         // localizar a quien sabe descifrarlo.
-        assertThat(selector.llamado("YUNEXPRESS")).contains(yunExpress);
-        assertThat(selector.llamado("SEGUNDO")).contains(segundo);
-        assertThat(selector.llamado("DHL")).isEmpty();
-        assertThat(selector.llamado(null)).isEmpty();
+        assertThat(selector.named("YUNEXPRESS")).contains(yunExpress);
+        assertThat(selector.named("SEGUNDO")).contains(segundo);
+        assertThat(selector.named("DHL")).isEmpty();
+        assertThat(selector.named(null)).isEmpty();
     }
 
     @Test
-    void encuentraATransportistaPorSuTipoCuandoHaceFaltaSuImplementacionConcreta() {
+    void findsACarrierByTypeWhenItsConcreteImplementationIsNeeded() {
         // El webhook de un transportista llega con su formato y su cifrado, y eso lo sabe su clase, no
         // el contrato común. Se busca por tipo y no por nombre porque lo que se necesita es justo esa
         // implementación: el nombre es un dato suyo, el tipo es lo que garantiza que sabe descifrarlo.
-        assertThat(selector.deTipo(TransportistaDePrueba.class)).isNotEmpty();
-        assertThat(selector.deTipo(FulfillmentProvider.class)).isNotEmpty();
+        assertThat(selector.ofType(TestCarrier.class)).isNotEmpty();
+        assertThat(selector.ofType(FulfillmentProvider.class)).isNotEmpty();
     }
 
     @Test
-    void reconoceElNombreConEspaciosOEnMinusculas() {
+    void recognisesTheNameWithSpacesOrInLowercase() {
         // El valor viene de una columna de texto, no de un enum.
-        assertThat(selector.para(pedidoDe("  segundo  "))).contains(segundo);
-        assertThat(selector.para(pedidoDe("YunExpress"))).contains(yunExpress);
+        assertThat(selector.forTarget(orderOf("  segundo  "))).contains(segundo);
+        assertThat(selector.forTarget(orderOf("YunExpress"))).contains(yunExpress);
     }
 
-    private static Order pedidoDe(String transportista) {
-        Order pedido = new Order();
-        pedido.setShippingCarrier(transportista);
-        return pedido;
+    private static Order orderOf(String carrier) {
+        Order order = new Order();
+        order.setShippingCarrier(carrier);
+        return order;
     }
 
     /** Un transportista que solo sabe decir cómo se llama: es lo único que mira el selector. */
-    private record TransportistaDePrueba(String nombre) implements FulfillmentProvider {
+    private record TestCarrier(String name) implements FulfillmentProvider {
 
         @Override
-        public String nombre() {
-            return nombre;
+        public String name() {
+            return name;
         }
 
         @Override

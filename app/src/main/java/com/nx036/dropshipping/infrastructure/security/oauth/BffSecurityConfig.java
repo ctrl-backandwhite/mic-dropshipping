@@ -49,7 +49,7 @@ public class BffSecurityConfig {
                 ? OAuth2TokenValidatorResult.success()
                 : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Access token required", null));
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer),
-                accessOnly, new RevocacionDelSujeto(revocation)));
+                accessOnly, new SubjectRevocation(revocation)));
         return decoder;
     }
 

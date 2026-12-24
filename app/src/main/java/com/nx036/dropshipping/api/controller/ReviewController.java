@@ -52,7 +52,7 @@ public class ReviewController implements ReviewApi {
         // Los campos de fichero vacíos (un navegador manda una parte `images` vacía si no se eligió nada) no
         // cuentan. El tope de 4 se mira ANTES de leer ni un byte: son las fotos de más las que cuestan.
         List<MultipartFile> reales = images == null ? List.of() : images.stream().filter(f -> !f.isEmpty()).toList();
-        if (reales.size() > ReviewImageStore.MAX_FOTOS) {
+        if (reales.size() > ReviewImageStore.MAX_PHOTOS) {
             throw ReviewImageException.tooMany(reales.size());
         }
         List<byte[]> bytes = new ArrayList<>();
@@ -66,13 +66,13 @@ public class ReviewController implements ReviewApi {
         return publish(productId, review, bytes, auth);
     }
 
-    private ResponseEntity<ReviewItemDtoOut> publish(UUID productId, CreateReviewDtoIn req, List<byte[]> fotos,
+    private ResponseEntity<ReviewItemDtoOut> publish(UUID productId, CreateReviewDtoIn req, List<byte[]> photos,
             Authentication auth) {
         // El nombre y el país del autor los pone el servidor desde el perfil del usuario autenticado (en el
         // use case), NO el cuerpo de la petición: así no se puede publicar una reseña suplantando a otro.
         UUID userId = UUID.fromString(auth.getName());
         ProductReview model = ProductReview.builder().rating(req.getRating()).title(req.getTitle()).body(req.getBody())
                 .language(req.getLanguage()).build();
-        return new ResponseEntity<>(mapper.toItem(useCase.create(productId, model, userId, fotos)), HttpStatus.CREATED);
+        return new ResponseEntity<>(mapper.toItem(useCase.create(productId, model, userId, photos)), HttpStatus.CREATED);
     }
 }

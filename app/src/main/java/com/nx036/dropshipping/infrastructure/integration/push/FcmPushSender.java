@@ -51,7 +51,7 @@ public class FcmPushSender {
     static final String CANAL = "default";
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Duration TIEMPO_MAXIMO = Duration.ofSeconds(10);
+    private static final Duration MAX_TIME = Duration.ofSeconds(10);
     private static final String INVALIDO = "INVALID_ARGUMENT";
     private static final String NO_REGISTRADO = "UNREGISTERED";
 
@@ -60,7 +60,7 @@ public class FcmPushSender {
     private final String projectId;
     private final String baseUrl;
     /** {@code null} si el envío está apagado o no hay credencial. */
-    private final Supplier<String> tokenDeAcceso;
+    private final Supplier<String> accessToken;
 
     @Autowired
     public FcmPushSender(WebClient.Builder webClientBuilder, UserDeviceRepository devices,
@@ -68,15 +68,15 @@ public class FcmPushSender {
             @Value("${nexadrop.push.fcm.project-id:}") String projectId,
             @Value("${nexadrop.push.fcm.credentials:}") String credenciales,
             @Value("${nexadrop.push.fcm.base-url:" + ENLACE_FCM + "}") String baseUrl) {
-        this(webClientBuilder, devices, enabled ? proveedorDeToken(projectId, credenciales) : null, projectId, baseUrl);
+        this(webClientBuilder, devices, enabled ? tokenProvider(projectId, credenciales) : null, projectId, baseUrl);
     }
 
     /** Para pruebas: el proveedor del token de acceso se inyecta, sin cuenta de servicio real. */
-    FcmPushSender(WebClient.Builder webClientBuilder, UserDeviceRepository devices, Supplier<String> tokenDeAcceso,
+    FcmPushSender(WebClient.Builder webClientBuilder, UserDeviceRepository devices, Supplier<String> accessToken,
             String projectId, String baseUrl) {
         this.webClientBuilder = webClientBuilder;
         this.devices = devices;
-        this.tokenDeAcceso = tokenDeAcceso;
+        this.accessToken = accessToken;
         this.projectId = projectId;
         this.baseUrl = baseUrl;
     }
@@ -85,7 +85,7 @@ public class FcmPushSender {
      * El proveedor de tokens OAuth2, o {@code null} —con un aviso— si falta el proyecto o la credencial no es
      * válida. No lanza: un push mal configurado no puede impedir que la tienda arranque.
      */
-    private static Supplier<String> proveedorDeToken(String projectId, String credenciales) {
+    private static Supplier<String> tokenProvider(String projectId, String credenciales) {
         if (projectId == null || projectId.isBlank()) {
             log.warn("Push desactivado: falta nexadrop.push.fcm.project-id");
             return null;
@@ -95,13 +95,13 @@ public class FcmPushSender {
             return null;
         }
         try {
-            GoogleCredentials cuenta = GoogleCredentials
+            GoogleCredentials account = GoogleCredentials
                     .fromStream(new ByteArrayInputStream(credenciales.getBytes(StandardCharsets.UTF_8)))
                     .createScoped(List.of(AMBITO));
             return () -> {
                 try {
-                    cuenta.refreshIfExpired();
-                    return cuenta.getAccessToken().getTokenValue();
+                    account.refreshIfExpired();
+                    return account.getAccessToken().getTokenValue();
                 } catch (IOException e) {
                     throw new IllegalStateException("No se pudo obtener el token de acceso de Firebase", e);
                 }
@@ -114,57 +114,57 @@ public class FcmPushSender {
     }
 
     /** Si hay con qué enviar. */
-    public boolean activo() {
-        return tokenDeAcceso != null;
+    public boolean isActive() {
+        return accessToken != null;
     }
 
     /** Manda el aviso a todos los dispositivos del usuario. Sin dispositivos o con el envío apagado no hace nada. */
-    public void reparte(UUID userId, String titulo, String cuerpo, Map<String, Object> datos) {
-        if (!activo()) {
+    public void reparte(UUID userId, String titulo, String body, Map<String, Object> data) {
+        if (!isActive()) {
             log.debug("Avisos push desactivados; no se reparte a {}", userId);
             return;
         }
-        repartePorDispositivos(devices.deUsuario(userId), titulo, cuerpo, datos);
+        splitByDevices(devices.ofUser(userId), titulo, body, data);
     }
 
     /**
      * Manda el aviso a esos dispositivos. Devuelve cuántos ha ACEPTADO Firebase (0 con el envío apagado).
      */
-    public int repartePorDispositivos(List<UserDevice> destinos, String titulo, String cuerpo,
-            Map<String, Object> datos) {
-        if (!activo() || destinos == null || destinos.isEmpty()) {
+    public int splitByDevices(List<UserDevice> destinations, String titulo, String body,
+            Map<String, Object> data) {
+        if (!isActive() || destinations == null || destinations.isEmpty()) {
             return 0;
         }
         String token;
         try {
-            token = tokenDeAcceso.get();
+            token = accessToken.get();
         } catch (RuntimeException e) {
-            log.warn("No se han podido repartir {} avisos push: {}", destinos.size(), e.getMessage());
+            log.warn("No se han podido repartir {} avisos push: {}", destinations.size(), e.getMessage());
             return 0;
         }
-        String cuerpoJson = jsonDeLosDatos(datos);
+        String bodyJson = dataJson(data);
         int aceptados = 0;
-        for (UserDevice destino : destinos) {
-            if (envia(destino, token, titulo, cuerpo, cuerpoJson)) {
+        for (UserDevice destination : destinations) {
+            if (envia(destination, token, titulo, body, bodyJson)) {
                 aceptados++;
             }
         }
         return aceptados;
     }
 
-    private boolean envia(UserDevice destino, String token, String titulo, String cuerpo, String cuerpoJson) {
+    private boolean envia(UserDevice destination, String token, String titulo, String body, String bodyJson) {
         try {
             webClientBuilder.build().post().uri(baseUrl + "/v1/projects/" + projectId + "/messages:send")
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                     .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .bodyValue(mensaje(destino.getPushToken(), titulo, cuerpo, cuerpoJson)).retrieve()
-                    .toBodilessEntity().timeout(TIEMPO_MAXIMO).block();
+                    .bodyValue(message(destination.getPushToken(), titulo, body, bodyJson)).retrieve()
+                    .toBodilessEntity().timeout(MAX_TIME).block();
             return true;
         } catch (WebClientResponseException e) {
-            if (testigoMuerto(e)) {
-                devices.retiraToken(destino.getPushToken());
+            if (deadToken(e)) {
+                devices.retiraToken(destination.getPushToken());
             } else {
-                log.warn("Firebase rechazó un aviso push ({}): {}", e.getStatusCode().value(), resumen(e));
+                log.warn("Firebase rechazó un aviso push ({}): {}", e.getStatusCode().value(), summary(e));
             }
             return false;
         } catch (RuntimeException e) {
@@ -175,21 +175,21 @@ public class FcmPushSender {
     }
 
     /** El cuerpo exacto que se manda a FCM (público para que la prueba fije el contrato con la app). */
-    static Map<String, Object> mensaje(String testigo, String titulo, String cuerpo, String cuerpoJson) {
+    static Map<String, Object> message(String token, String titulo, String body, String bodyJson) {
         Map<String, String> data = new LinkedHashMap<>();
         data.put("title", titulo == null ? "" : titulo);
-        data.put("message", cuerpo == null ? "" : cuerpo);
-        data.put("body", cuerpoJson);
+        data.put("message", body == null ? "" : body);
+        data.put("body", bodyJson);
         data.put("channelId", CANAL);
-        Map<String, Object> mensaje = new LinkedHashMap<>();
-        mensaje.put("token", testigo);
-        mensaje.put("data", data);
-        mensaje.put("android", Map.of("priority", "HIGH"));
-        return Map.of("message", mensaje);
+        Map<String, Object> message = new LinkedHashMap<>();
+        message.put("token", token);
+        message.put("data", data);
+        message.put("android", Map.of("priority", "HIGH"));
+        return Map.of("message", message);
     }
 
-    private static String jsonDeLosDatos(Map<String, Object> datos) {
-        Map<String, Object> d = datos == null ? Map.of() : datos;
+    private static String dataJson(Map<String, Object> data) {
+        Map<String, Object> d = data == null ? Map.of() : data;
         try {
             return JSON.writeValueAsString(d);
         } catch (JsonProcessingException e) {
@@ -202,25 +202,25 @@ public class FcmPushSender {
      * caducado), o {@code INVALID_ARGUMENT} cuando lo inválido ES el testigo —no el resto del mensaje, que no se
      * arregla borrando al dispositivo.
      */
-    private static boolean testigoMuerto(WebClientResponseException e) {
+    private static boolean deadToken(WebClientResponseException e) {
         JsonNode error = errorDe(e);
         if (error == null) {
             return false;
         }
-        for (JsonNode detalle : error.path("details")) {
-            if (NO_REGISTRADO.equals(detalle.path("errorCode").asText())) {
+        for (JsonNode detail : error.path("details")) {
+            if (NO_REGISTRADO.equals(detail.path("errorCode").asText())) {
                 return true;
             }
         }
-        String estado = error.path("status").asText();
-        if (NO_REGISTRADO.equals(estado)) {
+        String status = error.path("status").asText();
+        if (NO_REGISTRADO.equals(status)) {
             return true;
         }
-        if (!INVALIDO.equals(estado)) {
+        if (!INVALIDO.equals(status)) {
             return false;
         }
-        for (JsonNode detalle : error.path("details")) {
-            for (JsonNode violacion : detalle.path("fieldViolations")) {
+        for (JsonNode detail : error.path("details")) {
+            for (JsonNode violacion : detail.path("fieldViolations")) {
                 if (violacion.path("field").asText().endsWith("token")) {
                     return true;
                 }
@@ -238,7 +238,7 @@ public class FcmPushSender {
         }
     }
 
-    private static String resumen(WebClientResponseException e) {
+    private static String summary(WebClientResponseException e) {
         JsonNode error = errorDe(e);
         return error == null ? "sin detalle" : error.path("status").asText() + " " + error.path("message").asText();
     }

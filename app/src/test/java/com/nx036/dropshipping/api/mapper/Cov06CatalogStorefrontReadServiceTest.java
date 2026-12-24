@@ -5,7 +5,7 @@ import com.nx036.dropshipping.api.dto.StorefrontViews.CategoryBreadcrumb;
 import com.nx036.dropshipping.api.dto.StorefrontViews.CategoryView;
 import com.nx036.dropshipping.api.dto.StorefrontViews.SupplierView;
 import com.nx036.dropshipping.api.dto.StorefrontViews.VariantView;
-import com.nx036.dropshipping.application.service.CategoriasOcultasEnLaApp;
+import com.nx036.dropshipping.application.service.AppHiddenCategories;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.ProductViewHistoryService;
 import com.nx036.dropshipping.application.service.PromotionService;
@@ -89,7 +89,7 @@ class Cov06CatalogStorefrontReadServiceTest {
 
     /** Sin cabecera de la app la regla no oculta nada: el mock responde «no oculto». */
     @Mock
-    CategoriasOcultasEnLaApp ocultasEnLaApp;
+    AppHiddenCategories hiddenInAppOnes;
 
     @InjectMocks
     CatalogStorefrontReadService service;
@@ -99,22 +99,22 @@ class Cov06CatalogStorefrontReadServiceTest {
      * el precio, pero variantView SIEMPRE precia (nunca sirve el coste CNY del proveedor).
      */
     @org.junit.jupiter.api.BeforeEach
-    void precioDeVentaPorDefecto() {
+    void defaultSalePrice() {
         // El listado consulta reachFilter en cada llamada; sin promoción activa devuelve vacío (sin filtro).
         org.mockito.Mockito.lenient().when(promotionService.reachFilter(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(java.util.Optional.empty());
-        PricingService.PricedAmount venta = org.mockito.Mockito.mock(PricingService.PricedAmount.class);
-        org.mockito.Mockito.lenient().when(venta.displayAmount()).thenReturn(java.math.BigDecimal.ONE);
+        PricingService.PricedAmount sale = org.mockito.Mockito.mock(PricingService.PricedAmount.class);
+        org.mockito.Mockito.lenient().when(sale.displayAmount()).thenReturn(java.math.BigDecimal.ONE);
         org.mockito.Mockito.lenient().when(pricingService.priceFor(org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(ProductVariantEntity.class))).thenReturn(venta);
+                org.mockito.ArgumentMatchers.any(ProductVariantEntity.class))).thenReturn(sale);
     }
 
     /* ============================ nombre traducido ============================ */
 
     /** El idioma se compara sin distinguir mayúsculas: "ES" y "es" son el mismo idioma. */
     @Test
-    void elNombreDeLaCategoriaSaleEnElIdiomaPedidoSinDistinguirCaja() {
-        CategoryEntity c = categoria("moda", "服装", 0);
+    void theCategoryNameUsesRequestedLanguageCaseInsensitively() {
+        CategoryEntity c = category("moda", "服装", 0);
         c.setTranslations(new ArrayList<>(List.of(traduccion(c, "es", "Moda"), traduccion(c, "en", "Fashion"))));
 
         assertThat(CatalogStorefrontReadService.translatedName(c, "ES")).isEqualTo("Moda");
@@ -123,8 +123,8 @@ class Cov06CatalogStorefrontReadServiceTest {
 
     /** Sin traducción para ese idioma se enseña el nombre chino: nunca una celda vacía en el menú. */
     @Test
-    void sinTraduccionSeCaeAlNombreChino() {
-        CategoryEntity c = categoria("moda", "服装", 0);
+    void withoutTranslationItFallsBackToTheChineseName() {
+        CategoryEntity c = category("moda", "服装", 0);
 
         assertThat(CatalogStorefrontReadService.translatedName(c, "nl")).isEqualTo("服装");
     }
@@ -133,19 +133,19 @@ class Cov06CatalogStorefrontReadServiceTest {
 
     /** La ruta admite id o slug: si el texto es un UUID se busca por id, si no, por slug. */
     @Test
-    void laCategoriaSeResuelvePorIdOPorSlug() {
+    void theCategoryIsResolvedByIdOrSlug() {
         UUID id = UUID.randomUUID();
-        CategoryEntity porId = categoria("moda", "服装", 0);
-        CategoryEntity porSlug = categoria("zapatos", "鞋", 1);
-        when(categoryRepository.findById(id)).thenReturn(Optional.of(porId));
-        when(categoryRepository.findBySlug("zapatos")).thenReturn(Optional.of(porSlug));
+        CategoryEntity byId = category("moda", "服装", 0);
+        CategoryEntity bySlug = category("zapatos", "鞋", 1);
+        when(categoryRepository.findById(id)).thenReturn(Optional.of(byId));
+        when(categoryRepository.findBySlug("zapatos")).thenReturn(Optional.of(bySlug));
 
-        assertThat(service.resolveCategory(id.toString())).isSameAs(porId);
-        assertThat(service.resolveCategory("zapatos")).isSameAs(porSlug);
+        assertThat(service.resolveCategory(id.toString())).isSameAs(byId);
+        assertThat(service.resolveCategory("zapatos")).isSameAs(bySlug);
     }
 
     @Test
-    void unSlugQueNoExisteEs404() {
+    void aMissingSlugIs404() {
         when(categoryRepository.findBySlug("no-existe")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.resolveCategory("no-existe")).isInstanceOf(NotFoundException.class);
@@ -153,12 +153,12 @@ class Cov06CatalogStorefrontReadServiceTest {
 
     /** Un id con forma de UUID que no está en la tabla NO debe reintentarse como slug: es un 404. */
     @Test
-    void unIdConFormaDeUuidQueNoExisteEs404SinBuscarPorSlug() {
+    void aMissingUuidShapedIdIs404WithoutSlugLookup() {
         UUID id = UUID.randomUUID();
-        String idComoTexto = id.toString();
+        String idAsText = id.toString();
         when(categoryRepository.findById(id)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.resolveCategory(idComoTexto)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.resolveCategory(idAsText)).isInstanceOf(NotFoundException.class);
         verify(categoryRepository, never()).findBySlug(anyString());
     }
 
@@ -166,44 +166,44 @@ class Cov06CatalogStorefrontReadServiceTest {
 
     /** Las migas van de la RAÍZ a la categoría pedida: al revés, el usuario navegaría hacia atrás. */
     @Test
-    void lasMigasVanDeLaRaizALaCategoriaPedida() {
-        CategoryEntity raiz = categoria("moda", "服装", 0);
-        CategoryEntity hijo = categoria("mujer", "女装", 0);
+    void breadcrumbsGoFromRootToTheRequestedCategory() {
+        CategoryEntity raiz = category("moda", "服装", 0);
+        CategoryEntity hijo = category("mujer", "女装", 0);
         hijo.setParent(raiz);
-        CategoryEntity nieto = categoria("vestidos", "连衣裙", 0);
-        nieto.setParent(hijo);
-        when(categoryRepository.findBySlug("vestidos")).thenReturn(Optional.of(nieto));
+        CategoryEntity grandchild = category("vestidos", "连衣裙", 0);
+        grandchild.setParent(hijo);
+        when(categoryRepository.findBySlug("vestidos")).thenReturn(Optional.of(grandchild));
 
-        List<CategoryBreadcrumb> migas = service.categoryBreadcrumb("vestidos", "es");
+        List<CategoryBreadcrumb> breadcrumbs = service.categoryBreadcrumb("vestidos", "es");
 
-        assertThat(migas).extracting(CategoryBreadcrumb::slug).containsExactly("moda", "mujer", "vestidos");
+        assertThat(breadcrumbs).extracting(CategoryBreadcrumb::slug).containsExactly("moda", "mujer", "vestidos");
     }
 
     /** El árbol se arma en memoria: raíces e hijos ordenados por posición y con su número de productos. */
     @Test
-    void elArbolDeCategoriasSeOrdenaPorPosicionYLlevaElConteo() {
-        CategoryEntity raizB = categoria("b", "B", 2);
-        CategoryEntity raizA = categoria("a", "A", 1);
-        CategoryEntity hijoA2 = categoria("a2", "A2", 5);
-        hijoA2.setParent(raizA);
-        CategoryEntity hijoA1 = categoria("a1", "A1", 1);
-        hijoA1.setParent(raizA);
-        when(categoryRepository.findAllWithTranslations()).thenReturn(List.of(raizB, hijoA2, raizA, hijoA1));
+    void theCategoryTreeIsSortedByPositionAndCarriesCounts() {
+        CategoryEntity rootB = category("b", "B", 2);
+        CategoryEntity rootA = category("a", "A", 1);
+        CategoryEntity childA2 = category("a2", "A2", 5);
+        childA2.setParent(rootA);
+        CategoryEntity childA1 = category("a1", "A1", 1);
+        childA1.setParent(rootA);
+        when(categoryRepository.findAllWithTranslations()).thenReturn(List.of(rootB, childA2, rootA, childA1));
         when(categoryRepository.productCountByCategory())
-                .thenReturn(List.<Object[]>of(new Object[]{raizA.getId(), 9L}));
+                .thenReturn(List.<Object[]>of(new Object[]{rootA.getId(), 9L}));
 
-        List<CategoryView> arbol = service.categoriesTree("es");
+        List<CategoryView> tree = service.categoriesTree("es");
 
-        assertThat(arbol).extracting(CategoryView::slug).containsExactly("a", "b");
-        assertThat(arbol.get(0).directProductCount()).isEqualTo(9);
-        assertThat(arbol.get(0).children()).extracting(CategoryView::slug).containsExactly("a1", "a2");
-        assertThat(arbol.get(1).directProductCount()).isZero(); // sin fila en el GROUP BY → 0, no nulo
+        assertThat(tree).extracting(CategoryView::slug).containsExactly("a", "b");
+        assertThat(tree.get(0).directProductCount()).isEqualTo(9);
+        assertThat(tree.get(0).children()).extracting(CategoryView::slug).containsExactly("a1", "a2");
+        assertThat(tree.get(1).directProductCount()).isZero(); // sin fila en el GROUP BY → 0, no nulo
     }
 
     /** El listado plano solo devuelve las raíces (el menú de primer nivel), no el árbol entero. */
     @Test
-    void elListadoPlanoSoloDevuelveLasRaices() {
-        CategoryEntity raiz = categoria("moda", "服装", 0);
+    void theFlatListOnlyReturnsRoots() {
+        CategoryEntity raiz = category("moda", "服装", 0);
         when(categoryRepository.findByParentIsNullOrderByPositionAsc()).thenReturn(List.of(raiz));
         when(categoryRepository.productCountByCategory()).thenReturn(List.of());
 
@@ -217,7 +217,7 @@ class Cov06CatalogStorefrontReadServiceTest {
 
     /** Con el índice disponible los proveedores salen de ahí y no se toca la base de datos. */
     @Test
-    void losProveedoresSeSirvenDelIndiceCuandoEstaDisponible() {
+    void suppliersAreServedFromTheIndexWhenAvailable() {
         IndexedSupplier fila = new IndexedSupplier(UUID.randomUUID(), "ext", "Fábrica", "工厂", "CN", "Yiwu",
                 new BigDecimal("4.5"), 6, true, false, 21);
         when(supplierSearchService.listFromIndex(null)).thenReturn(Optional.of(List.of(fila)));
@@ -231,11 +231,11 @@ class Cov06CatalogStorefrontReadServiceTest {
 
     /** Índice caído: se listan de la BD ordenados por nombre SIN distinguir mayúsculas. */
     @Test
-    void sinIndiceLosProveedoresSeOrdenanPorNombreIgnorandoLaCaja() {
+    void withoutIndexSuppliersAreSortedByNameIgnoringCase() {
         SupplierEntity zeta = proveedor("zeta");
-        SupplierEntity alfa = proveedor("Alfa");
+        SupplierEntity alpha = proveedor("Alfa");
         when(supplierSearchService.listFromIndex(null)).thenReturn(Optional.empty());
-        when(supplierRepository.findAll()).thenReturn(List.of(zeta, alfa));
+        when(supplierRepository.findAll()).thenReturn(List.of(zeta, alpha));
 
         List<SupplierView> vistas = service.suppliers();
 
@@ -243,7 +243,7 @@ class Cov06CatalogStorefrontReadServiceTest {
     }
 
     @Test
-    void elDetalleDeUnProveedorInexistenteEs404() {
+    void theDetailOfAMissingSupplierIs404() {
         UUID id = UUID.randomUUID();
         when(supplierRepository.findById(id)).thenReturn(Optional.empty());
 
@@ -254,10 +254,10 @@ class Cov06CatalogStorefrontReadServiceTest {
 
     /** Una variante desactivada no se puede comprar: no aparece entre las opciones del producto. */
     @Test
-    void lasVariantesDesactivadasNoSeOfrecen() {
+    void disabledVariantsAreNotOffered() {
         UUID productId = UUID.randomUUID();
         when(variantRepository.findByProductId(productId))
-                .thenReturn(List.of(variante("SKU-A", true), variante("SKU-B", false)));
+                .thenReturn(List.of(variant("SKU-A", true), variant("SKU-B", false)));
 
         List<VariantView> vistas = service.variantsForProduct(productId);
 
@@ -266,21 +266,21 @@ class Cov06CatalogStorefrontReadServiceTest {
 
     /** La foto espejada en nuestro almacenamiento manda sobre la del proveedor (la de origen caduca). */
     @Test
-    void laImagenDeLaVarianteSaleDeNuestroAlmacenamientoSiEstaEspejada() {
-        ProductVariantEntity espejada = variante("SKU-A", true);
-        espejada.setImageCdnUrl("https://cdn/propia.jpg");
-        espejada.setImageSourceUrl("https://1688/origen.jpg");
-        ProductVariantEntity soloOrigen = variante("SKU-B", true);
+    void theVariantImageComesFromOurStorageIfMirrored() {
+        ProductVariantEntity mirrored = variant("SKU-A", true);
+        mirrored.setImageCdnUrl("https://cdn/propia.jpg");
+        mirrored.setImageSourceUrl("https://1688/origen.jpg");
+        ProductVariantEntity soloOrigen = variant("SKU-B", true);
         soloOrigen.setImageSourceUrl("https://1688/origen.jpg");
 
-        assertThat(service.variantView(espejada).imageUrl()).isEqualTo("https://cdn/propia.jpg");
+        assertThat(service.variantView(mirrored).imageUrl()).isEqualTo("https://cdn/propia.jpg");
         assertThat(service.variantView(soloOrigen).imageUrl()).isEqualTo("https://1688/origen.jpg");
     }
 
     /** Sin opciones no se devuelve null: el front recorre el mapa sin comprobarlo. */
     @Test
-    void unaVarianteSinOpcionesDevuelveUnMapaVacio() {
-        ProductVariantEntity v = variante("SKU-A", true);
+    void aVariantWithoutOptionsReturnsAnEmptyMap() {
+        ProductVariantEntity v = variant("SKU-A", true);
         v.setOptions(null);
 
         assertThat(service.variantView(v).options()).isEmpty();
@@ -288,9 +288,9 @@ class Cov06CatalogStorefrontReadServiceTest {
 
     /** La búsqueda por SKU acepta también el identificador externo, y sin distinguir mayúsculas. */
     @Test
-    void laVarianteSeEncuentraPorSkuOPorIdentificadorExterno() {
+    void theVariantIsFoundBySkuOrExternalId() {
         UUID productId = UUID.randomUUID();
-        ProductVariantEntity v = variante("SKU-A", true);
+        ProductVariantEntity v = variant("SKU-A", true);
         v.setExternalId("EXT-77");
         when(variantRepository.findByProductId(productId)).thenReturn(List.of(v));
 
@@ -299,9 +299,9 @@ class Cov06CatalogStorefrontReadServiceTest {
     }
 
     @Test
-    void unSkuQueNoExisteEs404() {
+    void aMissingSkuIs404() {
         UUID productId = UUID.randomUUID();
-        when(variantRepository.findByProductId(productId)).thenReturn(List.of(variante("SKU-A", true)));
+        when(variantRepository.findByProductId(productId)).thenReturn(List.of(variant("SKU-A", true)));
 
         assertThatThrownBy(() -> service.variantBySku(productId, "SKU-Z")).isInstanceOf(NotFoundException.class);
     }
@@ -318,7 +318,7 @@ class Cov06CatalogStorefrontReadServiceTest {
      * y otros no le salían nunca. Si alguien quita el desempate, estos casos fallan.
      */
     @Test
-    void cadaCriterioDeOrdenSeTraduceASuColumnaYDesempataPorId() {
+    void eachSortCriterionMapsToItsColumnAndBreaksTiesById() {
         Sort id = Sort.by(Sort.Direction.ASC, "id");
         assertThat(service.sortFor("price_asc")).isEqualTo(Sort.by(Sort.Direction.ASC, "basePrice").and(id));
         assertThat(service.sortFor("price_desc")).isEqualTo(Sort.by(Sort.Direction.DESC, "basePrice").and(id));
@@ -336,18 +336,18 @@ class Cov06CatalogStorefrontReadServiceTest {
      * criterio, pedir «precio ascendente» dejaría de ordenar por precio.
      */
     @Test
-    void laSemillaBarajaElDesempatePeroRespetaElCriterio() {
-        Sort conSemilla = service.sortFor("price_asc", 7);
+    void theSeedShufflesTiesButRespectsTheCriterion() {
+        Sort withSeed = service.sortFor("price_asc", 7);
 
-        assertThat(conSemilla).hasSize(2);
-        assertThat(conSemilla.iterator().next()).isEqualTo(Sort.Order.asc("basePrice"));
+        assertThat(withSeed).hasSize(2);
+        assertThat(withSeed.iterator().next()).isEqualTo(Sort.Order.asc("basePrice"));
         // El segundo ya no es `id`: es la expresión barajada.
-        assertThat(conSemilla.getOrderFor("id")).isNull();
+        assertThat(withSeed.getOrderFor("id")).isNull();
     }
 
     /** Sin semilla se mantiene EXACTAMENTE el orden fijo de siempre: el cambio no toca a quien no la manda. */
     @Test
-    void sinSemillaElOrdenSigueSiendoElDeSiempre() {
+    void withoutSeedTheOrderStaysTheUsualOne() {
         assertThat(service.sortFor("price_asc", null)).isEqualTo(service.sortFor("price_asc"));
     }
 
@@ -358,7 +358,7 @@ class Cov06CatalogStorefrontReadServiceTest {
      * otro orden que la 2, al comprador le saldrían productos repetidos y otros no le saldrían nunca.
      */
     @Test
-    void laMismaSemillaDaSiempreElMismoOrden() {
+    void theSameSeedAlwaysGivesTheSameOrder() {
         assertThat(service.sortFor("best_match", 7)).isEqualTo(service.sortFor("best_match", 7));
         assertThat(service.sortFor("best_match", 7)).isNotEqualTo(service.sortFor("best_match", 8));
     }
@@ -372,7 +372,7 @@ class Cov06CatalogStorefrontReadServiceTest {
      * negativo, ni desbordado— que se escape de ese rango.
      */
     @Test
-    void cualquierEnteroCaeDentroDeLasBarajas() {
+    void anyIntegerFallsWithinTheDecks() {
         assertThat(service.sortFor("best_match", -5)).isEqualTo(service.sortFor("best_match", 27));
         assertThat(service.sortFor("best_match", 32)).isEqualTo(service.sortFor("best_match", 0));
         assertThat(service.sortFor("best_match", Integer.MIN_VALUE))
@@ -391,34 +391,34 @@ class Cov06CatalogStorefrontReadServiceTest {
      * 5.181 de 5.485 productos empatan— y allí sí barajaba.
      */
     @Test
-    void elOrdenVariadoLoDecideLaBaraja() {
-        Sort variado = service.sortFor("random", 7);
+    void theMixedOrderIsDecidedByTheDeck() {
+        Sort mixed = service.sortFor("random", 7);
 
-        assertThat(variado).hasSize(1);
-        assertThat(variado.getOrderFor("createdAt")).isNull();
-        assertThat(variado.getOrderFor("trendScore")).isNull();
-        assertThat(variado).isNotEqualTo(service.sortFor("random", 8));
+        assertThat(mixed).hasSize(1);
+        assertThat(mixed.getOrderFor("createdAt")).isNull();
+        assertThat(mixed.getOrderFor("trendScore")).isNull();
+        assertThat(mixed).isNotEqualTo(service.sortFor("random", 8));
     }
 
     /** Sin semilla, «variado» cae al orden estable por id: nunca a un orden que PostgreSQL decida. */
     @Test
-    void elOrdenVariadoSinSemillaSigueSiendoEstable() {
+    void theMixedOrderWithoutSeedIsStillStable() {
         assertThat(service.sortFor("random", null)).isEqualTo(Sort.by(Sort.Direction.ASC, "id"));
     }
 
     /** Sin criterio (o con uno desconocido) manda la relevancia: nunca un orden arbitrario. */
     @Test
-    void sinCriterioDeOrdenMandaLaRelevancia() {
-        Sort esperado = Sort.by(Sort.Direction.DESC, "trendScore").and(Sort.by(Sort.Direction.ASC, "id"));
-        assertThat(service.sortFor(null)).isEqualTo(esperado);
-        assertThat(service.sortFor("inventado")).isEqualTo(esperado);
+    void withoutASortCriterionRelevanceRules() {
+        Sort expected = Sort.by(Sort.Direction.DESC, "trendScore").and(Sort.by(Sort.Direction.ASC, "id"));
+        assertThat(service.sortFor(null)).isEqualTo(expected);
+        assertThat(service.sortFor("inventado")).isEqualTo(expected);
     }
 
     /* ============================ listado de productos ============================ */
 
     /** El tamaño de página se acota a 100 aunque lo pidan mayor. */
     @Test
-    void elTamanoDePaginaDelListadoSeAcotaACien() {
+    void theListingPageSizeIsCappedAtOneHundred() {
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
                 any(Pageable.class))).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 100), 0));
@@ -435,24 +435,24 @@ class Cov06CatalogStorefrontReadServiceTest {
      * Un producto sin precio queda fuera cuando hay filtro.
      */
     @Test
-    void elFiltroDePrecioTrabajaSobreElPrecioDeLaDivisaDelUsuario() {
-        ProductEntity barato = producto("barato");
-        ProductEntity caro = producto("caro");
-        ProductEntity sinPrecio = producto("sin-precio");
+    void thePriceFilterWorksOnThePriceInUserCurrency() {
+        ProductEntity cheap = producto("barato");
+        ProductEntity expensive = producto("caro");
+        ProductEntity withoutPrice = producto("sin-precio");
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
-                any(Pageable.class))).thenReturn(new PageImpl<>(List.of(barato, caro, sinPrecio)));
-        when(pricingService.priceFor(barato)).thenReturn(precio(new BigDecimal("10.00")));
-        when(productMapper.toSummary(eq(barato), eq("es"), any()))
-                .thenReturn(resumen("barato", new BigDecimal("10.00")));
-        when(pricingService.priceFor(caro)).thenReturn(precio(new BigDecimal("90.00")));
-        when(productMapper.toSummary(eq(caro), eq("es"), any())).thenReturn(resumen("caro", new BigDecimal("90.00")));
-        when(pricingService.priceFor(sinPrecio)).thenReturn(precio(null));
-        when(productMapper.toSummary(eq(sinPrecio), eq("es"), any())).thenReturn(resumen("sin-precio", null));
+                any(Pageable.class))).thenReturn(new PageImpl<>(List.of(cheap, expensive, withoutPrice)));
+        when(pricingService.priceFor(cheap)).thenReturn(precio(new BigDecimal("10.00")));
+        when(productMapper.toSummary(eq(cheap), eq("es"), any()))
+                .thenReturn(summary("barato", new BigDecimal("10.00")));
+        when(pricingService.priceFor(expensive)).thenReturn(precio(new BigDecimal("90.00")));
+        when(productMapper.toSummary(eq(expensive), eq("es"), any())).thenReturn(summary("caro", new BigDecimal("90.00")));
+        when(pricingService.priceFor(withoutPrice)).thenReturn(precio(null));
+        when(productMapper.toSummary(eq(withoutPrice), eq("es"), any())).thenReturn(summary("sin-precio", null));
 
-        ProductListFilters filtros = ProductListFilters.basic(null, null, null, new BigDecimal("5.00"),
+        ProductListFilters filters = ProductListFilters.basic(null, null, null, new BigDecimal("5.00"),
                 new BigDecimal("50.00"));
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", filtros, null);
+        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", filters, null);
 
         assertThat(pagina.items()).extracting(ProductSummaryView::slug).containsExactly("barato");
         assertThat(pagina.totalElements()).isEqualTo(1);
@@ -475,17 +475,17 @@ class Cov06CatalogStorefrontReadServiceTest {
      * reloj mide la maquina que la corre y falla sola el dia que la maquina va cargada.
      */
     @Test
-    void conFiltroDePrecioSoloSeConstruyeElResumenDeLaPagina() {
-        List<ProductEntity> barrido = new ArrayList<>();
+    void withAPriceFilterOnlyThePageSummaryIsBuilt() {
+        List<ProductEntity> sweep = new ArrayList<>();
         for (int i = 0; i < 50; i++) {
             ProductEntity p = producto("p" + i);
-            barrido.add(p);
+            sweep.add(p);
             when(pricingService.priceFor(p)).thenReturn(precio(new BigDecimal("10.00")));
-            when(productMapper.toSummary(eq(p), eq("es"), any())).thenReturn(resumen("p" + i, new BigDecimal("10.00")));
+            when(productMapper.toSummary(eq(p), eq("es"), any())).thenReturn(summary("p" + i, new BigDecimal("10.00")));
         }
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
-                any(Pageable.class))).thenReturn(new PageImpl<>(barrido));
+                any(Pageable.class))).thenReturn(new PageImpl<>(sweep));
 
         PageResponse<ProductSummaryView> pagina = service.productListFull(0, 10, "es",
                 ProductListFilters.basic(null, null, null, null, new BigDecimal("50.00")), null);
@@ -511,7 +511,7 @@ class Cov06CatalogStorefrontReadServiceTest {
      * lo segundo.
      */
     @Test
-    void elOrdenPorPrecioSinFiltroUsaElPrecioMostradoNoElCoste() {
+    void priceSortWithoutFilterUsesTheShownPriceNotTheCost() {
         ProductEntity a = producto("a");
         ProductEntity b = producto("b");
         ProductEntity c = producto("c");
@@ -524,7 +524,7 @@ class Cov06CatalogStorefrontReadServiceTest {
         for (ProductEntity p : List.of(a, b, c)) {
             String slug = p.getSlug();
             when(productMapper.toSummary(eq(p), eq("es"), any())).thenAnswer(
-                    inv -> resumen(slug, ((PricingService.PricedAmount) inv.getArgument(2)).displayAmount()));
+                    inv -> summary(slug, ((PricingService.PricedAmount) inv.getArgument(2)).displayAmount()));
         }
 
         PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es",
@@ -535,13 +535,13 @@ class Cov06CatalogStorefrontReadServiceTest {
 
     /** Los extremos del rango entran: el usuario que filtra "hasta 90" espera ver el de 90. */
     @Test
-    void elRangoDePrecioIncluyeSusExtremos() {
-        ProductEntity justo = producto("justo");
+    void thePriceRangeIncludesItsBounds() {
+        ProductEntity exact = producto("justo");
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
-                any(Pageable.class))).thenReturn(new PageImpl<>(List.of(justo)));
-        when(pricingService.priceFor(justo)).thenReturn(precio(new BigDecimal("90.00")));
-        when(productMapper.toSummary(eq(justo), eq("es"), any())).thenReturn(resumen("justo", new BigDecimal("90.00")));
+                any(Pageable.class))).thenReturn(new PageImpl<>(List.of(exact)));
+        when(pricingService.priceFor(exact)).thenReturn(precio(new BigDecimal("90.00")));
+        when(productMapper.toSummary(eq(exact), eq("es"), any())).thenReturn(summary("justo", new BigDecimal("90.00")));
 
         PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es",
                 ProductListFilters.basic(null, null, null, null, new BigDecimal("90.00")), null);
@@ -551,19 +551,19 @@ class Cov06CatalogStorefrontReadServiceTest {
 
     /** Filtro de certificación: coincidencia parcial y sin distinguir mayúsculas ("ce" encuentra "CE-EMC"). */
     @Test
-    void elFiltroDeCertificacionEsParcialYSinDistinguirCaja() {
-        ProductEntity conCe = producto("con-ce");
-        conCe.setCertifications(List.of("CE-EMC"));
-        ProductEntity sinCert = producto("sin-cert");
+    void theCertificationFilterIsPartialAndCaseInsensitive() {
+        ProductEntity withCe = producto("con-ce");
+        withCe.setCertifications(List.of("CE-EMC"));
+        ProductEntity withoutCert = producto("sin-cert");
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
-                any(Pageable.class))).thenReturn(new PageImpl<>(List.of(conCe, sinCert)));
+                any(Pageable.class))).thenReturn(new PageImpl<>(List.of(withCe, withoutCert)));
         // Sin filtro ni orden por precio, el precio se resuelve al pintar la página (resumen de dos argumentos).
-        when(productMapper.toSummary(eq(conCe), eq("es"))).thenReturn(resumen("con-ce", new BigDecimal("10")));
+        when(productMapper.toSummary(eq(withCe), eq("es"))).thenReturn(summary("con-ce", new BigDecimal("10")));
 
-        ProductListFilters filtros = new ProductListFilters(null, null, null, null, null, null, null, null, null, null,
+        ProductListFilters filters = new ProductListFilters(null, null, null, null, null, null, null, null, null, null,
                 null, "ce", null, null, null);
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", filtros, null);
+        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", filters, null);
 
         assertThat(pagina.items()).extracting(ProductSummaryView::slug).containsExactly("con-ce");
     }
@@ -578,17 +578,17 @@ class Cov06CatalogStorefrontReadServiceTest {
      * entorno y no en otro. Lo que se fija aquí es que el valor llega al repositorio.
      */
     @Test
-    void elFiltroDeVerificadosViajaALaConsulta() {
-        ProductEntity pendiente = producto("pendiente");
-        pendiente.setVerified(null);
+    void theVerifiedFilterTravelsToTheQuery() {
+        ProductEntity pending = producto("pendiente");
+        pending.setVerified(null);
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
-                any(Pageable.class))).thenReturn(new PageImpl<>(List.of(pendiente)));
-        when(productMapper.toSummary(pendiente, "es")).thenReturn(resumen("pendiente", new BigDecimal("10")));
+                any(Pageable.class))).thenReturn(new PageImpl<>(List.of(pending)));
+        when(productMapper.toSummary(pending, "es")).thenReturn(summary("pendiente", new BigDecimal("10")));
 
-        ProductListFilters soloPendientes = new ProductListFilters(null, null, null, null, null, null, null, null, null,
+        ProductListFilters onlyPending = new ProductListFilters(null, null, null, null, null, null, null, null, null,
                 null, null, null, Boolean.FALSE, null, null);
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", soloPendientes, null);
+        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", onlyPending, null);
 
         assertThat(pagina.items()).extracting(ProductSummaryView::slug).containsExactly("pendiente");
         // El 13.º argumento es `verified`: tiene que llegar FALSE, no null.
@@ -602,7 +602,7 @@ class Cov06CatalogStorefrontReadServiceTest {
     /* ============================ favoritos ============================ */
 
     @Test
-    void sinFavoritosLaPaginaVieneVaciaYNoSeConsultaElCatalogo() {
+    void withoutFavouritesThePageIsEmptyAndTheCatalogIsNotQueried() {
         PageResponse<ProductSummaryView> pagina = service.favorites(List.of(), 0, 20, "es");
 
         assertThat(pagina.items()).isEmpty();
@@ -615,15 +615,15 @@ class Cov06CatalogStorefrontReadServiceTest {
      * productos que ya no están activos se omiten en vez de enseñarse como comprables.
      */
     @Test
-    void losFavoritosConservanSuOrdenYOmitenLosNoActivos() {
-        ProductEntity reciente = producto("reciente");
-        ProductEntity antiguo = producto("antiguo");
-        ProductEntity retirado = producto("retirado");
-        retirado.setStatus(ProductStatus.DRAFT);
-        List<UUID> ids = List.of(reciente.getId(), retirado.getId(), antiguo.getId());
-        when(productRepository.findAllById(ids)).thenReturn(List.of(antiguo, retirado, reciente));
-        when(productMapper.toSummary(reciente, "es")).thenReturn(resumen("reciente", new BigDecimal("1")));
-        when(productMapper.toSummary(antiguo, "es")).thenReturn(resumen("antiguo", new BigDecimal("1")));
+    void favouritesKeepTheirOrderAndSkipInactiveOnes() {
+        ProductEntity recent = producto("reciente");
+        ProductEntity old = producto("antiguo");
+        ProductEntity withdrawn = producto("retirado");
+        withdrawn.setStatus(ProductStatus.DRAFT);
+        List<UUID> ids = List.of(recent.getId(), withdrawn.getId(), old.getId());
+        when(productRepository.findAllById(ids)).thenReturn(List.of(old, withdrawn, recent));
+        when(productMapper.toSummary(recent, "es")).thenReturn(summary("reciente", new BigDecimal("1")));
+        when(productMapper.toSummary(old, "es")).thenReturn(summary("antiguo", new BigDecimal("1")));
 
         PageResponse<ProductSummaryView> pagina = service.favorites(ids, 0, 20, "es");
 
@@ -633,12 +633,12 @@ class Cov06CatalogStorefrontReadServiceTest {
 
     /** Pedir una página más allá del final devuelve vacío, no una excepción de índice. */
     @Test
-    void unaPaginaDeFavoritosFueraDeRangoDevuelveVacio() {
-        ProductEntity uno = producto("uno");
-        List<UUID> ids = List.of(uno.getId());
-        when(productRepository.findAllById(ids)).thenReturn(List.of(uno));
-        when(pricingService.priceFor(uno)).thenReturn(precio(new BigDecimal("1")));
-        when(productMapper.toSummary(eq(uno), eq("es"), any())).thenReturn(resumen("uno", new BigDecimal("1")));
+    void anOutOfRangeFavouritesPageReturnsEmpty() {
+        ProductEntity one = producto("uno");
+        List<UUID> ids = List.of(one.getId());
+        when(productRepository.findAllById(ids)).thenReturn(List.of(one));
+        when(pricingService.priceFor(one)).thenReturn(precio(new BigDecimal("1")));
+        when(productMapper.toSummary(eq(one), eq("es"), any())).thenReturn(summary("uno", new BigDecimal("1")));
 
         PageResponse<ProductSummaryView> pagina = service.favorites(ids, 5, 20, "es");
 
@@ -650,9 +650,9 @@ class Cov06CatalogStorefrontReadServiceTest {
 
     /** El detalle de una categoría cuenta sus productos con un COUNT indexado, no cargando la tabla. */
     @Test
-    void elDetalleDeCategoriaLlevaSuConteoYSusHijos() {
-        CategoryEntity raiz = categoria("moda", "服装", 0);
-        CategoryEntity hijo = categoria("mujer", "女装", 0);
+    void theCategoryDetailCarriesItsCountAndChildren() {
+        CategoryEntity raiz = category("moda", "服装", 0);
+        CategoryEntity hijo = category("mujer", "女装", 0);
         hijo.setParent(raiz);
         when(categoryRepository.findBySlug("moda")).thenReturn(Optional.of(raiz));
         when(categoryRepository.findByParent_IdOrderByPositionAsc(raiz.getId())).thenReturn(List.of(hijo));
@@ -670,23 +670,23 @@ class Cov06CatalogStorefrontReadServiceTest {
 
     /** Los hijos de una categoría se devuelven SIN sus propios descendientes (el menú los carga al abrir). */
     @Test
-    void losHijosDeUnaCategoriaVienenSinDescendientes() {
-        CategoryEntity raiz = categoria("moda", "服装", 0);
-        CategoryEntity hijo = categoria("mujer", "女装", 0);
+    void categoryChildrenComeWithoutDescendants() {
+        CategoryEntity raiz = category("moda", "服装", 0);
+        CategoryEntity hijo = category("mujer", "女装", 0);
         hijo.setParent(raiz);
         when(categoryRepository.findBySlug("moda")).thenReturn(Optional.of(raiz));
         when(categoryRepository.findByParent_IdOrderByPositionAsc(raiz.getId())).thenReturn(List.of(hijo));
 
-        List<CategoryView> hijos = service.categoryChildren("moda", "es");
+        List<CategoryView> children = service.categoryChildren("moda", "es");
 
-        assertThat(hijos).hasSize(1);
-        assertThat(hijos.get(0).children()).isEmpty();
-        assertThat(hijos.get(0).parentId()).isEqualTo(raiz.getId());
+        assertThat(children).hasSize(1);
+        assertThat(children.get(0).children()).isEmpty();
+        assertThat(children.get(0).parentId()).isEqualTo(raiz.getId());
     }
 
     /* ============================ helpers ============================ */
 
-    private static CategoryEntity categoria(String slug, String nameZh, int position) {
+    private static CategoryEntity category(String slug, String nameZh, int position) {
         CategoryEntity c = CategoryEntity.builder().slug(slug).nameZh(nameZh).position(position).active(true)
                 .translations(new ArrayList<>()).build();
         c.setId(UUID.randomUUID());
@@ -703,8 +703,8 @@ class Cov06CatalogStorefrontReadServiceTest {
         return s;
     }
 
-    private static ProductVariantEntity variante(String sku, boolean activa) {
-        ProductVariantEntity v = ProductVariantEntity.builder().sku(sku).active(activa).stock(5)
+    private static ProductVariantEntity variant(String sku, boolean active) {
+        ProductVariantEntity v = ProductVariantEntity.builder().sku(sku).active(active).stock(5)
                 .price(new BigDecimal("10")).options(Map.of("color", "rojo")).build();
         v.setId(UUID.randomUUID());
         return v;
@@ -727,7 +727,7 @@ class Cov06CatalogStorefrontReadServiceTest {
                 null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
-    private static ProductSummaryView resumen(String slug, BigDecimal displayPrice) {
+    private static ProductSummaryView summary(String slug, BigDecimal displayPrice) {
         return new ProductSummaryView(UUID.randomUUID(), slug, slug, null, null, "CNY", null, 0, 0, null, "ACTIVE",
                 null, displayPrice, "EUR", "€", null, null, null, false);
     }
@@ -737,14 +737,14 @@ class Cov06CatalogStorefrontReadServiceTest {
      * por el API público regalaba el margen a cualquier usuario logueado (y a los partners).
      */
     @Test
-    void laVarianteNuncaEnsenaElCosteDelProveedor() {
-        ProductVariantEntity v = variante("SKU-A", true);
+    void theVariantNeverShowsTheSupplierCost() {
+        ProductVariantEntity v = variant("SKU-A", true);
         v.setPrice(new java.math.BigDecimal("5.38")); // coste CNY 1688
-        PricingService.PricedAmount venta = org.mockito.Mockito.mock(PricingService.PricedAmount.class,
+        PricingService.PricedAmount sale = org.mockito.Mockito.mock(PricingService.PricedAmount.class,
                 org.mockito.Mockito.RETURNS_DEEP_STUBS);
-        when(venta.displayAmount()).thenReturn(new java.math.BigDecimal("2.70"));
+        when(sale.displayAmount()).thenReturn(new java.math.BigDecimal("2.70"));
         when(pricingService.priceFor(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(v)))
-                .thenReturn(venta);
+                .thenReturn(sale);
 
         assertThat(service.variantView(v).price()).isEqualByComparingTo("2.70");
     }
@@ -760,18 +760,18 @@ class Cov06CatalogStorefrontReadServiceTest {
      */
     @Test
     @DisplayName("el historial no reutiliza el precio guardado en otra moneda")
-    void elHistorialNoReutilizaElPrecioGuardadoEnOtraMoneda() {
+    void theHistoryDoesNotReuseThePriceStoredInAnotherCurrency() {
         ProductEntity p = new ProductEntity();
         p.setId(UUID.randomUUID());
         p.setStatus(ProductStatus.ACTIVE);
         org.mockito.Mockito.when(productRepository.findAllById(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of(p));
-        ProductViewHistoryService.FichaVista enEuros = new ProductViewHistoryService.FichaVista(p.getId(),
+        ProductViewHistoryService.ViewedProduct enEuros = new ProductViewHistoryService.ViewedProduct(p.getId(),
                 new java.math.BigDecimal("3.08"), "EUR", "3,08 €");
 
         CurrencyHolder.set("USD");
         try {
-            service.historial(List.of(enEuros), 0, 24, "es");
+            service.history(List.of(enEuros), 0, 24, "es");
         } finally {
             CurrencyHolder.clear();
         }
@@ -779,30 +779,30 @@ class Cov06CatalogStorefrontReadServiceTest {
         // Precio a null = se vuelve a calcular en la moneda de hoy, en vez de pintar los euros de ayer.
         org.mockito.Mockito.verify(productMapper).toSummary(org.mockito.ArgumentMatchers.eq(p),
                 org.mockito.ArgumentMatchers.eq("es"), org.mockito.ArgumentMatchers.isNull());
-        org.mockito.Mockito.verify(pricingService, org.mockito.Mockito.never()).precioYaVisto(
+        org.mockito.Mockito.verify(pricingService, org.mockito.Mockito.never()).alreadySeenPrice(
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any());
     }
 
     @Test
     @DisplayName("en la misma moneda sí se reutiliza, que es lo que hace rápida la página")
-    void enLaMismaMonedaSiSeReutiliza() {
+    void inTheSameCurrencyItIsReused() {
         ProductEntity p = new ProductEntity();
         p.setId(UUID.randomUUID());
         p.setStatus(ProductStatus.ACTIVE);
         org.mockito.Mockito.when(productRepository.findAllById(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of(p));
-        ProductViewHistoryService.FichaVista enDolares = new ProductViewHistoryService.FichaVista(p.getId(),
+        ProductViewHistoryService.ViewedProduct inDollars = new ProductViewHistoryService.ViewedProduct(p.getId(),
                 new java.math.BigDecimal("7.78"), "usd", "$7.78");
 
         CurrencyHolder.set("USD");
         try {
-            service.historial(List.of(enDolares), 0, 24, "es");
+            service.history(List.of(inDollars), 0, 24, "es");
         } finally {
             CurrencyHolder.clear();
         }
 
-        org.mockito.Mockito.verify(pricingService).precioYaVisto(org.mockito.ArgumentMatchers.any(),
+        org.mockito.Mockito.verify(pricingService).alreadySeenPrice(org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.eq("usd"), org.mockito.ArgumentMatchers.eq("$7.78"));
     }
 
@@ -819,16 +819,16 @@ class Cov06CatalogStorefrontReadServiceTest {
      */
     @Test
     @DisplayName("ningún listado de producto compone su clave de caché a mano")
-    void ningunListadoDeProductoComponeSuClaveDeCacheAMano() {
-        for (Method metodo : CatalogStorefrontReadService.class.getDeclaredMethods()) {
-            Cacheable anotacion = metodo.getAnnotation(Cacheable.class);
-            if (anotacion == null || !List.of(anotacion.value()).contains(CacheConfig.CACHE_PRODUCT_LIST)) {
+    void noProductListingBuildsItsCacheKeyByHand() {
+        for (Method method : CatalogStorefrontReadService.class.getDeclaredMethods()) {
+            Cacheable annotation = method.getAnnotation(Cacheable.class);
+            if (annotation == null || !List.of(annotation.value()).contains(CacheConfig.CACHE_PRODUCT_LIST)) {
                 continue;
             }
-            assertThat(anotacion.key())
-                    .as("%s escribe su clave en SpEL; debe delegar en el generador canónico", metodo.getName())
+            assertThat(annotation.key())
+                    .as("%s escribe su clave en SpEL; debe delegar en el generador canónico", method.getName())
                     .isEmpty();
-            assertThat(anotacion.keyGenerator()).as("%s no usa el generador canónico de clave", metodo.getName())
+            assertThat(annotation.keyGenerator()).as("%s no usa el generador canónico de clave", method.getName())
                     .isEqualTo("currencyAwareKeyGenerator");
         }
     }

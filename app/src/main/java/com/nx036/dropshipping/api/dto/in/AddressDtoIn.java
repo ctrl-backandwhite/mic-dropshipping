@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.api.dto.in;
 
-import com.nx036.dropshipping.api.validation.SinMarcado;
+import com.nx036.dropshipping.api.validation.NoMarkup;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -27,7 +27,7 @@ public class AddressDtoIn {
     @NotBlank
     @Size(max = 120)
     @Schema(description = "Recipient full name", example = "Ada Lovelace")
-    @Pattern(regexp = SinMarcado.REGEXP, message = SinMarcado.CODIGO)
+    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODIGO)
     private String fullName;
 
     @Size(max = 40)

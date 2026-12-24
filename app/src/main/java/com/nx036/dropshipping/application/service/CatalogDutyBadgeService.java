@@ -74,7 +74,7 @@ public class CatalogDutyBadgeService {
      *
      * @param originCountry normalizado; cadena vacía cuando el producto no declara país
      */
-    public record LineaDeclarada(UUID grupoId, String originCountry) {
+    public record DeclaredLine(UUID groupId, String originCountry) {
     }
 
     private final ProductRepository productRepository;
@@ -101,29 +101,29 @@ public class CatalogDutyBadgeService {
             return Map.of();
         }
         List<ProductEntity> pagina = productRepository.findAllById(pageProductIds);
-        Map<UUID, UUID> grupos = gruposAprobadosDe(pagina);
+        Map<UUID, UUID> groups = approvedGroupsOf(pagina);
 
-        List<UUID> carrito = cartProductIds == null ? List.of() : cartProductIds;
-        if (carrito.isEmpty()) {
+        List<UUID> cart = cartProductIds == null ? List.of() : cartProductIds;
+        if (cart.isEmpty()) {
             // Sin carrito no hay importe, pero el grupo sí se devuelve: el filtro «ver los que no suman
             // arancel» tiene que funcionar desde la ficha de un producto aunque no haya nada comprado.
-            Map<UUID, DutyBadge> soloGrupo = new HashMap<>();
+            Map<UUID, DutyBadge> groupOnly = new HashMap<>();
             for (ProductEntity p : pagina) {
-                soloGrupo.put(p.getId(), new DutyBadge(null, null, grupos.get(p.getId()), cubierto(p, countryCode)));
+                groupOnly.put(p.getId(), new DutyBadge(null, null, groups.get(p.getId()), covered(p, countryCode)));
             }
-            return soloGrupo;
+            return groupOnly;
         }
 
-        List<Line> base = lineasDe(productRepository.findAllById(carrito), countryCode);
-        int arancelBase = arancelDe(base, countryCode);
+        List<Line> base = lineasDe(productRepository.findAllById(cart), countryCode);
+        int baseDuty = dutyOf(base, countryCode);
 
         Map<UUID, DutyBadge> badges = new HashMap<>();
         for (ProductEntity p : pagina) {
-            List<Line> conElProducto = new ArrayList<>(base);
-            conElProducto.add(lineaDe(p, countryCode));
-            int extra = Math.max(0, arancelDe(conElProducto, countryCode) - arancelBase);
+            List<Line> withProduct = new ArrayList<>(base);
+            withProduct.add(lineaDe(p, countryCode));
+            int extra = Math.max(0, dutyOf(withProduct, countryCode) - baseDuty);
             badges.put(p.getId(),
-                    new DutyBadge(extra, formateado(extra), grupos.get(p.getId()), cubierto(p, countryCode)));
+                    new DutyBadge(extra, formateado(extra), groups.get(p.getId()), covered(p, countryCode)));
         }
         return badges;
     }
@@ -146,10 +146,10 @@ public class CatalogDutyBadgeService {
      * <p>La conversión la hace el mismo servicio que reparte las bolsas al cobrar, así que un importe
      * nulo, cero o negativo cuenta como cero aquí y allí por igual.
      */
-    private boolean cubierto(ProductEntity producto, String countryCode) {
-        int derecho = customsValuation.perArticleFeeUsdCents(countryCode);
-        return derecho > 0 && subsidies.bagsFor(List.of(new ProductSubsidyService.Unidades(producto, 1)), countryCode)
-                .dutyCents() >= derecho;
+    private boolean covered(ProductEntity product, String countryCode) {
+        int entitlement = customsValuation.perArticleFeeUsdCents(countryCode);
+        return entitlement > 0 && subsidies.bagsFor(List.of(new ProductSubsidyService.Units(product, 1)), countryCode)
+                .dutyCents() >= entitlement;
     }
 
     /**
@@ -160,17 +160,17 @@ public class CatalogDutyBadgeService {
      * de las tres. Devolver solo una dejaría fuera dos tercios.
      */
     @Transactional(readOnly = true)
-    public List<LineaDeclarada> lineasDe(List<UUID> productIds) {
+    public List<DeclaredLine> lineasDe(List<UUID> productIds) {
         if (productIds == null || productIds.isEmpty()) {
             return List.of();
         }
-        List<ProductEntity> productos = productRepository.findAllById(productIds);
-        Map<UUID, UUID> grupos = gruposAprobadosDe(productos);
-        Set<LineaDeclarada> lineas = new LinkedHashSet<>();
-        for (ProductEntity p : productos) {
-            UUID grupo = grupos.get(p.getId());
-            if (grupo != null) {
-                lineas.add(new LineaDeclarada(grupo, origenNormalizado(p)));
+        List<ProductEntity> products = productRepository.findAllById(productIds);
+        Map<UUID, UUID> groups = approvedGroupsOf(products);
+        Set<DeclaredLine> lineas = new LinkedHashSet<>();
+        for (ProductEntity p : products) {
+            UUID group = groups.get(p.getId());
+            if (group != null) {
+                lineas.add(new DeclaredLine(group, origenNormalizado(p)));
             }
         }
         return List.copyOf(lineas);
@@ -191,14 +191,14 @@ public class CatalogDutyBadgeService {
      * 0 menos cualquier descuento sigue siendo 0. El distintivo compara el derecho con y sin el producto, y esa
      * diferencia es la misma en bruto y en neto. Si algún día se le dan precios, hay que pasar aquí la bolsa estimada.
      */
-    private int arancelDe(List<Line> lineas, String countryCode) {
-        List<DutyParcel> bultos = customsDutyLines.parcelsOf(lineas, null, null, countryCode);
-        return customsValuation.perLineDutyUsdCents(countryCode, bultos);
+    private int dutyOf(List<Line> lineas, String countryCode) {
+        List<DutyParcel> parcels = customsDutyLines.parcelsOf(lineas, null, null, countryCode);
+        return customsValuation.perLineDutyUsdCents(countryCode, parcels);
     }
 
-    private List<Line> lineasDe(List<ProductEntity> productos, String countryCode) {
-        List<Line> lineas = new ArrayList<>(productos.size());
-        for (ProductEntity p : productos) {
+    private List<Line> lineasDe(List<ProductEntity> products, String countryCode) {
+        List<Line> lineas = new ArrayList<>(products.size());
+        for (ProductEntity p : products) {
             lineas.add(lineaDe(p, countryCode));
         }
         return lineas;
@@ -217,13 +217,13 @@ public class CatalogDutyBadgeService {
                 ParcelAggregator.hasBattery(p));
     }
 
-    private static int dimension(ProductEntity p, int cual) {
-        Integer medida = switch (cual) {
+    private static int dimension(ProductEntity p, int which) {
+        Integer measure = switch (which) {
             case 0 -> p.getLengthMm();
             case 1 -> p.getWidthMm();
             default -> p.getHeightMm();
         };
-        return medida != null && medida > 0 ? medida : 0;
+        return measure != null && measure > 0 ? measure : 0;
     }
 
     /**
@@ -233,27 +233,27 @@ public class CatalogDutyBadgeService {
      * arancel» sobre él sería una promesa que la aduana no va a cumplir. Se cargan todos de una vez
      * —son 185 filas— en vez de preguntar por cada producto de la página.
      */
-    private Map<UUID, UUID> gruposAprobadosDe(List<ProductEntity> pagina) {
-        Map<String, UUID> porTerna = new HashMap<>();
+    private Map<UUID, UUID> approvedGroupsOf(List<ProductEntity> pagina) {
+        Map<String, UUID> byTriple = new HashMap<>();
         for (CustomsDeclarationGroupEntity g : groupRepository.findAllByOrderByProductCountDesc()) {
             if (g.getApprovedAt() != null) {
-                porTerna.put(g.getHs6() + '|' + g.getMaterial() + '|' + g.getUsageCode(), g.getId());
+                byTriple.put(g.getHs6() + '|' + g.getMaterial() + '|' + g.getUsageCode(), g.getId());
             }
         }
-        Map<UUID, UUID> deCadaProducto = new HashMap<>();
+        Map<UUID, UUID> ofEachProduct = new HashMap<>();
         for (ProductEntity p : pagina) {
             String hs6 = hs6Of(p.getHsCode());
             if (hs6 == null) {
                 continue;
             }
-            UUID grupo = porTerna
+            UUID group = byTriple
                     .get(hs6 + '|' + CustomsDeclarationGroupService.normalizeKeyPart(p.getCustomsMaterial()) + '|'
                             + CustomsDeclarationGroupService.normalizeKeyPart(p.getCustomsUsage()));
-            if (grupo != null) {
-                deCadaProducto.put(p.getId(), grupo);
+            if (group != null) {
+                ofEachProduct.put(p.getId(), group);
             }
         }
-        return deCadaProducto;
+        return ofEachProduct;
     }
 
     private static String hs6Of(String hsCode) {

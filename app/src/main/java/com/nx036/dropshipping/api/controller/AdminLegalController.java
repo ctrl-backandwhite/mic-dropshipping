@@ -41,7 +41,7 @@ public class AdminLegalController {
     private final LegalDocumentService service;
 
     /** Cuerpo de guardado. El contenido viaja como JSON en texto, con la forma que consume el escaparate. */
-    public record GuardarRequest(@NotBlank @Size(max = 200) String title, @NotBlank String body) {
+    public record SaveRequest(@NotBlank @Size(max = 200) String title, @NotBlank String body) {
     }
 
     /**
@@ -49,45 +49,45 @@ public class AdminLegalController {
      * aceptó cada usuario: una versión con un valor arbitrario haría ilegible ese registro el día que
      * haya que acreditarlo.
      */
-    public record PublicarRequest(
+    public record PublishRequest(
             @NotBlank @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}", message = "version must be YYYY-MM-DD") String version) {
     }
 
     @Operation(summary = "Todos los documentos legales, borradores incluidos")
     @GetMapping
     public List<Map<String, Object>> list() {
-        return service.todos().stream().map(AdminLegalController::vista).toList();
+        return service.all().stream().map(AdminLegalController::vista).toList();
     }
 
     @Operation(summary = "Un documento en un idioma, para editarlo")
     @GetMapping("/{docType}/{lang}")
     public ResponseEntity<Map<String, Object>> get(@PathVariable String docType, @PathVariable String lang) {
-        if (!service.tipoValido(docType)) {
+        if (!service.isValidType(docType)) {
             return ResponseEntity.notFound().build();
         }
-        return service.paraEditar(docType, lang).map(d -> ResponseEntity.ok(vista(d)))
+        return service.forEditing(docType, lang).map(d -> ResponseEntity.ok(vista(d)))
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @Operation(summary = "Guardar el contenido de un documento (no publica ni avisa)")
     @PutMapping("/{docType}/{lang}")
     public ResponseEntity<Map<String, Object>> save(@PathVariable String docType, @PathVariable String lang,
-            @Valid @RequestBody GuardarRequest req, Authentication auth) {
-        if (!service.tipoValido(docType)) {
+            @Valid @RequestBody SaveRequest req, Authentication auth) {
+        if (!service.isValidType(docType)) {
             return ResponseEntity.notFound().build();
         }
-        String quien = auth != null ? auth.getName() : "admin";
-        return ResponseEntity.ok(vista(service.guardar(docType, lang, req.title(), req.body(), quien)));
+        String who = auth != null ? auth.getName() : "admin";
+        return ResponseEntity.ok(vista(service.save(docType, lang, req.title(), req.body(), who)));
     }
 
     @Operation(summary = "Publicar TODOS los documentos con una versión nueva y avisar a los usuarios")
     @PostMapping("/publish")
-    public ResponseEntity<Map<String, Object>> publish(@Valid @RequestBody PublicarRequest req, Authentication auth) {
-        String quien = auth != null ? auth.getName() : "admin";
-        int avisados = service.publicar(req.version(), quien);
+    public ResponseEntity<Map<String, Object>> publish(@Valid @RequestBody PublishRequest req, Authentication auth) {
+        String who = auth != null ? auth.getName() : "admin";
+        int notified = service.publish(req.version(), who);
         // Se devuelve a cuántos se avisó, no cuántos documentos se publicaron: lo segundo es siempre el
         // total y no dice nada; lo primero es lo que el admin quiere confirmar al pulsar el botón.
-        return ResponseEntity.ok(Map.of("version", req.version(), "notified", avisados));
+        return ResponseEntity.ok(Map.of("version", req.version(), "notified", notified));
     }
 
     private static Map<String, Object> vista(LegalDocumentEntity d) {

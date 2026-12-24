@@ -81,7 +81,7 @@ class Cov01EmailDispatchConsumerTest {
     /* ============ onDispatch ============ */
 
     @Test
-    void unEventoSinDestinatarioNoGeneraCorreo() {
+    void anEventWithoutRecipientGeneratesNoEmail() {
         // El topic lleva también notificaciones internas (sin userEmail): no son correos, se ignoran.
         Map<String, Object> payload = notification(null, "Pedido enviado");
 
@@ -91,14 +91,14 @@ class Cov01EmailDispatchConsumerTest {
     }
 
     @Test
-    void unEventoConDestinatarioEnBlancoNoGeneraCorreo() {
+    void anEventWithBlankRecipientGeneratesNoEmail() {
         consumer.onDispatch(kafkaRecord(NexaTopics.NOTIFICATIONS_DISPATCH, notification("   ", "Pedido enviado")));
 
         verifyNoInteractions(emailQueue);
     }
 
     @Test
-    void unEventoSinAsuntoNoGeneraCorreo() {
+    void anEventWithoutSubjectGeneratesNoEmail() {
         // El título es el asunto del correo: sin él saldría un email con la línea de asunto vacía.
         consumer.onDispatch(kafkaRecord(NexaTopics.NOTIFICATIONS_DISPATCH, notification("ana@test.com", null)));
 
@@ -106,7 +106,7 @@ class Cov01EmailDispatchConsumerTest {
     }
 
     @Test
-    void unCorreoDeMarketingNoSeEnviaAQuienSeDioDeBaja() {
+    void aMarketingEmailIsNotSentToWhoUnsubscribed() {
         Map<String, Object> payload = notification("ana@test.com", "Novedades");
         payload.put("marketing", true);
         UserEntity user = new UserEntity();
@@ -119,7 +119,7 @@ class Cov01EmailDispatchConsumerTest {
     }
 
     @Test
-    void unCorreoTransaccionalSeEnviaAunqueElUsuarioRechaceElMarketing() {
+    void aTransactionalEmailIsSentEvenIfUserRejectsMarketing() {
         // El opt-out cubre SOLO campañas. Si silenciara los transaccionales, el cliente no recibiría ni la
         // confirmación de su pedido.
         Map<String, Object> payload = notification("ana@test.com", "Tu pedido va en camino");
@@ -133,7 +133,7 @@ class Cov01EmailDispatchConsumerTest {
     }
 
     @Test
-    void unCorreoDeMarketingSeEnviaSiElDestinatarioNoEstaRegistrado() {
+    void aMarketingEmailIsSentIfRecipientIsNotRegistered() {
         // Un suscriptor que no es usuario de la plataforma no tiene preferencia guardada: no es una baja.
         Map<String, Object> payload = notification("nueva@test.com", "Novedades");
         payload.put("marketing", true);
@@ -145,7 +145,7 @@ class Cov01EmailDispatchConsumerTest {
     }
 
     @Test
-    void unaUrlYaAbsolutaDelBotonSeRespetaSinPrefijarla() {
+    void anAlreadyAbsoluteButtonUrlIsKeptWithoutPrefix() {
         // Puede apuntar fuera del escaparate (seguimiento del transportista, pasarela de pago).
         Map<String, Object> payload = notification("ana@test.com", "Seguimiento");
         payload.put("ctaUrl", "https://tracking.carrier.test/AB123");
@@ -156,7 +156,7 @@ class Cov01EmailDispatchConsumerTest {
     }
 
     @Test
-    void unaRutaRelativaConBarraSePrefijaConLaBaseSinDuplicarla() {
+    void aRelativePathWithSlashIsPrefixedWithBaseWithoutDoublingIt() {
         Map<String, Object> payload = notification("ana@test.com", "Pedido");
         payload.put("ctaUrl", "/orders/42");
 
@@ -166,7 +166,7 @@ class Cov01EmailDispatchConsumerTest {
     }
 
     @Test
-    void unaRutaRelativaSinBarraRecibeLaBarraSeparadora() {
+    void aRelativePathWithoutSlashGetsTheSeparatorSlash() {
         // Sin este cuidado saldría "https://tienda.testorders/42", un enlace roto en todos los correos.
         Map<String, Object> payload = notification("ana@test.com", "Pedido");
         payload.put("ctaUrl", "orders/42");
@@ -177,7 +177,7 @@ class Cov01EmailDispatchConsumerTest {
     }
 
     @Test
-    void sinUrlDeBotonNoSeInventaUnEnlaceALaBase() {
+    void withoutButtonUrlNoLinkToTheBaseIsInvented() {
         Map<String, Object> payload = notification("ana@test.com", "Aviso");
         payload.put("ctaUrl", "  ");
 
@@ -189,7 +189,7 @@ class Cov01EmailDispatchConsumerTest {
     }
 
     @Test
-    void elCuerpoYElPreheaderDelEventoLleganAlaPlantilla() {
+    void eventBodyAndPreheaderReachTheTemplate() {
         Map<String, Object> payload = notification("ana@test.com", "Aviso");
         payload.put("body", "Texto plano");
         payload.put("bodyHtml", "<p>Texto</p>");
@@ -204,7 +204,7 @@ class Cov01EmailDispatchConsumerTest {
     }
 
     @Test
-    void unFalloAlEncolarNoTumbaAlConsumidor() {
+    void anEnqueueFailureDoesNotBringDownTheConsumer() {
         // Si la excepción escapara, Kafka reintentaría el mismo offset sin fin y la partición se atascaría.
         when(emailQueue.enqueue(anyString(), anyString(), anyString(), anyMap()))
                 .thenThrow(new IllegalStateException("smtp caído"));
@@ -217,7 +217,7 @@ class Cov01EmailDispatchConsumerTest {
     /* ============ onNewsletter ============ */
 
     @Test
-    void unBoletinSinAsuntoNoSeEnviaANadie() {
+    void aNewsletterWithoutSubjectIsSentToNobody() {
         Map<String, Object> payload = new HashMap<>();
         payload.put("bodyHtml", "<p>Hola</p>");
 
@@ -228,7 +228,7 @@ class Cov01EmailDispatchConsumerTest {
     }
 
     @Test
-    void unBoletinSinCuerpoHtmlNoSeEnviaANadie() {
+    void aNewsletterWithoutHtmlBodyIsSentToNobody() {
         Map<String, Object> payload = new HashMap<>();
         payload.put("subject", "Boletín de julio");
 
@@ -238,7 +238,7 @@ class Cov01EmailDispatchConsumerTest {
     }
 
     @Test
-    void elBoletinSaleUnaVezPorSuscriptorActivoConSuEnlaceDeBaja() {
+    void newsletterGoesOnceToEachActiveSubscriberWithUnsubscribeLink() {
         // El token es personal: si el enlace de baja fuera común, una baja cancelaría a todos.
         Map<String, Object> payload = new HashMap<>();
         payload.put("subject", "Boletín de julio");
@@ -261,7 +261,7 @@ class Cov01EmailDispatchConsumerTest {
     }
 
     @Test
-    void elBoletinSoloVaALosSuscritosNoATodaLaTabla() {
+    void newsletterOnlyGoesToSubscribedNotToTheWholeTable() {
         Map<String, Object> payload = new HashMap<>();
         payload.put("subject", "Boletín");
         payload.put("bodyHtml", "<p>x</p>");
@@ -274,7 +274,7 @@ class Cov01EmailDispatchConsumerTest {
     }
 
     @Test
-    void unFalloLeyendoLosSuscriptoresNoTumbaAlConsumidor() {
+    void aFailureReadingSubscribersDoesNotBringDownTheConsumer() {
         Map<String, Object> payload = new HashMap<>();
         payload.put("subject", "Boletín");
         payload.put("bodyHtml", "<p>x</p>");

@@ -52,66 +52,66 @@ class SearchFlowIT extends BaseIntegration {
     private static final String AUTH = "Authorization";
     private static final String IMG_CDN = "https://cdn.nx036.test/img/";
 
-    private static final String SLUG_ABRIGO = "abrigo-multilingue";
-    private static final String SLUG_CAMION = "camion-electrico";
-    private static final String SLUG_BOTAS = "botas-de-agua";
-    private static final String SLUG_BOTA_MILITAR = "bota-militar";
-    private static final String SLUG_ZAPATOS = "zapatos-deportivos";
-    private static final String SLUG_BOTONES = "botones-dorados";
-    private static final String SLUG_FALDA = "falda-plisada";
+    private static final String SLUG_COAT = "abrigo-multilingue";
+    private static final String SLUG_TRUCK = "camion-electrico";
+    private static final String SLUG_BOOTS = "botas-de-agua";
+    private static final String SLUG_MILITARY_BOOT = "bota-militar";
+    private static final String SLUG_SHOES = "zapatos-deportivos";
+    private static final String SLUG_BUTTONS = "botones-dorados";
+    private static final String SLUG_SKIRT = "falda-plisada";
 
     /** Título en cada uno de los 8 idiomas del catálogo, para el producto multilingüe. */
-    private static final Map<String, String> TITULOS_ABRIGO = new LinkedHashMap<>();
+    private static final Map<String, String> COAT_TITLES = new LinkedHashMap<>();
     /** Palabra con la que se busca en cada idioma (una distinta por idioma, sin solapes). */
-    private static final Map<String, String> TERMINOS_ABRIGO = new LinkedHashMap<>();
+    private static final Map<String, String> COAT_TERMS = new LinkedHashMap<>();
 
     static {
-        TITULOS_ABRIGO.put("es", "Abrigo de invierno acolchado");
-        TITULOS_ABRIGO.put("en", "Padded winter coat");
-        TITULOS_ABRIGO.put("pt", "Casaco de inverno acolchoado");
-        TITULOS_ABRIGO.put("fr", "Manteau matelasse pour hiver");
-        TITULOS_ABRIGO.put("it", "Cappotto invernale imbottito");
-        TITULOS_ABRIGO.put("de", "Gefuetterter Wintermantel");
-        TITULOS_ABRIGO.put("nl", "Gewatteerde winterjas");
-        TITULOS_ABRIGO.put("zh", "冬季加厚外套");
+        COAT_TITLES.put("es", "Abrigo de invierno acolchado");
+        COAT_TITLES.put("en", "Padded winter coat");
+        COAT_TITLES.put("pt", "Casaco de inverno acolchoado");
+        COAT_TITLES.put("fr", "Manteau matelasse pour hiver");
+        COAT_TITLES.put("it", "Cappotto invernale imbottito");
+        COAT_TITLES.put("de", "Gefuetterter Wintermantel");
+        COAT_TITLES.put("nl", "Gewatteerde winterjas");
+        COAT_TITLES.put("zh", "冬季加厚外套");
 
-        TERMINOS_ABRIGO.put("es", "abrigo");
-        TERMINOS_ABRIGO.put("en", "coat");
-        TERMINOS_ABRIGO.put("pt", "casaco");
-        TERMINOS_ABRIGO.put("fr", "manteau");
-        TERMINOS_ABRIGO.put("it", "cappotto");
-        TERMINOS_ABRIGO.put("de", "wintermantel");
-        TERMINOS_ABRIGO.put("nl", "winterjas");
-        TERMINOS_ABRIGO.put("zh", "外套");
+        COAT_TERMS.put("es", "abrigo");
+        COAT_TERMS.put("en", "coat");
+        COAT_TERMS.put("pt", "casaco");
+        COAT_TERMS.put("fr", "manteau");
+        COAT_TERMS.put("it", "cappotto");
+        COAT_TERMS.put("de", "wintermantel");
+        COAT_TERMS.put("nl", "winterjas");
+        COAT_TERMS.put("zh", "外套");
     }
 
     @Autowired
     private CacheManager cacheManager;
 
     private String userToken;
-    private UUID categoria;
-    private UUID proveedor;
+    private UUID category;
+    private UUID supplier;
 
     @BeforeEach
-    void seedCatalogoBuscable() {
+    void seedSearchableCatalog() {
         clearAllCaches();
         seedCurrencies();
         UUID userId = insertUser("busqueda@nx036.test");
         userToken = jwt.userToken(userId, "busqueda@nx036.test", "USER");
-        proveedor = insertSupplier();
-        categoria = insertCategory();
+        supplier = insertSupplier();
+        category = insertCategory();
 
-        insertProduct(SLUG_ABRIGO, "冬季加厚外套", TITULOS_ABRIGO);
-        insertProduct(SLUG_CAMION, "电动玩具卡车", Map.of("es", "Camión eléctrico de juguete", "en", "Electric toy truck"));
-        insertProduct(SLUG_BOTAS, "雨靴", Map.of("es", "Botas de agua para lluvia", "en", "Rain boots"));
-        insertProduct(SLUG_BOTA_MILITAR, "军靴", Map.of("es", "Bota militar de cuero", "en", "Leather military boot"));
-        insertProduct(SLUG_ZAPATOS, "运动鞋", Map.of("es", "Zapatos deportivos rojos", "en", "Red running shoes"));
+        insertProduct(SLUG_COAT, "冬季加厚外套", COAT_TITLES);
+        insertProduct(SLUG_TRUCK, "电动玩具卡车", Map.of("es", "Camión eléctrico de juguete", "en", "Electric toy truck"));
+        insertProduct(SLUG_BOOTS, "雨靴", Map.of("es", "Botas de agua para lluvia", "en", "Rain boots"));
+        insertProduct(SLUG_MILITARY_BOOT, "军靴", Map.of("es", "Bota militar de cuero", "en", "Leather military boot"));
+        insertProduct(SLUG_SHOES, "运动鞋", Map.of("es", "Zapatos deportivos rojos", "en", "Red running shoes"));
         // Vecino trigramático de "botas" que NO debe salir al buscar botas (similitud medida: 0,27).
-        insertProduct(SLUG_BOTONES, "金色纽扣", Map.of("es", "Botones dorados", "en", "Golden buttons"));
+        insertProduct(SLUG_BUTTONS, "金色纽扣", Map.of("es", "Botones dorados", "en", "Golden buttons"));
         // Falso positivo clásico: la prenda no es unas botas, solo las menciona en su DESCRIPCIÓN.
-        UUID falda = insertProduct(SLUG_FALDA, "百褶裙", Map.of("es", "Falda plisada", "en", "Pleated skirt"));
+        UUID skirt = insertProduct(SLUG_SKIRT, "百褶裙", Map.of("es", "Falda plisada", "en", "Pleated skirt"));
         jdbcTemplate.update("UPDATE product_translation SET description = ? WHERE product_id = ? AND language = 'es'",
-                "Falda plisada que combina de maravilla con botas altas", falda);
+                "Falda plisada que combina de maravilla con botas altas", skirt);
     }
 
     /* ============================================================================================
@@ -120,23 +120,23 @@ class SearchFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Busca el mismo producto en los 8 idiomas, cada uno con su palabra")
-    void busquedaEnLosOchoIdiomas() {
-        for (Map.Entry<String, String> entrada : TERMINOS_ABRIGO.entrySet()) {
-            String idioma = entrada.getKey();
-            String termino = entrada.getValue();
+    void searchInTheEightLanguages() {
+        for (Map.Entry<String, String> input : COAT_TERMS.entrySet()) {
+            String language = input.getKey();
+            String term = input.getValue();
 
-            List<String> encontrados = buscar(termino, idioma);
+            List<String> foundOnes = search(term, language);
 
-            assertThat(encontrados).as("buscando '%s' en '%s'", termino, idioma).contains(SLUG_ABRIGO);
+            assertThat(foundOnes).as("buscando '%s' en '%s'", term, language).contains(SLUG_COAT);
         }
     }
 
     @Test
     @DisplayName("El título se devuelve en el idioma pedido")
-    void tituloEnElIdiomaPedido() {
+    void titleInTheRequestedLanguage() {
         JsonNode page = getJson(PRODUCTS + "?size=50&lang=fr&q=manteau", userToken);
 
-        assertThat(page.get("items").get(0).get("title").asText()).isEqualTo(TITULOS_ABRIGO.get("fr"));
+        assertThat(page.get("items").get(0).get("title").asText()).isEqualTo(COAT_TITLES.get("fr"));
     }
 
     /* ============================================================================================
@@ -145,30 +145,30 @@ class SearchFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Acentos: 'camion' encuentra 'Camión', y 'CAMIÓN' en mayúsculas también")
-    void acentosYMayusculas() {
-        assertThat(buscar("camion", "es")).contains(SLUG_CAMION);
-        assertThat(buscar("CAMIÓN", "es")).contains(SLUG_CAMION);
-        assertThat(buscar("eléctrico", "es")).contains(SLUG_CAMION);
+    void accentsAndUppercase() {
+        assertThat(search("camion", "es")).contains(SLUG_TRUCK);
+        assertThat(search("CAMIÓN", "es")).contains(SLUG_TRUCK);
+        assertThat(search("eléctrico", "es")).contains(SLUG_TRUCK);
     }
 
     @Test
     @DisplayName("Chino: se busca por los caracteres del título original")
-    void busquedaEnChino() {
-        assertThat(buscar("外套", "zh")).contains(SLUG_ABRIGO);
-        assertThat(buscar("雨靴", "es")).as("el chino casa aunque el idioma activo sea otro").contains(SLUG_BOTAS);
+    void searchInChinese() {
+        assertThat(search("外套", "zh")).contains(SLUG_COAT);
+        assertThat(search("雨靴", "es")).as("el chino casa aunque el idioma activo sea otro").contains(SLUG_BOOTS);
     }
 
     @Test
     @DisplayName("Plurales: 'bota' encuentra las botas, y 'botas' encuentra la bota militar")
-    void plurales() {
-        assertThat(buscar("bota", "es")).contains(SLUG_BOTAS, SLUG_BOTA_MILITAR);
-        assertThat(buscar("botas", "es")).contains(SLUG_BOTAS, SLUG_BOTA_MILITAR);
+    void plurals() {
+        assertThat(search("bota", "es")).contains(SLUG_BOOTS, SLUG_MILITARY_BOOT);
+        assertThat(search("botas", "es")).contains(SLUG_BOOTS, SLUG_MILITARY_BOOT);
     }
 
     @Test
     @DisplayName("Erratas: 'zapatoss' sigue encontrando los zapatos deportivos")
     void erratas() {
-        assertThat(buscar("zapatoss", "es")).contains(SLUG_ZAPATOS);
+        assertThat(search("zapatoss", "es")).contains(SLUG_SHOES);
     }
 
     /* ============================================================================================
@@ -177,22 +177,22 @@ class SearchFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Buscar 'botas' NO devuelve 'Botones dorados' ni la falda que solo los menciona")
-    void sinFalsosPositivosEvidentes() {
-        List<String> resultados = buscar("botas", "es");
+    void noObviousFalsePositives() {
+        List<String> results = search("botas", "es");
 
-        assertThat(resultados).contains(SLUG_BOTAS, SLUG_BOTA_MILITAR);
-        assertThat(resultados).as("un vecino trigramático no es un resultado").doesNotContain(SLUG_BOTONES);
-        assertThat(resultados).as("la descripción solo se mira si NADA casa por título").doesNotContain(SLUG_FALDA);
+        assertThat(results).contains(SLUG_BOOTS, SLUG_MILITARY_BOOT);
+        assertThat(results).as("un vecino trigramático no es un resultado").doesNotContain(SLUG_BUTTONS);
+        assertThat(results).as("la descripción solo se mira si NADA casa por título").doesNotContain(SLUG_SKIRT);
     }
 
     @Test
     @DisplayName("Buscar en un idioma no arrastra parecidos de otro idioma")
-    void sinFalsosPositivosEntreIdiomas() {
+    void noFalsePositivesAcrossLanguages() {
         // 'coat' (en) no debe traer 'cappotto' (it) ni 'casaco' (pt) por parecido: solo casa el producto que
         // de verdad lleva la palabra, que resulta ser el mismo en todos los idiomas.
-        List<String> resultados = buscar("coat", "en");
+        List<String> results = search("coat", "en");
 
-        assertThat(resultados).containsExactly(SLUG_ABRIGO);
+        assertThat(results).containsExactly(SLUG_COAT);
     }
 
     /* ============================================================================================
@@ -201,7 +201,7 @@ class SearchFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Caso borde: término vacío devuelve el catálogo completo, no un error")
-    void terminoVacio() {
+    void emptyTerm() {
         JsonNode page = getJson(PRODUCTS + "?size=50&q=", userToken);
 
         assertThat(slugs(page)).hasSize(7);
@@ -209,26 +209,26 @@ class SearchFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Caso borde: un solo carácter no rompe la búsqueda")
-    void terminoDeUnSoloCaracter() {
-        List<String> resultados = buscar("a", "es");
+    void singleCharacterTerm() {
+        List<String> results = search("a", "es");
 
         // 'a' aparece en casi todos los títulos: lo que importa es que responda 200 y filtre por subcadena.
-        assertThat(resultados).contains(SLUG_BOTAS);
+        assertThat(results).contains(SLUG_BOOTS);
     }
 
     @Test
     @DisplayName("Caso borde: una cadena larguísima devuelve vacío, nunca un 500")
-    void terminoLarguisimo() {
-        String larguisimo = "z".repeat(5000);
+    void veryLongTerm() {
+        String veryLong = "z".repeat(5000);
 
-        assertThat(buscar(larguisimo, "es")).isEmpty();
+        assertThat(search(veryLong, "es")).isEmpty();
     }
 
     @Test
     @DisplayName("Caso borde: solo signos de puntuación devuelve vacío")
-    void terminoSoloPuntuacion() {
-        assertThat(buscar("!!!???", "es")).isEmpty();
-        assertThat(buscar("---", "es")).isEmpty();
+    void punctuationOnlyTerm() {
+        assertThat(search("!!!???", "es")).isEmpty();
+        assertThat(search("---", "es")).isEmpty();
     }
 
     /**
@@ -240,14 +240,14 @@ class SearchFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("Caso borde: los comodines de SQL en el término no deben actuar como comodines")
-    void terminoConComodinesDeSql() {
-        assertThat(buscar("%_%", "es")).isEmpty();
-        assertThat(buscar("%", "es")).isEmpty();
+    void termWithSqlWildcards() {
+        assertThat(search("%_%", "es")).isEmpty();
+        assertThat(search("%", "es")).isEmpty();
     }
 
     @Test
     @DisplayName("Caso borde: un término que no existe devuelve vacío con el total a cero")
-    void terminoInexistente() {
+    void nonexistentTerm() {
         JsonNode page = getJson(PRODUCTS + "?size=50&lang=es&q=zzzqqqxxx", userToken);
 
         assertThat(slugs(page)).isEmpty();
@@ -256,13 +256,13 @@ class SearchFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Caso borde: la búsqueda respeta la paginación y sus límites")
-    void paginacionDeLaBusqueda() {
-        JsonNode primera = getJson(PRODUCTS + "?page=0&size=1&lang=es&q=bota", userToken);
-        assertThat(slugs(primera)).hasSize(1);
-        assertThat(primera.get("totalElements").asLong()).isEqualTo(2);
+    void searchPagination() {
+        JsonNode first = getJson(PRODUCTS + "?page=0&size=1&lang=es&q=bota", userToken);
+        assertThat(slugs(first)).hasSize(1);
+        assertThat(first.get("totalElements").asLong()).isEqualTo(2);
 
-        JsonNode masAllaDelFinal = getJson(PRODUCTS + "?page=99&size=1&lang=es&q=bota", userToken);
-        assertThat(slugs(masAllaDelFinal)).isEmpty();
+        JsonNode pastTheEnd = getJson(PRODUCTS + "?page=99&size=1&lang=es&q=bota", userToken);
+        assertThat(slugs(pastTheEnd)).isEmpty();
 
         client.get().uri(PRODUCTS + "?size=0&q=bota").header(AUTH, bearer(userToken)).exchange().expectStatus()
                 .isBadRequest();
@@ -274,17 +274,17 @@ class SearchFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Con el buscador caído, el catálogo sigue buscando por SQL (no se deja de vender)")
-    void fallbackASqlConOpenSearchCaido() {
+    void fallbackToSqlWithOpenSearchDown() {
         // OpenSearch no está levantado en la suite: searchRelevantIds devuelve vacío y el listado resuelve el
         // texto libre contra la base de datos. Que ESTA búsqueda encuentre algo es la prueba del fallback.
-        List<String> resultados = buscar("abrigo", "es");
+        List<String> results = search("abrigo", "es");
 
-        assertThat(resultados).contains(SLUG_ABRIGO);
+        assertThat(results).contains(SLUG_COAT);
     }
 
     @Test
     @DisplayName("Con el buscador caído, /api/search se degrada a una respuesta vacía en vez de romperse")
-    void endpointDeBusquedaSeDegrada() {
+    void searchEndpointDegrades() {
         JsonNode res = getJson(SEARCH + "?q=abrigo", userToken);
 
         assertThat(res.get("items").size()).isZero();
@@ -293,18 +293,18 @@ class SearchFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Caso borde: /api/search acota página y tamaño en vez de propagar el error del motor")
-    void endpointDeBusquedaAcotaPaginacion() {
+    void searchEndpointBoundsPagination() {
         getJson(SEARCH + "?q=abrigo&page=-1&size=0", userToken);
         getJson(SEARCH + "?q=abrigo&page=0&size=100000", userToken);
         getJson(SEARCH + "?q=abrigo&page=-5&size=-5", userToken);
-        JsonNode sinTermino = getJson(SEARCH, userToken);
+        JsonNode withoutTerm = getJson(SEARCH, userToken);
 
-        assertThat(sinTermino.get("items").size()).isZero();
+        assertThat(withoutTerm.get("items").size()).isZero();
     }
 
     @Test
     @DisplayName("Caso borde: /api/search sin credencial es 401")
-    void endpointDeBusquedaSinCredencial() {
+    void searchEndpointWithoutCredential() {
         client.get().uri(SEARCH + "?q=abrigo").exchange().expectStatus().isUnauthorized();
     }
 
@@ -323,8 +323,8 @@ class SearchFlowIT extends BaseIntegration {
      * puntuación y comodines pasaban por el motivo equivocado, buscando «%25» en lugar de «%». Con la
      * variable de plantilla, Spring codifica el valor una sola vez y con la regla estricta.
      */
-    private List<String> buscar(String termino, String idioma) {
-        return slugs(getJson(PRODUCTS + "?size=50&lang={lang}&q={q}", userToken, idioma, termino));
+    private List<String> search(String term, String language) {
+        return slugs(getJson(PRODUCTS + "?size=50&lang={lang}&q={q}", userToken, language, term));
     }
 
     /** GET que exige 200; {@code vars} rellena las variables de plantilla ({@code {q}}) ya codificadas. */
@@ -387,13 +387,13 @@ class SearchFlowIT extends BaseIntegration {
      * cada idioma del mapa. La descripción se rellena con el propio título para que NO aporte coincidencias
      * inesperadas: las descripciones solo entran en la segunda pasada de la búsqueda.
      */
-    private UUID insertProduct(String slug, String tituloZh, Map<String, String> titulos) {
+    private UUID insertProduct(String slug, String titleZh, Map<String, String> titulos) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO product (id, slug, external_id, source, supplier_id, category_id, title_zh, "
                 + "status, base_price, currency, rating, monthly_sales, trend_score, ship_from, free_shipping, "
                 + "self_pickup, has_video, inventory_count, moq, shipping_cny, iva_cny) "
                 + "VALUES (?, ?, ?, '1688', ?, ?, ?, 'ACTIVE', ?, 'CNY', 4.0, 10, 1, 'CN', false, false, false, "
-                + "50, 1, 5, 1)", id, slug, "EXT-" + slug, proveedor, categoria, tituloZh, new BigDecimal("20.0000"));
+                + "50, 1, 5, 1)", id, slug, "EXT-" + slug, supplier, category, titleZh, new BigDecimal("20.0000"));
         jdbcTemplate.update(
                 "INSERT INTO product_image (id, product_id, position, role, source_url, cdn_url) "
                         + "VALUES (gen_random_uuid(), ?, 0, 'MAIN', ?, ?)",

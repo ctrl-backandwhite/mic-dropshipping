@@ -49,20 +49,20 @@ public class ViewedProductsDigestService {
     static final String TEMPLATE = "emails/viewed-products";
 
     /** Ventana del recordatorio: lo visitado en los últimos tres días, y como mucho un correo cada tres. */
-    static final Duration VENTANA = Duration.ofDays(3);
+    static final Duration WINDOW = Duration.ofDays(3);
 
     /**
      * Tope de fichas en la cuadrícula. Las imágenes viajan DENTRO del mensaje, así que cada producto de más
      * es peso real en el buzón del destinatario; nueve llenan una cuadrícula de tres por tres y es lo que
      * cabe sin que el correo se recorte en Gmail.
      */
-    private static final int MAX_PRODUCTOS = 9;
+    private static final int MAX_PRODUCTS = 9;
 
     /** Celdas por fila de la cuadrícula. Tres de 180 px es lo que cabe en los 600 px de ancho del correo. */
-    private static final int COLUMNAS = 3;
+    private static final int COLUMNS = 3;
 
     /** Prefijo de los Content-ID de las fotos. El patrón que las busca solo admite letras, dígitos, - y _. */
-    private static final String CID_PREFIJO = "vp";
+    private static final String CID_PREFIX = "vp";
 
     private final ProductViewRepository viewRepository;
     private final UserRepository userRepository;
@@ -107,26 +107,26 @@ public class ViewedProductsDigestService {
      * @return cuántos correos se han encolado.
      */
     public int sendDigests() {
-        Instant desde = Instant.now().minus(VENTANA);
-        List<UUID> userIds = viewRepository.findUserIdsWithViewsSince(desde);
+        Instant from = Instant.now().minus(WINDOW);
+        List<UUID> userIds = viewRepository.findUserIdsWithViewsSince(from);
         if (userIds.isEmpty()) {
             return 0;
         }
-        int enviados = 0;
+        int sentCount = 0;
         for (UUID userId : userIds) {
             try {
-                if (enqueueIfDue(userId, desde)) {
-                    enviados++;
+                if (enqueueIfDue(userId, from)) {
+                    sentCount++;
                 }
             } catch (RuntimeException ex) {
                 log.warn("Recordatorio de visitas fallido para el usuario {}: {}", userId, ex.getMessage());
             }
         }
-        if (enviados > 0) {
-            log.info("Recordatorio de visitas: {} correos encolados de {} usuarios con historial reciente", enviados,
+        if (sentCount > 0) {
+            log.info("Recordatorio de visitas: {} correos encolados de {} usuarios con historial reciente", sentCount,
                     userIds.size());
         }
-        return enviados;
+        return sentCount;
     }
 
     /**
@@ -137,20 +137,20 @@ public class ViewedProductsDigestService {
      *
      * @return true si el correo se encoló.
      */
-    private boolean enqueueIfDue(UUID userId, Instant desde) {
-        Optional<UserEntity> encontrado = userRepository.findById(userId);
-        if (encontrado.isEmpty()) {
+    private boolean enqueueIfDue(UUID userId, Instant from) {
+        Optional<UserEntity> found = userRepository.findById(userId);
+        if (found.isEmpty()) {
             return false;
         }
-        UserEntity user = encontrado.get();
+        UserEntity user = found.get();
         String email = user.getEmail();
         if (email == null || email.isBlank() || !user.isActive() || user.isMarketingOptOut()) {
             return false;
         }
-        if (outboundEmailRepository.existsByToAddressAndTemplateAndCreatedAtGreaterThanEqual(email, TEMPLATE, desde)) {
+        if (outboundEmailRepository.existsByToAddressAndTemplateAndCreatedAtGreaterThanEqual(email, TEMPLATE, from)) {
             return false;
         }
-        List<UUID> visitados = viewRepository.findProductIdsByUserIdSince(userId, desde, Limit.of(MAX_PRODUCTOS));
+        List<UUID> visitados = viewRepository.findProductIdsByUserIdSince(userId, from, Limit.of(MAX_PRODUCTS));
         if (visitados.isEmpty()) {
             return false;
         }
@@ -158,22 +158,22 @@ public class ViewedProductsDigestService {
         // Divisa del país del usuario. El correo se genera fuera de cualquier petición HTTP, así que
         // CurrencyHolder está vacío y los precios saldrían en dólares para todo el mundo: alguien de España
         // recibiría importes que no puede comparar con lo que ve en la tienda.
-        String divisa = countryCurrencyService.forCountry(user.getCountry());
+        String currency = countryCurrencyService.forCountry(user.getCountry());
         // Se lee por IDs con el mismo pipeline del catálogo, que descarta los que ya no están activos: un
         // producto retirado entre la visita y el envío simplemente no sale en la cuadrícula.
-        List<ProductSummaryView> productos = conDivisa(divisa,
-                () -> storefrontRead.favorites(visitados, 0, MAX_PRODUCTOS, lang).items());
-        if (productos.isEmpty()) {
+        List<ProductSummaryView> products = withCurrency(currency,
+                () -> storefrontRead.favorites(visitados, 0, MAX_PRODUCTS, lang).items());
+        if (products.isEmpty()) {
             return false;
         }
-        Map<String, String> imagenesAdjuntas = new LinkedHashMap<>();
-        List<List<Map<String, Object>>> filas = buildGrid(productos, imagenesAdjuntas);
+        Map<String, String> attachedImages = new LinkedHashMap<>();
+        List<List<Map<String, Object>>> rows = buildGrid(products, attachedImages);
         emailQueue.enqueue(email, null, ViewedProductsEmailLabel.SUBJECT.of(lang), TEMPLATE,
-                buildVars(filas, lang, userId), imagenesAdjuntas);
+                buildVars(rows, lang, userId), attachedImages);
         // El mismo aviso, en el buzón de la app y por él como push de marketing. Best-effort: el correo ya está
         // encolado y un buzón caído no puede deshacerlo.
         try {
-            notificationUseCase.viewedProducts(userId, lang, ProductosDelAviso.deVistos(productos));
+            notificationUseCase.viewedProducts(userId, lang, NoticeProducts.fromViewed(products));
         } catch (RuntimeException e) {
             log.warn("No se pudo dejar el aviso de visitas de {}: {}", userId, e.getMessage());
         }
@@ -181,11 +181,11 @@ public class ViewedProductsDigestService {
     }
 
     /** Variables de la plantilla: cuadrícula, textos del idioma y los dos enlaces (historial y baja). */
-    private Map<String, Object> buildVars(List<List<Map<String, Object>>> filas, String lang, UUID userId) {
+    private Map<String, Object> buildVars(List<List<Map<String, Object>>> rows, String lang, UUID userId) {
         Map<String, Object> vars = new HashMap<>();
         vars.put("title", ViewedProductsEmailLabel.TITLE.of(lang));
         vars.put("intro", ViewedProductsEmailLabel.INTRO.of(lang));
-        vars.put("rows", filas);
+        vars.put("rows", rows);
         vars.put("ctaUrl", storefrontBaseUrl + "/history");
         vars.put("ctaLabel", ViewedProductsEmailLabel.CTA.of(lang));
         vars.put("footerNote", ViewedProductsEmailLabel.FOOTER.of(lang));
@@ -195,7 +195,7 @@ public class ViewedProductsDigestService {
     }
 
     /**
-     * Modelo de la cuadrícula, YA REPARTIDO EN FILAS de {@link #COLUMNAS} celdas.
+     * Modelo de la cuadrícula, YA REPARTIDO EN FILAS de {@link #COLUMNS} celdas.
      *
      * <p>El reparto se hace aquí y no en la plantilla porque en un correo la cuadrícula son tablas —los
      * clientes no tienen ni grid ni flex, y los flotados se rompen en Outlook—, y para cerrar y abrir cada
@@ -211,37 +211,37 @@ public class ViewedProductsDigestService {
      * bloquean las imágenes remotas de serie. Un correo cuya gracia es la cuadrícula de fotos no puede
      * depender de que el cliente decida cargarlas.
      */
-    private List<List<Map<String, Object>>> buildGrid(List<ProductSummaryView> productos,
-            Map<String, String> imagenesAdjuntas) {
-        List<List<Map<String, Object>>> filas = new ArrayList<>();
+    private List<List<Map<String, Object>>> buildGrid(List<ProductSummaryView> products,
+            Map<String, String> attachedImages) {
+        List<List<Map<String, Object>>> rows = new ArrayList<>();
         List<Map<String, Object>> fila = new ArrayList<>();
         int indice = 0;
-        for (ProductSummaryView p : productos) {
-            Map<String, Object> celda = new HashMap<>();
-            celda.put("title", p.title());
-            celda.put("price", p.displayFormatted());
-            celda.put("url", storefrontBaseUrl + "/catalog/" + p.slug());
-            String imagen = p.mainImage();
-            if (imagen != null && !imagen.isBlank()) {
-                String cid = CID_PREFIJO + indice;
-                imagenesAdjuntas.put(cid, imagen);
-                celda.put("image", "cid:" + cid);
+        for (ProductSummaryView p : products) {
+            Map<String, Object> cell = new HashMap<>();
+            cell.put("title", p.title());
+            cell.put("price", p.displayFormatted());
+            cell.put("url", storefrontBaseUrl + "/catalog/" + p.slug());
+            String image = p.mainImage();
+            if (image != null && !image.isBlank()) {
+                String cid = CID_PREFIX + indice;
+                attachedImages.put(cid, image);
+                cell.put("image", "cid:" + cid);
             }
-            fila.add(celda);
+            fila.add(cell);
             indice++;
-            if (fila.size() == COLUMNAS) {
-                filas.add(fila);
+            if (fila.size() == COLUMNS) {
+                rows.add(fila);
                 fila = new ArrayList<>();
             }
         }
         if (!fila.isEmpty()) {
             // Solo si hay filas encima: una única fila corta se queda como está y sale centrada.
-            while (!filas.isEmpty() && fila.size() < COLUMNAS) {
+            while (!rows.isEmpty() && fila.size() < COLUMNS) {
                 fila.add(Map.of());
             }
-            filas.add(fila);
+            rows.add(fila);
         }
-        return filas;
+        return rows;
     }
 
     /** URL de baja de un clic para un usuario, en su idioma. */
@@ -255,11 +255,11 @@ public class ViewedProductsDigestService {
      * {@code finally} porque el hilo se reutiliza: dejarlo apuntando a la divisa del último usuario
      * contaminaría el correo del siguiente.
      */
-    private <T> T conDivisa(String divisa, Supplier<T> accion) {
+    private <T> T withCurrency(String currency, Supplier<T> action) {
         String anterior = CurrencyHolder.get();
         try {
-            CurrencyHolder.set(divisa);
-            return accion.get();
+            CurrencyHolder.set(currency);
+            return action.get();
         } finally {
             CurrencyHolder.set(anterior);
         }

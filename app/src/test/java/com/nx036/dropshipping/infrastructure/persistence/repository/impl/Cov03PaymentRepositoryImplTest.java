@@ -58,20 +58,20 @@ class Cov03PaymentRepositoryImplTest {
     private final UUID userId = UUID.randomUUID();
     private final UUID walletId = UUID.randomUUID();
 
-    private UserEntity usuario() {
+    private UserEntity user() {
         UserEntity u = new UserEntity();
         u.setId(userId);
         u.setEmail("cliente@example.com");
         return u;
     }
 
-    private WalletEntity monedero() {
+    private WalletEntity wallet() {
         WalletEntity w = new WalletEntity();
         w.setId(walletId);
         return w;
     }
 
-    private void guardaDevolviendoLoRecibido() {
+    private void saveReturningWhatWasReceived() {
         when(paymentJpaRepositoryAdapter.save(any(PaymentEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         when(paymentEntityMapper.toDomain(any(PaymentEntity.class))).thenReturn(Payment.builder().build());
     }
@@ -79,59 +79,59 @@ class Cov03PaymentRepositoryImplTest {
     /* ==================== alta ==================== */
 
     @Test
-    void unPagoNuevoSeGuardaConSuUsuarioYSuMonederoYaResueltos() {
-        when(userRepository.findById(userId)).thenReturn(Optional.of(usuario()));
-        when(walletJpaRepositoryAdapter.findById(walletId)).thenReturn(Optional.of(monedero()));
-        guardaDevolviendoLoRecibido();
+    void aNewPaymentIsSavedWithItsUserAndWalletResolved() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user()));
+        when(walletJpaRepositoryAdapter.findById(walletId)).thenReturn(Optional.of(wallet()));
+        saveReturningWhatWasReceived();
         Payment model = Payment.builder().userId(userId).walletId(walletId).purpose("ORDER")
                 .providerResponse(Map.of("id", "pi_123")).build();
 
         repository.save(model);
 
-        ArgumentCaptor<PaymentEntity> guardado = ArgumentCaptor.forClass(PaymentEntity.class);
-        verify(paymentJpaRepositoryAdapter).save(guardado.capture());
-        assertThat(guardado.getValue().getUser().getId()).isEqualTo(userId);
-        assertThat(guardado.getValue().getWallet().getId()).isEqualTo(walletId);
-        assertThat(guardado.getValue().getPurpose()).isEqualTo("ORDER");
-        assertThat(guardado.getValue().getProviderResponse()).containsEntry("id", "pi_123");
-        verify(paymentEntityMapper).updateEntity(guardado.getValue(), model);
+        ArgumentCaptor<PaymentEntity> stored = ArgumentCaptor.forClass(PaymentEntity.class);
+        verify(paymentJpaRepositoryAdapter).save(stored.capture());
+        assertThat(stored.getValue().getUser().getId()).isEqualTo(userId);
+        assertThat(stored.getValue().getWallet().getId()).isEqualTo(walletId);
+        assertThat(stored.getValue().getPurpose()).isEqualTo("ORDER");
+        assertThat(stored.getValue().getProviderResponse()).containsEntry("id", "pi_123");
+        verify(paymentEntityMapper).updateEntity(stored.getValue(), model);
     }
 
     @Test
-    void unPagoSinMonederoAsociadoEsValidoPorqueNoTodoCobroPasaPorElMonedero() {
+    void aPaymentWithoutWalletIsValidSinceNotEveryChargeUsesIt() {
         // Un cobro con tarjeta contra un pedido no toca el monedero: exigirlo bloquearía el checkout.
-        when(userRepository.findById(userId)).thenReturn(Optional.of(usuario()));
-        guardaDevolviendoLoRecibido();
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user()));
+        saveReturningWhatWasReceived();
 
         repository.save(Payment.builder().userId(userId).build());
 
-        ArgumentCaptor<PaymentEntity> guardado = ArgumentCaptor.forClass(PaymentEntity.class);
-        verify(paymentJpaRepositoryAdapter).save(guardado.capture());
-        assertThat(guardado.getValue().getWallet()).isNull();
+        ArgumentCaptor<PaymentEntity> stored = ArgumentCaptor.forClass(PaymentEntity.class);
+        verify(paymentJpaRepositoryAdapter).save(stored.capture());
+        assertThat(stored.getValue().getWallet()).isNull();
         verify(walletJpaRepositoryAdapter, never()).findById(any());
     }
 
     @Test
-    void sinPropositoIndicadoSeConservaElQueYaTeniaElPago() {
+    void withoutAPurposeThePaymentKeepsTheOneItHad() {
         // El propósito distingue una recarga de un cobro de pedido; machacarlo con null al actualizar
         // desharía la contabilidad de la operación.
         UUID paymentId = UUID.randomUUID();
-        PaymentEntity existente = new PaymentEntity();
-        existente.setId(paymentId);
-        existente.setPurpose("ORDER_PAYMENT");
-        when(paymentJpaRepositoryAdapter.findById(paymentId)).thenReturn(Optional.of(existente));
-        when(userRepository.findById(userId)).thenReturn(Optional.of(usuario()));
-        guardaDevolviendoLoRecibido();
+        PaymentEntity existing = new PaymentEntity();
+        existing.setId(paymentId);
+        existing.setPurpose("ORDER_PAYMENT");
+        when(paymentJpaRepositoryAdapter.findById(paymentId)).thenReturn(Optional.of(existing));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user()));
+        saveReturningWhatWasReceived();
 
         repository.save(Payment.builder().id(paymentId).userId(userId).purpose(null).build());
 
-        ArgumentCaptor<PaymentEntity> guardado = ArgumentCaptor.forClass(PaymentEntity.class);
-        verify(paymentJpaRepositoryAdapter).save(guardado.capture());
-        assertThat(guardado.getValue().getPurpose()).isEqualTo("ORDER_PAYMENT");
+        ArgumentCaptor<PaymentEntity> stored = ArgumentCaptor.forClass(PaymentEntity.class);
+        verify(paymentJpaRepositoryAdapter).save(stored.capture());
+        assertThat(stored.getValue().getPurpose()).isEqualTo("ORDER_PAYMENT");
     }
 
     @Test
-    void unPagoDeUnUsuarioQueNoExisteNoSeGuarda() {
+    void aPaymentFromAMissingUserIsNotSaved() {
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
         Payment model = Payment.builder().userId(userId).build();
 
@@ -140,8 +140,8 @@ class Cov03PaymentRepositoryImplTest {
     }
 
     @Test
-    void unPagoContraUnMonederoQueNoExisteNoSeGuarda() {
-        when(userRepository.findById(userId)).thenReturn(Optional.of(usuario()));
+    void aPaymentAgainstAMissingWalletIsNotSaved() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user()));
         when(walletJpaRepositoryAdapter.findById(walletId)).thenReturn(Optional.empty());
         Payment model = Payment.builder().userId(userId).walletId(walletId).build();
 
@@ -150,8 +150,8 @@ class Cov03PaymentRepositoryImplTest {
     }
 
     @Test
-    void unPagoSinUsuarioNoResuelveRelacionAlguna() {
-        guardaDevolviendoLoRecibido();
+    void aPaymentWithoutUserResolvesNoRelation() {
+        saveReturningWhatWasReceived();
 
         repository.save(Payment.builder().build());
 
@@ -161,23 +161,23 @@ class Cov03PaymentRepositoryImplTest {
     /* ==================== modificación ==================== */
 
     @Test
-    void modificarUnPagoTrabajaSobreLaFilaExistenteYNoCreaOtra() {
+    void modifyingAPaymentWorksOnTheExistingRowAndCreatesNoOther() {
         // Guardar una fila nueva con los mismos datos duplicaría el cobro en el libro de pagos.
         UUID paymentId = UUID.randomUUID();
-        PaymentEntity existente = new PaymentEntity();
-        existente.setId(paymentId);
-        when(paymentJpaRepositoryAdapter.findById(paymentId)).thenReturn(Optional.of(existente));
-        guardaDevolviendoLoRecibido();
+        PaymentEntity existing = new PaymentEntity();
+        existing.setId(paymentId);
+        when(paymentJpaRepositoryAdapter.findById(paymentId)).thenReturn(Optional.of(existing));
+        saveReturningWhatWasReceived();
 
         repository.update(Payment.builder().id(paymentId).build());
 
-        ArgumentCaptor<PaymentEntity> guardado = ArgumentCaptor.forClass(PaymentEntity.class);
-        verify(paymentJpaRepositoryAdapter).save(guardado.capture());
-        assertThat(guardado.getValue()).isSameAs(existente);
+        ArgumentCaptor<PaymentEntity> stored = ArgumentCaptor.forClass(PaymentEntity.class);
+        verify(paymentJpaRepositoryAdapter).save(stored.capture());
+        assertThat(stored.getValue()).isSameAs(existing);
     }
 
     @Test
-    void modificarUnPagoQueYaNoExisteDaNoEncontrado() {
+    void modifyingAPaymentThatNoLongerExistsReturnsNotFound() {
         UUID paymentId = UUID.randomUUID();
         when(paymentJpaRepositoryAdapter.findById(paymentId)).thenReturn(Optional.empty());
         Payment model = Payment.builder().id(paymentId).build();
@@ -188,7 +188,7 @@ class Cov03PaymentRepositoryImplTest {
     /* ==================== lecturas ==================== */
 
     @Test
-    void buscarPorIdentificadorDevuelveNuloOVacioSegunLaFormaDeLaConsulta() {
+    void findByIdReturnsNullOrEmptyDependingOnTheQueryShape() {
         // getById se usa donde ya se sabe que existe; findById donde hay que decidir. Confundirlos
         // convierte un "no está" en un NullPointerException.
         UUID id = UUID.randomUUID();
@@ -199,7 +199,7 @@ class Cov03PaymentRepositoryImplTest {
     }
 
     @Test
-    void buscarPorIdentificadorExistenteDevuelveElModeloDeDominio() {
+    void findByExistingIdReturnsTheDomainModel() {
         UUID id = UUID.randomUUID();
         PaymentEntity entity = new PaymentEntity();
         entity.setId(id);
@@ -212,7 +212,7 @@ class Cov03PaymentRepositoryImplTest {
     }
 
     @Test
-    void laBusquedaPorClaveDeIdempotenciaSeDelegaTalCual() {
+    void lookupByIdempotencyKeyIsDelegatedAsIs() {
         // Es la que impide cobrar dos veces el mismo webhook: no puede perderse por el camino.
         PaymentEntity entity = new PaymentEntity();
         Payment model = Payment.builder().build();
@@ -224,7 +224,7 @@ class Cov03PaymentRepositoryImplTest {
     }
 
     @Test
-    void laBusquedaPorReferenciaDelProveedorSeDelegaTalCual() {
+    void lookupByProviderReferenceIsDelegatedAsIs() {
         PaymentEntity entity = new PaymentEntity();
         Payment model = Payment.builder().build();
         when(paymentJpaRepositoryAdapter.findByProviderAndProviderRef("stripe", "pi_1"))
@@ -235,7 +235,7 @@ class Cov03PaymentRepositoryImplTest {
     }
 
     @Test
-    void losListadosConservanElOrdenDeMasRecienteAMasAntiguo() {
+    void listingsKeepNewestToOldestOrder() {
         UUID orderId = UUID.randomUUID();
         List<PaymentEntity> entities = List.of(new PaymentEntity(), new PaymentEntity());
         List<Payment> models = List.of(Payment.builder().build(), Payment.builder().build());
@@ -250,7 +250,7 @@ class Cov03PaymentRepositoryImplTest {
     }
 
     @Test
-    void borrarYComprobarExistenciaSeDeleganAlAdaptadorDeJpa() {
+    void deleteAndExistenceChecksDelegateToTheJpaAdapter() {
         UUID id = UUID.randomUUID();
         when(paymentJpaRepositoryAdapter.existsById(id)).thenReturn(true);
 
@@ -262,7 +262,7 @@ class Cov03PaymentRepositoryImplTest {
 
     @org.junit.jupiter.api.Test
     @org.junit.jupiter.api.DisplayName("la lectura con cerrojo relee la fila: sin eso una copia cargada antes del cerrojo enseñaría el estado viejo")
-    void findByIdForUpdateRelee() {
+    void findByIdForUpdateRereads() {
         UUID id = UUID.randomUUID();
         PaymentEntity entity = new PaymentEntity();
         when(paymentJpaRepositoryAdapter.findByIdForUpdate(id)).thenReturn(java.util.Optional.of(entity));
@@ -275,7 +275,7 @@ class Cov03PaymentRepositoryImplTest {
 
     @org.junit.jupiter.api.Test
     @org.junit.jupiter.api.DisplayName("findByIdForUpdate de un pago inexistente devuelve vacío")
-    void findByIdForUpdateVacio() {
+    void findByIdForUpdateEmpty() {
         UUID id = UUID.randomUUID();
         when(paymentJpaRepositoryAdapter.findByIdForUpdate(id)).thenReturn(java.util.Optional.empty());
 

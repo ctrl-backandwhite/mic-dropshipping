@@ -43,13 +43,13 @@ public final class ShippingOptionResolver {
         }
         if (requestedCode != null && !requestedCode.isBlank()) {
             String wanted = requestedCode.trim().toUpperCase(Locale.ROOT);
-            boolean porTransportista = requestedCarrier != null && !requestedCarrier.isBlank();
-            String wantedCarrier = porTransportista ? requestedCarrier.trim().toUpperCase(Locale.ROOT) : null;
+            boolean byCarrier = requestedCarrier != null && !requestedCarrier.isBlank();
+            String wantedCarrier = byCarrier ? requestedCarrier.trim().toUpperCase(Locale.ROOT) : null;
             for (ShippingOption option : quote.options()) {
-                boolean mismoCodigo = option.code() != null && option.code().toUpperCase(Locale.ROOT).equals(wanted);
-                boolean mismoTransportista = !porTransportista || (option.carrier() != null
+                boolean sameCode = option.code() != null && option.code().toUpperCase(Locale.ROOT).equals(wanted);
+                boolean sameCarrier = !byCarrier || (option.carrier() != null
                         && option.carrier().toUpperCase(Locale.ROOT).equals(wantedCarrier));
-                if (mismoCodigo && mismoTransportista) {
+                if (sameCode && sameCarrier) {
                     return option;
                 }
             }
@@ -66,18 +66,18 @@ public final class ShippingOptionResolver {
      * sin línea por la que despachar. En ese caso la opción se queda y es el cálculo del total quien
      * rechaza el pedido, con el límite que lo impide escrito para el comprador.
      */
-    public static ShippingQuote sin(ShippingQuote quote, List<ShippingOption> retiradas) {
-        if (quote == null || quote.options() == null || retiradas == null || retiradas.isEmpty()) {
+    public static ShippingQuote without(ShippingQuote quote, List<ShippingOption> withdrawnOnes) {
+        if (quote == null || quote.options() == null || withdrawnOnes == null || withdrawnOnes.isEmpty()) {
             return quote;
         }
-        List<ShippingOption> quedan = quote.options().stream().filter(o -> !retiradas.contains(o)).toList();
+        List<ShippingOption> quedan = quote.options().stream().filter(o -> !withdrawnOnes.contains(o)).toList();
         if (quedan.isEmpty() || quedan.size() == quote.options().size()) {
             return quote;
         }
         // La cabecera pasa a ser la de la más barata que queda: era la de una opción que ya no se ofrece.
-        ShippingOption primera = quedan.getFirst();
-        return new ShippingQuote(quote.supported(), quote.countryCode(), primera.amountUsdCents(), quote.carrier(),
-                quote.serviceName(), primera.etaMinDays(), primera.etaMaxDays(), quote.zone(), quedan);
+        ShippingOption first = quedan.getFirst();
+        return new ShippingQuote(quote.supported(), quote.countryCode(), first.amountUsdCents(), quote.carrier(),
+                quote.serviceName(), first.etaMinDays(), first.etaMaxDays(), quote.zone(), quedan);
     }
 
     /**
@@ -87,13 +87,13 @@ public final class ShippingOptionResolver {
      *
      * @throws BusinessException {@code SHIPPING_NOT_AVAILABLE}
      */
-    public static void exigeLaCombinadaPedida(ShippingQuote quote, String requestedCode) {
-        if (requestedCode == null || !requestedCode.contains(ShippingOption.SEPARADOR_MIXTA)) {
+    public static void requireRequestedCombination(ShippingQuote quote, String requestedCode) {
+        if (requestedCode == null || !requestedCode.contains(ShippingOption.MIXED_SEPARATOR)) {
             return;
         }
         String pedida = requestedCode.trim();
         boolean ofrecida = quote != null && quote.options() != null
-                && quote.options().stream().anyMatch(o -> o.esMixta() && o.code().equalsIgnoreCase(pedida));
+                && quote.options().stream().anyMatch(o -> o.isMixed() && o.code().equalsIgnoreCase(pedida));
         if (!ofrecida) {
             throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE.name(),
                     "Ningún canal de transporte admite este pedido para el destino indicado.");

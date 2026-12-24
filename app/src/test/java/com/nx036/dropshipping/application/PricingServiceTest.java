@@ -46,7 +46,7 @@ class PricingServiceTest {
     void setup() {
         currencyService = mock(CurrencyRateService.class);
         marginService = mock(MarginService.class);
-        promotionService = sinPromociones();
+        promotionService = withoutPromotions();
         customsValuation = mock(CustomsValuationService.class);
         // Por defecto, un destino que NO cobra derecho por artículo: es el caso de la mayoría del mundo.
         lenient().when(customsValuation.perArticleFeeUsdCents(any())).thenReturn(0);
@@ -276,7 +276,7 @@ class PricingServiceTest {
      * unidad son la diferencia entre ganar dinero con el porte y regalarlo.
      */
     @Test
-    void elMargenSeAplicaSobreLaBaseElIvaYElPorte() {
+    void theMarginAppliesOnTheBaseVatAndFreight() {
         when(currencyService.toUsd(any(BigDecimal.class), eq("CNY")))
                 .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).divide(new BigDecimal("10")));
         when(marginService.apply(any(), any(), any())).thenReturn(
@@ -285,13 +285,13 @@ class PricingServiceTest {
         when(currencyService.symbolOf(anyString())).thenReturn("$");
 
         ProductEntity p = ProductEntity.builder().basePrice(new BigDecimal("100.00")).currency("CNY")
-                .margenInternoPct(new BigDecimal("13")).shippingCny(new BigDecimal("16.00")).build();
+                .internalMarginPct(new BigDecimal("13")).shippingCny(new BigDecimal("16.00")).build();
 
         PricedAmount priced = service.priceFor(p);
 
         // 10 USD de base × 2,5 = 25; el IVA (1,30) y el porte (1,60) llevan el MISMO factor.
         assertThat(priced.baseRetailUsd()).isEqualByComparingTo("25.00");
-        assertThat(priced.margenInternoUsd()).isEqualByComparingTo("3.25");
+        assertThat(priced.internalMarginUsd()).isEqualByComparingTo("3.25");
         assertThat(priced.shippingUsd()).isEqualByComparingTo("4.00");
         assertThat(priced.retailUsd()).isEqualByComparingTo("32.25");
     }
@@ -304,7 +304,7 @@ class PricingServiceTest {
      * dos veces —una en la bolsa y otra en la regla de la ganancia sobrante—.
      */
     @Test
-    void elPorteDelProveedorSeGuardaSinMargenJuntoAlCobrado() {
+    void theSupplierFreightIsStoredWithoutMarginAlongsideTheChargedOne() {
         when(currencyService.toUsd(any(BigDecimal.class), eq("CNY")))
                 .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).divide(new BigDecimal("10")));
         when(marginService.apply(any(), any(), any())).thenReturn(
@@ -313,7 +313,7 @@ class PricingServiceTest {
         when(currencyService.symbolOf(anyString())).thenReturn("$");
 
         ProductEntity p = ProductEntity.builder().basePrice(new BigDecimal("100.00")).currency("CNY")
-                .margenInternoPct(new BigDecimal("13")).shippingCny(new BigDecimal("16.00")).build();
+                .internalMarginPct(new BigDecimal("13")).shippingCny(new BigDecimal("16.00")).build();
 
         PricedAmount priced = service.priceFor(p);
 
@@ -326,7 +326,7 @@ class PricingServiceTest {
      * una división por cero.
      */
     @Test
-    void sinCosteNoHayMargenInternoYElPorteNoLlevaMargen() {
+    void withoutCostThereIsNoInternalMarginAndFreightHasNoMargin() {
         when(currencyService.toUsd(any(BigDecimal.class), eq("CNY")))
                 .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).divide(new BigDecimal("10")));
         when(marginService.apply(any(), any(), any()))
@@ -335,14 +335,14 @@ class PricingServiceTest {
         when(currencyService.symbolOf(anyString())).thenReturn("$");
 
         ProductEntity p = ProductEntity.builder().basePrice(BigDecimal.ZERO).currency("CNY")
-                .margenInternoPct(new BigDecimal("13")).shippingCny(new BigDecimal("16.00")).build();
+                .internalMarginPct(new BigDecimal("13")).shippingCny(new BigDecimal("16.00")).build();
 
         PricedAmount priced = service.priceFor(p);
 
         // El margen interno es un PORCENTAJE sobre el coste, así que con el coste a cero no hay nada
         // que ganar: cero. Antes daba 1,30 porque viajaba como importe fijo y se cobraba aunque el
         // producto no costara nada — justo el disparate que el porcentaje evita.
-        assertThat(priced.margenInternoUsd()).isEqualByComparingTo("0");
+        assertThat(priced.internalMarginUsd()).isEqualByComparingTo("0");
         // El porte sí sigue ahí, y sin margen encima: eso no cambia.
         assertThat(priced.shippingUsd()).isEqualByComparingTo("1.60");
     }
@@ -356,7 +356,7 @@ class PricingServiceTest {
      * anunció.
      */
     @Test
-    void elRecargoSeSumaAlTotalSinMargen() {
+    void theSurchargeIsAddedToTheTotalWithoutMargin() {
         when(currencyService.toUsd(any(BigDecimal.class), eq("CNY")))
                 .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).divide(new BigDecimal("10")));
         when(marginService.apply(any(), any(), any())).thenReturn(
@@ -379,7 +379,7 @@ class PricingServiceTest {
 
     /** Recargo a 0 (default) no altera el total ni aparece en el desglose. */
     @Test
-    void recargoCeroNoAlteraElPrecio() {
+    void zeroSurchargeDoesNotAlterThePrice() {
         when(currencyService.toUsd(any(BigDecimal.class), eq("CNY")))
                 .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).divide(new BigDecimal("10")));
         when(marginService.apply(any(), any(), any())).thenReturn(
@@ -398,7 +398,7 @@ class PricingServiceTest {
 
     /** Recargo null (producto sin valor) se trata como 0: no reventar la cadena de sumas. */
     @Test
-    void recargoNullSeTrataComoCero() {
+    void nullSurchargeIsTreatedAsZero() {
         when(currencyService.toUsd(any(BigDecimal.class), eq("CNY")))
                 .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).divide(new BigDecimal("10")));
         when(marginService.apply(any(), any(), any())).thenReturn(
@@ -419,11 +419,11 @@ class PricingServiceTest {
      * Motor de promociones que no rebaja nada: estas pruebas miden el pipeline de precio (coste →
      * margen → divisa), no las rebajas, y una promoción activa cambiaría todos los importes esperados.
      */
-    private static PromotionService sinPromociones() {
+    private static PromotionService withoutPromotions() {
         PromotionService p = mock(PromotionService.class);
         lenient().when(p.applyAutomatic(any(), any(), any())).thenAnswer(inv -> {
-            java.math.BigDecimal precio = inv.getArgument(1);
-            return new PromotionService.Discounted(precio, precio, java.math.BigDecimal.ZERO, null, null);
+            java.math.BigDecimal price = inv.getArgument(1);
+            return new PromotionService.Discounted(price, price, java.math.BigDecimal.ZERO, null, null);
         });
         return p;
     }
@@ -441,7 +441,7 @@ class PricingServiceTest {
      * dólares difieren en un céntimo.
      */
     @Test
-    void elDesgloseSumaExactamenteElTotalQueSeCobra() {
+    void theBreakdownAddsUpExactlyToTheChargedTotal() {
         when(currencyService.toUsd(any(BigDecimal.class), eq("CNY")))
                 .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).divide(new BigDecimal("7.24"), 6,
                         java.math.RoundingMode.HALF_UP));
@@ -467,26 +467,26 @@ class PricingServiceTest {
         PricingCountryHolder.set("ES");
         when(customsValuation.perArticleFeeUsdCents("ES")).thenReturn(325);
         ProductEntity p = ProductEntity.builder().basePrice(new BigDecimal("28.00")).currency("CNY")
-                .margenInternoPct(new BigDecimal("13")).shippingCny(new BigDecimal("16.00"))
+                .internalMarginPct(new BigDecimal("13")).shippingCny(new BigDecimal("16.00"))
                 .surchargePct(new BigDecimal("9.00")).shippingUserCny(new BigDecimal("16.00"))
                 .dutyUserEur(new BigDecimal("3.00")).build();
 
         PricedAmount priced = service.priceFor(p);
 
-        BigDecimal suma = new BigDecimal(priced.baseFormatted()).add(new BigDecimal(priced.margenInternoFormatted()))
+        BigDecimal sum = new BigDecimal(priced.baseFormatted()).add(new BigDecimal(priced.internalMarginFormatted()))
                 .add(new BigDecimal(priced.shippingFormatted())).add(new BigDecimal(priced.surchargeFormatted()))
-                .add(new BigDecimal(priced.margenGananciaFormatted()))
+                .add(new BigDecimal(priced.profitMarginFormatted()))
                 .add(new BigDecimal(priced.shippingUserFormatted())).add(new BigDecimal(priced.dutyUserFormatted()));
 
-        assertThat(suma).as("las siete líneas del desglose tienen que dar el total que se cobra")
+        assertThat(sum).as("las siete líneas del desglose tienen que dar el total que se cobra")
                 .isEqualByComparingTo(new BigDecimal(priced.displayFormatted()));
 
         // Y las CUATRO primeras tienen que dar el precio base, que es el suelo de cualquier rebaja: si
         // esa suma se descuadrara, el administrador vería un suelo que no sale de las líneas que lee.
-        BigDecimal precioBase = new BigDecimal(priced.baseFormatted()).add(new BigDecimal(priced.shippingFormatted()))
-                .add(new BigDecimal(priced.margenInternoFormatted())).add(new BigDecimal(priced.surchargeFormatted()));
-        assertThat(new BigDecimal(priced.precioBaseFormatted()))
-                .as("base + envío + margen interno + recargo = precio base").isEqualByComparingTo(precioBase);
+        BigDecimal basePrice = new BigDecimal(priced.baseFormatted()).add(new BigDecimal(priced.shippingFormatted()))
+                .add(new BigDecimal(priced.internalMarginFormatted())).add(new BigDecimal(priced.surchargeFormatted()));
+        assertThat(new BigDecimal(priced.basePriceFormatted()))
+                .as("base + envío + margen interno + recargo = precio base").isEqualByComparingTo(basePrice);
     }
 
     /**
@@ -496,12 +496,12 @@ class PricingServiceTest {
      * cero— cobrarlo es cobrar de más por algo que ese comprador no llega a pagar nunca.
      */
     @Test
-    void elSubsidioDeArancelNoSeCobraDondeElDestinoNoCobraDerechoPorArticulo() {
-        tarifaSimple();
+    void theDutySubsidyIsNotChargedWhereTheDestinationHasNoPerItemDuty() {
+        simpleRate();
         PricingCountryHolder.set("MX");
         when(customsValuation.perArticleFeeUsdCents("MX")).thenReturn(0);
 
-        PricedAmount priced = service.priceFor(productoConSubsidioDeArancel());
+        PricedAmount priced = service.priceFor(productWithDutySubsidy());
 
         assertThat(new BigDecimal(priced.dutyUserFormatted()))
                 .as("en un destino sin derecho por artículo el subsidio de arancel va a cero")
@@ -510,12 +510,12 @@ class PricingServiceTest {
 
     /** Y en la Unión Europea, donde sí se paga el derecho por línea, se cobra el importe del campo. */
     @Test
-    void elSubsidioDeArancelSeCobraEnteroDondeElDestinoSiCobraDerechoPorArticulo() {
-        tarifaSimple();
+    void theDutySubsidyIsChargedInFullWhereTheDestinationHasPerItemDuty() {
+        simpleRate();
         PricingCountryHolder.set("ES");
         when(customsValuation.perArticleFeeUsdCents("ES")).thenReturn(325);
 
-        PricedAmount priced = service.priceFor(productoConSubsidioDeArancel());
+        PricedAmount priced = service.priceFor(productWithDutySubsidy());
 
         assertThat(new BigDecimal(priced.dutyUserFormatted()))
                 .as("en la UE se cobra el importe del campo, sin recortar").isGreaterThan(BigDecimal.ZERO);
@@ -523,24 +523,24 @@ class PricingServiceTest {
 
     /** Sin país resuelto no se cobra: un dato que falta no puede encarecer a nadie. */
     @Test
-    void sinPaisConocidoElSubsidioDeArancelTampocoSeCobra() {
-        tarifaSimple();
+    void withoutKnownCountryTheDutySubsidyIsNotChargedEither() {
+        simpleRate();
         PricingCountryHolder.clear();
         when(customsValuation.perArticleFeeUsdCents(null)).thenReturn(0);
 
-        PricedAmount priced = service.priceFor(productoConSubsidioDeArancel());
+        PricedAmount priced = service.priceFor(productWithDutySubsidy());
 
         assertThat(new BigDecimal(priced.dutyUserFormatted())).isEqualByComparingTo(BigDecimal.ZERO);
     }
 
     /** Un producto con la bolsa de arancel puesta; lo demás al mínimo para no enturbiar la comprobación. */
-    private static ProductEntity productoConSubsidioDeArancel() {
+    private static ProductEntity productWithDutySubsidy() {
         return ProductEntity.builder().basePrice(new BigDecimal("28.00")).currency("CNY")
                 .dutyUserEur(new BigDecimal("8.00")).build();
     }
 
     /** Conversión y formato sin sorpresas: 1 CNY = 1 USD = 1 de display. */
-    private void tarifaSimple() {
+    private void simpleRate() {
         when(currencyService.toUsd(any(BigDecimal.class), anyString())).thenAnswer(inv -> inv.getArgument(0));
         when(marginService.apply(any(), any(), any()))
                 .thenAnswer(inv -> new PriceWithMargin(inv.getArgument(0), inv.getArgument(0), null, null));

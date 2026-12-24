@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.Sondeo;
+import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.Poll;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierRateRepository;
@@ -64,7 +64,7 @@ public class CarrierRateSyncService {
      * <p>Esto nació de medir: con una rejilla redonda quedaban 22 desvíos, todos en pesos
      * intermedios, de hasta 1,75 RMB por envío.
      */
-    private static final int[] SONDEOS = {1, 10, 50, 100, 120, 150, 160, 200, 210, 220, 240, 250, 300, 350, 400, 450,
+    private static final int[] POLLS = {1, 10, 50, 100, 120, 150, 160, 200, 210, 220, 240, 250, 300, 350, 400, 450,
             460, 500, 600, 650, 700, 750, 800, 900, 1_000, 1_100, 1_200, 1_300, 1_400, 1_500, 1_600, 1_700, 1_800,
             1_900, 2_000};
 
@@ -75,8 +75,8 @@ public class CarrierRateSyncService {
      * medido en Emiratos, donde cualquier bulto de 110 a 200 g cuesta 36,60. Y si cuestan distinto,
      * cotiza de forma continua, que es lo que hacen España, Alemania, Suecia, Francia y EE.UU.
      */
-    private static final int ESCALON_SOSPECHA_BAJA = 101;
-    private static final int ESCALON_SOSPECHA_ALTA = 200;
+    private static final int LOW_SUSPICION_STEP = 101;
+    private static final int HIGH_SUSPICION_STEP = 200;
 
     /** El escalón que se asigna al detectarlo. Es el que publica el transportista en su hoja. */
     private static final int ESCALON_DETECTADO = 100;
@@ -100,11 +100,11 @@ public class CarrierRateSyncService {
      * escalón de 100, se sabe si el 101 cotiza como la recta en 101 o como la recta en 110, sin una
      * sola llamada de más.
      */
-    private static final int APOYO_BAJO = 100;
-    private static final int APOYO_ALTO = 120;
+    private static final int LOW_SUPPORT = 100;
+    private static final int HIGH_SUPPORT = 120;
 
     /** Cuánto puede separarse el 101 medido de la hipótesis para darla por buena. */
-    private static final BigDecimal CLAVA = new BigDecimal("0.02");
+    private static final BigDecimal KEY_PREFIX = new BigDecimal("0.02");
 
     /** Y cuánto tiene que separarse de la otra para que la elección signifique algo. */
     private static final BigDecimal DESCARTA = new BigDecimal("0.05");
@@ -119,7 +119,7 @@ public class CarrierRateSyncService {
      * refresco sin arrancar. El sondeo está ahora en el puerto, con valor por defecto vacío para quien
      * no sepa medirse.
      */
-    private final List<FulfillmentProvider> transportistas;
+    private final List<FulfillmentProvider> carriers;
     private final CarrierShippingZoneRepository zoneRepository;
     private final CarrierRateRepository rateRepository;
     private final CarrierRateService rateService;
@@ -136,14 +136,14 @@ public class CarrierRateSyncService {
      */
     private final TransactionTemplate transaccion;
 
-    public CarrierRateSyncService(List<FulfillmentProvider> transportistas,
+    public CarrierRateSyncService(List<FulfillmentProvider> carriers,
             CarrierShippingZoneRepository zoneRepository, CarrierRateRepository rateRepository,
-            CarrierRateService rateService, PlatformTransactionManager gestorDeTransacciones) {
-        this.transportistas = List.copyOf(transportistas);
+            CarrierRateService rateService, PlatformTransactionManager transactionManager) {
+        this.carriers = List.copyOf(carriers);
         this.zoneRepository = zoneRepository;
         this.rateRepository = rateRepository;
         this.rateService = rateService;
-        this.transaccion = new TransactionTemplate(gestorDeTransacciones);
+        this.transaccion = new TransactionTemplate(transactionManager);
     }
 
     /**
@@ -151,7 +151,7 @@ public class CarrierRateSyncService {
      * romper los despliegues que ya la tienen puesta ({@code YUNEXPRESS_RATE_SYNC_ENABLED}).
      */
     @Value("${nexadrop.fulfillment.rate-sync-enabled:${nexadrop.yunexpress.rate-sync-enabled:false}}")
-    private boolean habilitado;
+    private boolean enabled;
 
     /**
      * Refresca la tarifa de todos los destinos abiertos.
@@ -170,12 +170,12 @@ public class CarrierRateSyncService {
      * margen.
      */
     @SchedulerLock(name = "refrescar-tarifa-del-transportista", lockAtMostFor = "PT60M", lockAtLeastFor = "PT1M")
-    public void refrescaTodo() {
-        if (!habilitado) {
+    public void refreshAll() {
+        if (!enabled) {
             log.debug("Refresco de tarifas desactivado (nexadrop.fulfillment.rate-sync-enabled)");
             return;
         }
-        refrescaTodoAhora();
+        refreshAllNow();
     }
 
     /**
@@ -185,28 +185,28 @@ public class CarrierRateSyncService {
      * medir: quien pulsa «refrescar» en el panel quiere medir ahora, y que no pase nada sin decir por
      * qué sería el peor de los comportamientos.
      */
-    public void refrescaTodoAhora() {
-        int filas = 0;
+    public void refreshAllNow() {
+        int rows = 0;
         int fallados = 0;
-        for (FulfillmentProvider t : transportistas) {
-            List<CarrierShippingZoneEntity> destinos = zoneRepository
-                    .findByCarrierIgnoreCaseAndEnabledTrueOrderByCountryNameAsc(t.nombre());
-            log.info("Refrescando la tarifa de {} para {} destinos", t.nombre(), destinos.size());
-            for (CarrierShippingZoneEntity destino : destinos) {
+        for (FulfillmentProvider t : carriers) {
+            List<CarrierShippingZoneEntity> destinations = zoneRepository
+                    .findByCarrierIgnoreCaseAndEnabledTrueOrderByCountryNameAsc(t.name());
+            log.info("Refrescando la tarifa de {} para {} destinos", t.name(), destinations.size());
+            for (CarrierShippingZoneEntity destination : destinations) {
                 try {
-                    filas += mide(t, destino.getCountryCode());
+                    rows += mide(t, destination.getCountryCode());
                 } catch (RuntimeException e) {
                     // Un destino que falla no puede llevarse el barrido entero: los demás siguen con su
                     // tarifa buena y este se queda con la anterior, que ya es mejor que ninguna. Y un
                     // transportista caído no puede llevarse la tarifa de los otros.
                     fallados++;
-                    log.warn("No se pudo medir la tarifa de {} a {}: {}", t.nombre(), destino.getCountryCode(),
+                    log.warn("No se pudo medir la tarifa de {} a {}: {}", t.name(), destination.getCountryCode(),
                             e.getMessage());
                 }
             }
         }
         rateService.invalida();
-        log.info("Tarifa refrescada: {} filas, {} destinos fallados", filas, fallados);
+        log.info("Tarifa refrescada: {} filas, {} destinos fallados", rows, fallados);
     }
 
     /**
@@ -223,16 +223,16 @@ public class CarrierRateSyncService {
      *
      * @return cuántas filas se escribieron
      */
-    public int refrescaDestino(String pais) {
-        int filas = 0;
-        for (FulfillmentProvider t : transportistas) {
+    public int refreshDestination(String pais) {
+        int rows = 0;
+        for (FulfillmentProvider t : carriers) {
             if (!t.isSupported(pais)) {
                 continue;
             }
-            filas += mide(t, pais);
+            rows += mide(t, pais);
         }
         rateService.invalida();
-        return filas;
+        return rows;
     }
 
     /**
@@ -243,30 +243,30 @@ public class CarrierRateSyncService {
      * exactamente lo que hacía que las dos tarifas se pisaran.
      */
     private int mide(FulfillmentProvider t, String pais) {
-        Map<String, Medida> porCanal = sondea(t, pais);
-        if (porCanal.isEmpty()) {
+        Map<String, Measure> byChannel = sondea(t, pais);
+        if (byChannel.isEmpty()) {
             // Un transportista que no sabe medirse —o que no cotiza ese destino— no deja filas. No es un
             // fallo: cotizará en vivo o por la tarifa de reserva de su cobertura.
             return 0;
         }
-        Map<String, Integer> escalones = detectaEscalones(t, pais, porCanal);
-        Integer escritas = transaccion.execute(estado -> persiste(t.nombre(), pais, porCanal, escalones));
-        return escritas == null ? 0 : escritas;
+        Map<String, Integer> escalones = detectaEscalones(t, pais, byChannel);
+        Integer writtenOnes = transaccion.execute(status -> persiste(t.name(), pais, byChannel, escalones));
+        return writtenOnes == null ? 0 : writtenOnes;
     }
 
     /** Vuelca a la base lo ya medido. Dentro de la transacción, y sin hablar con nadie de fuera. */
-    private int persiste(String carrier, String pais, Map<String, Medida> porCanal, Map<String, Integer> escalones) {
-        int escritas = 0;
-        for (Map.Entry<String, Medida> e : porCanal.entrySet()) {
+    private int persiste(String carrier, String pais, Map<String, Measure> byChannel, Map<String, Integer> escalones) {
+        int writtenOnes = 0;
+        for (Map.Entry<String, Measure> e : byChannel.entrySet()) {
             int escalon = escalones.getOrDefault(e.getKey(), 0);
-            List<Tramo> tramos = ajusta(e.getValue().puntos(), escalon);
-            for (Tramo tramo : tramos) {
-                guarda(carrier, e.getKey(), pais, tramo, e.getValue(), escalon);
-                escritas++;
+            List<Tier> tiers = ajusta(e.getValue().points(), escalon);
+            for (Tier tier : tiers) {
+                store(carrier, e.getKey(), pais, tier, e.getValue(), escalon);
+                writtenOnes++;
             }
-            retiraLosQueYaNoSalen(carrier, e.getKey(), pais, tramos);
+            withdrawNoLongerPresent(carrier, e.getKey(), pais, tiers);
         }
-        return escritas;
+        return writtenOnes;
     }
 
     /**
@@ -282,11 +282,11 @@ public class CarrierRateSyncService {
      * <p>Se borra <b>solo de los canales que esta pasada SÍ ha medido</b>. Un canal que no haya
      * contestado conserva lo suyo: una tarifa de hace tres horas sirve, y ninguna no.
      */
-    private void retiraLosQueYaNoSalen(String carrier, String canal, String pais, List<Tramo> tramos) {
-        Set<Integer> vigentes = tramos.stream().map(Tramo::hastaGramos).collect(Collectors.toSet());
+    private void withdrawNoLongerPresent(String carrier, String canal, String pais, List<Tier> tiers) {
+        Set<Integer> inForceOnes = tiers.stream().map(Tier::upToGrams).collect(Collectors.toSet());
         List<CarrierRateEntity> sobran = rateRepository
                 .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(carrier, canal, pais).stream()
-                .filter(f -> !vigentes.contains(f.getHastaGramos())).toList();
+                .filter(f -> !inForceOnes.contains(f.getUpToGrams())).toList();
         if (!sobran.isEmpty()) {
             log.info("El canal {} de {} a {} deja {} tramos que ya no mide", canal, carrier, pais, sobran.size());
             rateRepository.deleteAll(sobran);
@@ -300,23 +300,23 @@ public class CarrierRateSyncService {
      * Y solo una porque el otro extremo de la comparación —los 200 g— ya está en la rejilla de
      * sondeo; pedirlo de nuevo sería pagar dos veces por el mismo dato.
      */
-    private Map<String, Integer> detectaEscalones(FulfillmentProvider t, String pais, Map<String, Medida> porCanal) {
-        Map<String, Sondeo> baja = t.sondeaTarifaRmb(pais, ESCALON_SOSPECHA_BAJA);
+    private Map<String, Integer> detectaEscalones(FulfillmentProvider t, String pais, Map<String, Measure> byChannel) {
+        Map<String, Poll> unsubscribed = t.probeRateRmb(pais, LOW_SUSPICION_STEP);
         Map<String, Integer> out = new LinkedHashMap<>();
-        for (Map.Entry<String, Medida> e : porCanal.entrySet()) {
-            Sondeo b = baja.get(e.getKey());
-            Map<Integer, BigDecimal> puntos = e.getValue().puntos();
+        for (Map.Entry<String, Measure> e : byChannel.entrySet()) {
+            Poll b = unsubscribed.get(e.getKey());
+            Map<Integer, BigDecimal> points = e.getValue().points();
             int escalon = 0;
             if (b != null) {
-                BigDecimal alta = puntos.get(ESCALON_SOSPECHA_ALTA);
-                if (alta != null && b.importeRmb().compareTo(alta) == 0) {
+                BigDecimal alta = points.get(HIGH_SUSPICION_STEP);
+                if (alta != null && b.amountRmb().compareTo(alta) == 0) {
                     escalon = ESCALON_DETECTADO;
-                } else if (escalonaFino(b.importeRmb(), puntos)) {
+                } else if (stepFinely(b.amountRmb(), points)) {
                     escalon = ESCALON_FINO;
                 }
             }
             if (escalon > 0) {
-                log.info("El canal {} de {} a {} tarifa por escalones de {} g", e.getKey(), t.nombre(), pais, escalon);
+                log.info("El canal {} de {} a {} tarifa por escalones de {} g", e.getKey(), t.name(), pais, escalon);
             }
             out.put(e.getKey(), escalon);
         }
@@ -335,36 +335,36 @@ public class CarrierRateSyncService {
      * otra. Con solo lo primero, un canal cuya pendiente fuese casi plana daría escalón siempre —y
      * ponerle escalón a quien no lo tiene cobra de MÁS, que es el error que no se puede permitir.
      */
-    private static boolean escalonaFino(BigDecimal medidoEn101, Map<Integer, BigDecimal> puntos) {
-        BigDecimal bajo = puntos.get(APOYO_BAJO);
-        BigDecimal alto = puntos.get(APOYO_ALTO);
-        if (bajo == null || alto == null || alto.compareTo(bajo) <= 0) {
+    private static boolean stepFinely(BigDecimal medidoEn101, Map<Integer, BigDecimal> points) {
+        BigDecimal low = points.get(LOW_SUPPORT);
+        BigDecimal alto = points.get(HIGH_SUPPORT);
+        if (low == null || alto == null || alto.compareTo(low) <= 0) {
             return false;
         }
-        BigDecimal porGramo = alto.subtract(bajo).divide(BigDecimal.valueOf(APOYO_ALTO - APOYO_BAJO), 8,
+        BigDecimal perGram = alto.subtract(low).divide(BigDecimal.valueOf(HIGH_SUPPORT - LOW_SUPPORT), 8,
                 RoundingMode.HALF_UP);
-        BigDecimal siNoRedondea = bajo.add(porGramo.multiply(BigDecimal.ONE));
-        BigDecimal siRedondeaADiez = bajo.add(porGramo.multiply(BigDecimal.valueOf(ESCALON_FINO)));
-        BigDecimal aLaDeRedondear = medidoEn101.subtract(siRedondeaADiez).abs();
-        BigDecimal aLaDeNoRedondear = medidoEn101.subtract(siNoRedondea).abs();
-        return aLaDeRedondear.compareTo(CLAVA) <= 0 && aLaDeNoRedondear.compareTo(DESCARTA) > 0;
+        BigDecimal siNoRedondea = low.add(perGram.multiply(BigDecimal.ONE));
+        BigDecimal ifRoundsToTen = low.add(perGram.multiply(BigDecimal.valueOf(ESCALON_FINO)));
+        BigDecimal roundedShare = medidoEn101.subtract(ifRoundsToTen).abs();
+        BigDecimal unroundedShare = medidoEn101.subtract(siNoRedondea).abs();
+        return roundedShare.compareTo(KEY_PREFIX) <= 0 && unroundedShare.compareTo(DESCARTA) > 0;
     }
 
     /** Lo que cotiza cada canal en cada peso de sondeo, más su nombre y su plazo. */
-    private Map<String, Medida> sondea(FulfillmentProvider t, String pais) {
-        Map<String, Medida> porCanal = new LinkedHashMap<>();
-        for (int gramos : SONDEOS) {
-            t.sondeaTarifaRmb(pais, gramos)
-                    .forEach((canal, s) -> porCanal
+    private Map<String, Measure> sondea(FulfillmentProvider t, String pais) {
+        Map<String, Measure> byChannel = new LinkedHashMap<>();
+        for (int grams : POLLS) {
+            t.probeRateRmb(pais, grams)
+                    .forEach((canal, s) -> byChannel
                             .computeIfAbsent(canal.toUpperCase(Locale.ROOT),
-                                    k -> new Medida(new LinkedHashMap<>(), s.nombre(), s.diasMin(), s.diasMax()))
-                            .puntos().put(gramos, s.importeRmb()));
+                                    k -> new Measure(new LinkedHashMap<>(), s.name(), s.diasMin(), s.diasMax()))
+                            .points().put(grams, s.amountRmb()));
         }
-        return porCanal;
+        return byChannel;
     }
 
     /** Los puntos medidos de un canal, con lo que hay que enseñar junto al precio. */
-    private record Medida(Map<Integer, BigDecimal> puntos, String nombre, int diasMin, int diasMax) {
+    private record Measure(Map<Integer, BigDecimal> points, String name, int diasMin, int diasMax) {
     }
 
     /**
@@ -383,12 +383,12 @@ public class CarrierRateSyncService {
      * es su mínimo facturable, y modelarlo como una recta que arranca en cero cobraría de menos los
      * bultos muy ligeros.
      */
-    private List<Tramo> ajusta(Map<Integer, BigDecimal> puntos, int escalon) {
+    private List<Tier> ajusta(Map<Integer, BigDecimal> points, int escalon) {
         // Un canal que escalona cobra por el peldaño, no por el peso: sondear 1.250 g en uno que
         // redondea a 100 devuelve el precio de 1.300, así que ese punto MIENTE sobre su propio peso.
         // Dejarlo dentro tuerce la recta del tramo y hace que 1.100 salga a 103,76 cuando el carrier
         // pasa 102,30. Se queda solo con los pesos que caen justo en un peldaño.
-        List<Integer> pesos = new ArrayList<>(puntos.keySet());
+        List<Integer> pesos = new ArrayList<>(points.keySet());
         if (escalon > 0) {
             pesos = new ArrayList<>(pesos.stream().filter(g -> g % escalon == 0).toList());
         }
@@ -396,51 +396,51 @@ public class CarrierRateSyncService {
         if (pesos.size() < 2) {
             return List.of();
         }
-        List<Tramo> tramos = new ArrayList<>();
+        List<Tier> tiers = new ArrayList<>();
         // De 0 al primer peso medido: lo que cobre ahí es el suelo del canal.
         int primero = pesos.get(0);
-        tramos.add(
-                new Tramo(primero, puntos.get(primero).setScale(2, RoundingMode.HALF_UP), BigDecimal.ZERO.setScale(2)));
+        tiers.add(
+                new Tier(primero, points.get(primero).setScale(2, RoundingMode.HALF_UP), BigDecimal.ZERO.setScale(2)));
         for (int i = 1; i < pesos.size(); i++) {
-            int desde = pesos.get(i - 1);
-            int hasta = pesos.get(i);
-            BigDecimal kgs = BigDecimal.valueOf(hasta - desde).divide(BigDecimal.valueOf(1000), 6,
+            int from = pesos.get(i - 1);
+            int until = pesos.get(i);
+            BigDecimal kgs = BigDecimal.valueOf(until - from).divide(BigDecimal.valueOf(1000), 6,
                     RoundingMode.HALF_UP);
             if (kgs.signum() == 0) {
                 continue;
             }
-            BigDecimal precioKg = puntos.get(hasta).subtract(puntos.get(desde)).divide(kgs, 4, RoundingMode.HALF_UP);
-            BigDecimal registro = puntos.get(hasta).subtract(precioKg
-                    .multiply(BigDecimal.valueOf(hasta).divide(BigDecimal.valueOf(1000), 6, RoundingMode.HALF_UP)));
-            tramos.add(new Tramo(hasta, registro.setScale(2, RoundingMode.HALF_UP),
-                    precioKg.setScale(2, RoundingMode.HALF_UP)));
+            BigDecimal pricePerKg = points.get(until).subtract(points.get(from)).divide(kgs, 4, RoundingMode.HALF_UP);
+            BigDecimal record = points.get(until).subtract(pricePerKg
+                    .multiply(BigDecimal.valueOf(until).divide(BigDecimal.valueOf(1000), 6, RoundingMode.HALF_UP)));
+            tiers.add(new Tier(until, record.setScale(2, RoundingMode.HALF_UP),
+                    pricePerKg.setScale(2, RoundingMode.HALF_UP)));
         }
-        return tramos;
+        return tiers;
     }
 
-    private void guarda(String carrier, String canal, String pais, Tramo tramo, Medida medida, int escalonGramos) {
+    private void store(String carrier, String canal, String pais, Tier tier, Measure measure, int stepGrams) {
         CarrierRateEntity fila = rateRepository
-                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos(carrier, canal,
-                        pais, tramo.hastaGramos())
+                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndUpToGrams(carrier, canal,
+                        pais, tier.upToGrams())
                 .orElseGet(() -> CarrierRateEntity.builder().carrier(carrier).channelCode(canal)
-                        .countryCode(pais.toUpperCase(Locale.ROOT)).hastaGramos(tramo.hastaGramos()).build());
-        fila.setRegistroRmb(tramo.registro());
-        fila.setPrecioRmbKg(tramo.precioKg());
+                        .countryCode(pais.toUpperCase(Locale.ROOT)).upToGrams(tier.upToGrams()).build());
+        fila.setRegistrationRmb(tier.record());
+        fila.setPricePerKgRmb(tier.pricePerKg());
         // El suelo del canal ya lo representa el primer tramo, con su pendiente a cero.
-        fila.setMinGramos(0);
-        fila.setEscalonGramos(escalonGramos);
+        fila.setMinGrams(0);
+        fila.setStepGrams(stepGrams);
         // Se sella SIEMPRE, cambie o no el precio: es lo que distingue «medido hace un rato» de
         // «lleva dos días sin tocarse», y de paso deja la fila sucia para que el UPDATE se emita.
-        fila.setMedidoEn(Instant.now());
-        fila.setDesvioRmb(BigDecimal.ZERO);
-        fila.setNombreCanal(medida.nombre());
-        fila.setDiasMin(medida.diasMin());
-        fila.setDiasMax(medida.diasMax());
-        fila.setActivo(true);
+        fila.setMeasuredAt(Instant.now());
+        fila.setDeviationRmb(BigDecimal.ZERO);
+        fila.setChannelName(measure.name());
+        fila.setMinDays(measure.diasMin());
+        fila.setMaxDays(measure.diasMax());
+        fila.setActive(true);
         rateRepository.save(fila);
     }
 
     /** Un tramo de la tarifa: hasta qué peso llega y qué recta lo describe. */
-    private record Tramo(int hastaGramos, BigDecimal registro, BigDecimal precioKg) {
+    private record Tier(int upToGrams, BigDecimal record, BigDecimal pricePerKg) {
     }
 }

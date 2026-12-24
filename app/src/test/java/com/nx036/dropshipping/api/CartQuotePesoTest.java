@@ -48,8 +48,8 @@ import static org.mockito.Mockito.when;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class CartQuotePesoTest {
 
-    private static final UUID PRODUCTO = UUID.randomUUID();
-    private static final UUID VARIANTE = UUID.randomUUID();
+    private static final UUID PRODUCT = UUID.randomUUID();
+    private static final UUID VARIANT = UUID.randomUUID();
 
     @Mock
     ProductRepository productRepository;
@@ -69,7 +69,7 @@ class CartQuotePesoTest {
     StorefrontCatalogController controller;
 
     @BeforeEach
-    void precioCualquiera() {
+    void anyPrice() {
         when(pricingService.displayCurrencyCode()).thenReturn("EUR");
         when(pricingService.displayCurrencySymbol()).thenReturn("€");
         when(pricingService.priceFor(any(), any(), anyInt(), any())).thenReturn(
@@ -80,10 +80,10 @@ class CartQuotePesoTest {
     }
 
     @Test
-    void elPesoEsElNETODeLaVarianteYSeMultiplicaPorLaCantidad() {
-        catalogoCon(producto(500, variante(320)));
+    void weightIsTheVariantNETTimesTheQuantity() {
+        catalogWith(producto(500, variant(320)));
 
-        CartQuoteOut q = controller.cartQuote(List.of(new CartQuoteItemIn(PRODUCTO, VARIANTE, 3)));
+        CartQuoteOut q = controller.cartQuote(List.of(new CartQuoteItemIn(PRODUCT, VARIANT, 3)));
 
         assertThat(q.items()).singleElement().extracting(l -> l.weightGrams()).isEqualTo(320);
         assertThat(q.totalWeightGrams()).isEqualTo(960);
@@ -91,22 +91,22 @@ class CartQuotePesoTest {
     }
 
     @Test
-    void sinPesoEnLaVarianteSeUsaElDelPRODUCTO() {
+    void withoutVariantWeightThePRODUCTWeightIsUsed() {
         // Sigue siendo un peso declarado en 1688, solo que de la ficha y no del SKU. Es dato real.
-        catalogoCon(producto(500, variante(null)));
+        catalogWith(producto(500, variant(null)));
 
-        CartQuoteOut q = controller.cartQuote(List.of(new CartQuoteItemIn(PRODUCTO, VARIANTE, 2)));
+        CartQuoteOut q = controller.cartQuote(List.of(new CartQuoteItemIn(PRODUCT, VARIANT, 2)));
 
         assertThat(q.items()).singleElement().extracting(l -> l.weightGrams()).isEqualTo(500);
         assertThat(q.totalWeightGrams()).isEqualTo(1000);
     }
 
     @Test
-    void sinPesoEnNINGUNODeLosDosLaLineaLoDiceYElTOTALSeMarcaIncompleto() {
+    void withNEITHERWeightTheLineSaysSoAndTheTOTALIsIncomplete() {
         // El caso que hay que hacer visible: nada de 500 g de respaldo, nada de sumar en silencio.
-        catalogoCon(producto(null, variante(null)));
+        catalogWith(producto(null, variant(null)));
 
-        CartQuoteOut q = controller.cartQuote(List.of(new CartQuoteItemIn(PRODUCTO, VARIANTE, 2)));
+        CartQuoteOut q = controller.cartQuote(List.of(new CartQuoteItemIn(PRODUCT, VARIANT, 2)));
 
         assertThat(q.items()).singleElement().extracting(l -> l.weightGrams()).isNull();
         assertThat(q.totalWeightGrams()).isZero();
@@ -114,56 +114,56 @@ class CartQuotePesoTest {
     }
 
     @Test
-    void elTotalSumaLoConocidoYAvisaDeQueFaltaAlgo() {
+    void theTotalAddsWhatIsKnownAndWarnsSomethingIsMissing() {
         // Un carrito mixto: lo que se sabe se suma, lo que no se declara como incompleto. Así el «desde
         // 640 g» de la pantalla es cierto y el comprador ve que hay un dato pendiente.
-        UUID otro = UUID.randomUUID();
-        ProductEntity conPeso = producto(null, variante(320));
-        ProductEntity sinPeso = ProductEntity.builder().weightGrams(null).variants(List.of()).build();
-        sinPeso.setId(otro);
-        when(productRepository.findById(PRODUCTO)).thenReturn(Optional.of(conPeso));
-        when(productRepository.findById(otro)).thenReturn(Optional.of(sinPeso));
+        UUID other = UUID.randomUUID();
+        ProductEntity withWeight = producto(null, variant(320));
+        ProductEntity withoutWeight = ProductEntity.builder().weightGrams(null).variants(List.of()).build();
+        withoutWeight.setId(other);
+        when(productRepository.findById(PRODUCT)).thenReturn(Optional.of(withWeight));
+        when(productRepository.findById(other)).thenReturn(Optional.of(withoutWeight));
 
         CartQuoteOut q = controller
-                .cartQuote(List.of(new CartQuoteItemIn(PRODUCTO, VARIANTE, 2), new CartQuoteItemIn(otro, null, 1)));
+                .cartQuote(List.of(new CartQuoteItemIn(PRODUCT, VARIANT, 2), new CartQuoteItemIn(other, null, 1)));
 
         assertThat(q.totalWeightGrams()).isEqualTo(640);
         assertThat(q.weightIncomplete()).isTrue();
     }
 
     @Test
-    void unPesoDeCEROCuentaComoQueNoLoHay() {
+    void aZEROWeightCountsAsMissing() {
         // En la base el «sin peso» es NULL, pero un cero colado por una carga vieja no puede pasar por
         // peso real: un artículo no pesa cero gramos.
-        catalogoCon(producto(0, variante(0)));
+        catalogWith(producto(0, variant(0)));
 
-        CartQuoteOut q = controller.cartQuote(List.of(new CartQuoteItemIn(PRODUCTO, VARIANTE, 1)));
+        CartQuoteOut q = controller.cartQuote(List.of(new CartQuoteItemIn(PRODUCT, VARIANT, 1)));
 
         assertThat(q.items()).singleElement().extracting(l -> l.weightGrams()).isNull();
         assertThat(q.weightIncomplete()).isTrue();
     }
 
     @Test
-    void elCarritoVacioNoMarcaNadaComoIncompleto() {
+    void anEmptyCartFlagsNothingAsIncomplete() {
         CartQuoteOut q = controller.cartQuote(List.of());
 
         assertThat(q.totalWeightGrams()).isZero();
         assertThat(q.weightIncomplete()).isFalse();
     }
 
-    private void catalogoCon(ProductEntity p) {
-        when(productRepository.findById(PRODUCTO)).thenReturn(Optional.of(p));
+    private void catalogWith(ProductEntity p) {
+        when(productRepository.findById(PRODUCT)).thenReturn(Optional.of(p));
     }
 
-    private static ProductVariantEntity variante(Integer pesoNeto) {
-        ProductVariantEntity v = ProductVariantEntity.builder().weightGrams(pesoNeto).build();
-        v.setId(VARIANTE);
+    private static ProductVariantEntity variant(Integer netWeight) {
+        ProductVariantEntity v = ProductVariantEntity.builder().weightGrams(netWeight).build();
+        v.setId(VARIANT);
         return v;
     }
 
-    private static ProductEntity producto(Integer pesoNeto, ProductVariantEntity v) {
-        ProductEntity p = ProductEntity.builder().weightGrams(pesoNeto).variants(List.of(v)).build();
-        p.setId(PRODUCTO);
+    private static ProductEntity producto(Integer netWeight, ProductVariantEntity v) {
+        ProductEntity p = ProductEntity.builder().weightGrams(netWeight).variants(List.of(v)).build();
+        p.setId(PRODUCT);
         return p;
     }
 }

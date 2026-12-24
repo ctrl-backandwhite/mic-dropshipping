@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.infrastructure.persistence.entity;
 
-import com.nx036.dropshipping.domain.enums.ClaseDeBulto;
+import com.nx036.dropshipping.domain.enums.ParcelClass;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -44,10 +44,10 @@ public class OrderShippingGroupEntity {
     @JoinColumn(name = "order_id", nullable = false)
     private CustomerOrderEntity order;
 
-    /** Se guarda por NOMBRE: no renombrar las constantes de {@link ClaseDeBulto}. */
+    /** Se guarda por NOMBRE: no renombrar las constantes de {@link ParcelClass}. */
     @Enumerated(EnumType.STRING)
     @Column(name = "clase", nullable = false, length = 16)
-    private ClaseDeBulto clase;
+    private ParcelClass itemClass;
 
     @Column(name = "carrier", nullable = false, length = 32)
     private String carrier;

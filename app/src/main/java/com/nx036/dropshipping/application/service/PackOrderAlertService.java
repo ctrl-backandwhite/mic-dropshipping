@@ -54,10 +54,10 @@ public class PackOrderAlertService {
         List<PackOrderRegistrationEntity> pending = registrationService.overduePending();
         List<PackOrderRegistrationEntity> failed = registrationService.failed();
         List<SupplierPurchaseEntity> atRisk = purchaseService.atRiskOfDestruction();
-        List<PackOrderRegistrationEntity> incidencias = registrationService.conIncidenciaEnElAlmacen();
-        List<PackOrderRegistrationEntity> sinRespuesta = registrationService.sinRespuestaDelAlmacen();
-        if (pending.isEmpty() && failed.isEmpty() && atRisk.isEmpty() && incidencias.isEmpty()
-                && sinRespuesta.isEmpty()) {
+        List<PackOrderRegistrationEntity> incidents = registrationService.withWarehouseIncident();
+        List<PackOrderRegistrationEntity> withoutReply = registrationService.withoutWarehouseReply();
+        if (pending.isEmpty() && failed.isEmpty() && atRisk.isEmpty() && incidents.isEmpty()
+                && withoutReply.isEmpty()) {
             return 0;
         }
         List<User> admins = userRepository.findAll().stream().filter(u -> u.getRole() == UserRole.ADMIN).toList();
@@ -77,14 +77,14 @@ public class PackOrderAlertService {
                                 Duration.between(p.getReceivedAt(), Instant.now()).toDays() + " días en el almacén"))
                         .toList());
         appendSection(body, "Incidencias en el almacén",
-                incidencias.stream().map(r -> line(numbers, r.getOrderId(), guias(r), r.getExceptionInfo())).toList());
+                incidents.stream().map(r -> line(numbers, r.getOrderId(), guias(r), r.getExceptionInfo())).toList());
         appendSection(body, "El almacén no responde a la consulta de estado (más de 6 h)",
-                sinRespuesta.stream().map(r -> line(numbers, r.getOrderId(), guias(r),
+                withoutReply.stream().map(r -> line(numbers, r.getOrderId(), guias(r),
                         Duration.between(r.getCheckFailingSince(), Instant.now()).toHours() + " h sin respuesta"))
                         .toList());
 
         String title = "Almacén de Yunfulfillment: "
-                + (pending.size() + failed.size() + atRisk.size() + incidencias.size() + sinRespuesta.size())
+                + (pending.size() + failed.size() + atRisk.size() + incidents.size() + withoutReply.size())
                 + " aviso(s) por revisar";
         int sent = 0;
         for (User admin : admins) {
@@ -99,8 +99,8 @@ public class PackOrderAlertService {
                     List.of(List.of("Pendientes de enviar", String.valueOf(pending.size())),
                             List.of("Envíos fallidos", String.valueOf(failed.size())),
                             List.of("Bultos en riesgo de destrucción", String.valueOf(atRisk.size())),
-                            List.of("Incidencias en el almacén", String.valueOf(incidencias.size())),
-                            List.of("Sin respuesta del almacén", String.valueOf(sinRespuesta.size()))));
+                            List.of("Incidencias en el almacén", String.valueOf(incidents.size())),
+                            List.of("Sin respuesta del almacén", String.valueOf(withoutReply.size()))));
             vars.put("footer", "NX036 · Panel de administración");
             vars.put("footerNote", "Resumen diario. Entra en Logística → Compras para enviar o cancelar.");
             emailQueue.enqueue(admin.getEmail(), title, "emails/notification", vars);
@@ -108,7 +108,7 @@ public class PackOrderAlertService {
         }
         log.info(
                 "::> [YUNFULFILLMENT] Aviso diario: {} pendiente(s), {} fallido(s), {} en riesgo, {} incidencia(s), {} sin respuesta → {} correo(s)",
-                pending.size(), failed.size(), atRisk.size(), incidencias.size(), sinRespuesta.size(), sent);
+                pending.size(), failed.size(), atRisk.size(), incidents.size(), withoutReply.size(), sent);
         return sent;
     }
 

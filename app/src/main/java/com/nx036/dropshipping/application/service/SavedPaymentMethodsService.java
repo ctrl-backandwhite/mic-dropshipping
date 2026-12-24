@@ -84,7 +84,7 @@ public class SavedPaymentMethodsService {
         // Cuentas PayPal (correo descifrado solo para enmascarar).
         for (PayPalPaymentMethodEntity pp : paypalRepository.findByUserIdOrderByCreatedAtDesc(userId)) {
             out.add(PaymentMethodDtoOut.builder().id(PAYPAL_PREFIX + pp.getId()).type("PAYPAL")
-                    .paypalEmail(CorreoOculto.de(safeDecrypt(pp.getPaypalEmailEnc()))).build());
+                    .paypalEmail(MaskedEmail.de(safeDecrypt(pp.getPaypalEmailEnc()))).build());
         }
         markDefault(userId, out);
         return out;
@@ -151,7 +151,7 @@ public class SavedPaymentMethodsService {
             vars.put("bodyHtml", PaymentMethodEmailLabel.BODY.of(lang).replace("{code}", code));
             vars.put("footer", "NX036");
             emailQueue.enqueue(user.getEmail(), PaymentMethodEmailLabel.SUBJECT.of(lang), "emails/notification",
-                    PieDeCorreo.enIdioma(vars, lang));
+                    EmailFooter.inLanguage(vars, lang));
         }
         log.info("::> [BILLING] Código de borrado de método enviado user={} ref={}", userId, ref);
     }

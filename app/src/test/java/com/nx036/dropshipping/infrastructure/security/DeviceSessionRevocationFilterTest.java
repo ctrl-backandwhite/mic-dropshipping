@@ -82,14 +82,14 @@ class DeviceSessionRevocationFilterTest {
      * que bastaba con borrarla para seguir dentro. Ahora el dispositivo va firmado en el testigo.
      */
     @Test
-    void un_dispositivo_cerrado_no_pasa_aunque_deje_de_mandar_su_cookie() throws Exception {
-        UUID dispositivo = UUID.randomUUID();
+    void a_closed_device_does_not_get_through_even_if_it_stops_sending_its_cookie() throws Exception {
+        UUID device = UUID.randomUUID();
         SecurityContextHolder.getContext()
                 .setAuthentication(new JwtAuthenticationToken(
                         Jwt.withTokenValue("t").header("alg", "RS256").subject(UUID.randomUUID().toString())
-                                .claim(UserTokenService.DISPOSITIVO, dispositivo.toString()).build(),
+                                .claim(UserTokenService.DEVICE, device.toString()).build(),
                         AuthorityUtils.createAuthorityList("ROLE_USER")));
-        when(deviceSessionService.estaCerrado(dispositivo)).thenReturn(true);
+        when(deviceSessionService.isClosed(device)).thenReturn(true);
 
         filter.doFilter(req, res, chain);
 
@@ -141,7 +141,7 @@ class DeviceSessionRevocationFilterTest {
      * dispositivo siga revocado, así que invalidar la sesión no añadía seguridad, solo daños colaterales.
      */
     @Test
-    void unDispositivoRevocadoSeRechazaSinInvalidarLaSesionEnCurso() throws Exception {
+    void aRevokedDeviceIsRejectedWithoutInvalidatingTheCurrentSession() throws Exception {
         authenticate();
         req.setSession(new org.springframework.mock.web.MockHttpSession());
         org.springframework.mock.web.MockHttpSession sesion = (org.springframework.mock.web.MockHttpSession) req

@@ -5,9 +5,9 @@ import com.nx036.dropshipping.application.service.CountryTaxService;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.ShippingQuoteService;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
-import com.nx036.dropshipping.domain.enums.MotivoSinEnvio;
+import com.nx036.dropshipping.domain.enums.NoShippingReason;
 import com.nx036.dropshipping.domain.enums.PostalCodeFormat;
-import com.nx036.dropshipping.domain.enums.TipoDeLinea;
+import com.nx036.dropshipping.domain.enums.LineType;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
@@ -190,7 +190,7 @@ public class ShippingQuoteController {
              * Por qué no hay ningún canal cuando {@code supported} es falso por culpa de la mercancía
              * ({@code PRODUCTO_SIN_PARTIDA}, {@code SIN_CANAL_ADMISIBLE}); nulo en el resto de casos.
              */
-            MotivoSinEnvio shippingBlockedReason,
+            NoShippingReason shippingBlockedReason,
             /**
              * «Descuento por tu compra» (19-dic-2026): lo que sobró de la subvención del arancel, que el
              * comprador pagó dentro del precio de cada unidad y la aduana no cobra (va por partida y bulto).
@@ -219,7 +219,7 @@ public class ShippingQuoteController {
             /** Identificador interno del transportista ({@code YUNEXPRESS}, {@code FOURPX}): la otra mitad de la clave. */
             String carrier,
             /** Qué clase de línea es; el front lo traduce («Línea de ropa · YunExpress»). */
-            TipoDeLinea lineType,
+            LineType lineType,
             /**
              * Lo que el comprador PAGA por esta opción: su precio menos la bolsa de envío, sin bajar de
              * cero. Es el precio que enseña el checkout (decisión del titular, 19-nov-2026): la tarjeta de
@@ -235,7 +235,7 @@ public class ShippingQuoteController {
      * así añadir un transportista obliga a decidir cómo se llama en vez de dejar que se cuele su
      * identificador interno en la pantalla.
      */
-    public enum NombreDelTransportista {
+    public enum CarrierName {
 
         /** El transportista histórico, activo desde el principio. */
         YUNEXPRESS("YUNEXPRESS", "YunExpress"),
@@ -248,11 +248,11 @@ public class ShippingQuoteController {
          */
         FOURPX("FOURPX", "4PX");
 
-        private final String interno;
+        private final String internal;
         private final String visible;
 
-        NombreDelTransportista(String interno, String visible) {
-            this.interno = interno;
+        CarrierName(String internal, String visible) {
+            this.internal = internal;
             this.visible = visible;
         }
 
@@ -263,11 +263,11 @@ public class ShippingQuoteController {
          * o soltar su identificador interno: la pantalla sigue siendo comprensible el día que se añada
          * uno nuevo y nadie se acuerde de pasar por aquí.
          */
-        public static String visibleDe(String interno) {
-            if (interno != null) {
-                for (NombreDelTransportista nombre : values()) {
-                    if (nombre.interno.equalsIgnoreCase(interno)) {
-                        return nombre.visible;
+        public static String visibleDe(String internal) {
+            if (internal != null) {
+                for (CarrierName name : values()) {
+                    if (name.internal.equalsIgnoreCase(internal)) {
+                        return name.visible;
                     }
                 }
             }
@@ -312,12 +312,12 @@ public class ShippingQuoteController {
         // Descuento en el envío: importe y porcentaje cubierto. El porcentaje se mide sobre lo que el
         // cliente habría pagado de envío y aduana SIN la bolsa, que es lo que da sentido a «te cubrimos el
         // 43 %»; medirlo sobre lo que queda por pagar daría un número que sube cuanto menos se cubre.
-        String subsidyFmt = importeSubvencionado(preview.totals().shippingSubsidyCents(), code);
-        String customsSubsidyFmt = importeSubvencionado(preview.totals().customsSubsidyCents(), code);
+        String subsidyFmt = subsidizedAmount(preview.totals().shippingSubsidyCents(), code);
+        String customsSubsidyFmt = subsidizedAmount(preview.totals().customsSubsidyCents(), code);
         // Los netos SÍ se mandan siempre, aunque valgan cero: la línea «a pagar» se pinta en todos los
         // casos, y un cero se lee mucho mejor que un hueco donde debería ir un importe.
-        String shippingNetFmt = importeExacto(preview.totals().shippingNetCents(), code);
-        String customsNetFmt = importeExacto(preview.totals().customsNetCents(), code);
+        String shippingNetFmt = exactAmount(preview.totals().shippingNetCents(), code);
+        String customsNetFmt = exactAmount(preview.totals().customsNetCents(), code);
 
         QuoteResponse body = new QuoteResponse(q.supported(), q.countryCode(), preview.shippingUsdCents(), q.carrier(),
                 q.serviceName(), q.etaMinDays(), q.etaMaxDays(), q.zone(), preview.taxRateBps(),
@@ -341,9 +341,9 @@ public class ShippingQuoteController {
                 preview.totals().freeShipping(),
                 preview.totals().totalCents(preview.subtotalUsdCents() - preview.discountUsdCents()),
                 preview.shippingOption() != null ? preview.shippingOption().carrier() : null, q.blockedReason(),
-                preview.totals().descuentoCompraCents(),
-                preview.totals().descuentoCompraCents() > 0
-                        ? currencyService.formatDisplay(preview.descuentoCompraDisplay(), code)
+                preview.totals().purchaseDiscountCents(),
+                preview.totals().purchaseDiscountCents() > 0
+                        ? currencyService.formatDisplay(preview.purchaseDiscountDisplay(), code)
                         : "");
         return ResponseEntity.ok(body);
     }
@@ -353,21 +353,21 @@ public class ShippingQuoteController {
      * descontada la bolsa de envío. La resta es la misma que {@code CheckoutTotals.shippingNetCents()},
      * para que el neto de la opción aplicada y la línea «Envío» del resumen sean el mismo importe.
      */
-    private ShippingOptionOut opcionPublicada(ShippingOption o, int bolsaDeEnvio, String code) {
-        int neto = Math.max(0, o.amountUsdCents() - bolsaDeEnvio);
-        return new ShippingOptionOut(o.code(), o.amountUsdCents(), importeExacto(o.amountUsdCents(), code),
-                o.etaMinDays(), o.etaMaxDays(), NombreDelTransportista.visibleDe(o.carrier()), o.carrier(),
-                o.lineType(), neto, importeExacto(neto, code));
+    private ShippingOptionOut opcionPublicada(ShippingOption o, int shippingBag, String code) {
+        int net = Math.max(0, o.amountUsdCents() - shippingBag);
+        return new ShippingOptionOut(o.code(), o.amountUsdCents(), exactAmount(o.amountUsdCents(), code),
+                o.etaMinDays(), o.etaMaxDays(), CarrierName.visibleDe(o.carrier()), o.carrier(),
+                o.lineType(), net, exactAmount(net, code));
     }
 
     /** Un importe formateado en la divisa del comprador, incluido el cero: aquí un 0,00 € es información. */
-    private String importeExacto(int cents, String code) {
+    private String exactAmount(int cents, String code) {
         return currencyService.formatDisplay(
                 currencyService.usdToDisplay(BigDecimal.valueOf(Math.max(0, cents)).movePointLeft(2)), code);
     }
 
     /** Un importe de la bolsa, ya formateado en la divisa del comprador; cadena vacía si no hay nada. */
-    private String importeSubvencionado(int cents, String code) {
+    private String subsidizedAmount(int cents, String code) {
         return cents <= 0
                 ? ""
                 : currencyService
@@ -384,19 +384,19 @@ public class ShippingQuoteController {
          * dirección salía entero en español. El código ISO es lo único que hace falta para escribirlo
          * en cualquier idioma; si Java no conoce el país, se deja el nombre guardado.
          */
-        Locale idioma = Locale.forLanguageTag(LocaleHolder.get());
+        Locale language = Locale.forLanguageTag(LocaleHolder.get());
         // Y ordenados por el nombre YA TRADUCIDO: el orden llegaba alfabético en español, así que
         // en inglés «Germany» aparecía la segunda y el desplegable parecía barajado.
-        Collator alfabeto = Collator.getInstance(idioma);
+        Collator alphabet = Collator.getInstance(language);
         return ResponseEntity.ok(shippingQuoteService.supportedCountries().stream()
-                .map(pais -> new SupportedCountry(pais.countryCode(), nombreEn(pais, idioma)))
-                .sorted(Comparator.comparing(SupportedCountry::countryName, alfabeto)).toList());
+                .map(pais -> new SupportedCountry(pais.countryCode(), nameIn(pais, language)))
+                .sorted(Comparator.comparing(SupportedCountry::countryName, alphabet)).toList());
     }
 
     /** El nombre del país en ese idioma, o el que hubiera guardado si Java no lo reconoce. */
-    private static String nombreEn(SupportedCountry pais, Locale idioma) {
+    private static String nameIn(SupportedCountry pais, Locale language) {
         try {
-            String traducido = Locale.of("", pais.countryCode().toUpperCase(Locale.ROOT)).getDisplayCountry(idioma);
+            String traducido = Locale.of("", pais.countryCode().toUpperCase(Locale.ROOT)).getDisplayCountry(language);
             boolean util = traducido != null && !traducido.isBlank() && !traducido.equalsIgnoreCase(pais.countryCode());
             return util ? traducido : pais.countryName();
         } catch (RuntimeException e) {

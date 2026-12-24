@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.CountryTaxService;
-import com.nx036.dropshipping.application.service.EtiquetaDeVariante;
+import com.nx036.dropshipping.application.service.VariantLabel;
 import com.nx036.dropshipping.application.service.EuComplianceService;
 import com.nx036.dropshipping.application.service.InvoiceService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
@@ -50,7 +50,7 @@ class InvoiceAmountsTest {
 
     private InvoiceService service;
     private PaymentJpaRepositoryAdapter payments;
-    private EtiquetaDeVariante etiquetas;
+    private VariantLabel labels;
     private CountryTaxService taxes;
 
     private final UUID orderId = UUID.fromString("33333333-3333-3333-3333-333333333333");
@@ -73,7 +73,7 @@ class InvoiceAmountsTest {
                 .thenAnswer(i -> i.getArgument(0, BigDecimal.class).toPlainString());
 
         payments = mock(PaymentJpaRepositoryAdapter.class);
-        etiquetas = mock(EtiquetaDeVariante.class);
+        labels = mock(VariantLabel.class);
         taxes = mock(CountryTaxService.class);
         when(payments.findByOrderIdOrderByCreatedAtDesc(any())).thenReturn(List.of());
 
@@ -81,7 +81,7 @@ class InvoiceAmountsTest {
         // un doble el test dejaría de medir precisamente eso.
         service = new InvoiceService(engine, currency, mock(EuComplianceService.class), new OrderAmounts(currency),
                 payments, mock(ProductRepository.class), mock(ProductVariantRepository.class),
-                mock(ObjectStorageService.class), mock(OrderChargeService.class), etiquetas, taxes);
+                mock(ObjectStorageService.class), mock(OrderChargeService.class), labels, taxes);
     }
 
     /** Pedido de 2 × 40,00 + 10,00 de envío + 5,40 de impuesto, sin descuento. */
@@ -115,7 +115,7 @@ class InvoiceAmountsTest {
     }
 
     @Test
-    void elSubtotalEsLaSumaDeLasLineasYElTotalIncluyeEnvioEImpuesto() {
+    void subtotalIsTheSumOfLinesAndTotalIncludesShippingAndTax() {
         Map<String, Object> m = modelOf(order(0), "EUR");
 
         assertThat(m.get("subtotal")).hasToString("80.00");
@@ -125,7 +125,7 @@ class InvoiceAmountsTest {
     }
 
     @Test
-    void elDescuentoDeReferidoSeRestaDelTotal() {
+    void theReferralDiscountIsSubtractedFromTheTotal() {
         Map<String, Object> m = modelOf(order(800), "EUR");
 
         // 80,00 − 8,00 + 10,00 + 5,40 = 87,40
@@ -134,12 +134,12 @@ class InvoiceAmountsTest {
     }
 
     @Test
-    void sinDescuentoLaFacturaNoMuestraEsaLinea() {
+    void withoutDiscountTheInvoiceDoesNotShowThatLine() {
         assertThat(modelOf(order(0), "EUR")).containsEntry("hasDiscount", false);
     }
 
     @Test
-    void unPedidoYaCobradoFacturaExactamenteLoQueSeCobro() {
+    void aPaidOrderInvoicesExactlyWhatWasCharged() {
         // El pedido calculado da 95,40, pero se cobraron 90,00: manda lo cobrado, porque es lo que el
         // banco cargó y lo que el cliente puede reclamar.
         settledAt("90.00", "EUR");
@@ -150,7 +150,7 @@ class InvoiceAmountsTest {
     }
 
     @Test
-    void elDesgloseDeUnPedidoCobradoSigueSumandoElTotal() {
+    void aPaidOrderBreakdownStillAddsUpToTheTotal() {
         // Si el desglose no se escalara, la factura mostraría partidas que no suman el total y no valdría
         // como documento fiscal.
         settledAt("90.00", "EUR");
@@ -171,7 +171,7 @@ class InvoiceAmountsTest {
     }
 
     @Test
-    void enUnPedidoCobradoLasLineasSumanElSubtotalImpreso() {
+    void inAPaidOrderLinesAddUpToThePrintedSubtotal() {
         // La factura reembolsada de las botas (NX-1796650459-5867, 8-dic-2026) decía 7,32 € en la línea y
         // 7,35 € en el subtotal: el subtotal se ajustaba a lo cobrado y la línea salía con el cambio del día.
         // Un documento fiscal cuyas líneas no suman su subtotal no vale.
@@ -179,13 +179,13 @@ class InvoiceAmountsTest {
 
         Map<String, Object> m = modelOf(order(0), "EUR");
 
-        BigDecimal sumaDeLineas = lineas(m).stream().map(l -> new BigDecimal(l.get("lineTotal").toString()))
+        BigDecimal sumOfLines = lineas(m).stream().map(l -> new BigDecimal(l.get("lineTotal").toString()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        assertThat(sumaDeLineas).isEqualByComparingTo(new BigDecimal(m.get("subtotal").toString()));
+        assertThat(sumOfLines).isEqualByComparingTo(new BigDecimal(m.get("subtotal").toString()));
     }
 
     @Test
-    void enUnPedidoCobradoElUnitarioSeAjustaConLaMismaProporcion() {
+    void inAPaidOrderTheUnitPriceIsAdjustedByTheSameRatio() {
         // 2 × 40,00 con el total cobrado a 90,00 sobre 95,40 calculado: la línea pasa a 75,47 y el unitario
         // a 37,74. Si el unitario se quedara en 40,00, la línea diría 2 × 40,00 = 75,47.
         settledAt("90.00", "EUR");
@@ -197,14 +197,14 @@ class InvoiceAmountsTest {
     }
 
     @Test
-    void laVarianteVaEnElIdiomaDeLaFacturaAunqueElPedidoSeCargaraEnOtro() {
+    void variantUsesTheInvoiceLanguageEvenIfTheOrderLoadedInAnother() {
         // El webhook del pago carga el pedido en español y la factura del correo de un comprador inglés
         // salía con «Negro con forro polar / 38». La factura traduce la variante a SU idioma.
-        UUID variante = UUID.randomUUID();
+        UUID variant = UUID.randomUUID();
         Order o = order(0);
-        o.getItems().get(0).setVariantId(variante);
+        o.getItems().get(0).setVariantId(variant);
         o.getItems().get(0).setVariantName("Negro con forro polar / 38");
-        when(etiquetas.enIdioma(variante, "en")).thenReturn(Optional.of("Black fleece lined / 38"));
+        when(labels.inLanguage(variant, "en")).thenReturn(Optional.of("Black fleece lined / 38"));
 
         Map<String, Object> m = service.model(o, "en", null, "EUR");
 
@@ -212,7 +212,7 @@ class InvoiceAmountsTest {
     }
 
     @Test
-    void siNoSePuedeTraducirLaVarianteSeQuedaLaDelPedido() {
+    void ifTheVariantCannotBeTranslatedTheOrdersOneStays() {
         Order o = order(0);
         o.getItems().get(0).setVariantName("Negro / 38");
 
@@ -222,7 +222,7 @@ class InvoiceAmountsTest {
     }
 
     @Test
-    void unCobroEnOtraDivisaNoSeUsaParaAjustarEstaFactura() {
+    void aChargeInAnotherCurrencyDoesNotAdjustThisInvoice() {
         // El importe liquidado sólo vale si es de la MISMA moneda en que se emite; si no, se estaría
         // mezclando euros con dólares en la misma cifra.
         settledAt("90.00", "USD");
@@ -231,18 +231,18 @@ class InvoiceAmountsTest {
     }
 
     @Test
-    void unPagoQueNoLlegoACobrarseNoAjustaLaFactura() {
-        PaymentEntity pendiente = new PaymentEntity();
-        pendiente.setStatus(PaymentStatus.PENDING);
-        pendiente.setSettlementAmount(new BigDecimal("10.00"));
-        pendiente.setSettlementCurrency("EUR");
-        when(payments.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(pendiente));
+    void aPaymentNeverChargedDoesNotAdjustTheInvoice() {
+        PaymentEntity pending = new PaymentEntity();
+        pending.setStatus(PaymentStatus.PENDING);
+        pending.setSettlementAmount(new BigDecimal("10.00"));
+        pending.setSettlementCurrency("EUR");
+        when(payments.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(pending));
 
         assertThat(modelOf(order(0), "EUR").get("total")).hasToString("95.40");
     }
 
     @Test
-    void elTipoDeIvaSeDeduceDeLosImportes() {
+    void vatRateIsDerivedFromTheAmounts() {
         // 5,40 sobre una base de 90,00 (80,00 + 10,00 de envío) = 6%
         Map<String, Object> m = modelOf(order(0), "EUR");
 
@@ -250,20 +250,20 @@ class InvoiceAmountsTest {
     }
 
     @Test
-    void unPedidoSinLineasNoRompeLaFacturaNiDivideEntreCero() {
-        Order vacio = order(0);
-        vacio.setItems(List.of());
-        vacio.setShippingCents(0);
-        vacio.setTaxCents(0);
+    void anOrderWithoutLinesNeitherBreaksTheInvoiceNorDividesByZero() {
+        Order empty = order(0);
+        empty.setItems(List.of());
+        empty.setShippingCents(0);
+        empty.setTaxCents(0);
 
-        Map<String, Object> m = modelOf(vacio, "EUR");
+        Map<String, Object> m = modelOf(empty, "EUR");
 
         assertThat(m.get("total")).hasToString("0.00");
         assertThat(m.get("labelTax").toString()).contains("0%");
     }
 
     @Test
-    void sinDivisaIndicadaLaFacturaSeEmiteEnDolares() {
+    void withoutCurrencyTheInvoiceIsIssuedInDollars() {
         Map<String, Object> m = service.model(order(0), "es", null, "  ");
 
         assertThat(m).containsKey("total");
@@ -283,37 +283,37 @@ class InvoiceAmountsTest {
      * detalle de presentación.
      */
     @Test
-    void lasFilasQueLaFacturaImprimeSumanSuTotal() {
+    void printedInvoiceRowsAddUpToItsTotal() {
         Order o = order(0);
         o.setShippingCents(1000); // 6,51 de porte + 3,49 de arancel, todo junto
         o.setCustomsDutyCents(349);
 
         Map<String, Object> m = modelOf(o, "EUR");
 
-        BigDecimal suma = importe(m, "subtotal").subtract(importe(m, "discount")).add(importe(m, "shipping"))
+        BigDecimal sum = importe(m, "subtotal").subtract(importe(m, "discount")).add(importe(m, "shipping"))
                 .add(importe(m, "customsDuty")).add(importe(m, "tax"));
-        assertThat(suma).as("subtotal − descuento + envío + arancel + IVA debe dar el total impreso")
+        assertThat(sum).as("subtotal − descuento + envío + arancel + IVA debe dar el total impreso")
                 .isEqualByComparingTo(importe(m, "total"));
     }
 
     /** El «Envío» de la factura es el mismo que el del pedido: neto, sin el arancel dentro. */
     @Test
-    void elEnvioDeLaFacturaEsElMismoQueElDelPedido() {
+    void invoiceShippingMatchesOrderShipping() {
         Order o = order(0);
         o.setShippingCents(1000);
         o.setCustomsDutyCents(349);
 
-        BigDecimal enElPedido = new OrderAmounts(currencyParaElPedido()).of(o, "EUR").shipping();
+        BigDecimal inTheOrder = new OrderAmounts(currencyForTheOrder()).of(o, "EUR").shipping();
 
-        assertThat(importe(modelOf(o, "EUR"), "shipping")).isEqualByComparingTo(enElPedido);
+        assertThat(importe(modelOf(o, "EUR"), "shipping")).isEqualByComparingTo(inTheOrder);
     }
 
-    private static BigDecimal importe(Map<String, Object> modelo, String clave) {
-        Object v = modelo.get(clave);
+    private static BigDecimal importe(Map<String, Object> model, String clave) {
+        Object v = model.get(clave);
         return v == null ? BigDecimal.ZERO : new BigDecimal(String.valueOf(v));
     }
 
-    private CurrencyRateService currencyParaElPedido() {
+    private CurrencyRateService currencyForTheOrder() {
         CurrencyRateService currency = mock(CurrencyRateService.class);
         when(currency.usdTo(any(BigDecimal.class), anyString())).thenAnswer(i -> i.getArgument(0));
         when(currency.decimalsOf(anyString())).thenReturn(2);
@@ -321,25 +321,25 @@ class InvoiceAmountsTest {
     }
 
     @Test
-    void elTipoDeIvaImpresoEsElDelPaisAunqueElArancelEsteONoEnLaBase() {
+    void printedVatRateIsTheCountrysWhetherOrNotDutyIsInTheBase() {
         // El tipo impreso se deducía dividiendo el IVA entre una base, y la base cambió el 9-dic-2026: desde
         // entonces el arancel y la tasa de la UE cobrados SÍ gravan. Restándolo siempre, un pedido nuevo salía
         // como «IVA (23%)» en España; sin restarlo, los anteriores saldrían como «IVA (19%)». Ninguna fórmula
         // sirve para los dos, así que se imprime el tipo del país con el que se cobró.
         when(taxes.rateBpsFor("ES", null)).thenReturn(2100);
         // Anterior al 9-dic: 6,12 de IVA sobre 14,14 + 15,02 (el arancel fuera de la base).
-        Map<String, Object> viejo = modelOf(pedidoAEspana(612), "EUR");
+        Map<String, Object> oldOne = modelOf(orderToSpain(612), "EUR");
         // Posterior: 6,75 de IVA sobre 14,14 + 15,02 + 3,00 (el arancel dentro).
-        Map<String, Object> nuevo = modelOf(pedidoAEspana(675), "EUR");
+        Map<String, Object> newOne = modelOf(orderToSpain(675), "EUR");
 
-        assertThat(viejo.get("labelTax")).hasToString("IVA (21%)");
-        assertThat(nuevo.get("labelTax")).hasToString("IVA (21%)");
+        assertThat(oldOne.get("labelTax")).hasToString("IVA (21%)");
+        assertThat(newOne.get("labelTax")).hasToString("IVA (21%)");
         // Y el desglose sigue cuadrando: el porte se imprime NETO, con el arancel en su propia fila.
-        assertThat(nuevo.get("shipping")).hasToString("15.02");
-        assertThat(nuevo.get("customsDuty")).hasToString("3.00");
+        assertThat(newOne.get("shipping")).hasToString("15.02");
+        assertThat(newOne.get("customsDuty")).hasToString("3.00");
     }
 
-    private Order pedidoAEspana(int ivaCents) {
+    private Order orderToSpain(int ivaCents) {
         Order o = new Order();
         o.setId(orderId);
         o.setOrderNumber("NX-IVA");

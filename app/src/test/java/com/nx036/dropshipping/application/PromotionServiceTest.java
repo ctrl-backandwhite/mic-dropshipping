@@ -53,7 +53,7 @@ class PromotionServiceTest {
     @InjectMocks
     PromotionService service;
 
-    private static final BigDecimal PRECIO = new BigDecimal("100.00");
+    private static final BigDecimal PRICE = new BigDecimal("100.00");
 
     private static PromotionEntity promo(String name, String percent, PromotionScope scope, PromotionKind kind) {
         return PromotionEntity.builder().id(UUID.randomUUID()).name(name).percentOff(new BigDecimal(percent))
@@ -78,10 +78,10 @@ class PromotionServiceTest {
     // ─────────────────────── descuento básico ───────────────────────
 
     @Test
-    void unaRebajaGlobalDescuentaElPorcentajeYLoAnuncia() {
+    void aGlobalDiscountDeductsThePercentageAndAnnouncesIt() {
         live(promo("Rebajas de invierno", "30", PromotionScope.ALL, PromotionKind.SEASONAL));
 
-        Discounted d = service.applyAutomatic(producto(null), PRECIO, null);
+        Discounted d = service.applyAutomatic(producto(null), PRICE, null);
 
         assertThat(d.applies()).isTrue();
         assertThat(d.finalAmount()).isEqualByComparingTo("70.00");
@@ -90,32 +90,32 @@ class PromotionServiceTest {
     }
 
     @Test
-    void sinPromocionesElPrecioNoSeToca() {
+    void withoutPromotionsThePriceIsUntouched() {
         live();
 
-        Discounted d = service.applyAutomatic(producto(null), PRECIO, null);
+        Discounted d = service.applyAutomatic(producto(null), PRICE, null);
 
         assertThat(d.applies()).isFalse();
-        assertThat(d.finalAmount()).isEqualByComparingTo(PRECIO);
+        assertThat(d.finalAmount()).isEqualByComparingTo(PRICE);
     }
 
     @Test
-    void unDescuentoDeImporteFijoRestaEseImporte() {
+    void aFixedAmountDiscountSubtractsThatAmount() {
         PromotionEntity p = PromotionEntity.builder().id(UUID.randomUUID()).name("5 € menos").amountOffCents(500)
                 .scope(PromotionScope.ALL).kind(PromotionKind.FLASH).active(true).createdAt(Instant.now()).build();
         live(p);
 
-        assertThat(service.applyAutomatic(producto(null), PRECIO, null).finalAmount()).isEqualByComparingTo("95.00");
+        assertThat(service.applyAutomatic(producto(null), PRICE, null).finalAmount()).isEqualByComparingTo("95.00");
     }
 
     // ─────────────────────── regla 1: gana la mayor, no se acumulan ───────────────────────
 
     @Test
-    void conDosRebajasAplicablesGanaLaQueMasDescuenta() {
+    void withTwoApplicableDiscountsTheBiggestOneWins() {
         live(promo("Invierno", "20", PromotionScope.ALL, PromotionKind.SEASONAL),
                 promo("Liquidación", "45", PromotionScope.ALL, PromotionKind.CLEARANCE));
 
-        Discounted d = service.applyAutomatic(producto(null), PRECIO, null);
+        Discounted d = service.applyAutomatic(producto(null), PRICE, null);
 
         // 45%, NO 20+45 ni encadenado: se aplica una sola.
         assertThat(d.finalAmount()).isEqualByComparingTo("55.00");
@@ -125,11 +125,11 @@ class PromotionServiceTest {
     // ─────────────────────── regla 2: nunca por debajo de coste ───────────────────────
 
     @Test
-    void elSueloDeCosteRecortaLaRebajaQueVenderiaAPerdida() {
+    void theCostFloorTrimsTheDiscountThatWouldSellAtALoss() {
         live(promo("Liquidación total", "80", PromotionScope.ALL, PromotionKind.CLEARANCE));
 
         // Coste + envío = 60. Un 80% dejaría el precio en 20: por debajo, cada venta pierde dinero.
-        Discounted d = service.applyAutomatic(producto(null), PRECIO, new BigDecimal("60.00"));
+        Discounted d = service.applyAutomatic(producto(null), PRICE, new BigDecimal("60.00"));
 
         assertThat(d.finalAmount()).isEqualByComparingTo("60.00");
         // Y se anuncia el descuento REAL (40%), no el nominal del 80%.
@@ -137,24 +137,24 @@ class PromotionServiceTest {
     }
 
     @Test
-    void siElSueloSeComeLaRebajaEnteraNoSeAnunciaNinguna() {
+    void ifTheFloorEatsTheWholeDiscountNoneIsAnnounced() {
         live(promo("Imposible", "30", PromotionScope.ALL, PromotionKind.SEASONAL));
 
         // El suelo ya está por encima del precio: no hay rebaja posible.
-        Discounted d = service.applyAutomatic(producto(null), PRECIO, new BigDecimal("120.00"));
+        Discounted d = service.applyAutomatic(producto(null), PRICE, new BigDecimal("120.00"));
 
         assertThat(d.applies()).isFalse();
-        assertThat(d.finalAmount()).isEqualByComparingTo(PRECIO);
+        assertThat(d.finalAmount()).isEqualByComparingTo(PRICE);
     }
 
     @Test
-    void elSueloSeAplicaDespuesDeElegirLaMejorPromocion() {
+    void theFloorAppliesAfterChoosingTheBestPromotion() {
         // Si el suelo se aplicara ANTES, la del 80% quedaría recortada a 60 y perdería frente a la del
         // 30% (que da 70). Elegir primero y recortar después conserva la más ventajosa.
         live(promo("Suave", "30", PromotionScope.ALL, PromotionKind.SEASONAL),
                 promo("Agresiva", "80", PromotionScope.ALL, PromotionKind.CLEARANCE));
 
-        Discounted d = service.applyAutomatic(producto(null), PRECIO, new BigDecimal("60.00"));
+        Discounted d = service.applyAutomatic(producto(null), PRICE, new BigDecimal("60.00"));
 
         assertThat(d.promotionName()).isEqualTo("Agresiva");
         assertThat(d.finalAmount()).isEqualByComparingTo("60.00");
@@ -163,72 +163,72 @@ class PromotionServiceTest {
     // ─────────────────────── regla 3: alcance ───────────────────────
 
     @Test
-    void unaRebajaPorProductoSoloAlcanzaAEseProducto() {
-        ProductEntity dentro = producto(null);
-        ProductEntity fuera = producto(null);
+    void aProductDiscountOnlyReachesThatProduct() {
+        ProductEntity inside = producto(null);
+        ProductEntity outside = producto(null);
         PromotionEntity p = promo("Solo este", "50", PromotionScope.PRODUCT, PromotionKind.FLASH);
         live(p);
         when(targetRepository.findByPromotionId(p.getId())).thenReturn(
-                List.of(PromotionTargetEntity.builder().promotionId(p.getId()).productId(dentro.getId()).build()));
+                List.of(PromotionTargetEntity.builder().promotionId(p.getId()).productId(inside.getId()).build()));
 
-        assertThat(service.applyAutomatic(dentro, PRECIO, null).applies()).isTrue();
-        assertThat(service.applyAutomatic(fuera, PRECIO, null).applies()).isFalse();
+        assertThat(service.applyAutomatic(inside, PRICE, null).applies()).isTrue();
+        assertThat(service.applyAutomatic(outside, PRICE, null).applies()).isFalse();
     }
 
     @Test
-    void unaRebajaPorCategoriaAlcanzaTambienALasSubcategorias() {
+    void aCategoryDiscountAlsoReachesSubcategories() {
         // Rebajar «Ropa de mujer» tiene que alcanzar a «Vestidos», que cuelga de ella: si no, habría
         // que listar cada subcategoría a mano y las nuevas se quedarían fuera sin que nadie lo note.
-        UUID madre = UUID.randomUUID();
-        UUID hija = UUID.randomUUID();
+        UUID parent = UUID.randomUUID();
+        UUID child = UUID.randomUUID();
         CategoryEntity padre = new CategoryEntity();
-        padre.setId(madre);
+        padre.setId(parent);
         CategoryEntity sub = new CategoryEntity();
-        sub.setId(hija);
+        sub.setId(child);
         sub.setParent(padre);
-        when(categoryRepository.findById(hija)).thenReturn(Optional.of(sub));
-        when(categoryRepository.findById(madre)).thenReturn(Optional.of(padre));
+        when(categoryRepository.findById(child)).thenReturn(Optional.of(sub));
+        when(categoryRepository.findById(parent)).thenReturn(Optional.of(padre));
 
         PromotionEntity p = promo("Ropa de mujer -25%", "25", PromotionScope.CATEGORY, PromotionKind.SEASONAL);
         live(p);
         when(targetRepository.findByPromotionId(p.getId()))
-                .thenReturn(List.of(PromotionTargetEntity.builder().promotionId(p.getId()).categoryId(madre).build()));
+                .thenReturn(List.of(PromotionTargetEntity.builder().promotionId(p.getId()).categoryId(parent).build()));
 
-        assertThat(service.applyAutomatic(producto(hija), PRECIO, null).applies()).isTrue();
+        assertThat(service.applyAutomatic(producto(child), PRICE, null).applies()).isTrue();
     }
 
     @Test
-    void unaRebajaPorCategoriaNoAlcanzaAOtraRama() {
-        UUID objetivo = UUID.randomUUID();
-        UUID ajena = UUID.randomUUID();
-        CategoryEntity otra = new CategoryEntity();
-        otra.setId(ajena);
-        when(categoryRepository.findById(ajena)).thenReturn(Optional.of(otra));
+    void aCategoryDiscountDoesNotReachAnotherBranch() {
+        UUID target = UUID.randomUUID();
+        UUID foreign = UUID.randomUUID();
+        CategoryEntity other = new CategoryEntity();
+        other.setId(foreign);
+        when(categoryRepository.findById(foreign)).thenReturn(Optional.of(other));
 
         PromotionEntity p = promo("Calzado", "30", PromotionScope.CATEGORY, PromotionKind.SEASONAL);
         live(p);
         when(targetRepository.findByPromotionId(p.getId())).thenReturn(
-                List.of(PromotionTargetEntity.builder().promotionId(p.getId()).categoryId(objetivo).build()));
+                List.of(PromotionTargetEntity.builder().promotionId(p.getId()).categoryId(target).build()));
 
-        assertThat(service.applyAutomatic(producto(ajena), PRECIO, null).applies()).isFalse();
+        assertThat(service.applyAutomatic(producto(foreign), PRICE, null).applies()).isFalse();
     }
 
     // ─────────────────────── vigencia ───────────────────────
 
     @Test
-    void unaPromocionCaducadaOFuturaNoEstaViva() {
-        Instant ahora = Instant.now();
-        PromotionEntity caducada = promo("Verano pasado", "30", PromotionScope.ALL, PromotionKind.SEASONAL);
-        caducada.setEndsAt(ahora.minus(1, ChronoUnit.DAYS));
-        PromotionEntity futura = promo("Black Friday", "40", PromotionScope.ALL, PromotionKind.SEASONAL);
-        futura.setStartsAt(ahora.plus(30, ChronoUnit.DAYS));
+    void anExpiredOrFuturePromotionIsNotLive() {
+        Instant now = Instant.now();
+        PromotionEntity expired = promo("Verano pasado", "30", PromotionScope.ALL, PromotionKind.SEASONAL);
+        expired.setEndsAt(now.minus(1, ChronoUnit.DAYS));
+        PromotionEntity future = promo("Black Friday", "40", PromotionScope.ALL, PromotionKind.SEASONAL);
+        future.setStartsAt(now.plus(30, ChronoUnit.DAYS));
 
-        assertThat(caducada.isLiveAt(ahora)).isFalse();
-        assertThat(futura.isLiveAt(ahora)).isFalse();
+        assertThat(expired.isLiveAt(now)).isFalse();
+        assertThat(future.isLiveAt(now)).isFalse();
     }
 
     @Test
-    void unaPromocionDesactivadaNoSeAplicaAunqueEsteEnFecha() {
+    void aDisabledPromotionIsNotAppliedEvenIfWithinDates() {
         PromotionEntity p = promo("Pausada", "30", PromotionScope.ALL, PromotionKind.SEASONAL);
         p.setActive(false);
 
@@ -236,7 +236,7 @@ class PromotionServiceTest {
     }
 
     @Test
-    void unCuponAgotadoDejaDeEstarVivo() {
+    void anExhaustedCouponStopsBeingLive() {
         PromotionEntity p = promo("SOLO100", "20", PromotionScope.ALL, PromotionKind.COUPON);
         p.setMaxUses(100);
         p.setUsedCount(100);
@@ -245,7 +245,7 @@ class PromotionServiceTest {
     }
 
     @Test
-    void unaVigenciaAbiertaPorLosDosLadosEstaViva() {
+    void aValidityOpenOnBothSidesIsLive() {
         assertThat(promo("Permanente", "10", PromotionScope.ALL, PromotionKind.SEASONAL).isLiveAt(Instant.now()))
                 .isTrue();
     }
@@ -253,7 +253,7 @@ class PromotionServiceTest {
     // ─────────────────────── cupones ───────────────────────
 
     @Test
-    void elCuponSeResuelvePorCodigoSinDistinguirMayusculas() {
+    void theCouponIsResolvedByCodeIgnoringCase() {
         PromotionEntity p = promo("VERANO25", "25", PromotionScope.ALL, PromotionKind.COUPON);
         p.setCode("VERANO25");
         when(promotionRepository.findByCodeIgnoreCase("verano25")).thenReturn(Optional.of(p));
@@ -262,21 +262,21 @@ class PromotionServiceTest {
     }
 
     @Test
-    void unCodigoVacioNoResuelveNingunCupon() {
+    void anEmptyCodeResolvesNoCoupon() {
         assertThat(service.findLiveCoupon("  ")).isEmpty();
         assertThat(service.findLiveCoupon(null)).isEmpty();
     }
 
     @Test
-    void loscuponesNoRebajanElEscaparate() {
+    void couponsDoNotDiscountTheStorefront() {
         // Un cupón visible en el catálogo rebajaría el precio de toda la tienda sin que nadie lo canjee.
         live(promo("CUPON30", "30", PromotionScope.ALL, PromotionKind.COUPON));
 
-        assertThat(service.applyAutomatic(producto(null), PRECIO, null).applies()).isFalse();
+        assertThat(service.applyAutomatic(producto(null), PRICE, null).applies()).isFalse();
     }
 
     @Test
-    void soloLasPromocionesAutomaticasSeAnuncianSolas() {
+    void onlyAutomaticPromotionsAnnounceThemselves() {
         assertThat(PromotionKind.SEASONAL.isAutomatic()).isTrue();
         assertThat(PromotionKind.FLASH.isAutomatic()).isTrue();
         assertThat(PromotionKind.CLEARANCE.isAutomatic()).isTrue();
@@ -286,7 +286,7 @@ class PromotionServiceTest {
 
     // ─────────────────────── condiciones de canje del cupón ───────────────────────
 
-    private PromotionEntity cupon(String code) {
+    private PromotionEntity coupon(String code) {
         PromotionEntity p = promo(code, "20", PromotionScope.ALL, PromotionKind.COUPON);
         p.setCode(code);
         when(promotionRepository.findByCodeIgnoreCase(code)).thenReturn(Optional.of(p));
@@ -294,7 +294,7 @@ class PromotionServiceTest {
     }
 
     @Test
-    void unCodigoInexistenteLoDiceEnVezDeUnErrorGenerico() {
+    void aNonexistentCodeSaysSoInsteadOfAGenericError() {
         when(promotionRepository.findByCodeIgnoreCase("NADA")).thenReturn(Optional.empty());
 
         PromotionService.CouponCheck c = service.checkCoupon("NADA", UUID.randomUUID(), 10_00);
@@ -304,16 +304,16 @@ class PromotionServiceTest {
     }
 
     @Test
-    void unCuponCaducadoDiceQueCaduco() {
-        PromotionEntity p = cupon("VIEJO");
+    void anExpiredCouponSaysItExpired() {
+        PromotionEntity p = coupon("VIEJO");
         p.setEndsAt(Instant.now().minus(1, ChronoUnit.DAYS));
 
         assertThat(service.checkCoupon("VIEJO", UUID.randomUUID(), 10_00).reason()).isEqualTo("Ese cupón ha caducado");
     }
 
     @Test
-    void unCuponFuturoDiceQueAunNoEmpieza() {
-        PromotionEntity p = cupon("PRONTO");
+    void aFutureCouponSaysItHasNotStartedYet() {
+        PromotionEntity p = coupon("PRONTO");
         p.setStartsAt(Instant.now().plus(2, ChronoUnit.DAYS));
 
         assertThat(service.checkCoupon("PRONTO", UUID.randomUUID(), 10_00).reason())
@@ -321,8 +321,8 @@ class PromotionServiceTest {
     }
 
     @Test
-    void unCuponAgotadoGlobalmenteNoSeCanjea() {
-        PromotionEntity p = cupon("AGOTADO");
+    void aGloballyExhaustedCouponIsNotRedeemed() {
+        PromotionEntity p = coupon("AGOTADO");
         p.setMaxUses(50);
         p.setUsedCount(50);
 
@@ -331,30 +331,30 @@ class PromotionServiceTest {
     }
 
     @Test
-    void unCuponNominativoSoloSirveASuDuenno() {
-        UUID duenno = UUID.randomUUID();
-        PromotionEntity p = cupon("SOLOTUYO");
-        p.setUserId(duenno);
+    void aPersonalCouponOnlyWorksForItsOwner() {
+        UUID owner = UUID.randomUUID();
+        PromotionEntity p = coupon("SOLOTUYO");
+        p.setUserId(owner);
 
         assertThat(service.checkCoupon("SOLOTUYO", UUID.randomUUID(), 10_00).reason())
                 .isEqualTo("Ese cupón no está disponible para tu cuenta");
-        assertThat(service.checkCoupon("SOLOTUYO", duenno, 10_00).valid()).isTrue();
+        assertThat(service.checkCoupon("SOLOTUYO", owner, 10_00).valid()).isTrue();
     }
 
     @Test
-    void elTopePorPersonaImpideQueUnoSoloAgoteElCupon() {
+    void thePerPersonCapStopsOneUserFromExhaustingTheCoupon() {
         // Sin este tope, un cupón de 100 usos se lo lleva entero quien lo publique en un foro.
-        UUID quien = UUID.randomUUID();
-        PromotionEntity p = cupon("UNAVEZ");
+        UUID who = UUID.randomUUID();
+        PromotionEntity p = coupon("UNAVEZ");
         p.setMaxUsesPerUser(1);
-        when(redemptionRepository.countByPromotionIdAndUserId(p.getId(), quien)).thenReturn(1L);
+        when(redemptionRepository.countByPromotionIdAndUserId(p.getId(), who)).thenReturn(1L);
 
-        assertThat(service.checkCoupon("UNAVEZ", quien, 10_00).reason()).isEqualTo("Ya has usado ese cupón");
+        assertThat(service.checkCoupon("UNAVEZ", who, 10_00).reason()).isEqualTo("Ya has usado ese cupón");
     }
 
     @Test
-    void elPedidoMinimoSeComunicaConSuImporte() {
-        PromotionEntity p = cupon("MIN50");
+    void theMinimumOrderIsReportedWithItsAmount() {
+        PromotionEntity p = coupon("MIN50");
         p.setMinOrderCents(50_00);
 
         assertThat(service.checkCoupon("MIN50", UUID.randomUUID(), 10_00).reason())
@@ -362,8 +362,8 @@ class PromotionServiceTest {
     }
 
     @Test
-    void unCuponPausadoNoSeCanjeaAunqueEsteEnFecha() {
-        PromotionEntity p = cupon("PAUSADO");
+    void aPausedCouponIsNotRedeemedEvenIfWithinDates() {
+        PromotionEntity p = coupon("PAUSADO");
         p.setActive(false);
 
         assertThat(service.checkCoupon("PAUSADO", UUID.randomUUID(), 10_00).reason())
@@ -371,80 +371,80 @@ class PromotionServiceTest {
     }
 
     @Test
-    void unCuponValidoPasaLasCuatroCondiciones() {
-        cupon("BUENO");
+    void aValidCouponPassesTheFourConditions() {
+        coupon("BUENO");
 
         assertThat(service.checkCoupon("BUENO", UUID.randomUUID(), 100_00).valid()).isTrue();
     }
 
     @Test
-    void unReintentoDePagoNoCanjeaDosVecesElMismoCupon() {
+    void aPaymentRetryDoesNotRedeemTheSameCouponTwice() {
         UUID promo = UUID.randomUUID();
-        UUID pedido = UUID.randomUUID();
+        UUID order = UUID.randomUUID();
         PromotionEntity p = promo("X", "10", PromotionScope.ALL, PromotionKind.COUPON);
         when(promotionRepository.findById(promo)).thenReturn(Optional.of(p));
-        when(redemptionRepository.existsByPromotionIdAndOrderId(promo, pedido)).thenReturn(true);
+        when(redemptionRepository.existsByPromotionIdAndOrderId(promo, order)).thenReturn(true);
 
-        service.recordUse(promo, UUID.randomUUID(), pedido, 500);
+        service.recordUse(promo, UUID.randomUUID(), order, 500);
 
         verify(promotionRepository, never()).save(any());
     }
 
     @Test
-    void cancelarUnPedidoSinPagarDevuelveElCuponYBajaElContador() {
+    void cancellingAnUnpaidOrderReturnsTheCouponAndLowersTheCounter() {
         // Sin esto, el pedido sustituido o caducado se queda con el cupón gastado: el comprador no puede
         // usarlo en el pedido que SÍ paga (tope por persona) y el cupón consume un uso que nadie disfrutó.
         UUID promo = UUID.randomUUID();
-        UUID pedido = UUID.randomUUID();
-        PromotionRedemptionEntity canje = PromotionRedemptionEntity.builder().promotionId(promo)
-                .userId(UUID.randomUUID()).orderId(pedido).amountCents(500).build();
-        when(redemptionRepository.findByOrderId(pedido)).thenReturn(List.of(canje));
+        UUID order = UUID.randomUUID();
+        PromotionRedemptionEntity redemption = PromotionRedemptionEntity.builder().promotionId(promo)
+                .userId(UUID.randomUUID()).orderId(order).amountCents(500).build();
+        when(redemptionRepository.findByOrderId(order)).thenReturn(List.of(redemption));
 
-        assertThat(service.liberaCanje(pedido)).isEqualTo(1);
+        assertThat(service.releaseRedemption(order)).isEqualTo(1);
 
         verify(promotionRepository).devuelveUso(eq(promo), any());
-        verify(redemptionRepository).deleteAll(List.of(canje));
+        verify(redemptionRepository).deleteAll(List.of(redemption));
     }
 
     /** El último uso se lo lleva UN pedido: si la reserva no encuentra sitio, el pedido no sale con descuento. */
     @Test
-    void siElCuponSeAgotaMientrasSePagaElPedidoSeRechaza() {
+    void ifTheCouponRunsOutDuringPaymentTheOrderIsRejected() {
         UUID promo = UUID.randomUUID();
         when(promotionRepository.findById(promo))
                 .thenReturn(Optional.of(promo("X", "10", PromotionScope.ALL, PromotionKind.COUPON)));
-        when(promotionRepository.reservaUso(eq(promo), any())).thenReturn(0);
+        when(promotionRepository.reserveUse(eq(promo), any())).thenReturn(0);
         UUID comprador = UUID.randomUUID();
-        UUID pedido = UUID.randomUUID();
+        UUID order = UUID.randomUUID();
 
-        assertThatThrownBy(() -> service.recordUse(promo, comprador, pedido, 500)).isInstanceOf(BusinessException.class)
+        assertThatThrownBy(() -> service.recordUse(promo, comprador, order, 500)).isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("code", "COUPON_JUST_EXHAUSTED");
         verify(redemptionRepository, never()).save(any());
     }
 
     /** Dos pedidos a la vez de la misma persona con un cupón de un uso por persona: el segundo no lo gasta. */
     @Test
-    void elTopePorPersonaSeVuelveAMirarConElCuponReservado() {
+    void thePerPersonCapIsCheckedAgainWithTheCouponReserved() {
         UUID promo = UUID.randomUUID();
         UUID comprador = UUID.randomUUID();
-        UUID pedido = UUID.randomUUID();
+        UUID order = UUID.randomUUID();
         PromotionEntity p = promo("X", "10", PromotionScope.ALL, PromotionKind.COUPON);
         p.setId(promo);
         p.setMaxUsesPerUser(1);
         when(promotionRepository.findById(promo)).thenReturn(Optional.of(p));
-        when(promotionRepository.reservaUso(eq(promo), any())).thenReturn(1);
+        when(promotionRepository.reserveUse(eq(promo), any())).thenReturn(1);
         when(redemptionRepository.countByPromotionIdAndUserId(promo, comprador)).thenReturn(1L);
 
-        assertThatThrownBy(() -> service.recordUse(promo, comprador, pedido, 500))
+        assertThatThrownBy(() -> service.recordUse(promo, comprador, order, 500))
                 .isInstanceOf(BusinessException.class);
     }
 
     @Test
-    void liberarElCuponDeUnPedidoSinCuponNoTocaNada() {
-        UUID pedido = UUID.randomUUID();
-        when(redemptionRepository.findByOrderId(pedido)).thenReturn(List.of());
+    void releasingTheCouponOfAnOrderWithoutCouponTouchesNothing() {
+        UUID order = UUID.randomUUID();
+        when(redemptionRepository.findByOrderId(order)).thenReturn(List.of());
 
-        assertThat(service.liberaCanje(pedido)).isZero();
-        assertThat(service.liberaCanje(null)).isZero();
+        assertThat(service.releaseRedemption(order)).isZero();
+        assertThat(service.releaseRedemption(null)).isZero();
 
         verify(promotionRepository, never()).save(any());
     }
@@ -453,7 +453,7 @@ class PromotionServiceTest {
 
     /** Una promoción global no filtra nada: el botón lleva al catálogo entero (vacío = sin filtro). */
     @Test
-    void reachFilterDeUnaPromocionGlobalNoFiltra() {
+    void reachFilterOfAGlobalPromotionDoesNotFilter() {
         PromotionEntity p = promo("Invierno", "30", PromotionScope.ALL, PromotionKind.SEASONAL);
         when(promotionRepository.findById(p.getId())).thenReturn(java.util.Optional.of(p));
 
@@ -462,30 +462,30 @@ class PromotionServiceTest {
 
     /** Alcance por productos: solo pasan los IDs objetivo. */
     @Test
-    void reachFilterPorProductoSoloDejaPasarLosObjetivo() {
+    void reachFilterByProductOnlyLetsTargetsThrough() {
         PromotionEntity p = promo("Selección", "20", PromotionScope.PRODUCT, PromotionKind.FLASH);
-        ProductEntity dentro = producto(null);
-        ProductEntity fuera = producto(null);
+        ProductEntity inside = producto(null);
+        ProductEntity outside = producto(null);
         when(promotionRepository.findById(p.getId())).thenReturn(java.util.Optional.of(p));
         when(targetRepository.findByPromotionId(p.getId()))
-                .thenReturn(List.of(PromotionTargetEntity.builder().productId(dentro.getId()).build()));
+                .thenReturn(List.of(PromotionTargetEntity.builder().productId(inside.getId()).build()));
 
         java.util.function.Predicate<ProductEntity> f = service.reachFilter(p.getId()).orElseThrow();
-        assertThat(f.test(dentro)).isTrue();
-        assertThat(f.test(fuera)).isFalse();
+        assertThat(f.test(inside)).isTrue();
+        assertThat(f.test(outside)).isFalse();
     }
 
     /** Alcance por categoría: cuenta la jerarquía (un producto de una subcategoría de la objetivo entra). */
     @Test
-    void reachFilterPorCategoriaCuentaLaJerarquia() {
+    void reachFilterByCategoryCountsTheHierarchy() {
         UUID padre = UUID.randomUUID();
         UUID hijo = UUID.randomUUID();
         CategoryEntity catPadre = new CategoryEntity();
         catPadre.setId(padre);
-        CategoryEntity catHijo = new CategoryEntity();
-        catHijo.setId(hijo);
-        catHijo.setParent(catPadre);
-        when(categoryRepository.findById(hijo)).thenReturn(java.util.Optional.of(catHijo));
+        CategoryEntity childCategory = new CategoryEntity();
+        childCategory.setId(hijo);
+        childCategory.setParent(catPadre);
+        when(categoryRepository.findById(hijo)).thenReturn(java.util.Optional.of(childCategory));
         when(categoryRepository.findById(padre)).thenReturn(java.util.Optional.of(catPadre));
 
         PromotionEntity p = promo("Ropa", "25", PromotionScope.CATEGORY, PromotionKind.SEASONAL);
@@ -500,7 +500,7 @@ class PromotionServiceTest {
 
     /** Una promoción que no está viva (o no existe) no filtra: cae al catálogo completo. */
     @Test
-    void reachFilterDeUnaPromocionApagadaNoFiltra() {
+    void reachFilterOfADisabledPromotionDoesNotFilter() {
         PromotionEntity p = promo("Apagada", "40", PromotionScope.PRODUCT, PromotionKind.FLASH);
         p.setActive(false);
         when(promotionRepository.findById(p.getId())).thenReturn(java.util.Optional.of(p));

@@ -39,9 +39,9 @@ class CookieHardeningTest {
     private static final String CSRF_COOKIE = "XSRF-TOKEN";
 
     /** Guarda un token CSRF con el repositorio configurado y devuelve la cookie resultante. */
-    private Cookie cookieCsrfCon(boolean entornoHttps) {
+    private Cookie csrfCookieWith(boolean httpsEnvironment) {
         DefaultSecurityConfig config = new DefaultSecurityConfig();
-        ReflectionTestUtils.setField(config, "secureCookies", entornoHttps);
+        ReflectionTestUtils.setField(config, "secureCookies", httpsEnvironment);
         CookieCsrfTokenRepository repository = config.csrfTokenRepository();
 
         MockHttpServletRequest request = new MockHttpServletRequest();
@@ -59,15 +59,15 @@ class CookieHardeningTest {
      * la envía en peticiones cross-site con efectos.
      */
     @Test
-    void laCookieCsrfLlevaSameSiteLax() {
-        assertThat(cookieCsrfCon(false).getAttribute("SameSite")).isEqualTo("Lax");
-        assertThat(cookieCsrfCon(true).getAttribute("SameSite")).isEqualTo("Lax");
+    void csrfCookieHasSameSiteLax() {
+        assertThat(csrfCookieWith(false).getAttribute("SameSite")).isEqualTo("Lax");
+        assertThat(csrfCookieWith(true).getAttribute("SameSite")).isEqualTo("Lax");
     }
 
     /** Donde hay HTTPS (dev/pre/pro) la cookie CSRF viaja marcada como {@code Secure}. */
     @Test
-    void laCookieCsrfEsSecureEnEntornosHttps() {
-        assertThat(cookieCsrfCon(true).getSecure()).isTrue();
+    void csrfCookieIsSecureInHttpsEnvironments() {
+        assertThat(csrfCookieWith(true).getSecure()).isTrue();
     }
 
     /**
@@ -76,8 +76,8 @@ class CookieHardeningTest {
      * Spring Security de la propia petición.
      */
     @Test
-    void enLocalSobreHttpLaCookieCsrfNoSeMarcaSecure() {
-        assertThat(cookieCsrfCon(false).getSecure()).isFalse();
+    void locallyOverHttpTheCsrfCookieIsNotMarkedSecure() {
+        assertThat(csrfCookieWith(false).getSecure()).isFalse();
     }
 
     /**
@@ -86,8 +86,8 @@ class CookieHardeningTest {
      * es {@code HttpOnly}, ver abajo). Se fija por test para que nadie lo «arregle» y rompa el login.
      */
     @Test
-    void laCookieCsrfSigueSiendoLegiblePorJavaScript() {
-        assertThat(cookieCsrfCon(true).isHttpOnly()).isFalse();
+    void csrfCookieRemainsReadableByJavaScript() {
+        assertThat(csrfCookieWith(true).isHttpOnly()).isFalse();
     }
 
     /**
@@ -96,36 +96,36 @@ class CookieHardeningTest {
      * {@code JSESSIONID} desde estas propiedades.
      */
     @Test
-    void laCookieDeSesionEstaEndurecidaEnLaConfiguracion() {
-        assertThat(propiedad("application.yml", "server.servlet.session.cookie.same-site")).isEqualTo("lax");
-        assertThat(propiedad("application.yml", "server.servlet.session.cookie.http-only")).isEqualTo(true);
+    void sessionCookieIsHardenedInTheConfiguration() {
+        assertThat(property("application.yml", "server.servlet.session.cookie.same-site")).isEqualTo("lax");
+        assertThat(property("application.yml", "server.servlet.session.cookie.http-only")).isEqualTo(true);
 
         // Los TRES perfiles que existen y van por HTTPS. Aquí decía «dev», un perfil que se retiró con
         // Railway el 25-sep-2026 y que ningún overlay activaba; la prueba seguía leyéndolo y en local
         // pasaba igual, porque el fichero sobrevivía compilado en target/. Solo se cayó en el CI, que
         // construye limpio. Si mañana nace otro entorno, va en esta lista.
-        for (String perfil : List.of("application-des.yml", "application-pre.yml", "application-pro.yml")) {
-            assertThat(propiedad(perfil, "server.servlet.session.cookie.secure"))
-                    .as("la cookie de sesión debe ser Secure en %s (va por HTTPS)", perfil).isEqualTo(true);
-            assertThat(propiedad(perfil, "server.servlet.session.cookie.same-site"))
-                    .as("SameSite no se debe perder al sobrescribir la sección en %s", perfil).isEqualTo("lax");
+        for (String profile : List.of("application-des.yml", "application-pre.yml", "application-pro.yml")) {
+            assertThat(property(profile, "server.servlet.session.cookie.secure"))
+                    .as("la cookie de sesión debe ser Secure en %s (va por HTTPS)", profile).isEqualTo(true);
+            assertThat(property(profile, "server.servlet.session.cookie.same-site"))
+                    .as("SameSite no se debe perder al sobrescribir la sección en %s", profile).isEqualTo("lax");
         }
     }
 
     /** Lee una propiedad de un YAML del classpath sin arrancar el contexto. */
-    private Object propiedad(String fichero, String clave) {
+    private Object property(String file, String clave) {
         try {
-            List<PropertySource<?>> fuentes = new YamlPropertySourceLoader().load(fichero,
-                    new ClassPathResource(fichero));
-            for (PropertySource<?> fuente : fuentes) {
-                Object valor = fuente.getProperty(clave);
+            List<PropertySource<?>> fuentes = new YamlPropertySourceLoader().load(file,
+                    new ClassPathResource(file));
+            for (PropertySource<?> source : fuentes) {
+                Object valor = source.getProperty(clave);
                 if (valor != null) {
                     return valor;
                 }
             }
             return null;
         } catch (IOException e) {
-            throw new UncheckedIOException("No se pudo leer " + fichero, e);
+            throw new UncheckedIOException("No se pudo leer " + file, e);
         }
     }
 }

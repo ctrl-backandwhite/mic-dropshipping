@@ -76,8 +76,8 @@ class AcademyEnrollmentUseCaseImplTest {
         UUID id = UUID.randomUUID();
         when(academyEnrollmentRepository.getById(id)).thenReturn(null);
 
-        Map<String, Number> progreso = Map.of("progressPct", 10);
-        assertThatThrownBy(() -> useCase.updateProgress(UUID.randomUUID(), id, progreso))
+        Map<String, Number> progress = Map.of("progressPct", 10);
+        assertThatThrownBy(() -> useCase.updateProgress(UUID.randomUUID(), id, progress))
                 .isInstanceOf(NotFoundException.class);
     }
 
@@ -85,11 +85,11 @@ class AcademyEnrollmentUseCaseImplTest {
     void updateProgress_throwsWhenNotOwner() {
         // IDOR: la matrícula existe pero es de OTRO usuario → 404 y no se toca.
         UUID id = UUID.randomUUID();
-        AcademyEnrollment ajeno = AcademyEnrollment.builder().id(id).userId(UUID.randomUUID()).build();
-        when(academyEnrollmentRepository.getById(id)).thenReturn(ajeno);
+        AcademyEnrollment someoneElses = AcademyEnrollment.builder().id(id).userId(UUID.randomUUID()).build();
+        when(academyEnrollmentRepository.getById(id)).thenReturn(someoneElses);
 
-        Map<String, Number> progreso = Map.of("progressPct", 10);
-        assertThatThrownBy(() -> useCase.updateProgress(UUID.randomUUID(), id, progreso))
+        Map<String, Number> progress = Map.of("progressPct", 10);
+        assertThatThrownBy(() -> useCase.updateProgress(UUID.randomUUID(), id, progress))
                 .isInstanceOf(NotFoundException.class);
         verify(academyEnrollmentRepository, never()).update(any());
     }

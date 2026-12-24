@@ -19,22 +19,22 @@ class PushCategoryTest {
     @ParameterizedTest
     @ValueSource(strings = {"ORDER_PAID", "ORDER_REFUNDED", "ORDER_SHIPPED", "ORDER_DELIVERED",
             "ORDER_OUT_FOR_DELIVERY", "ORDER_PARCEL_DELIVERED", "ORDER_SHIPMENT_INCIDENT"})
-    void losAvisosDePedidoSonPedido(String tipo) {
-        assertThat(PushCategory.deTipo(tipo)).isEqualTo(PushCategory.PEDIDO);
+    void orderNoticesAreOrder(String kind) {
+        assertThat(PushCategory.ofType(kind)).isEqualTo(PushCategory.PEDIDO);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"NEW_PRODUCTS", "VIEWED_PRODUCTS", "PROMOTION_STARTED", "ADMIN_BROADCAST",
             "AFFILIATE_COMMISSION", "AFFILIATE_APPROVED"})
-    void ofertasNovedadesYAfiliadosSonMarketing(String tipo) {
-        assertThat(PushCategory.deTipo(tipo)).isEqualTo(PushCategory.MARKETING);
+    void offersNewArrivalsAndAffiliatesAreMarketing(String kind) {
+        assertThat(PushCategory.ofType(kind)).isEqualTo(PushCategory.MARKETING);
     }
 
     /** Soporte, planes y mensajes dirigidos no pertenecen a ningún interruptor: salen siempre. */
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"SUPPORT_REPLY", "ADMIN_MESSAGE", "PLAN_ACTIVATED", ""})
-    void lo_demas_no_tiene_categoria(String tipo) {
-        assertThat(PushCategory.deTipo(tipo)).isNull();
+    void the_rest_has_no_category(String kind) {
+        assertThat(PushCategory.ofType(kind)).isNull();
     }
 }

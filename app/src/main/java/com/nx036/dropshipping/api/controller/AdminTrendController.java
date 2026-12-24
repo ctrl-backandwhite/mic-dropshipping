@@ -31,10 +31,10 @@ public class AdminTrendController {
     @PostMapping("/recompute")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Map<String, Object>> recompute() {
-        int conVentas = trendScoreService.recompute();
+        int withSales = trendScoreService.recompute();
         // Se devuelve cuántos productos tienen ventas, no cuántas filas se actualizaron: lo segundo es
         // siempre el catálogo entero y no dice nada. Lo primero es exactamente cuántos pueden aparecer en
         // «Tendencia ahora», que es lo que el admin quiere saber al pulsar el botón.
-        return ResponseEntity.ok(Map.of("productsWithSales", conVentas));
+        return ResponseEntity.ok(Map.of("productsWithSales", withSales));
     }
 }

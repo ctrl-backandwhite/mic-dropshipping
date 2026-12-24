@@ -32,7 +32,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import static com.nx036.dropshipping.config.FulfillmentTestUtil.unSoloTransportista;
+import static com.nx036.dropshipping.config.FulfillmentTestUtil.aSingleCarrier;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -84,7 +84,7 @@ class Cov08FulfillmentPushTest {
     }
 
     private FulfillmentService build(FulfillmentProvider activeProvider) {
-        return new FulfillmentService(orderRepository, trackingRepository, unSoloTransportista(activeProvider),
+        return new FulfillmentService(orderRepository, trackingRepository, aSingleCarrier(activeProvider),
                 userRepository, orderEmailService, new ObjectMapper(), cipher, mock(OpsAlertService.class),
                 shipmentRepository, mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class),
                 readyPurchases(), mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
@@ -100,7 +100,7 @@ class Cov08FulfillmentPushTest {
     }
 
     @Test
-    void unCuerpoQueNoEsJsonSeDescartaSinTocarNada() {
+    void aNonJsonBodyIsDiscardedWithoutTouchingAnything() {
         service.applyYunExpressPush("esto no es json {");
 
         verify(orderRepository, never()).save(any());
@@ -108,7 +108,7 @@ class Cov08FulfillmentPushTest {
     }
 
     @Test
-    void elContenidoCifradoSeDescifraAntesDeAplicarlo() {
+    void theEncryptedContentIsDecryptedBeforeApplyingIt() {
         // La política de cifrado del console puede estar activada; si no se descifrara, el push válido se
         // perdería y el cliente no vería avanzar su envío hasta el siguiente sondeo.
         when(cipher.decrypt("AAAA")).thenReturn("{\"waybill_number\":\"WB-1\",\"track_events\":[{}]}");
@@ -123,7 +123,7 @@ class Cov08FulfillmentPushTest {
     }
 
     @Test
-    void unEventoDeUnPedidoDesconocidoSeIgnora() {
+    void anEventOfAnUnknownOrderIsIgnored() {
         service.applyYunExpressPush("{\"waybill_number\":\"WB-DESCONOCIDA\",\"track_events\":[{}]}");
 
         verify(trackingRepository, never()).save(any());
@@ -131,20 +131,20 @@ class Cov08FulfillmentPushTest {
     }
 
     @Test
-    void siElProveedorActivoNoEsYunExpressElPushSeIgnora() {
+    void ifTheActiveProviderIsNotYunExpressThePushIsIgnored() {
         // El formato del evento es propio del transportista: interpretarlo con otro proveedor activo
         // metería estados inventados en el timeline.
-        FulfillmentService conOtroProveedor = build(mock(FulfillmentProvider.class));
+        FulfillmentService withAnotherProvider = build(mock(FulfillmentProvider.class));
         when(orderRepository.findByTrackingNumber("WB-1")).thenReturn(Optional.of(order));
 
-        conOtroProveedor.applyYunExpressPush("{\"waybill_number\":\"WB-1\",\"track_events\":[{}]}");
+        withAnotherProvider.applyYunExpressPush("{\"waybill_number\":\"WB-1\",\"track_events\":[{}]}");
 
         verify(trackingRepository, never()).save(any());
         verify(orderRepository, never()).save(any());
     }
 
     @Test
-    void unEventoSinDescripcionNoEntraEnElTimeline() {
+    void anEventWithoutDescriptionDoesNotEnterTheTimeline() {
         // Una fila vacía en el seguimiento del cliente no informa de nada y ensucia el historial.
         when(orderRepository.findByTrackingNumber("WB-1")).thenReturn(Optional.of(order));
         providerReturns(step(OrderStatus.SHIPPED, "   "));
@@ -156,7 +156,7 @@ class Cov08FulfillmentPushTest {
     }
 
     @Test
-    void unEventoYaRegistradoNoSeDuplica() {
+    void anAlreadyRecordedEventIsNotDuplicated() {
         // El transportista reenvía el mismo evento cuando no recibe confirmación; sin dedup el cliente
         // vería el mismo paso repetido.
         when(orderRepository.findByTrackingNumber("WB-1")).thenReturn(Optional.of(order));
@@ -172,7 +172,7 @@ class Cov08FulfillmentPushTest {
     }
 
     @Test
-    void elPedidoSeResuelvePorNuestroNumeroDeClienteCuandoLaGuiaNoLoIdentifica() {
+    void theOrderIsResolvedByOurCustomerNumberWhenTheWaybillDoesNotIdentifyIt() {
         when(orderRepository.findByOrderNumber("NX-PUSH-1")).thenReturn(Optional.of(order));
         providerReturns(step(OrderStatus.DELIVERED, "Entregado"));
 
@@ -187,7 +187,7 @@ class Cov08FulfillmentPushTest {
      * perdían y el bulto solo avanzaba por el sondeo.
      */
     @Test
-    void elAvisoDeUnSegundoBultoEncuentraSuPedidoPorLaGuiaDelBulto() {
+    void aSecondParcelNoticeFindsItsOrderByTheParcelWaybill() {
         OrderShipmentEntity segundo = OrderShipmentEntity.builder().orderId(order.getId()).sequenceNo(2)
                 .waybillNumber("WB-BULTO-2").build();
         when(shipmentRepository.findByWaybillNumber("WB-BULTO-2")).thenReturn(Optional.of(segundo));
@@ -200,7 +200,7 @@ class Cov08FulfillmentPushTest {
     }
 
     @Test
-    void elAvisoDeUnSegundoBultoEncuentraSuPedidoPorElNumeroConSufijo() {
+    void aSecondParcelNoticeFindsItsOrderByTheSuffixedNumber() {
         when(orderRepository.findByOrderNumber("NX-1796735158-7081-2")).thenReturn(Optional.empty());
         when(orderRepository.findByOrderNumber("NX-1796735158-7081")).thenReturn(Optional.of(order));
         providerReturns(step(OrderStatus.SHIPPED, "En reparto"));
@@ -211,7 +211,7 @@ class Cov08FulfillmentPushTest {
     }
 
     @Test
-    void elPedidoSeResuelveTambienPorLaGuiaAnidadaEnTrackInfo() {
+    void theOrderIsAlsoResolvedByTheWaybillNestedInTrackInfo() {
         when(orderRepository.findByTrackingNumber("WB-ANIDADA")).thenReturn(Optional.of(order));
         providerReturns(step(OrderStatus.SHIPPED, "En reparto"));
 
@@ -222,7 +222,7 @@ class Cov08FulfillmentPushTest {
     }
 
     @Test
-    void losEventosAnidadosEnTrackInfoMandanSobreLosDeLaRaiz() {
+    void eventsNestedInTrackInfoPrevailOverRootOnes() {
         // El sobre trae a veces las dos formas; leer la de la raíz cuando la anidada viene rellena
         // aplicaría un histórico vacío y perdería el evento.
         when(orderRepository.findByTrackingNumber("WB-1")).thenReturn(Optional.of(order));
@@ -231,13 +231,13 @@ class Cov08FulfillmentPushTest {
         service.applyYunExpressPush("{\"waybill_number\":\"WB-1\",\"track_events\":[],"
                 + "\"track_Info\":{\"track_events\":[{\"track_node_code\":\"ANIDADO\"}]}}");
 
-        ArgumentCaptor<JsonNode> eventos = ArgumentCaptor.forClass(JsonNode.class);
-        verify(provider).toSnapshot(eventos.capture(), anyString());
-        assertThat(eventos.getValue().toString()).contains("ANIDADO");
+        ArgumentCaptor<JsonNode> events = ArgumentCaptor.forClass(JsonNode.class);
+        verify(provider).toSnapshot(events.capture(), anyString());
+        assertThat(events.getValue().toString()).contains("ANIDADO");
     }
 
     @Test
-    void elUltimoEventoDelPushQuedaComoEstadoDeSeguimiento() {
+    void theLastPushEventBecomesTheTrackingStatus() {
         when(orderRepository.findByTrackingNumber("WB-1")).thenReturn(Optional.of(order));
         providerReturns(step(OrderStatus.SHIPPED, "En reparto"), step(OrderStatus.DELIVERED, "Entregado"));
 
@@ -258,7 +258,7 @@ class Cov08FulfillmentPushTest {
     }
 
     @Test
-    void unPasoDelPushSeGuardaPeroYaNoMandaUnCorreoPorSiMismo() {
+    void aPushStepIsSavedButNoLongerSendsAnEmailOnItsOwn() {
         // El aviso es por FASE del bulto y lo da el sondeo (uno por bulto y fase). El push solo completa el
         // timeline: un correo por cada paso del push era justo el goteo de avisos que se ha quitado.
         when(orderRepository.findByTrackingNumber("YT-1")).thenReturn(Optional.of(order));

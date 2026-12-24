@@ -26,21 +26,21 @@ public interface SupplierPurchaseRepository extends JpaRepository<SupplierPurcha
     List<SupplierPurchaseEntity> findByStatusInOrderByCreatedAtAsc(Collection<SupplierPurchaseStatus> statuses);
 
     /** Una fila de la cola: qué compra es y cuántas tiene su comprador en TODA la cola, no solo en la página. */
-    interface FilaDeLaCola {
+    interface QueueRow {
         UUID getId();
 
-        int getComprasDelComprador();
+        int getBuyerPurchases();
     }
 
     /** De quién es un pedido: la persona que lo hizo o, si entró por la API de socios, el socio. */
-    interface CompradorDelPedido {
+    interface OrderBuyer {
         UUID getPedidoId();
 
         UUID getCompradorId();
 
-        String getNombre();
+        String getDisplayName();
 
-        String getCorreo();
+        String getEmailAddress();
     }
 
     /**
@@ -72,7 +72,7 @@ public interface SupplierPurchaseRepository extends JpaRepository<SupplierPurcha
                AND (:busca = '' OR strpos(lower(concat_ws(' ', o.order_number, u.email, u.first_name,
                     u.last_name_1, u.last_name_2, u.display_name, u.company_name, s.name)), lower(:busca)) > 0)
             """, nativeQuery = true)
-    Page<FilaDeLaCola> colaPorComprador(@Param("estados") Collection<String> estados, @Param("busca") String busca,
+    Page<QueueRow> queueByBuyer(@Param("estados") Collection<String> statuses, @Param("busca") String wanted,
             Pageable pageable);
 
     /** Los compradores de varios pedidos en UNA consulta. Un pedido sin dueño no devuelve fila. */
@@ -87,7 +87,7 @@ public interface SupplierPurchaseRepository extends JpaRepository<SupplierPurcha
               LEFT JOIN users d ON d.id = s.owner_user_id
              WHERE o.id IN (:pedidos) AND COALESCE(u.id, s.id) IS NOT NULL
             """, nativeQuery = true)
-    List<CompradorDelPedido> compradoresDe(@Param("pedidos") Collection<UUID> pedidos);
+    List<OrderBuyer> compradoresDe(@Param("pedidos") Collection<UUID> orders);
 
     /**
      * La cola de EXPORTACIÓN: como la de trabajo, pero solo lo que aún no se ha volcado a un fichero

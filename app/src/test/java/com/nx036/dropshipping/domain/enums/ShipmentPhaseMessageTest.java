@@ -9,36 +9,36 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Cada fase avisable tiene su texto en los 8 idiomas; faltar uno mandaría el correo en otro idioma. */
 class ShipmentPhaseMessageTest {
 
-    private static final List<String> IDIOMAS = List.of("es", "en", "pt", "zh", "fr", "de", "it", "nl");
+    private static final List<String> LANGUAGES = List.of("es", "en", "pt", "zh", "fr", "de", "it", "nl");
 
     @Test
-    void todasLasFasesConAvisoTienenTituloYCuerpoEnLosOchoIdiomas() {
-        for (ShipmentPhase fase : ShipmentPhase.values()) {
-            if (fase.eventType() == null) {
+    void allPhasesWithNoticeHaveTitleAndBodyInTheEightLanguages() {
+        for (ShipmentPhase phase : ShipmentPhase.values()) {
+            if (phase.eventType() == null) {
                 continue;
             }
-            ShipmentPhaseMessage mensaje = ShipmentPhaseMessage.of(fase);
-            assertThat(mensaje).as(fase.name()).isNotNull();
-            for (String idioma : IDIOMAS) {
-                assertThat(mensaje.title(idioma)).as(fase + "/" + idioma).isNotBlank();
-                assertThat(mensaje.body(idioma, "NX-7")).as(fase + "/" + idioma).contains("NX-7")
+            ShipmentPhaseMessage message = ShipmentPhaseMessage.of(phase);
+            assertThat(message).as(phase.name()).isNotNull();
+            for (String language : LANGUAGES) {
+                assertThat(message.title(language)).as(phase + "/" + language).isNotBlank();
+                assertThat(message.body(language, "NX-7")).as(phase + "/" + language).contains("NX-7")
                         .doesNotContain("{order}");
-                assertThat(ShipmentPhaseMessage.ddu(idioma)).isNotBlank();
+                assertThat(ShipmentPhaseMessage.ddu(language)).isNotBlank();
             }
         }
     }
 
     @Test
-    void losTextosDeCadaIdiomaSonDistintosEntreSi() {
+    void theTextsOfEachLanguageDifferFromEachOther() {
         // Colar el texto alemán en el hueco del italiano compila igual: se comprueba que los ocho difieren.
-        for (ShipmentPhase fase : List.of(ShipmentPhase.EN_REPARTO, ShipmentPhase.INCIDENCIA)) {
-            ShipmentPhaseMessage mensaje = ShipmentPhaseMessage.of(fase);
-            assertThat(IDIOMAS.stream().map(mensaje::title).distinct()).hasSize(8);
+        for (ShipmentPhase phase : List.of(ShipmentPhase.EN_REPARTO, ShipmentPhase.INCIDENCIA)) {
+            ShipmentPhaseMessage message = ShipmentPhaseMessage.of(phase);
+            assertThat(LANGUAGES.stream().map(message::title).distinct()).hasSize(8);
         }
     }
 
     @Test
-    void unIdiomaDesconocidoCaeEnEspanolYElCorreoResaltaElPedido() {
+    void anUnknownLanguageFallsBackToSpanishAndTheEmailHighlightsTheOrder() {
         assertThat(ShipmentPhaseMessage.OUT_FOR_DELIVERY.title("xx"))
                 .isEqualTo(ShipmentPhaseMessage.OUT_FOR_DELIVERY.title("es"));
         assertThat(ShipmentPhaseMessage.OUT_FOR_DELIVERY.title(null))
@@ -48,22 +48,22 @@ class ShipmentPhaseMessageTest {
     }
 
     @Test
-    void elImpuestoSeRecuerdaAlSalirYEnElReparto() {
-        assertThat(ShipmentPhaseMessage.SHIPPED.recuerdaElImpuesto()).isTrue();
-        assertThat(ShipmentPhaseMessage.OUT_FOR_DELIVERY.recuerdaElImpuesto()).isTrue();
-        assertThat(ShipmentPhaseMessage.INCIDENT.recuerdaElImpuesto()).isFalse();
-        assertThat(ShipmentPhaseMessage.DELIVERED.recuerdaElImpuesto()).isFalse();
+    void theTaxIsRemindedOnDepartureAndOnDelivery() {
+        assertThat(ShipmentPhaseMessage.SHIPPED.rememberTax()).isTrue();
+        assertThat(ShipmentPhaseMessage.OUT_FOR_DELIVERY.rememberTax()).isTrue();
+        assertThat(ShipmentPhaseMessage.INCIDENT.rememberTax()).isFalse();
+        assertThat(ShipmentPhaseMessage.DELIVERED.rememberTax()).isFalse();
         assertThat(ShipmentPhaseMessage.of(ShipmentPhase.EN_ALMACEN)).isNull();
         assertThat(ShipmentPhaseMessage.of(null)).isNull();
     }
 
     @Test
-    void elTextoDelPaqueteSeTraduce() {
+    void thePackageTextIsTranslated() {
         assertThat(ShipmentPhaseMessage.parcel("en", 1, 2)).isEqualTo("Parcel 1 of 2");
         assertThat(ShipmentPhaseMessage.parcel(null, 2, 3)).isEqualTo("Paquete 2 de 3");
         assertThat(ShipmentPhaseMessage.parcel("zh", 1, 2)).isEqualTo("包裹 1/2");
-        for (String idioma : IDIOMAS) {
-            assertThat(ShipmentPhaseMessage.parcel(idioma, 1, 2)).isNotBlank();
+        for (String language : LANGUAGES) {
+            assertThat(ShipmentPhaseMessage.parcel(language, 1, 2)).isNotBlank();
         }
     }
 }

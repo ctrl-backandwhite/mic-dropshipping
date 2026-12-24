@@ -42,7 +42,7 @@ class PartnerAndEdgeAuthorizationIT extends BaseIntegration {
     // ---------------------------------------------------------------------------------------------
 
     @Test
-    void partnerCatalog_conScopeCatalogRead_noEsProhibido() {
+    void partnerCatalog_withCatalogReadScope_isNotForbidden() {
         Integer status = client.get().uri(PARTNER_CATALOG_PRODUCTS)
                 .header("Authorization", bearer(jwt.partnerToken(List.of("catalog.read")))).exchange()
                 .returnResult(Void.class).getStatus().value();
@@ -51,12 +51,12 @@ class PartnerAndEdgeAuthorizationIT extends BaseIntegration {
     }
 
     @Test
-    void partnerCatalog_sinBearer_es401() {
+    void partnerCatalog_withoutBearer_is401() {
         client.get().uri(PARTNER_CATALOG_PRODUCTS).exchange().expectStatus().isUnauthorized();
     }
 
     @Test
-    void partnerCatalog_conScopeEquivocado_es403() {
+    void partnerCatalog_withWrongScope_is403() {
         client.get().uri(PARTNER_CATALOG_PRODUCTS)
                 .header("Authorization", bearer(jwt.partnerToken(List.of("shop.sync")))).exchange().expectStatus()
                 .isForbidden();
@@ -67,7 +67,7 @@ class PartnerAndEdgeAuthorizationIT extends BaseIntegration {
     // ---------------------------------------------------------------------------------------------
 
     @Test
-    void partnerOrders_conScopeOrdersWrite_noEsProhibido() {
+    void partnerOrders_withOrdersWriteScope_isNotForbidden() {
         Integer status = client.post().uri(PARTNER_ORDERS)
                 .header("Authorization", bearer(jwt.partnerToken(List.of("orders.write"))))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().returnResult(Void.class).getStatus()
@@ -77,7 +77,7 @@ class PartnerAndEdgeAuthorizationIT extends BaseIntegration {
     }
 
     @Test
-    void partnerOrders_conScopeSoloCatalogRead_es403() {
+    void partnerOrders_withOnlyCatalogReadScope_is403() {
         client.post().uri(PARTNER_ORDERS).header("Authorization", bearer(jwt.partnerToken(List.of("catalog.read"))))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isForbidden();
     }
@@ -87,7 +87,7 @@ class PartnerAndEdgeAuthorizationIT extends BaseIntegration {
     // ---------------------------------------------------------------------------------------------
 
     @Test
-    void webhookStripe_sinFirmaNiCuerpoValido_noEs401Ni403() {
+    void webhookStripe_withoutSignatureOrValidBody_isNeither401Nor403() {
         Integer status = client.post().uri(WEBHOOK_STRIPE).contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"invalid\":true}").exchange().returnResult(Void.class).getStatus().value();
 
@@ -124,7 +124,7 @@ class PartnerAndEdgeAuthorizationIT extends BaseIntegration {
     // ---------------------------------------------------------------------------------------------
 
     @Test
-    void partnerOrderById_sinBearer_es401() {
+    void partnerOrderById_withoutBearer_is401() {
         client.get().uri(PARTNER_ORDERS + "/" + UUID.randomUUID()).exchange().expectStatus().isUnauthorized();
     }
 }

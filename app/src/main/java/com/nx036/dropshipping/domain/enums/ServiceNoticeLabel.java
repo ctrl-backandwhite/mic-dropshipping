@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.domain.enums;
 
-import com.nx036.dropshipping.common.domain.enums.Idiomas;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 import com.nx036.dropshipping.domain.enums.OrderEmailLabel.Translations;
 
 import java.util.Map;
@@ -13,7 +13,7 @@ import java.util.Map;
  *
  * <p>Las variables van entre llaves ({@code {subject}}, {@code {n}}...) y se sustituyen con {@link #of(String, Map)}.
  * Norma de trato: tú (es, it), du (de), je (nl), usted (pt-PT), vous (fr), 您 (zh). Lo vigila
- * {@code TextosOchoIdiomasTest}.
+ * {@code EightLanguageTextsTest}.
  */
 public enum ServiceNoticeLabel {
     PROMO_BODY(new Translations("Ya está activa: {discount} en {scope}.", "It's live now: {discount} on {scope}.",
@@ -482,15 +482,15 @@ public enum ServiceNoticeLabel {
 
     /** Texto en el idioma pedido (acepta «pt-BR», «ZH_cn»...); español si no es uno de los ocho. */
     public String of(String lang) {
-        return translations.forLanguage(Idiomas.corto(lang));
+        return translations.forLanguage(Languages.shortened(lang));
     }
 
     /** Texto con cada {@code {clave}} sustituida por su valor. */
     public String of(String lang, Map<String, ?> variables) {
-        String texto = of(lang);
+        String text = of(lang);
         for (Map.Entry<String, ?> v : variables.entrySet()) {
-            texto = texto.replace("{" + v.getKey() + "}", String.valueOf(v.getValue()));
+            text = text.replace("{" + v.getKey() + "}", String.valueOf(v.getValue()));
         }
-        return texto;
+        return text;
     }
 }

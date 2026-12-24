@@ -202,13 +202,13 @@ class WinningProductUseCaseImplTest {
      * coste de cada producto y, con el precio de venta que ya ve en el escaparate, el margen exacto.
      */
     @Test
-    void elCosteDeProveedorNoSaleParaQuienNoEsAdministrador() {
+    void theSupplierCostIsNotExposedToNonAdmins() {
         when(productRepository.findAll()).thenReturn(List.of(product("p1", ProductStatus.ACTIVE, 100, "9.0")));
 
-        List<WinningProduct> resultado = useCase.winning(10, "en");
+        List<WinningProduct> result = useCase.winning(10, "en");
 
-        assertThat(resultado).isNotEmpty();
-        assertThat(resultado.getFirst().getPrice())
+        assertThat(result).isNotEmpty();
+        assertThat(result.getFirst().getPrice())
                 .as("basePrice es el desembolso al proveedor: no viaja a quien no es admin").isNull();
     }
 }

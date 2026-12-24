@@ -2,7 +2,7 @@ package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nx036.dropshipping.domain.enums.EstadoDelAlmacen;
+import com.nx036.dropshipping.domain.enums.WarehouseStatus;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient.CreateRequest;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient.Outcome;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient.RemoteOrder;
@@ -87,7 +87,7 @@ class YunFulfillmentClientTest {
     }
 
     @Test
-    void unaRespuestaSuccessDevuelveElNumeroDeOrdenDelAlmacen() {
+    void aSuccessResponseReturnsTheWarehouseOrderNumber() {
         Outcome out = client.createConsolidationOrder(request(true));
 
         assertThat(out.success()).isTrue();
@@ -96,7 +96,7 @@ class YunFulfillmentClientTest {
     }
 
     @Test
-    void unaRespuestaFailureNoEsUnaExcepcionYConservaElMotivoDelAlmacen() {
+    void aFailureResponseIsNotAnExceptionAndKeepsTheWarehouseReason() {
         // Qué se rompería: si un Failure lanzara excepción, el motivo exacto se perdería y el admin vería
         // «fallo genérico» en vez de «appToken/appKey inválido» o «YT duplicado».
         reply = FAILURE;
@@ -111,7 +111,7 @@ class YunFulfillmentClientTest {
     }
 
     @Test
-    void elSobreLlevaElServicioLasCredencialesYLosParametrosExactosDelPdf() throws IOException {
+    void theEnvelopeHasServiceCredentialsAndTheExactParametersFromThePdf() throws IOException {
         client.createConsolidationOrder(request(false));
 
         String body = lastBody.get();
@@ -131,14 +131,14 @@ class YunFulfillmentClientTest {
     }
 
     @Test
-    void conVerifyEncendidoElSobreManda1AlaRevisionDelAlmacen() throws IOException {
+    void withVerifyOnTheEnvelopeSends1ToWarehouseReview() throws IOException {
         client.createConsolidationOrder(request(true));
 
         assertThat(lastBody.get()).contains("verify&quot;:&quot;1&quot;");
     }
 
     @Test
-    void sinNotaNoSeMandaElCampoComment() {
+    void withoutNoteTheCommentFieldIsNotSent() {
         // «更换包装» no admite observaciones: mandar el campo, aunque sea vacío, invalidaría la orden.
         client.createConsolidationOrder(
                 new CreateRequest("CNCHASHAN", "更换包装", List.of("SF123"), List.of("YT999"), "", true));
@@ -147,7 +147,7 @@ class YunFulfillmentClientTest {
     }
 
     @Test
-    void losCaracteresXmlDelContenidoViajanEscapadosYNoRompenElSobre() {
+    void xmlCharactersInContentTravelEscapedAndDoNotBreakTheEnvelope() {
         client.createConsolidationOrder(
                 new CreateRequest("CNCHASHAN", "更换包装", List.of("A&B<1>"), List.of("YT1"), "nota \"x\" & 'y'", true));
 
@@ -155,7 +155,7 @@ class YunFulfillmentClientTest {
     }
 
     @Test
-    void laListaDeOrdenesDevuelveLosYtParaAclararUnaCreacionDudosa() {
+    void theOrderListReturnsTheYtToClarifyADoubtfulCreation() {
         reply = envelope("{\"ask\":\"Success\",\"message\":\"\",\"pagination\":{\"page\":1,\"pageSize\":\"100\"},"
                 + "\"nextPage\":\"false\",\"count\":\"2\",\"data\":[{\"order_code\":\"0000942512020000A1\","
                 + "\"service_type_name\":\"\\u591a\\u4e2a\\u5feb\\u9012\\u4e00\\u4e2aYT\\u5355\",\"order_status\":\"0\","
@@ -176,7 +176,7 @@ class YunFulfillmentClientTest {
     }
 
     @Test
-    void laListaVaciaRealDeProduccionNoDaOrdenes() {
+    void theRealEmptyProductionListYieldsNoOrders() {
         reply = envelope("{\"ask\":\"Success\",\"message\":\"\",\"pagination\":{\"page\":1,\"pageSize\":\"5\"},"
                 + "\"nextPage\":\"false\",\"count\":\"0\",\"data\":[]}");
 
@@ -184,7 +184,7 @@ class YunFulfillmentClientTest {
     }
 
     @Test
-    void laListaPaginaMientrasElAlmacenDigaNextPageTrue() {
+    void theListPaginatesWhileTheWarehouseSaysNextPageTrue() {
         reply = envelope("{\"ask\":\"Success\",\"message\":\"\",\"nextPage\":\"true\",\"count\":\"1\",\"data\":"
                 + "[{\"order_code\":\"P1\",\"order_status\":\"0\",\"domestic_number\":\"\",\"tracking_number\":\"YT1\"}]}");
 
@@ -193,7 +193,7 @@ class YunFulfillmentClientTest {
     }
 
     @Test
-    void unFailureDeLaListaSeTrataComoFalloDeTransporteNoComoListaVacia() {
+    void aListFailureIsTreatedAsTransportFailureNotEmptyList() {
         // Qué se rompería: tomar un Failure por «lista vacía» haría concluir que la orden dudosa NO existe
         // y recrearla, duplicando la orden en el almacén.
         reply = FAILURE;
@@ -203,7 +203,7 @@ class YunFulfillmentClientTest {
     }
 
     @Test
-    void unHttp500PuedeHaberLlegadoAlAlmacenYSeMarcaComoDudoso() {
+    void anHttp500MayHaveReachedTheWarehouseAndIsMarkedDoubtful() {
         status = 500;
         reply = "<error/>";
 
@@ -214,7 +214,7 @@ class YunFulfillmentClientTest {
     }
 
     @Test
-    void unaRespuestaSinElementoResponseEsUnFalloDeProtocolo() {
+    void aResponseWithoutResponseElementIsAProtocolFailure() {
         reply = "<Envelope><Body/></Envelope>";
 
         assertThatThrownBy(() -> client.createConsolidationOrder(request(true)))
@@ -222,7 +222,7 @@ class YunFulfillmentClientTest {
     }
 
     @Test
-    void unaRespuestaQueNoEsXmlNiJsonSeRechazaSinTragarse() {
+    void aResponseThatIsNeitherXmlNorJsonIsRejectedNotSwallowed() {
         reply = "esto no es xml";
 
         assertThatThrownBy(() -> client.createConsolidationOrder(request(true)))
@@ -230,7 +230,7 @@ class YunFulfillmentClientTest {
     }
 
     @Test
-    void unaRespuestaConDoctypeSeRechazaPorSeguridad() {
+    void aResponseWithDoctypeIsRejectedForSecurity() {
         // La respuesta viene de fuera: una entidad externa (XXE) no puede resolverse.
         reply = "<?xml version=\"1.0\"?><!DOCTYPE r [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><r><response>&x;"
                 + "</response></r>";
@@ -240,29 +240,29 @@ class YunFulfillmentClientTest {
     }
 
     @Test
-    void sinConexionLaPeticionNoLlegoAlAlmacenYSePuedeReintentarSinMiedo() throws IOException {
+    void withoutConnectionTheRequestNeverArrivedAndCanBeSafelyRetried() throws IOException {
         int closedPort;
         try (ServerSocket s = new ServerSocket(0)) {
             closedPort = s.getLocalPort();
         }
-        YunFulfillmentClient sinServidor = clientFor("http://127.0.0.1:" + closedPort);
+        YunFulfillmentClient withoutServer = clientFor("http://127.0.0.1:" + closedPort);
 
-        assertThatThrownBy(() -> sinServidor.createConsolidationOrder(request(true))).isInstanceOfSatisfying(
+        assertThatThrownBy(() -> withoutServer.createConsolidationOrder(request(true))).isInstanceOfSatisfying(
                 YunFulfillmentException.class, e -> assertThat(e.requestMayHaveReached()).isFalse());
     }
 
     @Test
-    void sinCredencialesNoSeLlamaAlAlmacen() {
-        YunFulfillmentClient vacio = new YunFulfillmentClient();
+    void withoutCredentialsTheWarehouseIsNotCalled() {
+        YunFulfillmentClient empty = new YunFulfillmentClient();
 
-        assertThat(vacio.hasCredentials()).isFalse();
-        assertThatThrownBy(() -> vacio.createConsolidationOrder(request(true))).isInstanceOfSatisfying(
+        assertThat(empty.hasCredentials()).isFalse();
+        assertThatThrownBy(() -> empty.createConsolidationOrder(request(true))).isInstanceOfSatisfying(
                 YunFulfillmentException.class, e -> assertThat(e.requestMayHaveReached()).isFalse());
         assertThat(lastBody.get()).isNull();
     }
 
     @Test
-    void elMensajeDeErrorNuncaLlevaLasCredenciales() {
+    void theErrorMessageNeverCarriesTheCredentials() {
         status = 500;
 
         assertThatThrownBy(() -> client.createConsolidationOrder(request(true))).satisfies(e -> {
@@ -271,14 +271,14 @@ class YunFulfillmentClientTest {
     }
 
     @Test
-    void failureSinMotivoTieneUnaFraseLegible() {
+    void failureWithoutReasonHasAReadableSentence() {
         Outcome out = new Outcome(false, null, null, null, null);
 
         assertThat(out.reason()).contains("sin motivo");
     }
 
     @Test
-    void cancelarLlevaElOrderCodeYElMotivoYDevuelveSuccess() throws IOException {
+    void cancellingSendsOrderCodeAndReasonAndReturnsSuccess() throws IOException {
         // Sobre de éxito de cancelConsolidationOrder, tal cual el PDF (§6).
         reply = envelope("{\"ask\":\"Success\",\"message\":\"Success\",\"order_code\":\"000094251202000001\"}");
 
@@ -295,7 +295,7 @@ class YunFulfillmentClientTest {
     }
 
     @Test
-    void cancelarConFailureDevuelveElMotivoDelAlmacenSinExcepcion() {
+    void cancellingWithFailureReturnsTheWarehouseReasonWithoutException() {
         reply = FAILURE;
 
         Outcome out = client.cancelConsolidationOrder("X", "motivo");
@@ -321,7 +321,7 @@ class YunFulfillmentClientTest {
                 + "}</response></ns1:callServiceResponse></SOAP-ENV:Body></SOAP-ENV:Envelope>";
     }
 
-    private static final String ORDEN_DEL_PDF = "{\"order_code\":\"000094251202000004\",\"order_status\":\"0\","
+    private static final String PDF_ORDER = "{\"order_code\":\"000094251202000004\",\"order_status\":\"0\","
             + "\"exceptions\":[],\"domestic_number\":\"nafmefafefe685752,ngoanfegnao57421\","
             + "\"date_create\":\"2025-12-02 17:12:21\",\"date_check\":null,\"date_offshelf\":null,"
             + "\"date_packed\":null,\"date_outbound\":null,\"arrival_details\":["
@@ -333,76 +333,76 @@ class YunFulfillmentClientTest {
             + "{\"fee_type\":\"3\",\"fee_name\":\"d\",\"fee\":\"99.00\",\"currency_code\":\"USD\"}]}";
 
     @Test
-    void consultarUnaOrdenSinNovedadDevuelveRevisionConNadaLlegadoYLaSumaDeTarifasEnYuanes() {
-        reply = envelopeDeData(ORDEN_DEL_PDF);
+    void queryingAnUnchangedOrderReturnsReviewNothingArrivedAndFeeSumInCny() {
+        reply = envelopeDeData(PDF_ORDER);
 
-        EstadoDeOrdenDelAlmacen e = client.consultarOrden("000094251202000004");
+        WarehouseOrderStatus e = client.queryOrder("000094251202000004");
 
         assertThat(lastBody.get()).contains("getConsolidationOrderByCode").contains("000094251202000004");
-        assertThat(e.estado()).isEqualTo(EstadoDelAlmacen.EN_REVISION);
-        assertThat(e.llegadas()).containsOnlyKeys("nafmefafefe685752", "ngoanfegnao57421");
-        assertThat(e.llegadas().values()).containsOnlyNulls();
+        assertThat(e.status()).isEqualTo(WarehouseStatus.EN_REVISION);
+        assertThat(e.arrivals()).containsOnlyKeys("nafmefafefe685752", "ngoanfegnao57421");
+        assertThat(e.arrivals().values()).containsOnlyNulls();
         assertThat(e.reempaquetadoEl()).isNull();
-        assertThat(e.salidaEl()).isNull();
-        assertThat(e.incidencias()).isEmpty();
+        assertThat(e.departedAt()).isNull();
+        assertThat(e.incidents()).isEmpty();
         // Qué se rompe: sumar la tarifa en dólares como si fueran yuanes inflaría el coste del almacén.
         assertThat(e.costeCnyCents()).isEqualTo(1750L);
     }
 
     @Test
-    void lasFechasDelAlmacenSeLeenEnHoraDeChinaYNoEnUtc() {
+    void warehouseDatesAreReadInChinaTimeNotUtc() {
         reply = envelopeDeData("{\"order_status\":\"2\",\"exceptions\":[],\"arrival_details\":["
                 + "{\"domestic_number\":\"SF1\",\"arrival_time\":\"2026-12-07 08:30:00\"},"
                 + "{\"domestic_number\":\"SF2\",\"arrival_time\":null}],"
                 + "\"date_packed\":\"2026-12-08 10:00:00\",\"date_outbound\":\"2026-12-09 00:30:00\",\"fee_details\":[]}");
 
-        EstadoDeOrdenDelAlmacen e = client.consultarOrden("X");
+        WarehouseOrderStatus e = client.queryOrder("X");
 
-        assertThat(e.estado()).isEqualTo(EstadoDelAlmacen.ENVIADA);
+        assertThat(e.status()).isEqualTo(WarehouseStatus.ENVIADA);
         // Qué se rompe: leerlas como UTC adelantaría ocho horas la llegada y la salida que ve el admin.
-        assertThat(e.llegadas().get("SF1")).isEqualTo(Instant.parse("2026-12-07T00:30:00Z"));
-        assertThat(e.llegadas().get("SF2")).isNull();
+        assertThat(e.arrivals().get("SF1")).isEqualTo(Instant.parse("2026-12-07T00:30:00Z"));
+        assertThat(e.arrivals().get("SF2")).isNull();
         assertThat(e.reempaquetadoEl()).isEqualTo(Instant.parse("2026-12-08T02:00:00Z"));
-        assertThat(e.salidaEl()).isEqualTo(Instant.parse("2026-12-08T16:30:00Z"));
+        assertThat(e.departedAt()).isEqualTo(Instant.parse("2026-12-08T16:30:00Z"));
     }
 
     @Test
-    void unaFechaCeroOEnBlancoCuentaComoNoLlegada() {
+    void aZeroOrBlankDateCountsAsNotArrived() {
         reply = envelopeDeData("{\"order_status\":\"1\",\"exceptions\":[],\"arrival_details\":["
                 + "{\"domestic_number\":\"SF1\",\"arrival_time\":\"0000-00-00 00:00:00\"},"
                 + "{\"domestic_number\":\"SF2\",\"arrival_time\":\"\"}],\"date_packed\":\"\",\"fee_details\":[]}");
 
-        EstadoDeOrdenDelAlmacen e = client.consultarOrden("X");
+        WarehouseOrderStatus e = client.queryOrder("X");
 
-        assertThat(e.llegadas().values()).containsOnlyNulls();
+        assertThat(e.arrivals().values()).containsOnlyNulls();
         assertThat(e.reempaquetadoEl()).isNull();
     }
 
     @Test
-    void lasIncidenciasSeDevuelvenComoTextoLegible() {
+    void incidentsAreReturnedAsReadableText() {
         reply = envelopeDeData("{\"order_status\":\"3\",\"exceptions\":[{\"exception_type\":\"Sin pedido\","
                 + "\"exception_info\":\"No coincide el nacional\"},{\"exception_type\":\"\",\"exception_info\":\"Bulto roto\"}],"
                 + "\"arrival_details\":[],\"fee_details\":[]}");
 
-        EstadoDeOrdenDelAlmacen e = client.consultarOrden("X");
+        WarehouseOrderStatus e = client.queryOrder("X");
 
-        assertThat(e.estado()).isEqualTo(EstadoDelAlmacen.INCIDENCIA);
-        assertThat(e.incidencias()).containsExactly("Sin pedido: No coincide el nacional", "Bulto roto");
+        assertThat(e.status()).isEqualTo(WarehouseStatus.INCIDENCIA);
+        assertThat(e.incidents()).containsExactly("Sin pedido: No coincide el nacional", "Bulto roto");
     }
 
     @Test
-    void unCodigoDeEstadoQueNoConocemosNoRompeYDejaElEstadoVacio() {
+    void anUnknownStatusCodeDoesNotBreakAndLeavesTheStatusEmpty() {
         reply = envelopeDeData("{\"order_status\":\"9\",\"exceptions\":[],\"arrival_details\":[],\"fee_details\":[]}");
 
-        EstadoDeOrdenDelAlmacen e = client.consultarOrden("X");
+        WarehouseOrderStatus e = client.queryOrder("X");
 
         // Qué se rompe: el almacén estrena un estado y el seguimiento de TODAS las órdenes se cae.
-        assertThat(e.estado()).isNull();
-        assertThat(e.codigoEstado()).isEqualTo("9");
+        assertThat(e.status()).isNull();
+        assertThat(e.statusCode()).isEqualTo("9");
     }
 
     @Test
-    void elSoapFaultDeMemoriaDelAlmacenEsAlmacenNoRespondeConSuMotivo() {
+    void theWarehouseMemorySoapFaultIsWarehouseUnreachableWithItsReason() {
         // Medido el 9-dic-2026 contra producción: HTTP 500 con este Fault en getConsolidationOrderByCode.
         status = 500;
         reply = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><SOAP-ENV:Envelope"
@@ -410,21 +410,21 @@ class YunFulfillmentClientTest {
                 + "<faultcode>SOAP-ENV:Server</faultcode><faultstring>Allowed memory size of 134217728 bytes exhausted"
                 + " (tried to allocate 4096 bytes)</faultstring></SOAP-ENV:Fault></SOAP-ENV:Body></SOAP-ENV:Envelope>";
 
-        assertThatThrownBy(() -> client.consultarOrden("YF08949261207000001")).isInstanceOf(AlmacenNoResponde.class)
+        assertThatThrownBy(() -> client.queryOrder("YF08949261207000001")).isInstanceOf(WarehouseUnreachableException.class)
                 .hasMessageContaining("Allowed memory size of 134217728 bytes exhausted");
     }
 
     @Test
-    void unFailureDeNegocioAlConsultarTambienEsAlmacenNoResponde() {
+    void aBusinessFailureWhenQueryingIsAlsoWarehouseUnreachable() {
         reply = FAILURE;
 
-        assertThatThrownBy(() -> client.consultarOrden("X")).isInstanceOf(AlmacenNoResponde.class);
+        assertThatThrownBy(() -> client.queryOrder("X")).isInstanceOf(WarehouseUnreachableException.class);
     }
 
     @Test
-    void unCorteDeConexionAlConsultarEsAlmacenNoResponde() {
+    void aConnectionDropWhenQueryingIsWarehouseUnreachable() {
         server.stop(0);
 
-        assertThatThrownBy(() -> client.consultarOrden("X")).isInstanceOf(AlmacenNoResponde.class);
+        assertThatThrownBy(() -> client.queryOrder("X")).isInstanceOf(WarehouseUnreachableException.class);
     }
 }

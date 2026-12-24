@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.integration.search;
 
 import com.nx036.dropshipping.api.dto.out.SearchResultDtoOut;
-import com.nx036.dropshipping.application.service.CategoriasOcultasEnLaApp;
+import com.nx036.dropshipping.application.service.AppHiddenCategories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -45,19 +45,19 @@ class ProductSearchServiceTest {
     ProductIndexer indexer;
     /** Sin cabecera de la app no oculta nada: el mock devuelve un conjunto vacío. */
     @Mock
-    CategoriasOcultasEnLaApp categoriasOcultas;
+    AppHiddenCategories hiddenCategories;
 
     @InjectMocks
     ProductSearchService service;
 
     @BeforeEach
-    void indice() {
+    void index() {
         when(indexer.indexName()).thenReturn("products-v2");
     }
 
     /** Un buscador caído degrada la búsqueda, no la tienda: quien llama debe poder tirar del SQL. */
     @Test
-    void siElBuscadorNoRespondeSeAvisaConVacioParaQueSeUseElFallback() throws IOException {
+    void ifTheSearchEngineDoesNotRespondEmptySignalsToUseTheFallback() throws IOException {
         when(client.search(any(SearchRequest.class), any(Class.class))).thenThrow(new IOException("caído"));
 
         assertThat(service.searchRelevantIds("botas", "es")).isEmpty();
@@ -65,7 +65,7 @@ class ProductSearchServiceTest {
 
     /** Vacío ≠ "no sé": si el buscador SÍ responde y no hay nada, no debe reintentarse por SQL. */
     @Test
-    void sinResultadosDevuelveListaVaciaQueNoEsLoMismoQueNoPoderBuscar() throws IOException {
+    void noResultsReturnsEmptyListWhichIsNotTheSameAsBeingUnableToSearch() throws IOException {
         when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(respuesta());
 
         Optional<List<UUID>> ids = service.searchRelevantIds("zzz-inexistente", "es");
@@ -76,7 +76,7 @@ class ProductSearchServiceTest {
 
     /** Sin término no hay nada que buscar: se responde "no sé" y decide quien llama. */
     @Test
-    void sinTerminoNoSeConsultaAlBuscador() throws IOException {
+    void withoutTermTheSearchEngineIsNotQueried() throws IOException {
         assertThat(service.searchRelevantIds("   ", "es")).isEmpty();
         assertThat(service.searchRelevantIds(null, "es")).isEmpty();
 
@@ -85,7 +85,7 @@ class ProductSearchServiceTest {
 
     /** El orden que devuelve el buscador ES el orden de relevancia y debe respetarse tal cual. */
     @Test
-    void seConservaElOrdenDeRelevanciaDelBuscador() throws IOException {
+    void theSearchEngineRelevanceOrderIsKept() throws IOException {
         UUID primero = UUID.randomUUID();
         UUID segundo = UUID.randomUUID();
         when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(respuesta(primero, segundo));
@@ -99,7 +99,7 @@ class ProductSearchServiceTest {
      * botas" volvería a colarse en la búsqueda de "botas".
      */
     @Test
-    void laPasadaAmpliaSoloSeLanzaCuandoLaEstrictaNoEncuentraNada() throws IOException {
+    void theBroadPassOnlyRunsWhenTheStrictOneFindsNothing() throws IOException {
         when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(respuesta());
 
         service.searchRelevantIds("botas", "es");
@@ -108,7 +108,7 @@ class ProductSearchServiceTest {
     }
 
     @Test
-    void siLaEstrictaEncuentraNoSeAmplia() throws IOException {
+    void ifTheStrictOneFindsItDoesNotBroaden() throws IOException {
         when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(respuesta(UUID.randomUUID()));
 
         service.searchRelevantIds("botas", "es");
@@ -118,7 +118,7 @@ class ProductSearchServiceTest {
 
     /** Se busca contra el índice VERSIONADO que resuelve el indexador, no contra el nombre lógico. */
     @Test
-    void seConsultaElIndiceVersionado() throws IOException {
+    void theVersionedIndexIsQueried() throws IOException {
         when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(respuesta(UUID.randomUUID()));
         ArgumentCaptor<SearchRequest> captor = ArgumentCaptor.forClass(SearchRequest.class);
 
@@ -130,7 +130,7 @@ class ProductSearchServiceTest {
 
     /** Un idioma que no está indexado no puede reventar la búsqueda: se cae al español. */
     @Test
-    void unIdiomaDesconocidoNoRompeLaBusqueda() throws IOException {
+    void anUnknownLanguageDoesNotBreakTheSearch() throws IOException {
         when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(respuesta(UUID.randomUUID()));
 
         assertThat(service.searchRelevantIds("botas", "eu")).isPresent();
@@ -139,20 +139,20 @@ class ProductSearchServiceTest {
 
     /** El endpoint público nunca propaga un fallo del buscador como error: devuelve un sobre vacío. */
     @Test
-    void elEndpointPublicoDevuelveVacioSiElBuscadorFalla() throws IOException {
+    void thePublicEndpointReturnsEmptyIfTheSearchEngineFails() throws IOException {
         when(client.search(any(SearchRequest.class), any(Class.class))).thenThrow(new IOException("caído"));
 
-        SearchResultDtoOut resultado = service.searchTyped("phone", "es", 2, 10);
+        SearchResultDtoOut result = service.searchTyped("phone", "es", 2, 10);
 
-        assertThat(resultado.getItems()).isEmpty();
-        assertThat(resultado.getTotal()).isZero();
-        assertThat(resultado.getPage()).isEqualTo(2);
-        assertThat(resultado.getSize()).isEqualTo(10);
+        assertThat(result.getItems()).isEmpty();
+        assertThat(result.getTotal()).isZero();
+        assertThat(result.getPage()).isEqualTo(2);
+        assertThat(result.getSize()).isEqualTo(10);
     }
 
     /** Tamaños absurdos (0, negativos, 5.000) se acotan antes de llegar al buscador. */
     @Test
-    void elTamanoDePaginaSeAcota() throws IOException {
+    void thePageSizeIsCapped() throws IOException {
         when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(respuesta());
         ArgumentCaptor<SearchRequest> captor = ArgumentCaptor.forClass(SearchRequest.class);
 
@@ -172,16 +172,16 @@ class ProductSearchServiceTest {
      * si esta prueba falla, la fuga vuelve a estar abierta por la puerta del buscador.
      */
     @Test
-    void elBuscadorPublicoNoDevuelveNiElCosteDeProveedorNiDeDondeSeCompra() throws IOException {
-        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(unHitCon(Map.of("id",
+    void publicSearchReturnsNeitherSupplierCostNorPurchaseSource() throws IOException {
+        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(aHitWith(Map.of("id",
                 "3f6c1b2e-0000-4000-8000-000000000001", "slug", "botas-de-agua", "titleEs", "Botas de agua",
                 "basePrice", new java.math.BigDecimal("12.80"), "externalId", "OFFER-826531947", "source", "1688",
                 "supplierId", "9a1c1b2e-0000-4000-8000-0000000000ff", "titleZh", "雨靴女款")));
 
-        SearchResultDtoOut resultado = service.searchTyped("botas", "es", 0, 10);
+        SearchResultDtoOut result = service.searchTyped("botas", "es", 0, 10);
 
-        Map<String, Object> devuelto = resultado.getItems().getFirst().getSource();
-        assertThat(devuelto).doesNotContainKeys("basePrice", "externalId", "source", "supplierId", "titleZh");
+        Map<String, Object> refunded = result.getItems().getFirst().getSource();
+        assertThat(refunded).doesNotContainKeys("basePrice", "externalId", "source", "supplierId", "titleZh");
     }
 
     /**
@@ -189,25 +189,25 @@ class ProductSearchServiceTest {
      * búsqueda se ve vacía aunque el motor haya encontrado el producto.
      */
     @Test
-    void elBuscadorPublicoSigueDevolviendoLoQueElEscaparateNecesitaParaPintarElResultado() throws IOException {
-        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(unHitCon(Map.of("id",
+    void publicSearchStillReturnsWhatTheStorefrontNeedsToRenderTheResult() throws IOException {
+        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(aHitWith(Map.of("id",
                 "3f6c1b2e-0000-4000-8000-000000000001", "slug", "botas-de-agua", "titleEs", "Botas de agua", "titleEn",
                 "Rain boots", "mainImage", "https://cdn.nx036.com/img/ab/cd.jpg", "rating", 4.6, "monthlySales", 320,
                 "categoryId", "7c2c1b2e-0000-4000-8000-00000000000a", "basePrice", new java.math.BigDecimal("12.80"))));
 
-        SearchResultDtoOut resultado = service.searchTyped("botas", "es", 0, 10);
+        SearchResultDtoOut result = service.searchTyped("botas", "es", 0, 10);
 
-        Map<String, Object> devuelto = resultado.getItems().getFirst().getSource();
-        assertThat(devuelto).containsKeys("id", "slug", "titleEs", "titleEn", "mainImage", "rating", "monthlySales",
+        Map<String, Object> refunded = result.getItems().getFirst().getSource();
+        assertThat(refunded).containsKeys("id", "slug", "titleEs", "titleEn", "mainImage", "rating", "monthlySales",
                 "categoryId");
         // El identificador y la puntuación del motor los añade el servicio, no el índice.
-        assertThat(devuelto).containsKeys("_id", "_score");
+        assertThat(refunded).containsKeys("_id", "_score");
     }
 
     @SuppressWarnings("unchecked")
-    private static SearchResponse<Map> unHitCon(Map<String, Object> fuente) {
-        Hit<Map> hit = new Hit.Builder<Map>().index("products-v2").id(String.valueOf(fuente.get("id"))).score(1.0)
-                .source(fuente).build();
+    private static SearchResponse<Map> aHitWith(Map<String, Object> source) {
+        Hit<Map> hit = new Hit.Builder<Map>().index("products-v2").id(String.valueOf(source.get("id"))).score(1.0)
+                .source(source).build();
         HitsMetadata<Map> meta = new HitsMetadata.Builder<Map>().hits(List.of(hit))
                 .total(new TotalHits.Builder().value(1).relation(TotalHitsRelation.Eq).build()).build();
         return new SearchResponse.Builder<Map>().took(1).timedOut(false).hits(meta)

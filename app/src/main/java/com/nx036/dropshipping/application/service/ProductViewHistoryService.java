@@ -41,7 +41,7 @@ public class ProductViewHistoryService {
      * pasado hace poco. Nadie baja a la visita número doscientos, y guardar el rastro entero de una
      * persona sin que vaya a usarse es acumular dato personal por acumularlo.
      */
-    public static final int MAX_HISTORIAL = 50;
+    public static final int MAX_HISTORY = 50;
 
     /** Retención del historial: pasados estos días, la visita se borra. */
     public static final Duration RETENCION = Duration.ofDays(90);
@@ -60,7 +60,7 @@ public class ProductViewHistoryService {
      * <p>Puede venir a nulo en las visitas anteriores al 4-sep-2026, que se anotaron sin precio; para esas
      * el listado vuelve al cálculo de siempre.
      */
-    public record FichaVista(UUID productId, BigDecimal precio, String moneda, String formateado) {
+    public record ViewedProduct(UUID productId, BigDecimal price, String currency, String formateado) {
     }
 
     /**
@@ -77,47 +77,47 @@ public class ProductViewHistoryService {
         // El precio se calcula AQUÍ, en el servidor, y con el contexto de quien mira: su país de registro
         // decide el margen y su moneda el importe. Es el mismo que acaba de ver en la ficha. No se acepta
         // del navegador: un importe que viajara desde el cliente lo podría poner cualquiera.
-        PrecioDeLaVisita precio = precioDeLaFicha(productId);
-        viewRepository.registrarVisita(userId, productId, Instant.now(), precio.importe(), precio.moneda(),
-                precio.formateado());
+        VisitPrice price = productSheetPrice(productId);
+        viewRepository.registerVisit(userId, productId, Instant.now(), price.amount(), price.currency(),
+                price.formateado());
         // La ficha recién vista empuja fuera a la más antigua en cuanto se pasa del tope. Se poda aquí y
         // no en un barrido nocturno porque el historial se lee justo después de escribirlo —el usuario
         // vuelve a su página desde la propia ficha— y con la poda diferida vería una lista más larga de
         // lo que promete hasta que el barrido pasara.
-        viewRepository.podarExcedente(userId, MAX_HISTORIAL);
+        viewRepository.pruneExcess(userId, MAX_HISTORY);
     }
 
     /** IDs del historial del usuario, del visitado más recientemente al más antiguo. */
     @Transactional(readOnly = true)
     public List<UUID> viewedProductIds(UUID userId) {
-        return viewRepository.findProductIdsByUserId(userId, Limit.of(MAX_HISTORIAL));
+        return viewRepository.findProductIdsByUserId(userId, Limit.of(MAX_HISTORY));
     }
 
     /** El historial con el precio que vio el usuario, del más reciente al más antiguo. */
     @Transactional(readOnly = true)
-    public List<FichaVista> fichasVistas(UUID userId) {
-        return viewRepository.findFichasVistasByUserId(userId, Limit.of(MAX_HISTORIAL));
+    public List<ViewedProduct> viewedProducts(UUID userId) {
+        return viewRepository.findViewedProductsByUserId(userId, Limit.of(MAX_HISTORY));
     }
 
     /** Lo que cuesta la ficha para quien la está mirando, ya resuelto. */
-    private PrecioDeLaVisita precioDeLaFicha(UUID productId) {
+    private VisitPrice productSheetPrice(UUID productId) {
         try {
-            ProductEntity producto = productRepository.findById(productId).orElse(null);
-            if (producto == null) {
-                return PrecioDeLaVisita.SIN_PRECIO;
+            ProductEntity product = productRepository.findById(productId).orElse(null);
+            if (product == null) {
+                return VisitPrice.NO_PRICE;
             }
-            PricedAmount precio = pricingService.priceFor(producto);
-            return new PrecioDeLaVisita(precio.displayAmount(), precio.displayCurrency(), precio.displayFormatted());
+            PricedAmount price = pricingService.priceFor(product);
+            return new VisitPrice(price.displayAmount(), price.displayCurrency(), price.displayFormatted());
         } catch (Exception e) {
             // Que no se pueda calcular el precio no puede impedir que quede constancia de la visita: el
             // historial sirve para reencontrar el producto, y el precio es un adorno útil, no el dato.
             log.warn("Historial: no se pudo resolver el precio del producto {}: {}", productId, e.toString());
-            return PrecioDeLaVisita.SIN_PRECIO;
+            return VisitPrice.NO_PRICE;
         }
     }
 
-    private record PrecioDeLaVisita(BigDecimal importe, String moneda, String formateado) {
-        static final PrecioDeLaVisita SIN_PRECIO = new PrecioDeLaVisita(null, null, null);
+    private record VisitPrice(BigDecimal amount, String currency, String formateado) {
+        static final VisitPrice NO_PRICE = new VisitPrice(null, null, null);
     }
 
     /**
@@ -128,11 +128,11 @@ public class ProductViewHistoryService {
     @Transactional
     public int purgeExpired() {
         Instant limite = Instant.now().minus(RETENCION);
-        int borradas = viewRepository.deleteByViewedAtBefore(limite);
-        if (borradas > 0) {
-            log.info("Historial de visitas: {} filas purgadas por superar los {} días de retención", borradas,
+        int deleted = viewRepository.deleteByViewedAtBefore(limite);
+        if (deleted > 0) {
+            log.info("Historial de visitas: {} filas purgadas por superar los {} días de retención", deleted,
                     RETENCION.toDays());
         }
-        return borradas;
+        return deleted;
     }
 }

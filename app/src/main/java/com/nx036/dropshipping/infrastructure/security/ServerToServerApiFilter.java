@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.security;
 
 import com.nx036.dropshipping.common.infrastructure.security.BrowserBlockedMessage;
-import com.nx036.dropshipping.common.infrastructure.security.RutaDeLaPeticion;
+import com.nx036.dropshipping.common.infrastructure.security.RequestPath;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,7 +34,7 @@ public class ServerToServerApiFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
-        if (RutaDeLaPeticion.de(req).startsWith("/api/v1/") && isBrowserOriginated(req)) {
+        if (RequestPath.de(req).startsWith("/api/v1/") && isBrowserOriginated(req)) {
             String message = BrowserBlockedMessage.forCode(resolveLang(req)).message();
             res.setStatus(HttpServletResponse.SC_FORBIDDEN);
             res.setContentType("application/json;charset=UTF-8");

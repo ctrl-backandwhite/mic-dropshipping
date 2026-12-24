@@ -53,53 +53,53 @@ class Cov07PodDesignBlanksTest {
     PodDesignUseCaseImpl useCase;
 
     @BeforeEach
-    void precioDeVenta() {
-        PricedAmount venta = mock(PricedAmount.class);
-        when(venta.displayAmount()).thenReturn(new BigDecimal("24.90"));
-        when(venta.displayCurrency()).thenReturn("EUR");
-        when(pricingService.priceFor(any(ProductEntity.class))).thenReturn(venta);
+    void salePrice() {
+        PricedAmount sale = mock(PricedAmount.class);
+        when(sale.displayAmount()).thenReturn(new BigDecimal("24.90"));
+        when(sale.displayCurrency()).thenReturn("EUR");
+        when(pricingService.priceFor(any(ProductEntity.class))).thenReturn(sale);
     }
 
     /* ==================== productos base ==================== */
 
     @Test
-    void soloSonProductoBaseLosImprimiblesConPodActivo() {
-        ProductEntity valido = product(true, "fashion-apparel");
-        ProductEntity categoriaNoImprimible = product(true, "cocina");
-        ProductEntity podApagado = product(false, "fashion-apparel");
-        ProductEntity podNulo = product(null, "fashion-apparel");
-        ProductEntity sinCategoria = product(true, null);
+    void onlyPrintablesWithActivePodAreBlankProducts() {
+        ProductEntity valid = product(true, "fashion-apparel");
+        ProductEntity nonPrintableCategory = product(true, "cocina");
+        ProductEntity podDisabled = product(false, "fashion-apparel");
+        ProductEntity podNull = product(null, "fashion-apparel");
+        ProductEntity withoutCategory = product(true, null);
         when(productRepository.findAll())
-                .thenReturn(List.of(valido, categoriaNoImprimible, podApagado, podNulo, sinCategoria));
+                .thenReturn(List.of(valid, nonPrintableCategory, podDisabled, podNull, withoutCategory));
 
         List<PodBlankProduct> blanks = useCase.blanks("es");
 
         assertThat(blanks).hasSize(1);
-        assertThat(blanks.get(0).getId()).isEqualTo(valido.getId());
-        assertThat(blanks.get(0).getSlug()).isEqualTo(valido.getSlug());
+        assertThat(blanks.get(0).getId()).isEqualTo(valid.getId());
+        assertThat(blanks.get(0).getSlug()).isEqualTo(valid.getSlug());
         // El precio de VENTA, nunca el coste del proveedor (9,99 CNY en la ficha).
         assertThat(blanks.get(0).getPrice()).isEqualByComparingTo("24.90");
         assertThat(blanks.get(0).getCurrency()).isEqualTo("EUR");
     }
 
     @Test
-    void unaCategoriaSinSlugNoEsImprimible() {
-        ProductEntity sinSlug = product(true, "fashion-apparel");
-        sinSlug.getCategory().setSlug(null);
-        when(productRepository.findAll()).thenReturn(List.of(sinSlug));
+    void aCategoryWithoutSlugIsNotPrintable() {
+        ProductEntity withoutSlug = product(true, "fashion-apparel");
+        withoutSlug.getCategory().setSlug(null);
+        when(productRepository.findAll()).thenReturn(List.of(withoutSlug));
 
         assertThat(useCase.blanks("es")).isEmpty();
     }
 
     @Test
-    void elSlugDeCategoriaSeComparaSinDistinguirMayusculas() {
+    void theCategorySlugIsComparedCaseInsensitively() {
         when(productRepository.findAll()).thenReturn(List.of(product(true, "FASHION-APPAREL")));
 
         assertThat(useCase.blanks("es")).hasSize(1);
     }
 
     @Test
-    void elTituloDeLaTarjetaUsaLaTraduccionDelIdiomaPedido() {
+    void theCardTitleUsesTheTranslationOfTheRequestedLanguage() {
         ProductEntity p = product(true, "fashion-apparel");
         p.getTranslations().add(translation("en", "Linen shirt"));
         p.getTranslations().add(translation("es", "Camisa de lino"));
@@ -109,20 +109,20 @@ class Cov07PodDesignBlanksTest {
     }
 
     @Test
-    void sinTraduccionDelIdiomaSeCaeAInglesYDespuesAlChino() {
+    void withoutTranslationItFallsBackToEnglishThenChinese() {
         ProductEntity soloIngles = product(true, "fashion-apparel");
         soloIngles.getTranslations().add(translation("en", "Linen shirt"));
-        ProductEntity sinTraducciones = product(true, "fashion-apparel");
+        ProductEntity withoutTranslations = product(true, "fashion-apparel");
         when(productRepository.findAll()).thenReturn(List.of(soloIngles));
         assertThat(useCase.blanks("de").get(0).getTitle()).isEqualTo("Linen shirt");
 
-        when(productRepository.findAll()).thenReturn(List.of(sinTraducciones));
+        when(productRepository.findAll()).thenReturn(List.of(withoutTranslations));
         // Último recurso: el título chino original, antes que dejar la tarjeta sin nombre.
         assertThat(useCase.blanks("de").get(0).getTitle()).isEqualTo("亚麻衬衫");
     }
 
     @Test
-    void unaTraduccionSinTituloNoTapaALasDemas() {
+    void aTranslationWithoutTitleDoesNotHideTheOthers() {
         ProductEntity p = product(true, "fashion-apparel");
         p.getTranslations().add(translation("es", null));
         p.getTranslations().add(translation("en", "Linen shirt"));
@@ -132,13 +132,13 @@ class Cov07PodDesignBlanksTest {
     }
 
     @Test
-    void laImagenDeLaTarjetaEsSoloLaDeNuestroAlmacen() {
-        ProductEntity conCdn = product(true, "fashion-apparel");
-        conCdn.getImages().add(image("http://origen/1.jpg", "http://cdn/1.jpg"));
+    void theCardImageIsOnlyTheOneFromOurStorage() {
+        ProductEntity withCdn = product(true, "fashion-apparel");
+        withCdn.getImages().add(image("http://origen/1.jpg", "http://cdn/1.jpg"));
         ProductEntity soloOrigen = product(true, "fashion-apparel");
         soloOrigen.getImages().add(image("http://origen/2.jpg", "  "));
-        ProductEntity sinImagenes = product(true, "fashion-apparel");
-        when(productRepository.findAll()).thenReturn(List.of(conCdn, soloOrigen, sinImagenes));
+        ProductEntity withoutImages = product(true, "fashion-apparel");
+        when(productRepository.findAll()).thenReturn(List.of(withCdn, soloOrigen, withoutImages));
 
         List<PodBlankProduct> blanks = useCase.blanks("es");
 
@@ -151,20 +151,20 @@ class Cov07PodDesignBlanksTest {
     /* ==================== propiedad de los diseños ==================== */
 
     @Test
-    void nadieRenombraNiBorraUnDisenoAjeno() {
+    void nobodyRenamesOrDeletesAnotherUsersDesign() {
         UUID id = UUID.randomUUID();
-        PodDesign ajeno = PodDesign.builder().id(id).userId(UUID.randomUUID()).name("suyo").build();
-        when(podDesignRepository.getById(id)).thenReturn(ajeno);
-        UUID intruso = UUID.randomUUID();
+        PodDesign someoneElses = PodDesign.builder().id(id).userId(UUID.randomUUID()).name("suyo").build();
+        when(podDesignRepository.getById(id)).thenReturn(someoneElses);
+        UUID intruder = UUID.randomUUID();
 
-        assertThatThrownBy(() -> useCase.renameDesign(intruso, id, "mío")).isInstanceOf(NotFoundException.class);
-        assertThatThrownBy(() -> useCase.deleteDesign(intruso, id)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> useCase.renameDesign(intruder, id, "mío")).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> useCase.deleteDesign(intruder, id)).isInstanceOf(NotFoundException.class);
         verify(podDesignRepository, never()).delete(id);
-        verify(podDesignRepository, never()).update(ajeno);
+        verify(podDesignRepository, never()).update(someoneElses);
     }
 
     @Test
-    void unDisenoInexistenteSeTrataComoNoEncontrado() {
+    void anUnknownDesignIsTreatedAsNotFound() {
         UUID id = UUID.randomUUID();
         when(podDesignRepository.getById(id)).thenReturn(null);
         UUID userId = UUID.randomUUID();
@@ -174,12 +174,12 @@ class Cov07PodDesignBlanksTest {
     }
 
     @Test
-    void elDuenoPuedeRenombrarYBorrarSuDiseno() {
+    void theOwnerCanRenameAndDeleteTheirDesign() {
         UUID id = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
-        PodDesign propio = PodDesign.builder().id(id).userId(userId).name("viejo").build();
-        when(podDesignRepository.getById(id)).thenReturn(propio);
-        when(podDesignRepository.update(propio)).thenReturn(propio);
+        PodDesign own = PodDesign.builder().id(id).userId(userId).name("viejo").build();
+        when(podDesignRepository.getById(id)).thenReturn(own);
+        when(podDesignRepository.update(own)).thenReturn(own);
 
         PodDesign renamed = useCase.renameDesign(userId, id, "nuevo");
         useCase.deleteDesign(userId, id);
@@ -189,7 +189,7 @@ class Cov07PodDesignBlanksTest {
     }
 
     @Test
-    void losDisenosPropiosSeConsultanPorUsuario() {
+    void ownDesignsAreQueriedByUser() {
         UUID userId = UUID.randomUUID();
         PodDesign design = PodDesign.builder().id(UUID.randomUUID()).userId(userId).build();
         when(podDesignRepository.findByUserId(userId)).thenReturn(List.of(design));
@@ -200,22 +200,22 @@ class Cov07PodDesignBlanksTest {
     /* ==================== mockups ==================== */
 
     @Test
-    void elMockupEsElMismoParaElMismoNombreDeDiseno() {
+    void theMockupIsTheSameForTheSameDesignName() {
         UUID productId = UUID.randomUUID();
         when(productRepository.existsById(productId)).thenReturn(true);
         when(podDesignRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        PodDesign uno = useCase.create(UUID.randomUUID(),
+        PodDesign one = useCase.create(UUID.randomUUID(),
                 PodDesign.builder().productId(productId).name("gatos").build());
         PodDesign dos = useCase.create(UUID.randomUUID(),
                 PodDesign.builder().productId(productId).name("gatos").build());
 
         // Determinista a propósito: el diseño tiene que conservar su mockup entre recargas.
-        assertThat(uno.getMockupUrl()).isEqualTo(dos.getMockupUrl()).startsWith("https://images.unsplash.com/");
+        assertThat(one.getMockupUrl()).isEqualTo(dos.getMockupUrl()).startsWith("https://images.unsplash.com/");
     }
 
     @Test
-    void laGeneracionPorIaConPromptNuloDevuelveUnPromptVacio() {
+    void aiGenerationWithNullPromptReturnsAnEmptyPrompt() {
         assertThat(useCase.aiGenerate(null).getPrompt()).isEmpty();
         assertThat(useCase.aiGenerate(null).getMockupUrl()).isNotNull();
         assertThat(useCase.aiGenerate("gatos").getMockupUrl()).isEqualTo(useCase.aiGenerate("gatos").getMockupUrl());

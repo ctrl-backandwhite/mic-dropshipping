@@ -38,7 +38,7 @@ public final class BulkProductRules {
      * Recursos de la interfaz de Alibaba: iconos, insignias y sellos. Las fotos de producto viajan por
      * {@code .../img/ibank/O1CN...}; por {@code /tfs/} solo bajan piezas de la web de 1688.
      */
-    private static final String RECURSOS_DE_INTERFAZ = "alicdn.com/tfs/";
+    private static final String UI_RESOURCES = "alicdn.com/tfs/";
 
     private BulkProductRules() {
     }
@@ -52,7 +52,7 @@ public final class BulkProductRules {
      * perfectamente porque existe; lo que no es, es una foto.
      */
     public static boolean isProductPhoto(String url) {
-        return url != null && !url.isBlank() && !url.toLowerCase(Locale.ROOT).contains(RECURSOS_DE_INTERFAZ);
+        return url != null && !url.isBlank() && !url.toLowerCase(Locale.ROOT).contains(UI_RESOURCES);
     }
 
     /**
@@ -95,7 +95,7 @@ public final class BulkProductRules {
      * imágenes: un código que no es ISO tiene que rechazar la fila antes de borrar nada, no al final.
      */
     public static void assertStockCountries(BulkProductDtoIn r) {
-        PaisesDelProducto.normaliza(r.getStockCountries());
+        ProductCountries.normaliza(r.getStockCountries());
     }
 
     /**
@@ -234,9 +234,9 @@ public final class BulkProductRules {
         if (r.getDetailImageUrls() == null || r.getDetailImageUrls().isEmpty()) {
             return List.of();
         }
-        LinkedHashSet<String> detalle = new LinkedHashSet<>();
-        addNonBlank(detalle, r.getDetailImageUrls());
-        return List.copyOf(detalle);
+        LinkedHashSet<String> detail = new LinkedHashSet<>();
+        addNonBlank(detail, r.getDetailImageUrls());
+        return List.copyOf(detail);
     }
 
     private static void addNonBlank(LinkedHashSet<String> target, Iterable<String> source) {

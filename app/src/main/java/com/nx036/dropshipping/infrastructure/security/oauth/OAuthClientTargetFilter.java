@@ -54,7 +54,7 @@ public class OAuthClientTargetFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         if (request.getRequestURI().contains(AUTHORIZATION_PATH)) {
-            OAuthClientTarget target = destino(request);
+            OAuthClientTarget target = destination(request);
             request.getSession(true).setAttribute(CLIENT_TARGET_ATTRIBUTE, target.code());
             // El testigo se anota SOLO aquí, al arrancar, por el mismo motivo que el cliente de origen:
             // aceptarlo en el callback dejaría que un tercero fijara el de un flujo ya en marcha.
@@ -72,12 +72,12 @@ public class OAuthClientTargetFilter extends OncePerRequestFilter {
      * nativo, y {@code nx036://} lo puede registrar cualquier otra app del teléfono, que recibiría los testigos. El
      * flujo web de la app queda para iOS y Expo Go.
      */
-    private static OAuthClientTarget destino(HttpServletRequest request) {
-        OAuthClientTarget pedido = OAuthClientTarget.from(request.getParameter(CLIENT_PARAMETER));
-        String agente = request.getHeader(HttpHeaders.USER_AGENT);
-        return pedido == OAuthClientTarget.MOBILE && agente != null && agente.contains("Android")
+    private static OAuthClientTarget destination(HttpServletRequest request) {
+        OAuthClientTarget order = OAuthClientTarget.from(request.getParameter(CLIENT_PARAMETER));
+        String agent = request.getHeader(HttpHeaders.USER_AGENT);
+        return order == OAuthClientTarget.MOBILE && agent != null && agent.contains("Android")
                 ? OAuthClientTarget.WEB
-                : pedido;
+                : order;
     }
 
     /**

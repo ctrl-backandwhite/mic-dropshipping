@@ -21,7 +21,7 @@ class YunExpressRequestsTest {
     private final ObjectMapper mapper = new ObjectMapper();
 
     @Test
-    void elAltaDeEnvioSerializaLosNombresQueEsperaLaApi() throws IOException {
+    void shipmentCreationSerializesTheNamesTheApiExpects() throws IOException {
         YunExpressRequests.CreateShipment req = new YunExpressRequests.CreateShipment("BPA", "NX-TEST-0001", "KG", "CM",
                 "W", "PDF",
                 List.of(new YunExpressRequests.Parcel(new BigDecimal("0.500"), new BigDecimal("32.0"),
@@ -45,7 +45,7 @@ class YunExpressRequestsTest {
     }
 
     @Test
-    void losPidVaciosSeOmitenYNoSeEnvianComoCadenaVacia() throws IOException {
+    void emptyPidsAreOmittedNotSentAsEmptyString() throws IOException {
         // Un spid "" o null no debe viajar: YunExpress lo trataría como un identificador de relleno.
         YunExpressRequests.DeclarationLine linea = new YunExpressRequests.DeclarationLine("Watch", "手表", 1,
                 new BigDecimal("12.5"), new BigDecimal("0.3"), "USD", "9102190000", null, null, "", "SKU-1", "NX036-1",
@@ -57,7 +57,7 @@ class YunExpressRequestsTest {
     }
 
     @Test
-    void variosPidVanSeparadosPorComaASCII() throws IOException {
+    void multiplePidsAreSeparatedByASCIIComma() throws IOException {
         YunExpressRequests.DeclarationLine linea = new YunExpressRequests.DeclarationLine("Watch", "手表", 2,
                 new BigDecimal("12.5"), new BigDecimal("0.3"), "USD", "9102190000", null, null, null, "SKU-1",
                 "NX036-1,NX036-2", "1688-1,1688-2", "4006381333931");
@@ -67,24 +67,24 @@ class YunExpressRequestsTest {
     }
 
     @Test
-    void laCopiaArchivadaDeLaDeclaracionLlevaLosPidYLaUrlDeVenta() {
+    void theArchivedDeclarationCopyCarriesThePidsAndSalesUrl() {
         YunExpressRequests.DeclarationLine linea = new YunExpressRequests.DeclarationLine("Watch", "手表", 1,
                 new BigDecimal("12.5"), new BigDecimal("0.3"), "USD", "9102190000", null, null,
                 "https://nx036.com/catalog/reloj", "SKU-1", "NX036-1", "1688-1", "4006381333931");
         YunExpressRequests.Receiver receptor = new YunExpressRequests.Receiver("Ana", "Lopez", "ES", "Zaragoza",
                 "Zaragoza", List.of("Calle Mayor 1"), "50001", "+34600000000", "a@b.c");
 
-        FulfillmentProvider.DeclaredLine archivada = YunExpressFulfillmentService.declaredCopy(receptor, List.of(linea))
+        FulfillmentProvider.DeclaredLine archived = YunExpressFulfillmentService.declaredCopy(receptor, List.of(linea))
                 .lines().get(0);
 
-        assertThat(archivada.mpid()).isEqualTo("NX036-1");
-        assertThat(archivada.nspid()).isEqualTo("1688-1");
-        assertThat(archivada.spid()).isEqualTo("4006381333931");
-        assertThat(archivada.salesUrl()).isEqualTo("https://nx036.com/catalog/reloj");
+        assertThat(archived.mpid()).isEqualTo("NX036-1");
+        assertThat(archived.nspid()).isEqualTo("1688-1");
+        assertThat(archived.spid()).isEqualTo("4006381333931");
+        assertThat(archived.salesUrl()).isEqualTo("https://nx036.com/catalog/reloj");
     }
 
     @Test
-    void sinIossNoSeEnviaElBloqueAduanero() throws IOException {
+    void withoutIossTheCustomsBlockIsNotSent() throws IOException {
         // Por encima del umbral de minimis el régimen IOSS no aplica: mandarlo vacío hace que la aduana
         // rechace la liquidación, así que el campo no debe aparecer en el JSON.
         YunExpressRequests.CreateShipment req = new YunExpressRequests.CreateShipment("BPA", "NX-1", "KG", "CM", "W",
@@ -94,7 +94,7 @@ class YunExpressRequestsTest {
     }
 
     @Test
-    void elPrepagoDeIvaViajaConLosNombresQueEsperaLaApi() throws IOException {
+    void vatPrepaymentTravelsWithTheNamesTheApiExpects() throws IOException {
         YunExpressRequests.CreateShipment req = new YunExpressRequests.CreateShipment("BPA", "NX-1", "KG", "CM", "W",
                 "PDF", List.of(), null, List.of(), null, List.of(new YunExpressRequests.ExtraService("V1", "云途预缴")));
 
@@ -105,7 +105,7 @@ class YunExpressRequestsTest {
     }
 
     @Test
-    void sinServicioDePrepagoElCampoNoAparece() throws IOException {
+    void withoutPrepaymentServiceTheFieldDoesNotAppear() throws IOException {
         // Mandar `extra_services: []` no es lo mismo que no mandarlo: hay validaciones del transportista
         // que rechazan el array vacío.
         YunExpressRequests.CreateShipment req = new YunExpressRequests.CreateShipment("BPA", "NX-1", "KG", "CM", "W",
@@ -115,7 +115,7 @@ class YunExpressRequestsTest {
     }
 
     @Test
-    void laGuiaCompletaSerializaRemitentePlataformaPagoYNumerosDePedido() throws IOException {
+    void theFullWaybillSerializesSenderPlatformPaymentAndOrderNumbers() throws IOException {
         YunExpressRequests.CreateShipment req = new YunExpressRequests.CreateShipment("BPA", "NX-1", "KG", "CM", "W",
                 "PDF", List.of(), null, List.of(), null, null,
                 new YunExpressRequests.Sender("NX036 LLC", "", "NX036 LLC", "US", "WY", "Sheridan",
@@ -139,7 +139,7 @@ class YunExpressRequestsTest {
     }
 
     @Test
-    void sinRemitenteNiPagoLosObjetosNoAparecen() throws IOException {
+    void withoutSenderOrPaymentTheObjectsDoNotAppear() throws IOException {
         YunExpressRequests.CreateShipment req = new YunExpressRequests.CreateShipment("BPA", "NX-1", "KG", "CM", "W",
                 "PDF", List.of(), null, List.of(), null, null);
 
@@ -148,18 +148,18 @@ class YunExpressRequestsTest {
     }
 
     @Test
-    void elDestinatarioLlevaElNumeroDeCasaSoloSiHayUno() throws IOException {
-        YunExpressRequests.Receiver con = new YunExpressRequests.Receiver("Ana", "Lopez", "ES", "Z", "Zaragoza",
+    void theRecipientHasAHouseNumberOnlyIfThereIsOne() throws IOException {
+        YunExpressRequests.Receiver withIt = new YunExpressRequests.Receiver("Ana", "Lopez", "ES", "Z", "Zaragoza",
                 List.of("Calle Mayor 12"), "50001", "+34600000000", "a@b.c", "12");
         YunExpressRequests.Receiver sin = new YunExpressRequests.Receiver("Ana", "Lopez", "ES", "Z", "Zaragoza",
                 List.of("Calle Mayor"), "50001", "+34600000000", "a@b.c", "");
 
-        assertThat(mapper.writeValueAsString(con)).contains("\"house_number\":\"12\"");
+        assertThat(mapper.writeValueAsString(withIt)).contains("\"house_number\":\"12\"");
         assertThat(mapper.writeValueAsString(sin)).doesNotContain("house_number");
     }
 
     @Test
-    void laLineaDeDeclaracionLlevaMarcaOrigenFabricanteYPrecioDeVenta() throws IOException {
+    void theDeclarationLineHasBrandOriginManufacturerAndSalePrice() throws IOException {
         YunExpressRequests.DeclarationLine linea = new YunExpressRequests.DeclarationLine("Watch", "手表", 1,
                 new BigDecimal("12.5"), new BigDecimal("0.3"), "USD", "6109100000", null, null, null, "SKU-1", null,
                 null, null, "Unbranded", "Black / M", "Yiwu Co", "CN", "K", new BigDecimal("12.5"), "CN");
@@ -173,7 +173,7 @@ class YunExpressRequestsTest {
     }
 
     @Test
-    void laLineaSinMarcaNiOrigenNoLosManda() throws IOException {
+    void aLineWithoutBrandOrOriginDoesNotSendThem() throws IOException {
         YunExpressRequests.DeclarationLine linea = new YunExpressRequests.DeclarationLine("Watch", "手表", 1,
                 new BigDecimal("12.5"), new BigDecimal("0.3"), "USD", "9102190000", null, null, null, "SKU-1", null,
                 null, null);
@@ -184,7 +184,7 @@ class YunExpressRequestsTest {
     }
 
     @Test
-    void unBultoSinMedidasSoloDeclaraElPeso() throws IOException {
+    void aParcelWithoutDimensionsDeclaresOnlyTheWeight() throws IOException {
         YunExpressRequests.Parcel parcel = new YunExpressRequests.Parcel(new BigDecimal("1.000"), null, null, null);
 
         String json = mapper.writeValueAsString(parcel);
@@ -193,7 +193,7 @@ class YunExpressRequestsTest {
     }
 
     @Test
-    void laSuscripcionYLaAnulacionUsanSusNombresDeCampo() throws IOException {
+    void subscriptionAndCancellationUseTheirFieldNames() throws IOException {
         assertThat(mapper.writeValueAsString(
                 new YunExpressRequests.SubscribeTracking(List.of("YT2621101299000012"), "A", List.of("Y"))))
                 .contains("\"waybill_numbers\":[\"YT2621101299000012\"]").contains("\"subscribe_type\":\"A\"")

@@ -32,7 +32,7 @@ import java.util.Locale;
 public class CustomsDeclarationGroupService {
 
     /** Lo que aguantan {@code material} y {@code usage_code} en la tabla de grupos. */
-    private static final int MAX_PARTE_TERNA = 120;
+    private static final int MAX_TRIPLE_PART = 120;
 
     private final CustomsDeclarationGroupRepository groupRepository;
     private final CustomsValuationService customsValuation;
@@ -42,7 +42,7 @@ public class CustomsDeclarationGroupService {
      * desplegar— si una aduana empezara a contar distinto de lo previsto.
      */
     @Value("${nexadrop.customs.group-declaration-lines:true}")
-    private boolean agrupacionActiva;
+    private boolean groupingActive;
 
     /**
      * La descripción con la que se declarará este producto en un destino concreto.
@@ -63,7 +63,7 @@ public class CustomsDeclarationGroupService {
      * encenderlo, sin repetir la aprobación de 185 descripciones.
      */
     public String describeFor(ProductEntity product, String countryCode) {
-        if (!agrupacionActiva || !customsValuation.groupsDeclarationLinesFor(countryCode)
+        if (!groupingActive || !customsValuation.groupsDeclarationLinesFor(countryCode)
                 || customsValuation.perArticleFeeUsdCents(countryCode) <= 0) {
             return CustomsDutyLinesService.declaredDescriptionOf(product);
         }
@@ -84,7 +84,7 @@ public class CustomsDeclarationGroupService {
      * respaldo —el título chino del producto— es el comportamiento de siempre y no rompe nada.
      */
     public String describeZhFor(ProductEntity product, String countryCode) {
-        if (!agrupacionActiva || !customsValuation.groupsDeclarationLinesFor(countryCode)
+        if (!groupingActive || !customsValuation.groupsDeclarationLinesFor(countryCode)
                 || customsValuation.perArticleFeeUsdCents(countryCode) <= 0) {
             return null;
         }
@@ -95,8 +95,8 @@ public class CustomsDeclarationGroupService {
         return groupRepository
                 .findByHs6AndMaterialAndUsageCode(hs6, normalizeKeyPart(product.getCustomsMaterial()),
                         normalizeKeyPart(product.getCustomsUsage()))
-                .filter(grupo -> grupo.getApprovedAt() != null).map(CustomsDeclarationGroupEntity::getCname)
-                .filter(CustomsDataCheck::tieneIdeogramas).orElse(null);
+                .filter(group -> group.getApprovedAt() != null).map(CustomsDeclarationGroupEntity::getCname)
+                .filter(CustomsDataCheck::hasIdeograms).orElse(null);
     }
 
     /**
@@ -108,16 +108,16 @@ public class CustomsDeclarationGroupService {
      * @return la del grupo si su terna está aprobada; su propio título en inglés en cualquier otro caso
      */
     public String describeFor(ProductEntity product) {
-        String propia = CustomsDutyLinesService.declaredDescriptionOf(product);
+        String ownOne = CustomsDutyLinesService.declaredDescriptionOf(product);
         String hs6 = hs6Of(product);
         if (hs6 == null) {
-            return propia;
+            return ownOne;
         }
         return groupRepository
                 .findByHs6AndMaterialAndUsageCode(hs6, normalizeKeyPart(product.getCustomsMaterial()),
                         normalizeKeyPart(product.getCustomsUsage()))
-                .filter(grupo -> grupo.getApprovedAt() != null).map(CustomsDeclarationGroupEntity::getEname)
-                .orElse(propia);
+                .filter(group -> group.getApprovedAt() != null).map(CustomsDeclarationGroupEntity::getEname)
+                .orElse(ownOne);
     }
 
     /**
@@ -136,8 +136,8 @@ public class CustomsDeclarationGroupService {
         if (text == null) {
             return "";
         }
-        String limpio = text.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
-        return limpio.length() <= MAX_PARTE_TERNA ? limpio : limpio.substring(0, MAX_PARTE_TERNA);
+        String cleaned = text.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
+        return cleaned.length() <= MAX_TRIPLE_PART ? cleaned : cleaned.substring(0, MAX_TRIPLE_PART);
     }
 
     /**

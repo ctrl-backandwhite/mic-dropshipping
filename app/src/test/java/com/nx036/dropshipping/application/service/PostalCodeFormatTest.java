@@ -22,7 +22,7 @@ class PostalCodeFormatTest {
 
     @Test
     @DisplayName("España: cinco dígitos, y nada más")
-    void espanaSonCincoDigitos() {
+    void spainIsFiveDigits() {
         assertThat(PostalCodeFormat.isValid("ES", "28001")).isTrue();
         assertThat(PostalCodeFormat.isValid("ES", "07001")).as("Palma también es válido de formato").isTrue();
         assertThat(PostalCodeFormat.isValid("ES", "07001A")).as("el que esquivaba el bloqueo").isFalse();
@@ -32,7 +32,7 @@ class PostalCodeFormatTest {
 
     @Test
     @DisplayName("los formatos con letras o guion se aceptan tal como los escribe cada país")
-    void cadaPaisConSuFormato() {
+    void eachCountryWithItsFormat() {
         assertThat(PostalCodeFormat.isValid("PT", "1000-001")).as("Portugal, NNNN-NNN").isTrue();
         assertThat(PostalCodeFormat.isValid("NL", "1234 AB")).as("Países Bajos, NNNN LL").isTrue();
         assertThat(PostalCodeFormat.isValid("GB", "SW1A 1AA")).as("Reino Unido").isTrue();
@@ -43,7 +43,7 @@ class PostalCodeFormatTest {
 
     @Test
     @DisplayName("se toleran los espacios de más y las minúsculas, que son forma de escribir, no error")
-    void toleraEspaciosYMinusculas() {
+    void toleratesSpacesAndLowercase() {
         assertThat(PostalCodeFormat.isValid("ES", " 28001 ")).isTrue();
         assertThat(PostalCodeFormat.isValid("NL", "1234ab")).isTrue();
         assertThat(PostalCodeFormat.isValid("GB", "sw1a1aa")).isTrue();
@@ -52,7 +52,7 @@ class PostalCodeFormatTest {
 
     @Test
     @DisplayName("un código de otro país no cuela")
-    void unCodigoDeOtroPaisNoCuela() {
+    void anotherCountrysCodeDoesNotGetThrough() {
         assertThat(PostalCodeFormat.isValid("ES", "1000-001")).as("portugués en España").isFalse();
         assertThat(PostalCodeFormat.isValid("DE", "SW1A 1AA")).as("británico en Alemania").isFalse();
         assertThat(PostalCodeFormat.isValid("FR", "1234 AB")).as("neerlandés en Francia").isFalse();
@@ -60,7 +60,7 @@ class PostalCodeFormatTest {
 
     @Test
     @DisplayName("en un país con formato conocido, el código postal es obligatorio")
-    void enPaisConocidoElCodigoEsObligatorio() {
+    void inAKnownCountryTheCodeIsMandatory() {
         // Sin él no hay forma de saber si el destino es servible, y el transportista tampoco lo admite.
         assertThat(PostalCodeFormat.isValid("ES", null)).isFalse();
         assertThat(PostalCodeFormat.isValid("ES", "")).isFalse();
@@ -69,7 +69,7 @@ class PostalCodeFormatTest {
 
     @Test
     @DisplayName("un país que no conocemos no se valida: ante la duda, no se bloquea la compra")
-    void unPaisDesconocidoNoSeValida() {
+    void anUnknownCountryIsNotValidated() {
         // Hong Kong y Emiratos no usan código postal; de otros no tenemos el formato contrastado.
         assertThat(PostalCodeFormat.isValid("HK", null)).isTrue();
         assertThat(PostalCodeFormat.isValid("AE", "")).isTrue();
@@ -79,7 +79,7 @@ class PostalCodeFormatTest {
 
     @Test
     @DisplayName("el país se compara sin distinguir mayúsculas ni espacios")
-    void elPaisSeNormaliza() {
+    void theCountryIsNormalized() {
         assertThat(PostalCodeFormat.isValid("es", "28001")).isTrue();
         assertThat(PostalCodeFormat.isValid(" ES ", "28001")).isTrue();
         assertThat(PostalCodeFormat.isValid("es", "28001A")).isFalse();
@@ -87,7 +87,7 @@ class PostalCodeFormatTest {
 
     @Test
     @DisplayName("cada país conocido publica un ejemplo, para poder decir en pantalla qué se espera")
-    void cadaPaisPublicaUnEjemplo() {
+    void eachCountryPublishesAnExample() {
         assertThat(PostalCodeFormat.exampleFor("ES")).isEqualTo("28001");
         assertThat(PostalCodeFormat.exampleFor("PT")).isEqualTo("1000-001");
         assertThat(PostalCodeFormat.exampleFor("HK")).as("país sin formato: nada que enseñar").isEmpty();
@@ -95,11 +95,11 @@ class PostalCodeFormatTest {
 
     @Test
     @DisplayName("el ejemplo de cada país cumple su propio formato")
-    void losEjemplosSonCoherentesConSuPatron() {
+    void theExamplesMatchTheirPattern() {
         // Si un ejemplo no valida, el formulario estaría pidiendo algo que él mismo rechaza.
-        for (PostalCodeFormat formato : PostalCodeFormat.values()) {
-            assertThat(PostalCodeFormat.isValid(formato.name(), formato.example()))
-                    .as("el ejemplo de %s", formato.name()).isTrue();
+        for (PostalCodeFormat format : PostalCodeFormat.values()) {
+            assertThat(PostalCodeFormat.isValid(format.name(), format.example()))
+                    .as("el ejemplo de %s", format.name()).isTrue();
         }
     }
 }

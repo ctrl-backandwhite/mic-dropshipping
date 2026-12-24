@@ -67,50 +67,50 @@ class AdminOrderTotalIsChargedAmountTest {
     }
 
     @Test
-    void elTotalDelPanelEsElMismoQueVeYPagaElCliente() {
-        Order pedido = pedidoDeLaCertificacion();
+    void thePanelTotalMatchesWhatTheCustomerSeesAndPays() {
+        Order order = certificationOrder();
 
-        String mostrado = mapper.totalFormatted(pedido);
+        String shown = mapper.totalFormatted(order);
 
         // 6,26 + 5,48 + 2,46 = 14,20 €, la cifra de la ficha del cliente y del cargo. Convertir el total
         // canónico (16,20 USD × 0,87717 = 14,2101) de una sola vez daría 14,21 €: un céntimo de más justo
         // en la pantalla desde la que se atiende una reclamación.
-        assertThat(mostrado).isEqualTo("14.20 €");
+        assertThat(shown).isEqualTo("14.20 €");
     }
 
     @Test
-    void unPedidoSinLineasCargadasSigueMostrandoSuTotal() {
+    void anOrderWithoutLoadedLinesStillShowsItsTotal() {
         // La ficha del panel no siempre trae las líneas cargadas; recorriéndolas, el total salía a cero.
-        Order pedido = pedidoDeLaCertificacion();
-        pedido.setItems(null);
+        Order order = certificationOrder();
+        order.setItems(null);
 
-        assertThat(mapper.totalFormatted(pedido)).isEqualTo("14.20 €");
+        assertThat(mapper.totalFormatted(order)).isEqualTo("14.20 €");
     }
 
     @Test
-    void elSubtotalSeSumaLineaALineaComoLoHaceElCliente() {
+    void theSubtotalIsAddedLineByLineAsTheClientDoes() {
         // 4 uds de 16,98 USD: la LÍNEA son 67,92 $ y convertida da 59,58 €, que es lo que el cliente ve y
         // lo que se le cobra. Redondear la unidad (14,89 €) y multiplicarla por cuatro daba 59,56 €: dos
         // céntimos que el panel enseñaría de menos justo en la pantalla desde la que se atiende una
         // reclamación. El total del panel = 59,58 − 5,96 + 9,75 + 13,31 = 76,68 €.
-        Order pedido = Order.builder().subtotalCents(6792).shippingCents(1112).taxCents(1517).discountCents(679)
+        Order order = Order.builder().subtotalCents(6792).shippingCents(1112).taxCents(1517).discountCents(679)
                 .totalCents(8742).currency("USD")
                 .items(List.of(OrderItem.builder().unitPriceCents(1698).quantity(4).build())).build();
 
-        assertThat(mapper.totalFormatted(pedido)).isEqualTo("76.68 €");
+        assertThat(mapper.totalFormatted(order)).isEqualTo("76.68 €");
     }
 
     @Test
-    void elDescuentoDeReferidoSeRestaDelTotal() {
-        Order pedido = pedidoDeLaCertificacion();
-        pedido.setDiscountCents(100);
+    void theReferralDiscountIsSubtractedFromTheTotal() {
+        Order order = certificationOrder();
+        order.setDiscountCents(100);
 
         // 14,20 − 0,88 (1,00 USD convertido) = 13,32 €.
-        assertThat(mapper.totalFormatted(pedido)).isEqualTo("13.32 €");
+        assertThat(mapper.totalFormatted(order)).isEqualTo("13.32 €");
     }
 
     /** El pedido NX-1785433008-4345: 2 uds a 3,57 $ + 6,25 $ de envío + 2,81 $ de impuestos. */
-    private static Order pedidoDeLaCertificacion() {
+    private static Order certificationOrder() {
         return Order.builder().subtotalCents(714).shippingCents(625).taxCents(281).discountCents(0).totalCents(1620)
                 .currency("USD").items(List.of(OrderItem.builder().unitPriceCents(357).quantity(2).build())).build();
     }

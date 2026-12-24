@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
-import com.nx036.dropshipping.application.service.DeclaracionDelPedido;
+import com.nx036.dropshipping.application.service.OrderDeclaration;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
@@ -44,7 +44,7 @@ class YunExpressOrderSplitTest {
     private YunExpressFulfillmentService service(int maxWeightGrams, int maxValueCents, int maxUnits) {
         YunExpressFulfillmentService s = new YunExpressFulfillmentService(null, null, null,
                 new CustomsDutyLinesService(null), productRepository, null, null, null, null,
-                new DeclaracionDelPedido(productRepository, new CustomsDutyLinesService(null)), null);
+                new OrderDeclaration(productRepository, new CustomsDutyLinesService(null)), null);
         ReflectionTestUtils.setField(s, "maxParcelWeightGrams", maxWeightGrams);
         ReflectionTestUtils.setField(s, "maxParcelValueCents", maxValueCents);
         ReflectionTestUtils.setField(s, "maxParcelUnits", maxUnits);
@@ -84,14 +84,14 @@ class YunExpressOrderSplitTest {
     // ---------------------------------------------------------------- cuándo NO se reparte
 
     @Test
-    void unPedidoQueCabeEnElCanalViajaEnUnSoloBulto() {
+    void anOrderThatFitsTheChannelTravelsInASingleParcel() {
         UUID p = productWeighing(300);
 
         assertThat(bins(service(2000, 2400, 10), order(line(p, 2, 500)))).hasSize(1);
     }
 
     @Test
-    void conLosLimitesDesactivadosTodoViajaJunto() {
+    void withLimitsDisabledEverythingTravelsTogether() {
         // Límite 0 = "sin tope configurado": el comportamiento de antes de que existiera el reparto.
         UUID p = productWeighing(3000);
 
@@ -101,14 +101,14 @@ class YunExpressOrderSplitTest {
     // ---------------------------------------------------------------- por qué se reparte
 
     @Test
-    void sePartePorPesoCuandoElCanalNoAdmiteMas() {
+    void isSplitByWeightWhenTheChannelAllowsNoMore() {
         UUID p = productWeighing(800); // 3 unidades = 2400 g > 2000 g
 
         assertThat(bins(service(2000, 100_000, 100), order(line(p, 3, 100)))).hasSize(2);
     }
 
     @Test
-    void sePartePorValorDeclaradoCuandoElCanalNoAdmiteMas() {
+    void isSplitByDeclaredValueWhenTheChannelAllowsNoMore() {
         UUID p = productWeighing(10);
 
         // 3 × 10,00 $ = 30,00 $ por encima del tope de 24,00 $ del canal
@@ -116,36 +116,36 @@ class YunExpressOrderSplitTest {
     }
 
     @Test
-    void sePartePorNumeroDeUnidadesCuandoElCanalNoAdmiteMas() {
+    void isSplitByUnitCountWhenTheChannelAllowsNoMore() {
         UUID p = productWeighing(10);
 
         assertThat(bins(service(100_000, 100_000, 2), order(line(p, 5, 10)))).hasSize(3);
     }
 
     @Test
-    void unPedidoDeVariasLineasSeRepartePorLosLimitesYNoPorLinea() {
+    void aMultiLineOrderIsSplitByLimitsNotByLine() {
         // Dos líneas ligeras caben juntas: repartir por línea generaría guías de más y costaría dinero.
-        UUID ligero1 = productWeighing(200);
-        UUID ligero2 = productWeighing(200);
+        UUID light1 = productWeighing(200);
+        UUID light2 = productWeighing(200);
 
-        assertThat(bins(service(2000, 100_000, 100), order(line(ligero1, 1, 100), line(ligero2, 1, 100)))).hasSize(1);
+        assertThat(bins(service(2000, 100_000, 100), order(line(light1, 1, 100), line(light2, 1, 100)))).hasSize(1);
     }
 
     // ---------------------------------------------------------------- datos incompletos
 
     @Test
-    void unProductoQueNoEstaEnCatalogoCuentaComoMedioKiloYNoComoCero() {
+    void aProductNotInTheCatalogCountsAsHalfAKiloNotZero() {
         // Si contara 0 g, un pedido entero de productos borrados cabría en un bulto y el transportista
         // rechazaría la guía al pesarlo.
-        OrderItem huerfano = line(UUID.randomUUID(), 5, 100);
-        when(productRepository.findById(huerfano.getProductId())).thenReturn(Optional.empty());
+        OrderItem orphan = line(UUID.randomUUID(), 5, 100);
+        when(productRepository.findById(orphan.getProductId())).thenReturn(Optional.empty());
 
         // 5 × 500 g = 2500 g > 2000 g -> hay que repartir
-        assertThat(bins(service(2000, 100_000, 100), order(huerfano))).hasSize(2);
+        assertThat(bins(service(2000, 100_000, 100), order(orphan))).hasSize(2);
     }
 
     @Test
-    void unaLineaSinCantidadCuentaComoUnaUnidad() {
+    void aLineWithoutQuantityCountsAsOneUnit() {
         UUID p = productWeighing(300);
         OrderItem it = line(p, 0, 100);
 
@@ -153,7 +153,7 @@ class YunExpressOrderSplitTest {
     }
 
     @Test
-    void elPesoDeLaVarianteCompradaMandaSobreElDelProducto() {
+    void thePurchasedVariantWeightPrevailsOverTheProductOne() {
         // El reparto tiene que usar el peso de lo que de verdad se envía.
         UUID id = UUID.randomUUID();
         ProductEntity p = new ProductEntity();
@@ -174,12 +174,12 @@ class YunExpressOrderSplitTest {
     }
 
     @Test
-    void unaUnidadQueYaSuperaElTopeViajaSolaEnSuBulto() {
+    void aUnitAlreadyOverTheCapTravelsAloneInItsParcel() {
         // No se puede partir una unidad: se emite su guía y que el canal la rechace si no la admite, en
         // vez de mezclarla con otras y tumbar el pedido entero.
-        UUID pesado = productWeighing(5000);
-        UUID ligero = productWeighing(100);
+        UUID heavy = productWeighing(5000);
+        UUID light = productWeighing(100);
 
-        assertThat(bins(service(2000, 100_000, 100), order(line(pesado, 1, 100), line(ligero, 1, 100)))).hasSize(2);
+        assertThat(bins(service(2000, 100_000, 100), order(line(heavy, 1, 100), line(light, 1, 100)))).hasSize(2);
     }
 }

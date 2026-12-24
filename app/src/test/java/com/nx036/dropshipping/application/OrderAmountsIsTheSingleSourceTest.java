@@ -49,10 +49,10 @@ class OrderAmountsIsTheSingleSourceTest {
 
     /* Pedido de la certificación: 4 uds a 16,98 USD, con su descuento de referido del 10 %. */
     private static final int SUBTOTAL = 6792;
-    private static final int DESCUENTO = 679;
-    private static final int ENVIO = 1112;
-    private static final int IMPUESTOS = 1517;
-    private static final int TOTAL = SUBTOTAL - DESCUENTO + ENVIO + IMPUESTOS; // 8742
+    private static final int DISCOUNT = 679;
+    private static final int SHIPPING = 1112;
+    private static final int TAXES = 1517;
+    private static final int TOTAL = SUBTOTAL - DISCOUNT + SHIPPING + TAXES; // 8742
 
     @Mock
     private CurrencyRateRepository repo;
@@ -70,8 +70,8 @@ class OrderAmountsIsTheSingleSourceTest {
 
     /** Las tasas de la certificación. Se re-siembran enteras porque la caché sólo se recarga entera. */
     private static List<CurrencyRateEntity> tabla() {
-        return List.of(tasa("EUR", "0.87717"), tasa("JPY", "163.508502"), tasa("CLP", "934.879702"),
-                tasa("GBP", "0.751900"), tasa("MXN", "17.450000"));
+        return List.of(rate("EUR", "0.87717"), rate("JPY", "163.508502"), rate("CLP", "934.879702"),
+                rate("GBP", "0.751900"), rate("MXN", "17.450000"));
     }
 
     /**
@@ -81,15 +81,15 @@ class OrderAmountsIsTheSingleSourceTest {
      * redondeo de línea usan el 0,92 del ejemplo con el que se decidió la corrección, para que los
      * importes escritos a mano en el javadoc se puedan comprobar con una calculadora.
      */
-    private void euroA(String tasa) {
-        List<CurrencyRateEntity> conEuroPropio = new ArrayList<>(tabla());
+    private void euroA(String rate) {
+        List<CurrencyRateEntity> withOwnEuro = new ArrayList<>(tabla());
         // La caché se rellena por código: el último gana, así que este euro sustituye al de la tabla.
-        conEuroPropio.add(tasa("EUR", tasa));
-        when(repo.findAll()).thenReturn(conEuroPropio);
+        withOwnEuro.add(rate("EUR", rate));
+        when(repo.findAll()).thenReturn(withOwnEuro);
         currencyRateService.warm();
     }
 
-    private static CurrencyRateEntity tasa(String code, String rate) {
+    private static CurrencyRateEntity rate(String code, String rate) {
         CurrencyRateEntity e = new CurrencyRateEntity();
         e.setCode(code);
         e.setRateVsUsd(new BigDecimal(rate));
@@ -97,23 +97,23 @@ class OrderAmountsIsTheSingleSourceTest {
     }
 
     private static Order pedido() {
-        return Order.builder().currency("USD").subtotalCents(SUBTOTAL).discountCents(DESCUENTO).shippingCents(ENVIO)
-                .taxCents(IMPUESTOS).totalCents(TOTAL)
+        return Order.builder().currency("USD").subtotalCents(SUBTOTAL).discountCents(DISCOUNT).shippingCents(SHIPPING)
+                .taxCents(TAXES).totalCents(TOTAL)
                 .items(List.of(OrderItem.builder().unitPriceCents(1698).quantity(4).build())).build();
     }
 
     /** Pedido de sólo producto (sin envío, impuesto ni descuento) con las líneas indicadas. */
-    private static Order pedidoCon(List<OrderItem> lineas) {
+    private static Order orderWith(List<OrderItem> lineas) {
         int subtotal = lineas.stream().mapToInt(l -> l.getUnitPriceCents() * l.getQuantity()).sum();
         return Order.builder().currency("USD").subtotalCents(subtotal).totalCents(subtotal).items(lineas).build();
     }
 
-    private static OrderItem linea(int unitPriceCents, int cantidad) {
-        return OrderItem.builder().unitPriceCents(unitPriceCents).quantity(cantidad).build();
+    private static OrderItem linea(int unitPriceCents, int quantity) {
+        return OrderItem.builder().unitPriceCents(unitPriceCents).quantity(quantity).build();
     }
 
     @Test
-    void elTotalEsElQueSeLeEnsenoYCobroAlCliente() {
+    void totalIsTheOneShownAndChargedToTheCustomer() {
         OrderAmounts.Breakdown b = amounts.of(pedido(), "EUR");
 
         // 67,92 × 0,87717 = 59,5773... → 59,58 · −5,96 · +9,75 · +13,31 = 76,68 €
@@ -125,7 +125,7 @@ class OrderAmountsIsTheSingleSourceTest {
     }
 
     @Test
-    void elImporteDeLineaSeConvierteYaMultiplicadoYNoUnaVezPorUnidad() {
+    void lineAmountIsConvertedAlreadyMultipliedNotOncePerUnit() {
         OrderAmounts.Breakdown b = amounts.of(pedido(), "EUR");
 
         // 4 × 16,98 $ = 67,92 $, y ESO es lo que se convierte: 59,58 €.
@@ -133,57 +133,57 @@ class OrderAmountsIsTheSingleSourceTest {
         // Convertir el unitario y multiplicarlo después daba 14,89 × 4 = 59,56 €: dos céntimos de MENOS
         // aquí, pero el signo del error depende del precio y de la tasa, y con céntimos pequeños se
         // dispara —0,15 $ × 100 al cambio 0,92 daba 14,00 € en vez de 13,80 €, un 1,45 % de más—.
-        BigDecimal unidadConvertida = currencyRateService.usdTo(new BigDecimal("16.98"), "EUR");
-        assertThat(b.subtotal()).isNotEqualByComparingTo(unidadConvertida.multiply(BigDecimal.valueOf(4)));
+        BigDecimal convertedUnit = currencyRateService.usdTo(new BigDecimal("16.98"), "EUR");
+        assertThat(b.subtotal()).isNotEqualByComparingTo(convertedUnit.multiply(BigDecimal.valueOf(4)));
     }
 
     @Test
-    void cienUnidadesDeQuinceCentimosCuestanTreceOchenta() {
+    void hundredUnitsOfFifteenCentsCostThirteenEighty() {
         // El caso exacto que motivó el cambio, con el euro a 0,92: 0,15 $ la unidad son 0,138 €, que en
         // pantalla se leen 0,14 €; por 100 unidades el cobro salía a 14,00 € cuando lo comprado son
         // 15,00 $ = 13,80 €. Veinte céntimos de más en un pedido de trece euros: un 1,45 %.
         euroA("0.92");
 
-        OrderAmounts.Breakdown b = amounts.of(pedidoCon(List.of(linea(15, 100))), "EUR");
+        OrderAmounts.Breakdown b = amounts.of(orderWith(List.of(linea(15, 100))), "EUR");
 
         assertThat(b.subtotal()).isEqualByComparingTo("13.80");
         assertThat(b.subtotal()).as("0,14 € × 100 = 14,00 € era el cobro inflado").isNotEqualByComparingTo("14.00");
     }
 
     @Test
-    void conUnaSolaUnidadNoCambiaNada() {
+    void withASingleUnitNothingChanges() {
         // Sin cantidad que multiplicar no hay redondeo que multiplicar: el importe de línea ES el
         // unitario convertido, 0,15 × 0,92 = 0,138 → 0,14 €. La corrección no puede mover este número.
         euroA("0.92");
 
-        OrderAmounts.Breakdown b = amounts.of(pedidoCon(List.of(linea(15, 1))), "EUR");
+        OrderAmounts.Breakdown b = amounts.of(orderWith(List.of(linea(15, 1))), "EUR");
 
         assertThat(b.subtotal()).isEqualByComparingTo("0.14");
         assertThat(b.subtotal()).isEqualByComparingTo(currencyRateService.usdTo(new BigDecimal("0.15"), "EUR"));
     }
 
     @Test
-    void unImporteQueCaeEnMedioCentimoRedondeaHaciaArriba() {
+    void anAmountOnHalfACentRoundsUp() {
         // Con el euro a 0,875, tres unidades de 0,20 $ son 0,60 $ × 0,875 = 0,525 € EXACTOS: medio
         // céntimo justo, el peor caso. HALF_UP lo sube a 0,53 €; truncar dejaría 0,52 y cobraría de menos.
         euroA("0.875");
 
-        OrderAmounts.Breakdown b = amounts.of(pedidoCon(List.of(linea(20, 3))), "EUR");
+        OrderAmounts.Breakdown b = amounts.of(orderWith(List.of(linea(20, 3))), "EUR");
 
         assertThat(b.subtotal()).as("0,525 € sube a 0,53, no baja a 0,52").isEqualByComparingTo("0.53");
     }
 
     @Test
-    void variasLineasDistintasSumanExactamenteElSubtotal() {
+    void severalDifferentLinesAddUpExactlyToTheSubtotal() {
         // Tres líneas con precios y cantidades distintos, cada una redondeada una sola vez:
         //   0,15 $ × 100 = 15,00 $ × 0,92 = 13,80    → 13,80 €
         //   1,99 $ ×   3 =  5,97 $ × 0,92 =  5,4924  →  5,49 €
         //   7,05 $ ×   7 = 49,35 $ × 0,92 = 45,402   → 45,40 €
         // Subtotal = 13,80 + 5,49 + 45,40 = 64,69 €.
         euroA("0.92");
-        Order pedido = pedidoCon(List.of(linea(15, 100), linea(199, 3), linea(705, 7)));
+        Order order = orderWith(List.of(linea(15, 100), linea(199, 3), linea(705, 7)));
 
-        OrderAmounts.Breakdown b = amounts.of(pedido, "EUR");
+        OrderAmounts.Breakdown b = amounts.of(order, "EUR");
 
         assertThat(b.subtotal()).isEqualByComparingTo("64.69");
         assertThat(amounts.lineSubtotal(15, 100, "EUR").add(amounts.lineSubtotal(199, 3, "EUR"))
@@ -195,7 +195,7 @@ class OrderAmountsIsTheSingleSourceTest {
     }
 
     @Test
-    void unaCantidadCorruptaCuentaComoUnaUnidadYNuncaResta() {
+    void aCorruptQuantityCountsAsOneUnitAndNeverSubtracts() {
         // Una línea con cantidad 0 o negativa es un dato roto; devolver un importe negativo la
         // convertiría en dinero a favor del cliente dentro del subtotal.
         euroA("0.92");
@@ -205,7 +205,7 @@ class OrderAmountsIsTheSingleSourceTest {
     }
 
     @Test
-    void elDesgloseSiempreSumaElTotal() {
+    void breakdownAlwaysAddsUpToTheTotal() {
         OrderAmounts.Breakdown b = amounts.of(pedido(), "EUR");
 
         assertThat(b.subtotal().subtract(b.discount()).add(b.shipping()).add(b.tax())).isEqualByComparingTo(b.total());
@@ -213,44 +213,44 @@ class OrderAmountsIsTheSingleSourceTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"EUR", "JPY", "CLP", "GBP", "MXN", "USD"})
-    void elDesgloseCuadraEnCualquierMoneda(String moneda) {
-        OrderAmounts.Breakdown b = amounts.of(pedido(), moneda);
+    void breakdownBalancesInAnyCurrency(String currency) {
+        OrderAmounts.Breakdown b = amounts.of(pedido(), currency);
 
         assertThat(b.subtotal().subtract(b.discount()).add(b.shipping()).add(b.tax())).isEqualByComparingTo(b.total());
-        assertThat(b.currency()).isEqualTo(moneda);
+        assertThat(b.currency()).isEqualTo(currency);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"JPY", "CLP"})
-    void enLasMonedasSinCentimosElSubtotalSaleDeConvertirLaLineaEntera(String moneda) {
+    void inZeroDecimalCurrenciesSubtotalComesFromConvertingTheWholeLine(String currency) {
         // El yen y el peso chileno no tienen decimales, así que el redondeo del unitario es de una unidad
         // ENTERA de moneda: multiplicarlo por la cantidad amplificaba el error hasta hacerlo visible
         // (4 × 2.776 ¥ = 11.104 ¥ frente a los 11.105 ¥ que valen 67,92 $). Se convierte la línea entera.
-        OrderAmounts.Breakdown b = amounts.of(pedido(), moneda);
+        OrderAmounts.Breakdown b = amounts.of(pedido(), currency);
 
-        BigDecimal unidad = currencyRateService.usdTo(new BigDecimal("16.98"), moneda);
-        assertThat(unidad.scale()).isZero();
-        assertThat(b.subtotal()).isEqualByComparingTo(currencyRateService.usdTo(new BigDecimal("67.92"), moneda));
-        assertThat(b.subtotal()).isNotEqualByComparingTo(unidad.multiply(BigDecimal.valueOf(4)));
+        BigDecimal unit = currencyRateService.usdTo(new BigDecimal("16.98"), currency);
+        assertThat(unit.scale()).isZero();
+        assertThat(b.subtotal()).isEqualByComparingTo(currencyRateService.usdTo(new BigDecimal("67.92"), currency));
+        assertThat(b.subtotal()).isNotEqualByComparingTo(unit.multiply(BigDecimal.valueOf(4)));
     }
 
     @Test
-    void unPedidoSinLineasCargadasUsaSuPropioSubtotal() {
+    void anOrderWithoutLoadedLinesUsesItsOwnSubtotal() {
         // La ficha del panel no siempre trae las líneas: entonces el subtotal del pedido es lo mejor
         // disponible, y desde luego mejor que un total a cero.
-        Order sinLineas = pedido();
-        sinLineas.setItems(null);
+        Order withoutLines = pedido();
+        withoutLines.setItems(null);
 
-        assertThat(amounts.of(sinLineas, "EUR").subtotal())
+        assertThat(amounts.of(withoutLines, "EUR").subtotal())
                 .isEqualByComparingTo(currencyRateService.usdTo(new BigDecimal("67.92"), "EUR"));
     }
 
     @Test
-    void unPedidoSinDescuentoNoRestaNada() {
-        Order sinDescuento = pedido();
-        sinDescuento.setDiscountCents(0);
+    void anOrderWithoutDiscountSubtractsNothing() {
+        Order withoutDiscount = pedido();
+        withoutDiscount.setDiscountCents(0);
 
-        OrderAmounts.Breakdown b = amounts.of(sinDescuento, "EUR");
+        OrderAmounts.Breakdown b = amounts.of(withoutDiscount, "EUR");
 
         assertThat(b.discount()).isEqualByComparingTo("0.00");
         assertThat(b.total()).isEqualByComparingTo(b.subtotal().add(b.shipping()).add(b.tax()));
@@ -264,12 +264,12 @@ class OrderAmountsIsTheSingleSourceTest {
      */
     @Test
     @DisplayName("el arancel sale del envío sin mover el total")
-    void elArancelSeSeparaDelEnvioSinMoverElTotal() {
-        Order pedido = Order.builder().currency("USD").subtotalCents(878).discountCents(0).shippingCents(974)
+    void dutyIsSeparatedFromShippingWithoutChangingTheTotal() {
+        Order order = Order.builder().currency("USD").subtotalCents(878).discountCents(0).shippingCents(974)
                 .customsDutyCents(349).taxCents(316).totalCents(2168)
                 .items(List.of(OrderItem.builder().unitPriceCents(878).quantity(1).build())).build();
 
-        OrderAmounts.Breakdown d = amounts.of(pedido, "USD");
+        OrderAmounts.Breakdown d = amounts.of(order, "USD");
 
         assertThat(d.shipping()).isEqualByComparingTo("6.25");
         assertThat(d.customsDuty()).isEqualByComparingTo("3.49");
@@ -286,12 +286,12 @@ class OrderAmountsIsTheSingleSourceTest {
      */
     @Test
     @DisplayName("con el arancel subvencionado, el envío no sale negativo y el arancel es el cobrado")
-    void conElArancelSubvencionadoSeEnsenaLoCobrado() {
-        Order pedido = Order.builder().currency("USD").subtotalCents(5271).discountCents(1068).shippingCents(0)
-                .customsDutyCents(534).porteCobradoCents(0).arancelCobradoCents(0).taxCents(883).totalCents(5086)
+    void withSubsidisedDutyTheChargedAmountIsShown() {
+        Order order = Order.builder().currency("USD").subtotalCents(5271).discountCents(1068).shippingCents(0)
+                .customsDutyCents(534).chargedFreightCents(0).chargedDutyCents(0).taxCents(883).totalCents(5086)
                 .items(List.of(OrderItem.builder().unitPriceCents(1757).quantity(3).build())).build();
 
-        OrderAmounts.Breakdown d = amounts.of(pedido, "USD");
+        OrderAmounts.Breakdown d = amounts.of(order, "USD");
 
         assertThat(d.shipping()).isEqualByComparingTo("0.00");
         assertThat(d.customsDuty()).isEqualByComparingTo("0.00");
@@ -301,12 +301,12 @@ class OrderAmountsIsTheSingleSourceTest {
     /** Un pedido anterior a la v210 (sin lo cobrado guardado) lo deduce: nunca envío negativo. */
     @Test
     @DisplayName("un pedido anterior a la v210 tampoco enseña un envío negativo")
-    void unPedidoViejoConArancelSubvencionadoTampoco() {
-        Order pedido = Order.builder().currency("USD").subtotalCents(1757).discountCents(0).shippingCents(0)
+    void neitherDoesAnOldOrderWithSubsidisedDuty() {
+        Order order = Order.builder().currency("USD").subtotalCents(1757).discountCents(0).shippingCents(0)
                 .customsDutyCents(534).taxCents(369).totalCents(2126)
                 .items(List.of(OrderItem.builder().unitPriceCents(1757).quantity(1).build())).build();
 
-        OrderAmounts.Breakdown d = amounts.of(pedido, "USD");
+        OrderAmounts.Breakdown d = amounts.of(order, "USD");
 
         assertThat(d.shipping()).isEqualByComparingTo("0.00");
         assertThat(d.customsDuty()).isEqualByComparingTo("0.00");
@@ -315,7 +315,7 @@ class OrderAmountsIsTheSingleSourceTest {
     /** Un pedido sin arancel —fuera de la UE, o por debajo del mínimo— no cambia en nada. */
     @Test
     @DisplayName("sin arancel, el envío es todo el envío")
-    void sinArancelElEnvioNoCambia() {
+    void withoutDutyShippingDoesNotChange() {
         OrderAmounts.Breakdown d = amounts.of(pedido(), "USD");
 
         assertThat(d.customsDuty()).isEqualByComparingTo("0.00");

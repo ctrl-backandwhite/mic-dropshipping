@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.application.service.AvisoEnElIdioma;
+import com.nx036.dropshipping.application.service.LocalizedNotice;
 import com.nx036.dropshipping.application.usecase.impl.SupportTicketUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
@@ -52,8 +52,8 @@ class Cov08SupportTicketRepliesTest {
     private SupportTicketUseCaseImpl useCase;
 
     private final UUID ticketId = UUID.fromString("55555555-5555-5555-5555-555555555555");
-    private final UUID clienteId = UUID.fromString("66666666-6666-6666-6666-666666666666");
-    private final UUID agenteId = UUID.fromString("77777777-7777-7777-7777-777777777777");
+    private final UUID customerId = UUID.fromString("66666666-6666-6666-6666-666666666666");
+    private final UUID agentId = UUID.fromString("77777777-7777-7777-7777-777777777777");
 
     @BeforeEach
     void setUp() {
@@ -70,14 +70,14 @@ class Cov08SupportTicketRepliesTest {
         });
     }
 
-    private SupportTicket ticketExistente(String status) {
-        SupportTicket ticket = SupportTicket.builder().id(ticketId).userId(clienteId).subject("No me llega")
+    private SupportTicket existingTicket(String status) {
+        SupportTicket ticket = SupportTicket.builder().id(ticketId).userId(customerId).subject("No me llega")
                 .status(status).build();
         when(ticketRepository.getById(ticketId)).thenReturn(ticket);
         return ticket;
     }
 
-    private static SupportTicketReplyEntity mensaje(UUID authorId, String body) {
+    private static SupportTicketReplyEntity message(UUID authorId, String body) {
         SupportTicketReplyEntity e = SupportTicketReplyEntity.builder().ticketId(UUID.randomUUID()).authorId(authorId)
                 .body(body).createdAt(Instant.now()).build();
         e.setId(UUID.randomUUID());
@@ -87,108 +87,108 @@ class Cov08SupportTicketRepliesTest {
     // ─────────────────────── permisos ───────────────────────
 
     @Test
-    void otroClienteNoPuedeLeerElHiloYRecibeUnNoEncontrado() {
-        ticketExistente("OPEN");
-        UUID intruso = UUID.randomUUID();
+    void anotherCustomerCannotReadTheThreadAndGetsNotFound() {
+        existingTicket("OPEN");
+        UUID intruder = UUID.randomUUID();
 
-        assertThatThrownBy(() -> useCase.listReplies(ticketId, intruso, false)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> useCase.listReplies(ticketId, intruder, false)).isInstanceOf(NotFoundException.class);
     }
 
     @Test
-    void otroClienteTampocoPuedeEscribirEnElHilo() {
-        ticketExistente("OPEN");
-        UUID intruso = UUID.randomUUID();
+    void anotherCustomerCannotWriteInTheThreadEither() {
+        existingTicket("OPEN");
+        UUID intruder = UUID.randomUUID();
 
-        assertThatThrownBy(() -> useCase.addReply(ticketId, intruso, false, "hola"))
+        assertThatThrownBy(() -> useCase.addReply(ticketId, intruder, false, "hola"))
                 .isInstanceOf(NotFoundException.class);
         verify(replyRepository, never()).save(any());
     }
 
     @Test
-    void unAdministradorPuedeLeerCualquierHilo() {
-        ticketExistente("OPEN");
+    void anAdminCanReadAnyThread() {
+        existingTicket("OPEN");
         when(replyRepository.findByTicketIdOrderByCreatedAtAsc(ticketId))
-                .thenReturn(List.of(mensaje(clienteId, "No me llega el pedido")));
+                .thenReturn(List.of(message(customerId, "No me llega el pedido")));
 
-        List<SupportTicketReply> hilo = useCase.listReplies(ticketId, agenteId, true);
+        List<SupportTicketReply> thread = useCase.listReplies(ticketId, agentId, true);
 
-        assertThat(hilo).hasSize(1);
+        assertThat(thread).hasSize(1);
     }
 
     @Test
-    void unTicketQueNoExisteDaNoEncontradoTantoAlLeerComoAlEscribir() {
+    void anUnknownTicketGivesNotFoundBothOnReadAndWrite() {
         when(ticketRepository.getById(ticketId)).thenReturn(null);
 
-        assertThatThrownBy(() -> useCase.listReplies(ticketId, clienteId, true)).isInstanceOf(NotFoundException.class);
-        assertThatThrownBy(() -> useCase.addReply(ticketId, clienteId, true, "hola"))
+        assertThatThrownBy(() -> useCase.listReplies(ticketId, customerId, true)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> useCase.addReply(ticketId, customerId, true, "hola"))
                 .isInstanceOf(NotFoundException.class);
     }
 
     // ─────────────────────── lado del mensaje ───────────────────────
 
     @Test
-    void elLadoDelMensajeSeDeduceDeQuienEscribeYNoDeLaPeticion() {
-        ticketExistente("OPEN");
+    void theMessageSideIsInferredFromTheWriterNotFromTheRequest() {
+        existingTicket("OPEN");
         when(replyRepository.findByTicketIdOrderByCreatedAtAsc(ticketId))
-                .thenReturn(List.of(mensaje(clienteId, "No me llega"), mensaje(agenteId, "Lo revisamos")));
+                .thenReturn(List.of(message(customerId, "No me llega"), message(agentId, "Lo revisamos")));
 
-        List<SupportTicketReply> hilo = useCase.listReplies(ticketId, clienteId, false);
+        List<SupportTicketReply> thread = useCase.listReplies(ticketId, customerId, false);
 
-        assertThat(hilo).extracting(SupportTicketReply::fromSupport).containsExactly(false, true);
+        assertThat(thread).extracting(SupportTicketReply::fromSupport).containsExactly(false, true);
     }
 
     @Test
-    void elMensajeDelDuenoNuncaSeMarcaComoDeSoporteAunqueSeaAdministrador() {
+    void theOwnersMessageIsNeverMarkedAsSupportEvenIfAdmin() {
         // Un admin que abre su propio ticket sigue siendo el cliente de ese hilo.
-        ticketExistente("OPEN");
+        existingTicket("OPEN");
 
-        SupportTicketReply guardado = useCase.addReply(ticketId, clienteId, true, "sigo esperando");
+        SupportTicketReply stored = useCase.addReply(ticketId, customerId, true, "sigo esperando");
 
-        assertThat(guardado.fromSupport()).isFalse();
+        assertThat(stored.fromSupport()).isFalse();
     }
 
     // ─────────────────────── contenido ───────────────────────
 
     @Test
-    void unMensajeVacioSeRechaza() {
-        assertThatThrownBy(() -> useCase.addReply(ticketId, clienteId, false, "   "))
+    void anEmptyMessageIsRejected() {
+        assertThatThrownBy(() -> useCase.addReply(ticketId, customerId, false, "   "))
                 .isInstanceOf(BusinessException.class);
         verify(replyRepository, never()).save(any());
     }
 
     @Test
-    void unMensajeAusenteSeRechaza() {
-        assertThatThrownBy(() -> useCase.addReply(ticketId, clienteId, false, null))
+    void aMissingMessageIsRejected() {
+        assertThatThrownBy(() -> useCase.addReply(ticketId, customerId, false, null))
                 .isInstanceOf(BusinessException.class);
     }
 
     @Test
-    void elMensajeSeGuardaSinEspaciosSobrantes() {
-        ticketExistente("OPEN");
+    void theMessageIsStoredWithoutExtraSpaces() {
+        existingTicket("OPEN");
 
-        SupportTicketReply guardado = useCase.addReply(ticketId, clienteId, false, "  hola  ");
+        SupportTicketReply stored = useCase.addReply(ticketId, customerId, false, "  hola  ");
 
-        assertThat(guardado.body()).isEqualTo("hola");
+        assertThat(stored.body()).isEqualTo("hola");
     }
 
     // ─────────────────────── reapertura ───────────────────────
 
     @Test
-    void siElClienteEscribeEnUnTicketResueltoElTicketSeReabre() {
+    void ifTheCustomerWritesOnAResolvedTicketItReopens() {
         // Sin esto, la respuesta del cliente caería en un ticket cerrado que nadie vuelve a mirar.
-        SupportTicket ticket = ticketExistente("RESOLVED");
+        SupportTicket ticket = existingTicket("RESOLVED");
 
-        useCase.addReply(ticketId, clienteId, false, "sigue sin llegar");
+        useCase.addReply(ticketId, customerId, false, "sigue sin llegar");
 
         assertThat(ticket.getStatus()).isEqualTo("OPEN");
         verify(ticketRepository).update(ticket);
     }
 
     @Test
-    void siEsSoporteQuienEscribeElTicketResueltoSigueResuelto() {
-        SupportTicket ticket = ticketExistente("RESOLVED");
+    void ifSupportWritesTheResolvedTicketStaysResolved() {
+        SupportTicket ticket = existingTicket("RESOLVED");
 
-        useCase.addReply(ticketId, agenteId, true, "te confirmamos el reembolso");
+        useCase.addReply(ticketId, agentId, true, "te confirmamos el reembolso");
 
         assertThat(ticket.getStatus()).isEqualTo("RESOLVED");
         verify(ticketRepository, never()).update(any());
@@ -197,53 +197,53 @@ class Cov08SupportTicketRepliesTest {
     // ─────────────────────── avisos ───────────────────────
 
     @Test
-    void laRespuestaDeSoporteAvisaAlDuenoDelTicket() {
-        ticketExistente("OPEN");
+    void theSupportReplyNotifiesTheTicketOwner() {
+        existingTicket("OPEN");
 
-        useCase.addReply(ticketId, agenteId, true, "Ya está en camino");
+        useCase.addReply(ticketId, agentId, true, "Ya está en camino");
 
-        ArgumentCaptor<PlatformNotification> aviso = ArgumentCaptor.forClass(PlatformNotification.class);
-        verify(notificationRepository).save(aviso.capture());
-        assertThat(aviso.getValue().getUserId()).isEqualTo(clienteId);
-        assertThat(aviso.getValue().getEventType()).isEqualTo("SUPPORT_REPLY");
-        assertThat(aviso.getValue().getTitle()).contains("No me llega");
+        ArgumentCaptor<PlatformNotification> notice = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(notice.capture());
+        assertThat(notice.getValue().getUserId()).isEqualTo(customerId);
+        assertThat(notice.getValue().getEventType()).isEqualTo("SUPPORT_REPLY");
+        assertThat(notice.getValue().getTitle()).contains("No me llega");
 
-        PlatformNotification enAleman = new AvisoEnElIdioma(mock(ProductRepository.class),
-                mock(CategoryRepository.class)).en("de", List.of(aviso.getValue())).getFirst();
-        assertThat(enAleman.getTitle())
+        PlatformNotification inGerman = new LocalizedNotice(mock(ProductRepository.class),
+                mock(CategoryRepository.class)).en("de", List.of(notice.getValue())).getFirst();
+        assertThat(inGerman.getTitle())
                 .startsWith(ServiceNoticeLabel.SUPPORT_REPLY_TITLE.of("de", Map.of("subject", "No me llega")));
-        assertThat(enAleman.getBody()).as("lo que escribe el agente no se toca").isEqualTo("Ya está en camino");
+        assertThat(inGerman.getBody()).as("lo que escribe el agente no se toca").isEqualTo("Ya está en camino");
     }
 
     @Test
-    void elMensajeDelClienteAvisaATodosLosAdministradores() {
-        ticketExistente("OPEN");
+    void theCustomerMessageNotifiesAllAdmins() {
+        existingTicket("OPEN");
         when(userRepository.findAll())
                 .thenReturn(List.of(User.builder().id(UUID.randomUUID()).role(UserRole.ADMIN).build(),
                         User.builder().id(UUID.randomUUID()).role(UserRole.ADMIN).build(),
-                        User.builder().id(clienteId).role(UserRole.USER).build()));
+                        User.builder().id(customerId).role(UserRole.USER).build()));
 
-        useCase.addReply(ticketId, clienteId, false, "sigo esperando");
+        useCase.addReply(ticketId, customerId, false, "sigo esperando");
 
         verify(notificationRepository, times(2)).save(any(PlatformNotification.class));
     }
 
     @Test
-    void elAvisoLlevaSoloUnExtractoDelMensaje() {
+    void theNoticeCarriesOnlyAnExcerptOfTheMessage() {
         // El aviso es un resumen: un mensaje de miles de caracteres no cabe en la bandeja del panel.
-        ticketExistente("OPEN");
+        existingTicket("OPEN");
 
-        useCase.addReply(ticketId, agenteId, true, "z".repeat(500));
+        useCase.addReply(ticketId, agentId, true, "z".repeat(500));
 
-        ArgumentCaptor<PlatformNotification> aviso = ArgumentCaptor.forClass(PlatformNotification.class);
-        verify(notificationRepository).save(aviso.capture());
-        assertThat(aviso.getValue().getBody()).hasSize(121).endsWith("…");
+        ArgumentCaptor<PlatformNotification> notice = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(notice.capture());
+        assertThat(notice.getValue().getBody()).hasSize(121).endsWith("…");
     }
 
     // ─────────────────────── listados ───────────────────────
 
     @Test
-    void elListadoDeAdminSinFiltroTraeTodosLosTickets() {
+    void theUnfilteredAdminListBringsAllTickets() {
         useCase.adminList(null);
         useCase.adminList("   ");
 
@@ -252,7 +252,7 @@ class Cov08SupportTicketRepliesTest {
     }
 
     @Test
-    void elListadoDeAdminConFiltroBuscaPorEstado() {
+    void theFilteredAdminListSearchesByStatus() {
         useCase.adminList("OPEN");
 
         verify(ticketRepository).findByStatus("OPEN");
@@ -260,22 +260,22 @@ class Cov08SupportTicketRepliesTest {
     }
 
     @Test
-    void misTicketsSoloConsultaLosDelUsuario() {
-        useCase.myTickets(clienteId);
+    void myTicketsOnlyQueriesTheUsersOwn() {
+        useCase.myTickets(customerId);
 
-        verify(ticketRepository).findByUserId(clienteId);
+        verify(ticketRepository).findByUserId(customerId);
     }
 
     @Test
-    void unTicketConPrioridadIndicadaLaConserva() {
+    void aTicketWithAGivenPriorityKeepsIt() {
         // El valor por defecto solo debe aplicarse cuando NO viene: si sobrescribiera, una urgencia
         // marcada por el agente se degradaría a normal.
-        SupportTicket entrante = SupportTicket.builder().subject("Caída total").priority("HIGH").build();
-        when(ticketRepository.save(entrante)).thenReturn(entrante);
+        SupportTicket incoming = SupportTicket.builder().subject("Caída total").priority("HIGH").build();
+        when(ticketRepository.save(incoming)).thenReturn(incoming);
 
-        useCase.open(clienteId, entrante);
+        useCase.open(customerId, incoming);
 
-        assertThat(entrante.getPriority()).isEqualTo("HIGH");
-        assertThat(entrante.getStatus()).isEqualTo("OPEN");
+        assertThat(incoming.getPriority()).isEqualTo("HIGH");
+        assertThat(incoming.getStatus()).isEqualTo("OPEN");
     }
 }

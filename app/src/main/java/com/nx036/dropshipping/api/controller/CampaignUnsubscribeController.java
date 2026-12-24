@@ -2,7 +2,7 @@ package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.domain.enums.UnsubscribeLabel;
 import com.nx036.dropshipping.infrastructure.campaign.MarketingUnsubscribeService;
-import com.nx036.dropshipping.infrastructure.email.PlantillaDeCorreo;
+import com.nx036.dropshipping.infrastructure.email.EmailTemplate;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -74,7 +74,7 @@ public class CampaignUnsubscribeController {
     private String page(String language, String title, String message, String actionUrl, String actionLabel) {
         Map<String, Object> vars = Map.of("lang", language, "title", title, "message", message, "actionUrl", actionUrl,
                 "actionLabel", actionLabel);
-        return PlantillaDeCorreo.renderizar(templateEngine, "pages/unsubscribe-result", vars);
+        return EmailTemplate.renderizar(templateEngine, "pages/unsubscribe-result", vars);
     }
 
     private ResponseEntity<String> html(String body) {
@@ -87,13 +87,13 @@ public class CampaignUnsubscribeController {
      * refleje en la página. La plantilla Thymeleaf ya auto-escapa, pero esto elimina el dato no confiable
      * antes de que llegue a la vista.
      */
-    private static final Set<String> IDIOMAS = Set.of("es", "en", "pt", "zh", "fr", "de", "it", "nl");
+    private static final Set<String> LANGUAGES = Set.of("es", "en", "pt", "zh", "fr", "de", "it", "nl");
 
     private String normalizeLang(String lang) {
         if (lang == null || lang.isBlank()) {
             return "es";
         }
         String l = lang.trim().toLowerCase(Locale.ROOT);
-        return IDIOMAS.contains(l) ? l : "es";
+        return LANGUAGES.contains(l) ? l : "es";
     }
 }

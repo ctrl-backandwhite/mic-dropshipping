@@ -171,8 +171,8 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
     @Override
     public ResponseEntity<AdminSupplierPurchaseDtoOut> cancel(UUID id, String reason) {
         // Cancelar la compra es cancelar el PEDIDO, con su reembolso (regla del titular, 5-dic-2026).
-        Order pedido = orderUseCase.cancelOrderFromPurchase(id, reason);
-        return ResponseEntity.ok(reload(id, pedido.getId(), SupplierPurchaseStatus.CANCELLED));
+        Order order = orderUseCase.cancelOrderFromPurchase(id, reason);
+        return ResponseEntity.ok(reload(id, order.getId(), SupplierPurchaseStatus.CANCELLED));
     }
 
     @Override
@@ -292,7 +292,7 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
     private PackOrderRegistrationDtoOut toRegistrationDto(PackOrderRegistrationEntity r, String orderNumber) {
         return PackOrderRegistrationDtoOut.builder().orderId(r.getOrderId()).orderNumber(orderNumber)
                 .status(r.getStatus().name()).orderCode(r.getOrderCode()).serviceType(r.getServiceType())
-                .grupo(r.getGrupo()).ytNumber(r.getYtNumber()).domesticNumbers(r.getDomesticNumbers())
+                .grupo(r.getDispatchGroup()).ytNumber(r.getYtNumber()).domesticNumbers(r.getDomesticNumbers())
                 .draft(r.isDraft()).attempts(r.getAttempts()).error(r.getLastError())
                 .nextAttemptAt(r.getNextAttemptAt()).pendingSince(r.getPendingSince())
                 .daysPending(packOrderRegistrationService.daysPending(r)).cancelReason(r.getCancelReason())
@@ -397,8 +397,8 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
         if (cents == null) {
             return null;
         }
-        String texto = money(Math.abs(cents), currency);
-        return texto == null ? null : (cents < 0 ? "−" : "+") + texto;
+        String text = money(Math.abs(cents), currency);
+        return text == null ? null : (cents < 0 ? "−" : "+") + text;
     }
 
     /** El dinero se guarda en céntimos para no arrastrar errores de coma flotante. */

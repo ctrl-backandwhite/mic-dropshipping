@@ -29,7 +29,7 @@ class DeepSeekChatProviderTest {
 
     @Test
     @DisplayName("Sin clave configurada el proveedor se declara no disponible")
-    void sinClaveNoEstaDisponible() {
+    void withoutKeyItIsNotAvailable() {
         ReflectionTestUtils.setField(provider, "apiKey", "");
         assertFalse(provider.available());
         assertThrows(ChatProviderException.class, () -> provider.reply(List.of(ChatMessage.user("hola")), List.of()));
@@ -37,7 +37,7 @@ class DeepSeekChatProviderTest {
 
     @Test
     @DisplayName("Una respuesta de texto se devuelve sin llamadas a herramientas")
-    void respuestaDeTexto() {
+    void textReply() {
         String json = """
                 {"choices":[{"message":{"role":"assistant","content":"Tenemos varias opciones."}}]}""";
 
@@ -49,7 +49,7 @@ class DeepSeekChatProviderTest {
 
     @Test
     @DisplayName("Las llamadas a herramientas se extraen con sus argumentos sin interpretar")
-    void respuestaConHerramientas() {
+    void toolCallReply() {
         String json = """
                 {"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[
                   {"id":"call_1","type":"function","function":{
@@ -69,7 +69,7 @@ class DeepSeekChatProviderTest {
 
     @Test
     @DisplayName("Una respuesta sin opciones no revienta: se trata como turno vacío")
-    void respuestaVacia() {
+    void emptyReply() {
         ChatReply reply = provider.parseReply("{\"choices\":[]}");
 
         assertNull(reply.text());
@@ -78,13 +78,13 @@ class DeepSeekChatProviderTest {
 
     @Test
     @DisplayName("Un cuerpo ilegible se convierte en excepción propia del proveedor")
-    void respuestaIlegible() {
+    void unreadableReply() {
         assertThrows(ChatProviderException.class, () -> provider.parseReply("esto no es json"));
     }
 
     @Test
     @DisplayName("El cuerpo lleva el modelo, los papeles de cada turno y las herramientas declaradas")
-    void cuerpoDeLaPeticion() throws Exception {
+    void requestBody() throws Exception {
         List<ChatMessage> messages = List.of(ChatMessage.system("Eres el asistente de la tienda."),
                 ChatMessage.user("¿Tenéis zapatillas?"));
         ChatToolSpec tool = new ChatToolSpec("buscar_productos", "Busca en el catálogo",
@@ -107,7 +107,7 @@ class DeepSeekChatProviderTest {
 
     @Test
     @DisplayName("El resultado de una herramienta viaja con su identificador de llamada")
-    void resultadoDeHerramienta() throws Exception {
+    void toolResult() throws Exception {
         List<ChatMessage> messages = List.of(
                 ChatMessage.assistant(null, List.of(new ChatToolCall("call_1", "buscar_productos", "{}"))),
                 ChatMessage.toolResult("call_1", "[]"));

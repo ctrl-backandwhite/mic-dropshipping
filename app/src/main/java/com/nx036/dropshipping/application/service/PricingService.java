@@ -45,9 +45,9 @@ public class PricingService {
     /** Solo para saber si el destino del comprador cobra derecho por artículo. */
     private final CustomsValuationService customsValuation;
     /** Importe global de etiquetado y reempaquetado; el del producto, si lo tiene, manda sobre él. */
-    private final WarehouseServiceSettingService servicioDeAlmacen;
+    private final WarehouseServiceSettingService warehouseService;
 
-    private static final BigDecimal CIEN = new BigDecimal("100");
+    private static final BigDecimal HUNDRED = new BigDecimal("100");
 
     /**
      * El precio de una CANTIDAD concreta: aplica el tramo por cantidad que le toca (23-sep-2026).
@@ -75,14 +75,14 @@ public class PricingService {
      */
     public PricedAmount priceFor(ProductEntity product, ProductVariantEntity variant, int quantity,
             List<ProductPriceTierEntity> tiers) {
-        BigDecimal factor = factorDelTramo(tiers, quantity);
-        ProductPriceTierEntity aplicable = tramoAplicable(tiers, quantity);
+        BigDecimal factor = tierFactor(tiers, quantity);
+        ProductPriceTierEntity applicable = applicableTier(tiers, quantity);
         // El recargo del tramo manda sobre el del producto; nulo = el tramo no tiene uno propio.
         //
         // PORCENTAJE desde el 25-sep-2026, igual que el margen interno: como importe fijo no seguía al
         // coste del proveedor, así que al subir el coste el recargo se quedaba donde estaba y había que
         // rehacerlo a mano producto a producto.
-        BigDecimal recargoDelTramo = aplicable != null ? aplicable.getSurchargePct() : null;
+        BigDecimal tierSurcharge = applicable != null ? applicable.getSurchargePct() : null;
         // LA REBAJA ALCANZA TAMBIÉN AL MAYOREO (27-sep-2026, corrección del titular).
         //
         // El 25-sep se decidió lo contrario —«el descuento es del precio unitario, no del de mayoreo»—
@@ -106,7 +106,7 @@ public class PricingService {
         // se guardaba en `product_price_tier.surcharge_pct` y no se cobraba nunca, sin un solo
         // error. Y el primer tramo lo tienen TODOS los productos, asi que era justo el caso mas
         // comun del cambio del 23-sep-2026.
-        if (factor == null && recargoDelTramo == null) {
+        if (factor == null && tierSurcharge == null) {
             return priceFor(product, variant);
         }
         ProductVariantEntity effective = variant != null ? variant : representativeVariant(product);
@@ -119,7 +119,7 @@ public class PricingService {
         // Sin proporcion se cobra la base tal cual: el primer escalon no descuenta nada, pero su
         // recargo si cuenta.
         BigDecimal proporcion = factor != null ? factor : BigDecimal.ONE;
-        return priceForSupplierAmount(product, effective, base.multiply(proporcion), recargoDelTramo);
+        return priceForSupplierAmount(product, effective, base.multiply(proporcion), tierSurcharge);
     }
 
     /**
@@ -147,26 +147,26 @@ public class PricingService {
      * cupones y del descuento de referido. La rebaja automática se corta antes, dentro del propio
      * cálculo del precio; estos dos no, porque se aplican al pedido entero y no a un precio suelto.
      */
-    public boolean esPrecioDeMayoreo(List<ProductPriceTierEntity> tiers, int quantity) {
-        return esMayoreo(tiers, tramoAplicable(tiers, quantity));
+    public boolean isWholesalePrice(List<ProductPriceTierEntity> tiers, int quantity) {
+        return esMayoreo(tiers, applicableTier(tiers, quantity));
     }
 
-    private boolean esMayoreo(List<ProductPriceTierEntity> tiers, ProductPriceTierEntity aplicable) {
-        if (aplicable == null || tiers == null || tiers.isEmpty()) {
+    private boolean esMayoreo(List<ProductPriceTierEntity> tiers, ProductPriceTierEntity applicable) {
+        if (applicable == null || tiers == null || tiers.isEmpty()) {
             return false;
         }
         ProductPriceTierEntity primero = tiers.stream().min(Comparator.comparingInt(ProductPriceTierEntity::getMinQty))
                 .orElse(null);
-        return primero != null && aplicable != primero;
+        return primero != null && applicable != primero;
     }
 
     /**
      * Cuanto multiplica al precio el tramo que corresponde a esta cantidad, o nulo si no hay descuento
      * que aplicar (sin tramos, cantidad en el primer escalon, o datos que no permiten dividir).
      */
-    private BigDecimal factorDelTramo(List<ProductPriceTierEntity> tiers, int quantity) {
-        ProductPriceTierEntity tramo = tramoAplicable(tiers, quantity);
-        if (tramo == null || tramo.getUnitPrice() == null) {
+    private BigDecimal tierFactor(List<ProductPriceTierEntity> tiers, int quantity) {
+        ProductPriceTierEntity tier = applicableTier(tiers, quantity);
+        if (tier == null || tier.getUnitPrice() == null) {
             return null;
         }
         ProductPriceTierEntity primero = tiers.stream().min(Comparator.comparingInt(ProductPriceTierEntity::getMinQty))
@@ -176,10 +176,10 @@ public class PricingService {
         if (primero == null || primero.getUnitPrice() == null || primero.getUnitPrice().signum() <= 0) {
             return null;
         }
-        if (tramo == primero) {
+        if (tier == primero) {
             return null;
         }
-        return tramo.getUnitPrice().divide(primero.getUnitPrice(), 10, RoundingMode.HALF_UP);
+        return tier.getUnitPrice().divide(primero.getUnitPrice(), 10, RoundingMode.HALF_UP);
     }
 
     /**
@@ -188,19 +188,19 @@ public class PricingService {
      * <p>Gana el de mayor minQty de los que la cantidad alcanza: son escalones «a partir de N», no
      * franjas sueltas, y el proveedor no siempre cierra el maximo del ultimo.
      */
-    private ProductPriceTierEntity tramoAplicable(List<ProductPriceTierEntity> tiers, int quantity) {
+    private ProductPriceTierEntity applicableTier(List<ProductPriceTierEntity> tiers, int quantity) {
         if (tiers == null || tiers.isEmpty()) {
             return null;
         }
-        ProductPriceTierEntity mejor = null;
+        ProductPriceTierEntity best = null;
         for (ProductPriceTierEntity t : tiers) {
             Integer max = t.getMaxQty();
-            boolean cabe = quantity >= t.getMinQty() && (max == null || quantity <= max);
-            if (cabe && (mejor == null || t.getMinQty() > mejor.getMinQty())) {
-                mejor = t;
+            boolean fits = quantity >= t.getMinQty() && (max == null || quantity <= max);
+            if (fits && (best == null || t.getMinQty() > best.getMinQty())) {
+                best = t;
             }
         }
-        return mejor;
+        return best;
     }
 
     public PricedAmount priceFor(ProductEntity product, ProductVariantEntity variant) {
@@ -266,7 +266,7 @@ public class PricingService {
      * uno por producto.
      */
     public PricedAmount priceForSupplierAmount(ProductEntity product, ProductVariantEntity effective,
-            BigDecimal supplierAmount, BigDecimal porcentajeDelTramo) {
+            BigDecimal supplierAmount, BigDecimal tierPercentage) {
         if (product == null) {
             return unpriced();
         }
@@ -293,9 +293,9 @@ public class PricingService {
         // dato, y la regla de este cambio es que renombrar un concepto no mueva el precio de nadie. La
         // carga masiva exige el campo, así que un producto real siempre lo trae.
         // MANDA EL PORCENTAJE MÁS INMEDIATO: el del tramo sustituye al del producto, no se suma.
-        BigDecimal margenPct = porcentajeDelTramo != null ? porcentajeDelTramo : product.getMargenInternoPct();
-        BigDecimal margenInternoBaseUsd = costUsd != null && margenPct != null && margenPct.signum() != 0
-                ? costUsd.multiply(margenPct).divide(CIEN, 10, RoundingMode.HALF_UP)
+        BigDecimal marginPct = tierPercentage != null ? tierPercentage : product.getInternalMarginPct();
+        BigDecimal internalMarginBaseUsd = costUsd != null && marginPct != null && marginPct.signum() != 0
+                ? costUsd.multiply(marginPct).divide(HUNDRED, 10, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
         // El envío de la VARIANTE manda sobre el del producto (23-sep-2026).
         //
@@ -306,11 +306,11 @@ public class PricingService {
         // Mismo criterio que el recargo del tramo, y por el mismo motivo: nulo = esta variante no
         // declara envío propio y hereda el del producto. Las 225.959 variantes ya cargadas tienen
         // la columna vacía, así que tratar el nulo como cero las pondría a portes gratis.
-        BigDecimal envioCny = effective != null && effective.getShippingCny() != null
+        BigDecimal shippingCny = effective != null && effective.getShippingCny() != null
                 ? effective.getShippingCny()
                 : product.getShippingCny();
-        BigDecimal supplierShippingUsd = envioCny != null
-                ? currencyService.toUsd(envioCny, sourceCurrency)
+        BigDecimal supplierShippingUsd = shippingCny != null
+                ? currencyService.toUsd(shippingCny, sourceCurrency)
                 : BigDecimal.ZERO;
         // RECARGO, en PORCENTAJE sobre el coste del proveedor (25-sep-2026). Lo fija el admin y se suma
         // al precio de venta tal cual, SIN margen: es un cargo directo que él decide, no un coste de
@@ -330,9 +330,9 @@ public class PricingService {
         // no se inventa un porcentaje por defecto, que encarecería en silencio lo que no traiga el dato.
         // Y el recargo del producto tampoco se suma cuando el tramo trae su porcentaje: ese es EL
         // porcentaje del tramo, no uno más que se acumula a los de arriba.
-        BigDecimal surchargePct = porcentajeDelTramo != null ? BigDecimal.ZERO : product.getSurchargePct();
+        BigDecimal surchargePct = tierPercentage != null ? BigDecimal.ZERO : product.getSurchargePct();
         BigDecimal surchargeUsd = costUsd != null && surchargePct != null && surchargePct.signum() != 0
-                ? costUsd.multiply(surchargePct).divide(CIEN, 10, RoundingMode.HALF_UP)
+                ? costUsd.multiply(surchargePct).divide(HUNDRED, 10, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
         // Bolsas de subvención (1-sep-2026): igual que el recargo, se suman al precio de venta SIN margen.
         // El cliente las paga aquí y se le descuentan después del envío y del arancel del pedido, que es
@@ -362,22 +362,22 @@ public class PricingService {
         // en euros, y en yuanes lo que cubría cambiaba con el tipo de cambio.
         // LA MISMA condición con la que ProductSubsidyService cuenta la bolsa del arancel: si no coincidieran, el
         // comprador pagaría en el precio una bolsa que el checkout no descuenta, o al revés.
-        boolean elDestinoCobraArancel = customsValuation.perArticleFeeUsdCents(PricingCountryHolder.get()) > 0;
-        BigDecimal dutyUserUsd = elDestinoCobraArancel && product.getDutyUserEur() != null
+        boolean destinationChargesDuty = customsValuation.perArticleFeeUsdCents(PricingCountryHolder.get()) > 0;
+        BigDecimal dutyUserUsd = destinationChargesDuty && product.getDutyUserEur() != null
                 && product.getDutyUserEur().signum() > 0
-                        ? currencyService.toUsd(product.getDutyUserEur(), ProductSubsidyService.MONEDA_DEL_ARANCEL)
+                        ? currencyService.toUsd(product.getDutyUserEur(), ProductSubsidyService.DUTY_CURRENCY)
                         : BigDecimal.ZERO;
         // SERVICIOS DE ALMACÉN (27-nov-2026): etiquetado y reempaquetado de YunExpress. Importe fijo en CNY
         // por unidad vendida: el del PRODUCTO manda si lo tiene (nulo = hereda el global; cero es un cero
         // propio). Como el recargo, se suman SIN factor de margen —es lo que cobra el almacén— y no los
         // escala el tramo de cantidad: valen lo mismo en todos los tramos, porque se pagan por unidad.
-        WarehouseServiceSettingService.Importes global = servicioDeAlmacen.importesCny();
+        WarehouseServiceSettingService.Amounts global = warehouseService.amountsCny();
         BigDecimal etiquetadoUsd = cnyAUsd(
-                importeDeAlmacen(product.getEtiquetadoCny(), global == null ? null : global.etiquetadoCny()));
+                warehouseAmount(product.getLabelingCny(), global == null ? null : global.etiquetadoCny()));
         BigDecimal reempaquetadoUsd = cnyAUsd(
-                importeDeAlmacen(product.getReempaquetadoCny(), global == null ? null : global.reempaquetadoCny()));
+                warehouseAmount(product.getRepackagingCny(), global == null ? null : global.reempaquetadoCny()));
         BigDecimal marginFactor = marginFactor(costUsd, retailBaseUsd);
-        BigDecimal margenInternoUsd = margenInternoBaseUsd.multiply(marginFactor);
+        BigDecimal internalMarginUsd = internalMarginBaseUsd.multiply(marginFactor);
         BigDecimal shippingUsd = supplierShippingUsd.multiply(marginFactor);
         String displayCode = CurrencyHolder.get();
         // Sin precio base (producto sin precio) → todo null (no se puede tarificar); no forzar 0.
@@ -407,14 +407,14 @@ public class PricingService {
         //
         // EL PRECIO FINAL NO SE MUEVE UN CÉNTIMO: `retailUsd` se compone exactamente igual que antes.
         // Lo único que cambia es cómo se reparte en el desglose y dónde queda el suelo.
-        BigDecimal margenGananciaUsd = baseUsd == null
+        BigDecimal profitMarginUsd = baseUsd == null
                 ? BigDecimal.ZERO
                 : baseUsd.subtract(costUsd).add(shippingUsd.subtract(supplierShippingUsd))
-                        .add(margenInternoUsd.subtract(margenInternoBaseUsd));
+                        .add(internalMarginUsd.subtract(internalMarginBaseUsd));
         BigDecimal displayBase = currencyService.usdToDisplay(costUsd);
-        BigDecimal displayIva = currencyService.usdToDisplay(margenInternoBaseUsd);
+        BigDecimal displayIva = currencyService.usdToDisplay(internalMarginBaseUsd);
         BigDecimal displayShip = currencyService.usdToDisplay(supplierShippingUsd);
-        BigDecimal displayMargen = currencyService.usdToDisplay(margenGananciaUsd);
+        BigDecimal displayMargin = currencyService.usdToDisplay(profitMarginUsd);
         BigDecimal displaySurcharge = currencyService.usdToDisplay(surchargeUsd);
         BigDecimal displayShippingUser = currencyService.usdToDisplay(shippingUserUsd);
         BigDecimal displayDutyUser = currencyService.usdToDisplay(dutyUserUsd);
@@ -424,7 +424,7 @@ public class PricingService {
         // cifra que guarda el pedido y con la que se cobra.
         BigDecimal retailUsd = baseUsd == null
                 ? null
-                : baseUsd.setScale(2, RoundingMode.HALF_UP).add(margenInternoUsd.setScale(2, RoundingMode.HALF_UP))
+                : baseUsd.setScale(2, RoundingMode.HALF_UP).add(internalMarginUsd.setScale(2, RoundingMode.HALF_UP))
                         .add(shippingUsd.setScale(2, RoundingMode.HALF_UP))
                         .add(surchargeUsd.setScale(2, RoundingMode.HALF_UP))
                         .add(shippingUserUsd.setScale(2, RoundingMode.HALF_UP))
@@ -452,7 +452,7 @@ public class PricingService {
         BigDecimal ivaR = redondea(displayIva);
         BigDecimal shipR = redondea(displayShip);
         BigDecimal surchargeR = redondea(displaySurcharge);
-        BigDecimal margenR = redondea(displayMargen);
+        BigDecimal marginR = redondea(displayMargin);
         BigDecimal shippingUserR = redondea(displayShippingUser);
         BigDecimal dutyUserR = redondea(displayDutyUser);
         BigDecimal etiquetadoR = redondea(displayEtiquetado);
@@ -460,7 +460,7 @@ public class PricingService {
         BigDecimal baseR = displayTotal == null
                 ? displayBase
                 : displayTotal.setScale(2, RoundingMode.HALF_UP).subtract(ivaR).subtract(shipR).subtract(surchargeR)
-                        .subtract(margenR).subtract(shippingUserR).subtract(dutyUserR).subtract(etiquetadoR)
+                        .subtract(marginR).subtract(shippingUserR).subtract(dutyUserR).subtract(etiquetadoR)
                         .subtract(reempaquetadoR);
         // Rebaja. Se aplica sobre el precio YA compuesto y en la moneda que se enseña, para que el
         // porcentaje anunciado sea el que el cliente ve descontado y no difiera por redondeos.
@@ -519,8 +519,8 @@ public class PricingService {
         //
         // Consecuencia que hay que conocer: un tramo con recargo propio puede salir MÁS CARO que el
         // unitario. Es exactamente lo que se pide al escribir un 15 % en el tramo de diez unidades.
-        BigDecimal subsidios = shippingUserR.add(dutyUserR);
-        BigDecimal rebajable = displayTotal == null ? null : displayTotal.subtract(subsidios);
+        BigDecimal subsidies = shippingUserR.add(dutyUserR);
+        BigDecimal rebajable = displayTotal == null ? null : displayTotal.subtract(subsidies);
         PromotionService.Discounted deal = PricingChannelHolder.get() == PriceRuleChannel.STOREFRONT
                 ? promotionService.applyAutomatic(product, rebajable, floorDisplay)
                 : PromotionService.Discounted.none(rebajable);
@@ -532,7 +532,7 @@ public class PricingService {
             originalFormatted = currencyService.formatDisplay(displayTotal, displayCode);
             discountPercent = deal.percentOff().intValue();
             promotionName = deal.promotionName();
-            displayTotal = deal.finalAmount().add(subsidios);
+            displayTotal = deal.finalAmount().add(subsidies);
             // El cobro real también baja: si solo cambiara el escaparate, se anunciaría una rebaja que
             // el cliente no llega a pagar. Se aplica el MISMO porcentaje al importe en dólares en vez
             // de reconvertir desde la moneda mostrada: ida y vuelta por el tipo de cambio introduce un
@@ -540,13 +540,13 @@ public class PricingService {
             // El factor se mide sobre el TOTAL, bolsas incluidas: son parte de lo que se cobra aunque
             // no se rebajen, y medirlo solo sobre lo rebajable haría bajar el importe en dólares más de
             // lo que baja el precio que se enseña.
-            BigDecimal factor = displayTotal.divide(deal.original().add(subsidios), 8, RoundingMode.HALF_UP);
+            BigDecimal factor = displayTotal.divide(deal.original().add(subsidies), 8, RoundingMode.HALF_UP);
             retailUsd = retailUsd == null ? null : retailUsd.multiply(factor).setScale(2, RoundingMode.HALF_UP);
         }
         // El string formateado lo produce el BACKEND (locale de la moneda en BD); el frontend solo pinta.
         String displayFormatted = currencyService.formatDisplay(displayTotal, displayCode);
         String baseFormatted = currencyService.formatDisplay(baseR, displayCode);
-        String margenInternoFormatted = currencyService.formatDisplay(ivaR, displayCode);
+        String internalMarginFormatted = currencyService.formatDisplay(ivaR, displayCode);
         String shippingFormatted = currencyService.formatDisplay(shipR, displayCode);
         String surchargeFormatted = currencyService.formatDisplay(surchargeR, displayCode);
         String shippingUserFormatted = currencyService.formatDisplay(shippingUserR, displayCode);
@@ -555,11 +555,11 @@ public class PricingService {
         String reempaquetadoFormatted = currencyService.formatDisplay(reempaquetadoR, displayCode);
         // El margen de ganancia, ya como línea propia: es lo ÚNICO que una campaña puede recortar, así
         // que verlo aparte dice de un vistazo cuánto recorrido tiene una rebaja en esta ficha.
-        String margenGananciaFormatted = currencyService.formatDisplay(margenR, displayCode);
+        String profitMarginFormatted = currencyService.formatDisplay(marginR, displayCode);
         // Y EL PRECIO BASE, la suma de las cuatro líneas que no llevan margen. Se envía compuesto desde
         // aquí en vez de dejar que el front sume cuatro cifras: sumar en el cliente es la forma clásica
         // de que el desglose diga una cosa y el cobro otra en cuanto una línea cambie de redondeo.
-        String precioBaseFormatted = currencyService.formatDisplay(
+        String basePriceFormatted = currencyService.formatDisplay(
                 redondea(baseR).add(shipR).add(ivaR).add(surchargeR).add(etiquetadoR).add(reempaquetadoR), displayCode);
         // LA GANANCIA: lo cobrado menos lo que cuesta servirlo. Se compone aquí, que es donde están a
         // la vez el precio ya rebajado, las bolsas y lo que se le paga al proveedor.
@@ -568,34 +568,34 @@ public class PricingService {
         // —sin margen—, así que la cuenta sale de las mismas cifras que el administrador está viendo y
         // no de una conversión aparte. Antes se reconvertían desde USD y podían diferir en un céntimo
         // de las líneas de encima, que es justo lo que hace dudar de un desglose.
-        String gananciaFormatted = null;
+        String profitFormatted = null;
         if (displayTotal != null && costUsd != null) {
-            BigDecimal ganancia = displayTotal.setScale(2, RoundingMode.HALF_UP).subtract(shippingUserR)
+            BigDecimal profit = displayTotal.setScale(2, RoundingMode.HALF_UP).subtract(shippingUserR)
                     .subtract(dutyUserR).subtract(redondea(baseR)).subtract(shipR).subtract(etiquetadoR)
                     .subtract(reempaquetadoR);
-            gananciaFormatted = currencyService.formatDisplay(ganancia, displayCode);
+            profitFormatted = currencyService.formatDisplay(profit, displayCode);
         }
         return new PricedAmount(costUsd, retailUsd, displayTotal, displayCode, currencyService.symbolOf(displayCode),
                 displayFormatted, withMargin.appliedRule() != null ? withMargin.appliedRule().getId() : null,
-                withMargin.appliedPercentage(), baseUsd, margenInternoUsd, shippingUsd, baseFormatted,
-                margenInternoFormatted, shippingFormatted, surchargeUsd, surchargeFormatted, shippingUserFormatted,
+                withMargin.appliedPercentage(), baseUsd, internalMarginUsd, shippingUsd, baseFormatted,
+                internalMarginFormatted, shippingFormatted, surchargeUsd, surchargeFormatted, shippingUserFormatted,
                 dutyUserFormatted, originalFormatted, discountPercent, promotionName, originalRetailUsd,
-                supplierShippingUsd, gananciaFormatted, margenGananciaFormatted, margenGananciaUsd, precioBaseFormatted,
+                supplierShippingUsd, profitFormatted, profitMarginFormatted, profitMarginUsd, basePriceFormatted,
                 etiquetadoFormatted, reempaquetadoFormatted);
     }
 
     /** Un servicio de almacén (siempre en CNY) a USD; cero no se convierte, como las bolsas de subvención. */
-    private BigDecimal cnyAUsd(BigDecimal importeCny) {
-        return importeCny.signum() > 0 ? currencyService.toUsd(importeCny, "CNY") : BigDecimal.ZERO;
+    private BigDecimal cnyAUsd(BigDecimal amountCny) {
+        return amountCny.signum() > 0 ? currencyService.toUsd(amountCny, "CNY") : BigDecimal.ZERO;
     }
 
     /**
      * El importe de un servicio de almacén que se cobra: el propio del producto si lo tiene, y si no el
      * global. Nulo en el producto es «hereda»; cero es un cero propio. Sin ninguno de los dos, cero.
      */
-    private static BigDecimal importeDeAlmacen(BigDecimal delProducto, BigDecimal global) {
-        if (delProducto != null) {
-            return delProducto;
+    private static BigDecimal warehouseAmount(BigDecimal ofProduct, BigDecimal global) {
+        if (ofProduct != null) {
+            return ofProduct;
         }
         return global != null ? global : BigDecimal.ZERO;
     }
@@ -627,9 +627,9 @@ public class PricingService {
      * envío, las bolsas de subvención y el recargo. Solo se rellena lo que se pinta; el desglose para el
      * administrador no se guarda porque el historial no lo enseña.
      */
-    public PricedAmount precioYaVisto(BigDecimal importe, String moneda, String formateado) {
-        String codigo = moneda != null ? moneda : CurrencyHolder.get();
-        return new PricedAmount(null, null, importe, codigo, currencyService.symbolOf(codigo), formateado, null, null,
+    public PricedAmount alreadySeenPrice(BigDecimal amount, String currency, String formateado) {
+        String codigo = currency != null ? currency : CurrencyHolder.get();
+        return new PricedAmount(null, null, amount, codigo, currencyService.symbolOf(codigo), formateado, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
                 null, null);
     }
@@ -642,8 +642,8 @@ public class PricingService {
     }
 
     /** Un importe de la moneda mostrada al céntimo. Nulo cuenta como cero: no hay línea que enseñar. */
-    private static BigDecimal redondea(BigDecimal importe) {
-        return importe == null ? BigDecimal.ZERO.setScale(2) : importe.setScale(2, RoundingMode.HALF_UP);
+    private static BigDecimal redondea(BigDecimal amount) {
+        return amount == null ? BigDecimal.ZERO.setScale(2) : amount.setScale(2, RoundingMode.HALF_UP);
     }
 
     /** null → 0 (para sumar componentes de desglose cuando IVA/envío son 0 y la conversión devuelve null). */
@@ -672,7 +672,7 @@ public class PricingService {
      * depende si se cobra la bolsa de arancel— y el canal, que decide que promocion se aplica, y el cliente (app o web), que tambien la decide.
      * Dejarse cualquiera de ellos serviria el precio de un contexto en otro.
      */
-    @Cacheable(value = CacheConfig.CACHE_PRICING_AMOUNT, key = CLAVE_DE_PRECIO, condition = CON_PRODUCTO)
+    @Cacheable(value = CacheConfig.CACHE_PRICING_AMOUNT, key = PRICE_KEY, condition = WITH_PRODUCT)
     public PricedAmount priceFor(ProductEntity product) {
         return priceFor(product, null);
     }
@@ -683,11 +683,11 @@ public class PricingService {
      * que es justo lo que pasó dos veces el 22-oct-2026 por motivos distintos.
      */
     // Cada nombre de clase, entero en su línea: partido no lo encuentra quien mueva la clase.
-    static final String CLAVE_DE_PRECIO = "#product.id + ':' + T(com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder).get()"
+    static final String PRICE_KEY = "#product.id + ':' + T(com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder).get()"
             + " + ':' + T(com.nx036.dropshipping.common.application.service.PricingCountryHolder).get()"
             + " + ':' + T(com.nx036.dropshipping.common.application.service.PricingChannelHolder).get()"
-            + " + ':' + T(com.nx036.dropshipping.common.application.service.ClienteDeLaPeticion).clave()";
-    static final String CON_PRODUCTO = "#product != null && #product.id != null";
+            + " + ':' + T(com.nx036.dropshipping.common.application.service.RequestClient).clave()";
+    static final String WITH_PRODUCT = "#product != null && #product.id != null";
 
     /**
      * Calcula el precio SIEMPRE y lo deja en la caché, aunque ya estuviera.
@@ -700,7 +700,7 @@ public class PricingService {
      * 7 % de su tamaño. Es el mismo defecto que el precalentado de la portada resolvió en septiembre
      * tirando la entrada antes de pedirla; aquí se resuelve con {@code @CachePut}.
      */
-    @CachePut(value = CacheConfig.CACHE_PRICING_AMOUNT, key = CLAVE_DE_PRECIO, condition = CON_PRODUCTO)
+    @CachePut(value = CacheConfig.CACHE_PRICING_AMOUNT, key = PRICE_KEY, condition = WITH_PRODUCT)
     public PricedAmount repriceFor(ProductEntity product) {
         return priceFor(product, null);
     }
@@ -744,8 +744,8 @@ public class PricingService {
             String displayCurrency, String displaySymbol, String displayFormatted, UUID appliedRuleId,
             BigDecimal appliedMarginPercent,
             // Desglose (solo informativo, para el admin): base con margen + IVA + envío + recargo = total.
-            BigDecimal baseRetailUsd, BigDecimal margenInternoUsd, BigDecimal shippingUsd, String baseFormatted,
-            String margenInternoFormatted, String shippingFormatted,
+            BigDecimal baseRetailUsd, BigDecimal internalMarginUsd, BigDecimal shippingUsd, String baseFormatted,
+            String internalMarginFormatted, String shippingFormatted,
             /**
              * Recargo fijo por producto (surcharge_cny, 30-ago-2026). Va en USD ya convertido y con su
              * versión formateada para el admin. NO lleva margen: lo fija el admin por producto/categoría/
@@ -790,7 +790,7 @@ public class PricingService {
              * <p>Las bolsas se restan porque no son nuestras: el comprador las adelanta y se gastan
              * íntegras en el porte y el arancel de su pedido. SOLO ADMIN.
              */
-            String gananciaFormatted,
+            String profitFormatted,
 
             /**
              * El MARGEN DE GANANCIA, como línea propia del desglose (27-sep-2026).
@@ -800,7 +800,7 @@ public class PricingService {
              * pagan 25,89 €. Aparte, dice de un vistazo cuánto recorrido tiene una rebaja en esta
              * ficha, porque es lo ÚNICO que una campaña puede recortar. SOLO ADMIN.
              */
-            String margenGananciaFormatted,
+            String profitMarginFormatted,
 
             /**
              * El mismo margen de ganancia, en DÓLARES y por unidad, para poder operar con él.
@@ -810,7 +810,7 @@ public class PricingService {
              * del idioma—, y sumar cadenas es como se acaba cobrando otra cosa distinta de la que se
              * enseña.
              */
-            BigDecimal margenGananciaUsd,
+            BigDecimal profitMarginUsd,
 
             /**
              * El PRECIO BASE: base + envío + margen interno + recargo, las cuatro líneas sin margen.
@@ -819,7 +819,7 @@ public class PricingService {
              * front sume las cuatro cifras, por la misma razón de siempre: sumar en el cliente es
              * como se acaba enseñando un total que no es el que se cobra. SOLO ADMIN.
              */
-            String precioBaseFormatted,
+            String basePriceFormatted,
 
             /**
              * Etiquetado y reempaquetado (servicios de almacén, 27-nov-2026): el importe que SE APLICA a
@@ -834,18 +834,18 @@ public class PricingService {
          */
         public PricedAmount(BigDecimal costUsd, BigDecimal retailUsd, BigDecimal displayAmount, String displayCurrency,
                 String displaySymbol, String displayFormatted, UUID appliedRuleId, BigDecimal appliedMarginPercent,
-                BigDecimal baseRetailUsd, BigDecimal margenInternoUsd, BigDecimal shippingUsd, String baseFormatted,
-                String margenInternoFormatted, String shippingFormatted, BigDecimal surchargeUsd,
+                BigDecimal baseRetailUsd, BigDecimal internalMarginUsd, BigDecimal shippingUsd, String baseFormatted,
+                String internalMarginFormatted, String shippingFormatted, BigDecimal surchargeUsd,
                 String surchargeFormatted, String shippingUserFormatted, String dutyUserFormatted,
                 String originalFormatted, Integer discountPercent, String promotionName, BigDecimal originalRetailUsd,
-                BigDecimal supplierShippingUsd, String gananciaFormatted, String margenGananciaFormatted,
-                BigDecimal margenGananciaUsd, String precioBaseFormatted) {
+                BigDecimal supplierShippingUsd, String profitFormatted, String profitMarginFormatted,
+                BigDecimal profitMarginUsd, String basePriceFormatted) {
             this(costUsd, retailUsd, displayAmount, displayCurrency, displaySymbol, displayFormatted, appliedRuleId,
-                    appliedMarginPercent, baseRetailUsd, margenInternoUsd, shippingUsd, baseFormatted,
-                    margenInternoFormatted, shippingFormatted, surchargeUsd, surchargeFormatted, shippingUserFormatted,
+                    appliedMarginPercent, baseRetailUsd, internalMarginUsd, shippingUsd, baseFormatted,
+                    internalMarginFormatted, shippingFormatted, surchargeUsd, surchargeFormatted, shippingUserFormatted,
                     dutyUserFormatted, originalFormatted, discountPercent, promotionName, originalRetailUsd,
-                    supplierShippingUsd, gananciaFormatted, margenGananciaFormatted, margenGananciaUsd,
-                    precioBaseFormatted, null, null);
+                    supplierShippingUsd, profitFormatted, profitMarginFormatted, profitMarginUsd,
+                    basePriceFormatted, null, null);
         }
 
         /**
@@ -856,12 +856,12 @@ public class PricingService {
          */
         public PricedAmount(BigDecimal costUsd, BigDecimal retailUsd, BigDecimal displayAmount, String displayCurrency,
                 String displaySymbol, String displayFormatted, UUID appliedRuleId, BigDecimal appliedMarginPercent,
-                BigDecimal baseRetailUsd, BigDecimal margenInternoUsd, BigDecimal shippingUsd, String baseFormatted,
-                String margenInternoFormatted, String shippingFormatted) {
+                BigDecimal baseRetailUsd, BigDecimal internalMarginUsd, BigDecimal shippingUsd, String baseFormatted,
+                String internalMarginFormatted, String shippingFormatted) {
             // Sin promoción ni recargo: los constructores heredados (tests/llamadas previas) no los usan.
             this(costUsd, retailUsd, displayAmount, displayCurrency, displaySymbol, displayFormatted, appliedRuleId,
-                    appliedMarginPercent, baseRetailUsd, margenInternoUsd, shippingUsd, baseFormatted,
-                    margenInternoFormatted, shippingFormatted, null, null, null, null, null, null, null, null,
+                    appliedMarginPercent, baseRetailUsd, internalMarginUsd, shippingUsd, baseFormatted,
+                    internalMarginFormatted, shippingFormatted, null, null, null, null, null, null, null, null,
                     shippingUsd, null, null, null, null);
         }
 

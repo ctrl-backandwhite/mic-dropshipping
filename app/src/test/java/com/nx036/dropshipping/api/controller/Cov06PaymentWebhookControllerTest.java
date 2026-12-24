@@ -39,7 +39,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class Cov06PaymentWebhookControllerTest {
 
-    private static final String SECRETO = "whsec_secreto_de_pruebas";
+    private static final String SECRET = "whsec_secreto_de_pruebas";
 
     @Mock
     PaymentUseCase paymentUseCase;
@@ -52,10 +52,10 @@ class Cov06PaymentWebhookControllerTest {
     PaymentWebhookController controller;
 
     @BeforeEach
-    void configurarSecretos() {
+    void configureSecrets() {
         // Los secretos llegan por @Value; en un test unitario hay que ponerlos a mano.
-        ReflectionTestUtils.setField(controller, "stripeWebhookSecret", SECRETO);
-        ReflectionTestUtils.setField(controller, "coinbaseWebhookSecret", SECRETO);
+        ReflectionTestUtils.setField(controller, "stripeWebhookSecret", SECRET);
+        ReflectionTestUtils.setField(controller, "coinbaseWebhookSecret", SECRET);
     }
 
     /* ------------------------------ Stripe ------------------------------ */
@@ -67,7 +67,7 @@ class Cov06PaymentWebhookControllerTest {
      * responsable.
      */
     @Test
-    void stripeSinSecretoDevuelve503YAvisaAOperaciones() {
+    void stripeWithoutSecretReturns503AndAlertsOperations() {
         ReflectionTestUtils.setField(controller, "stripeWebhookSecret", "");
 
         ResponseEntity<String> resp = controller.stripe("{\"type\":\"x\"}", "firma");
@@ -78,7 +78,7 @@ class Cov06PaymentWebhookControllerTest {
     }
 
     @Test
-    void stripeConFirmaInvalidaNoProcesaElEvento() {
+    void stripeWithInvalidSignatureDoesNotProcessTheEvent() {
         ResponseEntity<String> resp = controller.stripe("{\"type\":\"checkout.session.completed\"}", "t=1,v1=deadbeef");
 
         assertThat(resp.getStatusCode().value()).isEqualTo(400);
@@ -87,7 +87,7 @@ class Cov06PaymentWebhookControllerTest {
     }
 
     @Test
-    void stripeSinCabeceraDeFirmaRechazaConCuatrocientosNoConQuinientos() {
+    void stripeWithoutSignatureHeaderRejectsWith400Not500() {
         // Un webhook falso SIN cabecera de firma: constructEvent(payload, null, ...) lanza
         // IllegalArgumentException, no SignatureVerificationException, así que sin el guardón salía 500.
         // Un 500 por entrada inválida es ruido y una pista para quien sondea; se rechaza con 400.
@@ -99,11 +99,11 @@ class Cov06PaymentWebhookControllerTest {
     }
 
     @Test
-    void stripeConFirmaValidaDelegaElEventoEnElCasoDeUso() {
+    void stripeWithValidSignatureDelegatesTheEventToTheUseCase() {
         String payload = "{\"type\":\"checkout.session.completed\"}";
         when(paymentUseCase.handleStripeEvent("checkout.session.completed", payload)).thenReturn("ok");
 
-        ResponseEntity<String> resp = controller.stripe(payload, cabeceraStripeFirmada(payload));
+        ResponseEntity<String> resp = controller.stripe(payload, signedStripeHeader(payload));
 
         assertThat(resp.getStatusCode().value()).isEqualTo(200);
         assertThat(resp.getBody()).isEqualTo("ok");
@@ -113,8 +113,8 @@ class Cov06PaymentWebhookControllerTest {
 
     /** Si PayPal no reconoce el aviso, no se procesa: cualquiera podría marcar pedidos como pagados. */
     @Test
-    void paypalQueNoReconoceElAvisoNoLlegaAlCasoDeUso() {
-        when(payPalGateway.avisoAutentico(anyString(), anyMap())).thenReturn(false);
+    void paypalNotRecognizingTheNotificationDoesNotReachTheUseCase() {
+        when(payPalGateway.isGenuineNotice(anyString(), anyMap())).thenReturn(false);
 
         ResponseEntity<String> resp = controller.paypal("{}", "f", "a", "c", "i", "h");
 
@@ -124,9 +124,9 @@ class Cov06PaymentWebhookControllerTest {
 
     /** Las cinco cabeceras de PayPal llegan con el nombre que pide su API de verificación. */
     @Test
-    void paypalAutenticoDelegaEnElCasoDeUsoConLasCincoCabeceras() {
+    void authenticPaypalDelegatesToTheUseCaseWithTheFiveHeaders() {
         String payload = "{\"event_type\":\"PAYMENT.CAPTURE.COMPLETED\"}";
-        when(payPalGateway.avisoAutentico(payload,
+        when(payPalGateway.isGenuineNotice(payload,
                 Map.of("transmission_sig", "firma", "auth_algo", "SHA256withRSA", "cert_url",
                         "https://api.paypal.com/cert", "transmission_id", "id-1", "transmission_time", "hoy")))
                 .thenReturn(true);
@@ -143,7 +143,7 @@ class Cov06PaymentWebhookControllerTest {
 
     /** Sin secreto configurado NO se acepta ningún aviso, ni aunque traiga firma. */
     @Test
-    void coinbaseSinSecretoRechaza() {
+    void coinbaseWithoutSecretRejects() {
         ReflectionTestUtils.setField(controller, "coinbaseWebhookSecret", "");
 
         assertThat(controller.coinbase("{}", hmacHex("{}")).getStatusCode().value()).isEqualTo(400);
@@ -151,21 +151,21 @@ class Cov06PaymentWebhookControllerTest {
     }
 
     @Test
-    void coinbaseSinFirmaRechaza() {
+    void coinbaseWithoutSignatureRejects() {
         assertThat(controller.coinbase("{}", null).getStatusCode().value()).isEqualTo(400);
         verifyNoInteractions(paymentUseCase);
     }
 
     /** Una firma que ni siquiera es hexadecimal es un aviso a rechazar, no un 500 del servidor. */
     @Test
-    void coinbaseConFirmaNoHexadecimalRechazaSinReventar() {
+    void coinbaseWithNonHexSignatureRejectsWithoutCrashing() {
         assertThat(controller.coinbase("{}", "no-es-hexadecimal").getStatusCode().value()).isEqualTo(400);
         verifyNoInteractions(paymentUseCase);
     }
 
     /** La firma se compara en bytes: mayúsculas/minúsculas y espacios sobrantes no invalidan un envío legítimo. */
     @Test
-    void laFirmaHexadecimalSeAceptaEnMayusculasYConEspacios() {
+    void theHexSignatureIsAcceptedInUppercaseAndWithSpaces() {
         String payload = "{\"event\":\"charge:confirmed\"}";
         when(paymentUseCase.handleCoinbaseEvent(payload)).thenReturn("ok");
 
@@ -176,7 +176,7 @@ class Cov06PaymentWebhookControllerTest {
     }
 
     @Test
-    void coinbaseConFirmaInvalidaRechaza() {
+    void coinbaseWithInvalidSignatureRejects() {
         ResponseEntity<String> resp = controller.coinbase("{}", hmacHex("otra cosa"));
 
         assertThat(resp.getStatusCode().value()).isEqualTo(400);
@@ -191,16 +191,16 @@ class Cov06PaymentWebhookControllerTest {
     }
 
     /** Cabecera {@code Stripe-Signature} bien formada: {@code t=<epoch>,v1=<hmac(t.payload)>}. */
-    private static String cabeceraStripeFirmada(String payload) {
+    private static String signedStripeHeader(String payload) {
         long ts = Instant.now().getEpochSecond();
-        String firmado = ts + "." + payload;
-        return "t=" + ts + ",v1=" + HexFormat.of().formatHex(hmac(firmado.getBytes(StandardCharsets.UTF_8)));
+        String signed = ts + "." + payload;
+        return "t=" + ts + ",v1=" + HexFormat.of().formatHex(hmac(signed.getBytes(StandardCharsets.UTF_8)));
     }
 
     private static byte[] hmac(byte[] data) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(SECRETO.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
             return mac.doFinal(data);
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException(e);

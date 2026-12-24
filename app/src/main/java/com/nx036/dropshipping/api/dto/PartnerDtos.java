@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.api.dto;
 
-import com.nx036.dropshipping.api.validation.SinMarcado;
+import com.nx036.dropshipping.api.validation.NoMarkup;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
@@ -37,7 +37,7 @@ public final class PartnerDtos {
     /* ============ Orders ============ */
 
     public record AddressInput(
-            @NotBlank @Pattern(regexp = SinMarcado.REGEXP, message = SinMarcado.CODIGO) String fullName, String phone,
+            @NotBlank @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODIGO) String fullName, String phone,
             String email, @NotBlank String line1, String line2, @NotBlank String city, String state, String postalCode,
             @NotBlank String country, @Size(max = 50) String houseNumber) {
 

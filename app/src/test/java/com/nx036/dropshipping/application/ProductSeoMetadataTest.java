@@ -37,7 +37,7 @@ class ProductSeoMetadataTest {
 
     @Test
     /** La «marca» del producto es el nombre de la fábrica: en buscadores era regalar el proveedor. */
-    void elTituloSeoSaleDelTituloTraducidoYNoNombraALaFabrica() {
+    void theSeoTitleComesFromTheTranslatedTitleAndDoesNotNameTheFactory() {
         ProductEntity p = product("Wenzhou Senjiang Footwear", translation("es", "Reloj de pulsera", "Un reloj"));
 
         ProductSeoMetadata.generate(p);
@@ -46,7 +46,7 @@ class ProductSeoMetadataTest {
     }
 
     @Test
-    void laMarcaNoSeRepiteSiElTituloYaLaLleva() {
+    void theBrandIsNotRepeatedIfTheTitleAlreadyHasIt() {
         ProductEntity p = product("Casio", translation("es", "Reloj Casio de pulsera", "Un reloj"));
 
         ProductSeoMetadata.generate(p);
@@ -55,7 +55,7 @@ class ProductSeoMetadataTest {
     }
 
     @Test
-    void laMarcaNoSeAnadeSiElTituloSeIriaDelLimiteQueGoogleRecorta() {
+    void theBrandIsNotAddedIfTheTitleWouldExceedGooglesCutoff() {
         // Pasarse hace que Google corte justo por ahí y el resultado se lea peor que sin marca.
         String largo = "Reloj de pulsera para hombre con correa de acero inoxidable y esfera";
         ProductEntity p = product("Casio", translation("es", largo, "Un reloj"));
@@ -66,7 +66,7 @@ class ProductSeoMetadataTest {
     }
 
     @Test
-    void unTituloDesmesuradoSeCapaALoQueAdmiteLaColumna() {
+    void anOversizedTitleIsCappedToWhatTheColumnAdmits() {
         ProductEntity p = product(null, translation("es", "x".repeat(400), "desc"));
 
         ProductSeoMetadata.generate(p);
@@ -77,7 +77,7 @@ class ProductSeoMetadataTest {
     // ---------------------------------------------------------------- descripción
 
     @Test
-    void laDescripcionSeoPrefiereLaCortaSobreLaLarga() {
+    void theSeoDescriptionPrefersTheShortOverTheLong() {
         ProductTranslationEntity tr = translation("es", "Reloj", "Resumen corto");
         tr.setDescription("Descripción larga con todo el detalle");
 
@@ -87,19 +87,19 @@ class ProductSeoMetadataTest {
     }
 
     @Test
-    void sinDescripcionCortaSeUsaLaLargaYSiNoElTitulo() {
-        ProductTranslationEntity conLarga = translation("es", "Reloj", null);
-        conLarga.setDescription("Descripción larga");
-        ProductSeoMetadata.generate(product(null, conLarga));
-        assertThat(conLarga.getMetaDescription()).isEqualTo("Descripción larga");
+    void withoutShortDescriptionTheLongOneIsUsedElseTheTitle() {
+        ProductTranslationEntity withLong = translation("es", "Reloj", null);
+        withLong.setDescription("Descripción larga");
+        ProductSeoMetadata.generate(product(null, withLong));
+        assertThat(withLong.getMetaDescription()).isEqualTo("Descripción larga");
 
-        ProductTranslationEntity sinNada = translation("es", "Reloj", null);
-        ProductSeoMetadata.generate(product(null, sinNada));
-        assertThat(sinNada.getMetaDescription()).isEqualTo("Reloj");
+        ProductTranslationEntity withNothing = translation("es", "Reloj", null);
+        ProductSeoMetadata.generate(product(null, withNothing));
+        assertThat(withNothing.getMetaDescription()).isEqualTo("Reloj");
     }
 
     @Test
-    void unaDescripcionLargaSeRecortaDondeGoogleRecortaYSeMarcaConPuntosSuspensivos() {
+    void aLongDescriptionIsCutWhereGoogleCutsAndMarkedWithEllipsis() {
         ProductTranslationEntity tr = translation("es", "Reloj", "palabra ".repeat(50));
 
         ProductSeoMetadata.generate(product(null, tr));
@@ -111,7 +111,7 @@ class ProductSeoMetadataTest {
     // ---------------------------------------------------------------- lo escrito a mano
 
     @Test
-    void loQueEscribioElOperadorNoSePisa() {
+    void whatTheOperatorWroteIsNotOverwritten() {
         ProductTranslationEntity tr = translation("es", "Reloj de pulsera", "Un reloj");
         tr.setMetaTitle("Mi título elegido a mano");
         tr.setMetaDescription("Mi descripción elegida a mano");
@@ -123,7 +123,7 @@ class ProductSeoMetadataTest {
     }
 
     @Test
-    void unMetadatoEnBlancoSiSeRegenera() {
+    void blankMetadataIsRegenerated() {
         ProductTranslationEntity tr = translation("es", "Reloj de pulsera", "Un reloj");
         tr.setMetaTitle("   ");
 
@@ -135,7 +135,7 @@ class ProductSeoMetadataTest {
     // ---------------------------------------------------------------- ideogramas colados
 
     @Test
-    void unMetadatoConIdeogramasEnUnaFichaEnEspanolSeRegeneraLimpio() {
+    void metadataWithIdeogramsOnASpanishProductSheetIsRegeneratedClean() {
         // DROP-686: los volcados de 1688 cuelan ideogramas en fichas ya traducidas, y eso llega tal cual
         // al resultado de búsqueda.
         ProductTranslationEntity tr = translation("es", "Reloj de pulsera", "Un reloj");
@@ -147,7 +147,7 @@ class ProductSeoMetadataTest {
     }
 
     @Test
-    void enLaFichaEnChinoLosIdeogramasSonLoCorrectoYNoSeTocan() {
+    void onTheChineseProductSheetIdeogramsAreCorrectAndUntouched() {
         ProductTranslationEntity tr = translation("zh", "男士石英手表", "石英表");
         tr.setMetaTitle("男士石英手表");
 
@@ -157,7 +157,7 @@ class ProductSeoMetadataTest {
     }
 
     @Test
-    void alQuitarIdeogramasNoQuedanSeparadoresColgando() {
+    void removingIdeogramsLeavesNoDanglingSeparators() {
         // Sin la limpieza, "Reloj | 手表" quedaría como "Reloj |" y se leería roto en el buscador.
         assertThat(ProductSeoMetadata.sanitize("Reloj | 手表", false)).isEqualTo("Reloj");
         assertThat(ProductSeoMetadata.sanitize("手表 · Reloj", false)).isEqualTo("Reloj");
@@ -165,30 +165,30 @@ class ProductSeoMetadataTest {
     }
 
     @Test
-    void enChinoElTextoNoSeLimpiaSoloSeColapsanLosEspacios() {
+    void inChineseTheTextIsNotCleanedOnlySpacesAreCollapsed() {
         assertThat(ProductSeoMetadata.sanitize("男士  石英手表", true)).isEqualTo("男士 石英手表");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"男士石英手表", "2024新款 T恤", "Reloj 露趾"})
-    void reconoceLosIdeogramas(String text) {
+    void recognizesIdeograms(String text) {
         assertThat(ProductSeoMetadata.hasCjk(text)).isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"Reloj de pulsera", "123456", ""})
-    void noConfundeTextoLatinoNiNumerosConIdeogramas(String text) {
+    void doesNotMistakeLatinTextOrNumbersForIdeograms(String text) {
         assertThat(ProductSeoMetadata.hasCjk(text)).isFalse();
     }
 
     @Test
-    void unTextoAusenteNoRompeLaLimpieza() {
+    void aMissingTextDoesNotBreakTheCleanup() {
         assertThat(ProductSeoMetadata.hasCjk(null)).isFalse();
         assertThat(ProductSeoMetadata.sanitize(null, false)).isEmpty();
     }
 
     @Test
-    void unaTraduccionSinTituloSeSaltaEnVezDeGenerarSeoVacio() {
+    void aTranslationWithoutTitleIsSkippedInsteadOfGeneratingEmptySeo() {
         ProductTranslationEntity tr = translation("es", "   ", "Un reloj");
 
         ProductSeoMetadata.generate(product("Casio", tr));
@@ -199,7 +199,7 @@ class ProductSeoMetadataTest {
 
     /** La meta china con el widget de 1688 o sin un solo ideograma se rehace desde el título. */
     @Test
-    void laMetaChinaQueEsBasuraSeRehaceDesdeElTitulo() {
+    void junkChineseMetadataIsRebuiltFromTheTitle() {
         ProductEntity p = ProductEntity.builder().build();
         ProductTranslationEntity zh = ProductTranslationEntity.builder().language("zh").title("浅色修身九分裤")
                 .shortDescription("null null null").metaTitle("null").metaDescription("null null null").build();

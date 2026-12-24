@@ -40,7 +40,7 @@ class OAuthLoginFailureHandlerTest {
     private Logger logger;
 
     @BeforeEach
-    void capturarElRegistro() {
+    void captureTheLog() {
         logger = (Logger) LoggerFactory.getLogger(OAuthLoginFailureHandler.class);
         appender = new ListAppender<>();
         appender.start();
@@ -49,27 +49,27 @@ class OAuthLoginFailureHandlerTest {
     }
 
     @AfterEach
-    void soltarElRegistro() {
+    void releaseTheLog() {
         logger.detachAppender(appender);
     }
 
     @Test
-    void dejaEnElRegistroElCodigoYElDetalleQueDaElProveedor() throws IOException {
-        AuthenticationException fallo = new OAuth2AuthenticationException(new OAuth2Error("invalid_id_token",
+    void logsTheCodeAndDetailGivenByTheProvider() throws IOException {
+        AuthenticationException failure = new OAuth2AuthenticationException(new OAuth2Error("invalid_id_token",
                 "An error occurred while attempting to decode the Jwt: "
                         + "I/O error on GET request for \"https://www.googleapis.com/oauth2/v3/certs\": Read timed out",
                 null), "invalid_id_token");
 
-        handler.onAuthenticationFailure(new MockHttpServletRequest(), new MockHttpServletResponse(), fallo);
+        handler.onAuthenticationFailure(new MockHttpServletRequest(), new MockHttpServletResponse(), failure);
 
         assertThat(appender.list).hasSize(1);
-        String registrado = appender.list.get(0).getFormattedMessage();
-        assertThat(registrado).contains("invalid_id_token").contains("Read timed out");
+        String registered = appender.list.get(0).getFormattedMessage();
+        assertThat(registered).contains("invalid_id_token").contains("Read timed out");
         assertThat(appender.list.get(0).getLevel()).isEqualTo(Level.WARN);
     }
 
     @Test
-    void registraTambienUnFalloQueNoTraeCodigoDeOAuth() throws IOException {
+    void alsoLogsAFailureWithoutOAuthCode() throws IOException {
         handler.onAuthenticationFailure(new MockHttpServletRequest(), new MockHttpServletResponse(),
                 new BadCredentialsException("credenciales no válidas"));
 
@@ -78,17 +78,17 @@ class OAuthLoginFailureHandlerTest {
     }
 
     @Test
-    void guardaLaExcepcionCompletaParaPoderSeguirLaPista() throws IOException {
-        AuthenticationException fallo = new OAuth2AuthenticationException(new OAuth2Error("invalid_grant"),
+    void logsTheFullExceptionSoItCanBeTraced() throws IOException {
+        AuthenticationException failure = new OAuth2AuthenticationException(new OAuth2Error("invalid_grant"),
                 "invalid_grant");
 
-        handler.onAuthenticationFailure(new MockHttpServletRequest(), new MockHttpServletResponse(), fallo);
+        handler.onAuthenticationFailure(new MockHttpServletRequest(), new MockHttpServletResponse(), failure);
 
         assertThat(appender.list.get(0).getThrowableProxy()).isNotNull();
     }
 
     @Test
-    void devuelveALaPantallaDeAccesoDeLaWeb() throws IOException {
+    void redirectsToTheWebSignInScreen() throws IOException {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         handler.onAuthenticationFailure(new MockHttpServletRequest(), response,
@@ -98,7 +98,7 @@ class OAuthLoginFailureHandlerTest {
     }
 
     @Test
-    void devuelveAlEnlaceProfundoCuandoElFlujoLoArrancoLaAplicacionMovil() throws IOException {
+    void redirectsToDeepLinkWhenTheMobileAppStartedTheFlow() throws IOException {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.getSession(true).setAttribute(OAuthClientTargetFilter.CLIENT_TARGET_ATTRIBUTE,
                 OAuthClientTarget.MOBILE.code());
@@ -111,7 +111,7 @@ class OAuthLoginFailureHandlerTest {
     }
 
     @Test
-    void elMotivoTecnicoNuncaViajaEnLaDireccionDeVuelta() throws IOException {
+    void theTechnicalReasonNeverTravelsInTheReturnUrl() throws IOException {
         // Lo que se le cuenta al navegador es un código genérico: el detalle se queda en el servidor.
         MockHttpServletResponse response = new MockHttpServletResponse();
 

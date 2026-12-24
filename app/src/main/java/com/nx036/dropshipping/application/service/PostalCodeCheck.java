@@ -24,13 +24,13 @@ public final class PostalCodeCheck {
         if (PostalCodeFormat.isValid(countryCode, postalCode)) {
             return;
         }
-        String ejemplo = PostalCodeFormat.exampleFor(countryCode);
+        String example = PostalCodeFormat.exampleFor(countryCode);
         String pais = countryCode.trim().toUpperCase(java.util.Locale.ROOT);
-        String texto = "El código postal no es válido para " + pais
-                + (ejemplo.isEmpty() ? "." : ". Ejemplo: " + ejemplo);
-        if (ejemplo.isEmpty()) {
-            throw new BusinessException("INVALID_POSTAL_CODE_NO_EXAMPLE", texto).withParams(pais);
+        String text = "El código postal no es válido para " + pais
+                + (example.isEmpty() ? "." : ". Ejemplo: " + example);
+        if (example.isEmpty()) {
+            throw new BusinessException("INVALID_POSTAL_CODE_NO_EXAMPLE", text).withParams(pais);
         }
-        throw new BusinessException("INVALID_POSTAL_CODE", texto).withParams(pais, ejemplo);
+        throw new BusinessException("INVALID_POSTAL_CODE", text).withParams(pais, example);
     }
 }

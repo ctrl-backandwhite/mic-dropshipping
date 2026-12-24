@@ -28,7 +28,7 @@ final class ShopHostGuard {
                 return false;
             }
             for (InetAddress addr : addrs) {
-                if (PublicHttpUrl.esInterna(addr)) {
+                if (PublicHttpUrl.isInternal(addr)) {
                     return false;
                 }
             }

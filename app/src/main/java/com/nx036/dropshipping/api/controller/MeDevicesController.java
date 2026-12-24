@@ -41,12 +41,12 @@ public class MeDevicesController implements MeDevicesApi {
     }
 
     /** El versionCode de la cabecera, o {@code null} si falta, no es un entero o es negativo. */
-    private static Integer versionDe(String cabecera) {
-        if (cabecera == null) {
+    private static Integer versionDe(String header) {
+        if (header == null) {
             return null;
         }
         try {
-            int version = Integer.parseInt(cabecera.trim());
+            int version = Integer.parseInt(header.trim());
             return version >= 0 ? version : null;
         } catch (NumberFormatException e) {
             return null;

@@ -43,7 +43,7 @@ class Cov10ProductBulkExportMapperTest {
     }
 
     @Test
-    void unProductoPeladoNoRevientaYDevuelveListasVaciasNoNulos() {
+    void aBareProductDoesNotCrashAndReturnsEmptyListsNotNulls() {
         // El producto puede no tener categoría, proveedor, tramos ni reseñas: el export no puede fallar.
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
 
@@ -63,7 +63,7 @@ class Cov10ProductBulkExportMapperTest {
     }
 
     @Test
-    void elRecargoFijoSeExportaParaQueViajePorElBus() {
+    void theFixedSurchargeIsExportedSoItTravelsThroughTheBus() {
         // DROP-158: surcharge_cny es un componente del precio y tiene que viajar en el export
         // (el bus reimporta el producto en el otro entorno con el recargo igual).
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
@@ -75,7 +75,7 @@ class Cov10ProductBulkExportMapperTest {
     }
 
     @Test
-    void lasDosBolsasDeSubvencionSeExportanParaQueViajenPorElBus() {
+    void bothSubsidyBucketsAreExportedSoTheyTravelThroughTheBus() {
         // 1-sep-2026: shipping_user_cny y duty_user_cny deciden cuánto se le cubre al cliente del porte
         // y del arancel. Si no viajaran en el export, el producto llegaría al otro entorno sin
         // cobertura y el cliente pagaría el envío entero — exactamente el fallo que tuvo el recargo,
@@ -91,7 +91,7 @@ class Cov10ProductBulkExportMapperTest {
     }
 
     @Test
-    void categoriaProveedorYEstadoSalenPlanosParaPoderReimportarse() {
+    void categorySupplierAndStatusComeOutFlatSoTheyCanBeReimported() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").brand("Acme").status(ProductStatus.ACTIVE)
                 .category(CategoryEntity.builder().slug("moda-muj-01").externalId("cat-1688").build())
                 .supplier(SupplierEntity.builder().externalId("sup-1688").name("Fábrica X").build()).build();
@@ -108,7 +108,7 @@ class Cov10ProductBulkExportMapperTest {
     }
 
     @Test
-    void lasImagenesSalenEnElOrdenDeCargaYPrefierenLaUrlDeOrigen() {
+    void imagesComeOutInUploadOrderAndPreferTheSourceUrl() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
         p.getImages().add(imagen(2, "https://origen/2.jpg", "https://cdn/2.jpg"));
         p.getImages().add(imagen(0, "https://origen/0.jpg", null));
@@ -123,7 +123,7 @@ class Cov10ProductBulkExportMapperTest {
     }
 
     @Test
-    void unaImagenSinNingunaUrlSeDescartaEnVezDeExportarUnNulo() {
+    void anImageWithoutAnyUrlIsDiscardedInsteadOfExportingANull() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
         p.getImages().add(imagen(0, null, null));
         p.getImages().add(imagen(1, "https://origen/1.jpg", null));
@@ -134,7 +134,7 @@ class Cov10ProductBulkExportMapperTest {
     }
 
     @Test
-    void losTitulosFijosSalenDeLasTraduccionesSinImportarLaCajaDelIdioma() {
+    void fixedTitlesComeFromTranslationsRegardlessOfLanguageCase() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").titleZh("中文").descriptionZh("描述").build();
         p.getTranslations().add(traduccion("ES", "Camisa", "Camisa de algodón"));
         p.getTranslations().add(traduccion("en", "Shirt", "Cotton shirt"));
@@ -153,7 +153,7 @@ class Cov10ProductBulkExportMapperTest {
     }
 
     @Test
-    void unaTraduccionSinIdiomaNoSePuedeExportarYSeIgnora() {
+    void aTranslationWithoutLanguageCannotBeExportedAndIsIgnored() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
         p.getTranslations().add(traduccion(null, "Huérfana", "Sin idioma"));
 
@@ -164,38 +164,38 @@ class Cov10ProductBulkExportMapperTest {
     }
 
     @Test
-    void losEjesSalenPorPosicionYCadaValorConSuFotoYSusTraducciones() {
+    void axesComeOutByPositionWithEachValuePhotoAndTranslations() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
-        VariantOptionEntity talla = eje(1, "Talla", "尺码");
-        talla.getValues().add(valor(0, "M", "中", null));
+        VariantOptionEntity sizeValue = eje(1, "Talla", "尺码");
+        sizeValue.getValues().add(valor(0, "M", "中", null));
         VariantOptionEntity color = eje(0, "Color", "颜色");
-        VariantValueEntity blanco = valor(1, "Blanco", "白色", "https://origen/blanco.jpg");
-        blanco.getTranslations().add(VariantValueTranslationEntity.builder().language("en").value("White").build());
-        color.getValues().add(blanco);
+        VariantValueEntity blank = valor(1, "Blanco", "白色", "https://origen/blanco.jpg");
+        blank.getTranslations().add(VariantValueTranslationEntity.builder().language("en").value("White").build());
+        color.getValues().add(blank);
         color.getValues().add(valor(0, "Negro", "黑色", null));
-        p.getVariantOptions().add(talla);
+        p.getVariantOptions().add(sizeValue);
         p.getVariantOptions().add(color);
 
         BulkProductDtoIn d = mapper.toBulk(p, List.of(), List.of(), List.of(), List.of());
 
         assertThat(d.getVariantAxes()).extracting(BulkAxis::getName).containsExactly("Color", "Talla");
-        BulkAxis ejeColor = d.getVariantAxes().get(0);
+        BulkAxis colorAxis = d.getVariantAxes().get(0);
         // El orden de los valores es el de 1688 (posición), no el de la colección en memoria.
-        assertThat(ejeColor.getValues()).containsExactly("Negro", "Blanco");
-        assertThat(ejeColor.getValueImages()).containsExactly(Map.entry("Blanco", "https://origen/blanco.jpg"));
+        assertThat(colorAxis.getValues()).containsExactly("Negro", "Blanco");
+        assertThat(colorAxis.getValueImages()).containsExactly(Map.entry("Blanco", "https://origen/blanco.jpg"));
         // Las traducciones se indexan por el valor CHINO: es la clave estable del proveedor.
-        assertThat(ejeColor.getValueTranslations()).containsOnlyKeys("白色");
-        assertThat(ejeColor.getValueTranslations().get("白色")).containsEntry("en", "White");
+        assertThat(colorAxis.getValueTranslations()).containsOnlyKeys("白色");
+        assertThat(colorAxis.getValueTranslations().get("白色")).containsEntry("en", "White");
         assertThat(d.getVariantAxes().get(1).getValueImages()).isNull();
         assertThat(d.getVariantAxes().get(1).getValueTranslations()).isNull();
     }
 
     @Test
-    void unEjeSinNombreTraducidoSeExportaConElNombreChino() {
+    void anAxisWithoutTranslatedNameIsExportedWithTheChineseName() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
-        VariantOptionEntity sinNombre = eje(0, null, "颜色");
-        sinNombre.getValues().add(valor(0, null, "白色", null));
-        p.getVariantOptions().add(sinNombre);
+        VariantOptionEntity withoutName = eje(0, null, "颜色");
+        withoutName.getValues().add(valor(0, null, "白色", null));
+        p.getVariantOptions().add(withoutName);
 
         BulkProductDtoIn d = mapper.toBulk(p, List.of(), List.of(), List.of(), List.of());
 
@@ -204,12 +204,12 @@ class Cov10ProductBulkExportMapperTest {
     }
 
     @Test
-    void unaTraduccionDeValorSinIdiomaNoSeExporta() {
+    void aValueTranslationWithoutLanguageIsNotExported() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
         VariantOptionEntity color = eje(0, "Color", "颜色");
-        VariantValueEntity blanco = valor(0, "Blanco", "白色", null);
-        blanco.getTranslations().add(VariantValueTranslationEntity.builder().language(null).value("White").build());
-        color.getValues().add(blanco);
+        VariantValueEntity blank = valor(0, "Blanco", "白色", null);
+        blank.getTranslations().add(VariantValueTranslationEntity.builder().language(null).value("White").build());
+        color.getValues().add(blank);
         p.getVariantOptions().add(color);
 
         BulkProductDtoIn d = mapper.toBulk(p, List.of(), List.of(), List.of(), List.of());
@@ -218,7 +218,7 @@ class Cov10ProductBulkExportMapperTest {
     }
 
     @Test
-    void cadaVarianteConservaSuPrecioStockPesoYMedidas() {
+    void eachVariantKeepsItsPriceStockWeightAndDimensions() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
         p.getVariants()
                 .add(ProductVariantEntity.builder().sku("SKU-1").options(Map.of("Color", "Blanco"))
@@ -244,7 +244,7 @@ class Cov10ProductBulkExportMapperTest {
     }
 
     @Test
-    void losTramosAtributosYFichaTecnicaSeExportanUnoAUno() {
+    void tiersAttributesAndSpecSheetAreExportedOneToOne() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
         ProductPriceTierEntity tier = ProductPriceTierEntity.builder().minQty(10).maxQty(49)
                 .unitPrice(new BigDecimal("9.90")).currency("CNY").build();
@@ -275,27 +275,27 @@ class Cov10ProductBulkExportMapperTest {
     }
 
     @Test
-    void lasEtiquetasDeUnaResenaSeParteanPorComasYSeLimpian() {
+    void reviewTagsAreSplitByCommasAndCleaned() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
-        ProductReviewEntity con = ProductReviewEntity.builder().authorName("Ana").authorCountry("ES").rating((short) 5)
+        ProductReviewEntity withIt = ProductReviewEntity.builder().authorName("Ana").authorCountry("ES").rating((short) 5)
                 .title("Genial").body("Muy buena").language("es").verifiedPurchase(true).tags(" calidad , , envío ")
                 .build();
         ProductReviewEntity sin = ProductReviewEntity.builder().authorName("Bob").rating((short) 4).tags("  ").build();
 
-        BulkProductDtoIn d = mapper.toBulk(p, List.of(), List.of(), List.of(), List.of(con, sin));
+        BulkProductDtoIn d = mapper.toBulk(p, List.of(), List.of(), List.of(), List.of(withIt, sin));
 
-        BulkReview primera = d.getReviews().get(0);
-        assertThat(primera.getTags()).containsExactly("calidad", "envío");
-        assertThat(primera.getRating()).isEqualTo(5);
-        assertThat(primera.getVerifiedPurchase()).isTrue();
+        BulkReview first = d.getReviews().get(0);
+        assertThat(first.getTags()).containsExactly("calidad", "envío");
+        assertThat(first.getRating()).isEqualTo(5);
+        assertThat(first.getVerifiedPurchase()).isTrue();
         // Sin etiquetas se exporta null, no una lista vacía: el JSON no se llena de ruido.
         assertThat(d.getReviews().get(1).getTags()).isNull();
     }
 
     @Test
-    void losCamposDeLogisticaYAduanaViajanEnElExport() {
+    void logisticsAndCustomsFieldsTravelInTheExport() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").basePrice(new BigDecimal("20.00"))
-                .shippingCny(new BigDecimal("10.00")).margenInternoPct(new BigDecimal("13")).moq(2).monthlySales(500)
+                .shippingCny(new BigDecimal("10.00")).internalMarginPct(new BigDecimal("13")).moq(2).monthlySales(500)
                 .rating(new BigDecimal("4.8")).weightGrams(300).packageWeightGrams(420).lengthMm(30).widthMm(20)
                 .heightMm(5).countryOfOrigin("CN").hsCode("6104.43").certifications(List.of("CE")).shipFrom("CN")
                 .leadTimeDays(3).videoUrl("https://v/1.mp4").videoUrls(List.of("https://v/2.mp4"))
@@ -349,7 +349,7 @@ class Cov10ProductBulkExportMapperTest {
     }
 
     @Test
-    void laTernaAduaneraLaBateriaYLaFichaDelProveedorSobrevivenAlExport() {
+    void theCustomsTripleBatteryAndSupplierSheetSurviveTheExport() {
         // Estos cuatro campos NO se exportaban, y el export dice de sí mismo que sirve para reimportar.
         // Al volver a entrar, el material y el uso se repoblaban con los del PERFIL DE LA CATEGORÍA: la
         // ficha afinada a mano volvía al valor genérico. Y desde que la aduana agrupa por terna, eso
@@ -368,7 +368,7 @@ class Cov10ProductBulkExportMapperTest {
     }
 
     @Test
-    void laCategoriaSaleConSuNombreChinoAdemasDelSlug() {
+    void theCategoryComesWithItsChineseNameBesidesTheSlug() {
         // El slug solo sirve si el destino YA tiene esa categoría. El par (id, nombre) de 1688 es el
         // respaldo con el que el import puede resolverla en un entorno recién montado.
         ProductEntity p = ProductEntity.builder().externalId("1688-1")
@@ -383,15 +383,15 @@ class Cov10ProductBulkExportMapperTest {
     }
 
     @Test
-    void lasFotosDeDetalleSalenEnSuPropioCampoYNuncaEnLaGaleria() {
+    void detailPhotosComeOutInTheirOwnFieldAndNeverInTheGallery() {
         // El evento del bus viaja como BulkProductDtoIn, asi que esto es LO QUE CRUZA DE PRE A PRO.
         // Si las de detalle salieran mezcladas en imageUrls, al reimportarlas en produccion entrarian
         // como galeria y apareceria un cartel en chino dentro del carrusel de la ficha.
         ProductEntity p = ProductEntity.builder().externalId("1688-detalle").build();
         p.getImages().add(imagen(0, "https://origen/portada.jpg", null));
-        p.getImages().add(imagenConRol(1, "https://origen/galeria.jpg", null, "GALLERY"));
-        p.getImages().add(imagenConRol(2, "https://origen/detalle-a.jpg", null, "DETAIL"));
-        p.getImages().add(imagenConRol(3, "https://origen/detalle-b.jpg", null, "DETAIL"));
+        p.getImages().add(imageWithRole(1, "https://origen/galeria.jpg", null, "GALLERY"));
+        p.getImages().add(imageWithRole(2, "https://origen/detalle-a.jpg", null, "DETAIL"));
+        p.getImages().add(imageWithRole(3, "https://origen/detalle-b.jpg", null, "DETAIL"));
 
         BulkProductDtoIn d = mapper.toBulk(p, List.of(), List.of(), List.of(), List.of());
 
@@ -400,7 +400,7 @@ class Cov10ProductBulkExportMapperTest {
                 "https://origen/detalle-b.jpg");
     }
 
-    private static ProductImageEntity imagenConRol(int position, String sourceUrl, String cdnUrl, String role) {
+    private static ProductImageEntity imageWithRole(int position, String sourceUrl, String cdnUrl, String role) {
         return ProductImageEntity.builder().position(position).sourceUrl(sourceUrl).cdnUrl(cdnUrl).role(role).build();
     }
 
@@ -412,17 +412,17 @@ class Cov10ProductBulkExportMapperTest {
      * una variante desactivada en origen llegaba ACTIVA a producción (22 productos el 19-nov-2026).
      */
     @Test
-    void lasVariantesSalenEnOrdenEstableYConSuEstado() {
+    void variantsComeOutInStableOrderWithTheirStatus() {
         ProductEntity p = ProductEntity.builder().externalId("1688-9").build();
         ProductVariantEntity b = ProductVariantEntity.builder().product(p).externalId("1688-9-b").active(false)
                 .options(Map.of("Color", "Azul")).build();
         ProductVariantEntity a = ProductVariantEntity.builder().product(p).externalId("1688-9-a").active(true)
                 .options(Map.of("Color", "Rojo")).build();
-        ProductVariantEntity sinId = ProductVariantEntity.builder().product(p).active(true)
+        ProductVariantEntity withoutId = ProductVariantEntity.builder().product(p).active(true)
                 .options(Map.of("Color", "Verde")).build();
-        p.setVariants(new ArrayList<>(List.of(sinId, b, a)));
-        ProductEntity alReves = ProductEntity.builder().externalId("1688-9").build();
-        alReves.setVariants(new ArrayList<>(List.of(a, sinId, b)));
+        p.setVariants(new ArrayList<>(List.of(withoutId, b, a)));
+        ProductEntity reversed = ProductEntity.builder().externalId("1688-9").build();
+        reversed.setVariants(new ArrayList<>(List.of(a, withoutId, b)));
 
         BulkProductDtoIn d = mapper.toBulk(p, null, null, null, null);
 
@@ -430,18 +430,18 @@ class Cov10ProductBulkExportMapperTest {
                 "Verde");
         assertThat(d.getVariants()).extracting(BulkVariant::getActive).containsExactly(true, false, true);
         // El mismo producto con las variantes en otro orden produce EXACTAMENTE el mismo mensaje.
-        assertThat(mapper.toBulk(alReves, null, null, null, null).getVariants()).isEqualTo(d.getVariants());
+        assertThat(mapper.toBulk(reversed, null, null, null, null).getVariants()).isEqualTo(d.getVariants());
     }
 
     @Test
-    void losPaisesDondeEstaElProductoSeExportanOrdenadosYSiempreComoLista() {
+    void theCountriesWhereTheProductIsAreExportedSortedAndAlwaysAsList() {
         // Tienen que viajar por el bus: sin ellos PRO no vería nunca los países asignados en PRE. Vacío viaja
         // como lista vacía (no como nulo) porque el destino lo interpreta como «quítalos todos».
-        ProductEntity con = ProductEntity.builder().externalId("1688-1").build();
-        con.getStockCountries().addAll(List.of("ES", "CN"));
+        ProductEntity withIt = ProductEntity.builder().externalId("1688-1").build();
+        withIt.getStockCountries().addAll(List.of("ES", "CN"));
         ProductEntity sin = ProductEntity.builder().externalId("1688-2").build();
 
-        assertThat(mapper.toBulk(con, null, null, null, null).getStockCountries()).containsExactly("CN", "ES");
+        assertThat(mapper.toBulk(withIt, null, null, null, null).getStockCountries()).containsExactly("CN", "ES");
         assertThat(mapper.toBulk(sin, null, null, null, null).getStockCountries()).isNotNull().isEmpty();
     }
 }

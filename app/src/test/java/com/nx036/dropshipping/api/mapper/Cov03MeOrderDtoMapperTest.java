@@ -41,7 +41,7 @@ class Cov03MeOrderDtoMapperTest {
     private MeOrderDtoMapper mapper;
 
     @BeforeEach
-    void preparaMapeador() {
+    void setUpMapper() {
         currency = mock(CurrencyRateService.class);
         payments = mock(PaymentJpaRepositoryAdapter.class);
         lenient().when(currency.usdTo(any(BigDecimal.class), anyString())).thenAnswer(i -> i.getArgument(0));
@@ -54,45 +54,45 @@ class Cov03MeOrderDtoMapperTest {
     }
 
     @AfterEach
-    void limpiaDivisa() {
+    void clearCurrency() {
         CurrencyHolder.clear();
     }
 
-    private static OrderItem linea(int unitCents, int cantidad) {
+    private static OrderItem linea(int unitCents, int quantity) {
         OrderItem item = new OrderItem();
         item.setId(UUID.randomUUID());
         item.setProductId(UUID.randomUUID());
         item.setUnitPriceCents(unitCents);
-        item.setQuantity(cantidad);
+        item.setQuantity(quantity);
         item.setTitleSnapshot("Chaqueta");
         return item;
     }
 
-    private static Order pedido(int envioCents, int impuestoCents, int descuentoCents, OrderItem... lineas) {
+    private static Order pedido(int shippingCents, int taxCents, int discountCents, OrderItem... lineas) {
         Order o = new Order();
         o.setId(UUID.randomUUID());
         o.setOrderNumber("NX-1");
         o.setStatus(OrderStatus.PAID);
         o.setCurrency("USD");
-        o.setShippingCents(envioCents);
-        o.setTaxCents(impuestoCents);
-        o.setDiscountCents(descuentoCents);
+        o.setShippingCents(shippingCents);
+        o.setTaxCents(taxCents);
+        o.setDiscountCents(discountCents);
         o.setItems(new ArrayList<>(List.of(lineas)));
         return o;
     }
 
-    private static PaymentEntity pago(PaymentStatus estado, BigDecimal importe, String divisa) {
+    private static PaymentEntity pago(PaymentStatus status, BigDecimal amount, String currency) {
         PaymentEntity p = new PaymentEntity();
-        p.setStatus(estado);
-        p.setSettlementAmount(importe);
-        p.setSettlementCurrency(divisa);
+        p.setStatus(status);
+        p.setSettlementAmount(amount);
+        p.setSettlementCurrency(currency);
         return p;
     }
 
     /* ==================== desglose ==================== */
 
     @Test
-    void elTotalEsLaSumaDeLosComponentesYaRedondeados() {
+    void theTotalIsTheSumOfTheAlreadyRoundedComponents() {
         Order o = pedido(500, 210, 0, linea(1000, 2));
 
         MeOrderDetailDtoOut d = mapper.toDetailDtoOut(o);
@@ -105,7 +105,7 @@ class Cov03MeOrderDtoMapperTest {
     }
 
     @Test
-    void cadaLineaSeConvierteAparteYLuegoSeSuma() {
+    void eachLineIsConvertedSeparatelyThenSummed() {
         // Convertir el total de una vez daba entre 1 y 5 céntimos menos de lo realmente cobrado, porque el
         // cobro también se liquida línea a línea.
         when(currency.usdTo(any(BigDecimal.class), anyString()))
@@ -121,7 +121,7 @@ class Cov03MeOrderDtoMapperTest {
     }
 
     @Test
-    void elDescuentoDeReferidoSeRestaDelTotal() {
+    void theReferralDiscountIsSubtractedFromTheTotal() {
         Order o = pedido(500, 0, 300, linea(1000, 1));
 
         MeOrderDetailDtoOut d = mapper.toDetailDtoOut(o);
@@ -133,7 +133,7 @@ class Cov03MeOrderDtoMapperTest {
     /* ==================== pedido ya pagado: manda lo cobrado ==================== */
 
     @Test
-    void unPedidoYaPagadoMuestraExactamenteLoCobradoYNoLaTasaDeHoy() {
+    void aPaidOrderShowsExactlyWhatWasChargedNotTodaysRate() {
         Order o = pedido(500, 210, 0, linea(1000, 2));
         when(payments.findByOrderIdOrderByCreatedAtDesc(o.getId()))
                 .thenReturn(List.of(pago(PaymentStatus.SUCCEEDED, new BigDecimal("27.15"), "USD")));
@@ -147,7 +147,7 @@ class Cov03MeOrderDtoMapperTest {
     }
 
     @Test
-    void unPagoEnOtraMonedaNoSustituyeElTotalMostrado() {
+    void aPaymentInAnotherCurrencyDoesNotReplaceTheShownTotal() {
         // El cliente está viendo el pedido en dólares pero pagó en euros: mezclar importes daría un total
         // que no es ni uno ni otro.
         Order o = pedido(0, 0, 0, linea(1000, 1));
@@ -158,7 +158,7 @@ class Cov03MeOrderDtoMapperTest {
     }
 
     @Test
-    void unPagoQueNoLlegoACobrarseNoSustituyeElTotalMostrado() {
+    void aPaymentNeverChargedDoesNotReplaceTheShownTotal() {
         Order o = pedido(0, 0, 0, linea(1000, 1));
         when(payments.findByOrderIdOrderByCreatedAtDesc(o.getId()))
                 .thenReturn(List.of(pago(PaymentStatus.FAILED, new BigDecimal("999.99"), "USD")));
@@ -167,7 +167,7 @@ class Cov03MeOrderDtoMapperTest {
     }
 
     @Test
-    void unPagoSinImporteLiquidadoComoElDelMonederoNoSustituyeElTotal() {
+    void aPaymentWithoutSettledAmountLikeWalletKeepsTheTotal() {
         Order o = pedido(0, 0, 0, linea(1000, 1));
         when(payments.findByOrderIdOrderByCreatedAtDesc(o.getId()))
                 .thenReturn(List.of(pago(PaymentStatus.SUCCEEDED, null, "USD")));
@@ -176,7 +176,7 @@ class Cov03MeOrderDtoMapperTest {
     }
 
     @Test
-    void unPedidoATotalCeroNoSeReescalaNiDividePorCero() {
+    void aZeroTotalOrderIsNotRescaledNorDividedByZero() {
         Order o = pedido(0, 0, 0);
         when(payments.findByOrderIdOrderByCreatedAtDesc(o.getId()))
                 .thenReturn(List.of(pago(PaymentStatus.SUCCEEDED, new BigDecimal("5.00"), "USD")));
@@ -187,25 +187,25 @@ class Cov03MeOrderDtoMapperTest {
     /* ==================== lista de pedidos ==================== */
 
     @Test
-    void laListaDePedidosMuestraElMismoTotalQueLaFicha() {
+    void theOrderListShowsTheSameTotalAsTheDetail() {
         // Ver 27,10 € en la lista y 27,15 € al abrir el pedido es el tipo de desfase que hace pensar que
         // se ha cobrado de más.
         Order o = pedido(500, 210, 0, linea(1000, 2));
-        List<PaymentEntity> cobros = List.of(pago(PaymentStatus.SUCCEEDED, new BigDecimal("27.15"), "USD"));
-        when(payments.findByOrderIdOrderByCreatedAtDesc(o.getId())).thenReturn(cobros);
+        List<PaymentEntity> charges = List.of(pago(PaymentStatus.SUCCEEDED, new BigDecimal("27.15"), "USD"));
+        when(payments.findByOrderIdOrderByCreatedAtDesc(o.getId())).thenReturn(charges);
 
-        assertThat(mapper.formatOrderTotal(o, cobros)).isEqualTo(mapper.toDetailDtoOut(o).getTotalFormatted());
+        assertThat(mapper.formatOrderTotal(o, charges)).isEqualTo(mapper.toDetailDtoOut(o).getTotalFormatted());
     }
 
     @Test
-    void sinPagoLaListaFormateaElTotalCalculado() {
+    void withoutPaymentTheListFormatsTheComputedTotal() {
         Order o = pedido(500, 210, 100, linea(1000, 2));
 
         assertThat(mapper.formatOrderTotal(o, List.of())).isEqualTo("26.10 $"); // 20 - 1 + 5 + 2,10
     }
 
     @Test
-    void unPedidoSinLineasNoRevientaAlCalcularSuTotal() {
+    void anOrderWithoutLinesDoesNotBlowUpComputingItsTotal() {
         Order o = pedido(500, 0, 0);
         o.setItems(null);
 
@@ -213,7 +213,7 @@ class Cov03MeOrderDtoMapperTest {
     }
 
     @Test
-    void sinPedidoNoHayNadaQueProyectar() {
+    void withoutAnOrderThereIsNothingToProject() {
         assertThat(mapper.toDetailDtoOut(null)).isNull();
         assertThat(mapper.formatOrderTotal(null, List.of())).isNull();
     }
@@ -221,7 +221,7 @@ class Cov03MeOrderDtoMapperTest {
     /* ==================== miniatura de la línea ==================== */
 
     @Test
-    void laMiniaturaEsLaDelColorPedidoAntesQueCualquierOtra() {
+    void theThumbnailIsTheOrderedColourOneBeforeAnyOther() {
         // La foto tiene que coincidir con lo comprado: si sale el color genérico, el cliente cree que le
         // han enviado otra cosa.
         OrderItem item = linea(1000, 1);
@@ -234,7 +234,7 @@ class Cov03MeOrderDtoMapperTest {
     }
 
     @Test
-    void sinFotoDeVarianteMandaLaInstantaneaDelPedido() {
+    void withoutAVariantPhotoTheOrderSnapshotWins() {
         OrderItem item = linea(1000, 1);
         item.setVariantImageUrl("  ");
         item.setImageUrlSnapshot("https://cdn/generica.jpg");
@@ -245,7 +245,7 @@ class Cov03MeOrderDtoMapperTest {
     }
 
     @Test
-    void sinInstantaneaSeCaeALaFotoVivaDelProducto() {
+    void withoutASnapshotItFallsBackToTheLiveProductPhoto() {
         OrderItem item = linea(1000, 1);
         item.setProductImageUrl("https://cdn/viva.jpg");
         Order o = pedido(0, 0, 0, item);
@@ -256,7 +256,7 @@ class Cov03MeOrderDtoMapperTest {
     /* ==================== direcciones ==================== */
 
     @Test
-    void sinDireccionGuardadaNoSeDevuelveUnBloqueVacio() {
+    void withoutAStoredAddressNoEmptyBlockIsReturned() {
         // Un bloque presente pero con todos los campos a nulo pinta una tarjeta de dirección en blanco.
         Order o = pedido(0, 0, 0, linea(1000, 1));
 
@@ -267,7 +267,7 @@ class Cov03MeOrderDtoMapperTest {
     }
 
     @Test
-    void elNumeroDeCasaSeExponeEnLasDireccionesDelPedido() {
+    void theHouseNumberIsExposedInTheOrderAddresses() {
         Order o = pedido(0, 0, 0, linea(1000, 1));
         o.setShippingFullName("Ana Pérez");
         o.setShippingLine1("Calle Mayor");
@@ -282,7 +282,7 @@ class Cov03MeOrderDtoMapperTest {
     }
 
     @Test
-    void laDireccionDeEnvioSeMontaConLaInstantaneaGuardadaEnElPedido() {
+    void theShippingAddressIsBuiltFromTheSnapshotStoredInTheOrder() {
         Order o = pedido(0, 0, 0, linea(1000, 1));
         o.setShippingFullName("Ana Pérez");
         o.setShippingLine1("Calle Mayor 1");

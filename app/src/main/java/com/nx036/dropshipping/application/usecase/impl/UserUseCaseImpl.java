@@ -92,7 +92,7 @@ public class UserUseCaseImpl implements UserUseCase {
      */
     public static final int RESET_CODE_MAX_FAILURES_PER_DAY = 10;
     private static final String INVALID_RESET = "Invalid or expired token";
-    private static final Pattern SEIS_CIFRAS = Pattern.compile("\\d{6}");
+    private static final Pattern SIX_DIGITS = Pattern.compile("\\d{6}");
     public static final int DELETION_CODE_TTL_MINUTES = 30;
     private static final int DELETION_CODE_MAX_ATTEMPTS = 5;
     private static final int DELETION_MAX_ATTEMPTS_PER_DAY = 10;
@@ -153,7 +153,7 @@ public class UserUseCaseImpl implements UserUseCase {
         user.setPasswordHash(passwordEncoder.encode(rawPassword));
         user.setRole(UserRole.USER);
         user.setActive(false);
-        String activationCode = nuevoCodigoDeActivacion(user);
+        String activationCode = newActivationCode(user);
         user.setLanguage(user.getLanguage() != null ? user.getLanguage() : "es");
         // El nombre se captura en partes (nombre + primer/segundo apellido). Componemos el displayName
         // (nombre completo) cuando no venga informado, para que nav/emails/perfil muestren el nombre real.
@@ -199,7 +199,7 @@ public class UserUseCaseImpl implements UserUseCase {
             if (user.isActive() || user.getDeletedAt() != null) {
                 return;
             }
-            String activationCode = nuevoCodigoDeActivacion(user);
+            String activationCode = newActivationCode(user);
             userRepository.update(user);
             String confirmLang = InvoiceLabel.lang(user.getLanguage());
             enviaCodigoDeActivacion(user.getEmail(), confirmLang, AuthEmailLabel.CONFIRM_SUBJECT,
@@ -211,7 +211,7 @@ public class UserUseCaseImpl implements UserUseCase {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean esperaActivacion(String email, String rawPassword) {
+    public boolean awaitsActivation(String email, String rawPassword) {
         return userRepository.findByEmail(normalizeEmail(email))
                 .filter(u -> !u.isActive() && u.getDeletedAt() == null && u.getActivationCode() != null)
                 .map(u -> rawPassword != null && passwordEncoder.matches(rawPassword, u.getPasswordHash()))
@@ -234,33 +234,33 @@ public class UserUseCaseImpl implements UserUseCase {
         // Sin correo no hay cuenta que buscar. Los enlaces viejos, que activaban solo con su testigo, caducaron
         // todos el 16-dic-2026 y ya no se aceptan: no contaban intentos.
         if (email == null || email.isBlank()) {
-            throw codigoDeActivacionNoValido();
+            throw invalidActivationCode();
         }
         String normalized = normalizeEmail(email);
         User user = userRepository.findByEmail(normalized)
                 .filter(u -> !u.isActive() && u.getDeletedAt() == null && u.getActivationCode() != null)
-                .orElseThrow(UserUseCaseImpl::codigoDeActivacionNoValido);
+                .orElseThrow(UserUseCaseImpl::invalidActivationCode);
         if (user.getActivationCodeExpiresAt() == null || user.getActivationCodeExpiresAt().isBefore(Instant.now())) {
-            throw codigoDeActivacionNoValido();
+            throw invalidActivationCode();
         }
         // El intento se RESERVA en la base antes de comparar, con un UPDATE condicionado: leer el contador y subirlo
         // después dejaba que varias peticiones a la vez probaran más de 5 códigos (revisión de seguridad, 17-dic).
-        if (!userRepository.reservaIntentoDeActivacion(user.getId(), ACTIVATION_CODE_MAX_ATTEMPTS,
+        if (!userRepository.reserveActivationAttempt(user.getId(), ACTIVATION_CODE_MAX_ATTEMPTS,
                 ACTIVATION_MAX_ATTEMPTS_PER_DAY)) {
             auditLogger.log("auth.activate.blocked", normalized, Map.of(USERID, user.getId()));
-            throw codigoDeActivacionNoValido();
+            throw invalidActivationCode();
         }
         boolean acierta = MessageDigest.isEqual(
-                hashDelCodigoDeActivacion(normalized, provided).getBytes(StandardCharsets.UTF_8),
+                hashOfActivationCode(normalized, provided).getBytes(StandardCharsets.UTF_8),
                 user.getActivationCode().getBytes(StandardCharsets.UTF_8));
         if (!acierta) {
             auditLogger.log("auth.activate.failed", normalized, Map.of(USERID, user.getId()));
-            throw codigoDeActivacionNoValido();
+            throw invalidActivationCode();
         }
-        return marcaActivada(user);
+        return markActivated(user);
     }
 
-    private User marcaActivada(User user) {
+    private User markActivated(User user) {
         user.setActive(true);
         user.setActivationCode(null);
         user.setActivationCodeExpiresAt(null);
@@ -270,7 +270,7 @@ public class UserUseCaseImpl implements UserUseCase {
         return saved;
     }
 
-    private static BusinessException codigoDeActivacionNoValido() {
+    private static BusinessException invalidActivationCode() {
         return new BusinessException(ACTIVATION_CODE_INVALID, INVALID_ACTIVATION);
     }
 
@@ -278,19 +278,19 @@ public class UserUseCaseImpl implements UserUseCase {
      * Pone a la cuenta un código de activación NUEVO (24 h, intentos a cero) y lo devuelve en claro: solo viaja en
      * el correo. En la base queda su hash, salpimentado con el correo para que no sirva una tabla de 1e6 común.
      */
-    private static String nuevoCodigoDeActivacion(User user) {
+    private static String newActivationCode(User user) {
         String code = String.format("%06d", RNG.nextInt(1_000_000));
-        user.setActivationCode(hashDelCodigoDeActivacion(user.getEmail(), code));
+        user.setActivationCode(hashOfActivationCode(user.getEmail(), code));
         user.setActivationCodeExpiresAt(Instant.now().plus(ACTIVATION_TTL_HOURS, ChronoUnit.HOURS));
         user.setActivationAttempts(0);
         return code;
     }
 
-    private static String hashDelCodigoDeBaja(UUID userId, String code) {
+    private static String hashOfUnsubscribeCode(UUID userId, String code) {
         return sha256("baja:" + userId + ":" + code);
     }
 
-    private static String hashDelCodigoDeActivacion(String email, String code) {
+    private static String hashOfActivationCode(String email, String code) {
         return sha256("activacion:" + email + ":" + code);
     }
 
@@ -299,8 +299,8 @@ public class UserUseCaseImpl implements UserUseCase {
      * app; un enlace llevaba a la web también a quien se había dado de alta en la app.
      */
     private void enviaCodigoDeActivacion(String to, String lang, AuthEmailLabel subject, AuthEmailLabel title,
-            String saludo, String code) {
-        String bodyHtml = saludo + "<p style=\"margin:16px 0 4px;\">" + AuthEmailLabel.ACTIVATION_CODE_INTRO.of(lang)
+            String greeting, String code) {
+        String bodyHtml = greeting + "<p style=\"margin:16px 0 4px;\">" + AuthEmailLabel.ACTIVATION_CODE_INTRO.of(lang)
                 + "</p><p style=\"margin:0 0 4px;font-size:30px;font-weight:700;letter-spacing:8px;\">" + code
                 + "</p><p style=\"margin:0;font-size:12px;\">" + AuthEmailLabel.ACTIVATION_CODE_EXPIRES.of(lang)
                         .replace("{hours}", String.valueOf(ACTIVATION_TTL_HOURS))
@@ -430,7 +430,7 @@ public class UserUseCaseImpl implements UserUseCase {
         String normalized = normalizeEmail(email);
         // Todo fallo es el MISMO error (email inexistente, formato, sin solicitud, caducada, código malo): quien
         // sondea no distingue una cuenta que existe de una que no.
-        if (normalized == null || !SEIS_CIFRAS.matcher(provided).matches()) {
+        if (normalized == null || !SIX_DIGITS.matcher(provided).matches()) {
             throw new BusinessException(INVALID_RESET);
         }
         User user = userRepository.findByEmail(normalized).orElseThrow(() -> new BusinessException(INVALID_RESET));
@@ -481,7 +481,7 @@ public class UserUseCaseImpl implements UserUseCase {
         resetTokenRepository.save(prt);
         // Cambiar la contraseña cierra TODAS las sesiones activas: si la cuenta estaba comprometida, el
         // token del atacante (access hasta 60 min, refresh hasta 14 días) dejaría de servir de inmediato.
-        cierraTodasLasSesiones(user.getId());
+        closeAllSessions(user.getId());
         auditLogger.log("auth.password_reset.confirm", user.getEmail(), Map.of(USERID, user.getId()));
     }
 
@@ -492,7 +492,7 @@ public class UserUseCaseImpl implements UserUseCase {
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         userRepository.update(user);
         // Igual que el reset: cambiar la contraseña revoca las sesiones/tokens previos.
-        cierraTodasLasSesiones(user.getId());
+        closeAllSessions(user.getId());
         auditLogger.log("auth.password_change", user.getEmail(), Map.of(USERID, user.getId()));
     }
 
@@ -504,10 +504,10 @@ public class UserUseCaseImpl implements UserUseCase {
         User user = loadUser(userId);
         // Código numérico de 6 dígitos, fácil de teclear desde el email. SecureRandom (no Math.random).
         String code = String.format("%06d", RNG.nextInt(1_000_000));
-        user.setDeletionCode(hashDelCodigoDeBaja(userId, code));
+        user.setDeletionCode(hashOfUnsubscribeCode(userId, code));
         user.setDeletionCodeExpiresAt(Instant.now().plus(DELETION_CODE_TTL_MINUTES, ChronoUnit.MINUTES));
         userRepository.update(user);
-        userRepository.reiniciaIntentosDeBorrado(userId);
+        userRepository.resetDeletionAttempts(userId);
         // EN EL IDIOMA DE LA CUENTA, como el resto de correos: el aviso de borrado salía siempre en
         // español, de modo que quien se registró en inglés recibía instrucciones que no entiende justo
         // en el correo que le pide un código para borrarse.
@@ -533,13 +533,13 @@ public class UserUseCaseImpl implements UserUseCase {
     public void confirmAccountDeletion(UUID userId, String code) {
         User user = loadUser(userId);
         String provided = code == null ? "" : code.trim();
-        boolean vigente = user.getDeletionCode() != null && user.getDeletionCodeExpiresAt() != null
+        boolean inForce = user.getDeletionCode() != null && user.getDeletionCodeExpiresAt() != null
                 && !user.getDeletionCodeExpiresAt().isBefore(Instant.now());
         // El intento se RESERVA antes de comparar, para que varias peticiones a la vez no prueben de más.
-        if (!vigente
-                || !userRepository.reservaIntentoDeBorrado(userId, DELETION_CODE_MAX_ATTEMPTS,
+        if (!inForce
+                || !userRepository.reserveDeletionAttempt(userId, DELETION_CODE_MAX_ATTEMPTS,
                         DELETION_MAX_ATTEMPTS_PER_DAY)
-                || !MessageDigest.isEqual(hashDelCodigoDeBaja(userId, provided).getBytes(StandardCharsets.UTF_8),
+                || !MessageDigest.isEqual(hashOfUnsubscribeCode(userId, provided).getBytes(StandardCharsets.UTF_8),
                         user.getDeletionCode().getBytes(StandardCharsets.UTF_8))) {
             throw new BusinessException("DELETION_CODE_INVALID",
                     "El código de eliminación no es válido o ha expirado.");
@@ -560,7 +560,7 @@ public class UserUseCaseImpl implements UserUseCase {
         user.setDeletionCodeExpiresAt(null);
         userRepository.update(user);
         // Ninguna sesión abierta puede sobrevivir a la desactivación.
-        cierraTodasLasSesiones(userId);
+        closeAllSessions(userId);
         auditLogger.log("auth.account.deactivate", emailOriginal, Map.of(USERID, userId));
     }
 
@@ -697,7 +697,7 @@ public class UserUseCaseImpl implements UserUseCase {
         // El rol viaja como claim en el access token (60 min). Sin revocar, un usuario degradado de ADMIN
         // conservaría los permisos de administrador hasta que su token caducara. Se invalidan TODOS sus
         // tokens (sub = userId): la próxima petición se corta con 401 y el SPA renueva con el rol nuevo.
-        cierraTodasLasSesiones(id);
+        closeAllSessions(id);
         auditLogger.log("admin.user_role_changed", u.getEmail(), Map.of("role", updated.getRole().name()));
         return updated;
     }
@@ -718,7 +718,7 @@ public class UserUseCaseImpl implements UserUseCase {
             if (Boolean.FALSE.equals(active)) {
                 // Desactivar sin revocar no expulsaba a nadie: el token seguía sirviendo hasta caducar y el
                 // de refresco se canjeaba en un endpoint público por otro par. Reactivar no revoca nada.
-                cierraTodasLasSesiones(id);
+                closeAllSessions(id);
             }
         }
         return userRepository.update(u);
@@ -729,11 +729,11 @@ public class UserUseCaseImpl implements UserUseCase {
     public User lock(UUID id, int minutes) {
         User u = loadUser(id);
         u.setLockedUntil(Instant.now().plus(minutes, ChronoUnit.MINUTES));
-        User guardado = userRepository.update(u);
+        User stored = userRepository.update(u);
         // El bloqueo tiene que cerrar la sesión que ya estaba abierta. Sin esto, el operador bloqueaba a un
         // usuario abusivo y este ni se enteraba: seguía operando con su token hasta que caducaba.
-        cierraTodasLasSesiones(id);
-        return guardado;
+        closeAllSessions(id);
+        return stored;
     }
 
     @Override
@@ -894,7 +894,7 @@ public class UserUseCaseImpl implements UserUseCase {
         anonymise(user, passwordEncoder.encode(randomToken(48)));
         userRepository.update(user);
         userAddressJpaRepository.deleteAll(userAddressJpaRepository.findByUser_IdOrderByIsDefaultDescCreatedAtDesc(id));
-        cierraTodasLasSesiones(id);
+        closeAllSessions(id);
         auditLogger.log("auth.admin.delete", emailOriginal, Map.of(USERID, id));
     }
 
@@ -913,7 +913,7 @@ public class UserUseCaseImpl implements UserUseCase {
         }
         User user = User.builder().email(normalized).passwordHash(passwordEncoder.encode(UUID.randomUUID().toString()))
                 .role(r).active(false).language("es").build();
-        String activationCode = nuevoCodigoDeActivacion(user);
+        String activationCode = newActivationCode(user);
         User saved = userRepository.save(user);
         String inviteLang = InvoiceLabel.lang(saved.getLanguage());
         enviaCodigoDeActivacion(normalized, inviteLang, AuthEmailLabel.INVITE_SUBJECT, AuthEmailLabel.INVITE_TITLE,
@@ -923,8 +923,8 @@ public class UserUseCaseImpl implements UserUseCase {
     }
 
     /** Los testigos ya emitidos (la marca vive en Redis) y las sesiones de la web (en la base, que no se vacía). */
-    private void cierraTodasLasSesiones(UUID userId) {
+    private void closeAllSessions(UUID userId) {
         jwtRevocationService.revokeAllForClient(userId.toString());
-        webSessionRepository.cierraLasDelUsuario(userId, Instant.now());
+        webSessionRepository.closeThoseOfUser(userId, Instant.now());
     }
 }

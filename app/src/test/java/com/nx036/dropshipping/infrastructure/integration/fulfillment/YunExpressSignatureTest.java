@@ -20,13 +20,13 @@ class YunExpressSignatureTest {
     private static final String SANDBOX_SECRET = "90326310763c46378344f2747336adab";
 
     @Test
-    void reproduceElVectorDelConsole() {
+    void reproducesTheConsoleVector() {
         assertThat(YunExpressClient.sign("abc", SANDBOX_SECRET))
                 .isEqualTo("yZYBSf5/L7WjCTUBTBf4a2KmBPrg8qiQjnMyqLZ592M=");
     }
 
     @Test
-    void firmaEnUtf8ConAcentosYCaracteresChinos() {
+    void signsInUtf8WithAccentsAndChineseCharacters() {
         // El contenido se firma en UTF-8: un JSON con acentos o chino (los nombres declarados lo llevan)
         // debe dar exactamente la misma firma que devuelve el console.
         String content = "{\"orderNo\":\"NX-1\",\"country\":\"ES\",\"ñá中\":\"1\"}";
@@ -36,14 +36,14 @@ class YunExpressSignatureTest {
     }
 
     @Test
-    void contenidoFirmadoOrdenaLosCamposAlfabeticamente() {
+    void signedContentSortsFieldsAlphabetically() {
         // Formato documentado: body=..&date=..&method=..&uri=..
         assertThat(YunExpressClient.signatureContent("POST", "/api/test", "{}", "1651049235123"))
                 .isEqualTo("body={}&date=1651049235123&method=POST&uri=/api/test");
     }
 
     @Test
-    void sinCuerpoNoSeIncluyeElCampoBody() {
+    void withoutBodyTheBodyFieldIsNotIncluded() {
         assertThat(YunExpressClient.signatureContent("GET", "/api/test", null, "1651049235123"))
                 .isEqualTo("date=1651049235123&method=GET&uri=/api/test");
         assertThat(YunExpressClient.signatureContent("GET", "/api/test", "", "1651049235123"))
@@ -51,7 +51,7 @@ class YunExpressSignatureTest {
     }
 
     @Test
-    void distingueUnErrorDeNegocioDeUnFalloDelGateway() {
+    void distinguishesABusinessErrorFromAGatewayFailure() {
         // YunExpress responde 400 + {"success":false,...} a situaciones NORMALES —p.ej. una guía recién
         // creada que aún no se ha propagado al servicio de trazabilidad—. Tratarlas como caída de red
         // tumbaría el sondeo de seguimiento, así que el cuerpo se devuelve y lo interpreta cada operación.
@@ -66,7 +66,7 @@ class YunExpressSignatureTest {
     }
 
     @Test
-    void queryStringSeCodificaYOmiteValoresVacios() {
+    void queryStringIsEncodedAndOmitsEmptyValues() {
         Map<String, String> query = new LinkedHashMap<>();
         query.put("country_code", "ES");
         query.put("weight", "0.500");

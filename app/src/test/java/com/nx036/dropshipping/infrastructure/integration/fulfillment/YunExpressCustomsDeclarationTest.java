@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
-import com.nx036.dropshipping.application.service.DeclaracionDelPedido;
+import com.nx036.dropshipping.application.service.OrderDeclaration;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService.ParcelDeclaration;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +21,7 @@ class YunExpressCustomsDeclarationTest {
 
     private final YunExpressFulfillmentService service = new YunExpressFulfillmentService(null, null, null,
             new CustomsDutyLinesService(null), null, null, null, null, null,
-            new DeclaracionDelPedido(null, new CustomsDutyLinesService(null)), null);
+            new OrderDeclaration(null, new CustomsDutyLinesService(null)), null);
 
     private static ParcelDeclaration linea(String eName, String cName) {
         return new ParcelDeclaration(eName, cName, "6109100000", "none", "CN", 1, 12.5, "USD", 0.3, "Cotton",
@@ -29,7 +29,7 @@ class YunExpressCustomsDeclarationTest {
     }
 
     @Test
-    void detectaElNombreChinoAusenteOEnAlfabetoLatino() {
+    void detectsAMissingOrLatinScriptChineseName() {
         List<ParcelDeclaration> parcels = List.of(linea("Men's quartz watch", "Reloj de pulsera para hombre"), // el bug real: español en CName
                 linea("Mesh office chair", null), linea("Cotton T-shirt", "1234"));
 
@@ -39,12 +39,12 @@ class YunExpressCustomsDeclarationTest {
     }
 
     @Test
-    void unaDeclaracionCompletaNoTieneHuecos() {
+    void aCompleteDeclarationHasNoGaps() {
         assertThat(service.customsGaps(List.of(linea("Men's quartz watch", "男士石英手表长方形表壳不锈钢表带")))).isEmpty();
     }
 
     @Test
-    void reconoceIdeogramasYRechazaTextoLatinoONumerico() {
+    void recognizesIdeogramsAndRejectsLatinOrNumericText() {
         assertThat(YunExpressFulfillmentService.hasChinese("男士石英手表")).isTrue();
         // Mezcla habitual en los títulos de 1688: ideogramas + cifras/letras.
         assertThat(YunExpressFulfillmentService.hasChinese("2024新款 T恤")).isTrue();
@@ -55,14 +55,14 @@ class YunExpressCustomsDeclarationTest {
     }
 
     @Test
-    void sigueDetectandoElRestoDeHuecosAduaneros() {
+    void stillDetectsTheOtherCustomsGaps() {
         ParcelDeclaration sinPartida = new ParcelDeclaration("Watch", "手表", null, "none", "CN", 1, 12.5, "USD", 0.3,
                 null, null, null, "SKU-2", null, null, null);
-        ParcelDeclaration sinPesoNiValor = new ParcelDeclaration("Watch", "手表", "9102190000", "none", "CN", 1, 0.0,
+        ParcelDeclaration withoutWeightOrValue = new ParcelDeclaration("Watch", "手表", "9102190000", "none", "CN", 1, 0.0,
                 "USD", 0.0, null, null, null, "SKU-3", null, null, null);
 
         assertThat(service.customsGaps(List.of(sinPartida))).anyMatch(g -> g.startsWith("sin partida arancelaria"));
-        assertThat(service.customsGaps(List.of(sinPesoNiValor))).anyMatch(g -> g.startsWith("sin peso unitario"))
+        assertThat(service.customsGaps(List.of(withoutWeightOrValue))).anyMatch(g -> g.startsWith("sin peso unitario"))
                 .anyMatch(g -> g.startsWith("sin valor declarado"));
     }
 }

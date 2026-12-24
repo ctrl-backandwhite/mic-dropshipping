@@ -82,46 +82,46 @@ public class ProductDetailQueryService {
      */
     @Transactional(readOnly = true)
     public List<ProductSpecificationEntity> specifications(UUID id, String lang) {
-        String pedido = (lang == null || lang.isBlank()) ? "es" : lang.trim().toLowerCase(Locale.ROOT);
-        List<ProductSpecificationEntity> todas = specRepository.findByProduct_IdOrderByPositionAsc(id);
-        if (todas.isEmpty()) {
-            return todas;
+        String order = (lang == null || lang.isBlank()) ? "es" : lang.trim().toLowerCase(Locale.ROOT);
+        List<ProductSpecificationEntity> allOnes = specRepository.findByProduct_IdOrderByPositionAsc(id);
+        if (allOnes.isEmpty()) {
+            return allOnes;
         }
         // Mejor fila por posición: la del idioma pedido si existe; si no, la del base (es).
-        Map<Integer, ProductSpecificationEntity> porPosicion = new LinkedHashMap<>();
+        Map<Integer, ProductSpecificationEntity> byPosition = new LinkedHashMap<>();
         Map<Integer, ProductSpecificationEntity> base = new LinkedHashMap<>();
-        for (ProductSpecificationEntity s : todas) {
+        for (ProductSpecificationEntity s : allOnes) {
             String loc = s.getLocale() == null ? "" : s.getLocale().trim().toLowerCase(Locale.ROOT);
-            if (pedido.equals(loc)) {
-                porPosicion.putIfAbsent(s.getPosition(), s);
+            if (order.equals(loc)) {
+                byPosition.putIfAbsent(s.getPosition(), s);
             } else if ("es".equals(loc)) {
                 base.putIfAbsent(s.getPosition(), s);
             }
         }
         // Si el idioma pedido no tiene NINGUNA fila, caemos primero a inglés (como antes) y luego al
         // español, para que la ficha no quede vacía en un idioma aún sin traducir.
-        if (porPosicion.isEmpty() && !"en".equals(pedido) && !"es".equals(pedido)) {
-            for (ProductSpecificationEntity s : todas) {
+        if (byPosition.isEmpty() && !"en".equals(order) && !"es".equals(order)) {
+            for (ProductSpecificationEntity s : allOnes) {
                 String loc = s.getLocale() == null ? "" : s.getLocale().trim().toLowerCase(Locale.ROOT);
                 if ("en".equals(loc)) {
-                    porPosicion.putIfAbsent(s.getPosition(), s);
+                    byPosition.putIfAbsent(s.getPosition(), s);
                 }
             }
         }
         // Completamos los huecos (posiciones sin fila en el idioma pedido) con el idioma base.
         for (Map.Entry<Integer, ProductSpecificationEntity> e : base.entrySet()) {
-            porPosicion.putIfAbsent(e.getKey(), e.getValue());
+            byPosition.putIfAbsent(e.getKey(), e.getValue());
         }
         // Último recurso: filas sin idioma.
-        if (porPosicion.isEmpty()) {
-            for (ProductSpecificationEntity s : todas) {
+        if (byPosition.isEmpty()) {
+            for (ProductSpecificationEntity s : allOnes) {
                 if (s.getLocale() == null || s.getLocale().isBlank()) {
-                    porPosicion.putIfAbsent(s.getPosition(), s);
+                    byPosition.putIfAbsent(s.getPosition(), s);
                 }
             }
         }
         // Resultado ordenado por posición (el mapa ya lo mantiene: se inserta en orden).
-        return new ArrayList<>(porPosicion.values());
+        return new ArrayList<>(byPosition.values());
     }
 
     @Transactional(readOnly = true)

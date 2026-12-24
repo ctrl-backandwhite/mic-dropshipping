@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.common.api.exception.BusinessException;
-import com.nx036.dropshipping.common.domain.enums.Idiomas;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nx036.dropshipping.domain.enums.UserRole;
@@ -74,7 +74,7 @@ public class ContactService {
         notifyAdminsByEmail(admins, cleanName, cleanEmail, cleanSubject, cleanMessage, title);
         sendAcknowledgement(cleanName, cleanEmail, cleanSubject);
 
-        log.info("::> [CONTACT] Solicitud de {} → notificados {} admin(s)", CorreoOculto.de(cleanEmail), admins.size());
+        log.info("::> [CONTACT] Solicitud de {} → notificados {} admin(s)", MaskedEmail.de(cleanEmail), admins.size());
     }
 
     /**
@@ -100,16 +100,16 @@ public class ContactService {
         }
 
         // El idioma del correo es el de quien lo recibe (su cuenta, si la tiene), NO el del admin que responde.
-        String lang = Idiomas
-                .corto(userRepository.findByEmail(cleanEmail.toLowerCase()).map(User::getLanguage).orElse(null));
+        String lang = Languages
+                .shortened(userRepository.findByEmail(cleanEmail.toLowerCase()).map(User::getLanguage).orElse(null));
         Map<String, Object> vars = new HashMap<>();
         vars.put("title", cleanSubject);
         vars.put("bodyHtml", toHtml(cleanMessage));
         vars.put("footer", "NX036");
         vars.put("footerNote", ServiceNoticeLabel.CONTACT_REPLY_FOOTER.of(lang));
-        emailQueue.enqueue(cleanEmail, cleanSubject, "emails/notification", PieDeCorreo.enIdioma(vars, lang));
+        emailQueue.enqueue(cleanEmail, cleanSubject, "emails/notification", EmailFooter.inLanguage(vars, lang));
 
-        log.info("::> [CONTACT] Respuesta de admin enviada a {}", CorreoOculto.de(cleanEmail));
+        log.info("::> [CONTACT] Respuesta de admin enviada a {}", MaskedEmail.de(cleanEmail));
     }
 
     private void notifyAdminsByEmail(List<User> admins, String name, String senderEmail, String subject, String message,
@@ -139,10 +139,10 @@ public class ContactService {
     private void sendAcknowledgement(String name, String senderEmail, String subject) {
         // Quien escribe por el formulario suele ser público: si tiene cuenta manda su idioma; si no, el de la
         // petición (X-Lang o Accept-Language), que es en el que acaba de leer la web.
-        String lang = Idiomas.corto(userRepository.findByEmail(senderEmail.toLowerCase()).map(User::getLanguage)
+        String lang = Languages.shortened(userRepository.findByEmail(senderEmail.toLowerCase()).map(User::getLanguage)
                 .orElse(LocaleHolder.get()));
         String title = ServiceNoticeLabel.ACK_TITLE.of(lang);
-        String[] plazo = ServiceNoticeLabel.ACK_P2.of(lang).split("\\{hours}", 2);
+        String[] deadline = ServiceNoticeLabel.ACK_P2.of(lang).split("\\{hours}", 2);
         Map<String, Object> vars = new HashMap<>();
         vars.put("title", title);
         vars.put("preheader", ServiceNoticeLabel.ACK_PREHEADER.of(lang));
@@ -151,9 +151,9 @@ public class ContactService {
                         ? ServiceNoticeLabel.ACK_GREETING.of(lang)
                         : ServiceNoticeLabel.ACK_GREETING_NAME.of(lang, Map.of("name", name)));
         vars.put("intro", ServiceNoticeLabel.ACK_P1.of(lang));
-        vars.put("timeBefore", plazo[0]);
+        vars.put("timeBefore", deadline[0]);
         vars.put("hours", ServiceNoticeLabel.ACK_HOURS.of(lang));
-        vars.put("timeAfter", plazo.length > 1 ? plazo[1] : "");
+        vars.put("timeAfter", deadline.length > 1 ? deadline[1] : "");
         vars.put("subject", subject);
         vars.put("subjectLabel", ServiceNoticeLabel.ACK_SUBJECT_LABEL.of(lang));
         vars.put("bye", ServiceNoticeLabel.ACK_BYE.of(lang));

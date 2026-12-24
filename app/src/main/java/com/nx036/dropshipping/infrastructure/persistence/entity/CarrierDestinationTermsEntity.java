@@ -40,23 +40,23 @@ public class CarrierDestinationTermsEntity extends BaseEntity {
 
     /** Valor declarado mínimo que acepta; nulo = sin mínimo. */
     @Column(name = "valor_minimo")
-    private BigDecimal valorMinimo;
+    private BigDecimal minValue;
 
     /** Valor declarado máximo que acepta; nulo = sin tope. */
     @Column(name = "valor_maximo")
-    private BigDecimal valorMaximo;
+    private BigDecimal maxValue;
 
     /** Divisa en la que el contrato escribe los dos importes. */
     @Column(name = "divisa_valor", length = 3)
-    private String divisaValor;
+    private String valueCurrency;
 
     /** Cierto cuando el contrato dice «menos de X» y no «hasta X»: el importe exacto ya no entra. */
     @Column(name = "tope_estricto", nullable = false)
-    private boolean topeEstricto;
+    private boolean strictLimit;
 
     /** Unidades iguales que admite un paquete. Se guarda; todavía no se aplica (ver la v186). */
     @Column(name = "max_unidades_iguales", nullable = false)
-    private int maxUnidadesIguales;
+    private int maxIdenticalUnits;
 
     @Column(name = "notes", length = 600)
     private String notes;

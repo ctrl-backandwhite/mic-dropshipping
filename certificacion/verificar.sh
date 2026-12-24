@@ -74,23 +74,23 @@ pentest() {
 estatico() {
   titulo "SpotBugs + Find Security Bugs"
   cd "$BACK" || return 1
-  mvn -Psecurity spotbugs:check -DskipTests >"$RES/spotbugs.log" 2>&1
-  if [ -f "$BACK/target/spotbugsXml.xml" ]; then
+  mvn -Psecurity -fae compile spotbugs:check -DskipTests >"$RES/spotbugs.log" 2>&1
+  if ls "$BACK"/*/target/spotbugsXml.xml >/dev/null 2>&1; then
     python3 - <<'PY'
-import xml.etree.ElementTree as ET, collections, os
-x = os.path.join(os.environ.get('BACK', '.'), 'target', 'spotbugsXml.xml')
-r = ET.parse(x).getroot()
+import xml.etree.ElementTree as ET, collections, glob, os
+fallos = [b for x in sorted(glob.glob(os.path.join(os.environ.get('BACK', '.'), '*', 'target', 'spotbugsXml.xml')))
+          for b in ET.parse(x).getroot().iter('BugInstance')]
 sev = {1: 'ALTA', 2: 'MEDIA', 3: 'BAJA'}
-c = collections.Counter(sev.get(int(b.get('priority', 3)), '?') for b in r.iter('BugInstance'))
+c = collections.Counter(sev.get(int(b.get('priority', 3)), '?') for b in fallos)
 print(f"  ALTA={c.get('ALTA',0)}  MEDIA={c.get('MEDIA',0)}  BAJA={c.get('BAJA',0)}")
-for b in r.iter('BugInstance'):
+for b in fallos:
     if int(b.get('priority', 3)) == 1:
         cl = b.find('Class'); sl = b.find('.//SourceLine')
         print(f"    ALTA  {b.get('type'):<32} "
               f"{cl.get('classname').split('.')[-1] if cl is not None else '?'}:"
               f"{sl.get('start') if sl is not None else '?'}")
 PY
-    gris "  informe: backend/target/spotbugs.html"
+    gris "  informe: backend/<módulo>/target/spotbugs.html"
   else
     rojo "  SpotBugs no generó informe — ver $RES/spotbugs.log"
   fi
@@ -106,10 +106,10 @@ deps() {
   cd "$BACK" || return 1
   mvn -Psecurity dependency-check:check -DskipTests >"$RES/dependency-check.log" 2>&1
   local salida=$?
-  if [ -f "$BACK/target/dependency-check-report.json" ]; then
+  if [ -f "$BACK/app/target/dependency-check-report.json" ]; then
     python3 - <<'PY'
 import json, os, collections
-p = os.path.join(os.environ.get('BACK', '.'), 'target', 'dependency-check-report.json')
+p = os.path.join(os.environ.get('BACK', '.'), 'app', 'target', 'dependency-check-report.json')
 d = json.load(open(p))
 c = collections.Counter()
 detalle = []
@@ -123,7 +123,7 @@ print('  ' + '  '.join(f'{k}={v}' for k, v in sorted(c.items())) if c else '  si
 for sev, cve, fichero in sorted(set(detalle))[:20]:
     print(f'    {sev:<9} {cve:<20} {fichero}')
 PY
-    gris "  informe: backend/target/dependency-check-report.html"
+    gris "  informe: backend/app/target/dependency-check-report.html"
   else
     rojo "  sin informe — ver $RES/dependency-check.log"
   fi

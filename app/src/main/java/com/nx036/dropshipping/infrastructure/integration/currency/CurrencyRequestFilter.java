@@ -33,7 +33,7 @@ public class CurrencyRequestFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
         try {
-            CurrencyHolder.set(divisaAceptable(req.getHeader(HEADER)));
+            CurrencyHolder.set(acceptableCurrency(req.getHeader(HEADER)));
             chain.doFilter(req, res);
         } finally {
             CurrencyHolder.clear();
@@ -51,7 +51,7 @@ public class CurrencyRequestFilter extends OncePerRequestFilter {
      * pedía por cabecera. Validar aquí deja el importe y su etiqueta siempre en la misma moneda, que es
      * lo único que el cliente puede interpretar sin equivocarse.
      */
-    private String divisaAceptable(String codigo) {
+    private String acceptableCurrency(String codigo) {
         if (codigo == null || codigo.isBlank()) {
             return null;
         }

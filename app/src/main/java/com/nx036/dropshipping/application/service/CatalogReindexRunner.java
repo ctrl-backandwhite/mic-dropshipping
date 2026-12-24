@@ -58,9 +58,9 @@ public class CatalogReindexRunner {
      * mientras purga «lo que falta» es todo—.
      */
     @Async
-    public void completaAsync() {
+    public void completeAsync() {
         try {
-            int n = productIndexer.completaLosQueFaltan();
+            int n = productIndexer.completeMissing();
             if (n > 0) {
                 log.info("::> [COMPLETAR] índice reparado en background: {} productos añadidos", n);
             }

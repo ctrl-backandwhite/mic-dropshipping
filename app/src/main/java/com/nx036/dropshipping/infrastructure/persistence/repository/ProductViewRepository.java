@@ -41,8 +41,8 @@ public interface ProductViewRepository extends JpaRepository<ProductViewEntity, 
                 moneda_vista = EXCLUDED.moneda_vista,
                 precio_visto_formateado = EXCLUDED.precio_visto_formateado
             """, nativeQuery = true)
-    void registrarVisita(@Param("userId") UUID userId, @Param("productId") UUID productId, @Param("now") Instant now,
-            @Param("precio") BigDecimal precio, @Param("moneda") String moneda, @Param("formateado") String formateado);
+    void registerVisit(@Param("userId") UUID userId, @Param("productId") UUID productId, @Param("now") Instant now,
+            @Param("precio") BigDecimal price, @Param("moneda") String currency, @Param("formateado") String formateado);
 
     /**
      * El historial del usuario con el PRECIO QUE VIO, de la visita más reciente a la más antigua.
@@ -51,9 +51,9 @@ public interface ProductViewRepository extends JpaRepository<ProductViewEntity, 
      * cuando la persona abrió la ficha y se guardó entonces.
      */
     @Query("select new com.nx036.dropshipping.application.service.ProductViewHistoryService"
-            + "$FichaVista(v.productId, v.precioVisto, v.monedaVista, v.precioVistoFormateado) "
+            + "$ViewedProduct(v.productId, v.viewedPrice, v.viewedCurrency, v.viewedPriceFormatted) "
             + "from ProductViewEntity v where v.userId = :userId order by v.viewedAt desc")
-    List<ProductViewHistoryService.FichaVista> findFichasVistasByUserId(@Param("userId") UUID userId, Limit limit);
+    List<ProductViewHistoryService.ViewedProduct> findViewedProductsByUserId(@Param("userId") UUID userId, Limit limit);
 
     /** IDs del historial del usuario, de la visita más reciente a la más antigua. */
     @Query("select v.productId from ProductViewEntity v where v.userId = :userId order by v.viewedAt desc")
@@ -93,5 +93,5 @@ public interface ProductViewRepository extends JpaRepository<ProductViewEntity, 
     @Modifying(clearAutomatically = true)
     @Query(value = "DELETE FROM product_view WHERE user_id = :userId AND id NOT IN ("
             + "SELECT id FROM product_view WHERE user_id = :userId ORDER BY viewed_at DESC LIMIT :tope)", nativeQuery = true)
-    int podarExcedente(@Param("userId") UUID userId, @Param("tope") int tope);
+    int pruneExcess(@Param("userId") UUID userId, @Param("tope") int tope);
 }

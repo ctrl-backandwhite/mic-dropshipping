@@ -58,17 +58,17 @@ class Cov09CategoryRepositoryImplTest {
     private final UUID parentId = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
 
     @BeforeEach
-    void devolverLaEntidadGuardada() {
+    void returnTheSavedEntity() {
         when(categoryJpaRepositoryAdapter.save(any())).thenAnswer(i -> i.getArgument(0));
     }
 
-    private static CategoryEntity entity(UUID id, String... idiomasYNombres) {
+    private static CategoryEntity entity(UUID id, String... languagesAndNames) {
         CategoryEntity c = new CategoryEntity();
         c.setId(id);
         c.setTranslations(new ArrayList<>());
-        for (int i = 0; i < idiomasYNombres.length; i += 2) {
-            CategoryTranslationEntity tr = CategoryTranslationEntity.builder().category(c).language(idiomasYNombres[i])
-                    .name(idiomasYNombres[i + 1]).build();
+        for (int i = 0; i < languagesAndNames.length; i += 2) {
+            CategoryTranslationEntity tr = CategoryTranslationEntity.builder().category(c).language(languagesAndNames[i])
+                    .name(languagesAndNames[i + 1]).build();
             c.getTranslations().add(tr);
         }
         return c;
@@ -88,7 +88,7 @@ class Cov09CategoryRepositoryImplTest {
     // ---------------------------------------------------------------- entidad gestionada y padre
 
     @Test
-    void unaCategoriaNuevaSeGuardaSobreUnaEntidadLimpia() {
+    void aNewCategoryIsSavedOnAFreshEntity() {
         subject.save(model(null, null, Map.of("es", "Moda")));
 
         assertThat(guardada().getId()).isNull();
@@ -96,32 +96,32 @@ class Cov09CategoryRepositoryImplTest {
     }
 
     @Test
-    void editarUnaCategoriaQueYaNoExisteFalla() {
+    void editingACategoryThatNoLongerExistsFails() {
         // Crearla de cero con el id recibido resucitaría una categoría que alguien acaba de borrar.
         when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.empty());
-        Category modelo = model(categoryId, null, Map.of());
+        Category model = model(categoryId, null, Map.of());
 
-        assertThatThrownBy(() -> subject.save(modelo)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> subject.save(model)).isInstanceOf(NotFoundException.class);
 
         verify(categoryJpaRepositoryAdapter, never()).save(any());
     }
 
     @Test
-    void colgarLaCategoriaDeUnPadreInexistenteNoGuardaNada() {
+    void hangingTheCategoryFromAnUnknownParentSavesNothing() {
         when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(entity(categoryId)));
         when(categoryJpaRepositoryAdapter.findById(parentId)).thenReturn(Optional.empty());
-        Category modelo = model(categoryId, parentId, Map.of());
+        Category model = model(categoryId, parentId, Map.of());
 
-        assertThatThrownBy(() -> subject.save(modelo)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> subject.save(model)).isInstanceOf(NotFoundException.class);
 
         verify(categoryJpaRepositoryAdapter, never()).save(any());
     }
 
     @Test
-    void quitarElPadreDevuelveLaCategoriaALaRaiz() {
-        CategoryEntity gestionada = entity(categoryId);
-        gestionada.setParent(entity(parentId));
-        when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(gestionada));
+    void removingTheParentReturnsTheCategoryToTheRoot() {
+        CategoryEntity managed = entity(categoryId);
+        managed.setParent(entity(parentId));
+        when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(managed));
 
         subject.save(model(categoryId, null, Map.of()));
 
@@ -129,7 +129,7 @@ class Cov09CategoryRepositoryImplTest {
     }
 
     @Test
-    void elPadreSeResuelveDesdeSuIdentificador() {
+    void theParentIsResolvedFromItsIdentifier() {
         CategoryEntity padre = entity(parentId);
         when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(entity(categoryId)));
         when(categoryJpaRepositoryAdapter.findById(parentId)).thenReturn(Optional.of(padre));
@@ -142,11 +142,11 @@ class Cov09CategoryRepositoryImplTest {
     // ---------------------------------------------------------------- upsert de traducciones
 
     @Test
-    void unIdiomaQueYaExistiaSeActualizaEnLaMismaFila() {
+    void anExistingLanguageIsUpdatedInTheSameRow() {
         // Añadir una fila nueva para el mismo idioma viola la restricción única (category_id, language).
-        CategoryEntity gestionada = entity(categoryId, "es", "Nombre viejo");
-        CategoryTranslationEntity filaOriginal = gestionada.getTranslations().get(0);
-        when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(gestionada));
+        CategoryEntity managed = entity(categoryId, "es", "Nombre viejo");
+        CategoryTranslationEntity filaOriginal = managed.getTranslations().get(0);
+        when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(managed));
 
         subject.save(model(categoryId, null, Map.of("es", "Nombre nuevo")));
 
@@ -155,10 +155,10 @@ class Cov09CategoryRepositoryImplTest {
     }
 
     @Test
-    void elIdiomaEnMayusculasNoCreaUnaFilaDuplicada() {
+    void anUppercaseLanguageDoesNotCreateADuplicateRow() {
         // "ES" y "es" son el mismo idioma: sin normalizar se insertaría una segunda fila y saltaría la clave.
-        CategoryEntity gestionada = entity(categoryId, "es", "Moda");
-        when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(gestionada));
+        CategoryEntity managed = entity(categoryId, "es", "Moda");
+        when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(managed));
 
         subject.save(model(categoryId, null, Map.of("ES", "Moda mujer")));
 
@@ -168,9 +168,9 @@ class Cov09CategoryRepositoryImplTest {
     }
 
     @Test
-    void unIdiomaQueDejaDeEnviarseSeElimina() {
-        CategoryEntity gestionada = entity(categoryId, "es", "Moda", "en", "Fashion");
-        when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(gestionada));
+    void aLanguageNoLongerSentIsRemoved() {
+        CategoryEntity managed = entity(categoryId, "es", "Moda", "en", "Fashion");
+        when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(managed));
 
         subject.save(model(categoryId, null, Map.of("es", "Moda")));
 
@@ -179,14 +179,14 @@ class Cov09CategoryRepositoryImplTest {
     }
 
     @Test
-    void unIdiomaNuevoSeAniadeApuntandoASuCategoria() {
-        CategoryEntity gestionada = entity(categoryId, "es", "Moda");
-        when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(gestionada));
-        Map<String, String> nombres = new LinkedHashMap<>();
-        nombres.put("es", "Moda");
-        nombres.put("fr", "Mode");
+    void aNewLanguageIsAddedPointingToItsCategory() {
+        CategoryEntity managed = entity(categoryId, "es", "Moda");
+        when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(managed));
+        Map<String, String> names = new LinkedHashMap<>();
+        names.put("es", "Moda");
+        names.put("fr", "Mode");
 
-        subject.save(model(categoryId, null, nombres));
+        subject.save(model(categoryId, null, names));
 
         assertThat(guardada().getTranslations()).extracting(CategoryTranslationEntity::getLanguage)
                 .containsExactlyInAnyOrder("es", "fr");
@@ -195,26 +195,26 @@ class Cov09CategoryRepositoryImplTest {
     }
 
     @Test
-    void unNombreVacioONuloNoCreaTraduccion() {
-        CategoryEntity gestionada = entity(categoryId);
-        when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(gestionada));
-        Map<String, String> nombres = new HashMap<>();
-        nombres.put("fr", "   ");
-        nombres.put("de", null);
-        nombres.put("es", "Moda");
+    void anEmptyOrNullNameCreatesNoTranslation() {
+        CategoryEntity managed = entity(categoryId);
+        when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(managed));
+        Map<String, String> names = new HashMap<>();
+        names.put("fr", "   ");
+        names.put("de", null);
+        names.put("es", "Moda");
 
-        subject.save(model(categoryId, null, nombres));
+        subject.save(model(categoryId, null, names));
 
         assertThat(guardada().getTranslations()).extracting(CategoryTranslationEntity::getLanguage)
                 .containsExactly("es");
     }
 
     @Test
-    void sinNombresLaColeccionQuedaVaciaPeroNuncaNula() {
+    void withoutNamesTheCollectionIsEmptyButNeverNull() {
         // Una colección a null reventaría el flush de Hibernate al persistir la categoría.
-        CategoryEntity gestionada = entity(categoryId, "es", "Moda");
-        gestionada.setTranslations(null);
-        when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(gestionada));
+        CategoryEntity managed = entity(categoryId, "es", "Moda");
+        managed.setTranslations(null);
+        when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(managed));
 
         subject.save(model(categoryId, null, null));
 
@@ -224,23 +224,23 @@ class Cov09CategoryRepositoryImplTest {
     // ---------------------------------------------------------------- lecturas
 
     @Test
-    void elListadoCompletoVieneOrdenadoPorPosicion() {
+    void theFullListComesSortedByPosition() {
         // El árbol del admin se pinta en este orden; devolverlo como venga lo descoloca en cada carga.
-        CategoryEntity tercera = entity(UUID.randomUUID());
-        tercera.setPosition(30);
-        CategoryEntity primera = entity(UUID.randomUUID());
-        primera.setPosition(10);
-        when(categoryJpaRepositoryAdapter.findAllWithTranslations()).thenReturn(List.of(tercera, primera));
+        CategoryEntity third = entity(UUID.randomUUID());
+        third.setPosition(30);
+        CategoryEntity first = entity(UUID.randomUUID());
+        first.setPosition(10);
+        when(categoryJpaRepositoryAdapter.findAllWithTranslations()).thenReturn(List.of(third, first));
         when(categoryEntityMapper.toDomain(any()))
                 .thenAnswer(i -> Category.builder().id(((CategoryEntity) i.getArgument(0)).getId()).build());
 
         List<Category> out = subject.findAll();
 
-        assertThat(out).extracting(Category::getId).containsExactly(primera.getId(), tercera.getId());
+        assertThat(out).extracting(Category::getId).containsExactly(first.getId(), third.getId());
     }
 
     @Test
-    void buscarSinTerminoUsaElListadoPaginadoNormal() {
+    void searchingWithoutATermUsesTheNormalPagedList() {
         // Enlazar un término nulo en la consulta JPQL hace que Postgres infiera lower(bytea) y falle.
         Pageable pageable = PageRequest.of(0, 20);
         Page<CategoryEntity> page = new PageImpl<>(List.of(entity(categoryId)));
@@ -253,7 +253,7 @@ class Cov09CategoryRepositoryImplTest {
     }
 
     @Test
-    void buscarConTerminoLoRecortaAntesDeConsultar() {
+    void searchingWithATermTrimsItBeforeQuerying() {
         Pageable pageable = PageRequest.of(0, 20);
         when(categoryJpaRepositoryAdapter.search("moda", pageable))
                 .thenReturn(new PageImpl<>(List.of(entity(categoryId))));
@@ -264,21 +264,21 @@ class Cov09CategoryRepositoryImplTest {
     }
 
     @Test
-    void pedirUnaCategoriaQueNoExisteDevuelveNuloYNoRevienta() {
+    void requestingAnUnknownCategoryReturnsNullWithoutCrashing() {
         when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.empty());
 
         assertThat(subject.getById(categoryId)).isNull();
     }
 
     @Test
-    void buscarPorSlugDevuelveVacioSiNoHayCategoria() {
+    void findBySlugReturnsEmptyWhenThereIsNoCategory() {
         when(categoryJpaRepositoryAdapter.findBySlug("moda")).thenReturn(Optional.empty());
 
         assertThat(subject.findBySlug("moda")).isEmpty();
     }
 
     @Test
-    void actualizarEsExactamenteLoMismoQueGuardar() {
+    void updatingIsExactlyTheSameAsSaving() {
         when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(entity(categoryId)));
 
         subject.update(model(categoryId, null, Map.of("es", "Moda")));
@@ -287,7 +287,7 @@ class Cov09CategoryRepositoryImplTest {
     }
 
     @Test
-    void borrarYComprobarExistenciaDeleganEnElAdaptador() {
+    void deleteAndExistenceCheckDelegateToTheAdapter() {
         when(categoryJpaRepositoryAdapter.existsById(categoryId)).thenReturn(true);
 
         subject.delete(categoryId);

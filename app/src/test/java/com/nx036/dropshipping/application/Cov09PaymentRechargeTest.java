@@ -17,7 +17,7 @@ import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
-import com.nx036.dropshipping.common.application.service.EfectosTrasCommit;
+import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
 import com.nx036.dropshipping.domain.model.Payment;
@@ -110,7 +110,7 @@ class Cov09PaymentRechargeTest {
                 auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
                 stockService, mock(SupplierPurchaseService.class), opsAlertService, mock(OrderChargeService.class),
-                mock(CartService.class), mock(NotificationUseCase.class), new EfectosTrasCommit(null));
+                mock(CartService.class), mock(NotificationUseCase.class), new AfterCommitEffects(null));
     }
 
     /** Usuario existente, wallet disponible y pasarela que abre el cobro sin incidencias. */
@@ -136,7 +136,7 @@ class Cov09PaymentRechargeTest {
     // ------------------------------------------------------------ el importe lo fija el backend
 
     @Test
-    void elImporteEnDolaresSeCalculaDesdeLaDivisaDelUsuarioIgnorandoElQueMandaElCliente() {
+    void theDollarAmountIsComputedFromTheUserCurrencyIgnoringTheClientOne() {
         // El cliente declara 1 céntimo; lo que vale es la conversión de los 50 € que tecleó.
         happyPath();
         when(currencyRateService.toUsd(new BigDecimal("50.00"), "EUR")).thenReturn(new BigDecimal("55.00"));
@@ -148,7 +148,7 @@ class Cov09PaymentRechargeTest {
     }
 
     @Test
-    void sinImporteEnDivisaSeAceptaElDeDolaresComoRespaldo() {
+    void withoutForeignAmountTheDollarOneIsAcceptedAsFallback() {
         happyPath();
 
         Payment p = subject.initiateRecharge(userId, PaymentMethod.CARD, 2500L, "USD", null, "k1", null);
@@ -158,13 +158,13 @@ class Cov09PaymentRechargeTest {
     }
 
     @Test
-    void sinImporteDeNingunTipoNoSeAbreLaRecarga() {
+    void withoutAnyAmountNoTopUpIsOpened() {
         assertThatThrownBy(() -> subject.initiateRecharge(userId, PaymentMethod.CARD, null, "USD", null, "k1", null))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("Recharge amount is required");
     }
 
     @Test
-    void unImporteEnDivisaCeroONegativoNoCuentaComoImporte() {
+    void aZeroOrNegativeForeignAmountDoesNotCountAsAmount() {
         // signum() <= 0 no es "importe válido": se cae al de dólares y, si tampoco hay, se rechaza.
         assertThatThrownBy(
                 () -> subject.initiateRecharge(userId, PaymentMethod.CARD, 0L, "EUR", BigDecimal.ZERO, "k1", null))
@@ -174,7 +174,7 @@ class Cov09PaymentRechargeTest {
     // ------------------------------------------------------------ límites
 
     @Test
-    void porDebajoDeUnDolarNoSeAbreLaRecarga() {
+    void belowOneDollarNoTopUpIsOpened() {
         // Por debajo de 1,00 $ la comisión de la pasarela se come el ingreso.
         assertThatThrownBy(() -> subject.initiateRecharge(userId, PaymentMethod.CARD, 99L, "USD", null, "k1", null))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("Minimum recharge");
@@ -183,14 +183,14 @@ class Cov09PaymentRechargeTest {
     }
 
     @Test
-    void porEncimaDelMillonDeDolaresNoSeAbreLaRecarga() {
+    void aboveOneMillionDollarsNoTopUpIsOpened() {
         assertThatThrownBy(
                 () -> subject.initiateRecharge(userId, PaymentMethod.CARD, 100_000_001L, "USD", null, "k1", null))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("Maximum recharge");
     }
 
     @Test
-    void elMillonDeDolaresExactoSiSeAdmite() {
+    void exactlyOneMillionDollarsIsAllowed() {
         happyPath();
 
         Payment p = subject.initiateRecharge(userId, PaymentMethod.CARD, 100_000_000L, "USD", null, "k1", null);
@@ -201,17 +201,17 @@ class Cov09PaymentRechargeTest {
     // ------------------------------------------------------------ idempotencia y usuario
 
     @Test
-    void laMismaClaveDeIdempotenciaDevuelveLaRecargaYaAbiertaSinLlamarALaPasarela() {
+    void theSameIdempotencyKeyReturnsTheOpenTopUpWithoutCallingTheGateway() {
         // Sin esto, un doble clic en "Recargar" abre dos cobros por el mismo dinero.
-        Payment ya = new Payment();
-        ya.setId(UUID.randomUUID());
-        ya.setUserId(userId);
-        ya.setStatus(PaymentStatus.REQUIRES_ACTION);
-        when(paymentRepository.findByIdempotencyKey("k1")).thenReturn(Optional.of(ya));
+        Payment existing = new Payment();
+        existing.setId(UUID.randomUUID());
+        existing.setUserId(userId);
+        existing.setStatus(PaymentStatus.REQUIRES_ACTION);
+        when(paymentRepository.findByIdempotencyKey("k1")).thenReturn(Optional.of(existing));
 
         Payment p = subject.initiateRecharge(userId, PaymentMethod.CARD, 5000L, "USD", null, "k1", null);
 
-        assertThat(p).isSameAs(ya);
+        assertThat(p).isSameAs(existing);
         verify(gateway, never()).initiate(any());
         verify(paymentRepository, never()).save(any());
     }
@@ -229,23 +229,23 @@ class Cov09PaymentRechargeTest {
      * que es donde está la autoridad: así deja de importar lo adivinable que sea la clave del cliente.
      */
     @Test
-    void laClaveDeOtraPersonaNoDevuelveSuCobro() {
-        Payment deOtro = new Payment();
-        deOtro.setId(UUID.randomUUID());
-        deOtro.setUserId(UUID.randomUUID());
-        deOtro.setStatus(PaymentStatus.REQUIRES_ACTION);
-        when(paymentRepository.findByIdempotencyKey("k1")).thenReturn(Optional.of(deOtro));
+    void anotherPersonsKeyDoesNotReturnTheirCharge() {
+        Payment ofAnother = new Payment();
+        ofAnother.setId(UUID.randomUUID());
+        ofAnother.setUserId(UUID.randomUUID());
+        ofAnother.setStatus(PaymentStatus.REQUIRES_ACTION);
+        when(paymentRepository.findByIdempotencyKey("k1")).thenReturn(Optional.of(ofAnother));
         // Al no reutilizar el ajeno, el flujo sigue y abre un cobro nuevo: hace falta el montaje completo.
         happyPath();
 
         Payment p = subject.initiateRecharge(userId, PaymentMethod.CARD, 5000L, "USD", null, "k1", null);
 
-        assertThat(p).isNotSameAs(deOtro);
+        assertThat(p).isNotSameAs(ofAnother);
         assertThat(p.getUserId()).isEqualTo(userId);
     }
 
     @Test
-    void sinClaveDeIdempotenciaNiSeBuscaUnCobroPrevio() {
+    void withoutIdempotencyKeyNoPreviousChargeIsLookedUp() {
         happyPath();
 
         subject.initiateRecharge(userId, PaymentMethod.CARD, 5000L, "USD", null, null, null);
@@ -254,7 +254,7 @@ class Cov09PaymentRechargeTest {
     }
 
     @Test
-    void noSeAbreRecargaDeUnUsuarioQueNoExiste() {
+    void noTopUpIsOpenedForAnUnknownUser() {
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> subject.initiateRecharge(userId, PaymentMethod.CARD, 5000L, "USD", null, "k1", null))
@@ -266,7 +266,7 @@ class Cov09PaymentRechargeTest {
     // ------------------------------------------------------------ divisa de liquidación
 
     @Test
-    void conTarjetaYEnEurosSeCobraExactamenteElImporteTecleadoSinReconvertirlo() {
+    void withCardInEurosTheTypedAmountIsChargedExactlyWithoutReconverting() {
         // Reconvertir 50 € → USD → EUR devuelve 49,99: el usuario vería un importe distinto del que pidió.
         happyPath();
         when(currencyRateService.toUsd(new BigDecimal("50.00"), "EUR")).thenReturn(new BigDecimal("55.00"));
@@ -280,7 +280,7 @@ class Cov09PaymentRechargeTest {
     }
 
     @Test
-    void enCualquierOtraDivisaLaTarjetaLiquidaEnDolares() {
+    void inAnyOtherCurrencyTheCardSettlesInDollars() {
         happyPath();
         when(currencyRateService.toUsd(new BigDecimal("40.00"), "GBP")).thenReturn(new BigDecimal("50.00"));
 
@@ -292,7 +292,7 @@ class Cov09PaymentRechargeTest {
     }
 
     @Test
-    void laCriptoLiquidaEnUsdtAunqueElUsuarioNavegueEnEuros() {
+    void cryptoSettlesInUsdtEvenIfTheUserBrowsesInEuros() {
         happyPath();
         when(currencyRateService.toUsd(new BigDecimal("50.00"), "EUR")).thenReturn(new BigDecimal("55.00"));
         when(currencyRateService.usdTo(new BigDecimal("55.00"), "USDT")).thenReturn(new BigDecimal("55.00"));
@@ -306,7 +306,7 @@ class Cov09PaymentRechargeTest {
     }
 
     @Test
-    void sinDivisaDeclaradaSeAsumeDolar() {
+    void withoutDeclaredCurrencyDollarIsAssumed() {
         happyPath();
 
         Payment p = subject.initiateRecharge(userId, PaymentMethod.CARD, 5000L, "  ", null, "k1", null);
@@ -318,7 +318,7 @@ class Cov09PaymentRechargeTest {
     // ------------------------------------------------------------ lo que se publica para el front
 
     @Test
-    void elPagoQuedaEsperandoAccionDelUsuarioConLaReferenciaDeLaPasarela() {
+    void thePaymentIsLeftAwaitingUserActionWithTheGatewayReference() {
         happyPath();
 
         Payment p = subject.initiateRecharge(userId, PaymentMethod.CARD, 5000L, "USD", null, "k1", null);
@@ -330,7 +330,7 @@ class Cov09PaymentRechargeTest {
     }
 
     @Test
-    void elSecretoYLaUrlDeAprobacionViajanEnLosMetadatosDelPago() {
+    void theSecretAndApprovalUrlTravelInThePaymentMetadata() {
         // Sin estos dos datos el front no puede terminar el cobro fuera de la app.
         happyPath();
         when(gateway.initiate(any())).thenReturn(new PaymentGateway.InitiateResult("cs_test_1", "secret_1",
@@ -343,7 +343,7 @@ class Cov09PaymentRechargeTest {
     }
 
     @Test
-    void laDireccionCriptoSeGuardaConVencimientoYSePublicaElMismoInstante() {
+    void theCryptoAddressIsStoredWithExpiryAndPublishedAtTheSameInstant() {
         // El pago y la metadata deben publicar EXACTAMENTE el mismo vencimiento, no dos "ahora + 30 min".
         happyPath();
         when(gateway.initiate(any())).thenReturn(
@@ -360,7 +360,7 @@ class Cov09PaymentRechargeTest {
     }
 
     @Test
-    void sinDireccionCriptoNoSePublicaVencimientoAlguno() {
+    void withoutCryptoAddressNoExpiryIsPublished() {
         happyPath();
 
         Payment p = subject.initiateRecharge(userId, PaymentMethod.CARD, 5000L, "USD", null, "k1", null);
@@ -372,7 +372,7 @@ class Cov09PaymentRechargeTest {
     // ------------------------------------------------------------ fallos de la pasarela
 
     @Test
-    void siLaPasarelaNoAbreLaRecargaSeAvisaAlResponsableYElErrorSePropaga() {
+    void ifTheGatewayDoesNotOpenTheTopUpTheOwnerIsAlertedAndTheErrorPropagates() {
         // Un fallo aquí significa que ese método de pago ha dejado de cobrar: hay que enterarse ya.
         happyPath();
         when(gateway.initiate(any())).thenThrow(new IllegalStateException("stripe caído"));
@@ -384,7 +384,7 @@ class Cov09PaymentRechargeTest {
     }
 
     @Test
-    void sinPasarelaParaElMetodoDePagoLaRecargaSeRechaza() {
+    void withoutGatewayForThePaymentMethodTheTopUpIsRejected() {
         happyPath();
         when(gateway.supports(any())).thenReturn(false);
 

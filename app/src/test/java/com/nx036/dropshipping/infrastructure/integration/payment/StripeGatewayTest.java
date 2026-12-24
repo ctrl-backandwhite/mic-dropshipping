@@ -274,13 +274,13 @@ class StripeGatewayTest {
     void expireCheckoutSessionExpiresTheLiveSession() throws Exception {
         // Sin expirar la sesión, quien deja la pestaña de pago abierta puede pagar un pedido ya cancelado.
         enable();
-        Session abierta = mock(Session.class);
-        Session expirada = mock(Session.class);
-        when(abierta.expire()).thenReturn(expirada);
-        when(expirada.getStatus()).thenReturn("expired");
+        Session open = mock(Session.class);
+        Session expired = mock(Session.class);
+        when(open.expire()).thenReturn(expired);
+        when(expired.getStatus()).thenReturn("expired");
 
         try (MockedStatic<Session> sessions = mockStatic(Session.class)) {
-            sessions.when(() -> Session.retrieve("cs_live")).thenReturn(abierta);
+            sessions.when(() -> Session.retrieve("cs_live")).thenReturn(open);
 
             assertThat(gateway.expireCheckoutSession("cs_live")).containsEntry("status", "expired");
         }

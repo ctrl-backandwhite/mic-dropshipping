@@ -14,8 +14,8 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.SupplierPurchase
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierPurchaseItemRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository.CompradorDelPedido;
-import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository.FilaDeLaCola;
+import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository.OrderBuyer;
+import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository.QueueRow;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -88,7 +88,7 @@ public class SupplierPurchaseService {
     private final SupplierPurchaseItemRepository itemRepository;
     private final ProductRepository productRepository;
     private final OrderRepository orderRepository;
-    private final GuiasDelPedido guias;
+    private final OrderWaybills waybills;
 
     @Value("${nexadrop.fulfillment.warehouse-code:CNCHASHAN}")
     private String defaultWarehouseCode;
@@ -234,10 +234,10 @@ public class SupplierPurchaseService {
         Collection<SupplierPurchaseStatus> statuses = statusFilter != null ? EnumSet.of(statusFilter) : BOARD;
         int safeSize = size < 1 ? 25 : Math.min(size, 200);
         Pageable pageable = PageRequest.of(Math.max(page, 0), safeSize);
-        Page<FilaDeLaCola> found = purchaseRepository.colaPorComprador(statuses.stream().map(Enum::name).toList(),
+        Page<QueueRow> found = purchaseRepository.queueByBuyer(statuses.stream().map(Enum::name).toList(),
                 search == null ? "" : search.trim(), pageable);
         Map<UUID, Integer> buyerPurchases = new LinkedHashMap<>();
-        found.forEach(f -> buyerPurchases.put(f.getId(), f.getComprasDelComprador()));
+        found.forEach(f -> buyerPurchases.put(f.getId(), f.getBuyerPurchases()));
         // findAllById no respeta el orden pedido: se vuelve a poner el de la cola.
         Map<UUID, SupplierPurchaseEntity> byId = purchaseRepository.findAllById(buyerPurchases.keySet()).stream()
                 .collect(Collectors.toMap(SupplierPurchaseEntity::getId, Function.identity()));
@@ -277,7 +277,7 @@ public class SupplierPurchaseService {
 
     private List<PurchaseView> toViews(List<SupplierPurchaseEntity> purchases, Map<UUID, Integer> buyerPurchases) {
         List<PurchaseView> out = new ArrayList<>();
-        Map<UUID, CompradorDelPedido> buyers = buyersOf(purchases);
+        Map<UUID, OrderBuyer> buyers = buyersOf(purchases);
         for (SupplierPurchaseEntity p : purchases) {
             Order order = orderRepository.findById(p.getOrderId()).orElse(null);
             Map<UUID, OrderItem> byId = new LinkedHashMap<>();
@@ -298,7 +298,7 @@ public class SupplierPurchaseService {
             }
             int parcels = purchaseRepository.findByOrderId(p.getOrderId()).size();
             out.add(new PurchaseView(p, order != null ? order.getOrderNumber() : null,
-                    order != null ? String.join(", ", guias.de(order)) : null, parcels, supplierName, lines, quantities,
+                    order != null ? String.join(", ", waybills.de(order)) : null, parcels, supplierName, lines, quantities,
                     order != null ? order.getCurrency() : null,
                     order != null && order.getStatus() != null ? order.getStatus().name() : null,
                     toBuyer(buyers.get(p.getOrderId()), buyerPurchases.get(p.getId()))));
@@ -306,19 +306,19 @@ public class SupplierPurchaseService {
         return out;
     }
 
-    private Map<UUID, CompradorDelPedido> buyersOf(List<SupplierPurchaseEntity> purchases) {
+    private Map<UUID, OrderBuyer> buyersOf(List<SupplierPurchaseEntity> purchases) {
         Set<UUID> orderIds = purchases.stream().map(SupplierPurchaseEntity::getOrderId).collect(Collectors.toSet());
         if (orderIds.isEmpty()) {
             return Map.of();
         }
         return purchaseRepository.compradoresDe(orderIds).stream()
-                .collect(Collectors.toMap(CompradorDelPedido::getPedidoId, Function.identity()));
+                .collect(Collectors.toMap(OrderBuyer::getPedidoId, Function.identity()));
     }
 
-    private static Buyer toBuyer(CompradorDelPedido buyer, Integer purchasesInQueue) {
+    private static Buyer toBuyer(OrderBuyer buyer, Integer purchasesInQueue) {
         return buyer == null
                 ? null
-                : new Buyer(buyer.getCompradorId(), buyer.getNombre(), buyer.getCorreo(), purchasesInQueue);
+                : new Buyer(buyer.getCompradorId(), buyer.getDisplayName(), buyer.getEmailAddress(), purchasesInQueue);
     }
 
     @Transactional(readOnly = true)
@@ -512,7 +512,7 @@ public class SupplierPurchaseService {
         if (orderId == null) {
             return 0;
         }
-        int retiradas = 0;
+        int withdrawnOnes = 0;
         for (SupplierPurchaseEntity p : purchaseRepository.findByOrderId(orderId)) {
             if (p.getStatus() != SupplierPurchaseStatus.PENDING) {
                 continue;
@@ -520,9 +520,9 @@ public class SupplierPurchaseService {
             p.setStatus(SupplierPurchaseStatus.CANCELLED);
             p.setNotes(reason);
             save(p);
-            retiradas++;
+            withdrawnOnes++;
         }
-        return retiradas;
+        return withdrawnOnes;
     }
 
     /**
@@ -548,7 +548,7 @@ public class SupplierPurchaseService {
      */
     @Transactional(readOnly = true)
     public boolean anyBought(UUID orderId) {
-        return purchaseRepository.existsByOrderIdAndStatusIn(orderId, YA_COMPRADAS);
+        return purchaseRepository.existsByOrderIdAndStatusIn(orderId, ALREADY_PURCHASED);
     }
 
     /**
@@ -557,7 +557,7 @@ public class SupplierPurchaseService {
      * <p>Se deriva del propio enum en vez de enumerarlos a mano: un estado nuevo entra solo por su
      * avance y no se queda fuera del freno por despiste.
      */
-    private static final Set<SupplierPurchaseStatus> YA_COMPRADAS = Arrays.stream(SupplierPurchaseStatus.values())
+    private static final Set<SupplierPurchaseStatus> ALREADY_PURCHASED = Arrays.stream(SupplierPurchaseStatus.values())
             .filter(SupplierPurchaseStatus::alreadyBought)
             .collect(Collectors.toCollection(() -> EnumSet.noneOf(SupplierPurchaseStatus.class)));
 
@@ -570,7 +570,7 @@ public class SupplierPurchaseService {
         if (orderIds == null || orderIds.isEmpty()) {
             return Set.of();
         }
-        return purchaseRepository.findByOrderIdInAndStatusIn(orderIds, YA_COMPRADAS).stream()
+        return purchaseRepository.findByOrderIdInAndStatusIn(orderIds, ALREADY_PURCHASED).stream()
                 .map(SupplierPurchaseEntity::getOrderId).collect(Collectors.toSet());
     }
 

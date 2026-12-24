@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.domain.enums.TipoDeLinea;
+import com.nx036.dropshipping.domain.enums.LineType;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
@@ -43,7 +43,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class CarrierContractService {
 
     /** El canal que en {@code carrier_destination_terms} significa «todos los de ese transportista». */
-    private static final String CUALQUIER_CANAL = "*";
+    private static final String ANY_CHANNEL = "*";
     private static final String USD = "USD";
 
     /**
@@ -51,11 +51,11 @@ public class CarrierContractService {
      * en cada pantalla del checkout) y taparía el resto; uno solo basta para que alguien siembre la fila.
      * Es memoria por réplica: cada una avisa una vez, que es suficiente.
      */
-    private final Set<String> canalesYaAvisados = ConcurrentHashMap.newKeySet();
+    private final Set<String> channelsAlreadyNotified = ConcurrentHashMap.newKeySet();
 
-    private final CarrierChannelRuleRepository reglas;
-    private final CarrierDestinationTermsRepository condiciones;
-    private final CurrencyRateService divisas;
+    private final CarrierChannelRuleRepository rules;
+    private final CarrierDestinationTermsRepository conditions;
+    private final CurrencyRateService currencies;
 
     /**
      * Qué admite una línea.
@@ -64,7 +64,7 @@ public class CarrierContractService {
      * @param admiteBateria     falso en las líneas 普货
      * @param conocida          falso cuando el contrato no dice nada de esta línea: ni fila, ni fila activa
      */
-    public record ReglaDeCanal(List<String> prefijosAdmitidos, boolean admiteBateria, boolean conocida) {
+    public record ChannelRule(List<String> allowedPrefixes, boolean admiteBateria, boolean knownOne) {
 
         /**
          * Lo que vale para un canal del que no hay regla activa: NO admisible.
@@ -73,59 +73,59 @@ public class CarrierContractService {
          * todo, y el transportista lo rechazaba en su almacén con el pedido ya cobrado. Lo que no se sabe
          * no pasa: la ausencia de regla es un fallo de datos y se trata como tal.
          */
-        public static final ReglaDeCanal DESCONOCIDA = new ReglaDeCanal(List.of(), false, false);
+        public static final ChannelRule UNKNOWN = new ChannelRule(List.of(), false, false);
 
         public boolean esMercanciaGeneral() {
-            return prefijosAdmitidos.isEmpty();
+            return allowedPrefixes.isEmpty();
         }
 
         /** El tipo de línea que se le enseña al comprador y al panel, derivado de esta misma regla. */
-        public TipoDeLinea tipo() {
-            if (!conocida) {
-                return TipoDeLinea.DESCONOCIDA;
+        public LineType kind() {
+            if (!knownOne) {
+                return LineType.DESCONOCIDA;
             }
             if (!esMercanciaGeneral()) {
-                return TipoDeLinea.ROPA;
+                return LineType.ROPA;
             }
-            return admiteBateria ? TipoDeLinea.CON_BATERIA : TipoDeLinea.GENERAL;
+            return admiteBateria ? LineType.CON_BATERIA : LineType.GENERAL;
         }
     }
 
     /**
      * La regla de mercancía de un canal. Un canal sin fila —o con la fila desactivada— es
-     * {@link ReglaDeCanal#DESCONOCIDA}: no admisible, con un aviso en el registro una vez por canal.
+     * {@link ReglaDeCanal#UNKNOWN}: no admisible, con un aviso en el registro una vez por canal.
      */
     @Transactional(readOnly = true)
-    public ReglaDeCanal reglaDe(String carrier, String canal) {
-        if (estaVacio(carrier) || estaVacio(canal)) {
-            return ReglaDeCanal.DESCONOCIDA;
+    public ChannelRule ruleOf(String carrier, String canal) {
+        if (isBlankValue(carrier) || isBlankValue(canal)) {
+            return ChannelRule.UNKNOWN;
         }
         String codigo = canal.trim();
-        Optional<CarrierChannelRuleEntity> regla = reglaActiva(carrier.trim(), codigo);
-        int guion = codigo.indexOf('-');
-        if (regla.isEmpty() && guion > 0) {
+        Optional<CarrierChannelRuleEntity> rule = activeRule(carrier.trim(), codigo);
+        int dash = codigo.indexOf('-');
+        if (rule.isEmpty() && dash > 0) {
             // Las variantes de una línea (`FZZXR-AMZ`) son la misma línea con otro nombre comercial y
             // admiten lo mismo. Sin esto, una variante nueva nacería sin restricción hasta que alguien se
             // acordara de sembrarla.
-            regla = reglaActiva(carrier.trim(), codigo.substring(0, guion));
+            rule = activeRule(carrier.trim(), codigo.substring(0, dash));
         }
-        if (regla.isEmpty()) {
-            avisaUnaVez(carrier.trim(), codigo);
-            return ReglaDeCanal.DESCONOCIDA;
+        if (rule.isEmpty()) {
+            warnOnce(carrier.trim(), codigo);
+            return ChannelRule.UNKNOWN;
         }
-        CarrierChannelRuleEntity fila = regla.get();
-        return new ReglaDeCanal(prefijosDe(fila.getCapitulosAdmitidos()), fila.isAdmiteBateria(), true);
+        CarrierChannelRuleEntity fila = rule.get();
+        return new ChannelRule(prefixesOf(fila.getAllowedChapters()), fila.isAllowsBattery(), true);
     }
 
-    private void avisaUnaVez(String carrier, String canal) {
-        if (canalesYaAvisados.add((carrier + "|" + canal).toUpperCase(Locale.ROOT))) {
+    private void warnOnce(String carrier, String canal) {
+        if (channelsAlreadyNotified.add((carrier + "|" + canal).toUpperCase(Locale.ROOT))) {
             log.warn("El canal {} de {} no tiene regla activa en carrier_channel_rule: no se ofrece ni se emite"
                     + " hasta que se siembre su fila", canal, carrier);
         }
     }
 
-    private Optional<CarrierChannelRuleEntity> reglaActiva(String carrier, String canal) {
-        return reglas.findByCarrierIgnoreCaseAndChannelCodeIgnoreCase(carrier, canal)
+    private Optional<CarrierChannelRuleEntity> activeRule(String carrier, String canal) {
+        return rules.findByCarrierIgnoreCaseAndChannelCodeIgnoreCase(carrier, canal)
                 .filter(CarrierChannelRuleEntity::isActive);
     }
 
@@ -137,33 +137,33 @@ public class CarrierContractService {
      * en ese país. Sin ninguna de las dos no hay tope que aplicar: lo que el contrato no limita, pasa.
      */
     @Transactional(readOnly = true)
-    public Optional<String> rechazoPorValor(String carrier, String canal, String pais, int valorUsdCents) {
-        if (estaVacio(carrier) || estaVacio(pais)) {
+    public Optional<String> rejectionByValue(String carrier, String canal, String pais, int valorUsdCents) {
+        if (isBlankValue(carrier) || isBlankValue(pais)) {
             return Optional.empty();
         }
-        if (!estaVacio(canal) && canal.contains(ShippingOption.SEPARADOR_MIXTA)) {
+        if (!isBlankValue(canal) && canal.contains(ShippingOption.MIXED_SEPARATOR)) {
             // Opción mixta (`THPHR+THZXR`): manda el límite de CUALQUIERA de sus dos líneas, que cada una lleva
             // su guía y su contrato.
-            for (String parte : canal.split(java.util.regex.Pattern.quote(ShippingOption.SEPARADOR_MIXTA))) {
-                Optional<String> rechazo = rechazoPorValor(carrier, parte, pais, valorUsdCents);
-                if (rechazo.isPresent()) {
-                    return rechazo;
+            for (String part : canal.split(java.util.regex.Pattern.quote(ShippingOption.MIXED_SEPARATOR))) {
+                Optional<String> rejection = rejectionByValue(carrier, part, pais, valorUsdCents);
+                if (rejection.isPresent()) {
+                    return rejection;
                 }
             }
             return Optional.empty();
         }
-        Optional<CarrierDestinationTermsEntity> condicion = condicionDe(carrier.trim(), canal, pais.trim());
-        if (condicion.isEmpty()) {
+        Optional<CarrierDestinationTermsEntity> condition = condicionDe(carrier.trim(), canal, pais.trim());
+        if (condition.isEmpty()) {
             return Optional.empty();
         }
-        CarrierDestinationTermsEntity c = condicion.get();
-        int maximo = aCentimosUsd(c.getValorMaximo(), c.getDivisaValor());
-        if (maximo > 0 && (c.isTopeEstricto() ? valorUsdCents >= maximo : valorUsdCents > maximo)) {
-            return Optional.of(etiqueta(c.getValorMaximo(), c.getDivisaValor()));
+        CarrierDestinationTermsEntity c = condition.get();
+        int maximo = aCentimosUsd(c.getMaxValue(), c.getValueCurrency());
+        if (maximo > 0 && (c.isStrictLimit() ? valorUsdCents >= maximo : valorUsdCents > maximo)) {
+            return Optional.of(label(c.getMaxValue(), c.getValueCurrency()));
         }
-        int minimo = aCentimosUsd(c.getValorMinimo(), c.getDivisaValor());
-        if (minimo > 0 && valorUsdCents < minimo) {
-            return Optional.of("mín. " + etiqueta(c.getValorMinimo(), c.getDivisaValor()));
+        int minimum = aCentimosUsd(c.getMinValue(), c.getValueCurrency());
+        if (minimum > 0 && valorUsdCents < minimum) {
+            return Optional.of("mín. " + label(c.getMinValue(), c.getValueCurrency()));
         }
         return Optional.empty();
     }
@@ -172,17 +172,17 @@ public class CarrierContractService {
      * Las opciones de la cotización que NO admiten ese valor declarado.
      *
      * <p>Devuelve las que hay que retirar, y no la cotización ya filtrada, a propósito: retirarlas es
-     * decisión de quien cotiza ({@link ShippingOptionResolver#sin}), que además tiene que cuidar el caso
+     * decisión de quien cotiza ({@link ShippingOptionResolver#without}), que además tiene que cuidar el caso
      * en que no quedaría ninguna.
      */
     @Transactional(readOnly = true)
-    public List<ShippingOption> queNoAdmitenElValor(ShippingQuote quote, String pais, int valorUsdCents) {
+    public List<ShippingOption> thatRejectValue(ShippingQuote quote, String pais, int valorUsdCents) {
         if (quote == null || quote.options() == null || quote.options().isEmpty()) {
             return List.of();
         }
         List<ShippingOption> rechazadas = new ArrayList<>();
         for (ShippingOption opcion : quote.options()) {
-            if (rechazoPorValor(opcion.carrier(), opcion.code(), pais, valorUsdCents).isPresent()) {
+            if (rejectionByValue(opcion.carrier(), opcion.code(), pais, valorUsdCents).isPresent()) {
                 rechazadas.add(opcion);
             }
         }
@@ -190,27 +190,27 @@ public class CarrierContractService {
     }
 
     private Optional<CarrierDestinationTermsEntity> condicionDe(String carrier, String canal, String pais) {
-        if (!estaVacio(canal)) {
-            Optional<CarrierDestinationTermsEntity> delCanal = condiciones
+        if (!isBlankValue(canal)) {
+            Optional<CarrierDestinationTermsEntity> ofChannel = conditions
                     .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(carrier, canal.trim(),
                             pais)
                     .filter(CarrierDestinationTermsEntity::isActive);
-            if (delCanal.isPresent()) {
-                return delCanal;
+            if (ofChannel.isPresent()) {
+                return ofChannel;
             }
         }
-        return condiciones
-                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(carrier, CUALQUIER_CANAL, pais)
+        return conditions
+                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(carrier, ANY_CHANNEL, pais)
                 .filter(CarrierDestinationTermsEntity::isActive);
     }
 
-    private static List<String> prefijosDe(String texto) {
-        if (estaVacio(texto)) {
+    private static List<String> prefixesOf(String text) {
+        if (isBlankValue(text)) {
             return List.of();
         }
         // Solo cifras: en el catálogo conviven `6302`, `63.02` y `63 02`, y un prefijo con un punto no
         // casaría con ninguna partida normalizada.
-        return Arrays.stream(texto.split(",")).map(p -> p.replaceAll("[^0-9]", "")).filter(p -> !p.isEmpty()).toList();
+        return Arrays.stream(text.split(",")).map(p -> p.replaceAll("[^0-9]", "")).filter(p -> !p.isEmpty()).toList();
     }
 
     /**
@@ -220,31 +220,31 @@ public class CarrierContractService {
      * en un tope de 40.000 USD y dejaría pasar cualquier cosa. Se devuelve cero —«sin tope evaluable»— y
      * se avisa, porque lo contrario sería inventarse un cambio.
      */
-    private int aCentimosUsd(BigDecimal importe, String divisa) {
-        if (importe == null || importe.signum() <= 0) {
+    private int aCentimosUsd(BigDecimal amount, String currency) {
+        if (amount == null || amount.signum() <= 0) {
             return 0;
         }
-        if (estaVacio(divisa) || USD.equalsIgnoreCase(divisa.trim())) {
-            return aCentimos(importe);
+        if (isBlankValue(currency) || USD.equalsIgnoreCase(currency.trim())) {
+            return aCentimos(amount);
         }
-        if (divisas.find(divisa.trim()).isEmpty()) {
-            log.warn("Tope de valor del transportista en una divisa sin cotización ({}): no se puede evaluar", divisa);
+        if (currencies.find(currency.trim()).isEmpty()) {
+            log.warn("Tope de valor del transportista en una divisa sin cotización ({}): no se puede evaluar", currency);
             return 0;
         }
-        return aCentimos(divisas.toUsd(importe, divisa.trim()));
+        return aCentimos(currencies.toUsd(amount, currency.trim()));
     }
 
-    private static int aCentimos(BigDecimal importe) {
-        return importe.movePointRight(2).setScale(0, RoundingMode.HALF_UP).intValueExact();
+    private static int aCentimos(BigDecimal amount) {
+        return amount.movePointRight(2).setScale(0, RoundingMode.HALF_UP).intValueExact();
     }
 
     /** «50 EUR», «3000 NOK»: el importe como lo escribe el contrato, en SU divisa y sin ceros de más. */
-    private static String etiqueta(BigDecimal importe, String divisa) {
-        String numero = importe.stripTrailingZeros().toPlainString();
-        return estaVacio(divisa) ? numero + " " + USD : numero + " " + divisa.trim().toUpperCase(Locale.ROOT);
+    private static String label(BigDecimal amount, String currency) {
+        String numero = amount.stripTrailingZeros().toPlainString();
+        return isBlankValue(currency) ? numero + " " + USD : numero + " " + currency.trim().toUpperCase(Locale.ROOT);
     }
 
-    private static boolean estaVacio(String texto) {
-        return texto == null || texto.isBlank();
+    private static boolean isBlankValue(String text) {
+        return text == null || text.isBlank();
     }
 }

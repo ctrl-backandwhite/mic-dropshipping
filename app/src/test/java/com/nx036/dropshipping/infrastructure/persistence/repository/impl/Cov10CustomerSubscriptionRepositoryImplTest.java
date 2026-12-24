@@ -51,7 +51,7 @@ class Cov10CustomerSubscriptionRepositoryImplTest {
     CustomerSubscriptionRepositoryImpl repository;
 
     @Test
-    void unAltaNuevaArrancaDeUnaFilaLimpiaYEngranchaUsuarioYPlan() {
+    void aNewRecordStartsFromACleanRowAndAttachesUserAndPlan() {
         UUID userId = UUID.randomUUID();
         UUID planId = UUID.randomUUID();
         UserEntity user = UserEntity.builder().email("a@b.com").build();
@@ -71,7 +71,7 @@ class Cov10CustomerSubscriptionRepositoryImplTest {
     }
 
     @Test
-    void guardarSobreUnIdInexistenteFallaEnVezDeCrearUnaFilaNueva() {
+    void savingOverAnUnknownIdFailsInsteadOfCreatingANewRow() {
         UUID id = UUID.randomUUID();
         when(customerSubscriptionJpaRepositoryAdapter.findById(id)).thenReturn(Optional.empty());
         CustomerSubscription model = CustomerSubscription.builder().id(id).build();
@@ -81,21 +81,21 @@ class Cov10CustomerSubscriptionRepositoryImplTest {
     }
 
     @Test
-    void unaModificacionReutilizaLaFilaGestionadaEnVezDeDuplicarla() {
+    void aModificationReusesTheManagedRowInsteadOfDuplicating() {
         UUID id = UUID.randomUUID();
-        CustomerSubscriptionEntity gestionada = new CustomerSubscriptionEntity();
-        when(customerSubscriptionJpaRepositoryAdapter.findById(id)).thenReturn(Optional.of(gestionada));
+        CustomerSubscriptionEntity managed = new CustomerSubscriptionEntity();
+        when(customerSubscriptionJpaRepositoryAdapter.findById(id)).thenReturn(Optional.of(managed));
         when(customerSubscriptionJpaRepositoryAdapter.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         repository.update(CustomerSubscription.builder().id(id).build());
 
-        verify(customerSubscriptionEntityMapper).updateEntity(gestionada,
+        verify(customerSubscriptionEntityMapper).updateEntity(managed,
                 CustomerSubscription.builder().id(id).build());
-        verify(customerSubscriptionJpaRepositoryAdapter).save(gestionada);
+        verify(customerSubscriptionJpaRepositoryAdapter).save(managed);
     }
 
     @Test
-    void unUsuarioInexistenteImpideGuardarLaSuscripcion() {
+    void anUnknownUserPreventsSavingTheSubscription() {
         UUID userId = UUID.randomUUID();
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
         CustomerSubscription model = CustomerSubscription.builder().userId(userId).build();
@@ -106,7 +106,7 @@ class Cov10CustomerSubscriptionRepositoryImplTest {
     }
 
     @Test
-    void unPlanInexistenteImpideGuardarLaSuscripcion() {
+    void anUnknownPlanPreventsSavingTheSubscription() {
         UUID planId = UUID.randomUUID();
         when(subscriptionPlanRepository.findById(planId)).thenReturn(Optional.empty());
         CustomerSubscription model = CustomerSubscription.builder().planId(planId).build();
@@ -116,7 +116,7 @@ class Cov10CustomerSubscriptionRepositoryImplTest {
     }
 
     @Test
-    void sinIdsDeUsuarioNiPlanLasRelacionesQuedanVaciasSinConsultarNada() {
+    void withoutUserOrPlanIdsTheRelationsStayEmptyWithoutQuerying() {
         when(customerSubscriptionJpaRepositoryAdapter.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         repository.save(CustomerSubscription.builder().build());
@@ -126,7 +126,7 @@ class Cov10CustomerSubscriptionRepositoryImplTest {
     }
 
     @Test
-    void buscarPorIdDevuelveNuloCuandoNoExisteEnVezDeReventar() {
+    void findByIdReturnsNullWhenMissingInsteadOfCrashing() {
         UUID id = UUID.randomUUID();
         when(customerSubscriptionJpaRepositoryAdapter.findById(id)).thenReturn(Optional.empty());
 
@@ -134,7 +134,7 @@ class Cov10CustomerSubscriptionRepositoryImplTest {
     }
 
     @Test
-    void laBusquedaPorSuscripcionDeStripeDevuelveVacioSiNoEsNuestra() {
+    void theStripeSubscriptionSearchReturnsEmptyIfNotOurs() {
         when(customerSubscriptionJpaRepositoryAdapter.findByStripeSubscriptionId("sub_ajena"))
                 .thenReturn(Optional.empty());
 
@@ -142,7 +142,7 @@ class Cov10CustomerSubscriptionRepositoryImplTest {
     }
 
     @Test
-    void losListadosDeleganEnElAdaptadorYPasanPorElMapeador() {
+    void listsDelegateToTheAdapterAndGoThroughTheMapper() {
         UUID userId = UUID.randomUUID();
         when(customerSubscriptionJpaRepositoryAdapter.findAll()).thenReturn(List.of());
         when(customerSubscriptionJpaRepositoryAdapter.findByUserId(userId)).thenReturn(List.of());
@@ -154,7 +154,7 @@ class Cov10CustomerSubscriptionRepositoryImplTest {
     }
 
     @Test
-    void borrarYComprobarExistenciaDeleganEnElAdaptador() {
+    void deleteAndExistenceCheckDelegateToTheAdapter() {
         UUID id = UUID.randomUUID();
         when(customerSubscriptionJpaRepositoryAdapter.existsById(id)).thenReturn(true);
 

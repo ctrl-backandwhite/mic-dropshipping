@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.application.notifications.AvisoDestino;
+import com.nx036.dropshipping.application.notifications.NoticeTarget;
 import com.nx036.dropshipping.application.service.AppVersionService.AppVersion;
 import com.nx036.dropshipping.domain.enums.AppUpdateLabel;
 import com.nx036.dropshipping.domain.model.UserDevice;
@@ -27,36 +27,36 @@ import java.util.TreeMap;
 public class AppUpdateAnnouncer {
 
     private final AppVersionService versiones;
-    private final UserDeviceRepository dispositivos;
+    private final UserDeviceRepository devices;
     private final FcmPushSender sender;
 
     /** @return cuántos dispositivos ha aceptado el servicio de avisos (0 con el envío apagado) */
     public int announce(String platform) {
         AppVersion version = versiones.get(platform);
-        List<UserDevice> viejos = dispositivos.desactualizados(version.platform(), version.latestVersionCode());
+        List<UserDevice> oldOnes = devices.desactualizados(version.platform(), version.latestVersionCode());
         // Un envío por idioma, con el texto de ese idioma: el idioma no soportado o ausente cae a español.
-        Map<String, List<UserDevice>> porIdioma = new TreeMap<>();
-        for (UserDevice d : viejos) {
-            porIdioma.computeIfAbsent(idiomaDe(d), k -> new ArrayList<>()).add(d);
+        Map<String, List<UserDevice>> byLanguage = new TreeMap<>();
+        for (UserDevice d : oldOnes) {
+            byLanguage.computeIfAbsent(languageOf(d), k -> new ArrayList<>()).add(d);
         }
-        int notificados = 0;
-        for (Map.Entry<String, List<UserDevice>> grupo : porIdioma.entrySet()) {
-            notificados += sender.repartePorDispositivos(grupo.getValue(), AppUpdateLabel.TITLE.of(grupo.getKey()),
-                    AppUpdateLabel.BODY.of(grupo.getKey()), datos());
+        int notifiedCount = 0;
+        for (Map.Entry<String, List<UserDevice>> group : byLanguage.entrySet()) {
+            notifiedCount += sender.splitByDevices(group.getValue(), AppUpdateLabel.TITLE.of(group.getKey()),
+                    AppUpdateLabel.BODY.of(group.getKey()), data());
         }
         log.info("Anuncio de versión {} ({}): {} dispositivos viejos, {} avisados", version.platform(),
-                version.latestVersionCode(), viejos.size(), notificados);
-        return notificados;
+                version.latestVersionCode(), oldOnes.size(), notifiedCount);
+        return notifiedCount;
     }
 
-    private static Map<String, Object> datos() {
-        return Map.of("target", AvisoDestino.Target.APP_UPDATE.name(), "eventType", "APP_UPDATE");
+    private static Map<String, Object> data() {
+        return Map.of("target", NoticeTarget.Target.APP_UPDATE.name(), "eventType", "APP_UPDATE");
     }
 
-    private static String idiomaDe(UserDevice d) {
-        String idioma = d.getIdioma() == null ? "" : d.getIdioma().trim().toLowerCase(Locale.ROOT);
-        return switch (idioma) {
-            case "en", "pt", "zh", "fr", "de", "it", "nl" -> idioma;
+    private static String languageOf(UserDevice d) {
+        String language = d.getLanguage() == null ? "" : d.getLanguage().trim().toLowerCase(Locale.ROOT);
+        return switch (language) {
+            case "en", "pt", "zh", "fr", "de", "it", "nl" -> language;
             default -> "es";
         };
     }

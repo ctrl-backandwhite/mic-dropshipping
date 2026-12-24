@@ -25,10 +25,10 @@ class MobilePaymentBridgeProfileConfigTest {
 
     private static final String CLAVE = "nexadrop.mobile.payment-bridge-base-url";
 
-    private String valorEn(String fichero) throws IOException {
-        List<PropertySource<?>> fuentes = new YamlPropertySourceLoader().load(fichero, new ClassPathResource(fichero));
-        for (PropertySource<?> fuente : fuentes) {
-            Object valor = fuente.getProperty(CLAVE);
+    private String valorEn(String file) throws IOException {
+        List<PropertySource<?>> fuentes = new YamlPropertySourceLoader().load(file, new ClassPathResource(file));
+        for (PropertySource<?> source : fuentes) {
+            Object valor = source.getProperty(CLAVE);
             if (valor != null) {
                 return valor.toString();
             }

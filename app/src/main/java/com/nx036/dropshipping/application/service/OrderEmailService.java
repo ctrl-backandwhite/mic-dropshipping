@@ -40,7 +40,7 @@ public class OrderEmailService {
 
     private final EmailQueueService emailQueue;
     private final InvoiceService invoiceService;
-    private final GuiasDelPedido guias;
+    private final OrderWaybills waybills;
 
     @Value("${nexadrop.storefront.base-url:http://localhost:3003}")
     private String baseUrl;
@@ -113,10 +113,10 @@ public class OrderEmailService {
         String lang = InvoiceLabel.lang(locale);
         StringBuilder body = new StringBuilder(OrderEmailLabel.SHIPPED_BODY.of(lang, o.getOrderNumber()));
         // Todas las guías del pedido, no solo la del bulto 1: cada bulto de 2 kg viaja con la suya.
-        List<String> todas = guias.de(o);
-        if (!todas.isEmpty()) {
+        List<String> allOnes = waybills.de(o);
+        if (!allOnes.isEmpty()) {
             body.append(BR).append(OrderEmailLabel.TRACKING_NUMBER.of(lang));
-            body.append(todas.stream().map(g -> "<strong>" + g + "</strong>").collect(Collectors.joining(", ")));
+            body.append(allOnes.stream().map(g -> "<strong>" + g + "</strong>").collect(Collectors.joining(", ")));
             if (!blank(o.getCarrier())) {
                 body.append(" (").append(o.getCarrier()).append(")");
             }
@@ -272,7 +272,7 @@ public class OrderEmailService {
         }
         String lang = InvoiceLabel.lang(locale);
         StringBuilder body = new StringBuilder(message.bodyHtml(lang, o.getOrderNumber()));
-        if (taxesOnDelivery && message.recuerdaElImpuesto()) {
+        if (taxesOnDelivery && message.rememberTax()) {
             body.append(BR).append(BR).append(ShipmentPhaseMessage.ddu(lang));
         }
         if (!blank(parcel)) {

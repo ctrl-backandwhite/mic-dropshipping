@@ -36,7 +36,7 @@ class AdminAffiliateQueryServiceTest {
     private AffiliateProgramService affiliates;
     private AffiliateSearchService search;
     private AdminAffiliateQueryService service;
-    private final List<AffiliateEntity> todos = new ArrayList<>();
+    private final List<AffiliateEntity> allOnes = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -52,17 +52,17 @@ class AdminAffiliateQueryServiceTest {
         for (int i = 0; i < 5; i++) {
             AffiliateEntity a = new AffiliateEntity();
             a.setId(UUID.randomUUID());
-            todos.add(a);
+            allOnes.add(a);
         }
-        lenient().when(affiliates.allAffiliates()).thenReturn(todos);
+        lenient().when(affiliates.allAffiliates()).thenReturn(allOnes);
         lenient().when(affiliates.listCodes(any())).thenReturn(List.of());
         lenient().when(affiliates.commissionsForAffiliate(any())).thenReturn(List.of());
         lenient().when(mapper.toAdminRow(any(), any(), any(), anyString())).thenReturn(mock(AdminAffiliateRow.class));
     }
 
     @Test
-    void cuandoElIndiceRespondeSeUsaSuPaginaYSuTotal() {
-        List<UUID> ids = List.of(todos.get(1).getId(), todos.get(3).getId());
+    void whenTheIndexRespondsItsPageAndTotalAreUsed() {
+        List<UUID> ids = List.of(allOnes.get(1).getId(), allOnes.get(3).getId());
         when(search.pageIds(any(), any(), anyInt(), anyInt()))
                 .thenReturn(Optional.of(new AffiliateSearchService.IdPage(ids, 42L)));
 
@@ -73,7 +73,7 @@ class AdminAffiliateQueryServiceTest {
     }
 
     @Test
-    void conElIndiceCaidoElPanelSigueFuncionandoPaginandoEnMemoria() {
+    void withIndexDownThePanelStillWorksPagingInMemory() {
         when(search.pageIds(any(), any(), anyInt(), anyInt())).thenReturn(Optional.empty());
 
         AdminAffiliateQueryService.AffiliatePage page = service.page(null, null, 0, 2);
@@ -83,7 +83,7 @@ class AdminAffiliateQueryServiceTest {
     }
 
     @Test
-    void laUltimaPaginaNoSeSaleDelRango() {
+    void theLastPageStaysWithinRange() {
         when(search.pageIds(any(), any(), anyInt(), anyInt())).thenReturn(Optional.empty());
 
         // 5 elementos, tamaño 2 -> la página 2 solo tiene uno, y la 9 ninguno (sin desbordar).
@@ -92,9 +92,9 @@ class AdminAffiliateQueryServiceTest {
     }
 
     @Test
-    void unIdDelIndiceQueYaNoExisteNoRompeElListado() {
+    void anIndexIdThatNoLongerExistsDoesNotBreakTheList() {
         // El índice puede ir por detrás de la base de datos: un afiliado borrado sigue indexado.
-        List<UUID> ids = List.of(todos.get(0).getId(), UUID.randomUUID());
+        List<UUID> ids = List.of(allOnes.get(0).getId(), UUID.randomUUID());
         when(search.pageIds(any(), any(), anyInt(), anyInt()))
                 .thenReturn(Optional.of(new AffiliateSearchService.IdPage(ids, 2L)));
 

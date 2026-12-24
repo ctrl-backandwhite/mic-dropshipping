@@ -62,7 +62,7 @@ class CustomsValuationServiceTest {
     }
 
     @Test
-    void sin_regla_configurada_la_valoracion_es_neutra() {
+    void without_configured_rule_the_valuation_is_neutral() {
         when(repository.findByCountryCodeIgnoreCase(anyString())).thenReturn(Optional.empty());
 
         CustomsValuation v = service.valuate("ZZ", 50_00, 10_00, List.of(new DutyParcel(Math.max(0, 50_00), 1)));
@@ -76,7 +76,7 @@ class CustomsValuationServiceTest {
     // ===== 1) Valor declarado =====
 
     @Test
-    void el_valor_declarado_es_el_valor_intrinseco_de_los_bienes() {
+    void the_declared_value_is_the_intrinsic_value_of_the_goods() {
         givenRule(rule("ES"));
         givenEurRate();
 
@@ -88,7 +88,7 @@ class CustomsValuationServiceTest {
     }
 
     @Test
-    void un_valor_intrinseco_negativo_se_normaliza_a_cero() {
+    void a_negative_intrinsic_value_is_normalized_to_zero() {
         givenRule(rule("ES"));
         givenEurRate();
 
@@ -99,7 +99,7 @@ class CustomsValuationServiceTest {
     // ===== 2) Umbral de minimis por país =====
 
     @Test
-    void por_debajo_del_umbral_del_pais_no_se_marca_excedido() {
+    void below_the_country_threshold_it_is_not_flagged_as_exceeded() {
         givenRule(rule("ES"));
         givenEurRate();
 
@@ -110,7 +110,7 @@ class CustomsValuationServiceTest {
     }
 
     @Test
-    void por_encima_del_umbral_del_pais_se_marca_excedido() {
+    void above_the_country_threshold_it_is_flagged_as_exceeded() {
         givenRule(rule("ES"));
         givenEurRate();
 
@@ -120,7 +120,7 @@ class CustomsValuationServiceTest {
     }
 
     @Test
-    void el_umbral_en_usd_no_necesita_conversion() {
+    void the_usd_threshold_needs_no_conversion() {
         CountryCustomsRuleEntity r = rule("MX");
         r.setDeMinimisAmount(new BigDecimal("50"));
         r.setDeMinimisCurrency("USD");
@@ -133,7 +133,7 @@ class CustomsValuationServiceTest {
     }
 
     @Test
-    void umbral_cero_significa_no_configurado_y_no_encarece_ningun_pedido() {
+    void zero_threshold_means_not_configured_and_raises_no_order_price() {
         CountryCustomsRuleEntity r = rule("FJ");
         r.setDeMinimisAmount(BigDecimal.ZERO);
         r.setOverThresholdSurchargeCents(9_99);
@@ -146,7 +146,7 @@ class CustomsValuationServiceTest {
     }
 
     @Test
-    void divisa_de_umbral_no_disponible_se_interpreta_como_usd() {
+    void unavailable_threshold_currency_is_interpreted_as_usd() {
         CountryCustomsRuleEntity r = rule("NO");
         r.setDeMinimisAmount(new BigDecimal("3000"));
         r.setDeMinimisCurrency("NOK");
@@ -160,7 +160,7 @@ class CustomsValuationServiceTest {
     }
 
     @Test
-    void politica_block_impide_el_pedido_por_encima_del_umbral() {
+    void block_policy_prevents_the_order_above_the_threshold() {
         CountryCustomsRuleEntity r = rule("BR");
         r.setOverThresholdPolicy("BLOCK");
         givenRule(r);
@@ -173,7 +173,7 @@ class CustomsValuationServiceTest {
     }
 
     @Test
-    void politica_allow_no_aplica_recargo_aunque_supere_el_umbral() {
+    void allow_policy_applies_no_surcharge_even_above_the_threshold() {
         CountryCustomsRuleEntity r = rule("DE");
         r.setOverThresholdPolicy("ALLOW");
         r.setOverThresholdSurchargeCents(12_00);
@@ -191,7 +191,7 @@ class CustomsValuationServiceTest {
     // ===== 3) Handling fee del DDP =====
 
     @Test
-    void el_handling_fee_suma_parte_fija_y_porcentaje_sobre_el_impuesto() {
+    void the_handling_fee_adds_fixed_part_and_percentage_on_the_tax() {
         CountryCustomsRuleEntity r = rule("FR");
         r.setHandlingFeeCents(1_50);
         r.setHandlingPercentBps(250); // 2,5% del impuesto
@@ -204,7 +204,7 @@ class CustomsValuationServiceTest {
     }
 
     @Test
-    void la_comision_de_prepago_de_iva_suma_2pct_del_valor_declarado() {
+    void the_vat_prepayment_fee_adds_2pct_of_the_declared_value() {
         // Sin IOSS: el carrier adelanta el IVA y cobra un 2% sobre el valor declarado, además del IVA.
         CountryCustomsRuleEntity r = rule("ES");
         r.setVatPrepayPercentBps(200); // 2%
@@ -217,7 +217,7 @@ class CustomsValuationServiceTest {
     }
 
     @Test
-    void el_arancel_por_articulo_multiplica_la_tarifa_por_producto_distinto() {
+    void per_item_duty_multiplies_the_rate_by_distinct_product() {
         // Arancel temporal de la UE: 3 EUR por artículo (producto distinto). 3 productos = 9 EUR.
         CountryCustomsRuleEntity r = rule("ES");
         r.setPerArticleFeeAmount(new BigDecimal("3.00"));
@@ -233,7 +233,7 @@ class CustomsValuationServiceTest {
     }
 
     @Test
-    void tres_partidas_de_5_euros_son_15_euros_exactos_y_no_14_99() {
+    void three_tariff_lines_of_5_euros_are_exactly_15_euros_not_14_99() {
         // Lo que se rompía en producción: cada partida se pasaba a céntimos de dólar y se redondeaba ANTES
         // de multiplicar. Con el tipo de PRO del 13-dic-2026 (1 USD = 0,92704 EUR), 5 EUR = 5,3935 USD → 539
         // céntimos; × 3 = 1617, que de vuelta son 14,99 EUR. El titular lo quiere fijo: 15,00 EUR. Se multiplica
@@ -243,19 +243,19 @@ class CustomsValuationServiceTest {
         r.setPerArticleFeeCurrency("EUR");
         givenRule(r);
         givenEurRate();
-        BigDecimal eurPorUsd = new BigDecimal("0.92704");
+        BigDecimal eurPerUsd = new BigDecimal("0.92704");
         when(currencyService.toUsd(any(BigDecimal.class), eq("EUR")))
-                .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).divide(eurPorUsd, 4, RoundingMode.HALF_UP));
+                .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).divide(eurPerUsd, 4, RoundingMode.HALF_UP));
 
         int usdCents = service.valuate("ES", 100_00, 0, List.of(new DutyParcel(100_00, 3))).handlingFeeCents();
 
-        BigDecimal enEuros = BigDecimal.valueOf(usdCents).movePointLeft(2).multiply(eurPorUsd).setScale(2,
+        BigDecimal enEuros = BigDecimal.valueOf(usdCents).movePointLeft(2).multiply(eurPerUsd).setScale(2,
                 RoundingMode.HALF_UP);
         assertThat(enEuros).isEqualByComparingTo("15.00");
     }
 
     @Test
-    void al_superar_el_umbral_se_anade_despacho_formal_y_arancel_estimado() {
+    void when_threshold_exceeded_formal_clearance_and_estimated_duty_are_added() {
         CountryCustomsRuleEntity r = rule("IT");
         r.setHandlingFeeCents(1_00);
         r.setOverThresholdSurchargeCents(15_00);
@@ -269,7 +269,7 @@ class CustomsValuationServiceTest {
     }
 
     @Test
-    void en_ddu_no_hay_recargo_porque_el_impuesto_lo_paga_el_destinatario() {
+    void under_ddu_there_is_no_surcharge_because_the_recipient_pays_the_tax() {
         CountryCustomsRuleEntity r = rule("UA");
         r.setTaxMode("DDU");
         r.setHandlingFeeCents(5_00);
@@ -284,7 +284,7 @@ class CustomsValuationServiceTest {
     }
 
     @Test
-    void una_regla_desactivada_se_ignora() {
+    void a_disabled_rule_is_ignored() {
         CountryCustomsRuleEntity r = rule("PL");
         r.setActive(false);
         r.setHandlingFeeCents(9_99);
@@ -295,20 +295,20 @@ class CustomsValuationServiceTest {
     }
 
     @Test
-    void tax_mode_por_pais_cae_a_ddp_si_no_hay_regla() {
+    void per_country_tax_mode_falls_back_to_ddp_without_rule() {
         when(repository.findByCountryCodeIgnoreCase(anyString())).thenReturn(Optional.empty());
 
         assertThat(service.taxModeFor("ZZ")).isEqualTo(TaxMode.DDP);
     }
 
     @Test
-    void pais_nulo_o_vacio_no_resuelve_regla() {
+    void null_or_empty_country_resolves_no_rule() {
         assertThat(service.rule(null)).isEmpty();
         assertThat(service.rule("  ")).isEmpty();
     }
 
     @Test
-    void valor_desconocido_de_politica_cae_a_surcharge() {
+    void unknown_policy_value_falls_back_to_surcharge() {
         assertThat(OverThresholdPolicy.from("LO_QUE_SEA")).isEqualTo(OverThresholdPolicy.SURCHARGE);
         assertThat(OverThresholdPolicy.from(null)).isEqualTo(OverThresholdPolicy.SURCHARGE);
         assertThat(TaxMode.from("LO_QUE_SEA")).isEqualTo(TaxMode.DDP);
@@ -323,7 +323,7 @@ class CustomsValuationServiceTest {
      * cobraba arancel ni bloqueaba nada. Aquí el importe es de un céntimo y aun así cuenta como superado.
      */
     @Test
-    void sin_franquicia_cualquier_importe_cuenta_como_superado() {
+    void without_allowance_any_amount_counts_as_exceeded() {
         CountryCustomsRuleEntity r = rule("US");
         r.setDeMinimisAmount(BigDecimal.ZERO);
         r.setDeMinimisCurrency("USD");
@@ -337,7 +337,7 @@ class CustomsValuationServiceTest {
 
     /** Con BLOCK, un destino sin franquicia no acepta ningún pedido: se rechaza antes de cobrar. */
     @Test
-    void sin_franquicia_con_block_rechaza_cualquier_pedido() {
+    void without_allowance_with_block_rejects_any_order() {
         CountryCustomsRuleEntity r = rule("US");
         r.setDeMinimisAmount(BigDecimal.ZERO);
         r.setDeMinimisCurrency("USD");
@@ -355,7 +355,7 @@ class CustomsValuationServiceTest {
      * a Estados Unidos una tarifa que solo existe en el reglamento europeo.
      */
     @Test
-    void sin_franquicia_no_se_cobra_el_derecho_por_linea_de_la_ue() {
+    void without_allowance_the_eu_per_line_duty_is_not_charged() {
         CountryCustomsRuleEntity r = rule("US");
         r.setDeMinimisAmount(BigDecimal.ZERO);
         r.setDeMinimisCurrency("USD");
@@ -369,7 +369,7 @@ class CustomsValuationServiceTest {
 
     /** Un país con franquicia real no cambia de comportamiento: la marca nueva no toca a los otros 84. */
     @Test
-    void los_paises_con_franquicia_siguen_evaluando_su_umbral() {
+    void countries_with_allowance_keep_evaluating_their_threshold() {
         CountryCustomsRuleEntity r = rule("ES");
         givenRule(r);
         givenEurRate();
@@ -384,33 +384,33 @@ class CustomsValuationServiceTest {
      * país desde el panel lo dejaría sin franquicia y bloqueado sin que nadie lo hubiera pedido.
      */
     @Test
-    void una_regla_nueva_nace_con_franquicia_para_no_bloquear_el_pais_sin_querer() {
+    void a_new_rule_starts_with_an_allowance_so_the_country_is_not_blocked_by_accident() {
         assertThat(CountryCustomsRuleEntity.builder().countryCode("ZZ").build().isDeMinimisApplies()).isTrue();
     }
 
     // ===== El régimen que impone el transportista =====
 
     @Test
-    void elRegimenDelTransportistaMandaSobreElDelPais() {
+    void theCarrierRegimeOverridesTheCountryOne() {
         // El país despacha DDP con su recargo; el transportista que lleva ESTE paquete no recauda.
         // Si la valoración siguiera leyendo el país, cobraría el recargo de un despacho que no hace.
-        CountryCustomsRuleEntity regla = rule("RS");
-        regla.setHandlingFeeCents(5_00);
-        givenRule(regla);
+        CountryCustomsRuleEntity rule = rule("RS");
+        rule.setHandlingFeeCents(5_00);
+        givenRule(rule);
         givenEurRate();
 
-        CustomsValuation conElPais = service.valuate("RS", 50_00, 10_00, List.of(new DutyParcel(50_00, 1)));
-        CustomsValuation conElTransportista = service.valuate("RS", 50_00, 10_00, List.of(new DutyParcel(50_00, 1)),
+        CustomsValuation withTheCountry = service.valuate("RS", 50_00, 10_00, List.of(new DutyParcel(50_00, 1)));
+        CustomsValuation withTheCarrier = service.valuate("RS", 50_00, 10_00, List.of(new DutyParcel(50_00, 1)),
                 TaxMode.DDU);
 
-        assertThat(conElPais.taxMode()).isEqualTo(TaxMode.DDP);
-        assertThat(conElPais.handlingFeeCents()).isEqualTo(5_00);
-        assertThat(conElTransportista.taxMode()).isEqualTo(TaxMode.DDU);
-        assertThat(conElTransportista.handlingFeeCents()).isZero();
+        assertThat(withTheCountry.taxMode()).isEqualTo(TaxMode.DDP);
+        assertThat(withTheCountry.handlingFeeCents()).isEqualTo(5_00);
+        assertThat(withTheCarrier.taxMode()).isEqualTo(TaxMode.DDU);
+        assertThat(withTheCarrier.handlingFeeCents()).isZero();
     }
 
     @Test
-    void sinReglaElRegimenDelTransportistaTambienSeRespeta() {
+    void withoutRuleTheCarrierRegimeIsAlsoRespected() {
         // Varios destinos que solo cubre 4PX no tienen regla de aduana. La valoración neutra decía
         // siempre DDP: el resumen le habría prometido al comprador un impuesto incluido que no lo está.
         when(repository.findByCountryCodeIgnoreCase(anyString())).thenReturn(Optional.empty());
@@ -423,7 +423,7 @@ class CustomsValuationServiceTest {
     // ===== El tope de valor del transportista =====
 
     @Test
-    void siElTransportistaNoAceptaElValorElPedidoSeBloqueaConSuLimite() {
+    void ifTheCarrierRejectsTheValueTheOrderIsBlockedWithItsLimit() {
         // El país no lo prohíbe (franquicia 150 EUR, política de recargo) y el pedido está por debajo.
         // Quien lo rechaza es el contrato del transportista, y el límite que se enseña tiene que ser el
         // suyo: es el único que el comprador puede cumplir.
@@ -438,7 +438,7 @@ class CustomsValuationServiceTest {
     }
 
     @Test
-    void unPaisSinReglaTambienRespetaElTopeDelTransportista() {
+    void aCountryWithoutRuleAlsoRespectsTheCarrierCap() {
         // Sudáfrica y Rusia no tienen regla de aduana. Sin esto, «sin regla» significaba «sin límite».
         when(repository.findByCountryCodeIgnoreCase(anyString())).thenReturn(Optional.empty());
 
@@ -450,7 +450,7 @@ class CustomsValuationServiceTest {
     }
 
     @Test
-    void sinTopeDelTransportistaTodoSigueComoEstaba() {
+    void withoutCarrierCapEverythingStaysAsItWas() {
         givenRule(rule("RS"));
         givenEurRate();
 

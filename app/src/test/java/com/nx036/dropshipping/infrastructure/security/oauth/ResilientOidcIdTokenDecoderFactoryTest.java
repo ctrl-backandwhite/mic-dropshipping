@@ -63,7 +63,7 @@ class ResilientOidcIdTokenDecoderFactoryTest {
     private HttpServer server;
 
     @BeforeAll
-    static void generarClaves() throws NoSuchAlgorithmException {
+    static void generateKeys() throws NoSuchAlgorithmException {
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
         KeyPair pair = generator.generateKeyPair();
@@ -74,16 +74,16 @@ class ResilientOidcIdTokenDecoderFactoryTest {
     }
 
     @AfterEach
-    void detenerServidor() {
+    void stopServer() {
         if (server != null) {
             server.stop(0);
         }
     }
 
     @Test
-    void descodificaAunqueElProveedorTardeMasDeMedioSegundoEnDarSusClaves() throws IOException {
+    void decodesEvenIfTheProviderTakesOverHalfASecondToServeItsKeys() throws IOException {
         // Medio segundo es justo el límite que concede el descodificador por omisión: este proveedor lo pasa.
-        String jwkSetUri = arrancarServidorDeClaves(Duration.ofMillis(1200), new AtomicInteger());
+        String jwkSetUri = startKeyServer(Duration.ofMillis(1200), new AtomicInteger());
         JwtDecoder decoder = new ResilientOidcIdTokenDecoderFactory().createDecoder(registro(jwkSetUri));
 
         Jwt jwt = decoder.decode(idToken(ISSUER, CLIENT_ID, Instant.now().plusSeconds(300)));
@@ -92,7 +92,7 @@ class ResilientOidcIdTokenDecoderFactoryTest {
     }
 
     @Test
-    void elDescodificadorPorOmisionDeSpringYaAguantaAEseProveedor() throws IOException {
+    void springsDefaultDecoderAlreadyCopesWithThatProvider() throws IOException {
         // EL AVISO SE CUMPLIÓ, el 18-sep-2026 al subir a Spring Boot 4.1.1.
         //
         // Esta prueba era el contraste que justificaba la clase: comprobaba que la fábrica de Spring SE
@@ -106,30 +106,30 @@ class ResilientOidcIdTokenDecoderFactoryTest {
         //
         // Y sigue siendo un canario, ahora en el sentido contrario: si Spring volviera a acortar el
         // plazo, esta prueba se pondría en rojo y avisaría.
-        String jwkSetUri = arrancarServidorDeClaves(Duration.ofMillis(1200), new AtomicInteger());
-        JwtDecoder porOmision = new OidcIdTokenDecoderFactory().createDecoder(registro(jwkSetUri));
+        String jwkSetUri = startKeyServer(Duration.ofMillis(1200), new AtomicInteger());
+        JwtDecoder byDefault = new OidcIdTokenDecoderFactory().createDecoder(registro(jwkSetUri));
         String token = idToken(ISSUER, CLIENT_ID, Instant.now().plusSeconds(300));
 
-        assertThat(porOmision.decode(token).getSubject()).isEqualTo("105815860537719339869");
+        assertThat(byDefault.decode(token).getSubject()).isEqualTo("105815860537719339869");
     }
 
     @Test
-    void pideLasClavesUnaSolaVezAunqueSeEntreVariasVeces() throws IOException {
-        AtomicInteger descargas = new AtomicInteger();
-        String jwkSetUri = arrancarServidorDeClaves(Duration.ZERO, descargas);
+    void requestsTheKeysOnlyOnceEvenIfSigningInSeveralTimes() throws IOException {
+        AtomicInteger downloads = new AtomicInteger();
+        String jwkSetUri = startKeyServer(Duration.ZERO, downloads);
         ResilientOidcIdTokenDecoderFactory factory = new ResilientOidcIdTokenDecoderFactory();
-        ClientRegistration registro = registro(jwkSetUri);
+        ClientRegistration record = registro(jwkSetUri);
 
         for (int i = 0; i < 3; i++) {
-            factory.createDecoder(registro).decode(idToken(ISSUER, CLIENT_ID, Instant.now().plusSeconds(300)));
+            factory.createDecoder(record).decode(idToken(ISSUER, CLIENT_ID, Instant.now().plusSeconds(300)));
         }
 
-        assertThat(descargas.get()).isEqualTo(1);
+        assertThat(downloads.get()).isEqualTo(1);
     }
 
     @Test
-    void reaprovechaElDescodificadorDeCadaProveedor() throws IOException {
-        String jwkSetUri = arrancarServidorDeClaves(Duration.ZERO, new AtomicInteger());
+    void reusesTheDecoderOfEachProvider() throws IOException {
+        String jwkSetUri = startKeyServer(Duration.ZERO, new AtomicInteger());
         ResilientOidcIdTokenDecoderFactory factory = new ResilientOidcIdTokenDecoderFactory();
         ClientRegistration google = registro(jwkSetUri);
         ClientRegistration github = ClientRegistration.withClientRegistration(google).registrationId("github").build();
@@ -139,8 +139,8 @@ class ResilientOidcIdTokenDecoderFactoryTest {
     }
 
     @Test
-    void rechazaUnIdTokenDeOtroEmisor() throws IOException {
-        String jwkSetUri = arrancarServidorDeClaves(Duration.ZERO, new AtomicInteger());
+    void rejectsAnIdTokenFromAnotherIssuer() throws IOException {
+        String jwkSetUri = startKeyServer(Duration.ZERO, new AtomicInteger());
         JwtDecoder decoder = new ResilientOidcIdTokenDecoderFactory().createDecoder(registro(jwkSetUri));
         String token = idToken("https://impostor.example.com", CLIENT_ID, Instant.now().plusSeconds(300));
 
@@ -148,8 +148,8 @@ class ResilientOidcIdTokenDecoderFactoryTest {
     }
 
     @Test
-    void rechazaUnIdTokenEmitidoParaOtroCliente() throws IOException {
-        String jwkSetUri = arrancarServidorDeClaves(Duration.ZERO, new AtomicInteger());
+    void rejectsAnIdTokenIssuedForAnotherClient() throws IOException {
+        String jwkSetUri = startKeyServer(Duration.ZERO, new AtomicInteger());
         JwtDecoder decoder = new ResilientOidcIdTokenDecoderFactory().createDecoder(registro(jwkSetUri));
         String token = idToken(ISSUER, "otro-cliente", Instant.now().plusSeconds(300));
 
@@ -157,8 +157,8 @@ class ResilientOidcIdTokenDecoderFactoryTest {
     }
 
     @Test
-    void rechazaUnIdTokenCaducado() throws IOException {
-        String jwkSetUri = arrancarServidorDeClaves(Duration.ZERO, new AtomicInteger());
+    void rejectsAnExpiredIdToken() throws IOException {
+        String jwkSetUri = startKeyServer(Duration.ZERO, new AtomicInteger());
         JwtDecoder decoder = new ResilientOidcIdTokenDecoderFactory().createDecoder(registro(jwkSetUri));
         String token = idToken(ISSUER, CLIENT_ID, Instant.now().minusSeconds(600));
 
@@ -166,39 +166,39 @@ class ResilientOidcIdTokenDecoderFactoryTest {
     }
 
     @Test
-    void unProveedorSinClavesPublicasNoDejaAbiertaLaPuerta() {
-        ClientRegistration sinJwkSet = ClientRegistration.withRegistrationId("google").clientId(CLIENT_ID)
+    void aProviderWithoutPublicKeysDoesNotLeaveTheDoorOpen() {
+        ClientRegistration withoutJwkSet = ClientRegistration.withRegistrationId("google").clientId(CLIENT_ID)
                 .clientSecret("secreto").authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                 .redirectUri("http://localhost/login/oauth2/code/google").scope("openid")
                 .authorizationUri(ISSUER + "/auth").tokenUri(ISSUER + "/token").issuerUri(ISSUER).build();
 
-        assertThatThrownBy(() -> new ResilientOidcIdTokenDecoderFactory().createDecoder(sinJwkSet))
+        assertThatThrownBy(() -> new ResilientOidcIdTokenDecoderFactory().createDecoder(withoutJwkSet))
                 .isInstanceOf(RuntimeException.class);
     }
 
     /** Servidor local que entrega el JWK set tras el retardo indicado y cuenta cuántas veces se le pide. */
-    private String arrancarServidorDeClaves(Duration retardo, AtomicInteger descargas) throws IOException {
+    private String startKeyServer(Duration delay, AtomicInteger downloads) throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/certs", exchange -> {
-            descargas.incrementAndGet();
-            esperar(retardo);
-            byte[] cuerpo = jwkSetJson.getBytes(StandardCharsets.UTF_8);
+            downloads.incrementAndGet();
+            waitFor(delay);
+            byte[] body = jwkSetJson.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, cuerpo.length);
-            try (OutputStream salida = exchange.getResponseBody()) {
-                salida.write(cuerpo);
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream output = exchange.getResponseBody()) {
+                output.write(body);
             }
         });
         server.start();
         return "http://127.0.0.1:" + server.getAddress().getPort() + "/certs";
     }
 
-    private static void esperar(Duration retardo) {
-        if (retardo.isZero()) {
+    private static void waitFor(Duration delay) {
+        if (delay.isZero()) {
             return;
         }
         try {
-            Thread.sleep(retardo.toMillis());
+            Thread.sleep(delay.toMillis());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

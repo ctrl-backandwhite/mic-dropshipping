@@ -62,40 +62,40 @@ class Cov05LegalUpdateNoticeServiceTest {
         ReflectionTestUtils.setField(service, "storefrontBaseUrl", "https://nx036.com");
     }
 
-    private static UserEntity usuario(String email, String idioma, boolean rechazaPublicidad) {
-        UserEntity u = UserEntity.builder().email(email).language(idioma).active(true)
-                .marketingOptOut(rechazaPublicidad).build();
+    private static UserEntity user(String email, String language, boolean rejectsMarketing) {
+        UserEntity u = UserEntity.builder().email(email).language(language).active(true)
+                .marketingOptOut(rejectsMarketing).build();
         u.setId(UUID.randomUUID());
         return u;
     }
 
     /** Versión aún no avisada: la consulta de control devuelve 0. */
-    private void versionNueva() {
+    private void newVersion() {
         when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(0);
     }
 
     @Test
     @DisplayName("una versión nueva se avisa a todas las cuentas activas")
-    void avisaALasCuentasActivas() {
-        versionNueva();
+    void notifiesActiveAccounts() {
+        newVersion();
         when(userRepository.findByActiveTrueAndDeletedAtIsNull())
-                .thenReturn(List.of(usuario("uno@test", "es", false), usuario("dos@test", "en", false)));
+                .thenReturn(List.of(user("uno@test", "es", false), user("dos@test", "en", false)));
 
-        service.avisarSiCambioLaVersion();
+        service.notifyIfVersionChanged();
 
         verify(emailQueue, times(2)).enqueue(anyString(), anyString(), eq("emails/legal-update"), any());
     }
 
     @Test
     @DisplayName("también lo recibe quien tiene la publicidad desactivada: no es marketing")
-    void alcanzaAQuienRechazoLaPublicidad() {
+    void reachesThoseWhoRejectedMarketing() {
         // Este es el caso que motiva el método propio del repositorio. Con la audiencia de marketing, el
         // usuario que rechazó las campañas se quedaba sin enterarse de que cambian sus condiciones.
-        versionNueva();
+        newVersion();
         when(userRepository.findByActiveTrueAndDeletedAtIsNull())
-                .thenReturn(List.of(usuario("rechaza@test", "es", true)));
+                .thenReturn(List.of(user("rechaza@test", "es", true)));
 
-        service.avisarSiCambioLaVersion();
+        service.notifyIfVersionChanged();
 
         verify(emailQueue).enqueue(eq("rechaza@test"), anyString(), eq("emails/legal-update"), any());
         verify(userRepository, never()).findByActiveTrueAndMarketingOptOutFalse();
@@ -103,10 +103,10 @@ class Cov05LegalUpdateNoticeServiceTest {
 
     @Test
     @DisplayName("una versión ya avisada no se repite en el siguiente arranque")
-    void noRepiteLaMismaVersion() {
+    void doesNotRepeatTheSameVersion() {
         when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(1);
 
-        service.avisarSiCambioLaVersion();
+        service.notifyIfVersionChanged();
 
         verify(userRepository, never()).findByActiveTrueAndDeletedAtIsNull();
         verify(emailQueue, never()).enqueue(anyString(), anyString(), anyString(), any());
@@ -114,11 +114,11 @@ class Cov05LegalUpdateNoticeServiceTest {
 
     @Test
     @DisplayName("la versión se marca como avisada ANTES de encolar, para que un fallo a mitad no repita el envío")
-    void marcaAntesDeEnviar() {
-        versionNueva();
-        when(userRepository.findByActiveTrueAndDeletedAtIsNull()).thenReturn(List.of(usuario("uno@test", "es", false)));
+    void marksBeforeSending() {
+        newVersion();
+        when(userRepository.findByActiveTrueAndDeletedAtIsNull()).thenReturn(List.of(user("uno@test", "es", false)));
 
-        service.avisarSiCambioLaVersion();
+        service.notifyIfVersionChanged();
 
         // Si se marcara al final, un fallo a mitad del barrido dejaría la versión sin registrar y el
         // siguiente arranque volvería a mandarlo TODO, incluidos los que ya lo recibieron.
@@ -128,53 +128,53 @@ class Cov05LegalUpdateNoticeServiceTest {
     @Test
     @DisplayName("el correo va en el idioma del usuario y lleva los dos documentos")
     @SuppressWarnings("unchecked")
-    void correoEnSuIdiomaYConAmbosEnlaces() {
-        versionNueva();
-        when(userRepository.findByActiveTrueAndDeletedAtIsNull()).thenReturn(List.of(usuario("de@test", "de", false)));
+    void emailInTheirLanguageWithBothLinks() {
+        newVersion();
+        when(userRepository.findByActiveTrueAndDeletedAtIsNull()).thenReturn(List.of(user("de@test", "de", false)));
 
-        service.avisarSiCambioLaVersion();
+        service.notifyIfVersionChanged();
 
-        ArgumentCaptor<String> asunto = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> subject = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
-        verify(emailQueue).enqueue(eq("de@test"), asunto.capture(), anyString(), vars.capture());
+        verify(emailQueue).enqueue(eq("de@test"), subject.capture(), anyString(), vars.capture());
 
-        assertThat(asunto.getValue()).isEqualTo("Wir haben unsere AGB und Datenschutzerklärung aktualisiert");
+        assertThat(subject.getValue()).isEqualTo("Wir haben unsere AGB und Datenschutzerklärung aktualisiert");
         assertThat(vars.getValue()).containsEntry("privacyUrl", "https://nx036.com/legal/privacy")
                 .containsEntry("termsUrl", "https://nx036.com/legal/terms").containsEntry("version", VERSION);
     }
 
     @Test
     @DisplayName("una cuenta sin correo no rompe el barrido de las demás")
-    void unaCuentaSinCorreoNoDetieneElResto() {
-        versionNueva();
-        UserEntity sinCorreo = usuario(null, "es", false);
+    void anAccountWithoutEmailDoesNotStopTheRest() {
+        newVersion();
+        UserEntity withoutEmail = user(null, "es", false);
         when(userRepository.findByActiveTrueAndDeletedAtIsNull())
-                .thenReturn(List.of(sinCorreo, usuario("bueno@test", "es", false)));
+                .thenReturn(List.of(withoutEmail, user("bueno@test", "es", false)));
 
-        service.avisarSiCambioLaVersion();
+        service.notifyIfVersionChanged();
 
         verify(emailQueue, times(1)).enqueue(anyString(), anyString(), anyString(), any());
     }
 
     @Test
     @DisplayName("una cuenta ya borrada no recibe el aviso")
-    void laCuentaBorradaNoRecibeNada() {
-        versionNueva();
-        UserEntity borrada = usuario("borrada@test", "es", false);
-        borrada.setDeletedAt(Instant.now());
-        when(userRepository.findByActiveTrueAndDeletedAtIsNull()).thenReturn(List.of(borrada));
+    void aDeletedAccountGetsNothing() {
+        newVersion();
+        UserEntity deleted = user("borrada@test", "es", false);
+        deleted.setDeletedAt(Instant.now());
+        when(userRepository.findByActiveTrueAndDeletedAtIsNull()).thenReturn(List.of(deleted));
 
-        service.avisarSiCambioLaVersion();
+        service.notifyIfVersionChanged();
 
         verify(emailQueue, never()).enqueue(anyString(), anyString(), anyString(), any());
     }
 
     @Test
     @DisplayName("con el aviso apagado no se consulta siquiera la base de usuarios")
-    void apagadoNoHaceNada() {
+    void whenOffItDoesNothing() {
         ReflectionTestUtils.setField(service, "notifyOnChange", false);
 
-        service.avisarSiCambioLaVersion();
+        service.notifyIfVersionChanged();
 
         verify(jdbcTemplate, never()).queryForObject(anyString(), eq(Integer.class), any(Object[].class));
         verify(emailQueue, never()).enqueue(anyString(), anyString(), anyString(), any());

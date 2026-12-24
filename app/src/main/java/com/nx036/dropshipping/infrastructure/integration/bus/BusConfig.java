@@ -73,10 +73,10 @@ public class BusConfig {
     @Bean(defaultCandidate = false)
     public ConsumerFactory<String, String> busConsumerFactory(
             @Value("${nexadrop.bus.bootstrap-servers}") String servidores,
-            @Value("${nexadrop.bus.group-id:nexadrop-catalogo}") String grupo) {
+            @Value("${nexadrop.bus.group-id:nexadrop-catalogo}") String group) {
         Map<String, Object> props = new HashMap<>();
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, servidores);
-        props.put(ConsumerConfig.GROUP_ID_CONFIG, grupo);
+        props.put(ConsumerConfig.GROUP_ID_CONFIG, group);
         props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
         // Se recibe como texto y se interpreta a mano. Deserializar directo a la clase Java ataría
         // el mensaje a un tipo concreto: al renombrar o mover esa clase, los mensajes ya publicados
@@ -126,9 +126,9 @@ public class BusConfig {
      * entera y ningún producto posterior llega a la tienda, sin más señal que un registro que se
      * repite. Apartado, la propagación continúa y el mensaje queda guardado para mirarlo.
      */
-    private DefaultErrorHandler manejadorDeErrores(KafkaTemplate<String, Object> plantilla) {
-        DeadLetterPublishingRecoverer aDescartes = new DeadLetterPublishingRecoverer(plantilla,
-                (registro, excepcion) -> new TopicPartition(EventoBus.DESCARTES, -1));
+    private DefaultErrorHandler manejadorDeErrores(KafkaTemplate<String, Object> template) {
+        DeadLetterPublishingRecoverer aDescartes = new DeadLetterPublishingRecoverer(template,
+                (record, excepcion) -> new TopicPartition(BusEvent.DESCARTES, -1));
         // 5 intentos separados 15 s: cerca de un minuto de margen, suficiente para que llegue una
         // categoría que venía por detrás sin dejar la cola parada un cuarto de hora.
         DefaultErrorHandler manejador = new DefaultErrorHandler(aDescartes, new FixedBackOff(15_000L, 4));

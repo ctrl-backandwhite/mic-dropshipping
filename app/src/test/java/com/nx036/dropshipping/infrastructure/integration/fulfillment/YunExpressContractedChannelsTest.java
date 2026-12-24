@@ -26,64 +26,64 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class YunExpressContractedChannelsTest {
 
-    private static final List<RateOption> COTIZADOS = List.of(rate("FZZXR", "55.00", 4, 14),
+    private static final List<RateOption> QUOTED_ONES = List.of(rate("FZZXR", "55.00", 4, 14),
             rate("THPHR", "57.50", 5, 25), rate("BKPHR", "73.00", 3, 8), rate("MUZXR", "80.00", 6, 12));
 
     private static RateOption rate(String code, String amount, int min, int max) {
         return new RateOption(code, code, new BigDecimal(amount), "RMB", min, max);
     }
 
-    private static List<String> codigos(List<RateOption> rates) {
+    private static List<String> codes(List<RateOption> rates) {
         return rates.stream().map(RateOption::productCode).toList();
     }
 
     @Test
     @DisplayName("con la lista puesta solo quedan los canales contratados, de más barato a más caro")
-    void soloQuedanLosContratados() {
-        List<RateOption> r = YunExpressFulfillmentService.contractedRates(COTIZADOS, Set.of("FZZXR", "THPHR"));
+    void onlyContractedOnesRemain() {
+        List<RateOption> r = YunExpressFulfillmentService.contractedRates(QUOTED_ONES, Set.of("FZZXR", "THPHR"));
 
-        assertThat(codigos(r)).containsExactly("FZZXR", "THPHR");
+        assertThat(codes(r)).containsExactly("FZZXR", "THPHR");
     }
 
     @Test
     @DisplayName("sin lista no se filtra nada: hay cuentas y entornos sin esta restricción")
-    void sinListaNoSeFiltra() {
-        assertThat(codigos(YunExpressFulfillmentService.contractedRates(COTIZADOS, Set.of()))).containsExactly("FZZXR",
+    void withoutAListNothingIsFiltered() {
+        assertThat(codes(YunExpressFulfillmentService.contractedRates(QUOTED_ONES, Set.of()))).containsExactly("FZZXR",
                 "THPHR", "BKPHR", "MUZXR");
-        assertThat(codigos(YunExpressFulfillmentService.contractedRates(COTIZADOS, null))).hasSize(4);
+        assertThat(codes(YunExpressFulfillmentService.contractedRates(QUOTED_ONES, null))).hasSize(4);
     }
 
     @Test
     @DisplayName("el código se compara sin distinguir mayúsculas ni espacios de más")
-    void toleraMayusculasYEspacios() {
-        List<RateOption> r = YunExpressFulfillmentService.contractedRates(COTIZADOS, Set.of(" fzzxr "));
+    void toleratesUpperCaseAndSpaces() {
+        List<RateOption> r = YunExpressFulfillmentService.contractedRates(QUOTED_ONES, Set.of(" fzzxr "));
 
-        assertThat(codigos(r)).containsExactly("FZZXR");
+        assertThat(codes(r)).containsExactly("FZZXR");
     }
 
     @Test
     @DisplayName("la comparación es exacta: una variante no entra por parecerse a un canal contratado")
-    void unaVarianteNoEntraPorParecido() {
+    void aVariantDoesNotGetInBySimilarity() {
         // `FZZXR-AMZ` es la misma línea de ropa por la red de Amazon, y exige SU número de IOSS: que se
         // llame parecido no la hace utilizable. Si algún día se contrata, se añade a la lista y ya está.
-        List<RateOption> conVariante = List.of(rate("FZZXR-AMZ", "55.00", 4, 10), rate("THPHR", "57.50", 5, 25));
+        List<RateOption> withVariant = List.of(rate("FZZXR-AMZ", "55.00", 4, 10), rate("THPHR", "57.50", 5, 25));
 
-        assertThat(codigos(YunExpressFulfillmentService.contractedRates(conVariante, Set.of("FZZXR")))).isEmpty();
+        assertThat(codes(YunExpressFulfillmentService.contractedRates(withVariant, Set.of("FZZXR")))).isEmpty();
     }
 
     @Test
     @DisplayName("un destino sin ningún canal contratado se queda sin opciones, y no se inventa una")
-    void unDestinoSinCanalContratadoSeQuedaSinOpciones() {
+    void aDestinationWithoutContractedChannelGetsNoOptions() {
         // Preferible a ofrecer un canal que no se puede usar: sin opciones, la cotización cae a la tabla
         // de zonas y el destino se puede apagar; con una opción falsa, se cobra un envío imposible.
-        List<RateOption> soloNoContratados = List.of(rate("MUZXR", "80.00", 6, 12));
+        List<RateOption> onlyNotContracted = List.of(rate("MUZXR", "80.00", 6, 12));
 
-        assertThat(YunExpressFulfillmentService.contractedRates(soloNoContratados, Set.of("FZZXR", "THPHR"))).isEmpty();
+        assertThat(YunExpressFulfillmentService.contractedRates(onlyNotContracted, Set.of("FZZXR", "THPHR"))).isEmpty();
     }
 
     @Test
     @DisplayName("una cotización vacía no revienta")
-    void toleraLaCotizacionVacia() {
+    void toleratesAnEmptyQuote() {
         assertThat(YunExpressFulfillmentService.contractedRates(List.of(), Set.of("FZZXR"))).isEmpty();
         assertThat(YunExpressFulfillmentService.contractedRates(null, Set.of("FZZXR"))).isEmpty();
     }

@@ -128,7 +128,7 @@ class Cov06OrderUseCaseImplTest {
     @Mock
     FulfillmentRouter router;
     @Mock
-    FulfillmentProviderSelector transportistas;
+    FulfillmentProviderSelector carriers;
     @Mock
     CheckoutTotalsService checkoutTotalsService;
     @Mock
@@ -159,31 +159,31 @@ class Cov06OrderUseCaseImplTest {
     OrderUseCaseImpl useCase;
 
     /** Almacén en memoria que hace que save()/findById() se comporten como el adaptador real. */
-    private final Map<UUID, Order> guardadas = new HashMap<>();
+    private final Map<UUID, Order> storedOnes = new HashMap<>();
 
     @BeforeEach
-    void preparar() {
+    void prepare() {
         // Sin bolsas asignadas: estas pruebas no miden la subvención, y un mock sin preparar devolvería
         // null donde el contrato dice que siempre hay dos importes.
         org.mockito.Mockito.lenient().when(productSubsidyService.bagsFor(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(com.nx036.dropshipping.application.service.ProductSubsidyService.Bags.NONE);
-        when(router.algunoLlegaA(anyString())).thenReturn(true);
-        when(router.cotizar(any(), any(FulfillmentProvider.ParcelSpec.class), anyList()))
+        when(router.anyReaches(anyString())).thenReturn(true);
+        when(router.quote(any(), any(FulfillmentProvider.ParcelSpec.class), anyList()))
                 .thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress", "Standard", 7, 15, "EU",
                         List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
-        when(checkoutTotalsService.computeConTope(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
+        when(checkoutTotalsService.computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
                 any(), any(), any()))
-                .thenAnswer(inv -> new CheckoutTotalsService.ConTope(totalesNeutros(inv.getArgument(5)),
+                .thenAnswer(inv -> new CheckoutTotalsService.WithLimit(neutralTotals(inv.getArgument(5)),
                         inv.getArgument(4), null, 1));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> {
             Order o = inv.getArgument(0);
             if (o.getId() == null) {
                 o.setId(UUID.randomUUID());
             }
-            guardadas.put(o.getId(), o);
+            storedOnes.put(o.getId(), o);
             return o;
         });
-        when(orderRepository.findById(any())).thenAnswer(inv -> Optional.ofNullable(guardadas.get(inv.getArgument(0))));
+        when(orderRepository.findById(any())).thenAnswer(inv -> Optional.ofNullable(storedOnes.get(inv.getArgument(0))));
         when(orderRepository.findByIdForUpdate(any())).thenAnswer(inv -> orderRepository.findById(inv.getArgument(0)));
     }
 
@@ -194,21 +194,21 @@ class Cov06OrderUseCaseImplTest {
      * correo de confirmación. Es el único método que cobra aquí; los demás salen a la pasarela.
      */
     @Test
-    void elCheckoutConMonederoCobraElTotalYDejaElPedidoPagado() {
+    void walletCheckoutChargesTheTotalAndLeavesTheOrderPaid() {
         UUID userId = UUID.randomUUID();
-        ProductEntity producto = producto("12.50");
-        prepararCatalogo(producto, "12.50");
-        when(userRepository.findById(userId)).thenReturn(Optional.of(usuario("comprador@x.com", "es")));
+        ProductEntity product = producto("12.50");
+        prepareCatalog(product, "12.50");
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user("comprador@x.com", "es")));
 
-        Order pedido = useCase.checkout(userId, checkout(producto.getId(), 2, "WALLET"), "idem-1");
+        Order order = useCase.checkout(userId, checkout(product.getId(), 2, "WALLET"), "idem-1");
 
-        assertThat(pedido.getStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
         // La clave de idempotencia del cargo va ACOTADA AL PEDIDO, no a la del cliente: así no se puede
         // reutilizar la misma clave entre pedidos distintos para colar cargos a cero. Y la compone
         // WalletUseCase, no este camino: el pago posterior del mismo pedido entra por otro sitio y antes
         // cada uno usaba su prefijo, de modo que el monedero no deduplicaba y se debitaba dos veces.
         verify(walletUseCase).charge(eq(userId), eq(2500L), any(),
-                eq(WalletUseCase.claveDeCargoDePedido(pedido.getId())), anyString());
+                eq(WalletUseCase.orderChargeKey(order.getId())), anyString());
         // El dinero está cobrado → la mercancía entra en la cola de compras de 1688. Sin esta llamada el
         // freno veía cero compras, trataba el pedido como antiguo y dejaba emitir la guía sin comprar.
         verify(supplierPurchaseService).planPurchases(any(Order.class));
@@ -217,15 +217,15 @@ class Cov06OrderUseCaseImplTest {
 
     /** Tarjeta/PayPal: el pedido queda PENDIENTE y NO se toca el monedero (el cobro va por la pasarela). */
     @Test
-    void elCheckoutConTarjetaNoCobraDelMonedero() {
+    void cardCheckoutDoesNotChargeTheWallet() {
         UUID userId = UUID.randomUUID();
-        ProductEntity producto = producto("12.50");
-        prepararCatalogo(producto, "12.50");
-        when(userRepository.findById(userId)).thenReturn(Optional.of(usuario("comprador@x.com", "es")));
+        ProductEntity product = producto("12.50");
+        prepareCatalog(product, "12.50");
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user("comprador@x.com", "es")));
 
-        Order pedido = useCase.checkout(userId, checkout(producto.getId(), 1, "CARD"), null);
+        Order order = useCase.checkout(userId, checkout(product.getId(), 1, "CARD"), null);
 
-        assertThat(pedido.getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING);
         verify(walletUseCase, never()).charge(any(), anyLong(), any(), anyString(), anyString());
         verify(orderEmailService, never()).paymentConfirmed(any(), anyString(), anyString(), anyString());
         // NO se avisa de nada todavía (15-oct-2026). Decirle «hemos recibido tu pedido» a quien aún no
@@ -242,20 +242,20 @@ class Cov06OrderUseCaseImplTest {
      * comisión del afiliado. Sin esto, abandonar la pasarela y reintentar dejaba dos pedidos.
      */
     @Test
-    void elMismoCarritoReintentadoReutilizaElPedidoYNoDuplicaAvisos() {
+    void retryingTheSameCartReusesTheOrderAndDoesNotDuplicateNotices() {
         UUID userId = UUID.randomUUID();
-        UUID pedidoId = UUID.randomUUID();
-        ProductEntity producto = producto("12.50");
-        Order existente = Order.builder().id(pedidoId).orderNumber("NX-1").status(OrderStatus.PENDING).currency("USD")
+        UUID orderId = UUID.randomUUID();
+        ProductEntity product = producto("12.50");
+        Order existing = Order.builder().id(orderId).orderNumber("NX-1").status(OrderStatus.PENDING).currency("USD")
                 .subtotalCents(1250).totalCents(1250).items(new ArrayList<>()).build();
-        CustomerOrderEntity entidad = new CustomerOrderEntity();
-        entidad.setId(pedidoId);
+        CustomerOrderEntity entity = new CustomerOrderEntity();
+        entity.setId(orderId);
         when(orderEntityRepository.findFirstByUserIdAndIdempotencyKeyAndStatusInOrderByCreatedAtDesc(eq(userId),
-                eq("idem-1"), any())).thenReturn(Optional.of(entidad));
-        when(orderRepository.findById(pedidoId)).thenReturn(Optional.of(existente));
-        when(userRepository.findById(userId)).thenReturn(Optional.of(usuario("comprador@x.com", "es")));
+                eq("idem-1"), any())).thenReturn(Optional.of(entity));
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(existing));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user("comprador@x.com", "es")));
 
-        useCase.checkout(userId, checkout(producto.getId(), 1, "CARD"), "idem-1");
+        useCase.checkout(userId, checkout(product.getId(), 1, "CARD"), "idem-1");
 
         verify(productRepository, never()).findById(any());
         verify(notificationsPublisher, never()).orderPlaced(any(), anyString(), anyString(), anyString(), anyString(),
@@ -265,17 +265,17 @@ class Cov06OrderUseCaseImplTest {
 
     /** La clave de idempotencia se sella en el pedido nuevo; si no, el reintento crearía un duplicado. */
     @Test
-    void elCheckoutSellaLaClaveDeIdempotenciaEnElPedidoNuevo() {
+    void checkoutStampsTheIdempotencyKeyOnTheNewOrder() {
         UUID userId = UUID.randomUUID();
-        ProductEntity producto = producto("12.50");
-        prepararCatalogo(producto, "12.50");
-        CustomerOrderEntity entidad = new CustomerOrderEntity();
-        when(orderEntityRepository.findById(any())).thenReturn(Optional.of(entidad));
+        ProductEntity product = producto("12.50");
+        prepareCatalog(product, "12.50");
+        CustomerOrderEntity entity = new CustomerOrderEntity();
+        when(orderEntityRepository.findById(any())).thenReturn(Optional.of(entity));
 
-        useCase.checkout(userId, checkout(producto.getId(), 1, "CARD"), "  idem-7  ");
+        useCase.checkout(userId, checkout(product.getId(), 1, "CARD"), "  idem-7  ");
 
-        assertThat(entidad.getIdempotencyKey()).isEqualTo("idem-7"); // recortada
-        verify(orderEntityRepository).save(entidad);
+        assertThat(entity.getIdempotencyKey()).isEqualTo("idem-7"); // recortada
+        verify(orderEntityRepository).save(entity);
     }
 
     /**
@@ -284,32 +284,32 @@ class Cov06OrderUseCaseImplTest {
      * la plataforma no ingresa.
      */
     @Test
-    void laComisionDeAfiliadoSeCalculaSobreElProductoSinEnvioNiImpuesto() {
+    void theAffiliateCommissionIsComputedOnTheProductWithoutShippingOrTax() {
         UUID userId = UUID.randomUUID();
-        ProductEntity producto = producto("100.00");
-        prepararCatalogo(producto, "100.00");
+        ProductEntity product = producto("100.00");
+        prepareCatalog(product, "100.00");
         when(affiliateProgramService.referralDiscountCents(userId, 10000L)).thenReturn(1000L);
-        when(router.cotizar(any(), any(FulfillmentProvider.ParcelSpec.class), anyList()))
+        when(router.quote(any(), any(FulfillmentProvider.ParcelSpec.class), anyList()))
                 .thenReturn(new ShippingQuote(true, "ES", 500, "YUN", "STD", 5, 10, "EU",
                         List.of(new ShippingOption("THPHR", "Global line", 500, 5, 10, "YUNEXPRESS"))));
 
-        useCase.checkout(userId, checkout(producto.getId(), 1, "CARD"), null);
+        useCase.checkout(userId, checkout(product.getId(), 1, "CARD"), null);
 
         verify(affiliateProgramService).onOrderPlaced(any(), eq(userId), eq(9000L), eq("USD"));
     }
 
     /** Una dirección guardada de OTRO usuario se responde 404: un 403 confirmaría que existe. */
     @Test
-    void unaDireccionGuardadaAjenaNoSeFiltraNiConfirma() {
+    void anotherUsersSavedAddressIsNotLeakedOrConfirmed() {
         UUID userId = UUID.randomUUID();
-        UUID direccionId = UUID.randomUUID();
-        UserAddressEntity ajena = new UserAddressEntity();
-        ajena.setUser(usuario("otro@x.com", "es"));
-        ajena.setCountry("ES");
-        when(userAddressRepository.findById(direccionId)).thenReturn(Optional.of(ajena));
+        UUID addressId = UUID.randomUUID();
+        UserAddressEntity foreign = new UserAddressEntity();
+        foreign.setUser(user("otro@x.com", "es"));
+        foreign.setCountry("ES");
+        when(userAddressRepository.findById(addressId)).thenReturn(Optional.of(foreign));
         MeCheckoutDtoIn req = checkout(UUID.randomUUID(), 1, "CARD");
         req.setShippingAddressInline(null);
-        req.setShippingAddressId(direccionId);
+        req.setShippingAddressId(addressId);
 
         assertThatThrownBy(() -> useCase.checkout(userId, req, null)).isInstanceOf(NotFoundException.class);
         verify(orderRepository, never()).save(any(Order.class));
@@ -317,62 +317,62 @@ class Cov06OrderUseCaseImplTest {
 
     /** Desde una direccion guardada, el numero de casa y el email de la direccion pasan al pedido. */
     @Test
-    void elCheckoutDesdeUnaDireccionGuardadaCopiaElNumeroDeCasaYSuEmail() {
+    void checkoutFromASavedAddressCopiesTheHouseNumberAndItsEmail() {
         UUID userId = UUID.randomUUID();
-        ProductEntity producto = producto("12.50");
-        prepararCatalogo(producto, "12.50");
-        UserEntity cuenta = usuario("cuenta@x.com", "es");
-        cuenta.setId(userId);
-        when(userRepository.findById(userId)).thenReturn(Optional.of(cuenta));
-        UUID direccionId = UUID.randomUUID();
-        UserAddressEntity guardada = direccionGuardada(cuenta, "destinatario@x.com");
-        when(userAddressRepository.findById(direccionId)).thenReturn(Optional.of(guardada));
-        MeCheckoutDtoIn req = checkout(producto.getId(), 1, "WALLET");
+        ProductEntity product = producto("12.50");
+        prepareCatalog(product, "12.50");
+        UserEntity account = user("cuenta@x.com", "es");
+        account.setId(userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(account));
+        UUID addressId = UUID.randomUUID();
+        UserAddressEntity stored = savedAddress(account, "destinatario@x.com");
+        when(userAddressRepository.findById(addressId)).thenReturn(Optional.of(stored));
+        MeCheckoutDtoIn req = checkout(product.getId(), 1, "WALLET");
         req.setShippingAddressInline(null);
-        req.setShippingAddressId(direccionId);
+        req.setShippingAddressId(addressId);
 
-        Order pedido = useCase.checkout(userId, req, "idem-casa");
+        Order order = useCase.checkout(userId, req, "idem-casa");
 
-        assertThat(pedido.getShippingHouseNumber()).isEqualTo("221B");
-        assertThat(pedido.getShippingLine1()).isEqualTo("Calle Mayor");
-        assertThat(pedido.getShippingEmail()).isEqualTo("destinatario@x.com");
+        assertThat(order.getShippingHouseNumber()).isEqualTo("221B");
+        assertThat(order.getShippingLine1()).isEqualTo("Calle Mayor");
+        assertThat(order.getShippingEmail()).isEqualTo("destinatario@x.com");
     }
 
     /** Una direccion guardada sin email (anterior al campo) usa el de la cuenta del comprador. */
     @Test
-    void laDireccionGuardadaSinEmailUsaElDeLaCuentaDelComprador() {
+    void aSavedAddressWithoutEmailUsesTheBuyerAccountEmail() {
         UUID userId = UUID.randomUUID();
-        ProductEntity producto = producto("12.50");
-        prepararCatalogo(producto, "12.50");
-        UserEntity cuenta = usuario("cuenta@x.com", "es");
-        cuenta.setId(userId);
-        when(userRepository.findById(userId)).thenReturn(Optional.of(cuenta));
-        UUID direccionId = UUID.randomUUID();
-        when(userAddressRepository.findById(direccionId)).thenReturn(Optional.of(direccionGuardada(cuenta, null)));
-        MeCheckoutDtoIn req = checkout(producto.getId(), 1, "WALLET");
+        ProductEntity product = producto("12.50");
+        prepareCatalog(product, "12.50");
+        UserEntity account = user("cuenta@x.com", "es");
+        account.setId(userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(account));
+        UUID addressId = UUID.randomUUID();
+        when(userAddressRepository.findById(addressId)).thenReturn(Optional.of(savedAddress(account, null)));
+        MeCheckoutDtoIn req = checkout(product.getId(), 1, "WALLET");
         req.setShippingAddressInline(null);
-        req.setShippingAddressId(direccionId);
+        req.setShippingAddressId(addressId);
 
-        Order pedido = useCase.checkout(userId, req, "idem-casa-2");
+        Order order = useCase.checkout(userId, req, "idem-casa-2");
 
-        assertThat(pedido.getShippingEmail()).isEqualTo("cuenta@x.com");
+        assertThat(order.getShippingEmail()).isEqualTo("cuenta@x.com");
     }
 
-    private static UserAddressEntity direccionGuardada(UserEntity dueno, String email) {
-        UserAddressEntity guardada = new UserAddressEntity();
-        guardada.setUser(dueno);
-        guardada.setFullName("Ana Pérez");
-        guardada.setLine1("Calle Mayor");
-        guardada.setHouseNumber("221B");
-        guardada.setEmail(email);
-        guardada.setCity("Madrid");
-        guardada.setPostalCode("28001");
-        guardada.setCountry("ES");
-        return guardada;
+    private static UserAddressEntity savedAddress(UserEntity owner, String email) {
+        UserAddressEntity stored = new UserAddressEntity();
+        stored.setUser(owner);
+        stored.setFullName("Ana Pérez");
+        stored.setLine1("Calle Mayor");
+        stored.setHouseNumber("221B");
+        stored.setEmail(email);
+        stored.setCity("Madrid");
+        stored.setPostalCode("28001");
+        stored.setCountry("ES");
+        return stored;
     }
 
     @Test
-    void elCheckoutSinDireccionDeEnvioSeRechaza() {
+    void checkoutWithoutShippingAddressIsRejected() {
         UUID userId = UUID.randomUUID();
         MeCheckoutDtoIn req = checkout(UUID.randomUUID(), 1, "CARD");
         req.setShippingAddressInline(null);
@@ -385,11 +385,11 @@ class Cov06OrderUseCaseImplTest {
      * hecho que habría que reembolsar a mano.
      */
     @Test
-    void aUnDestinoSinTransporteNoSeCreaNiSeCobraNada() {
+    void nothingIsCreatedOrChargedForADestinationWithoutShipping() {
         UUID userId = UUID.randomUUID();
-        when(router.algunoLlegaA("CU")).thenReturn(false);
+        when(router.anyReaches("CU")).thenReturn(false);
         MeCheckoutDtoIn req = checkout(UUID.randomUUID(), 1, "WALLET");
-        req.setShippingAddressInline(direccion("CU"));
+        req.setShippingAddressInline(address("CU"));
 
         assertThatThrownBy(() -> useCase.checkout(userId, req, null)).isInstanceOf(BusinessException.class);
         verify(orderRepository, never()).save(any(Order.class));
@@ -403,22 +403,22 @@ class Cov06OrderUseCaseImplTest {
      * cobraba por una fracción de su valor. Se valida en el dominio, no solo en el DTO.
      */
     @Test
-    void seRechazaUnaCantidadPorLineaFueraDeRango() {
-        ProductEntity producto = producto("10.00");
-        CreateOrderRequest cero = pedidoDe(producto.getId(), 0);
-        CreateOrderRequest desbordante = pedidoDe(producto.getId(), 100_001);
+    void anOutOfRangeQuantityPerLineIsRejected() {
+        ProductEntity product = producto("10.00");
+        CreateOrderRequest cero = orderOf(product.getId(), 0);
+        CreateOrderRequest overflowing = orderOf(product.getId(), 100_001);
 
         assertThatThrownBy(() -> useCase.createOrder(null, null, cero)).isInstanceOf(BusinessException.class)
                 .hasMessageContaining("cantidad por línea");
-        assertThatThrownBy(() -> useCase.createOrder(null, null, desbordante)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> useCase.createOrder(null, null, overflowing)).isInstanceOf(BusinessException.class);
         verify(productRepository, never()).findById(any());
     }
 
     @Test
-    void unPedidoSinLineasSeRechaza() {
-        CreateOrderRequest vacio = new CreateOrderRequest("EXT", direccion("ES"), null, List.of(), null);
+    void anOrderWithoutLinesIsRejected() {
+        CreateOrderRequest empty = new CreateOrderRequest("EXT", address("ES"), null, List.of(), null);
 
-        assertThatThrownBy(() -> useCase.createOrder(null, null, vacio)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> useCase.createOrder(null, null, empty)).isInstanceOf(BusinessException.class);
     }
 
     /**
@@ -426,32 +426,32 @@ class Cov06OrderUseCaseImplTest {
      * espejada en nuestro almacenamiento antes que la del proveedor, que caduca.
      */
     @Test
-    void laLineaCongelaLaFotoDeLaVarianteAntesQueLaDelProducto() {
-        ProductEntity producto = producto("10.00");
-        producto.setImages(new ArrayList<>(List.of(imagen("https://1688/producto.jpg"))));
-        ProductVariantEntity variante = ProductVariantEntity.builder().product(producto).sku("V1")
+    void theLineFreezesTheVariantPhotoBeforeTheProductPhoto() {
+        ProductEntity product = producto("10.00");
+        product.setImages(new ArrayList<>(List.of(imagen("https://1688/producto.jpg"))));
+        ProductVariantEntity variant = ProductVariantEntity.builder().product(product).sku("V1")
                 .price(new BigDecimal("10.00")).active(true).imageCdnUrl("https://cdn/variante.jpg")
                 .imageSourceUrl("https://1688/variante.jpg").build();
-        variante.setId(UUID.randomUUID());
-        prepararCatalogo(producto, "10.00");
-        when(variantRepository.findById(variante.getId())).thenReturn(Optional.of(variante));
+        variant.setId(UUID.randomUUID());
+        prepareCatalog(product, "10.00");
+        when(variantRepository.findById(variant.getId())).thenReturn(Optional.of(variant));
 
-        Order pedido = useCase.createOrder(null, null, new CreateOrderRequest("EXT", direccion("ES"), null,
-                List.of(new OrderItemInput(producto.getId(), variante.getId(), 1)), null));
+        Order order = useCase.createOrder(null, null, new CreateOrderRequest("EXT", address("ES"), null,
+                List.of(new OrderItemInput(product.getId(), variant.getId(), 1)), null));
 
-        assertThat(pedido.getItems().get(0).getImageUrlSnapshot()).isEqualTo("https://cdn/variante.jpg");
+        assertThat(order.getItems().get(0).getImageUrlSnapshot()).isEqualTo("https://cdn/variante.jpg");
     }
 
     /** Sin variante (o sin foto en ella) se congela la primera imagen del producto. */
     @Test
-    void sinVarianteSeCongelaLaPrimeraImagenDelProducto() {
-        ProductEntity producto = producto("10.00");
-        producto.setImages(new ArrayList<>(List.of(imagen("https://1688/producto.jpg"))));
-        prepararCatalogo(producto, "10.00");
+    void withoutVariantTheFirstProductImageIsFrozen() {
+        ProductEntity product = producto("10.00");
+        product.setImages(new ArrayList<>(List.of(imagen("https://1688/producto.jpg"))));
+        prepareCatalog(product, "10.00");
 
-        Order pedido = useCase.createOrder(null, null, pedidoDe(producto.getId(), 1));
+        Order order = useCase.createOrder(null, null, orderOf(product.getId(), 1));
 
-        assertThat(pedido.getItems().get(0).getImageUrlSnapshot()).isEqualTo("https://1688/producto.jpg");
+        assertThat(order.getItems().get(0).getImageUrlSnapshot()).isEqualTo("https://1688/producto.jpg");
     }
 
     /**
@@ -459,52 +459,52 @@ class Cov06OrderUseCaseImplTest {
      * salgan en un solo idioma coherente.
      */
     @Test
-    void elTituloSeCongelaEnElIdiomaDelComprador() {
+    void theTitleIsFrozenInTheBuyerLanguage() {
         UUID userId = UUID.randomUUID();
-        ProductEntity producto = producto("10.00");
-        producto.setTranslations(new ArrayList<>(
-                List.of(traduccion(producto, "en", "Blue jacket"), traduccion(producto, "fr", "Veste bleue"))));
-        prepararCatalogo(producto, "10.00");
-        when(userRepository.findById(userId)).thenReturn(Optional.of(usuario("fr@x.com", "fr")));
+        ProductEntity product = producto("10.00");
+        product.setTranslations(new ArrayList<>(
+                List.of(traduccion(product, "en", "Blue jacket"), traduccion(product, "fr", "Veste bleue"))));
+        prepareCatalog(product, "10.00");
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user("fr@x.com", "fr")));
 
-        Order pedido = useCase.createOrder(null, userId, pedidoDe(producto.getId(), 1));
+        Order order = useCase.createOrder(null, userId, orderOf(product.getId(), 1));
 
-        assertThat(pedido.getItems().get(0).getTitleSnapshot()).isEqualTo("Veste bleue");
+        assertThat(order.getItems().get(0).getTitleSnapshot()).isEqualTo("Veste bleue");
     }
 
     /** Sin traducción en el idioma del comprador se cae a inglés antes que al chino. */
     @Test
-    void sinTraduccionEnSuIdiomaElTituloCaeAIngles() {
+    void withoutTranslationInTheirLanguageTheTitleFallsBackToEnglish() {
         UUID userId = UUID.randomUUID();
-        ProductEntity producto = producto("10.00");
-        producto.setTranslations(new ArrayList<>(List.of(traduccion(producto, "en", "Blue jacket"))));
-        prepararCatalogo(producto, "10.00");
-        when(userRepository.findById(userId)).thenReturn(Optional.of(usuario("nl@x.com", "nl")));
+        ProductEntity product = producto("10.00");
+        product.setTranslations(new ArrayList<>(List.of(traduccion(product, "en", "Blue jacket"))));
+        prepareCatalog(product, "10.00");
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user("nl@x.com", "nl")));
 
-        Order pedido = useCase.createOrder(null, userId, pedidoDe(producto.getId(), 1));
+        Order order = useCase.createOrder(null, userId, orderOf(product.getId(), 1));
 
-        assertThat(pedido.getItems().get(0).getTitleSnapshot()).isEqualTo("Blue jacket");
+        assertThat(order.getItems().get(0).getTitleSnapshot()).isEqualTo("Blue jacket");
     }
 
     /** Sin ninguna traducción queda el título chino: es lo único que hay, pero nunca se guarda vacío. */
     @Test
-    void sinNingunaTraduccionQuedaElTituloChino() {
-        ProductEntity producto = producto("10.00");
-        prepararCatalogo(producto, "10.00");
+    void withoutAnyTranslationTheChineseTitleRemains() {
+        ProductEntity product = producto("10.00");
+        prepareCatalog(product, "10.00");
 
-        Order pedido = useCase.createOrder(null, null, pedidoDe(producto.getId(), 1));
+        Order order = useCase.createOrder(null, null, orderOf(product.getId(), 1));
 
-        assertThat(pedido.getItems().get(0).getTitleSnapshot()).isEqualTo("蓝色外套");
+        assertThat(order.getItems().get(0).getTitleSnapshot()).isEqualTo("蓝色外套");
     }
 
     /* ============================ transiciones de estado ============================ */
 
     /** "En camino" solo desde "enviado al proveedor": marcarlo antes mentiría al cliente. */
     @Test
-    void soloSePuedeMarcarEnCaminoUnPedidoYaEnviadoAlProveedor() {
+    void onlyAnOrderSentToTheSupplierCanBeMarkedOnTheWay() {
         UUID id = UUID.randomUUID();
-        Order pagado = Order.builder().id(id).status(OrderStatus.PAID).build();
-        when(orderRepository.findById(id)).thenReturn(Optional.of(pagado));
+        Order paid = Order.builder().id(id).status(OrderStatus.PAID).build();
+        when(orderRepository.findById(id)).thenReturn(Optional.of(paid));
 
         assertThatThrownBy(() -> useCase.shipOrder(id)).isInstanceOf(BusinessException.class);
         verify(orderRepository, never()).save(any(Order.class));
@@ -512,7 +512,7 @@ class Cov06OrderUseCaseImplTest {
 
     /** La entrega solo desde "en camino", y al entregar se acredita la comisión del operador. */
     @Test
-    void alEntregarSeAcreditaLaComisionDelOperador() {
+    void deliveryCreditsTheOperatorCommission() {
         UUID id = UUID.randomUUID();
         Order enCamino = Order.builder().id(id).status(OrderStatus.SHIPPED).build();
         when(orderRepository.findById(id)).thenReturn(Optional.of(enCamino));
@@ -525,10 +525,10 @@ class Cov06OrderUseCaseImplTest {
     }
 
     @Test
-    void noSePuedeEntregarUnPedidoQueNoEstaEnCamino() {
+    void anOrderNotOnTheWayCannotBeDelivered() {
         UUID id = UUID.randomUUID();
-        Order reenviado = Order.builder().id(id).status(OrderStatus.FORWARDED).build();
-        when(orderRepository.findById(id)).thenReturn(Optional.of(reenviado));
+        Order resent = Order.builder().id(id).status(OrderStatus.FORWARDED).build();
+        when(orderRepository.findById(id)).thenReturn(Optional.of(resent));
 
         assertThatThrownBy(() -> useCase.deliverOrder(id)).isInstanceOf(BusinessException.class);
         verify(operatorCommissionService, never()).recordDelivery(any());
@@ -536,11 +536,11 @@ class Cov06OrderUseCaseImplTest {
 
     /** Cancelar dos veces no reembolsa dos veces: la segunda llamada es un no-op. */
     @Test
-    void cancelarUnPedidoYaCanceladoNoVuelveAReembolsar() {
+    void cancellingACancelledOrderDoesNotRefundAgain() {
         UUID id = UUID.randomUUID();
-        Order cancelado = Order.builder().id(id).status(OrderStatus.CANCELLED).userId(UUID.randomUUID())
+        Order cancelled = Order.builder().id(id).status(OrderStatus.CANCELLED).userId(UUID.randomUUID())
                 .totalCents(1000).build();
-        when(orderRepository.findById(id)).thenReturn(Optional.of(cancelado));
+        when(orderRepository.findById(id)).thenReturn(Optional.of(cancelled));
 
         useCase.cancelOrder(id);
 
@@ -550,11 +550,11 @@ class Cov06OrderUseCaseImplTest {
 
     /** Reembolsar dos veces tampoco: el segundo intento no genera otro abono. */
     @Test
-    void reembolsarUnPedidoYaReembolsadoEsIdempotente() {
+    void refundingARefundedOrderIsIdempotent() {
         UUID id = UUID.randomUUID();
-        Order reembolsado = Order.builder().id(id).status(OrderStatus.REFUNDED).userId(UUID.randomUUID())
+        Order refunded = Order.builder().id(id).status(OrderStatus.REFUNDED).userId(UUID.randomUUID())
                 .totalCents(1000).build();
-        when(orderRepository.findById(id)).thenReturn(Optional.of(reembolsado));
+        when(orderRepository.findById(id)).thenReturn(Optional.of(refunded));
 
         useCase.refundOrder(id);
 
@@ -563,21 +563,21 @@ class Cov06OrderUseCaseImplTest {
 
     /** Un pedido cancelado ya no se reembolsa: el dinero se devolvió al cancelarlo. */
     @Test
-    void noSeReembolsaUnPedidoCancelado() {
+    void aCancelledOrderIsNotRefunded() {
         UUID id = UUID.randomUUID();
-        Order cancelado = Order.builder().id(id).status(OrderStatus.CANCELLED).build();
-        when(orderRepository.findById(id)).thenReturn(Optional.of(cancelado));
+        Order cancelled = Order.builder().id(id).status(OrderStatus.CANCELLED).build();
+        when(orderRepository.findById(id)).thenReturn(Optional.of(cancelled));
 
         assertThatThrownBy(() -> useCase.refundOrder(id)).isInstanceOf(BusinessException.class);
     }
 
     /** Al cancelar se anula la comisión de afiliado: no se paga comisión por una venta que no existió. */
     @Test
-    void cancelarAnulaLaComisionDeAfiliado() {
+    void cancellingVoidsTheAffiliateCommission() {
         UUID id = UUID.randomUUID();
-        Order pendiente = Order.builder().id(id).status(OrderStatus.PENDING).userId(UUID.randomUUID()).totalCents(1000)
+        Order pending = Order.builder().id(id).status(OrderStatus.PENDING).userId(UUID.randomUUID()).totalCents(1000)
                 .build();
-        when(orderRepository.findById(id)).thenReturn(Optional.of(pendiente));
+        when(orderRepository.findById(id)).thenReturn(Optional.of(pending));
 
         useCase.cancelOrder(id);
 
@@ -588,37 +588,37 @@ class Cov06OrderUseCaseImplTest {
 
     /** El buscador del panel encuentra por número de pedido, id externo o nombre del destinatario. */
     @Test
-    void elBuscadorDelPanelMiraNumeroIdExternoYDestinatario() {
-        Order porNumero = pedidoDeAdmin("NX-100", null, null, OrderStatus.PAID, Instant.now());
-        Order porExterno = pedidoDeAdmin("NX-200", "SHOPIFY-77", null, OrderStatus.PAID, Instant.now());
-        Order porNombre = pedidoDeAdmin("NX-300", null, "Ana Pérez", OrderStatus.PAID, Instant.now());
+    void thePanelSearchLooksAtNumberExternalIdAndRecipient() {
+        Order byNumber = adminOrder("NX-100", null, null, OrderStatus.PAID, Instant.now());
+        Order byExternalId = adminOrder("NX-200", "SHOPIFY-77", null, OrderStatus.PAID, Instant.now());
+        Order byName = adminOrder("NX-300", null, "Ana Pérez", OrderStatus.PAID, Instant.now());
         // Índice caído: el filtrado por texto lo hace el fallback de base de datos, que es donde vive.
         when(orderSearchService.pageIds(any(), any(), any(), anyInt(), anyInt())).thenReturn(Optional.empty());
-        when(orderRepository.findAll()).thenReturn(List.of(porNumero, porExterno, porNombre));
+        when(orderRepository.findAll()).thenReturn(List.of(byNumber, byExternalId, byName));
 
-        assertThat(useCase.pageAdminOrders(null, "nx-100", null, 0, 50).items()).containsExactly(porNumero);
-        assertThat(useCase.pageAdminOrders(null, "shopify", null, 0, 50).items()).containsExactly(porExterno);
-        assertThat(useCase.pageAdminOrders(null, "ana", null, 0, 50).items()).containsExactly(porNombre);
+        assertThat(useCase.pageAdminOrders(null, "nx-100", null, 0, 50).items()).containsExactly(byNumber);
+        assertThat(useCase.pageAdminOrders(null, "shopify", null, 0, 50).items()).containsExactly(byExternalId);
+        assertThat(useCase.pageAdminOrders(null, "ana", null, 0, 50).items()).containsExactly(byName);
     }
 
     /** El filtro de estado no distingue mayúsculas y el listado sale del más reciente al más antiguo. */
     @Test
-    void elPanelFiltraPorEstadoYOrdenaDelMasRecienteAlMasAntiguo() {
-        Instant ahora = Instant.now();
-        Order antiguo = pedidoDeAdmin("NX-1", null, null, OrderStatus.PAID, ahora.minusSeconds(600));
-        Order reciente = pedidoDeAdmin("NX-2", null, null, OrderStatus.PAID, ahora);
-        Order otroEstado = pedidoDeAdmin("NX-3", null, null, OrderStatus.CANCELLED, ahora);
+    void thePanelFiltersByStatusAndSortsNewestFirst() {
+        Instant now = Instant.now();
+        Order old = adminOrder("NX-1", null, null, OrderStatus.PAID, now.minusSeconds(600));
+        Order recent = adminOrder("NX-2", null, null, OrderStatus.PAID, now);
+        Order otherStatus = adminOrder("NX-3", null, null, OrderStatus.CANCELLED, now);
         when(orderSearchService.pageIds(any(), any(), any(), anyInt(), anyInt())).thenReturn(Optional.empty());
-        when(orderRepository.findAll()).thenReturn(List.of(antiguo, reciente, otroEstado));
+        when(orderRepository.findAll()).thenReturn(List.of(old, recent, otherStatus));
 
-        List<Order> resultado = useCase.pageAdminOrders("paid", null, null, 0, 50).items();
+        List<Order> result = useCase.pageAdminOrders("paid", null, null, 0, 50).items();
 
-        assertThat(resultado).containsExactly(reciente, antiguo);
+        assertThat(result).containsExactly(recent, old);
     }
 
     /** Con el índice disponible la página se sirve de sus ids, respetando su orden y su total. */
     @Test
-    void laPaginaDelPanelSeSirveDelIndiceCuandoEstaDisponible() {
+    void thePanelPageIsServedFromTheIndexWhenAvailable() {
         UUID primero = UUID.randomUUID();
         UUID segundo = UUID.randomUUID();
         Order a = Order.builder().id(primero).status(OrderStatus.PAID).build();
@@ -637,14 +637,14 @@ class Cov06OrderUseCaseImplTest {
 
     /** Un id del índice que ya no está en la base de datos se descarta en vez de romper la página. */
     @Test
-    void unIdDelIndiceQueYaNoExisteSeDescarta() {
-        UUID vivo = UUID.randomUUID();
-        UUID borrado = UUID.randomUUID();
-        Order a = Order.builder().id(vivo).status(OrderStatus.PAID).build();
+    void anIndexIdThatNoLongerExistsIsDiscarded() {
+        UUID live = UUID.randomUUID();
+        UUID deleted = UUID.randomUUID();
+        Order a = Order.builder().id(live).status(OrderStatus.PAID).build();
         when(orderSearchService.pageIds(null, null, null, 0, 10))
-                .thenReturn(Optional.of(new OrderSearchService.IdPage(List.of(vivo, borrado), 2)));
-        when(orderRepository.findById(vivo)).thenReturn(Optional.of(a));
-        when(orderRepository.findById(borrado)).thenReturn(Optional.empty());
+                .thenReturn(Optional.of(new OrderSearchService.IdPage(List.of(live, deleted), 2)));
+        when(orderRepository.findById(live)).thenReturn(Optional.of(a));
+        when(orderRepository.findById(deleted)).thenReturn(Optional.empty());
 
         assertThat(useCase.pageAdminOrders(null, null, null, 0, 10).items()).containsExactly(a);
     }
@@ -655,29 +655,29 @@ class Cov06OrderUseCaseImplTest {
      * resultado, no de los del índice.
      */
     @Test
-    void unFiltroCalculadoSePaginaEnElServidorSinPasarPorElIndice() {
-        Order sinCanal = pedidoDeAdmin("NX-1", null, null, OrderStatus.PAID, Instant.now());
-        Order conCanal = pedidoDeAdmin("NX-2", null, null, OrderStatus.PAID, Instant.now().minusSeconds(60));
-        conCanal.setShippingChannelCode("FZZXR");
-        Order otroSinCanal = pedidoDeAdmin("NX-3", null, null, OrderStatus.PAID, Instant.now().minusSeconds(120));
-        when(orderRepository.findAll()).thenReturn(List.of(sinCanal, conCanal, otroSinCanal));
+    void aComputedFilterIsPagedOnTheServerWithoutTheIndex() {
+        Order withoutChannel = adminOrder("NX-1", null, null, OrderStatus.PAID, Instant.now());
+        Order withChannel = adminOrder("NX-2", null, null, OrderStatus.PAID, Instant.now().minusSeconds(60));
+        withChannel.setShippingChannelCode("FZZXR");
+        Order otherWithoutChannel = adminOrder("NX-3", null, null, OrderStatus.PAID, Instant.now().minusSeconds(120));
+        when(orderRepository.findAll()).thenReturn(List.of(withoutChannel, withChannel, otherWithoutChannel));
 
         OrderUseCase.OrderPage pagina = useCase.pageAdminOrders(null, null, null,
                 o -> o.getShippingChannelCode() == null, 0, 1);
 
-        assertThat(pagina.items()).containsExactly(sinCanal);
+        assertThat(pagina.items()).containsExactly(withoutChannel);
         assertThat(pagina.total()).as("el total es el del filtro completo, no el de la página").isEqualTo(2);
         verify(orderSearchService, never()).pageIds(any(), any(), any(), anyInt(), anyInt());
     }
 
     /** Índice caído: se pagina en memoria y una página fuera de rango devuelve vacío, no una excepción. */
     @Test
-    void sinIndiceSePaginaEnMemoriaYLaPaginaFueraDeRangoVieneVacia() {
-        Order uno = pedidoDeAdmin("NX-1", null, null, OrderStatus.PAID, Instant.now());
+    void withoutIndexPagingIsInMemoryAndAnOutOfRangePageIsEmpty() {
+        Order one = adminOrder("NX-1", null, null, OrderStatus.PAID, Instant.now());
         when(orderSearchService.pageIds(any(), any(), any(), anyInt(), anyInt())).thenReturn(Optional.empty());
-        when(orderRepository.findAll()).thenReturn(List.of(uno));
+        when(orderRepository.findAll()).thenReturn(List.of(one));
 
-        assertThat(useCase.pageAdminOrders(null, null, null, 0, 10).items()).containsExactly(uno);
+        assertThat(useCase.pageAdminOrders(null, null, null, 0, 10).items()).containsExactly(one);
         assertThat(useCase.pageAdminOrders(null, null, null, 9, 10).items()).isEmpty();
     }
 
@@ -687,35 +687,35 @@ class Cov06OrderUseCaseImplTest {
      * fallback no replicara esto, apagar OpenSearch cambiaría los resultados del filtro.
      */
     @Test
-    void sinIndiceElFiltroPorDiaTraeEseDiaDeCualquierMes() {
-        Order quinceEnero = pedidoDeAdmin("NX-1", null, null, OrderStatus.PAID, Instant.parse("2026-01-15T10:00:00Z"));
-        Order quinceMarzo = pedidoDeAdmin("NX-2", null, null, OrderStatus.PAID, Instant.parse("2026-03-15T10:00:00Z"));
-        Order dieciseis = pedidoDeAdmin("NX-3", null, null, OrderStatus.PAID, Instant.parse("2026-03-16T10:00:00Z"));
+    void withoutIndexTheDayFilterBringsThatDayOfAnyMonth() {
+        Order january15 = adminOrder("NX-1", null, null, OrderStatus.PAID, Instant.parse("2026-01-15T10:00:00Z"));
+        Order march15 = adminOrder("NX-2", null, null, OrderStatus.PAID, Instant.parse("2026-03-15T10:00:00Z"));
+        Order sixteen = adminOrder("NX-3", null, null, OrderStatus.PAID, Instant.parse("2026-03-16T10:00:00Z"));
         when(orderSearchService.pageIds(any(), any(), any(), anyInt(), anyInt())).thenReturn(Optional.empty());
-        when(orderRepository.findAll()).thenReturn(List.of(quinceEnero, quinceMarzo, dieciseis));
+        when(orderRepository.findAll()).thenReturn(List.of(january15, march15, sixteen));
 
-        OrderUseCase.AdminOrderDateFilter soloDia15 = new OrderUseCase.AdminOrderDateFilter(null, null, null, null, 15);
-        List<Order> r = useCase.pageAdminOrders(null, null, soloDia15, 0, 50).items();
+        OrderUseCase.AdminOrderDateFilter onlyDay15 = new OrderUseCase.AdminOrderDateFilter(null, null, null, null, 15);
+        List<Order> r = useCase.pageAdminOrders(null, null, onlyDay15, 0, 50).items();
 
         // Ambos son día 15; se excluye el 16. Orden reciente→antiguo: marzo antes que enero.
-        assertThat(r).containsExactly(quinceMarzo, quinceEnero);
+        assertThat(r).containsExactly(march15, january15);
     }
 
     /** Índice caído: el intervalo [desde,hasta] y la combinación año+mes acotan la fecha en el fallback. */
     @Test
-    void sinIndiceElIntervaloYAnioMesAcotanLaFecha() {
-        Order enero = pedidoDeAdmin("NX-1", null, null, OrderStatus.PAID, Instant.parse("2026-01-10T10:00:00Z"));
-        Order marzo = pedidoDeAdmin("NX-2", null, null, OrderStatus.PAID, Instant.parse("2026-03-10T10:00:00Z"));
-        Order marzo2025 = pedidoDeAdmin("NX-3", null, null, OrderStatus.PAID, Instant.parse("2025-03-10T10:00:00Z"));
+    void withoutIndexTheIntervalAndYearMonthBoundTheDate() {
+        Order january = adminOrder("NX-1", null, null, OrderStatus.PAID, Instant.parse("2026-01-10T10:00:00Z"));
+        Order march = adminOrder("NX-2", null, null, OrderStatus.PAID, Instant.parse("2026-03-10T10:00:00Z"));
+        Order march2025 = adminOrder("NX-3", null, null, OrderStatus.PAID, Instant.parse("2025-03-10T10:00:00Z"));
         when(orderSearchService.pageIds(any(), any(), any(), anyInt(), anyInt())).thenReturn(Optional.empty());
-        when(orderRepository.findAll()).thenReturn(List.of(enero, marzo, marzo2025));
+        when(orderRepository.findAll()).thenReturn(List.of(january, march, march2025));
 
-        OrderUseCase.AdminOrderDateFilter intervalo = new OrderUseCase.AdminOrderDateFilter(
+        OrderUseCase.AdminOrderDateFilter interval = new OrderUseCase.AdminOrderDateFilter(
                 LocalDate.parse("2026-02-01"), LocalDate.parse("2026-04-30"), null, null, null);
-        assertThat(useCase.pageAdminOrders(null, null, intervalo, 0, 50).items()).containsExactly(marzo);
+        assertThat(useCase.pageAdminOrders(null, null, interval, 0, 50).items()).containsExactly(march);
 
-        OrderUseCase.AdminOrderDateFilter anioMes = new OrderUseCase.AdminOrderDateFilter(null, null, 2026, 3, null);
-        assertThat(useCase.pageAdminOrders(null, null, anioMes, 0, 50).items()).containsExactly(marzo);
+        OrderUseCase.AdminOrderDateFilter yearMonth = new OrderUseCase.AdminOrderDateFilter(null, null, 2026, 3, null);
+        assertThat(useCase.pageAdminOrders(null, null, yearMonth, 0, 50).items()).containsExactly(march);
     }
 
     /* ============================ detalle ============================ */
@@ -725,70 +725,70 @@ class Cov06OrderUseCaseImplTest {
      * SKU resuelto: era el artefacto que inflaba el número de artículos del pedido en el panel.
      */
     @Test
-    void elDetalleDeAdminFundeLasLineasDuplicadasDelMismoProducto() {
+    void theAdminDetailMergesDuplicateLinesOfTheSameProduct() {
         UUID id = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
-        OrderItem sinSku = OrderItem.builder().productId(productId).unitPriceCents(1000).quantity(1)
+        OrderItem withoutSku = OrderItem.builder().productId(productId).unitPriceCents(1000).quantity(1)
                 .lineTotalCents(1000).titleSnapshot("sin sku").build();
-        OrderItem conSku = OrderItem.builder().productId(productId).unitPriceCents(1000).quantity(2)
+        OrderItem withSku = OrderItem.builder().productId(productId).unitPriceCents(1000).quantity(2)
                 .lineTotalCents(2000).skuSnapshot("SKU-A").titleSnapshot("con sku").build();
-        Order pedido = Order.builder().id(id).status(OrderStatus.PAID).items(new ArrayList<>(List.of(sinSku, conSku)))
+        Order order = Order.builder().id(id).status(OrderStatus.PAID).items(new ArrayList<>(List.of(withoutSku, withSku)))
                 .build();
-        when(orderRepository.findById(id)).thenReturn(Optional.of(pedido));
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
 
-        Order detalle = useCase.getAdminOrderDetail(id, "es");
+        Order detail = useCase.getAdminOrderDetail(id, "es");
 
-        assertThat(detalle.getItems()).hasSize(1);
-        assertThat(detalle.getItems().get(0).getQuantity()).isEqualTo(3);
-        assertThat(detalle.getItems().get(0).getLineTotalCents()).isEqualTo(3000);
-        assertThat(detalle.getItems().get(0).getSkuSnapshot()).isEqualTo("SKU-A");
+        assertThat(detail.getItems()).hasSize(1);
+        assertThat(detail.getItems().get(0).getQuantity()).isEqualTo(3);
+        assertThat(detail.getItems().get(0).getLineTotalCents()).isEqualTo(3000);
+        assertThat(detail.getItems().get(0).getSkuSnapshot()).isEqualTo("SKU-A");
     }
 
     /** Precios distintos = artículos distintos: fundirlos cambiaría el importe del pedido. */
     @Test
-    void lasLineasConPrecioDistintoNoSeFunden() {
+    void linesWithDifferentPriceAreNotMerged() {
         UUID id = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
-        OrderItem barata = OrderItem.builder().productId(productId).unitPriceCents(1000).quantity(1).build();
+        OrderItem cheap = OrderItem.builder().productId(productId).unitPriceCents(1000).quantity(1).build();
         OrderItem cara = OrderItem.builder().productId(productId).unitPriceCents(1500).quantity(1).build();
-        Order pedido = Order.builder().id(id).status(OrderStatus.PAID).items(new ArrayList<>(List.of(barata, cara)))
+        Order order = Order.builder().id(id).status(OrderStatus.PAID).items(new ArrayList<>(List.of(cheap, cara)))
                 .build();
-        when(orderRepository.findById(id)).thenReturn(Optional.of(pedido));
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
 
         assertThat(useCase.getAdminOrderDetail(id, "es").getItems()).hasSize(2);
     }
 
     /** El título de cada línea se resuelve al idioma pedido; si no existe, inglés y luego lo congelado. */
     @Test
-    void elTituloDeLaLineaSeResuelveAlIdiomaPedidoConSuCadenaDeReserva() {
+    void theLineTitleResolvesToTheRequestedLanguageWithItsFallbackChain() {
         UUID id = UUID.randomUUID();
-        OrderItem enSuIdioma = OrderItem.builder().productId(UUID.randomUUID()).unitPriceCents(100)
+        OrderItem inTheirLanguage = OrderItem.builder().productId(UUID.randomUUID()).unitPriceCents(100)
                 .productTitles(Map.of("es", "Chaqueta", "en", "Jacket")).build();
         OrderItem soloIngles = OrderItem.builder().productId(UUID.randomUUID()).unitPriceCents(200)
                 .productTitles(Map.of("en", "Jacket")).build();
-        OrderItem soloCongelado = OrderItem.builder().productId(UUID.randomUUID()).unitPriceCents(300)
+        OrderItem onlyFrozen = OrderItem.builder().productId(UUID.randomUUID()).unitPriceCents(300)
                 .titleSnapshot("Congelado").build();
         OrderItem soloChino = OrderItem.builder().productId(UUID.randomUUID()).unitPriceCents(400)
                 .productTitleZh("蓝色外套").build();
-        Order pedido = Order.builder().id(id).userId(UUID.randomUUID()).status(OrderStatus.PAID)
-                .items(new ArrayList<>(List.of(enSuIdioma, soloIngles, soloCongelado, soloChino))).build();
-        when(orderRepository.findById(id)).thenReturn(Optional.of(pedido));
+        Order order = Order.builder().id(id).userId(UUID.randomUUID()).status(OrderStatus.PAID)
+                .items(new ArrayList<>(List.of(inTheirLanguage, soloIngles, onlyFrozen, soloChino))).build();
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
 
-        Order detalle = useCase.getMyOrderDetail(pedido.getUserId(), id, "ES");
+        Order detail = useCase.getMyOrderDetail(order.getUserId(), id, "ES");
 
-        assertThat(detalle.getItems()).extracting(OrderItem::getTitleSnapshot).containsExactly("Chaqueta", "Jacket",
+        assertThat(detail.getItems()).extracting(OrderItem::getTitleSnapshot).containsExactly("Chaqueta", "Jacket",
                 "Congelado", "蓝色外套");
     }
 
     /** El detalle de un pedido AJENO se responde 404: no se filtra la existencia de pedidos de otros. */
     @Test
-    void elDetalleDeUnPedidoAjenoEs404() {
+    void theDetailOfAnotherUsersOrderIs404() {
         UUID id = UUID.randomUUID();
-        Order ajeno = Order.builder().id(id).userId(UUID.randomUUID()).items(new ArrayList<>()).build();
-        when(orderRepository.findById(id)).thenReturn(Optional.of(ajeno));
-        UUID intruso = UUID.randomUUID();
+        Order someoneElses = Order.builder().id(id).userId(UUID.randomUUID()).items(new ArrayList<>()).build();
+        when(orderRepository.findById(id)).thenReturn(Optional.of(someoneElses));
+        UUID intruder = UUID.randomUUID();
 
-        assertThatThrownBy(() -> useCase.getMyOrderDetail(intruso, id, "es")).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> useCase.getMyOrderDetail(intruder, id, "es")).isInstanceOf(NotFoundException.class);
     }
 
     /**
@@ -797,14 +797,14 @@ class Cov06OrderUseCaseImplTest {
      * tabla.
      */
     @Test
-    void cadaClienteSoloVeSusPedidosYDelMasRecienteAlMasAntiguo() {
+    void eachCustomerOnlySeesOwnOrdersNewestFirst() {
         UUID userId = UUID.randomUUID();
-        Instant ahora = Instant.now();
-        Order mio1 = Order.builder().id(UUID.randomUUID()).userId(userId).placedAt(ahora.minusSeconds(60)).build();
-        Order mio2 = Order.builder().id(UUID.randomUUID()).userId(userId).placedAt(ahora).build();
-        when(orderRepository.findByUserId(userId)).thenReturn(List.of(mio1, mio2));
+        Instant now = Instant.now();
+        Order mine1 = Order.builder().id(UUID.randomUUID()).userId(userId).placedAt(now.minusSeconds(60)).build();
+        Order mine2 = Order.builder().id(UUID.randomUUID()).userId(userId).placedAt(now).build();
+        when(orderRepository.findByUserId(userId)).thenReturn(List.of(mine1, mine2));
 
-        assertThat(useCase.listMyOrders(userId)).containsExactly(mio2, mio1);
+        assertThat(useCase.listMyOrders(userId)).containsExactly(mine2, mine1);
         verify(orderRepository, never()).findAll();
     }
 
@@ -815,16 +815,16 @@ class Cov06OrderUseCaseImplTest {
      * sí se enseña, y un CANCELLED que sí movió dinero (pagado y reembolsado) tampoco puede desaparecer.
      */
     @Test
-    void misPedidosOcultaLosQueNuncaSeCobraronYConservaLosQueSi() {
+    void myOrdersHidesThoseNeverChargedAndKeepsTheChargedOnes() {
         UUID userId = UUID.randomUUID();
-        Order pendiente = pedidoMio(userId, "NX-PEND", OrderStatus.PENDING, "2026-12-01T10:00:00Z");
-        Order sustituido = pedidoMio(userId, "NX-SUST", OrderStatus.CANCELLED, "2026-12-02T10:00:00Z");
-        Order reembolsado = pedidoMio(userId, "NX-REEM", OrderStatus.CANCELLED, "2026-12-03T10:00:00Z");
-        Order esperandoUsdt = pedidoMio(userId, "NX-USDT", OrderStatus.AWAITING_PAYMENT, "2026-12-04T10:00:00Z");
-        Order pagado = pedidoMio(userId, "NX-PAGO", OrderStatus.PAID, "2026-12-05T10:00:00Z");
+        Order pending = myOrder(userId, "NX-PEND", OrderStatus.PENDING, "2026-12-01T10:00:00Z");
+        Order replaced = myOrder(userId, "NX-SUST", OrderStatus.CANCELLED, "2026-12-02T10:00:00Z");
+        Order refunded = myOrder(userId, "NX-REEM", OrderStatus.CANCELLED, "2026-12-03T10:00:00Z");
+        Order awaitingUsdt = myOrder(userId, "NX-USDT", OrderStatus.AWAITING_PAYMENT, "2026-12-04T10:00:00Z");
+        Order paid = myOrder(userId, "NX-PAGO", OrderStatus.PAID, "2026-12-05T10:00:00Z");
         when(orderRepository.findByUserId(userId))
-                .thenReturn(List.of(pendiente, sustituido, reembolsado, esperandoUsdt, pagado));
-        when(orderRepository.findIdsWithMoneyMoved(any())).thenReturn(List.of(reembolsado.getId()));
+                .thenReturn(List.of(pending, replaced, refunded, awaitingUsdt, paid));
+        when(orderRepository.findIdsWithMoneyMoved(any())).thenReturn(List.of(refunded.getId()));
 
         assertThat(useCase.listMyOrders(userId)).extracting(Order::getOrderNumber).containsExactly("NX-PAGO", "NX-USDT",
                 "NX-REEM");
@@ -835,12 +835,12 @@ class Cov06OrderUseCaseImplTest {
      * cobrar que «Mis pedidos» oculta: ocultar no es borrar.
      */
     @Test
-    void laExportacionDeDatosVeTambienLosIntentosQueMisPedidosOculta() {
+    void theDataExportAlsoSeesTheAttemptsThatMyOrdersHides() {
         UUID userId = UUID.randomUUID();
-        Order pendiente = pedidoMio(userId, "NX-PEND", OrderStatus.PENDING, "2026-12-01T10:00:00Z");
-        Order sustituido = pedidoMio(userId, "NX-SUST", OrderStatus.CANCELLED, "2026-12-02T10:00:00Z");
-        Order pagado = pedidoMio(userId, "NX-PAGO", OrderStatus.PAID, "2026-12-05T10:00:00Z");
-        when(orderRepository.findByUserId(userId)).thenReturn(List.of(pendiente, sustituido, pagado));
+        Order pending = myOrder(userId, "NX-PEND", OrderStatus.PENDING, "2026-12-01T10:00:00Z");
+        Order replaced = myOrder(userId, "NX-SUST", OrderStatus.CANCELLED, "2026-12-02T10:00:00Z");
+        Order paid = myOrder(userId, "NX-PAGO", OrderStatus.PAID, "2026-12-05T10:00:00Z");
+        when(orderRepository.findByUserId(userId)).thenReturn(List.of(pending, replaced, paid));
 
         assertThat(useCase.listAllMyOrders(userId)).extracting(Order::getOrderNumber).containsExactly("NX-PAGO",
                 "NX-SUST", "NX-PEND");
@@ -848,13 +848,13 @@ class Cov06OrderUseCaseImplTest {
     }
 
     @Test
-    void laPaginaYLosAnosDeMisPedidosTampocoCuentanLosOcultos() {
+    void thePageAndYearsOfMyOrdersDoNotCountHiddenOnesEither() {
         // Un desplegable con un año en el que solo hay pedidos ocultos llevaría a una lista vacía.
         UUID userId = UUID.randomUUID();
         when(orderRepository.findByUserId(userId))
-                .thenReturn(List.of(pedidoMio(userId, "NX-A", OrderStatus.PAID, "2026-03-01T10:00:00Z"),
-                        pedidoMio(userId, "NX-B", OrderStatus.PENDING, "2025-03-01T10:00:00Z"),
-                        pedidoMio(userId, "NX-C", OrderStatus.CANCELLED, "2024-03-01T10:00:00Z")));
+                .thenReturn(List.of(myOrder(userId, "NX-A", OrderStatus.PAID, "2026-03-01T10:00:00Z"),
+                        myOrder(userId, "NX-B", OrderStatus.PENDING, "2025-03-01T10:00:00Z"),
+                        myOrder(userId, "NX-C", OrderStatus.CANCELLED, "2024-03-01T10:00:00Z")));
         when(orderRepository.findIdsWithMoneyMoved(any())).thenReturn(List.of());
 
         OrderUseCase.MyOrderPage p = useCase.pageMyOrders(userId, null, null, null, null, 0, 50);
@@ -864,83 +864,83 @@ class Cov06OrderUseCaseImplTest {
     }
 
     @Test
-    void elDetalleDeUnPedidoOcultoSigueAccesiblePorId() {
+    void theDetailOfAHiddenOrderIsStillAccessibleById() {
         // La página de vuelta del pago consulta el pedido por id aunque ya esté cerrado.
         UUID userId = UUID.randomUUID();
-        Order cancelado = Order.builder().id(UUID.randomUUID()).userId(userId).status(OrderStatus.CANCELLED)
+        Order cancelled = Order.builder().id(UUID.randomUUID()).userId(userId).status(OrderStatus.CANCELLED)
                 .items(new ArrayList<>()).build();
-        when(orderRepository.findById(cancelado.getId())).thenReturn(Optional.of(cancelado));
+        when(orderRepository.findById(cancelled.getId())).thenReturn(Optional.of(cancelled));
 
-        assertThat(useCase.getMyOrderDetail(userId, cancelado.getId(), "es")).isSameAs(cancelado);
+        assertThat(useCase.getMyOrderDetail(userId, cancelled.getId(), "es")).isSameAs(cancelled);
     }
 
     /* ============================ «Mis pedidos» paginado ============================ */
 
-    private Order pedidoMio(UUID userId, String numero, OrderStatus estado, String instante) {
-        return Order.builder().id(UUID.randomUUID()).userId(userId).orderNumber(numero).status(estado)
-                .placedAt(Instant.parse(instante)).build();
+    private Order myOrder(UUID userId, String numero, OrderStatus status, String instant) {
+        return Order.builder().id(UUID.randomUUID()).userId(userId).orderNumber(numero).status(status)
+                .placedAt(Instant.parse(instant)).build();
     }
 
     @Test
-    void laPaginaDeMisPedidosTraeSoloLaPorcionPedidaYElTotalReal() {
+    void theMyOrdersPageBringsOnlyTheRequestedSliceAndTheRealTotal() {
         UUID userId = UUID.randomUUID();
-        List<Order> mios = new ArrayList<>();
+        List<Order> mine = new ArrayList<>();
         for (int i = 0; i < 120; i++) {
-            mios.add(pedidoMio(userId, "NX-" + i, OrderStatus.PAID,
+            mine.add(myOrder(userId, "NX-" + i, OrderStatus.PAID,
                     Instant.parse("2026-01-01T00:00:00Z").plusSeconds(i * 3600L).toString()));
         }
-        when(orderRepository.findByUserId(userId)).thenReturn(mios);
+        when(orderRepository.findByUserId(userId)).thenReturn(mine);
 
-        OrderUseCase.MyOrderPage tercera = useCase.pageMyOrders(userId, null, null, null, null, 2, 50);
+        OrderUseCase.MyOrderPage third = useCase.pageMyOrders(userId, null, null, null, null, 2, 50);
 
         // 120 pedidos de 50 en 50: la tercera página tiene los 20 más antiguos.
-        assertThat(tercera.total()).isEqualTo(120);
-        assertThat(tercera.items()).hasSize(20);
-        assertThat(tercera.items().get(0).getOrderNumber()).isEqualTo("NX-19");
+        assertThat(third.total()).isEqualTo(120);
+        assertThat(third.items()).hasSize(20);
+        assertThat(third.items().get(0).getOrderNumber()).isEqualTo("NX-19");
     }
 
     @Test
-    void losFiltrosDeEstadoYTextoSeAplicanAntesDePaginarYElTotalEsElFiltrado() {
+    void statusAndTextFiltersApplyBeforePagingAndTheTotalIsFiltered() {
         UUID userId = UUID.randomUUID();
         when(orderRepository.findByUserId(userId))
-                .thenReturn(List.of(pedidoMio(userId, "NX-1792096047-9325", OrderStatus.PAID, "2026-10-15T20:27:00Z"),
-                        pedidoMio(userId, "NX-1795086394-2785", OrderStatus.CANCELLED, "2026-11-19T11:06:00Z"),
-                        pedidoMio(userId, "NX-1795101894-5642", OrderStatus.CANCELLED, "2026-11-19T15:24:00Z")));
+                .thenReturn(List.of(myOrder(userId, "NX-1792096047-9325", OrderStatus.PAID, "2026-10-15T20:27:00Z"),
+                        myOrder(userId, "NX-1795086394-2785", OrderStatus.CANCELLED, "2026-11-19T11:06:00Z"),
+                        myOrder(userId, "NX-1795101894-5642", OrderStatus.CANCELLED, "2026-11-19T15:24:00Z")));
         // Estos dos cancelados SÍ se cobraron (y se reembolsaron): por eso siguen en el historial.
         when(orderRepository.findIdsWithMoneyMoved(any())).thenAnswer(i -> List.copyOf(i.getArgument(0)));
 
         assertThat(useCase.pageMyOrders(userId, "CANCELLED", null, null, null, 0, 50).total()).isEqualTo(2);
         assertThat(useCase.pageMyOrders(userId, "paid", null, null, null, 0, 50).total()).isEqualTo(1);
-        OrderUseCase.MyOrderPage porTexto = useCase.pageMyOrders(userId, null, " 9325 ", null, null, 0, 50);
-        assertThat(porTexto.items()).extracting(Order::getOrderNumber).containsExactly("NX-1792096047-9325");
+        OrderUseCase.MyOrderPage byText = useCase.pageMyOrders(userId, null, " 9325 ", null, null, 0, 50);
+        assertThat(byText.items()).extracting(Order::getOrderNumber).containsExactly("NX-1792096047-9325");
         assertThat(useCase.pageMyOrders(userId, "CANCELLED", "9325", null, null, 0, 50).total()).isZero();
     }
 
     @Test
-    void lasFechasSeLeenEnLaZonaDeQuienMira() {
+    void datesAreReadInTheViewersTimeZone() {
         // Las 23:30 del 3 de diciembre en Bogotá son las 04:30 del 4 en UTC. Para quien compra en Colombia,
         // ese pedido es «del día 3»; leído en UTC aparecía en el día siguiente y el filtro no lo encontraba.
         UUID userId = UUID.randomUUID();
         when(orderRepository.findByUserId(userId))
-                .thenReturn(List.of(pedidoMio(userId, "NX-1", OrderStatus.PAID, "2026-12-04T04:30:00Z")));
-        OrderUseCase.AdminOrderDateFilter dia3 = new OrderUseCase.AdminOrderDateFilter(null, null, 2026, 12, 3);
-        OrderUseCase.AdminOrderDateFilter hasta3 = new OrderUseCase.AdminOrderDateFilter(null,
+                .thenReturn(List.of(myOrder(userId, "NX-1", OrderStatus.PAID, "2026-12-04T04:30:00Z")));
+        OrderUseCase.AdminOrderDateFilter day3 = new OrderUseCase.AdminOrderDateFilter(null, null, 2026, 12, 3);
+        OrderUseCase.AdminOrderDateFilter upTo3 = new OrderUseCase.AdminOrderDateFilter(null,
                 LocalDate.of(2026, 12, 3), null, null, null);
 
-        assertThat(useCase.pageMyOrders(userId, null, null, dia3, ZoneId.of("America/Bogota"), 0, 50).total())
+        assertThat(useCase.pageMyOrders(userId, null, null, day3, ZoneId.of("America/Bogota"), 0, 50).total())
                 .isEqualTo(1);
-        assertThat(useCase.pageMyOrders(userId, null, null, hasta3, ZoneId.of("America/Bogota"), 0, 50).total())
+        assertThat(useCase.pageMyOrders(userId, null, null, upTo3, ZoneId.of("America/Bogota"), 0, 50).total())
                 .isEqualTo(1);
-        assertThat(useCase.pageMyOrders(userId, null, null, dia3, null, 0, 50).total()).isZero();
+        assertThat(useCase.pageMyOrders(userId, null, null, day3, null, 0, 50).total()).isZero();
     }
 
     @Test
-    void losAnosDelDesplegableSalenDeTodosLosPedidosNoDeLaPagina() {
+    void theDropdownYearsComeFromAllOrdersNotFromThePage() {
         UUID userId = UUID.randomUUID();
         when(orderRepository.findByUserId(userId))
-                .thenReturn(List.of(pedidoMio(userId, "NX-A", OrderStatus.PAID, "2026-03-01T10:00:00Z"),
-                        pedidoMio(userId, "NX-B", OrderStatus.PAID, "2025-03-01T10:00:00Z"),
-                        pedidoMio(userId, "NX-C", OrderStatus.CANCELLED, "2026-05-01T10:00:00Z")));
+                .thenReturn(List.of(myOrder(userId, "NX-A", OrderStatus.PAID, "2026-03-01T10:00:00Z"),
+                        myOrder(userId, "NX-B", OrderStatus.PAID, "2025-03-01T10:00:00Z"),
+                        myOrder(userId, "NX-C", OrderStatus.CANCELLED, "2026-05-01T10:00:00Z")));
         when(orderRepository.findIdsWithMoneyMoved(any())).thenAnswer(i -> List.copyOf(i.getArgument(0)));
 
         // Filtrando por «cancelado» la página solo trae uno de 2026, pero el desplegable sigue ofreciendo 2025.
@@ -951,10 +951,10 @@ class Cov06OrderUseCaseImplTest {
     }
 
     @Test
-    void unaPaginaMasAllaDelFinalVieneVaciaConElTotal() {
+    void aPageBeyondTheEndIsEmptyWithTheTotal() {
         UUID userId = UUID.randomUUID();
         when(orderRepository.findByUserId(userId))
-                .thenReturn(List.of(pedidoMio(userId, "NX-1", OrderStatus.PAID, "2026-03-01T10:00:00Z")));
+                .thenReturn(List.of(myOrder(userId, "NX-1", OrderStatus.PAID, "2026-03-01T10:00:00Z")));
 
         OrderUseCase.MyOrderPage p = useCase.pageMyOrders(userId, null, null, null, null, 7, 50);
 
@@ -966,28 +966,28 @@ class Cov06OrderUseCaseImplTest {
 
     /** El panel enseña el email del cliente y su tienda conectada, que viven en otros agregados. */
     @Test
-    void elPedidoSeEnriqueceConElEmailDelClienteYSuTienda() {
+    void theOrderIsEnrichedWithTheCustomerEmailAndStore() {
         UUID id = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
-        Order pedido = Order.builder().id(id).userId(userId).status(OrderStatus.PAID).build();
-        ShopConnectionEntity tienda = new ShopConnectionEntity();
-        tienda.setShopHandle("mi-tienda");
-        when(orderRepository.findById(id)).thenReturn(Optional.of(pedido));
-        when(userRepository.findById(userId)).thenReturn(Optional.of(usuario("cliente@x.com", "es")));
-        when(shopConnectionRepository.findByUser_IdOrderByCreatedAtDesc(userId)).thenReturn(List.of(tienda));
+        Order order = Order.builder().id(id).userId(userId).status(OrderStatus.PAID).build();
+        ShopConnectionEntity store = new ShopConnectionEntity();
+        store.setShopHandle("mi-tienda");
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user("cliente@x.com", "es")));
+        when(shopConnectionRepository.findByUser_IdOrderByCreatedAtDesc(userId)).thenReturn(List.of(store));
 
-        Order detalle = useCase.getAdminOrderDetail(id, "es");
+        Order detail = useCase.getAdminOrderDetail(id, "es");
 
-        assertThat(detalle.getCustomerEmail()).isEqualTo("cliente@x.com");
-        assertThat(detalle.getShopName()).isEqualTo("mi-tienda");
-        assertThat(detalle.getShopHandle()).isEqualTo("mi-tienda");
+        assertThat(detail.getCustomerEmail()).isEqualTo("cliente@x.com");
+        assertThat(detail.getShopName()).isEqualTo("mi-tienda");
+        assertThat(detail.getShopHandle()).isEqualTo("mi-tienda");
     }
 
     /** Alta manual del admin con un email que no existe: 404 en vez de crear el pedido sin cliente. */
     @Test
-    void elAltaManualConUnEmailInexistenteEs404() {
+    void manualCreationWithUnknownEmailIs404() {
         when(userRepository.findByEmail("nadie@x.com")).thenReturn(Optional.empty());
-        CreateOrderRequest req = pedidoDe(UUID.randomUUID(), 1);
+        CreateOrderRequest req = orderOf(UUID.randomUUID(), 1);
 
         assertThatThrownBy(() -> useCase.createManualOrder("nadie@x.com", req)).isInstanceOf(NotFoundException.class);
         verify(orderRepository, never()).save(any(Order.class));
@@ -995,14 +995,14 @@ class Cov06OrderUseCaseImplTest {
 
     /** Los pedidos de demostración están prohibidos salvo que el entorno los habilite expresamente. */
     @Test
-    void losPedidosDeDemostracionEstanProhibidosPorDefecto() {
+    void demoOrdersAreForbiddenByDefault() {
         assertThatThrownBy(() -> useCase.createDemoOrder()).isInstanceOf(ResponseStatusException.class);
         verify(productRepository, never()).findAll();
     }
 
     /** Habilitados pero sin catálogo activo, se avisa de que no hay producto en vez de crear un pedido vacío. */
     @Test
-    void sinProductoActivoNoSeCreaElPedidoDeDemostracion() {
+    void withoutActiveProductNoDemoOrderIsCreated() {
         ReflectionTestUtils.setField(useCase, "demoOrdersEnabled", true);
         when(productRepository.findAll()).thenReturn(List.of());
 
@@ -1012,10 +1012,10 @@ class Cov06OrderUseCaseImplTest {
     /* ============================ helpers ============================ */
 
     /** Desglose neutro: sin impuesto ni recargo de despacho, para que el total sea subtotal + envío. */
-    private static CheckoutTotalsService.CheckoutTotals totalesNeutros(int envioCents) {
+    private static CheckoutTotalsService.CheckoutTotals neutralTotals(int shippingCents) {
         CustomsValuationService.CustomsValuation customs = new CustomsValuationService.CustomsValuation("XX",
                 TaxMode.DDP, 0, false, OverThresholdPolicy.SURCHARGE, 0, false, "", false);
-        return new CheckoutTotalsService.CheckoutTotals(envioCents, 0, envioCents, 0, 0, customs);
+        return new CheckoutTotalsService.CheckoutTotals(shippingCents, 0, shippingCents, 0, 0, customs);
     }
 
     private static PricingService.PricedAmount precio(String retail) {
@@ -1024,15 +1024,15 @@ class Cov06OrderUseCaseImplTest {
                 BigDecimal.ZERO, null, null, null);
     }
 
-    private static ProductEntity producto(String precioCny) {
+    private static ProductEntity producto(String priceCny) {
         ProductEntity p = ProductEntity.builder().status(ProductStatus.ACTIVE).slug("chaqueta").titleZh("蓝色外套").moq(1)
-                .basePrice(new BigDecimal(precioCny)).images(new ArrayList<>()).translations(new ArrayList<>()).build();
+                .basePrice(new BigDecimal(priceCny)).images(new ArrayList<>()).translations(new ArrayList<>()).build();
         p.setId(UUID.randomUUID());
         return p;
     }
 
-    private void prepararCatalogo(ProductEntity producto, String retailUsd) {
-        when(productRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+    private void prepareCatalog(ProductEntity product, String retailUsd) {
+        when(productRepository.findById(product.getId())).thenReturn(Optional.of(product));
         when(pricingService.priceFor(any(), any(), anyInt(), any())).thenReturn(precio(retailUsd));
     }
 
@@ -1044,7 +1044,7 @@ class Cov06OrderUseCaseImplTest {
         return ProductTranslationEntity.builder().product(p).language(lang).title(title).build();
     }
 
-    private static UserEntity usuario(String email, String language) {
+    private static UserEntity user(String email, String language) {
         UserEntity u = new UserEntity();
         u.setId(UUID.randomUUID());
         u.setEmail(email);
@@ -1052,29 +1052,29 @@ class Cov06OrderUseCaseImplTest {
         return u;
     }
 
-    private static AddressInput direccion(String pais) {
+    private static AddressInput address(String pais) {
         return new AddressInput("Ana Pérez", "555", "ana@x.com", "Calle 1", null, "Madrid", "M", "28001", pais);
     }
 
-    private static CreateOrderRequest pedidoDe(UUID productId, int cantidad) {
-        return new CreateOrderRequest("EXT", direccion("ES"), null,
-                List.of(new OrderItemInput(productId, null, cantidad)), null);
+    private static CreateOrderRequest orderOf(UUID productId, int quantity) {
+        return new CreateOrderRequest("EXT", address("ES"), null,
+                List.of(new OrderItemInput(productId, null, quantity)), null);
     }
 
-    private static MeCheckoutDtoIn checkout(UUID productId, int cantidad, String metodo) {
+    private static MeCheckoutDtoIn checkout(UUID productId, int quantity, String method) {
         MeCheckoutDtoIn req = new MeCheckoutDtoIn();
-        req.setShippingAddressInline(direccion("ES"));
+        req.setShippingAddressInline(address("ES"));
         MeCheckoutDtoIn.Item item = new MeCheckoutDtoIn.Item();
         item.setProductId(productId);
-        item.setQuantity(cantidad);
+        item.setQuantity(quantity);
         req.setItems(List.of(item));
-        req.setPaymentMethod(metodo);
+        req.setPaymentMethod(method);
         return req;
     }
 
-    private static Order pedidoDeAdmin(String numero, String externo, String destinatario, OrderStatus estado,
-            Instant fecha) {
-        return Order.builder().id(UUID.randomUUID()).orderNumber(numero).externalOrderId(externo)
-                .shippingFullName(destinatario).status(estado).placedAt(fecha).items(new ArrayList<>()).build();
+    private static Order adminOrder(String numero, String external, String recipient, OrderStatus status,
+            Instant date) {
+        return Order.builder().id(UUID.randomUUID()).orderNumber(numero).externalOrderId(external)
+                .shippingFullName(recipient).status(status).placedAt(date).items(new ArrayList<>()).build();
     }
 }

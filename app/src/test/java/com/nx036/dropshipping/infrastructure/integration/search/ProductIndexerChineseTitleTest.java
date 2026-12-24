@@ -27,7 +27,7 @@ class ProductIndexerChineseTitleTest {
             "2024新款女装", // con cifras
     })
     @DisplayName("un título con ideogramas se reconoce como chino")
-    void reconoceElChino(String titulo) {
+    void recognizesChinese(String titulo) {
         assertThat(esChino(titulo)).isTrue();
     }
 
@@ -36,13 +36,13 @@ class ProductIndexerChineseTitleTest {
             "Women's single-button blazer with long sleeve", "Blazer femme à bouton unique et manches longues",
             "Gestrickter Pullover mit Hündchen-Stickerei", "Vestido de tirantes con volantes para mujer", "   ",})
     @DisplayName("un título en cualquier lengua europea NO se toma por chino")
-    void rechazaLoQueNoEsChino(String titulo) {
+    void rejectsWhatIsNotChinese(String titulo) {
         assertThat(esChino(titulo)).isFalse();
     }
 
     @Test
     @DisplayName("un título nulo no revienta y no se indexa")
-    void toleraElNulo() {
+    void toleratesNull() {
         assertThat(esChino(null)).isFalse();
     }
 
@@ -50,8 +50,8 @@ class ProductIndexerChineseTitleTest {
      * Invoca el método privado del indexador. Se hace por reflexión y no exponiéndolo en la API pública
      * porque es un detalle interno del indexado: lo que interesa fijar es su comportamiento, no su firma.
      */
-    private static boolean esChino(String texto) {
-        Boolean r = ReflectionTestUtils.invokeMethod(ProductIndexer.class, "esChino", texto);
+    private static boolean esChino(String text) {
+        Boolean r = ReflectionTestUtils.invokeMethod(ProductIndexer.class, "esChino", text);
         return Boolean.TRUE.equals(r);
     }
 }

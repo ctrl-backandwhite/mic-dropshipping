@@ -97,8 +97,8 @@ class UserAddressUseCaseImplTest {
         UserAddress other = UserAddress.builder().id(id).userId(UUID.randomUUID()).build();
         when(userAddressRepository.getById(id)).thenReturn(other);
 
-        UserAddress cambios = UserAddress.builder().build();
-        assertThatThrownBy(() -> useCase.update(userId, id, cambios)).isInstanceOf(NotFoundException.class);
+        UserAddress changes = UserAddress.builder().build();
+        assertThatThrownBy(() -> useCase.update(userId, id, changes)).isInstanceOf(NotFoundException.class);
         verify(userAddressRepository, never()).update(other);
     }
 

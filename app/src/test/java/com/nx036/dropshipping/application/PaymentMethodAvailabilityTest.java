@@ -18,7 +18,7 @@ import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
-import com.nx036.dropshipping.common.application.service.EfectosTrasCommit;
+import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
 import com.nx036.dropshipping.domain.repository.PaymentRepository;
@@ -68,7 +68,7 @@ class PaymentMethodAvailabilityTest {
     }
 
     @Test
-    void enProPayPalSinCredencialesNoSeOfrece() {
+    void inProPayPalWithoutCredentialsIsNotOffered() {
         when(stripe.isEnabled()).thenReturn(true);
         var m = availability("pro", paypal(true, "", "")).current();
         assertThat(m.paypal()).isFalse();
@@ -77,28 +77,28 @@ class PaymentMethodAvailabilityTest {
     }
 
     @Test
-    void enProPayPalDeshabilitadoAunConCredencialesNoSeOfrece() {
+    void inProDisabledPayPalIsNotOfferedEvenWithCredentials() {
         assertThat(availability("pro", paypal(false, "id", "secret")).current().paypal()).isFalse();
     }
 
     @Test
-    void enPreConPayPalSinSecretoNoSeOfrece() {
+    void inPrePayPalWithoutSecretIsNotOffered() {
         assertThat(availability("pre", paypal(true, "id", " ")).current().paypal()).isFalse();
     }
 
     @Test
-    void enProPayPalHabilitadoYConCredencialesSeOfrece() {
+    void inProEnabledPayPalWithCredentialsIsOffered() {
         assertThat(availability("pro", paypal(true, "id", "secret")).current().paypal()).isTrue();
     }
 
     @Test
-    void enProLaTarjetaSigueAStripe() {
+    void inProCardFollowsStripe() {
         when(stripe.isEnabled()).thenReturn(false);
         assertThat(availability("pro", paypal(true, "id", "secret")).current().card()).isFalse();
     }
 
     @Test
-    void enLocalTodoSeOfreceParaPoderProbarElFlujoSimulado() {
+    void locallyEverythingIsOfferedToTestTheSimulatedFlow() {
         when(stripe.isEnabled()).thenReturn(false);
         var m = availability("local", paypal(false, "", "")).current();
         assertThat(m.card()).isTrue();
@@ -107,12 +107,12 @@ class PaymentMethodAvailabilityTest {
     }
 
     @Test
-    void sinPerfilSeTrataComoLocal() {
+    void noProfileIsTreatedAsLocal() {
         assertThat(availability(null, paypal(false, "", "")).current().paypal()).isTrue();
     }
 
     @Test
-    void elControladorDevuelveLoQueDiceElServicio() {
+    void controllerReturnsWhatTheServiceSays() {
         PaymentMethodAvailability a = availability("pro", paypal(false, "", ""));
         assertThat(new PaymentMethodsController(a).methods().paypal()).isFalse();
     }
@@ -127,7 +127,7 @@ class PaymentMethodAvailabilityTest {
                 mock(CurrencyRateService.class), new OrderAmounts(mock(CurrencyRateService.class)),
                 mock(StockService.class), mock(SupplierPurchaseService.class), mock(OpsAlertService.class),
                 mock(OrderChargeService.class), mock(CartService.class), mock(NotificationUseCase.class),
-                new EfectosTrasCommit(null));
+                new AfterCommitEffects(null));
         ReflectionTestUtils.setField(u, "activeProfiles", profiles);
         return u;
     }
@@ -140,7 +140,7 @@ class PaymentMethodAvailabilityTest {
     }
 
     @Test
-    void enProUnaRecargaConPayPalNoDisponibleFallaYaSinCrearPago() {
+    void inProTopUpWithUnavailablePayPalFailsEarlyWithoutPayment() {
         PaymentRepository repo = mock(PaymentRepository.class);
         PaymentUseCaseImpl u = useCase("pro", paypalGateway(false), repo);
         assertThatThrownBy(() -> u.initiateRecharge(UUID.randomUUID(), PaymentMethod.PAYPAL, 1000L, "USD",
@@ -150,7 +150,7 @@ class PaymentMethodAvailabilityTest {
     }
 
     @Test
-    void enPreElPagoDeUnPedidoConPayPalNoDisponibleFallaYaSinCrearPago() {
+    void inPreOrderPaymentWithUnavailablePayPalFailsEarlyWithoutPayment() {
         PaymentRepository repo = mock(PaymentRepository.class);
         PaymentUseCaseImpl u = useCase("pre", paypalGateway(false), repo);
         assertThatThrownBy(
@@ -161,7 +161,7 @@ class PaymentMethodAvailabilityTest {
     }
 
     @Test
-    void enLocalNoSeRechazaPayPalPorAnticipadoYElMockSigueFuncionando() {
+    void locallyPayPalIsNotRejectedUpfrontAndTheMockStillWorks() {
         PaymentRepository repo = mock(PaymentRepository.class);
         PaymentUseCaseImpl u = useCase("local", paypalGateway(false), repo);
         // No lanza PAYPAL_NOT_AVAILABLE: sigue hasta la lógica normal (aquí falla después, por otro motivo).
@@ -174,7 +174,7 @@ class PaymentMethodAvailabilityTest {
     }
 
     @Test
-    void enLocalElGatewayDePayPalSinCredencialesDevuelveLaAprobacionSimulada() {
+    void locallyPayPalGatewayWithoutCredentialsReturnsTheSimulatedApproval() {
         PayPalGateway g = paypal(false, "", "");
         var p = new com.nx036.dropshipping.infrastructure.persistence.entity.PaymentEntity();
         p.setId(UUID.randomUUID());
@@ -183,7 +183,7 @@ class PaymentMethodAvailabilityTest {
     }
 
     @Test
-    void elMensajeNuevoEstaEnLosOchoIdiomas() {
+    void theNewMessageIsInAllEightLanguages() {
         assertThat(ErrorCode.PAYPAL_NOT_AVAILABLE.of("es"))
                 .isEqualTo("PayPal no está disponible por ahora. Paga con tarjeta o con tu saldo.");
         for (String lang : List.of("en", "pt", "fr", "it", "de", "nl", "zh")) {

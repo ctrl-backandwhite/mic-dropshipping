@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.domain.model;
 
-import com.nx036.dropshipping.domain.enums.TipoDeLinea;
+import com.nx036.dropshipping.domain.enums.LineType;
 
 import java.util.List;
 
@@ -19,23 +19,23 @@ import java.util.List;
  * @param carrier        quién la lleva ({@code YUNEXPRESS}); nulo si no se sabe
  * @param lineType       qué clase de línea es, derivada de su regla en {@code carrier_channel_rule}; nulo si
  *                       todavía no se ha sellado
- * @param componentes    solo en una opción {@link TipoDeLinea#MIXTA}: las dos opciones que la forman, la general
+ * @param componentes    solo en una opción {@link LineType#MIXTA}: las dos opciones que la forman, la general
  *                       primero y la de batería después, cada una con SU importe y su plazo. Vacía en el resto.
  *                       Es lo que permite guardar el plan del pedido sin volver a cotizar
  */
 public record ShippingOption(String code, String name, int amountUsdCents, int etaMinDays, int etaMaxDays,
-        String carrier, TipoDeLinea lineType, List<ShippingOption> componentes) {
+        String carrier, LineType lineType, List<ShippingOption> components) {
 
     /** Separador del código compuesto de una opción mixta: {@code THPHR+THZXR}. */
-    public static final String SEPARADOR_MIXTA = "+";
+    public static final String MIXED_SEPARATOR = "+";
 
     public ShippingOption {
-        componentes = componentes == null ? List.of() : List.copyOf(componentes);
+        components = components == null ? List.of() : List.copyOf(components);
     }
 
     /** Opción simple: sin componentes. */
     public ShippingOption(String code, String name, int amountUsdCents, int etaMinDays, int etaMaxDays, String carrier,
-            TipoDeLinea lineType) {
+            LineType lineType) {
         this(code, name, amountUsdCents, etaMinDays, etaMaxDays, carrier, lineType, List.of());
     }
 
@@ -57,30 +57,30 @@ public record ShippingOption(String code, String name, int amountUsdCents, int e
     }
 
     /** La misma opción, sellada con el transportista que la ofrece. */
-    public ShippingOption con(String carrier) {
-        return new ShippingOption(code, name, amountUsdCents, etaMinDays, etaMaxDays, carrier, lineType, componentes);
+    public ShippingOption with(String carrier) {
+        return new ShippingOption(code, name, amountUsdCents, etaMinDays, etaMaxDays, carrier, lineType, components);
     }
 
     /** La misma opción, con el tipo de línea que le corresponde según el contrato de su canal. */
-    public ShippingOption conLinea(TipoDeLinea tipo) {
-        return new ShippingOption(code, name, amountUsdCents, etaMinDays, etaMaxDays, carrier, tipo, componentes);
+    public ShippingOption withLine(LineType kind) {
+        return new ShippingOption(code, name, amountUsdCents, etaMinDays, etaMaxDays, carrier, kind, components);
     }
 
     /** ¿Es la combinación de dos líneas (una por clase de bulto)? */
-    public boolean esMixta() {
-        return lineType == TipoDeLinea.MIXTA && componentes.size() == 2;
+    public boolean isMixed() {
+        return lineType == LineType.MIXTA && components.size() == 2;
     }
 
     /**
      * La opción que combina una general y otra con batería del MISMO transportista: código {@code G+B}, importe
      * en suma y el plazo del bulto más lento.
      */
-    public static ShippingOption mixta(ShippingOption general, ShippingOption bateria) {
-        return new ShippingOption(general.code() + SEPARADOR_MIXTA + bateria.code(),
+    public static ShippingOption mixedOption(ShippingOption general, ShippingOption bateria) {
+        return new ShippingOption(general.code() + MIXED_SEPARATOR + bateria.code(),
                 general.name() + " + " + bateria.name(),
                 Math.addExact(general.amountUsdCents(), bateria.amountUsdCents()),
                 Math.max(general.etaMinDays(), bateria.etaMinDays()),
-                Math.max(general.etaMaxDays(), bateria.etaMaxDays()), general.carrier(), TipoDeLinea.MIXTA,
+                Math.max(general.etaMaxDays(), bateria.etaMaxDays()), general.carrier(), LineType.MIXTA,
                 List.of(general, bateria));
     }
 }

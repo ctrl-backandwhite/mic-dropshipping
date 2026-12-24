@@ -47,7 +47,7 @@ class TotpServiceTest {
     @Mock
     ObjectMapper mapper;
     @Mock
-    com.nx036.dropshipping.application.service.Reautenticacion reautenticacion;
+    com.nx036.dropshipping.application.service.Reauthentication reauthentication;
     @InjectMocks
     TotpService service;
 
@@ -135,7 +135,7 @@ class TotpServiceTest {
     @Test
     void disableWithPassword_correctPasswordDeletesRecord() {
         service.disableWithPassword(userId, "good");
-        verify(reautenticacion).exigeContrasena(userId, "good");
+        verify(reauthentication).exigeContrasena(userId, "good");
         verify(repo).deleteById(userId);
     }
 

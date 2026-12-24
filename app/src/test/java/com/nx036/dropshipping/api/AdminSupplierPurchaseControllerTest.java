@@ -72,116 +72,116 @@ class AdminSupplierPurchaseControllerTest {
     private static final UUID ORDER_ID = UUID.randomUUID();
     private static final UUID COMPRADOR = UUID.randomUUID();
 
-    private SupplierPurchaseEntity compra;
+    private SupplierPurchaseEntity purchase;
 
     @BeforeEach
     void setUp() {
-        compra = SupplierPurchaseEntity.builder().id(PURCHASE_ID).orderId(ORDER_ID)
+        purchase = SupplierPurchaseEntity.builder().id(PURCHASE_ID).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.PURCHASED).build();
-        lenient().when(purchaseService.markPurchased(eq(PURCHASE_ID), any(), any(), any())).thenReturn(compra);
+        lenient().when(purchaseService.markPurchased(eq(PURCHASE_ID), any(), any(), any())).thenReturn(purchase);
         // La recarga no es lo que se prueba aquí: sin vistas, el controlador devuelve la proyección
         // mínima y el test se centra en el despacho.
         lenient().when(purchaseService.viewsForOrder(ORDER_ID)).thenReturn(List.of());
     }
 
-    private void marcarComprada() {
+    private void markPurchased() {
         controller.bought(PURCHASE_ID, new AdminPurchaseBoughtDtoIn());
     }
 
     @Test
     @DisplayName("con toda la mercancía comprada, el pedido pasa a enviado a proveedor")
-    void despachaCuandoTodoEstaComprado() {
+    void dispatchesWhenEverythingIsPurchased() {
         when(purchaseService.allPurchased(ORDER_ID)).thenReturn(true);
 
-        marcarComprada();
+        markPurchased();
 
         verify(orderUseCase).forwardOrder(ORDER_ID);
     }
 
     @Test
     @DisplayName("si queda mercancía por comprar, el pedido no se despacha")
-    void noDespachaConComprasPendientes() {
+    void doesNotDispatchWithPendingPurchases() {
         // Un pedido de dos proveedores donde solo se ha comprado a uno no está enviado a nadie.
         when(purchaseService.allPurchased(ORDER_ID)).thenReturn(false);
 
-        marcarComprada();
+        markPurchased();
 
         verify(orderUseCase, never()).forwardOrder(any());
     }
 
     @Test
     @DisplayName("un fallo al despachar no tumba el registro de la compra")
-    void elFalloAlDespacharNoPropaga() {
+    void aDispatchFailureDoesNotPropagate() {
         // La compra ya está guardada cuando se intenta el despacho. Propagar aquí le devolvería un
         // error al admin por algo que sí se hizo, y le llevaría a repetir la operación.
         when(purchaseService.allPurchased(ORDER_ID)).thenReturn(true);
         when(orderUseCase.forwardOrder(ORDER_ID)).thenThrow(new IllegalStateException("estado no válido"));
 
-        assertThatCode(this::marcarComprada).doesNotThrowAnyException();
+        assertThatCode(this::markPurchased).doesNotThrowAnyException();
     }
 
     @Test
     @DisplayName("reabrir delega en el servicio y devuelve la compra en «Por comprar»")
-    void reabrirDevuelveLaCompraPendiente() {
-        SupplierPurchaseEntity reabierta = SupplierPurchaseEntity.builder().id(PURCHASE_ID).orderId(ORDER_ID)
+    void reopeningReturnsThePurchaseToPending() {
+        SupplierPurchaseEntity reopened = SupplierPurchaseEntity.builder().id(PURCHASE_ID).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.PENDING).build();
-        when(purchaseService.reopen(PURCHASE_ID)).thenReturn(reabierta);
+        when(purchaseService.reopen(PURCHASE_ID)).thenReturn(reopened);
 
-        ResponseEntity<AdminSupplierPurchaseDtoOut> respuesta = controller.reopen(PURCHASE_ID);
+        ResponseEntity<AdminSupplierPurchaseDtoOut> reply = controller.reopen(PURCHASE_ID);
 
-        assertThat(respuesta.getStatusCode().value()).isEqualTo(200);
-        assertThat(respuesta.getBody()).isNotNull();
-        assertThat(respuesta.getBody().getStatus()).isEqualTo("PENDING");
+        assertThat(reply.getStatusCode().value()).isEqualTo(200);
+        assertThat(reply.getBody()).isNotNull();
+        assertThat(reply.getBody().getStatus()).isEqualTo("PENDING");
         verify(purchaseService).reopen(PURCHASE_ID);
     }
 
     @Test
     @DisplayName("cancelar la compra cancela el pedido y la respuesta ya lo dice cancelado")
-    void cancelarLaCompraCancelaElPedido() {
+    void cancellingThePurchaseCancelsTheOrder() {
         // Regla del titular (5-dic-2026): la compra es la de todo el pedido, así que cancelarla cancela el
         // pedido y lo reembolsa. Antes solo se anulaba la compra y el pedido seguía «Pagado» y cobrado.
-        SupplierPurchaseEntity cancelada = SupplierPurchaseEntity.builder().id(PURCHASE_ID).orderId(ORDER_ID)
+        SupplierPurchaseEntity cancelled = SupplierPurchaseEntity.builder().id(PURCHASE_ID).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.CANCELLED).warehouseCode("CNCHASHAN").build();
-        Order pedido = Order.builder().status(OrderStatus.CANCELLED).build();
-        pedido.setId(ORDER_ID);
-        when(orderUseCase.cancelOrderFromPurchase(PURCHASE_ID, "de prueba")).thenReturn(pedido);
+        Order order = Order.builder().status(OrderStatus.CANCELLED).build();
+        order.setId(ORDER_ID);
+        when(orderUseCase.cancelOrderFromPurchase(PURCHASE_ID, "de prueba")).thenReturn(order);
         when(purchaseService.viewsForOrder(ORDER_ID))
-                .thenReturn(List.of(new SupplierPurchaseService.PurchaseView(cancelada, "NX-1", null, 1, "Proveedor",
+                .thenReturn(List.of(new SupplierPurchaseService.PurchaseView(cancelled, "NX-1", null, 1, "Proveedor",
                         List.of(), List.of(), "USD", "CANCELLED", null)));
 
-        ResponseEntity<AdminSupplierPurchaseDtoOut> respuesta = controller.cancel(PURCHASE_ID, "de prueba");
+        ResponseEntity<AdminSupplierPurchaseDtoOut> reply = controller.cancel(PURCHASE_ID, "de prueba");
 
-        assertThat(respuesta.getBody()).isNotNull();
-        assertThat(respuesta.getBody().getStatus()).isEqualTo("CANCELLED");
-        assertThat(respuesta.getBody().getOrderStatus()).isEqualTo("CANCELLED");
+        assertThat(reply.getBody()).isNotNull();
+        assertThat(reply.getBody().getStatus()).isEqualTo("CANCELLED");
+        assertThat(reply.getBody().getOrderStatus()).isEqualTo("CANCELLED");
         verify(purchaseService, never()).cancel(any(), any());
     }
 
     @Test
     @DisplayName("cada línea de la compra trae la variante en el texto de 1688 y su SKU, además de la traducida")
-    void laLineaDeLaCompraTraeLaVarianteComoLaEscribe1688() {
+    void thePurchaseLineCarriesTheVariantAs1688WritesIt() {
         // Con solo la traducción («Caja de acero, esfera verde») había que adivinar qué fila de la ficha
         // china comprar; elegir la de al lado es servir otro artículo (PRE, 5-dic-2026).
-        SupplierPurchaseEntity compra = SupplierPurchaseEntity.builder().id(PURCHASE_ID).orderId(ORDER_ID)
+        SupplierPurchaseEntity purchase = SupplierPurchaseEntity.builder().id(PURCHASE_ID).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.PENDING).warehouseCode("CNCHASHAN").build();
         OrderItem linea = OrderItem.builder().id(UUID.randomUUID()).titleSnapshot("Reloj de cuarzo").quantity(1)
                 .variantName("Caja de acero, esfera verde").variantNameZh("A56银刚绿面【仿机械】").supplierSkuId("5484012574012")
                 .build();
         when(purchaseService.viewsForOrder(ORDER_ID))
-                .thenReturn(List.of(new SupplierPurchaseService.PurchaseView(compra, "NX-1", null, 1, "Proveedor",
+                .thenReturn(List.of(new SupplierPurchaseService.PurchaseView(purchase, "NX-1", null, 1, "Proveedor",
                         List.of(linea), List.of(1), "USD", "PAID",
                         new SupplierPurchaseService.Buyer(COMPRADOR, "Ana Ruiz", "ana@test.es", 3))));
 
-        List<AdminSupplierPurchaseDtoOut> compras = controller.forOrder(ORDER_ID).getBody();
-        assertThat(compras).first().satisfies(c -> {
+        List<AdminSupplierPurchaseDtoOut> purchases = controller.forOrder(ORDER_ID).getBody();
+        assertThat(purchases).first().satisfies(c -> {
             assertThat(c.getBuyerId()).isEqualTo(COMPRADOR);
             assertThat(c.getBuyerName()).isEqualTo("Ana Ruiz");
             assertThat(c.getBuyerEmail()).isEqualTo("ana@test.es");
             assertThat(c.getBuyerPurchases()).isEqualTo(3);
         });
 
-        assertThat(compras).hasSize(1);
-        AdminSupplierPurchaseDtoOut.Line dto = compras.get(0).getItems().get(0);
+        assertThat(purchases).hasSize(1);
+        AdminSupplierPurchaseDtoOut.Line dto = purchases.get(0).getItems().get(0);
         assertThat(dto.getVariantName()).isEqualTo("Caja de acero, esfera verde");
         assertThat(dto.getVariantNameZh()).isEqualTo("A56银刚绿面【仿机械】");
         assertThat(dto.getSupplierSkuId()).isEqualTo("5484012574012");
@@ -189,17 +189,17 @@ class AdminSupplierPurchaseControllerTest {
 
     @Test
     @DisplayName("la compra registrada trae mercancía, envío y total formateados, y la diferencia es solo de mercancía")
-    void laCompraTraeMercanciaEnvioYTotalPorSeparado() {
+    void thePurchaseReturnsGoodsShippingAndTotalSeparately() {
         // El panel solo enseñaba catálogo, total y una diferencia que restaba el catálogo de mercancía MÁS
         // envío: dos relojes con cupón salían «+¥3,00» habiendo pagado 2,00 de menos (PRE, 6-dic-2026).
-        SupplierPurchaseEntity compra = SupplierPurchaseEntity.builder().id(PURCHASE_ID).orderId(ORDER_ID)
+        SupplierPurchaseEntity purchase = SupplierPurchaseEntity.builder().id(PURCHASE_ID).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.PURCHASED).warehouseCode("CNCHASHAN").purchaseRef("3316615862170045179")
                 .costCnyCents(1_300L).shippingCnyCents(500L).build();
-        OrderItem reloj = OrderItem.builder().id(UUID.randomUUID()).titleSnapshot("Reloj").costCnyCents(750L)
+        OrderItem clock = OrderItem.builder().id(UUID.randomUUID()).titleSnapshot("Reloj").costCnyCents(750L)
                 .costCents(100).unitPriceCents(300).quantity(2).build();
         when(purchaseService.viewsForOrder(ORDER_ID))
-                .thenReturn(List.of(new SupplierPurchaseService.PurchaseView(compra, "NX-1", null, 1, "Proveedor",
-                        List.of(reloj), List.of(2), "USD", "PAID", null)));
+                .thenReturn(List.of(new SupplierPurchaseService.PurchaseView(purchase, "NX-1", null, 1, "Proveedor",
+                        List.of(clock), List.of(2), "USD", "PAID", null)));
         when(currencyRateService.formatDisplay(any(java.math.BigDecimal.class), org.mockito.ArgumentMatchers.eq("CNY")))
                 .thenAnswer(inv -> "¥" + ((java.math.BigDecimal) inv.getArgument(0)).toPlainString());
 
@@ -216,7 +216,7 @@ class AdminSupplierPurchaseControllerTest {
 
     @Test
     @DisplayName("sin registro en el almacén, consultar el pedido responde 204")
-    void sinRegistroResponde204() {
+    void withoutRegistrationRespondsWith204() {
         when(packOrderRegistrationService.find(ORDER_ID)).thenReturn(Optional.empty());
 
         assertThat(controller.packOrder(ORDER_ID).getStatusCode().value()).isEqualTo(204);
@@ -224,7 +224,7 @@ class AdminSupplierPurchaseControllerTest {
 
     @Test
     @DisplayName("el registro fallido sale con su motivo y marcado como que pide atención")
-    void elRegistroFallidoLlevaElErrorYPideAtencion() {
+    void theFailedRegistrationCarriesTheErrorAndAsksForAttention() {
         PackOrderRegistrationEntity r = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
                 .status(PackOrderRegistrationStatus.FAILED).lastError("[40001] YT重复").attempts(2).build();
         when(packOrderRegistrationService.find(ORDER_ID)).thenReturn(Optional.of(r));
@@ -239,7 +239,7 @@ class AdminSupplierPurchaseControllerTest {
 
     @Test
     @DisplayName("enviar devuelve el registro con el order_code y sin pedir atención")
-    void enviarDevuelveElRegistro() {
+    void sendingReturnsTheRegistration() {
         PackOrderRegistrationEntity r = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
                 .status(PackOrderRegistrationStatus.REGISTERED).orderCode("OC-1").build();
         when(packOrderRegistrationService.send(ORDER_ID)).thenReturn(r);
@@ -253,7 +253,7 @@ class AdminSupplierPurchaseControllerTest {
 
     @Test
     @DisplayName("cancelar manda el motivo al servicio y devuelve CANCELLED")
-    void cancelarMandaElMotivo() {
+    void cancellingSendsTheReason() {
         PackOrderRegistrationEntity r = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
                 .status(PackOrderRegistrationStatus.CANCELLED).cancelReason("error de datos").build();
         when(packOrderRegistrationService.cancel(ORDER_ID, "error de datos")).thenReturn(r);
@@ -268,7 +268,7 @@ class AdminSupplierPurchaseControllerTest {
 
     @Test
     @DisplayName("la bandeja pagina, ignora estados desconocidos y lleva días pendiente y número de pedido")
-    void laBandejaPaginaYFiltra() {
+    void theInboxPaginatesAndFilters() {
         PackOrderRegistrationEntity r = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
                 .status(PackOrderRegistrationStatus.PENDING).pendingSince(java.time.Instant.now()).build();
         when(packOrderRegistrationService.list(anyCollection(), eq(1), eq(10))).thenReturn(new PageImpl<>(
@@ -293,7 +293,7 @@ class AdminSupplierPurchaseControllerTest {
 
     @Test
     @DisplayName("borrar el registro responde 204 y delega en el servicio")
-    void borrarElRegistro() {
+    void deleteTheRegistration() {
         assertThat(controller.resetPackOrder(ORDER_ID).getStatusCode().value()).isEqualTo(204);
 
         verify(packOrderRegistrationService).reset(ORDER_ID);
@@ -301,7 +301,7 @@ class AdminSupplierPurchaseControllerTest {
 
     @Test
     @DisplayName("la vista previa del fichero dice si el registro por API está encendido")
-    void laVistaPreviaIndicaSiLaApiEstaEncendida() {
+    void thePreviewSaysWhetherTheApiIsEnabled() {
         when(packOrderExportService.plan())
                 .thenReturn(new PackOrderExportService.PackOrderPlan(List.of(), List.of(), List.of(), List.of()));
         when(packOrderRegistrationService.isEnabled()).thenReturn(true);

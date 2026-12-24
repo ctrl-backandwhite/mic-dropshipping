@@ -51,7 +51,7 @@ import static org.mockito.Mockito.when;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class Cov09WalletIndexerTest {
 
-    private static final String INDICE = "wallets";
+    private static final String INDEX = "wallets";
 
     @Mock
     OpenSearchClient client;
@@ -70,7 +70,7 @@ class Cov09WalletIndexerTest {
         // El nombre del índice viene de un @Value: sin Spring quedaría a null y todo iría al índice "null".
         Field f = WalletIndexer.class.getDeclaredField("index");
         f.setAccessible(true);
-        f.set(indexer, INDICE);
+        f.set(indexer, INDEX);
     }
 
     private static Wallet wallet(UUID id) {
@@ -86,7 +86,7 @@ class Cov09WalletIndexerTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static ArgumentCaptor<IndexRequest<Map<String, Object>>> captorDeIndexado() {
+    private static ArgumentCaptor<IndexRequest<Map<String, Object>>> indexingCaptor() {
         return ArgumentCaptor.forClass(IndexRequest.class);
     }
 
@@ -103,7 +103,7 @@ class Cov09WalletIndexerTest {
     // ---------------------------------------------------------------- creación del índice
 
     @Test
-    void unIndiceQueYaExisteNoSeVuelveACrear() throws IOException {
+    void anExistingIndexIsNotCreatedAgain() throws IOException {
         // Recrearlo borraría todos los documentos y dejaría el listado del admin en blanco.
         when(client.indices()).thenReturn(indices);
         when(indices.exists(anyExistsLambda())).thenReturn(new BooleanResponse(true));
@@ -114,7 +114,7 @@ class Cov09WalletIndexerTest {
     }
 
     @Test
-    void siNoExisteSeCreaConEstadoYDivisaComoTerminoExacto() throws IOException {
+    void ifMissingItIsCreatedWithStatusAndCurrencyAsExactTerm() throws IOException {
         // status/currency se filtran por igualdad y createdAt ordena: como texto analizado no filtrarían.
         when(client.indices()).thenReturn(indices);
         when(indices.exists(anyExistsLambda())).thenReturn(new BooleanResponse(false));
@@ -124,7 +124,7 @@ class Cov09WalletIndexerTest {
 
         ArgumentCaptor<CreateIndexRequest> captor = ArgumentCaptor.forClass(CreateIndexRequest.class);
         verify(indices).create(captor.capture());
-        assertThat(captor.getValue().index()).isEqualTo(INDICE);
+        assertThat(captor.getValue().index()).isEqualTo(INDEX);
         assertThat(captor.getValue().mappings().properties().get("status").isKeyword()).isTrue();
         assertThat(captor.getValue().mappings().properties().get("currency").isKeyword()).isTrue();
         assertThat(captor.getValue().mappings().properties().get("createdAt").isDate()).isTrue();
@@ -132,7 +132,7 @@ class Cov09WalletIndexerTest {
     }
 
     @Test
-    void unOpenSearchCaidoAlArrancarNoImpideQueLaAplicacionLevante() throws IOException {
+    void aDownOpenSearchOnStartupDoesNotStopTheAppFromStarting() throws IOException {
         when(client.indices()).thenReturn(indices);
         when(indices.exists(anyExistsLambda())).thenThrow(new IOException("opensearch down"));
 
@@ -142,7 +142,7 @@ class Cov09WalletIndexerTest {
     // ---------------------------------------------------------------- arranque
 
     @Test
-    void elArranqueRellenaElIndiceSiEstaVacio() throws IOException {
+    void startupFillsTheIndexIfEmpty() throws IOException {
         when(walletSearchService.pageIds(null, null, null, 0, 1)).thenReturn(Optional.empty());
         when(walletRepository.findAll()).thenReturn(List.of(wallet(UUID.randomUUID())));
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
@@ -153,7 +153,7 @@ class Cov09WalletIndexerTest {
     }
 
     @Test
-    void elArranqueNoReindexaSiElIndiceYaTieneDatos() {
+    void startupDoesNotReindexIfTheIndexAlreadyHasData() {
         // Reindexar en cada arranque con miles de monederos alargaría el despliegue sin ganar nada.
         when(walletSearchService.pageIds(null, null, null, 0, 1))
                 .thenReturn(Optional.of(new WalletSearchService.IdPage(List.of(UUID.randomUUID()), 1)));
@@ -164,7 +164,7 @@ class Cov09WalletIndexerTest {
     }
 
     @Test
-    void siLaConsultaDeArranqueFallaLaAplicacionSigueArrancando() {
+    void ifTheStartupQueryFailsTheApplicationStillStarts() {
         when(walletSearchService.pageIds(null, null, null, 0, 1)).thenThrow(new IllegalStateException("down"));
 
         assertThatCode(() -> indexer.warmUpOnStartup()).doesNotThrowAnyException();
@@ -173,16 +173,16 @@ class Cov09WalletIndexerTest {
     // ---------------------------------------------------------------- documento indexado
 
     @Test
-    void elDocumentoLlevaLosCamposDeBusquedaPeroNuncaElSaldo() throws IOException {
+    void theDocumentCarriesTheSearchFieldsButNeverTheBalance() throws IOException {
         // El saldo se lee siempre de la base de datos: cachearlo aquí mostraría dinero desactualizado.
         UUID id = UUID.randomUUID();
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
 
         indexer.indexWallet(wallet(id));
 
-        ArgumentCaptor<IndexRequest<Map<String, Object>>> captor = captorDeIndexado();
+        ArgumentCaptor<IndexRequest<Map<String, Object>>> captor = indexingCaptor();
         verify(client).index(captor.capture());
-        assertThat(captor.getValue().index()).isEqualTo(INDICE);
+        assertThat(captor.getValue().index()).isEqualTo(INDEX);
         assertThat(captor.getValue().id()).isEqualTo(id.toString());
         Map<String, Object> doc = captor.getValue().document();
         assertThat(doc).containsEntry("id", id.toString()).containsEntry("userEmail", "ada@example.com")
@@ -193,20 +193,20 @@ class Cov09WalletIndexerTest {
     }
 
     @Test
-    void unMonederoSinDivisaNiFechaSeIndexaConNulosYNoRevienta() throws IOException {
+    void aWalletWithoutCurrencyOrDateIsIndexedWithNullsWithoutCrashing() throws IOException {
         UUID id = UUID.randomUUID();
         Wallet w = new Wallet();
         w.setId(id);
 
         indexer.indexWallet(w);
 
-        ArgumentCaptor<IndexRequest<Map<String, Object>>> captor = captorDeIndexado();
+        ArgumentCaptor<IndexRequest<Map<String, Object>>> captor = indexingCaptor();
         verify(client).index(captor.capture());
         assertThat(captor.getValue().document()).containsEntry("currency", null).containsEntry("createdAt", null);
     }
 
     @Test
-    void unMonederoNuloOSinIdentificadorNiSeIndexa() throws IOException {
+    void aNullOrUnidentifiedWalletIsNotIndexed() throws IOException {
         indexer.indexWallet(null);
         indexer.indexWallet(new Wallet());
 
@@ -214,7 +214,7 @@ class Cov09WalletIndexerTest {
     }
 
     @Test
-    void unFalloAlIndexarNoRompeLaEscrituraQueLoDisparo() throws IOException {
+    void anIndexingFailureDoesNotBreakTheWriteThatTriggeredIt() throws IOException {
         when(client.index(any(IndexRequest.class))).thenThrow(new IOException("down"));
 
         assertThatCode(() -> indexer.indexWallet(wallet(UUID.randomUUID()))).doesNotThrowAnyException();
@@ -223,7 +223,7 @@ class Cov09WalletIndexerTest {
     // ---------------------------------------------------------------- borrado y reindexado
 
     @Test
-    void borrarDelIndiceApuntaAlIndiceYAlIdentificadorDelMonedero() throws IOException {
+    void deletingFromTheIndexTargetsTheIndexAndTheWalletIdentifier() throws IOException {
         UUID id = UUID.randomUUID();
 
         indexer.deleteFromIndex(id);
@@ -233,19 +233,19 @@ class Cov09WalletIndexerTest {
                 .forClass((Class) Function.class);
         verify(client).delete(captor.capture());
         DeleteRequest req = captor.getValue().apply(new DeleteRequest.Builder()).build();
-        assertThat(req.index()).isEqualTo(INDICE);
+        assertThat(req.index()).isEqualTo(INDEX);
         assertThat(req.id()).isEqualTo(id.toString());
     }
 
     @Test
-    void unFalloBorrandoDelIndiceTampocoSePropaga() throws IOException {
+    void aFailureDeletingFromTheIndexIsNotPropagatedEither() throws IOException {
         when(client.delete(anyDeleteLambda())).thenThrow(new IOException("down"));
 
         assertThatCode(() -> indexer.deleteFromIndex(UUID.randomUUID())).doesNotThrowAnyException();
     }
 
     @Test
-    void elReindexadoCompletoDevuelveCuantosMonederosHaIndexado() throws IOException {
+    void theFullReindexReturnsHowManyWalletsItIndexed() throws IOException {
         when(walletRepository.findAll()).thenReturn(List.of(wallet(UUID.randomUUID()), wallet(UUID.randomUUID())));
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
 
@@ -255,7 +255,7 @@ class Cov09WalletIndexerTest {
     }
 
     @Test
-    void unMonederoQueFallaAlIndexarNoDetieneElReindexadoDelResto() throws IOException {
+    void aWalletThatFailsToIndexDoesNotStopReindexingTheRest() throws IOException {
         // Si un documento roto abortase el pase, el resto del listado se quedaría sin indexar.
         when(walletRepository.findAll()).thenReturn(List.of(wallet(UUID.randomUUID()), wallet(UUID.randomUUID())));
         when(client.index(any(IndexRequest.class))).thenThrow(new IOException("down"));

@@ -14,7 +14,7 @@ import com.nx036.dropshipping.api.mapper.PodDesignDtoMapper;
 import com.nx036.dropshipping.api.mapper.ShippingDtoMapper;
 import com.nx036.dropshipping.api.mapper.SupportTicketDtoMapper;
 import com.nx036.dropshipping.api.mapper.WarehouseDtoMapper;
-import com.nx036.dropshipping.application.service.AvisoEnElIdioma;
+import com.nx036.dropshipping.application.service.LocalizedNotice;
 import com.nx036.dropshipping.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.application.usecase.OdmProjectUseCase;
 import com.nx036.dropshipping.application.usecase.PodDesignUseCase;
@@ -76,7 +76,7 @@ class Cov07PlatformExtrasControllerTest {
     @Mock
     NotificationUseCase notificationUseCase;
     @Mock
-    AvisoEnElIdioma avisoEnElIdioma;
+    LocalizedNotice localizedNotice;
     @Mock
     WarehouseDtoMapper warehouseMapper;
     @Mock
@@ -102,7 +102,7 @@ class Cov07PlatformExtrasControllerTest {
     /* ==================== POD ==================== */
 
     @Test
-    void crearUnDisenoLoAtribuyeAlUsuarioDelToken() {
+    void creatingADesignAttributesItToTheTokenUser() {
         PodDesignCreateDtoIn req = new PodDesignCreateDtoIn();
 
         controller.createDesign(auth, req);
@@ -111,7 +111,7 @@ class Cov07PlatformExtrasControllerTest {
     }
 
     @Test
-    void renombrarYBorrarUnDisenoPasanElUsuarioDelToken() {
+    void renamingAndDeletingADesignPassTheTokenUser() {
         UUID id = UUID.randomUUID();
 
         controller.renameDesign(auth, id, "Nuevo");
@@ -125,7 +125,7 @@ class Cov07PlatformExtrasControllerTest {
     }
 
     @Test
-    void losProductosBaseYLosDisenosPropiosSeConsultanConElIdiomaYElUsuario() {
+    void blankProductsAndOwnDesignsAreQueriedWithLanguageAndUser() {
         controller.podBlanks("es");
         controller.myDesigns(auth);
 
@@ -134,7 +134,7 @@ class Cov07PlatformExtrasControllerTest {
     }
 
     @Test
-    void laGeneracionPorIaSoloPasaElPrompt() {
+    void aiGenerationOnlyPassesThePrompt() {
         PodAiGenerateDtoIn req = new PodAiGenerateDtoIn();
         req.setPrompt("un gato astronauta");
 
@@ -146,7 +146,7 @@ class Cov07PlatformExtrasControllerTest {
     /* ==================== ODM ==================== */
 
     @Test
-    void losProyectosOdmDelUsuarioSeFiltranPorSuIdDelToken() {
+    void theUsersOdmProjectsAreFilteredByTheirTokenId() {
         UUID id = UUID.randomUUID();
         OdmProjectCreateDtoIn req = new OdmProjectCreateDtoIn();
 
@@ -163,7 +163,7 @@ class Cov07PlatformExtrasControllerTest {
     }
 
     @Test
-    void elListadoYElCambioDeEstadoDeAdminNoLlevanUsuario() {
+    void theAdminListAndStatusChangeCarryNoUser() {
         UUID id = UUID.randomUUID();
         OdmStatusUpdateDtoIn req = new OdmStatusUpdateDtoIn();
         req.setStatus("APPROVED");
@@ -178,7 +178,7 @@ class Cov07PlatformExtrasControllerTest {
     /* ==================== Tickets ==================== */
 
     @Test
-    void unTicketSeAbreSiempreANombreDelUsuarioDelToken() {
+    void aTicketIsAlwaysOpenedOnBehalfOfTheTokenUser() {
         SupportTicketCreateDtoIn req = new SupportTicketCreateDtoIn();
 
         controller.openTicket(auth, req);
@@ -189,7 +189,7 @@ class Cov07PlatformExtrasControllerTest {
     }
 
     @Test
-    void elHiloDelClienteSeLeeYSeEscribeSinPrivilegiosDeSoporte() {
+    void theCustomerThreadIsReadAndWrittenWithoutSupportPrivileges() {
         UUID id = UUID.randomUUID();
         when(ticketUseCase.listReplies(id, userId, false)).thenReturn(List.of(reply(false, "hola")));
         when(ticketUseCase.addReply(id, userId, false, "gracias")).thenReturn(reply(false, "gracias"));
@@ -205,7 +205,7 @@ class Cov07PlatformExtrasControllerTest {
     }
 
     @Test
-    void elHiloDeAdminSeLeeSinDuenoYSeEscribeComoSoporte() {
+    void theAdminThreadIsReadWithoutOwnerAndWrittenAsSupport() {
         UUID id = UUID.randomUUID();
         when(ticketUseCase.listReplies(id, null, true)).thenReturn(List.of(reply(true, "te ayudamos")));
         when(ticketUseCase.addReply(id, userId, true, "resuelto")).thenReturn(reply(true, "resuelto"));
@@ -219,7 +219,7 @@ class Cov07PlatformExtrasControllerTest {
     }
 
     @Test
-    void resolverUnTicketEsUnaOperacionDeAdminSobreElIdDelTicket() {
+    void resolvingATicketIsAnAdminOperationOnTheTicketId() {
         UUID id = UUID.randomUUID();
         SupportTicketResolveDtoIn req = new SupportTicketResolveDtoIn();
         req.setResolution("Reembolsado");
@@ -235,7 +235,7 @@ class Cov07PlatformExtrasControllerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"archived", " TRASH ", "inbox"})
-    void laCarpetaDeNotificacionesAceptaMayusculasMinusculasYEspacios(String folder) {
+    void theNotificationFolderAcceptsUpperLowerCaseAndSpaces(String folder) {
         controller.notifications(auth, folder);
 
         verify(notificationUseCase).myNotifications(userId,
@@ -243,7 +243,7 @@ class Cov07PlatformExtrasControllerTest {
     }
 
     @Test
-    void unaCarpetaDesconocidaCaeEnLaBandejaDeEntradaEnVezDeFallar() {
+    void anUnknownFolderFallsBackToTheInboxInsteadOfFailing() {
         controller.notifications(auth, "carpeta-inventada");
         controller.notifications(auth, null);
 
@@ -252,7 +252,7 @@ class Cov07PlatformExtrasControllerTest {
     }
 
     @Test
-    void unEstadoDeNotificacionDesconocidoSiSeRechaza() {
+    void anUnknownNotificationStatusIsRejected() {
         UUID id = UUID.randomUUID();
 
         // A diferencia de la carpeta, el estado es una ESCRITURA: guardar uno inválido corrompería el dato.
@@ -261,7 +261,7 @@ class Cov07PlatformExtrasControllerTest {
     }
 
     @Test
-    void unEstadoNuloSeInterpretaComoRecibido() {
+    void aNullStatusIsInterpretedAsReceived() {
         UUID id = UUID.randomUUID();
 
         controller.setNotificationStatus(auth, id, null);
@@ -272,7 +272,7 @@ class Cov07PlatformExtrasControllerTest {
     }
 
     @Test
-    void todasLasAccionesSobreUnaNotificacionExigenSerSuDueno() {
+    void allActionsOnANotificationRequireBeingItsOwner() {
         UUID id = UUID.randomUUID();
 
         controller.archiveNotification(auth, id);
@@ -297,7 +297,7 @@ class Cov07PlatformExtrasControllerTest {
     /* ==================== Almacenes y calculadora ==================== */
 
     @Test
-    void losAlmacenesYSuStockSeListanPorSuIdentificador() {
+    void warehousesAndTheirStockAreListedByTheirIdentifier() {
         UUID id = UUID.randomUUID();
 
         controller.warehouses();
@@ -308,7 +308,7 @@ class Cov07PlatformExtrasControllerTest {
     }
 
     @Test
-    void laCalculadoraAplicaLosValoresPorDefectoDelDto() {
+    void theCalculatorAppliesTheDtoDefaults() {
         ShippingCalculatorDtoIn req = new ShippingCalculatorDtoIn();
 
         controller.shippingCalculator(req);
@@ -320,7 +320,7 @@ class Cov07PlatformExtrasControllerTest {
     }
 
     @Test
-    void laCantidadExplicitaMandaSobreElCampoAntiguo() {
+    void theExplicitQuantityTakesPrecedenceOverTheOldField() {
         ShippingCalculatorDtoIn req = new ShippingCalculatorDtoIn();
         req.setWeightGrams(1200);
         req.setQty(9);

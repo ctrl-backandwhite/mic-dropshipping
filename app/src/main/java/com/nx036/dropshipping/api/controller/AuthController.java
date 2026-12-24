@@ -12,7 +12,7 @@ import com.nx036.dropshipping.api.dto.in.ResendActivationDtoIn;
 import com.nx036.dropshipping.api.dto.out.LoginDtoOut;
 import com.nx036.dropshipping.api.dto.out.RegisterDtoOut;
 import com.nx036.dropshipping.application.usecase.AuthUseCase;
-import com.nx036.dropshipping.infrastructure.security.sesion.CookiesDeSesionWeb;
+import com.nx036.dropshipping.infrastructure.security.sesion.WebSessionCookies;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -60,7 +60,7 @@ public class AuthController implements AuthApi {
     @Override
     public ResponseEntity<Void> logout(Authentication authentication, HttpServletResponse httpResponse) {
         authUseCase.logout(authentication);
-        CookiesDeSesionWeb.quita(httpResponse);
+        WebSessionCookies.remove(httpResponse);
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);
     }
 

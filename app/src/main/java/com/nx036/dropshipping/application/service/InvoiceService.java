@@ -16,7 +16,7 @@ import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.domain.model.StreetAddress;
 import com.nx036.dropshipping.infrastructure.email.EmailImageThumbnailer;
-import com.nx036.dropshipping.infrastructure.email.PlantillaDeCorreo;
+import com.nx036.dropshipping.infrastructure.email.EmailTemplate;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.integration.storage.ObjectStorageService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
@@ -77,7 +77,7 @@ public class InvoiceService {
     /** Para la línea de reembolso de la factura anulada: a dónde volvió el dinero y cuándo. */
     private final OrderChargeService orderChargeService;
     /** La variante en el idioma de la factura, no en el de la petición que cargó el pedido. */
-    private final EtiquetaDeVariante etiquetaDeVariante;
+    private final VariantLabel variantLabel;
     /** El tipo de IVA del país del envío: el mismo con el que se cobró el pedido. */
     private final CountryTaxService countryTaxService;
 
@@ -282,28 +282,28 @@ public class InvoiceService {
             Map<String, String> inlineImages, boolean embedImages) {
         BigDecimal subtotal = BigDecimal.ZERO;
         List<OrderItem> lineas = o.getItems() != null ? o.getItems() : List.of();
-        List<BigDecimal> unitarios = new ArrayList<>();
-        List<BigDecimal> importes = new ArrayList<>();
+        List<BigDecimal> unitAmounts = new ArrayList<>();
+        List<BigDecimal> amounts = new ArrayList<>();
         for (OrderItem it : lineas) {
             // El importe de la línea lo calcula OrderAmounts —multiplica en dólares y convierte al
             // final—, que es la misma cuenta con la que se cobró. Multiplicar aquí el unitario ya
             // convertido daba una factura por encima del cargo real (hasta un 1,45 %), y una factura
             // que no dice lo que se cobró no vale como documento.
             BigDecimal lineTotal = orderAmounts.lineSubtotal(it.getUnitPriceCents(), it.getQuantity(), cur);
-            unitarios.add(conv(it.getUnitPriceCents(), cur));
-            importes.add(lineTotal);
+            unitAmounts.add(conv(it.getUnitPriceCents(), cur));
+            amounts.add(lineTotal);
             subtotal = subtotal.add(lineTotal);
         }
         BigDecimal shipping = conv(o.getShippingCents(), cur);
         // El arancel va DENTRO de `shipping`: se convierte aquí para poder enseñarlo desglosado, no para
         // sumarlo otra vez.
         // El arancel COBRADO, no el íntegro: con la subvención cubriéndolo, el íntegro dejaba el envío en negativo.
-        BigDecimal customsDuty = conv(OrderAmounts.arancelCobradoCents(o), cur);
+        BigDecimal customsDuty = conv(OrderAmounts.chargedDutyCents(o), cur);
         BigDecimal tax = conv(o.getTaxCents(), cur);
         BigDecimal discount = conv(o.getDiscountCents(), cur);
-        int compraCents = o.getDescuentoCompraCents() == null ? 0 : Math.min(o.getDescuentoCompraCents(),
+        int purchaseCents = o.getPurchaseDiscountCents() == null ? 0 : Math.min(o.getPurchaseDiscountCents(),
                 o.getDiscountCents());
-        BigDecimal purchaseDiscount = conv(compraCents, cur);
+        BigDecimal purchaseDiscount = conv(purchaseCents, cur);
         // Total = subtotal − DESCUENTO de referido + envío + IVA. total_cents del pedido ya resta el
         // descuento, así que esto coincide con lo cobrado.
         BigDecimal total = subtotal.subtract(discount).add(shipping).add(tax);
@@ -316,10 +316,10 @@ public class InvoiceService {
             // (8-dic-2026) decía 7,32 € en la línea —con el cambio del día— y 7,35 € en el subtotal. El
             // céntimo que pueda bailar al redondear línea a línea lo absorbe el impuesto, que es el resto.
             subtotal = BigDecimal.ZERO;
-            for (int i = 0; i < importes.size(); i++) {
-                importes.set(i, importes.get(i).multiply(factor).setScale(2, RoundingMode.HALF_UP));
-                unitarios.set(i, unitarios.get(i).multiply(factor).setScale(2, RoundingMode.HALF_UP));
-                subtotal = subtotal.add(importes.get(i));
+            for (int i = 0; i < amounts.size(); i++) {
+                amounts.set(i, amounts.get(i).multiply(factor).setScale(2, RoundingMode.HALF_UP));
+                unitAmounts.set(i, unitAmounts.get(i).multiply(factor).setScale(2, RoundingMode.HALF_UP));
+                subtotal = subtotal.add(amounts.get(i));
             }
             shipping = shipping.multiply(factor).setScale(2, RoundingMode.HALF_UP);
             discount = discount.multiply(factor).setScale(2, RoundingMode.HALF_UP);
@@ -336,7 +336,7 @@ public class InvoiceService {
         // y la tasa de la UE cobrados SÍ gravan. Restar el arancel de la base imprimía «IVA (23%)» en un pedido
         // nuevo a España; no restarlo imprimiría «IVA (19%)» en los anteriores. Ninguna división vale para los
         // dos. Solo si no hay país se sigue deduciendo de los importes, con la base de ahora.
-        int vatRate = tipoDeIvaImpreso(o, tax, subtotal.subtract(discount).add(shipping));
+        int vatRate = printedVatRate(o, tax, subtotal.subtract(discount).add(shipping));
         // El envío se IMPRIME neto, con el arancel fuera, porque va en su propia fila justo debajo. Las
         // cuentas de arriba siguen usando el porte con el derecho dentro —es lo que se cobró y lo que tiene
         // que dar el total—, pero enseñar los dos importes con el arancel contado dos veces hacía que las
@@ -345,8 +345,8 @@ public class InvoiceService {
         for (int i = 0; i < lineas.size(); i++) {
             OrderItem it = lineas.get(i);
             items.add(Map.of(TITLE, it.getTitleSnapshot() != null ? it.getTitleSnapshot() : "—", "sku",
-                    it.getSkuSnapshot() != null ? it.getSkuSnapshot() : "", "variant", variante(it, locale), "qty",
-                    it.getQuantity(), "unit", fmt(unitarios.get(i), cur), "lineTotal", fmt(importes.get(i), cur),
+                    it.getSkuSnapshot() != null ? it.getSkuSnapshot() : "", "variant", variant(it, locale), "qty",
+                    it.getQuantity(), "unit", fmt(unitAmounts.get(i), cur), "lineTotal", fmt(amounts.get(i), cur),
                     "image", lineImage(it, embedImages, i, inlineImages)));
         }
         return new InvoiceAmounts(subtotal, shipping.subtract(customsDuty), tax, discount, total, vatRate, customsDuty,
@@ -354,7 +354,7 @@ public class InvoiceService {
     }
 
     /** El tipo de IVA impreso, en porcentaje entero: el del país; sin país, el que sale de los importes. */
-    private int tipoDeIvaImpreso(Order o, BigDecimal tax, BigDecimal base) {
+    private int printedVatRate(Order o, BigDecimal tax, BigDecimal base) {
         if (tax.signum() <= 0) {
             return 0;
         }
@@ -374,8 +374,8 @@ public class InvoiceService {
      * la petición que lo cargó —un webhook carga en español—, y la factura del correo de un comprador inglés
      * salía con «Negro / 38». Si no se puede traducir, se queda la que trae el pedido.
      */
-    private String variante(OrderItem it, String locale) {
-        String traducida = etiquetaDeVariante.enIdioma(it.getVariantId(), InvoiceLabel.lang(locale)).orElse(null);
+    private String variant(OrderItem it, String locale) {
+        String traducida = variantLabel.inLanguage(it.getVariantId(), InvoiceLabel.lang(locale)).orElse(null);
         if (traducida != null) {
             return traducida;
         }
@@ -389,7 +389,7 @@ public class InvoiceService {
 
     /** Renderiza la factura HTML en la moneda indicada. */
     public String renderHtml(Order o, String locale, String downloadUrl, String currency) {
-        return PlantillaDeCorreo.renderizar(templateEngine, EMAILS_INVOICE, model(o, locale, downloadUrl, currency));
+        return EmailTemplate.renderizar(templateEngine, EMAILS_INVOICE, model(o, locale, downloadUrl, currency));
     }
 
     /**
@@ -487,9 +487,9 @@ public class InvoiceService {
     }
 
     /** Nombre con el que la plantilla pide la fuente CJK, detrás de Arial en {@code font-family}. */
-    static final String FUENTE_CJK = "Droid Sans Fallback";
+    static final String CJK_FONT = "Droid Sans Fallback";
 
-    private static final String FUENTE_CJK_RECURSO = "/fonts/DroidSansFallbackFull.ttf";
+    private static final String CJK_FONT_RESOURCE = "/fonts/DroidSansFallbackFull.ttf";
 
     /**
      * Convierte el HTML de la factura en PDF.
@@ -505,7 +505,7 @@ public class InvoiceService {
             PdfRendererBuilder builder = new PdfRendererBuilder();
             builder.useFastMode();
             for (int peso : new int[]{400, 700}) {
-                builder.useFont(() -> InvoiceService.class.getResourceAsStream(FUENTE_CJK_RECURSO), FUENTE_CJK, peso,
+                builder.useFont(() -> InvoiceService.class.getResourceAsStream(CJK_FONT_RESOURCE), CJK_FONT, peso,
                         BaseRendererBuilder.FontStyle.NORMAL, true);
             }
             builder.withHtmlContent(html, null);
@@ -527,7 +527,7 @@ public class InvoiceService {
         m.put("pdf", true); // documento de factura: sin saludo de email ni CTA
         // El nombre del producto se muestra COMPLETO (la celda hace wrap); antes se truncaba a 40
         // caracteres pero la factura debe llevar la descripción íntegra del artículo.
-        String html = PlantillaDeCorreo.renderizar(templateEngine, EMAILS_INVOICE, m);
+        String html = EmailTemplate.renderizar(templateEngine, EMAILS_INVOICE, m);
         try {
             return htmlAPdf(html);
         } catch (Exception e) {
@@ -549,7 +549,7 @@ public class InvoiceService {
     /** Renderiza la factura de un plan con la MISMA plantilla y diseño que la de productos. */
     public byte[] renderPlanInvoicePdf(PlanInvoiceData d, String locale) {
         Map<String, Object> m = planModel(d, locale);
-        String html = PlantillaDeCorreo.renderizar(templateEngine, EMAILS_INVOICE, m);
+        String html = EmailTemplate.renderizar(templateEngine, EMAILS_INVOICE, m);
         try {
             return htmlAPdf(html);
         } catch (Exception e) {
@@ -718,14 +718,14 @@ public class InvoiceService {
      * factura del cliente.
      */
     private void putEuResponsibleBlock(Map<String, Object> m, String lang) {
-        Optional<ResponsiblePersonView> responsable = euComplianceService.publishedResponsible(lang);
-        m.put("hasEuResponsible", responsable.isPresent());
+        Optional<ResponsiblePersonView> responsible = euComplianceService.publishedResponsible(lang);
+        m.put("hasEuResponsible", responsible.isPresent());
         m.put("labelEuResponsible", InvoiceLabel.EU_RESPONSIBLE.of(lang));
         m.put("euResponsibleNote", InvoiceLabel.EU_RESPONSIBLE_NOTE.of(lang));
-        m.put("euResponsibleName", responsable.map(ResponsiblePersonView::name).orElse(""));
-        m.put("euResponsibleAddress", responsable.map(ResponsiblePersonView::formattedAddress).orElse(""));
-        m.put("euResponsibleEmail", responsable.map(ResponsiblePersonView::email).orElse(""));
-        m.put("euResponsibleRole", responsable.map(ResponsiblePersonView::roleLabel).orElse(""));
+        m.put("euResponsibleName", responsible.map(ResponsiblePersonView::name).orElse(""));
+        m.put("euResponsibleAddress", responsible.map(ResponsiblePersonView::formattedAddress).orElse(""));
+        m.put("euResponsibleEmail", responsible.map(ResponsiblePersonView::email).orElse(""));
+        m.put("euResponsibleRole", responsible.map(ResponsiblePersonView::roleLabel).orElse(""));
     }
 
     /**

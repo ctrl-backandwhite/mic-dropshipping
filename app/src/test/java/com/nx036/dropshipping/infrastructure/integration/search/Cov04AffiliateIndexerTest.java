@@ -76,7 +76,7 @@ class Cov04AffiliateIndexerTest {
         when(client.indices()).thenReturn(indices);
     }
 
-    private static AffiliateEntity afiliado(UserEntity user, String code, String status) {
+    private static AffiliateEntity affiliate(UserEntity user, String code, String status) {
         AffiliateEntity a = new AffiliateEntity();
         a.setId(UUID.randomUUID());
         a.setUser(user);
@@ -86,8 +86,8 @@ class Cov04AffiliateIndexerTest {
         return a;
     }
 
-    private static UserEntity usuario(String email, String nombre, String ap1, String ap2) {
-        return UserEntity.builder().email(email).firstName(nombre).lastName1(ap1).lastName2(ap2).build();
+    private static UserEntity user(String email, String name, String ap1, String ap2) {
+        return UserEntity.builder().email(email).firstName(name).lastName1(ap1).lastName2(ap2).build();
     }
 
     @SuppressWarnings("unchecked")
@@ -102,7 +102,7 @@ class Cov04AffiliateIndexerTest {
     // ── Creación del índice ──────────────────────────────────────────────────────────────────────
 
     @Test
-    void unIndiceQueYaExisteNoSeVuelveACrear() throws IOException {
+    void anExistingIndexIsNotCreatedAgain() throws IOException {
         when(indices.exists(anyExistsLambda())).thenReturn(new BooleanResponse(true));
 
         indexer.ensureIndex();
@@ -112,7 +112,7 @@ class Cov04AffiliateIndexerTest {
     }
 
     @Test
-    void siNoExisteSeCreaConEstadoExactoFechaOrdenableYTextosBuscables() throws IOException {
+    void ifMissingItIsCreatedWithExactStatusSortableDateSearchableText() throws IOException {
         when(indices.exists(anyExistsLambda())).thenReturn(new BooleanResponse(false));
         when(indices.create(any(CreateIndexRequest.class))).thenReturn(mock(CreateIndexResponse.class));
 
@@ -132,7 +132,7 @@ class Cov04AffiliateIndexerTest {
     }
 
     @Test
-    void unOpenSearchCaidoAlArrancarNoImpideQueLaAplicacionLevante() throws IOException {
+    void aDownOpenSearchOnStartupDoesNotStopTheAppFromStarting() throws IOException {
         when(indices.exists(anyExistsLambda())).thenThrow(new IOException("opensearch down"));
 
         assertThatCode(() -> indexer.ensureIndex()).doesNotThrowAnyException();
@@ -141,10 +141,10 @@ class Cov04AffiliateIndexerTest {
     // ── Arranque ─────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    void elArranqueRellenaElIndiceCuandoEstaVacio() throws IOException {
+    void startupFillsTheIndexWhenItIsEmpty() throws IOException {
         when(affiliateSearchService.pageIds(null, null, 0, 1)).thenReturn(Optional.empty());
         when(affiliateRepo.findAll())
-                .thenReturn(List.of(afiliado(usuario("a@test", "Ana", "López", null), "AF1", "ACTIVE")));
+                .thenReturn(List.of(affiliate(user("a@test", "Ana", "López", null), "AF1", "ACTIVE")));
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
 
         indexer.warmUpOnStartup();
@@ -153,7 +153,7 @@ class Cov04AffiliateIndexerTest {
     }
 
     @Test
-    void conElIndicePobladoElArranqueNoBarreLaTablaEntera() {
+    void withAPopulatedIndexStartupDoesNotSweepTheWholeTable() {
         when(affiliateSearchService.pageIds(null, null, 0, 1))
                 .thenReturn(Optional.of(new AffiliateSearchService.IdPage(List.of(UUID.randomUUID()), 1)));
 
@@ -163,7 +163,7 @@ class Cov04AffiliateIndexerTest {
     }
 
     @Test
-    void siElIndiceNoContestaAlArrancarSeSigueSinReindexar() {
+    void ifTheIndexDoesNotAnswerOnStartupItGoesOnWithoutReindexing() {
         when(affiliateSearchService.pageIds(null, null, 0, 1)).thenThrow(new IllegalStateException("down"));
 
         assertThatCode(() -> indexer.warmUpOnStartup()).doesNotThrowAnyException();
@@ -172,9 +172,9 @@ class Cov04AffiliateIndexerTest {
     // ── Documento indexado ───────────────────────────────────────────────────────────────────────
 
     @Test
-    void elDocumentoLlevaLosCamposPorLosQueElAdminBuscaYOrdena() throws IOException {
+    void theDocumentCarriesTheFieldsTheAdminSearchesAndSortsBy() throws IOException {
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
-        AffiliateEntity a = afiliado(usuario("ana@test", "Ana", "López", "Ruiz"), "AF-1", "PENDING");
+        AffiliateEntity a = affiliate(user("ana@test", "Ana", "López", "Ruiz"), "AF-1", "PENDING");
 
         indexer.indexAffiliate(a);
 
@@ -189,10 +189,10 @@ class Cov04AffiliateIndexerTest {
     }
 
     @Test
-    void unAfiliadoSinNombreSeIndexaConSuEmailParaQueLaBusquedaLoEncuentre() throws IOException {
+    void anUnnamedAffiliateIsIndexedWithEmailSoSearchFindsIt() throws IOException {
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
 
-        indexer.indexAffiliate(afiliado(usuario("solo@test", null, null, null), "AF-2", "ACTIVE"));
+        indexer.indexAffiliate(affiliate(user("solo@test", null, null, null), "AF-2", "ACTIVE"));
 
         ArgumentCaptor<IndexRequest<Map<String, Object>>> captor = indexCaptor();
         verify(client).index(captor.capture());
@@ -200,11 +200,11 @@ class Cov04AffiliateIndexerTest {
     }
 
     @Test
-    void losEspaciosDeUnNombreIncompletoNoSeCuelanEnElIndice() throws IOException {
+    void spacesOfAnIncompleteNameDoNotSlipIntoTheIndex() throws IOException {
         // "Ana" + "" + "Ruiz" no puede indexarse como "Ana  Ruiz": la búsqueda por nombre fallaría.
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
 
-        indexer.indexAffiliate(afiliado(usuario("ana@test", "Ana", null, "Ruiz"), "AF-3", "ACTIVE"));
+        indexer.indexAffiliate(affiliate(user("ana@test", "Ana", null, "Ruiz"), "AF-3", "ACTIVE"));
 
         ArgumentCaptor<IndexRequest<Map<String, Object>>> captor = indexCaptor();
         verify(client).index(captor.capture());
@@ -212,10 +212,10 @@ class Cov04AffiliateIndexerTest {
     }
 
     @Test
-    void unAfiliadoSinUsuarioAsociadoSeIndexaIgualSinNombreNiEmail() throws IOException {
+    void anAffiliateWithoutUserIsStillIndexedWithoutNameOrEmail() throws IOException {
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
 
-        indexer.indexAffiliate(afiliado(null, "AF-4", "ACTIVE"));
+        indexer.indexAffiliate(affiliate(null, "AF-4", "ACTIVE"));
 
         ArgumentCaptor<IndexRequest<Map<String, Object>>> captor = indexCaptor();
         verify(client).index(captor.capture());
@@ -223,7 +223,7 @@ class Cov04AffiliateIndexerTest {
     }
 
     @Test
-    void unAfiliadoNuloOSinIdNoSeIndexa() throws IOException {
+    void aNullAffiliateOrOneWithoutIdIsNotIndexed() throws IOException {
         indexer.indexAffiliate((AffiliateEntity) null);
         indexer.indexAffiliate(new AffiliateEntity());
 
@@ -231,15 +231,15 @@ class Cov04AffiliateIndexerTest {
     }
 
     @Test
-    void unFalloDeIndexacionNoRompeElAltaDelAfiliado() throws IOException {
+    void anIndexingFailureDoesNotBreakAffiliateSignup() throws IOException {
         when(client.index(any(IndexRequest.class))).thenThrow(new IOException("down"));
-        AffiliateEntity a = afiliado(usuario("a@test", "Ana", null, null), "AF-5", "ACTIVE");
+        AffiliateEntity a = affiliate(user("a@test", "Ana", null, null), "AF-5", "ACTIVE");
 
         assertThatCode(() -> indexer.indexAffiliate(a)).doesNotThrowAnyException();
     }
 
     @Test
-    void indexarPorIdInexistenteNoTocaElCliente() throws IOException {
+    void indexingAnUnknownIdDoesNotTouchTheClient() throws IOException {
         UUID id = UUID.randomUUID();
         when(affiliateRepo.findById(id)).thenReturn(Optional.empty());
 
@@ -249,10 +249,10 @@ class Cov04AffiliateIndexerTest {
     }
 
     @Test
-    void reindexarDevuelveCuantosAfiliadosSeIndexaron() throws IOException {
+    void reindexingReturnsHowManyAffiliatesWereIndexed() throws IOException {
         when(affiliateRepo.findAll())
-                .thenReturn(List.of(afiliado(usuario("a@test", "Ana", null, null), "AF-1", "ACTIVE"),
-                        afiliado(usuario("b@test", "Bea", null, null), "AF-2", "ACTIVE")));
+                .thenReturn(List.of(affiliate(user("a@test", "Ana", null, null), "AF-1", "ACTIVE"),
+                        affiliate(user("b@test", "Bea", null, null), "AF-2", "ACTIVE")));
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
 
         assertThat(indexer.reindexAll()).isEqualTo(2);
@@ -260,7 +260,7 @@ class Cov04AffiliateIndexerTest {
     }
 
     @Test
-    void borrarDelIndiceUsaElIndiceYElIdDelAfiliado() throws IOException {
+    void removingFromTheIndexUsesTheIndexAndAffiliateId() throws IOException {
         UUID id = UUID.randomUUID();
 
         indexer.deleteFromIndex(id);
@@ -275,7 +275,7 @@ class Cov04AffiliateIndexerTest {
     }
 
     @Test
-    void unFalloBorrandoDelIndiceNoRompeElBorradoDelAfiliado() throws IOException {
+    void aFailureRemovingFromTheIndexDoesNotBreakAffiliateDeletion() throws IOException {
         when(client.delete(any(DeleteRequest.class))).thenThrow(new IOException("down"));
 
         assertThatCode(() -> indexer.deleteFromIndex(UUID.randomUUID())).doesNotThrowAnyException();

@@ -60,7 +60,7 @@ class Cov07ProductIndexerSetupTest {
     ProductIndexSchema schema;
     /** El indexador arma su TransactionTemplate con él; el doble basta porque aquí no se prueba la transacción. */
     @Mock
-    org.springframework.transaction.PlatformTransactionManager gestorDeTransacciones;
+    org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     @InjectMocks
     ProductIndexer indexer;
@@ -76,7 +76,7 @@ class Cov07ProductIndexerSetupTest {
 
     /** Índice ya existente: no se recrea (recrearlo lo dejaría vacío) y no hay que reindexar. */
     @Test
-    void siElIndiceYaExisteNoSeRecreaNiSeMarcaParaReindexar() throws IOException {
+    void ifTheIndexExistsItIsNotRecreatedOrFlaggedForReindex() throws IOException {
         when(schema.createIfMissing("products")).thenReturn(false);
 
         indexer.ensureIndex();
@@ -87,7 +87,7 @@ class Cov07ProductIndexerSetupTest {
 
     /** Índice recién creado ⇒ nace vacío: queda marcado para que el arranque lo rellene. */
     @Test
-    void unIndiceReciencreadoQuedaMarcadoParaReindexar() throws IOException {
+    void aNewlyCreatedIndexIsFlaggedForReindexing() throws IOException {
         when(schema.createIfMissing("products")).thenReturn(true);
 
         indexer.ensureIndex();
@@ -97,7 +97,7 @@ class Cov07ProductIndexerSetupTest {
 
     /** Un buscador caído degrada la búsqueda; jamás debe impedir que la aplicación arranque. */
     @Test
-    void unFalloDeOpenSearchAlAsegurarElIndiceNoTumbaElArranque() throws IOException {
+    void anOpenSearchFailureEnsuringTheIndexDoesNotBreakStartup() throws IOException {
         when(schema.createIfMissing("products")).thenThrow(new IOException("opensearch caído"));
 
         assertThatCode(() -> indexer.ensureIndex()).doesNotThrowAnyException();
@@ -110,7 +110,7 @@ class Cov07ProductIndexerSetupTest {
      * listener fallara con cada mensaje, reintentando sin fin.
      */
     @Test
-    void elEventoDeIngestaIndexaElProductoQueTraeElEvento() throws IOException {
+    void theIngestEventIndexesTheProductCarriedByTheEvent() throws IOException {
         ProductEntity p = product();
         when(productRepository.findWithDetailsById(p.getId())).thenReturn(Optional.of(p));
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
@@ -123,14 +123,14 @@ class Cov07ProductIndexerSetupTest {
 
     /** Un mensaje ilegible no puede tumbar el listener: se ignora y no se indexa nada. */
     @Test
-    void unMensajeSinIdentificadorSeIgnoraSinIndexarNada() throws IOException {
+    void aMessageWithoutIdentifierIsIgnoredWithoutIndexing() throws IOException {
         indexer.onProductIngested(Map.of("source", "1688"));
 
         verify(client, never()).index(any(IndexRequest.class));
     }
 
     @Test
-    void elReindexadoPurgaElIndiceAntesDeReconstruirlo() throws IOException {
+    void reindexingPurgesTheIndexBeforeRebuildingIt() throws IOException {
         ProductEntity p = product();
         when(productRepository.findAllIds()).thenReturn(List.of(p.getId()));
         when(productRepository.findWithDetailsById(p.getId())).thenReturn(Optional.of(p));
@@ -145,7 +145,7 @@ class Cov07ProductIndexerSetupTest {
     }
 
     @Test
-    void siLaPurgaFallaElReindexadoSigueAdelante() throws IOException {
+    void ifThePurgeFailsReindexingCarriesOn() throws IOException {
         ProductEntity p = product();
         when(client.deleteByQuery(deleteByQueryFn())).thenThrow(new IOException("opensearch caído"));
         when(productRepository.findAllIds()).thenReturn(List.of(p.getId()));
@@ -157,7 +157,7 @@ class Cov07ProductIndexerSetupTest {
     }
 
     @Test
-    void elIdiomaDeCadaTraduccionDaNombreASuCampoEnElDocumento() throws IOException {
+    void eachTranslationLanguageNamesItsFieldInTheDocument() throws IOException {
         ProductEntity p = product();
         p.getTranslations().add(translation("pt", "Camisa de linho", "resumo"));
         when(productRepository.findWithDetailsById(p.getId())).thenReturn(Optional.of(p));
@@ -175,7 +175,7 @@ class Cov07ProductIndexerSetupTest {
     }
 
     @Test
-    void unProductoSinImagenesNoDeclaraImagenPrincipal() throws IOException {
+    void aProductWithoutImagesDeclaresNoMainImage() throws IOException {
         ProductEntity p = product();
         when(productRepository.findWithDetailsById(p.getId())).thenReturn(Optional.of(p));
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));

@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 class PackOrderRegistrationSchedulerTest {
 
     @Test
-    void cadaPasadaDelCronDelegaEnElServicio() {
+    void eachCronRunDelegatesToTheService() {
         YunfulfillmentPackOrderService service = mock(YunfulfillmentPackOrderService.class);
 
         new PackOrderRegistrationScheduler(service).run();
@@ -20,7 +20,7 @@ class PackOrderRegistrationSchedulerTest {
     }
 
     @Test
-    void unFalloDeLaPasadaNoMataElCron() {
+    void aFailedRunDoesNotKillTheCron() {
         // Qué se rompería: una excepción sin capturar en un @Scheduled no para el cron, pero ensucia el log
         // con un stack por pasada; aquí se anota una vez y la siguiente pasada vuelve a intentarlo.
         YunfulfillmentPackOrderService service = mock(YunfulfillmentPackOrderService.class);

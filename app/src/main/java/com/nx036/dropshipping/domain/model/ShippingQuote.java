@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.domain.model;
 
-import com.nx036.dropshipping.domain.enums.MotivoSinEnvio;
+import com.nx036.dropshipping.domain.enums.NoShippingReason;
 
 import java.util.List;
 
@@ -20,7 +20,7 @@ import java.util.List;
  */
 public record ShippingQuote(boolean supported, String countryCode, int amountUsdCents, String carrier,
         String serviceName, int etaMinDays, int etaMaxDays, String zone, List<ShippingOption> options,
-        MotivoSinEnvio blockedReason) {
+        NoShippingReason blockedReason) {
 
     /** Cotización sin motivo de bloqueo: el caso de todos los transportistas, que no conocen la mercancía. */
     public ShippingQuote(boolean supported, String countryCode, int amountUsdCents, String carrier, String serviceName,
@@ -43,7 +43,7 @@ public record ShippingQuote(boolean supported, String countryCode, int amountUsd
     }
 
     /** Sin ningún canal por el que enviar ESTA mercancía, con la causa que se le enseña al comprador. */
-    public static ShippingQuote unsupported(String countryCode, MotivoSinEnvio motivo) {
-        return new ShippingQuote(false, countryCode, 0, null, null, 0, 0, null, List.of(), motivo);
+    public static ShippingQuote unsupported(String countryCode, NoShippingReason reason) {
+        return new ShippingQuote(false, countryCode, 0, null, null, 0, 0, null, List.of(), reason);
     }
 }

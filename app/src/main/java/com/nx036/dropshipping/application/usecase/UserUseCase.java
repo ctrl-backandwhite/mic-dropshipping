@@ -27,7 +27,7 @@ public interface UserUseCase extends BaseUseCase<User, User, UUID> {
     void resendActivation(String email);
 
     /** Si la contraseña es la buena y la cuenta solo espera su código de activación (ni activa ni dada de baja). */
-    boolean esperaActivacion(String email, String rawPassword);
+    boolean awaitsActivation(String email, String rawPassword);
 
     /* ============ Login-failure tracking ============ */
 

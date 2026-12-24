@@ -52,7 +52,7 @@ class MeCartControllerTest {
 
     @Test
     @DisplayName("listar usa el usuario autenticado")
-    void listarUsaElUsuarioAutenticado() {
+    void listUsesTheAuthenticatedUser() {
         List<CartItemDto> expected = List.of(dto());
         when(service.list(userId)).thenReturn(expected);
 
@@ -61,7 +61,7 @@ class MeCartControllerTest {
 
     @Test
     @DisplayName("guardar delega en upsert con el usuario de la sesión")
-    void guardarDelegaEnUpsertConElUsuario() {
+    void saveDelegatesToUpsertWithTheUser() {
         CartItemDto item = dto();
         controller.save(auth, item);
 
@@ -70,7 +70,7 @@ class MeCartControllerTest {
 
     @Test
     @DisplayName("fusionar delega en merge con la lista recibida")
-    void fusionarDelegaEnMergeConLaLista() {
+    void mergeDelegatesToMergeWithTheList() {
         List<CartItemDto> items = List.of(dto());
         controller.merge(auth, items);
 
@@ -79,7 +79,7 @@ class MeCartControllerTest {
 
     @Test
     @DisplayName("quitar con variante pasa el variantId")
-    void quitarConVariantePasaElVariantId() {
+    void removeWithVariantPassesTheVariantId() {
         UUID variantId = UUID.randomUUID();
         controller.remove(auth, productId, variantId);
 
@@ -88,7 +88,7 @@ class MeCartControllerTest {
 
     @Test
     @DisplayName("quitar sin variante pasa null (producto base)")
-    void quitarSinVariantePasaNull() {
+    void removeWithoutVariantPassesNull() {
         controller.remove(auth, productId, null);
 
         verify(service).remove(userId, productId, null);
@@ -96,7 +96,7 @@ class MeCartControllerTest {
 
     @Test
     @DisplayName("vaciar delega en clear con el usuario de la sesión")
-    void vaciarDelegaEnClearConElUsuario() {
+    void emptyDelegatesToClearWithTheUser() {
         when(service.clear(userId)).thenReturn(List.of());
 
         assertThat(controller.clear(auth).getBody()).isEmpty();

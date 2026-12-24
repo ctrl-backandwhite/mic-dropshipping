@@ -2,7 +2,7 @@ package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
-import com.nx036.dropshipping.common.application.service.ClienteDeLaPeticion;
+import com.nx036.dropshipping.common.application.service.RequestClient;
 import com.nx036.dropshipping.domain.enums.PromotionScope;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
@@ -75,11 +75,11 @@ public class PromotionService {
      * y todas preguntaban lo mismo.
      */
     /** Lo mismo que la petición, para una tarea de fondo que tarifica en tanda. Nulo fuera de ella. */
-    private static final ThreadLocal<Map<String, Object>> MEMORIA_DE_LA_TAREA = new ThreadLocal<>();
+    private static final ThreadLocal<Map<String, Object>> TASK_MEMORY = new ThreadLocal<>();
 
     private static final String MEMO_VIVAS = PromotionService.class.getName() + ".vivas";
-    private static final String MEMO_DESTINOS = PromotionService.class.getName() + ".destinos";
-    private static final String MEMO_ANCESTROS = PromotionService.class.getName() + ".ancestros";
+    private static final String DESTINATIONS_MEMO = PromotionService.class.getName() + ".destinos";
+    private static final String ANCESTORS_MEMO = PromotionService.class.getName() + ".ancestros";
 
     /**
      * Precio rebajado y de dónde sale la rebaja.
@@ -155,9 +155,9 @@ public class PromotionService {
             return new CouponCheck(false, "Ese cupón se ha agotado", p);
         }
         // Cupón nominativo: comprobarlo evita que se comparta y lo canjee cualquiera.
-        if (!p.getAudience().alcanza(ClienteDeLaPeticion.esApp())) {
+        if (!p.getAudience().alcanza(RequestClient.esApp())) {
             return new CouponCheck(false,
-                    ClienteDeLaPeticion.esApp()
+                    RequestClient.esApp()
                             ? "Este cupón no es válido en la app"
                             : "Este cupón no es válido en la web",
                     p);
@@ -165,7 +165,7 @@ public class PromotionService {
         if (p.getUserId() != null && !p.getUserId().equals(userId)) {
             return new CouponCheck(false, "Ese cupón no está disponible para tu cuenta", p);
         }
-        if (agotadoParaLaPersona(p, userId)) {
+        if (exhaustedForUser(p, userId)) {
             return new CouponCheck(false, "Ya has usado ese cupón", p);
         }
         if (p.getMinOrderCents() != null && subtotalCents < p.getMinOrderCents()) {
@@ -175,7 +175,7 @@ public class PromotionService {
         return new CouponCheck(true, null, p);
     }
 
-    private boolean agotadoParaLaPersona(PromotionEntity p, UUID userId) {
+    private boolean exhaustedForUser(PromotionEntity p, UUID userId) {
         return p.getMaxUsesPerUser() != null && userId != null
                 && redemptionRepository.countByPromotionIdAndUserId(p.getId(), userId) >= p.getMaxUsesPerUser();
     }
@@ -195,7 +195,7 @@ public class PromotionService {
             // El uso se RESERVA con un UPDATE condicionado, que además bloquea la fila del cupón hasta el final:
             // leer el contador, sumar y guardar dejaba que varios pedidos a la vez gastaran un cupón de un solo
             // uso. Con la fila bloqueada, el recuento por persona ya ve los canjes de los demás.
-            if (promotionRepository.reservaUso(promotionId, Instant.now()) == 0 || agotadoParaLaPersona(p, userId)) {
+            if (promotionRepository.reserveUse(promotionId, Instant.now()) == 0 || exhaustedForUser(p, userId)) {
                 throw new BusinessException(ErrorCode.COUPON_JUST_EXHAUSTED.name(),
                         "Coupon " + promotionId + " exhausted");
             }
@@ -216,16 +216,16 @@ public class PromotionService {
      * @return cuántos canjes se liberaron (normalmente 0 o 1)
      */
     @Transactional
-    public int liberaCanje(UUID orderId) {
+    public int releaseRedemption(UUID orderId) {
         if (orderId == null) {
             return 0;
         }
-        List<PromotionRedemptionEntity> canjes = redemptionRepository.findByOrderId(orderId);
-        for (PromotionRedemptionEntity canje : canjes) {
-            promotionRepository.devuelveUso(canje.getPromotionId(), Instant.now());
+        List<PromotionRedemptionEntity> redemptions = redemptionRepository.findByOrderId(orderId);
+        for (PromotionRedemptionEntity redemption : redemptions) {
+            promotionRepository.devuelveUso(redemption.getPromotionId(), Instant.now());
         }
-        redemptionRepository.deleteAll(canjes);
-        return canjes.size();
+        redemptionRepository.deleteAll(redemptions);
+        return redemptions.size();
     }
 
     private Discounted applyBest(ProductEntity product, BigDecimal price, BigDecimal floor,
@@ -233,18 +233,18 @@ public class PromotionService {
         if (price == null || price.signum() <= 0 || candidates.isEmpty()) {
             return none(price);
         }
-        List<PromotionEntity> aplicables = candidates.stream().filter(p -> reaches(p, product)).toList();
-        if (aplicables.isEmpty()) {
+        List<PromotionEntity> applicableOnes = candidates.stream().filter(p -> reaches(p, product)).toList();
+        if (applicableOnes.isEmpty()) {
             return none(price);
         }
         PromotionEntity best = null;
         BigDecimal bestPrice = price;
-        for (PromotionEntity p : aplicables) {
+        for (PromotionEntity p : applicableOnes) {
             BigDecimal candidate = priceAfter(price, floor, p);
             // Mayor descuento = precio más bajo. Empate: manda la prioridad y, si también empata, el id menor, para
             // que la elegida no dependa del orden en que la base devuelva las filas.
             int cmp = candidate.compareTo(bestPrice);
-            if (cmp < 0 || (cmp == 0 && best != null && gana(p, best))) {
+            if (cmp < 0 || (cmp == 0 && best != null && wins(p, best))) {
                 best = p;
                 bestPrice = candidate;
             }
@@ -254,11 +254,11 @@ public class PromotionService {
         }
         // El suelo se aplica DESPUÉS de elegir, no antes: si no, una promoción agresiva quedaría
         // recortada al suelo y perdería frente a otra menor que no llega a tocarlo.
-        boolean recortada = false;
+        boolean trimmedOne = false;
         if (floor != null && floor.signum() > 0 && bestPrice.compareTo(floor) < 0) {
             log.debug("Promoción «{}» recortada al suelo: {} -> {}", best.getName(), bestPrice, floor);
             bestPrice = floor;
-            recortada = true;
+            trimmedOne = true;
         }
         if (bestPrice.compareTo(price) >= 0) {
             return none(price); // el suelo se comió la rebaja entera
@@ -281,11 +281,11 @@ public class PromotionService {
     }
 
     /** Desempate entre dos promociones que dejan el mismo precio: más prioridad y, a igualdad, el id menor. */
-    private static boolean gana(PromotionEntity candidata, PromotionEntity actual) {
-        if (candidata.getPriority() != actual.getPriority()) {
-            return candidata.getPriority() > actual.getPriority();
+    private static boolean wins(PromotionEntity candidate, PromotionEntity actual) {
+        if (candidate.getPriority() != actual.getPriority()) {
+            return candidate.getPriority() > actual.getPriority();
         }
-        return candidata.getId() != null && actual.getId() != null && candidata.getId().compareTo(actual.getId()) < 0;
+        return candidate.getId() != null && actual.getId() != null && candidate.getId().compareTo(actual.getId()) < 0;
     }
 
     /**
@@ -319,9 +319,9 @@ public class PromotionService {
     private BigDecimal priceAfter(BigDecimal price, BigDecimal floor, PromotionEntity p) {
         if (p.getPercentOff() != null) {
             BigDecimal base = floor != null && floor.signum() > 0 ? floor : price;
-            BigDecimal puntos = base.multiply(p.getPercentOff()).divide(BigDecimal.valueOf(100), 6,
+            BigDecimal points = base.multiply(p.getPercentOff()).divide(BigDecimal.valueOf(100), 6,
                     RoundingMode.HALF_UP);
-            return price.subtract(puntos).setScale(2, RoundingMode.HALF_UP);
+            return price.subtract(points).setScale(2, RoundingMode.HALF_UP);
         }
         if (p.getAmountOffCents() != null) {
             BigDecimal off = BigDecimal.valueOf(p.getAmountOffCents()).movePointLeft(2);
@@ -342,7 +342,7 @@ public class PromotionService {
         if (p.getScope() == PromotionScope.ALL) {
             return true;
         }
-        List<PromotionTargetEntity> targets = destinosDe(p.getId());
+        List<PromotionTargetEntity> targets = destinationsOf(p.getId());
         if (p.getScope() == PromotionScope.PRODUCT) {
             return targets.stream().anyMatch(t -> product.getId().equals(t.getProductId()));
         }
@@ -394,7 +394,7 @@ public class PromotionService {
         }
         Optional<PromotionEntity> found = promotionRepository.findById(promotionId)
                 .filter(p -> p.isLiveAt(Instant.now()))
-                .filter(p -> p.getAudience().alcanza(ClienteDeLaPeticion.esApp()));
+                .filter(p -> p.getAudience().alcanza(RequestClient.esApp()));
         // Promoción global: alcanza a TODO el catálogo, así que no hay nada que filtrar y se evita el
         // barrido en memoria. Devolver un predicado «siempre true» funcionaría, pero pagaría el scan.
         if (found.isEmpty() || found.get().getScope() == PromotionScope.ALL) {
@@ -419,11 +419,11 @@ public class PromotionService {
     /** La categoría del producto y todas sus ascendientes hasta la raíz. */
     @SuppressWarnings("unchecked")
     private Set<UUID> ancestorsOf(UUID categoryId) {
-        Map<UUID, Set<UUID>> memo = (Map<UUID, Set<UUID>>) recordar(MEMO_ANCESTROS, HashMap::new);
-        return memo.computeIfAbsent(categoryId, this::cadenaDeAncestros);
+        Map<UUID, Set<UUID>> memo = (Map<UUID, Set<UUID>>) remember(ANCESTORS_MEMO, HashMap::new);
+        return memo.computeIfAbsent(categoryId, this::ancestorChain);
     }
 
-    private Set<UUID> cadenaDeAncestros(UUID categoryId) {
+    private Set<UUID> ancestorChain(UUID categoryId) {
         Set<UUID> chain = new HashSet<>();
         UUID current = categoryId;
         // Tope de profundidad: una jerarquía con un ciclo por un dato mal metido colgaría el listado.
@@ -456,11 +456,11 @@ public class PromotionService {
      */
     @SuppressWarnings("unchecked")
     private List<PromotionEntity> automaticasVivas() {
-        return (List<PromotionEntity>) recordar(MEMO_VIVAS, this::consultaAutomaticasVivas);
+        return (List<PromotionEntity>) remember(MEMO_VIVAS, this::findLiveAutomatic);
     }
 
-    private List<PromotionEntity> consultaAutomaticasVivas() {
-        boolean app = ClienteDeLaPeticion.esApp();
+    private List<PromotionEntity> findLiveAutomatic() {
+        boolean app = RequestClient.esApp();
         // Con código es un cupón aunque su kind diga otra cosa: rebajaría el catálogo sin teclearlo.
         return promotionRepository.findLive(Instant.now()).stream()
                 .filter(p -> p.getCode() == null && p.getKind().isAutomatic() && p.getAudience().alcanza(app)).toList();
@@ -468,8 +468,8 @@ public class PromotionService {
 
     /** Los destinos de una promoción (productos o categorías), preguntados una vez por petición. */
     @SuppressWarnings("unchecked")
-    private List<PromotionTargetEntity> destinosDe(UUID promotionId) {
-        Map<UUID, List<PromotionTargetEntity>> memo = (Map<UUID, List<PromotionTargetEntity>>) recordar(MEMO_DESTINOS,
+    private List<PromotionTargetEntity> destinationsOf(UUID promotionId) {
+        Map<UUID, List<PromotionTargetEntity>> memo = (Map<UUID, List<PromotionTargetEntity>>) remember(DESTINATIONS_MEMO,
                 HashMap::new);
         return memo.computeIfAbsent(promotionId, targetRepository::findByPromotionId);
     }
@@ -480,12 +480,12 @@ public class PromotionService {
      * <p>El precalentado no tiene petición y las consultaba por cada producto: 1.041 millones de lecturas de una
      * tabla vacía en PRE. La tanda debe ser corta, porque mientras dura no se entera de una rebaja nueva.
      */
-    public static <T> T enUnaTanda(Supplier<T> tanda) {
-        MEMORIA_DE_LA_TAREA.set(new HashMap<>());
+    public static <T> T inOneBatch(Supplier<T> batchRun) {
+        TASK_MEMORY.set(new HashMap<>());
         try {
-            return tanda.get();
+            return batchRun.get();
         } finally {
-            MEMORIA_DE_LA_TAREA.remove();
+            TASK_MEMORY.remove();
         }
     }
 
@@ -497,25 +497,25 @@ public class PromotionService {
      * forma de avisar de que hay que refrescar, y la lista se queda vieja sin que nadie lo note. Aquí
      * no hay nada que invalidar: la petición siguiente vuelve a preguntar.
      */
-    private Object recordar(String clave, Supplier<Object> calcula) {
-        RequestAttributes peticion = RequestContextHolder.getRequestAttributes();
-        if (peticion == null) {
-            Map<String, Object> tarea = MEMORIA_DE_LA_TAREA.get();
-            if (tarea == null) {
+    private Object remember(String clave, Supplier<Object> calcula) {
+        RequestAttributes request = RequestContextHolder.getRequestAttributes();
+        if (request == null) {
+            Map<String, Object> task = TASK_MEMORY.get();
+            if (task == null) {
                 return calcula.get();
             }
-            Object sabido = tarea.get(clave);
-            if (sabido == null) {
-                sabido = calcula.get();
-                tarea.put(clave, sabido);
+            Object known = task.get(clave);
+            if (known == null) {
+                known = calcula.get();
+                task.put(clave, known);
             }
-            return sabido;
+            return known;
         }
-        Object guardado = peticion.getAttribute(clave, RequestAttributes.SCOPE_REQUEST);
-        if (guardado == null) {
-            guardado = calcula.get();
-            peticion.setAttribute(clave, guardado, RequestAttributes.SCOPE_REQUEST);
+        Object stored = request.getAttribute(clave, RequestAttributes.SCOPE_REQUEST);
+        if (stored == null) {
+            stored = calcula.get();
+            request.setAttribute(clave, stored, RequestAttributes.SCOPE_REQUEST);
         }
-        return guardado;
+        return stored;
     }
 }

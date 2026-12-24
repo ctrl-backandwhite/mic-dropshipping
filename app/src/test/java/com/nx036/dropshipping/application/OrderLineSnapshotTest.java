@@ -140,9 +140,9 @@ class OrderLineSnapshotTest {
                 userRepository, shopConnectionRepository, userAddressRepository, webhooks, walletUseCase,
                 notificationsPublisher,
                 mock(com.nx036.dropshipping.application.usecase.NotificationUseCase.class), pricingService,
-                tramos, affiliateProgramService, stockService, paymentUseCase, mock(OrderChargeService.class),
+                tiers, affiliateProgramService, stockService, paymentUseCase, mock(OrderChargeService.class),
                 orderEmailService, router, mock(FulfillmentProviderSelector.class), checkoutTotalsService,
-                subvenciones(), new CustomsDutyLinesService(null), mock(UnserviceableZoneService.class),
+                subsidies(), new CustomsDutyLinesService(null), mock(UnserviceableZoneService.class),
                 operatorCommissionService, promotionService, supplierPurchaseService, declarationGroups,
                 trackingRepository, orderIndexer, orderSearchService, mock(CartService.class));
     }
@@ -172,7 +172,7 @@ class OrderLineSnapshotTest {
     }
 
     private void happyTotals() {
-        when(router.cotizar(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress",
+        when(router.quote(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress",
                 "Standard", 7, 15, "EU", List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
         when(affiliateProgramService.referralDiscountCents(any(), anyLong())).thenReturn(0L);
         CheckoutTotalsService.CheckoutTotals totals = mock(CheckoutTotalsService.CheckoutTotals.class);
@@ -180,9 +180,9 @@ class OrderLineSnapshotTest {
         when(totals.shippingCents()).thenReturn(0);
         when(totals.taxCents()).thenReturn(0);
         when(totals.totalCents(anyInt())).thenAnswer(i -> i.getArgument(0));
-        when(checkoutTotalsService.computeConTope(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
+        when(checkoutTotalsService.computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
                 any(), any(), any()))
-                .thenAnswer(inv -> new CheckoutTotalsService.ConTope(totals, inv.getArgument(4), null, 1));
+                .thenAnswer(inv -> new CheckoutTotalsService.WithLimit(totals, inv.getArgument(4), null, 1));
         when(orderRepository.save(any())).thenAnswer(i -> {
             Order o = i.getArgument(0);
             o.setId(UUID.randomUUID());
@@ -212,7 +212,7 @@ class OrderLineSnapshotTest {
     private OrderUseCaseImpl subject;
 
     /** Sin escalera de cantidades: estas pruebas miden otra cosa y un tramo la falsearía. */
-    private final ProductPriceTierRepository tramos = mock(ProductPriceTierRepository.class);
+    private final ProductPriceTierRepository tiers = mock(ProductPriceTierRepository.class);
 
     @BeforeEach
     void buildSubject() {
@@ -222,7 +222,7 @@ class OrderLineSnapshotTest {
     // ---------------------------------------------------------------- imagen congelada
 
     @Test
-    void laImagenEsLaDeLaVarianteYaEspejadaEnNuestroAlmacenamiento() {
+    void imageIsTheVariantOneAlreadyMirroredInOurStorage() {
         // La espejada es la que sobrevive: la de origen (1688) puede desaparecer o cambiar sin avisar.
         ProductEntity p = product();
         p.getImages().add(image("https://1688/producto.jpg"));
@@ -240,7 +240,7 @@ class OrderLineSnapshotTest {
     }
 
     @Test
-    void siLaVarianteNoEstaEspejadaSeGuardaLaDeOrigenAntesQueLaDelProducto() {
+    void ifVariantIsNotMirroredItsSourceImageIsKeptBeforeTheProducts() {
         ProductEntity p = product();
         p.getImages().add(image("https://1688/producto.jpg"));
         pricedAt("100.00");
@@ -256,7 +256,7 @@ class OrderLineSnapshotTest {
     }
 
     @Test
-    void unaVarianteConLasDosImagenesEnBlancoCaeALaDelProducto() {
+    void aVariantWithBothImagesBlankFallsBackToTheProducts() {
         // Cadena vacía no es "hay imagen": mostrarla dejaría un hueco en la factura y en el correo.
         ProductEntity p = product();
         p.getImages().add(image("https://1688/producto.jpg"));
@@ -274,7 +274,7 @@ class OrderLineSnapshotTest {
     }
 
     @Test
-    void sinVarianteSeGuardaLaPrimeraImagenDelProducto() {
+    void withoutVariantTheFirstProductImageIsStored() {
         ProductEntity p = product();
         p.getImages().add(image("https://1688/primera.jpg"));
         p.getImages().add(image("https://1688/segunda.jpg"));
@@ -284,7 +284,7 @@ class OrderLineSnapshotTest {
     }
 
     @Test
-    void unProductoSinNingunaImagenNoInventaUna() {
+    void aProductWithoutImagesDoesNotInventOne() {
         product();
         pricedAt("100.00");
 
@@ -294,7 +294,7 @@ class OrderLineSnapshotTest {
     // ---------------------------------------------------------------- importes congelados
 
     @Test
-    void elPrecioDeLineaSeRedondeaAlCentimoMasCercanoIgualQueElCatalogo() {
+    void linePriceRoundsToNearestCentLikeTheCatalog() {
         // Si el pedido redondeara distinto del catálogo, el cliente vería un precio y pagaría otro.
         product();
         pricedAt("14.905");
@@ -306,7 +306,7 @@ class OrderLineSnapshotTest {
     }
 
     @Test
-    void elCosteEnYuanesSeCongelaDesdeElPrecioDeLaVarianteCompradaYNoDelProducto() {
+    void yuanCostIsFrozenFromTheBoughtVariantPriceNotTheProducts() {
         // Es la base de la comisión del operador: tomar el del producto la calcularía sobre otro importe.
         ProductEntity p = product();
         p.setBasePrice(new BigDecimal("70.00"));
@@ -327,7 +327,7 @@ class OrderLineSnapshotTest {
     }
 
     @Test
-    void sinPrecioDeVarianteElCosteEnYuanesCaeAlDelProducto() {
+    void withoutVariantPriceYuanCostFallsBackToTheProducts() {
         product();
         pricedAt("100.00");
 
@@ -338,7 +338,7 @@ class OrderLineSnapshotTest {
 
     @ParameterizedTest
     @ValueSource(ints = {0, -1, 100_001, Integer.MAX_VALUE})
-    void unaCantidadFueraDeRangoSeRechazaAntesDeCalcularImportes(int qty) {
+    void anOutOfRangeQuantityIsRejectedBeforeComputingAmounts(int qty) {
         // El tope cierra el desbordamiento de enteros del cobro: sin él, una cantidad enorme daba un
         // total pequeño y el pedido se cobraba de menos.
         product();
@@ -349,7 +349,7 @@ class OrderLineSnapshotTest {
     }
 
     @Test
-    void unProductoSinPrecioNoSePuedeVender() {
+    void aProductWithoutPriceCannotBeSold() {
         product();
         pricedAt(null);
 
@@ -358,15 +358,15 @@ class OrderLineSnapshotTest {
     }
 
     @Test
-    void unCarritoVacioNoCreaPedido() {
-        CreateOrderRequest sinLineas = new CreateOrderRequest("EXT-1", address(), null, List.of(), null);
+    void anEmptyCartCreatesNoOrder() {
+        CreateOrderRequest withoutLines = new CreateOrderRequest("EXT-1", address(), null, List.of(), null);
 
-        assertThatThrownBy(() -> subject.createOrder(null, null, sinLineas)).isInstanceOf(BusinessException.class)
+        assertThatThrownBy(() -> subject.createOrder(null, null, withoutLines)).isInstanceOf(BusinessException.class)
                 .hasMessageContaining("at least one item");
     }
 
     @Test
-    void elSeguimientoRecogeLosPasosQueMarcaElAdmin() {
+    void trackingCollectsTheStepsMarkedByTheAdmin() {
         // El cliente ve DOS cosas: la barra de estado y el detalle del seguimiento. Marcar solo el
         // estado dejaba la barra en «Entregado» y el detalle parado en «Envío registrado».
         UUID id = UUID.randomUUID();
@@ -385,7 +385,7 @@ class OrderLineSnapshotTest {
     }
 
     @Test
-    void siFallaElApunteDelSeguimientoElPedidoAvanzaIgual() {
+    void ifRecordingTrackingFailsTheOrderStillAdvances() {
         // Perder una línea del seguimiento es un incordio; tumbar la transición sería peor.
         UUID id = UUID.randomUUID();
         Order o = Order.builder().id(id).orderNumber("NX-2").status(OrderStatus.FORWARDED).shippingCountry("ES")
@@ -398,7 +398,7 @@ class OrderLineSnapshotTest {
     }
 
     @Test
-    void seCongelaLaDescripcionConLaQueSeVaADeclarar() {
+    void theDescriptionToBeDeclaredIsFrozen() {
         // Si el grupo se aprueba DESPUÉS de cobrar, este pedido tiene que seguir contando por lo que se
         // declaró. Sin congelarlo, la vista previa contaría UNA línea (con la descripción del grupo) y el
         // despacho contaría DOS (con el título del producto): esos 3 EUR los pondría el comercio.
@@ -410,7 +410,7 @@ class OrderLineSnapshotTest {
     }
 
     @Test
-    void seCongelaTambienElChinoConElQueSeVaADeclarar() {
+    void theChineseTextToBeDeclaredIsFrozenToo() {
         // La línea de la declaración lleva UN inglés y UN chino, y describen la misma mercancía. Si solo se
         // congelara el inglés, la guía saldría con el genérico aprobado en inglés y el título concreto del
         // primer artículo en chino: dos mercancías distintas en la misma línea, y el CName lo valida
@@ -424,17 +424,17 @@ class OrderLineSnapshotTest {
     }
 
     /** La bolsa de subvención del envío, real y con su suelo puesto (mide importes, no puede ser un cero). */
-    private static com.nx036.dropshipping.application.service.ProductSubsidyService subvenciones() {
-        com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService divisa = org.mockito.Mockito
+    private static com.nx036.dropshipping.application.service.ProductSubsidyService subsidies() {
+        com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService currency = org.mockito.Mockito
                 .mock(com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService.class);
         org.mockito.Mockito.lenient()
-                .when(divisa.toUsd(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+                .when(currency.toUsd(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(new java.math.BigDecimal("5.85"));
         // El país del precio cobra el cargo por partida (UE): el subsidio de arancel va en el precio.
-        com.nx036.dropshipping.application.service.CustomsValuationService aduana = org.mockito.Mockito
+        com.nx036.dropshipping.application.service.CustomsValuationService customs = org.mockito.Mockito
                 .mock(com.nx036.dropshipping.application.service.CustomsValuationService.class);
-        org.mockito.Mockito.lenient().when(aduana.perArticleFeeUsdCents(org.mockito.ArgumentMatchers.any()))
+        org.mockito.Mockito.lenient().when(customs.perArticleFeeUsdCents(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(500);
-        return new com.nx036.dropshipping.application.service.ProductSubsidyService(divisa, aduana);
+        return new com.nx036.dropshipping.application.service.ProductSubsidyService(currency, customs);
     }
 }

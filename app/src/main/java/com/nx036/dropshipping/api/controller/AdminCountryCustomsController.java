@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.application.service.CustomsValuationService;
-import com.nx036.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
+import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CountryCustomsRuleEntity;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -35,7 +35,7 @@ import java.util.List;
 public class AdminCountryCustomsController {
 
     private final CustomsValuationService customsValuationService;
-    private final InvalidacionDePreciosEntreReplicas invalidacion;
+    private final CrossReplicaPriceInvalidation invalidation;
 
     /** Vista de salida de la regla de un país. */
     public record CustomsRuleDtoOut(String countryCode, String taxMode, BigDecimal deMinimisAmount,
@@ -89,10 +89,10 @@ public class AdminCountryCustomsController {
                 .overThresholdSurchargeCents(req.overThresholdSurchargeCents()).dutyRateBps(req.dutyRateBps())
                 .active(req.active()).build();
         // Los opcionales se pasan tal cual (null = conservar); la decisión la toma el servicio.
-        CountryCustomsRuleEntity guardada = customsValuationService.upsert(input, req.vatPrepayPercentBps(),
+        CountryCustomsRuleEntity stored = customsValuationService.upsert(input, req.vatPrepayPercentBps(),
                 req.perArticleFeeAmount(), req.perArticleFeeCurrency(), req.deMinimisApplies());
         // El arancel del país decide si se cobra la bolsa de arancel: cambia precios, y cada réplica guarda los suyos.
-        invalidacion.invalidarEnTodas();
-        return ResponseEntity.ok(CustomsRuleDtoOut.from(guardada));
+        invalidation.invalidateEverywhere();
+        return ResponseEntity.ok(CustomsRuleDtoOut.from(stored));
     }
 }

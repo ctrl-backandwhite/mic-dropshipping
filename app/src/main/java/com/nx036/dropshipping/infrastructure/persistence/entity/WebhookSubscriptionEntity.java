@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.persistence.entity;
 
 import com.nx036.dropshipping.common.infrastructure.persistence.entity.BaseEntity;
-import com.nx036.dropshipping.common.infrastructure.security.crypto.CifradoEnReposoConverter;
+import com.nx036.dropshipping.common.infrastructure.security.crypto.EncryptedAtRestConverter;
 import jakarta.persistence.*;
 import jakarta.persistence.Convert;
 import lombok.*;
@@ -34,7 +34,7 @@ public class WebhookSubscriptionEntity extends BaseEntity {
     @Column(name = "target_url", nullable = false, length = 800)
     private String targetUrl;
 
-    @Convert(converter = CifradoEnReposoConverter.class)
+    @Convert(converter = EncryptedAtRestConverter.class)
     @Column(nullable = false, length = 512)
     private String secret;
 

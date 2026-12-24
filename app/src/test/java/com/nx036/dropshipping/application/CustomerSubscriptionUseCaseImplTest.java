@@ -74,39 +74,39 @@ class CustomerSubscriptionUseCaseImplTest {
     ArgumentCaptor<SubscriptionPlan> mergedCaptor;
 
     @Test
-    void pageAdminSubscriptions_parseaElEstadoYFiltraEnServidor() {
+    void pageAdminSubscriptions_parsesStatusAndFiltersOnServer() {
         // El filtro por estado se resuelve en la consulta (findAdminPage), no en memoria: aquí basta con
         // comprobar que el texto del admin se traduce a enum (minúsculas incluidas) y se delega paginado.
         var active = CustomerSubscription.builder().status(SubscriptionStatus.ACTIVE).build();
-        ArgumentCaptor<SubscriptionStatus> estado = ArgumentCaptor.forClass(SubscriptionStatus.class);
+        ArgumentCaptor<SubscriptionStatus> status = ArgumentCaptor.forClass(SubscriptionStatus.class);
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         when(customerSubscriptionRepository.findAdminPage(any(), any())).thenReturn(new PageImpl<>(List.of(active)));
 
         Page<CustomerSubscription> result = useCase.pageAdminSubscriptions("active", 0, 25);
 
-        verify(customerSubscriptionRepository).findAdminPage(estado.capture(), pageable.capture());
-        assertThat(estado.getValue()).isEqualTo(SubscriptionStatus.ACTIVE);
+        verify(customerSubscriptionRepository).findAdminPage(status.capture(), pageable.capture());
+        assertThat(status.getValue()).isEqualTo(SubscriptionStatus.ACTIVE);
         assertThat(pageable.getValue().getPageSize()).isEqualTo(25);
         assertThat(result.getContent()).containsExactly(active);
     }
 
     @Test
-    void pageAdminSubscriptions_estadoEnBlancoNoFiltra() {
+    void pageAdminSubscriptions_blankStatusDoesNotFilter() {
         var active = CustomerSubscription.builder().status(SubscriptionStatus.ACTIVE).build();
         var canceled = CustomerSubscription.builder().status(SubscriptionStatus.CANCELED).build();
-        ArgumentCaptor<SubscriptionStatus> estado = ArgumentCaptor.forClass(SubscriptionStatus.class);
+        ArgumentCaptor<SubscriptionStatus> status = ArgumentCaptor.forClass(SubscriptionStatus.class);
         when(customerSubscriptionRepository.findAdminPage(any(), any()))
                 .thenReturn(new PageImpl<>(List.of(active, canceled)));
 
         Page<CustomerSubscription> result = useCase.pageAdminSubscriptions(null, 0, 25);
 
-        verify(customerSubscriptionRepository).findAdminPage(estado.capture(), any(Pageable.class));
-        assertThat(estado.getValue()).isNull(); // null = no filtra
+        verify(customerSubscriptionRepository).findAdminPage(status.capture(), any(Pageable.class));
+        assertThat(status.getValue()).isNull(); // null = no filtra
         assertThat(result.getContent()).containsExactly(active, canceled);
     }
 
     @Test
-    void pageAdminSubscriptions_tamanoInvalidoCaeAlPorDefecto() {
+    void pageAdminSubscriptions_invalidSizeFallsBackToDefault() {
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         when(customerSubscriptionRepository.findAdminPage(any(), any())).thenReturn(new PageImpl<>(List.of()));
 
@@ -242,7 +242,7 @@ class CustomerSubscriptionUseCaseImplTest {
     }
 
     @Test
-    void sendPlanCancelReminders_dentroDeVentanaYSinEnviarHoy_envia() {
+    void sendPlanCancelReminders_withinWindowAndNotSentToday_sends() {
         UUID userId = UUID.randomUUID();
         // Cancelación dentro de 2 días (dentro de la ventana de 3 días previos), sin recordatorio hoy.
         CustomerSubscription sub = CustomerSubscription.builder().id(UUID.randomUUID()).userId(userId)
@@ -257,7 +257,7 @@ class CustomerSubscriptionUseCaseImplTest {
     }
 
     @Test
-    void sendPlanCancelReminders_sinCancelacion_noEnvia() {
+    void sendPlanCancelReminders_withoutCancellation_doesNotSend() {
         CustomerSubscription sub = CustomerSubscription.builder().id(UUID.randomUUID()).userId(UUID.randomUUID())
                 .status(SubscriptionStatus.ACTIVE).planCode("PRO").cancelAt(null).build();
         when(customerSubscriptionRepository.findAll()).thenReturn(List.of(sub));
@@ -268,7 +268,7 @@ class CustomerSubscriptionUseCaseImplTest {
     }
 
     @Test
-    void sendPlanCancelReminders_yaEnviadoHoy_noRepite() {
+    void sendPlanCancelReminders_alreadySentToday_doesNotRepeat() {
         CustomerSubscription sub = CustomerSubscription.builder().id(UUID.randomUUID()).userId(UUID.randomUUID())
                 .status(SubscriptionStatus.ACTIVE).planCode("PRO").cancelAt(Instant.now().plusSeconds(2 * 86400))
                 .cancelReminderLastAt(Instant.now()).build();

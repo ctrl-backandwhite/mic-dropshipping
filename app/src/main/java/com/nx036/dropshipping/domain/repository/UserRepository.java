@@ -28,12 +28,12 @@ public interface UserRepository extends BaseRepository<User, User, UUID> {
      * Reserva un intento de activación de forma atómica; {@code false} si ya no quedan para el código vigente o para la
      * ventana de 24 h de la cuenta.
      */
-    boolean reservaIntentoDeActivacion(UUID id, int maxPorCodigo, int maxAlDia);
+    boolean reserveActivationAttempt(UUID id, int maxPerCode, int maxAlDia);
 
     /** Reserva un intento del código de baja; {@code false} si no quedan. */
-    boolean reservaIntentoDeBorrado(UUID id, int maxPorCodigo, int maxAlDia);
+    boolean reserveDeletionAttempt(UUID id, int maxPerCode, int maxAlDia);
 
-    void reiniciaIntentosDeBorrado(UUID id);
+    void resetDeletionAttempts(UUID id);
 
     /** All users, newest first, used by the admin listing. */
     @Override

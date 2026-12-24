@@ -40,7 +40,7 @@ class YunExpressWebhookIntegrityOrderTest {
     private static final String KEY = "test key";
     private static final String TIMESTAMP = "1785356088184";
     /** Criptograma del ejemplo oficial: descifra a "hello world" con {@link #KEY}. */
-    private static final String CRIPTOGRAMA = "P37w+VZImNgPEO1RBhJ6RtKl7n6zymIbEG1pReEzghk=";
+    private static final String CIPHERTEXT_B64 = "P37w+VZImNgPEO1RBhJ6RtKl7n6zymIbEG1pReEzghk=";
 
     private YunExpressEventCipher cipher;
     private FulfillmentService fulfillment;
@@ -57,12 +57,12 @@ class YunExpressWebhookIntegrityOrderTest {
         controller = new YunExpressWebhookController(cipher, fulfillment);
     }
 
-    private static String sobre(String criptograma) {
-        return "{\"encrypt\":\"" + criptograma + "\"}";
+    private static String sobre(String ciphertext) {
+        return "{\"encrypt\":\"" + ciphertext + "\"}";
     }
 
-    private static String firmaDe(String cuerpo) {
-        return YunExpressEventCipher.signature(TIMESTAMP, cuerpo, KEY);
+    private static String signatureOf(String body) {
+        return YunExpressEventCipher.signature(TIMESTAMP, body, KEY);
     }
 
     /**
@@ -80,29 +80,29 @@ class YunExpressWebhookIntegrityOrderTest {
      * también cubre el descifrado que hace el propio controller.
      */
     @Test
-    void conFirmaValidaVerificaAntesDeEntregarElCuerpoAlDescifrado() {
-        String cuerpo = sobre(CRIPTOGRAMA);
-        String firma = firmaDe(cuerpo);
+    void withValidSignatureVerifiesBeforeHandingTheBodyToDecryption() {
+        String body = sobre(CIPHERTEXT_B64);
+        String signature = signatureOf(body);
 
-        ResponseEntity<String> respuesta = controller.receive(TIMESTAMP, firma, cuerpo);
+        ResponseEntity<String> reply = controller.receive(TIMESTAMP, signature, body);
 
-        assertThat(respuesta.getStatusCode().value()).isEqualTo(200);
-        InOrder orden = inOrder(cipher, fulfillment);
-        orden.verify(cipher).verify(TIMESTAMP, cuerpo, firma);
+        assertThat(reply.getStatusCode().value()).isEqualTo(200);
+        InOrder order = inOrder(cipher, fulfillment);
+        order.verify(cipher).verify(TIMESTAMP, body, signature);
         // Todo lo que toca el criptograma va después de la firma: primero abrir el sobre, luego procesar.
-        orden.verify(cipher).decrypt(CRIPTOGRAMA);
-        orden.verify(fulfillment).applyYunExpressPush(cuerpo);
+        order.verify(cipher).decrypt(CIPHERTEXT_B64);
+        order.verify(fulfillment).applyYunExpressPush(body);
     }
 
     /** Con firma inválida NADA se descifra ni se procesa: 401 y punto. */
     @Test
-    void conFirmaInvalidaNoSeDescifraNiSeProcesa() {
-        String cuerpo = sobre(CRIPTOGRAMA);
-        String firmaFalsa = "0".repeat(64);
+    void withInvalidSignatureItIsNeitherDecryptedNorProcessed() {
+        String body = sobre(CIPHERTEXT_B64);
+        String fakeSignature = "0".repeat(64);
 
-        ResponseEntity<String> respuesta = controller.receive(TIMESTAMP, firmaFalsa, cuerpo);
+        ResponseEntity<String> reply = controller.receive(TIMESTAMP, fakeSignature, body);
 
-        assertThat(respuesta.getStatusCode().value()).isEqualTo(401);
+        assertThat(reply.getStatusCode().value()).isEqualTo(401);
         verifyNoInteractions(fulfillment);
         verify(cipher, never()).decrypt(anyString());
     }
@@ -114,31 +114,31 @@ class YunExpressWebhookIntegrityOrderTest {
      * no puede recalcular la firma sin la clave, así que su push se rechaza sin llegar a descifrarse.
      */
     @Test
-    void manipularElCriptogramaInvalidaLaFirmaYSeRechazaSinDescifrar() {
-        String cuerpoLegitimo = sobre(CRIPTOGRAMA);
-        String firmaInterceptada = firmaDe(cuerpoLegitimo);
+    void tamperingTheCiphertextInvalidatesTheSignatureAndRejectsUndecrypted() {
+        String legitimateBody = sobre(CIPHERTEXT_B64);
+        String interceptedSignature = signatureOf(legitimateBody);
         // Un solo carácter del Base64: mismo tamaño, sigue siendo Base64 válido, otro texto cifrado.
-        String cuerpoManipulado = sobre("Q" + CRIPTOGRAMA.substring(1));
-        assertThat(cuerpoManipulado).isNotEqualTo(cuerpoLegitimo);
+        String tamperedBody = sobre("Q" + CIPHERTEXT_B64.substring(1));
+        assertThat(tamperedBody).isNotEqualTo(legitimateBody);
 
-        ResponseEntity<String> respuesta = controller.receive(TIMESTAMP, firmaInterceptada, cuerpoManipulado);
+        ResponseEntity<String> reply = controller.receive(TIMESTAMP, interceptedSignature, tamperedBody);
 
-        assertThat(respuesta.getStatusCode().value()).isEqualTo(401);
+        assertThat(reply.getStatusCode().value()).isEqualTo(401);
         verifyNoInteractions(fulfillment);
         verify(cipher, never()).decrypt(anyString());
     }
 
     /** Sin clave configurada el webhook es fail-closed: mejor perder eventos que procesar uno sin verificar. */
     @Test
-    void sinClaveConfiguradaRechazaElPush() {
-        YunExpressEventCipher sinClave = new YunExpressEventCipher();
-        ReflectionTestUtils.setField(sinClave, "encryptKey", "");
-        YunExpressWebhookController controllerSinClave = new YunExpressWebhookController(sinClave, fulfillment);
-        String cuerpo = sobre(CRIPTOGRAMA);
+    void withoutConfiguredKeyRejectsThePush() {
+        YunExpressEventCipher withoutKey = new YunExpressEventCipher();
+        ReflectionTestUtils.setField(withoutKey, "encryptKey", "");
+        YunExpressWebhookController controllerWithoutKey = new YunExpressWebhookController(withoutKey, fulfillment);
+        String body = sobre(CIPHERTEXT_B64);
 
-        ResponseEntity<String> respuesta = controllerSinClave.receive(TIMESTAMP, firmaDe(cuerpo), cuerpo);
+        ResponseEntity<String> reply = controllerWithoutKey.receive(TIMESTAMP, signatureOf(body), body);
 
-        assertThat(respuesta.getStatusCode().value()).isEqualTo(401);
+        assertThat(reply.getStatusCode().value()).isEqualTo(401);
         verifyNoInteractions(fulfillment);
     }
 
@@ -148,10 +148,10 @@ class YunExpressWebhookIntegrityOrderTest {
      * sale por el mismo camino, sin excepción distinguible que un atacante pudiera interrogar.
      */
     @Test
-    void elDescifradoSinPaddingNoDelataElRelleno() {
-        assertThat(YunExpressEventCipher.decrypt(CRIPTOGRAMA, KEY)).isEqualTo("hello world");
+    void decryptionWithoutPaddingDoesNotLeakThePadding() {
+        assertThat(YunExpressEventCipher.decrypt(CIPHERTEXT_B64, KEY)).isEqualTo("hello world");
 
-        assertThatCode(() -> YunExpressEventCipher.decrypt("Q" + CRIPTOGRAMA.substring(1), KEY))
+        assertThatCode(() -> YunExpressEventCipher.decrypt("Q" + CIPHERTEXT_B64.substring(1), KEY))
                 .doesNotThrowAnyException();
     }
 }

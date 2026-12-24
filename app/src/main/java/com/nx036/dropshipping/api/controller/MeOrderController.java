@@ -117,18 +117,18 @@ public class MeOrderController implements MeOrderApi {
         // método del mapper), para que lista y detalle muestren el mismo importe. toMeRows preserva el orden.
         // De una sola consulta: qué pedidos tienen ya género comprado en 1688. Uno por uno serían tantas
         // consultas como pedidos en pantalla.
-        Set<UUID> conGeneroComprado = supplierPurchaseService
+        Set<UUID> withGoodsPurchased = supplierPurchaseService
                 .ordersAlreadyBought(orders.stream().map(Order::getId).toList());
-        Map<UUID, List<PaymentEntity>> cobros = paymentRepository
+        Map<UUID, List<PaymentEntity>> charges = paymentRepository
                 .findByOrderIdInOrderByCreatedAtDesc(orders.stream().map(Order::getId).toList()).stream()
                 .collect(Collectors.groupingBy(PaymentEntity::getOrderId));
         List<MeOrderRowDtoOut> out = new ArrayList<>(rows.size());
         for (int i = 0; i < rows.size(); i++) {
             Order order = orders.get(i);
-            List<PaymentEntity> suyos = cobros.getOrDefault(order.getId(), List.of());
-            out.add(rows.get(i).toBuilder().totalFormatted(meOrderDtoMapper.formatOrderTotal(order, suyos))
-                    .paymentMethod(resolvePaymentMethod(suyos)) // para el botón de cancelar de la lista
-                    .cancellable(order.getStatus() == OrderStatus.PAID && !conGeneroComprado.contains(order.getId()))
+            List<PaymentEntity> itsOwnOnes = charges.getOrDefault(order.getId(), List.of());
+            out.add(rows.get(i).toBuilder().totalFormatted(meOrderDtoMapper.formatOrderTotal(order, itsOwnOnes))
+                    .paymentMethod(resolvePaymentMethod(itsOwnOnes)) // para el botón de cancelar de la lista
+                    .cancellable(order.getStatus() == OrderStatus.PAID && !withGoodsPurchased.contains(order.getId()))
                     .build());
         }
         return out;
@@ -173,8 +173,8 @@ public class MeOrderController implements MeOrderApi {
      * Método de pago ORIGINAL (CARD/PAYPAL/USDT) del pago cobrado; WALLET si no hubo pago externo. Cuenta
      * también el ya REEMBOLSADO: es el mismo cobro, devuelto, y sigue diciendo con qué se pagó.
      */
-    private String resolvePaymentMethod(List<PaymentEntity> cobros) {
-        return cobros.stream()
+    private String resolvePaymentMethod(List<PaymentEntity> charges) {
+        return charges.stream()
                 .filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED || p.getStatus() == PaymentStatus.REFUNDED)
                 .map(PaymentEntity::getMethod).filter(Objects::nonNull).map(PaymentMethod::name).findFirst()
                 .orElse("WALLET");

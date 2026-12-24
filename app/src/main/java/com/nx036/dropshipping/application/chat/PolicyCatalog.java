@@ -26,43 +26,43 @@ import java.util.regex.Pattern;
 @Component
 public class PolicyCatalog {
 
-    private static final String RUTA = "chat/politicas.md";
-    private static final Pattern COMENTARIOS = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
+    private static final String PATH = "chat/politicas.md";
+    private static final Pattern COMMENTS = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
 
-    private final String hechos;
+    private final String doneCount;
 
     public PolicyCatalog() {
-        this.hechos = cargar();
+        this.doneCount = load();
     }
 
     /** Los hechos publicables, o cadena vacía si no se ha escrito ninguno. */
-    public String hechos() {
-        return hechos;
+    public String done() {
+        return doneCount;
     }
 
     public boolean vacio() {
-        return hechos.isBlank();
+        return doneCount.isBlank();
     }
 
-    private String cargar() {
-        ClassPathResource recurso = new ClassPathResource(RUTA);
-        if (!recurso.exists()) {
-            log.info("Sin catálogo de políticas ({}): el asistente no responderá sobre condiciones", RUTA);
+    private String load() {
+        ClassPathResource resource = new ClassPathResource(PATH);
+        if (!resource.exists()) {
+            log.info("Sin catálogo de políticas ({}): el asistente no responderá sobre condiciones", PATH);
             return "";
         }
-        try (InputStream in = recurso.getInputStream()) {
-            String crudo = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        try (InputStream in = resource.getInputStream()) {
+            String raw = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             // Fuera los comentarios: son instrucciones para quien edita el fichero, no hechos que
             // el asistente deba contar a un cliente. Y fuera la cabecera de instrucciones, que va
             // hasta el primer encabezado de sección.
-            String sinComentarios = COMENTARIOS.matcher(crudo).replaceAll("");
-            Matcher primeraSeccion = Pattern.compile("(?m)^## ").matcher(sinComentarios);
-            if (!primeraSeccion.find()) {
+            String withoutComments = COMMENTS.matcher(raw).replaceAll("");
+            Matcher firstSection = Pattern.compile("(?m)^## ").matcher(withoutComments);
+            if (!firstSection.find()) {
                 return "";
             }
-            return sinComentarios.substring(primeraSeccion.start()).trim();
+            return withoutComments.substring(firstSection.start()).trim();
         } catch (IOException e) {
-            log.warn("No se pudo leer {}: {}", RUTA, e.getMessage());
+            log.warn("No se pudo leer {}: {}", PATH, e.getMessage());
             return "";
         }
     }

@@ -43,25 +43,25 @@ class SearchIndexBootstrapTest {
     @InjectMocks
     SearchIndexBootstrap bootstrap;
 
-    private Logger registro;
-    private ListAppender<ILoggingEvent> anotador;
+    private Logger record;
+    private ListAppender<ILoggingEvent> recorder;
 
     @BeforeEach
-    void escuchaElRegistro() {
-        registro = (Logger) LoggerFactory.getLogger(SearchIndexBootstrap.class);
-        anotador = new ListAppender<>();
-        anotador.start();
-        registro.addAppender(anotador);
+    void listensToTheLog() {
+        record = (Logger) LoggerFactory.getLogger(SearchIndexBootstrap.class);
+        recorder = new ListAppender<>();
+        recorder.start();
+        record.addAppender(recorder);
     }
 
     @AfterEach
-    void dejaDeEscuchar() {
-        registro.detachAppender(anotador);
+    void stopListening() {
+        record.detachAppender(recorder);
     }
 
     @Test
-    void unIndiceReciencreadoSeRellenaEnSegundoPlano() {
-        activar(true);
+    void aNewlyCreatedIndexIsFilledInTheBackground() {
+        activate(true);
         when(productIndexer.isFreshlyCreated()).thenReturn(true);
         when(reindexRunner.tryAcquire()).thenReturn(true);
 
@@ -72,8 +72,8 @@ class SearchIndexBootstrapTest {
 
     /** Índice que ya existía = ya tiene datos: reindexar en cada arranque sería un barrido inútil. */
     @Test
-    void siElIndiceYaExistiaNoSeReindexa() {
-        activar(true);
+    void ifTheIndexAlreadyExistedItIsNotReindexed() {
+        activate(true);
         when(productIndexer.isFreshlyCreated()).thenReturn(false);
 
         bootstrap.reindexWhenIndexIsNew();
@@ -83,8 +83,8 @@ class SearchIndexBootstrapTest {
 
     /** Con un reindexado manual ya en curso no se lanza otro encima. */
     @Test
-    void noSeSolapaConUnReindexadoEnCurso() {
-        activar(true);
+    void doesNotOverlapWithARunningReindex() {
+        activate(true);
         when(productIndexer.isFreshlyCreated()).thenReturn(true);
         when(reindexRunner.tryAcquire()).thenReturn(false);
 
@@ -95,8 +95,8 @@ class SearchIndexBootstrapTest {
 
     /** El interruptor de configuración manda (los tests y los arranques de emergencia lo apagan). */
     @Test
-    void desactivadoPorConfiguracionNoHaceNada() {
-        activar(false);
+    void disabledByConfigurationDoesNothing() {
+        activate(false);
         when(productIndexer.isFreshlyCreated()).thenReturn(true);
 
         bootstrap.reindexWhenIndexIsNew();
@@ -116,8 +116,8 @@ class SearchIndexBootstrapTest {
      * <p>La primera vez esto solo AVISABA, y el aviso no lo leyó nadie. Ahora rellena lo que falta.
      */
     @Test
-    void unIndiceAMediasSeCompletaEnElArranque() {
-        activar(true);
+    void aHalfBuiltIndexIsCompletedAtStartup() {
+        activate(true);
         when(productIndexer.isFreshlyCreated()).thenReturn(false);
         when(productIndexer.indexName()).thenReturn("products-v6");
         when(productIndexer.documentCount()).thenReturn(2_499L);
@@ -127,7 +127,7 @@ class SearchIndexBootstrapTest {
         bootstrap.reindexWhenIndexIsNew();
 
         assertThat(avisos()).anyMatch(m -> m.contains("INCOMPLETO"));
-        verify(reindexRunner).completaAsync();
+        verify(reindexRunner).completeAsync();
         // Rellena, pero NO reconstruye: reconstruir purga, y con varias réplicas todas purgarían a la
         // vez dejando el buscador vacío mientras compiten.
         verify(reindexRunner, never()).runAsync();
@@ -138,8 +138,8 @@ class SearchIndexBootstrapTest {
      * que falta» es el catálogo entero, así que las dos pasadas se pelearían por el mismo índice.
      */
     @Test
-    void noSeCompletaSiYaHayUnReindexadoEnCurso() {
-        activar(true);
+    void itIsNotCompletedIfAReindexIsAlreadyRunning() {
+        activate(true);
         when(productIndexer.isFreshlyCreated()).thenReturn(false);
         when(productIndexer.indexName()).thenReturn("products-v6");
         when(productIndexer.documentCount()).thenReturn(2_499L);
@@ -148,13 +148,13 @@ class SearchIndexBootstrapTest {
 
         bootstrap.reindexWhenIndexIsNew();
 
-        verify(reindexRunner, never()).completaAsync();
+        verify(reindexRunner, never()).completeAsync();
     }
 
     /** Un índice completo no dice nada: una alarma que salta siempre deja de leerse. */
     @Test
-    void unIndiceCompletoNoAvisaDeNada() {
-        activar(true);
+    void aCompleteIndexReportsNothing() {
+        activate(true);
         when(productIndexer.isFreshlyCreated()).thenReturn(false);
         when(productIndexer.documentCount()).thenReturn(7_640L);
         when(productRepository.count()).thenReturn(7_646L);
@@ -162,7 +162,7 @@ class SearchIndexBootstrapTest {
         bootstrap.reindexWhenIndexIsNew();
 
         assertThat(avisos()).isEmpty();
-        verify(reindexRunner, never()).completaAsync();
+        verify(reindexRunner, never()).completeAsync();
     }
 
     /**
@@ -170,22 +170,22 @@ class SearchIndexBootstrapTest {
      * inaccesible gritaría que el índice está incompleto — justo cuando el aviso no ayuda a nadie.
      */
     @Test
-    void conElBuscadorCaidoNoSeAvisaDeNada() {
-        activar(true);
+    void withTheSearchEngineDownNothingIsReported() {
+        activate(true);
         when(productIndexer.isFreshlyCreated()).thenReturn(false);
         when(productIndexer.documentCount()).thenReturn(-1L);
 
         bootstrap.reindexWhenIndexIsNew();
 
         assertThat(avisos()).isEmpty();
-        verify(reindexRunner, never()).completaAsync();
+        verify(reindexRunner, never()).completeAsync();
         verify(productRepository, never()).count();
     }
 
     /** Un catálogo vacío tampoco: cero de cero está completo, y avisar sería ruido en cada entorno nuevo. */
     @Test
-    void unCatalogoVacioNoAvisaDeNada() {
-        activar(true);
+    void anEmptyCatalogReportsNothing() {
+        activate(true);
         when(productIndexer.isFreshlyCreated()).thenReturn(false);
         when(productIndexer.documentCount()).thenReturn(0L);
         when(productRepository.count()).thenReturn(0L);
@@ -193,15 +193,15 @@ class SearchIndexBootstrapTest {
         bootstrap.reindexWhenIndexIsNew();
 
         assertThat(avisos()).isEmpty();
-        verify(reindexRunner, never()).completaAsync();
+        verify(reindexRunner, never()).completeAsync();
     }
 
     private List<String> avisos() {
-        return anotador.list.stream().filter(e -> e.getLevel() == Level.WARN).map(ILoggingEvent::getFormattedMessage)
+        return recorder.list.stream().filter(e -> e.getLevel() == Level.WARN).map(ILoggingEvent::getFormattedMessage)
                 .toList();
     }
 
-    private void activar(boolean valor) {
+    private void activate(boolean valor) {
         ReflectionTestUtils.setField(bootstrap, "autoReindex", valor);
     }
 }

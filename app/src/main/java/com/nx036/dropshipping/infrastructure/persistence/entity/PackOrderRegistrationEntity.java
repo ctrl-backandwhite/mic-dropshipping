@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.infrastructure.persistence.entity;
 
-import com.nx036.dropshipping.domain.enums.EstadoDelAlmacen;
+import com.nx036.dropshipping.domain.enums.WarehouseStatus;
 import com.nx036.dropshipping.domain.enums.PackOrderRegistrationStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -21,7 +21,7 @@ import java.util.UUID;
 /**
  * Un pedido de almacén (consolidación, división o reempaquetado) de un pedido de cliente en Yunfulfillment
  * (tabla {@code yunfulfillment_pack_order}). La unidad es el GRUPO DE SALIDA: un pedido de cliente repartido
- * en varios bultos puede necesitar varios pedidos de almacén (ver {@code GruposDeSalida}); uno de un solo
+ * en varios bultos puede necesitar varios pedidos de almacén (ver {@code DispatchGroups}); uno de un solo
  * bulto tiene exactamente uno, con {@code grupo = 1}.
  */
 @Entity
@@ -38,14 +38,14 @@ public class PackOrderRegistrationEntity {
     @Column(columnDefinition = "uuid")
     private UUID id;
 
-    /** Con {@link #grupo}, único en base de datos: es lo que impide registrar dos veces el mismo grupo. */
+    /** Con {@link #dispatchGroup}, único en base de datos: es lo que impide registrar dos veces el mismo grupo. */
     @Column(name = "order_id", nullable = false, columnDefinition = "uuid")
     private UUID orderId;
 
     /** Grupo de salida dentro del pedido, de 1 en adelante. */
-    @Column(nullable = false)
+    @Column(name = "grupo", nullable = false)
     @Builder.Default
-    private int grupo = 1;
+    private int dispatchGroup = 1;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 24)
@@ -98,7 +98,7 @@ public class PackOrderRegistrationEntity {
     /** Estado de la orden en el almacén en la última consulta con éxito; null = nunca consultada o código desconocido. */
     @Enumerated(EnumType.STRING)
     @Column(name = "warehouse_status", length = 30)
-    private EstadoDelAlmacen warehouseStatus;
+    private WarehouseStatus warehouseStatus;
 
     /** Bultos (seguimientos nacionales) que el almacén ya recibió, y cuántos esperaba. */
     @Column(name = "arrived_count")

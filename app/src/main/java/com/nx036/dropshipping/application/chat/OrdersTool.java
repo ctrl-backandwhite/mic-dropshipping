@@ -28,7 +28,7 @@ import java.util.List;
 public class OrdersTool implements ChatTool {
 
     /** Los últimos pedidos: más allá, la conversación deja de ser útil y el contexto se dispara. */
-    private static final int MAX_PEDIDOS = 5;
+    private static final int MAX_ORDERS = 5;
 
     private final OrderUseCase orders;
     private final ObjectMapper mapper;
@@ -50,28 +50,28 @@ public class OrdersTool implements ChatTool {
 
     @Override
     public String execute(JsonNode arguments, ChatContext context) {
-        List<Order> mios = orders.listMyOrders(context.userId());
-        ObjectNode salida = mapper.createObjectNode();
-        ArrayNode items = salida.putArray("pedidos");
-        mios.stream().sorted(Comparator.comparing(Order::getPlacedAt, Comparator.nullsLast(Comparator.reverseOrder())))
-                .limit(MAX_PEDIDOS).forEach(pedido -> items.add(resumir(pedido)));
-        return salida.toString();
+        List<Order> mine = orders.listMyOrders(context.userId());
+        ObjectNode output = mapper.createObjectNode();
+        ArrayNode items = output.putArray("pedidos");
+        mine.stream().sorted(Comparator.comparing(Order::getPlacedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                .limit(MAX_ORDERS).forEach(order -> items.add(summarize(order)));
+        return output.toString();
     }
 
-    private ObjectNode resumir(Order pedido) {
-        ObjectNode nodo = mapper.createObjectNode();
-        nodo.put("numero", pedido.getOrderNumber());
-        nodo.put("estado", pedido.getStatus() != null ? pedido.getStatus().name() : null);
-        nodo.put("fecha", pedido.getPlacedAt() != null ? pedido.getPlacedAt().toString() : null);
-        nodo.put("enviado", pedido.getShippedAt() != null ? pedido.getShippedAt().toString() : null);
-        nodo.put("entregado", pedido.getDeliveredAt() != null ? pedido.getDeliveredAt().toString() : null);
-        nodo.put("transportista", pedido.getShippingCarrier());
-        nodo.put("seguimiento", pedido.getTrackingNumber());
-        nodo.put("estado_del_envio", pedido.getTrackingStatus());
+    private ObjectNode summarize(Order order) {
+        ObjectNode node = mapper.createObjectNode();
+        node.put("numero", order.getOrderNumber());
+        node.put("estado", order.getStatus() != null ? order.getStatus().name() : null);
+        node.put("fecha", order.getPlacedAt() != null ? order.getPlacedAt().toString() : null);
+        node.put("enviado", order.getShippedAt() != null ? order.getShippedAt().toString() : null);
+        node.put("entregado", order.getDeliveredAt() != null ? order.getDeliveredAt().toString() : null);
+        node.put("transportista", order.getShippingCarrier());
+        node.put("seguimiento", order.getTrackingNumber());
+        node.put("estado_del_envio", order.getTrackingStatus());
         // El importe que pagó esa persona sí es suyo y puede preguntarlo. Va en la moneda del
         // pedido y ya sumado: aquí no se calcula nada, solo se lee lo que quedó registrado.
-        nodo.put("total", pedido.getTotalCents() / 100.0);
-        nodo.put("moneda", pedido.getCurrency());
-        return nodo;
+        node.put("total", order.getTotalCents() / 100.0);
+        node.put("moneda", order.getCurrency());
+        return node;
     }
 }

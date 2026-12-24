@@ -78,9 +78,9 @@ class Cov09RegisteredClientConfigTest {
         campo("partnerSecret", valor);
     }
 
-    private void campo(String nombre, String valor) {
+    private void campo(String name, String valor) {
         try {
-            Field f = RegisteredClientConfig.class.getDeclaredField(nombre);
+            Field f = RegisteredClientConfig.class.getDeclaredField(name);
             f.setAccessible(true);
             f.set(subject, valor);
         } catch (ReflectiveOperationException e) {
@@ -88,7 +88,7 @@ class Cov09RegisteredClientConfigTest {
         }
     }
 
-    private List<RegisteredClient> sembrados() {
+    private List<RegisteredClient> seeded() {
         ArgumentCaptor<RegisteredClient> captor = ArgumentCaptor.forClass(RegisteredClient.class);
         verify(repo, times(2)).save(captor.capture());
         return captor.getAllValues();
@@ -97,7 +97,7 @@ class Cov09RegisteredClientConfigTest {
     // ---------------------------------------------------------------- siembra del cliente
 
     @Test
-    void sinSecretoConfiguradoNoSeRegistraNingunClienteOauth() {
+    void withoutConfiguredSecretNoOauthClientIsRegistered() {
         // Registrarlo con secreto vacío deja la API de partners accesible con una credencial trivial:
         // es preferible que la aplicación no arranque.
         secreto("   ");
@@ -109,10 +109,10 @@ class Cov09RegisteredClientConfigTest {
     }
 
     @Test
-    void elClienteDeSandboxSeSiembraConSecretoCifradoPermisosYCaducidadDeDoceHoras() {
+    void theSandboxClientIsSeededWithEncryptedSecretScopesAndTwelveHourExpiry() {
         subject.seedClients(null);
 
-        RegisteredClient sandbox = sembrados().get(0);
+        RegisteredClient sandbox = seeded().get(0);
         assertThat(sandbox.getClientId()).isEqualTo("demo-partner");
         // El secreto NUNCA se guarda en claro.
         assertThat(sandbox.getClientSecret()).isEqualTo("enc(s3cret0)");
@@ -126,19 +126,19 @@ class Cov09RegisteredClientConfigTest {
     }
 
     @Test
-    void elClienteDePagoLlevaSuPropioSecretoYSuPropioPlan() {
+    void thePaidClientHasItsOwnSecretAndItsOwnPlan() {
         subject.seedClients(null);
 
-        RegisteredClient pago = sembrados().get(1);
-        assertThat(pago.getClientId()).isEqualTo("demo-partner-paid");
+        RegisteredClient payment = seeded().get(1);
+        assertThat(payment.getClientId()).isEqualTo("demo-partner-paid");
         // Independiente: conocer el de sandbox no abre el de pago.
-        assertThat(pago.getClientSecret()).isEqualTo("enc(otro-s3cret0)");
-        String plan = pago.getClientSettings().getSetting("nexadrop.plan");
+        assertThat(payment.getClientSecret()).isEqualTo("enc(otro-s3cret0)");
+        String plan = payment.getClientSettings().getSetting("nexadrop.plan");
         assertThat(plan).isEqualTo("paid");
     }
 
     @Test
-    void sinSecretoPropioElClienteDePagoNiSeRegistraNiSobrevive() {
+    void withoutOwnSecretThePaidClientIsNeitherRegisteredNorSurvives() {
         campo("paidSecret", " ");
 
         subject.seedClients(null);
@@ -151,7 +151,7 @@ class Cov09RegisteredClientConfigTest {
     }
 
     @Test
-    void enUnEntornoRealElSecretoDePagoNoPuedeDeducirseDelDeSandbox() {
+    void inARealEnvironmentThePaidSecretCannotBeDerivedFromTheSandboxOne() {
         campo("paidSecret", "s3cret0-paid");
         when(environment.acceptsProfiles(any(org.springframework.core.env.Profiles.class))).thenReturn(true);
 
@@ -160,25 +160,25 @@ class Cov09RegisteredClientConfigTest {
     }
 
     @Test
-    void alReiniciarSeReutilizaElIdentificadorInternoDelClienteYaExistente() {
+    void onRestartTheExistingClientInternalIdIsReused() {
         // Guardarlo con un id nuevo dejaría huérfanas las autorizaciones ya emitidas contra el anterior.
-        RegisteredClient existente = RegisteredClient.withId("id-de-siempre").clientId("demo-partner")
+        RegisteredClient existing = RegisteredClient.withId("id-de-siempre").clientId("demo-partner")
                 .clientSecret("viejo").authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
                 .scope("catalog.read").build();
-        when(repo.findByClientId("demo-partner")).thenReturn(existente);
+        when(repo.findByClientId("demo-partner")).thenReturn(existing);
 
         subject.seedClients(null);
 
-        assertThat(sembrados().get(0).getId()).isEqualTo("id-de-siempre");
+        assertThat(seeded().get(0).getId()).isEqualTo("id-de-siempre");
     }
 
     @Test
-    void unClienteNuevoRecibeUnIdentificadorInternoValido() {
+    void aNewClientGetsAValidInternalId() {
         when(repo.findByClientId(any())).thenReturn(null);
 
         subject.seedClients(null);
 
-        assertThat(UUID.fromString(sembrados().get(0).getId())).isNotNull();
+        assertThat(UUID.fromString(seeded().get(0).getId())).isNotNull();
     }
 
     // ---------------------------------------------------------------- claims del token del partner
@@ -202,23 +202,23 @@ class Cov09RegisteredClientConfigTest {
                 : ClientSettings.builder().setting(clave, valor).build();
     }
 
-    private static List<CustomerSubscriptionEntity> suscripcionCon(String codigoDePlan) {
+    private static List<CustomerSubscriptionEntity> subscriptionWith(String planCode) {
         SubscriptionPlanEntity plan = mock(SubscriptionPlanEntity.class);
-        when(plan.getCode()).thenReturn(codigoDePlan);
+        when(plan.getCode()).thenReturn(planCode);
         CustomerSubscriptionEntity sub = mock(CustomerSubscriptionEntity.class);
         when(sub.getPlan()).thenReturn(plan);
         return List.of(sub);
     }
 
     @Test
-    void unTokenQueNoEsDeAccesoNoRecibeElClaimDelPlan() {
+    void aNonAccessTokenDoesNotGetThePlanClaim() {
         JwtClaimsSet out = claims(settings("nexadrop.plan", "paid"), "id_token");
 
         assertThat(out.getClaimAsString("plan")).isNull();
     }
 
     @Test
-    void elPlanExplicitoDelClienteMandaSobreCualquierSuscripcion() {
+    void theClientsExplicitPlanTakesPrecedenceOverAnySubscription() {
         JwtClaimsSet out = claims(settings("nexadrop.plan", "paid"), "access_token");
 
         assertThat(out.getClaimAsString("plan")).isEqualTo("paid");
@@ -227,7 +227,7 @@ class Cov09RegisteredClientConfigTest {
     }
 
     @Test
-    void sinPlanNiDuenoSeConcedeLaCuotaMasRestrictiva() {
+    void withoutPlanOrOwnerTheMostRestrictiveQuotaIsGranted() {
         JwtClaimsSet out = claims(settings("nexadrop.plan", null), "access_token");
 
         assertThat(out.getClaimAsString("plan")).isEqualTo("sandbox");
@@ -237,34 +237,34 @@ class Cov09RegisteredClientConfigTest {
 
     @ParameterizedTest
     @CsvSource({"STARTER,paid", "PRO,paid", "ENTERPRISE,paid", "pro,paid", "FREE,sandbox", "LEGACY,sandbox"})
-    void elTierDeCuotaSeDeduceDelCodigoDePlanDelDueno(String codigoDePlan, String tierEsperado) {
+    void theQuotaTierIsInferredFromTheOwnersPlanCode(String planCode, String expectedTier) {
         // Un código desconocido cae a sandbox: nunca se regala la cuota de pago por un plan que no se conoce.
-        UUID dueno = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
         // El doble se prepara ANTES de stubbar: montarlo dentro del thenReturn deja el stubbing a medias.
-        List<CustomerSubscriptionEntity> activas = suscripcionCon(codigoDePlan);
-        when(subsRepo.findActiveByUserId(dueno)).thenReturn(activas);
+        List<CustomerSubscriptionEntity> activeOnes = subscriptionWith(planCode);
+        when(subsRepo.findActiveByUserId(owner)).thenReturn(activeOnes);
 
-        JwtClaimsSet out = claims(settings("nexadrop.owner_user_id", dueno.toString()), "access_token");
+        JwtClaimsSet out = claims(settings("nexadrop.owner_user_id", owner.toString()), "access_token");
 
-        assertThat(out.getClaimAsString("plan")).isEqualTo(tierEsperado);
-        assertThat(out.getClaimAsString("plan_code")).isEqualTo(codigoDePlan);
-        assertThat(out.getClaimAsString("owner_user_id")).isEqualTo(dueno.toString());
+        assertThat(out.getClaimAsString("plan")).isEqualTo(expectedTier);
+        assertThat(out.getClaimAsString("plan_code")).isEqualTo(planCode);
+        assertThat(out.getClaimAsString("owner_user_id")).isEqualTo(owner.toString());
     }
 
     @Test
-    void unDuenoSinSuscripcionActivaSeQuedaEnSandboxPeroSigueIdentificado() {
-        UUID dueno = UUID.randomUUID();
-        when(subsRepo.findActiveByUserId(dueno)).thenReturn(List.of());
+    void anOwnerWithoutActiveSubscriptionStaysInSandboxButStillIdentified() {
+        UUID owner = UUID.randomUUID();
+        when(subsRepo.findActiveByUserId(owner)).thenReturn(List.of());
 
-        JwtClaimsSet out = claims(settings("nexadrop.owner_user_id", dueno.toString()), "access_token");
+        JwtClaimsSet out = claims(settings("nexadrop.owner_user_id", owner.toString()), "access_token");
 
         assertThat(out.getClaimAsString("plan")).isEqualTo("sandbox");
-        assertThat(out.getClaimAsString("owner_user_id")).isEqualTo(dueno.toString());
+        assertThat(out.getClaimAsString("owner_user_id")).isEqualTo(owner.toString());
         assertThat(out.getClaimAsString("plan_code")).isNull();
     }
 
     @Test
-    void unIdentificadorDeDuenoMalformadoNoRompeLaEmisionDelToken() {
+    void aMalformedOwnerIdDoesNotBreakTokenIssuance() {
         // Un setting corrupto no puede dejar sin token a un partner: cae a sandbox y sigue.
         JwtClaimsSet out = claims(settings("nexadrop.owner_user_id", "no-es-un-uuid"), "access_token");
 

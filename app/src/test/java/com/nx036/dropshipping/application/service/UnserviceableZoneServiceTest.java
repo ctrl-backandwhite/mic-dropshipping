@@ -27,11 +27,11 @@ class UnserviceableZoneServiceTest {
     private UnserviceableZoneRepository repository;
     private UnserviceableZoneService service;
 
-    private static UnserviceableZoneEntity rango(String pais, String desde, String hasta) {
+    private static UnserviceableZoneEntity range(String pais, String from, String until) {
         UnserviceableZoneEntity z = new UnserviceableZoneEntity();
         z.setCountryCode(pais);
-        z.setPostalFrom(desde);
-        z.setPostalTo(hasta);
+        z.setPostalFrom(from);
+        z.setPostalTo(until);
         return z;
     }
 
@@ -39,19 +39,19 @@ class UnserviceableZoneServiceTest {
     void setUp() {
         repository = mock(UnserviceableZoneRepository.class);
         service = new UnserviceableZoneService(repository);
-        List<UnserviceableZoneEntity> espana = List.of(rango("ES", "07000", "07999"), // Baleares
-                rango("ES", "35000", "35999"), // Las Palmas
-                rango("ES", "38000", "38999"), // Santa Cruz de Tenerife
-                rango("ES", "51000", "52999")); // Ceuta y Melilla
+        List<UnserviceableZoneEntity> spain = List.of(range("ES", "07000", "07999"), // Baleares
+                range("ES", "35000", "35999"), // Las Palmas
+                range("ES", "38000", "38999"), // Santa Cruz de Tenerife
+                range("ES", "51000", "52999")); // Ceuta y Melilla
         // El repositorio real ignora mayúsculas (findBy...IgnoreCase); el mock no, así que se stubean
         // las dos grafías para poder probar que el servicio no ensucia el código de país.
-        when(repository.findByCountryCodeIgnoreCase("ES")).thenReturn(espana);
-        when(repository.findByCountryCodeIgnoreCase("es")).thenReturn(espana);
+        when(repository.findByCountryCodeIgnoreCase("ES")).thenReturn(spain);
+        when(repository.findByCountryCodeIgnoreCase("es")).thenReturn(spain);
     }
 
     @Test
     @DisplayName("las islas y las ciudades autónomas no son destino válido")
-    void bloqueaLosTerritoriosExcluidos() {
+    void blocksExcludedTerritories() {
         assertThat(service.isUnserviceable("ES", "07001")).isTrue(); // Palma
         assertThat(service.isUnserviceable("ES", "35001")).isTrue(); // Las Palmas
         assertThat(service.isUnserviceable("ES", "38001")).isTrue(); // Santa Cruz
@@ -61,7 +61,7 @@ class UnserviceableZoneServiceTest {
 
     @Test
     @DisplayName("la península se sirve con normalidad")
-    void noBloqueaElRestoDelPais() {
+    void doesNotBlockTheRestOfTheCountry() {
         assertThat(service.isUnserviceable("ES", "28013")).isFalse(); // Madrid
         assertThat(service.isUnserviceable("ES", "08001")).isFalse(); // Barcelona
         assertThat(service.isUnserviceable("ES", "50004")).isFalse(); // Zaragoza
@@ -69,7 +69,7 @@ class UnserviceableZoneServiceTest {
 
     @Test
     @DisplayName("los bordes exactos del rango quedan dentro")
-    void losBordesSonInclusivos() {
+    void boundsAreInclusive() {
         assertThat(service.isUnserviceable("ES", "07000")).isTrue();
         assertThat(service.isUnserviceable("ES", "07999")).isTrue();
         assertThat(service.isUnserviceable("ES", "06999")).isFalse();
@@ -78,7 +78,7 @@ class UnserviceableZoneServiceTest {
 
     @Test
     @DisplayName("el código postal se normaliza antes de comparar")
-    void toleraEspaciosYFormato() {
+    void toleratesSpacesAndFormat() {
         // El cliente escribe como quiere: "07 001", " 07001 ".
         assertThat(service.isUnserviceable("ES", " 07001 ")).isTrue();
         assertThat(service.isUnserviceable("ES", "07 001")).isTrue();
@@ -87,7 +87,7 @@ class UnserviceableZoneServiceTest {
 
     @Test
     @DisplayName("sin código postal no se bloquea: no se puede afirmar que sea zona excluida")
-    void sinCodigoPostalNoSeBloquea() {
+    void withoutPostcodeItIsNotBlocked() {
         // Bloquear por falta de dato dejaría sin comprar a países donde el CP no es obligatorio.
         assertThat(service.isUnserviceable("ES", null)).isFalse();
         assertThat(service.isUnserviceable("ES", "   ")).isFalse();
@@ -95,7 +95,7 @@ class UnserviceableZoneServiceTest {
 
     @Test
     @DisplayName("un país sin exclusiones no consulta dos veces ni bloquea")
-    void unPaisSinExclusionesNoBloquea() {
+    void aCountryWithoutExclusionsDoesNotBlock() {
         when(repository.findByCountryCodeIgnoreCase("DE")).thenReturn(List.of());
 
         assertThat(service.isUnserviceable("DE", "10115")).isFalse();
@@ -103,14 +103,14 @@ class UnserviceableZoneServiceTest {
 
     @Test
     @DisplayName("sin país no se consulta la tabla")
-    void sinPaisNiSeConsulta() {
+    void withoutCountryItIsNotEvenQueried() {
         assertThat(service.isUnserviceable(null, "07001")).isFalse();
         verify(repository, never()).findByCountryCodeIgnoreCase(anyString());
     }
 
     @Test
     @DisplayName("un código postal no numérico no rompe la comparación")
-    void toleraCodigosNoNumericos() {
+    void toleratesNonNumericCodes() {
         // Reino Unido y Países Bajos usan formatos alfanuméricos; aquí solo hay rangos numéricos, así
         // que lo que no se puede comparar simplemente no bloquea.
         assertThat(service.isUnserviceable("ES", "SW1A1AA")).isFalse();

@@ -34,15 +34,15 @@ class ChatUseCaseImplTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
     private StringRedisTemplate redis;
-    private ValueOperations<String, String> valores;
-    private final ChatContext contexto = new ChatContext(null, "es");
+    private ValueOperations<String, String> values;
+    private final ChatContext context = new ChatContext(null, "es");
 
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setUp() {
         redis = Mockito.mock(StringRedisTemplate.class);
-        valores = Mockito.mock(ValueOperations.class);
-        Mockito.when(redis.opsForValue()).thenReturn(valores);
+        values = Mockito.mock(ValueOperations.class);
+        Mockito.when(redis.opsForValue()).thenReturn(values);
     }
 
     private ChatUseCaseImpl useCase(ChatProvider provider, List<ChatTool> tools) {
@@ -55,11 +55,11 @@ class ChatUseCaseImplTest {
     }
 
     /** Proveedor de mentira que va soltando respuestas preparadas. */
-    private static class ProveedorFalso implements ChatProvider {
-        private final List<ChatReply> guion = new ArrayList<>();
-        private final List<List<ChatMessage>> recibido = new ArrayList<>();
-        private boolean disponible = true;
-        private RuntimeException fallo;
+    private static class FakeProvider implements ChatProvider {
+        private final List<ChatReply> dash = new ArrayList<>();
+        private final List<List<ChatMessage>> received = new ArrayList<>();
+        private boolean available = true;
+        private RuntimeException failure;
 
         @Override
         public String name() {
@@ -68,22 +68,22 @@ class ChatUseCaseImplTest {
 
         @Override
         public boolean available() {
-            return disponible;
+            return available;
         }
 
         @Override
         public ChatReply reply(List<ChatMessage> messages, List<ChatToolSpec> tools) {
-            recibido.add(List.copyOf(messages));
-            if (fallo != null) {
-                throw fallo;
+            received.add(List.copyOf(messages));
+            if (failure != null) {
+                throw failure;
             }
-            return guion.isEmpty() ? new ChatReply("fin", List.of()) : guion.remove(0);
+            return dash.isEmpty() ? new ChatReply("fin", List.of()) : dash.remove(0);
         }
     }
 
     /** Herramienta de mentira que devuelve dos productos. */
-    private static class HerramientaFalsa implements ChatTool {
-        private JsonNode argumentosRecibidos;
+    private static class FakeTool implements ChatTool {
+        private JsonNode receivedArguments;
 
         @Override
         public ChatToolSpec spec() {
@@ -92,47 +92,47 @@ class ChatUseCaseImplTest {
 
         @Override
         public String execute(JsonNode arguments, ChatContext context) {
-            this.argumentosRecibidos = arguments;
+            this.receivedArguments = arguments;
             return "{\"items\":[{\"slug\":\"zapatilla-runner\",\"titulo\":\"Zapatilla Runner\"},{\"slug\":\"bota-trail\",\"titulo\":\"Bota Trail\"}]}";
         }
     }
 
     @Test
     @DisplayName("Con el cupo diario agotado se avisa del motivo, sin llamar al modelo")
-    void cupoAgotado() {
-        ProveedorFalso proveedor = new ProveedorFalso();
-        Mockito.when(valores.increment(Mockito.startsWith("chat:cupo:global:"))).thenReturn(9_999L);
+    void quotaExhausted() {
+        FakeProvider supplier = new FakeProvider();
+        Mockito.when(values.increment(Mockito.startsWith("chat:cupo:global:"))).thenReturn(9_999L);
 
-        ChatAnswer answer = useCase(proveedor, List.of()).ask(null, "hola", contexto);
+        ChatAnswer answer = useCase(supplier, List.of()).ask(null, "hola", context);
 
         assertTrue(answer.degraded());
         assertEquals("QUOTA", answer.reason());
         // Lo importante: no se ha gastado ni un token en el proveedor.
-        assertTrue(proveedor.recibido.isEmpty());
+        assertTrue(supplier.received.isEmpty());
     }
 
     @Test
     @DisplayName("El cupo de una cuenta agotado no apaga el asistente para las demás")
-    void cupoDeUnaCuenta() {
-        ProveedorFalso proveedor = new ProveedorFalso();
-        Mockito.when(valores.increment(Mockito.startsWith("chat:cupo:global:"))).thenReturn(10L);
-        Mockito.when(valores.increment(Mockito.startsWith("chat:cupo:user:"))).thenReturn(101L);
+    void perAccountQuota() {
+        FakeProvider supplier = new FakeProvider();
+        Mockito.when(values.increment(Mockito.startsWith("chat:cupo:global:"))).thenReturn(10L);
+        Mockito.when(values.increment(Mockito.startsWith("chat:cupo:user:"))).thenReturn(101L);
 
-        ChatAnswer answer = useCase(proveedor, List.of()).ask(null, "hola",
+        ChatAnswer answer = useCase(supplier, List.of()).ask(null, "hola",
                 new ChatContext(java.util.UUID.randomUUID(), "es"));
 
         assertEquals("QUOTA", answer.reason());
-        assertTrue(proveedor.recibido.isEmpty());
+        assertTrue(supplier.received.isEmpty());
     }
 
     @Test
     @DisplayName("Si Redis no responde se sigue atendiendo: el contador no puede tumbar la tienda")
-    void redisCaidoNoBloquea() {
-        ProveedorFalso proveedor = new ProveedorFalso();
-        proveedor.guion.add(new ChatReply("Aquí estoy", List.of()));
-        Mockito.when(valores.increment(Mockito.anyString())).thenThrow(new RuntimeException("redis caído"));
+    void redisDownDoesNotBlock() {
+        FakeProvider supplier = new FakeProvider();
+        supplier.dash.add(new ChatReply("Aquí estoy", List.of()));
+        Mockito.when(values.increment(Mockito.anyString())).thenThrow(new RuntimeException("redis caído"));
 
-        ChatAnswer answer = useCase(proveedor, List.of()).ask(null, "hola", contexto);
+        ChatAnswer answer = useCase(supplier, List.of()).ask(null, "hola", context);
 
         assertEquals("Aquí estoy", answer.reply());
         assertEquals("OK", answer.reason());
@@ -140,32 +140,32 @@ class ChatUseCaseImplTest {
 
     @Test
     @DisplayName("La conversación de otra persona no se lee aunque se conozca su identificador")
-    void conversacionAjena() {
+    void anotherUsersConversation() {
         java.util.UUID ana = java.util.UUID.randomUUID();
         java.util.UUID beto = java.util.UUID.randomUUID();
         // Lo que Ana tiene guardado en SU conversación.
-        Mockito.when(valores.get("chat:conv:" + ana + ":conv-secreta"))
+        Mockito.when(values.get("chat:conv:" + ana + ":conv-secreta"))
                 .thenReturn("[{\"r\":\"user\",\"c\":\"mi pedido NX-777\"}]");
-        ProveedorFalso proveedor = new ProveedorFalso();
-        proveedor.guion.add(new ChatReply("Hola", List.of()));
+        FakeProvider supplier = new FakeProvider();
+        supplier.dash.add(new ChatReply("Hola", List.of()));
 
         // Beto pide esa misma conversación por su identificador.
-        useCase(proveedor, List.of()).ask("conv-secreta", "¿qué decíamos?", new ChatContext(beto, "es"));
+        useCase(supplier, List.of()).ask("conv-secreta", "¿qué decíamos?", new ChatContext(beto, "es"));
 
         // No hereda nada: solo el turno del sistema y su propia pregunta.
-        List<ChatMessage> enviado = proveedor.recibido.get(0);
-        assertEquals(2, enviado.size());
-        assertEquals(ChatRole.SYSTEM, enviado.get(0).role());
-        assertEquals("¿qué decíamos?", enviado.get(1).content());
+        List<ChatMessage> sent = supplier.received.get(0);
+        assertEquals(2, sent.size());
+        assertEquals(ChatRole.SYSTEM, sent.get(0).role());
+        assertEquals("¿qué decíamos?", sent.get(1).content());
     }
 
     @Test
     @DisplayName("Sin proveedor disponible se responde degradado, sin texto inventado")
-    void proveedorNoDisponible() {
-        ProveedorFalso proveedor = new ProveedorFalso();
-        proveedor.disponible = false;
+    void providerUnavailable() {
+        FakeProvider supplier = new FakeProvider();
+        supplier.available = false;
 
-        ChatAnswer answer = useCase(proveedor, List.of()).ask(null, "hola", contexto);
+        ChatAnswer answer = useCase(supplier, List.of()).ask(null, "hola", context);
 
         assertTrue(answer.degraded());
         assertNull(answer.reply());
@@ -174,54 +174,54 @@ class ChatUseCaseImplTest {
 
     @Test
     @DisplayName("Una respuesta directa se devuelve y la conversación queda identificada")
-    void respuestaDirecta() {
-        ProveedorFalso proveedor = new ProveedorFalso();
-        proveedor.guion.add(new ChatReply("Buenos días", List.of()));
+    void directReply() {
+        FakeProvider supplier = new FakeProvider();
+        supplier.dash.add(new ChatReply("Buenos días", List.of()));
 
-        ChatAnswer answer = useCase(proveedor, List.of()).ask(null, "hola", contexto);
+        ChatAnswer answer = useCase(supplier, List.of()).ask(null, "hola", context);
 
         assertFalse(answer.degraded());
         assertEquals("Buenos días", answer.reply());
         assertNotNull(answer.conversationId());
         // El primer turno enviado al modelo es SIEMPRE el del sistema.
-        assertEquals(ChatRole.SYSTEM, proveedor.recibido.get(0).get(0).role());
+        assertEquals(ChatRole.SYSTEM, supplier.received.get(0).get(0).role());
         // El tipo va explícito: ValueOperations.set tiene dos sobrecargas de tres argumentos
         // (Duration y Consumer) y un any() suelto no sabe a cuál se refiere.
-        Mockito.verify(valores).set(Mockito.startsWith("chat:conv:"), Mockito.anyString(),
+        Mockito.verify(values).set(Mockito.startsWith("chat:conv:"), Mockito.anyString(),
                 Mockito.any(java.time.Duration.class));
     }
 
     @Test
     @DisplayName("Cuando el modelo pide una herramienta, se ejecuta y se recogen los productos")
-    void ejecutaHerramienta() {
-        ProveedorFalso proveedor = new ProveedorFalso();
-        proveedor.guion.add(new ChatReply(null,
+    void executesTool() {
+        FakeProvider supplier = new FakeProvider();
+        supplier.dash.add(new ChatReply(null,
                 List.of(new ChatToolCall("call_1", "buscar_productos", "{\"consulta\":\"zapatillas\"}"))));
-        proveedor.guion.add(new ChatReply("He encontrado dos.", List.of()));
-        HerramientaFalsa herramienta = new HerramientaFalsa();
+        supplier.dash.add(new ChatReply("He encontrado dos.", List.of()));
+        FakeTool tool = new FakeTool();
 
-        ChatAnswer answer = useCase(proveedor, List.of(herramienta)).ask(null, "busco zapatillas", contexto);
+        ChatAnswer answer = useCase(supplier, List.of(tool)).ask(null, "busco zapatillas", context);
 
         assertEquals("He encontrado dos.", answer.reply());
         assertEquals(2, answer.products().size());
         assertEquals("zapatilla-runner", answer.products().get(0).slug());
         assertEquals("Zapatilla Runner", answer.products().get(0).title());
-        assertEquals("zapatillas", herramienta.argumentosRecibidos.path("consulta").asText());
+        assertEquals("zapatillas", tool.receivedArguments.path("consulta").asText());
         // La segunda vuelta lleva el resultado de la herramienta con su identificador.
-        List<ChatMessage> segunda = proveedor.recibido.get(1);
-        assertEquals(ChatRole.TOOL, segunda.get(segunda.size() - 1).role());
-        assertEquals("call_1", segunda.get(segunda.size() - 1).toolCallId());
+        List<ChatMessage> second = supplier.received.get(1);
+        assertEquals(ChatRole.TOOL, second.get(second.size() - 1).role());
+        assertEquals("call_1", second.get(second.size() - 1).toolCallId());
     }
 
     @Test
     @DisplayName("Una herramienta que el modelo se inventa no rompe la conversación")
-    void herramientaDesconocida() {
-        ProveedorFalso proveedor = new ProveedorFalso();
-        proveedor.guion
+    void unknownTool() {
+        FakeProvider supplier = new FakeProvider();
+        supplier.dash
                 .add(new ChatReply(null, List.of(new ChatToolCall("call_1", "herramienta_que_no_existe", "{}"))));
-        proveedor.guion.add(new ChatReply("Disculpa, no puedo con eso.", List.of()));
+        supplier.dash.add(new ChatReply("Disculpa, no puedo con eso.", List.of()));
 
-        ChatAnswer answer = useCase(proveedor, List.of(new HerramientaFalsa())).ask(null, "haz algo", contexto);
+        ChatAnswer answer = useCase(supplier, List.of(new FakeTool())).ask(null, "haz algo", context);
 
         assertEquals("Disculpa, no puedo con eso.", answer.reply());
         assertFalse(answer.degraded());
@@ -229,11 +229,11 @@ class ChatUseCaseImplTest {
 
     @Test
     @DisplayName("Si el motor falla se degrada en vez de devolver un error a quien está comprando")
-    void fallosDelMotor() {
-        ProveedorFalso proveedor = new ProveedorFalso();
-        proveedor.fallo = new ChatProviderException("502 del proveedor");
+    void engineFailures() {
+        FakeProvider supplier = new FakeProvider();
+        supplier.failure = new ChatProviderException("502 del proveedor");
 
-        ChatAnswer answer = useCase(proveedor, List.of()).ask("conv-1", "hola", contexto);
+        ChatAnswer answer = useCase(supplier, List.of()).ask("conv-1", "hola", context);
 
         assertTrue(answer.degraded());
         assertNull(answer.reply());
@@ -242,18 +242,18 @@ class ChatUseCaseImplTest {
 
     @Test
     @DisplayName("El historial guardado en Redis se recupera en el turno siguiente")
-    void recuperaHistorial() {
-        Mockito.when(valores.get("chat:conv:anon:conv-1"))
+    void recoversHistory() {
+        Mockito.when(values.get("chat:conv:anon:conv-1"))
                 .thenReturn("[{\"r\":\"user\",\"c\":\"tenéis zapatillas\"},{\"r\":\"assistant\",\"c\":\"sí\"}]");
-        ProveedorFalso proveedor = new ProveedorFalso();
-        proveedor.guion.add(new ChatReply("Del 39 al 45.", List.of()));
+        FakeProvider supplier = new FakeProvider();
+        supplier.dash.add(new ChatReply("Del 39 al 45.", List.of()));
 
-        useCase(proveedor, List.of()).ask("conv-1", "¿y tallas?", contexto);
+        useCase(supplier, List.of()).ask("conv-1", "¿y tallas?", context);
 
-        List<ChatMessage> enviado = proveedor.recibido.get(0);
+        List<ChatMessage> sent = supplier.received.get(0);
         // sistema + dos turnos del historial + la pregunta nueva
-        assertEquals(4, enviado.size());
-        assertEquals("tenéis zapatillas", enviado.get(1).content());
-        assertEquals(ChatRole.ASSISTANT, enviado.get(2).role());
+        assertEquals(4, sent.size());
+        assertEquals("tenéis zapatillas", sent.get(1).content());
+        assertEquals(ChatRole.ASSISTANT, sent.get(2).role());
     }
 }

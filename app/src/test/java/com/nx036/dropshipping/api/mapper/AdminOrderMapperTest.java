@@ -41,7 +41,7 @@ class AdminOrderMapperTest {
     }
 
     @Test
-    void elNumeroDeSeguimientoEsElDelTransportistaNoLaReferenciaDelPedido() {
+    void theTrackingNumberIsTheCarriersNotTheOrderReference() {
         Order order = new Order();
         order.setOrderNumber("NX-1784936692-7159");
         order.setExternalOrderId("ME-1784936692");
@@ -53,7 +53,7 @@ class AdminOrderMapperTest {
     }
 
     @Test
-    void elDetalleDelAdminExponeElNumeroDeCasa() {
+    void theAdminDetailExposesTheHouseNumber() {
         Order order = new Order();
         order.setOrderNumber("NX-1");
         order.setShippingFullName("Ana");
@@ -66,7 +66,7 @@ class AdminOrderMapperTest {
     }
 
     @Test
-    void sinEnvioCreadoNoSeInventaUnNumeroDeSeguimiento() {
+    void withoutCreatedShipmentNoTrackingNumberIsMadeUp() {
         Order order = new Order();
         order.setOrderNumber("NX-1784936692-7159");
         order.setExternalOrderId("ME-1784936692");
@@ -82,7 +82,7 @@ class AdminOrderMapperTest {
      * por el que no tocaba, que es un cobro de un porte y un envío por otro.
      */
     @Test
-    void laFichaEnsenaElTransportistaYElCanalQueSeCobraron() {
+    void theSheetShowsTheChargedCarrierAndChannel() {
         Order order = new Order();
         order.setOrderNumber("NX-900");
         order.setShippingCarrier("FOURPX");
@@ -101,7 +101,7 @@ class AdminOrderMapperTest {
      * un «YUNEXPRESS» puesto por defecto afirmaría algo que nadie eligió.
      */
     @Test
-    void unPedidoSinTransportistaAnotadoNoSeRellenaConNinguno() {
+    void anOrderWithoutRecordedCarrierIsNotFilledWithAny() {
         Order order = new Order();
         order.setOrderNumber("NX-1");
 

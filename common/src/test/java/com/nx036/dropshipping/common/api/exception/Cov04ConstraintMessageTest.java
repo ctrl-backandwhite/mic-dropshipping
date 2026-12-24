@@ -16,13 +16,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class Cov04ConstraintMessageTest {
 
     @Test
-    void unaConstraintConocidaSeTraduceAAlgoQueElUsuarioPuedeCorregir() {
+    void aKnownConstraintBecomesSomethingTheUserCanFix() {
         assertThat(ConstraintMessage.forConstraint("users_email_key")).isEqualTo("Ya existe un usuario con ese email.");
         assertThat(ConstraintMessage.forConstraint("affiliate_code_key")).contains("código de afiliado");
     }
 
     @Test
-    void elNombreDeLaConstraintSeReconoceEnMayusculasYConEspacios() {
+    void theConstraintNameIsRecognizedInUppercaseAndWithSpaces() {
         // Postgres devuelve el nombre tal cual y el parser puede dejar espacios: si no se normalizara,
         // el mensaje bueno se perdería y saldría el error técnico.
         assertThat(ConstraintMessage.forConstraint("  USERS_EMAIL_KEY  "))
@@ -30,7 +30,7 @@ class Cov04ConstraintMessageTest {
     }
 
     @Test
-    void unaConstraintSinMapearDevuelveNuloParaQueDecidaElLlamante() {
+    void anUnmappedConstraintReturnsNullSoTheCallerDecides() {
         // null es la señal de "no sé traducir esto": el humanizador pone entonces su mensaje genérico.
         assertThat(ConstraintMessage.forConstraint("tabla_rara_que_no_existe")).isNull();
         assertThat(ConstraintMessage.forConstraint(null)).isNull();
@@ -38,7 +38,7 @@ class Cov04ConstraintMessageTest {
     }
 
     @Test
-    void cadaConstraintEstaMapeadaUnaSolaVez() {
+    void eachConstraintIsMappedOnlyOnce() {
         // Dos entradas con el mismo nombre harían que el mensaje mostrado dependiera del orden del enum.
         Set<String> vistas = new HashSet<>();
         for (ConstraintMessage c : ConstraintMessage.values()) {
@@ -47,7 +47,7 @@ class Cov04ConstraintMessageTest {
     }
 
     @Test
-    void todaEntradaTieneNombreEnMinusculasYMensajeUtil() {
+    void everyEntryHasALowercaseNameAndAUsefulMessage() {
         for (ConstraintMessage c : ConstraintMessage.values()) {
             assertThat(c.constraint()).as("nombre de %s", c.name()).isNotBlank()
                     .isEqualTo(c.constraint().toLowerCase());
@@ -59,7 +59,7 @@ class Cov04ConstraintMessageTest {
     }
 
     @Test
-    void todasLasConstraintsDeclaradasSeEncuentranPorSuNombre() {
+    void allDeclaredConstraintsAreFoundByName() {
         for (ConstraintMessage c : ConstraintMessage.values()) {
             assertThat(ConstraintMessage.forConstraint(c.constraint())).as("no se encuentra %s", c.name())
                     .isEqualTo(c.message());

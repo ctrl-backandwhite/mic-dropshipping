@@ -121,7 +121,7 @@ class Cov01OrderSearchServiceTest {
     /* ============ construcción de la consulta ============ */
 
     @Test
-    void laUrlDelIndiceSeArmaSinBarraDuplicadaYConElPrimerNodoDeLaLista() throws Exception {
+    void indexUrlIsBuiltWithoutDoubleSlashAndWithFirstNodeOfList() throws Exception {
         // La propiedad admite una lista de nodos separada por comas y puede venir con barra final.
         OrderSearchService multi = new OrderSearchService(objectMapper, " http://a.test:9400/ , http://b.test:9400 ",
                 "pedidos");
@@ -138,7 +138,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void sinFiltrosSePidenTodosLosPedidosDelMasNuevoAlMasViejo() throws Exception {
+    void withoutFiltersAllOrdersAreRequestedNewestToOldest() throws Exception {
         stubOk(hitsBody(0));
 
         service.pageIds(null, null, null, 0, 20);
@@ -150,7 +150,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void elEstadoSeNormalizaAMayusculasYSeFiltraComoTerminoExacto() throws Exception {
+    void statusIsUppercasedAndFilteredAsExactTerm() throws Exception {
         stubOk(hitsBody(0));
 
         service.pageIds("  paid  ", null, null, 0, 20);
@@ -159,7 +159,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void unEstadoEnBlancoNoAnadeFiltro() throws Exception {
+    void aBlankStatusAddsNoFilter() throws Exception {
         stubOk(hitsBody(0));
 
         service.pageIds("   ", "   ", null, 0, 20);
@@ -168,7 +168,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void unaComillaEnLaBusquedaNoRompeElJsonDeLaConsulta() throws Exception {
+    void aQuoteInTheSearchDoesNotBreakTheQueryJson() throws Exception {
         // Concatenar el texto en crudo generaba un cuerpo inválido y OpenSearch devolvía 400: la pantalla
         // se quedaba sin resultados en cuanto alguien buscaba con comillas.
         stubOk(hitsBody(0));
@@ -181,7 +181,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void elTextoLibreBuscaSobreNumeroPedidoIdExternoYNombreDeEnvio() throws Exception {
+    void freeTextSearchesOrderNumberExternalIdAndShippingName() throws Exception {
         stubOk(hitsBody(0));
 
         service.pageIds(null, "NX-100", null, 0, 20);
@@ -190,7 +190,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void estadoYTextoSeCombinanComoDosCondicionesObligatorias() throws Exception {
+    void statusAndTextAreCombinedAsTwoMandatoryConditions() throws Exception {
         stubOk(hitsBody(0));
 
         service.pageIds("SHIPPED", "NX-100", null, 0, 20);
@@ -200,7 +200,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void elIntervaloDeFechasSeTraduceAUnRangeSobreSortTs() throws Exception {
+    void dateIntervalIsTranslatedIntoARangeOverSortTs() throws Exception {
         // «hasta» incluye el día entero: se traduce a lt del día siguiente, igual que el panel al sumar 24 h.
         // Sin esto, filtrar «hasta el 21» dejaba fuera los pedidos de ese mismo 21.
         OrderUseCase.AdminOrderDateFilter dates = new OrderUseCase.AdminOrderDateFilter(LocalDate.parse("2026-10-01"),
@@ -215,7 +215,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void anioMesYDiaSeTraducenAUnScriptConSusParametros() throws Exception {
+    void yearMonthAndDayAreTranslatedIntoAScriptWithItsParameters() throws Exception {
         OrderUseCase.AdminOrderDateFilter dates = new OrderUseCase.AdminOrderDateFilter(null, null, 2026, 3, 15);
         stubOk(hitsBody(0));
 
@@ -231,7 +231,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void unDiaSueltoTraeEseDiaDeCualquierMesSinExigirAnioNiMes() throws Exception {
+    void aLoneDayReturnsThatDayOfAnyMonthWithoutRequiringYearOrMonth() throws Exception {
         // Es la semántica que pidió el titular: el selector de día filtra el día del mes de forma
         // independiente. El script debe comparar SOLO el día, sin colar año ni mes.
         OrderUseCase.AdminOrderDateFilter dates = new OrderUseCase.AdminOrderDateFilter(null, null, null, null, 15);
@@ -248,7 +248,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void elDesplazamientoSaleDeLaPaginaPorElTamano() throws Exception {
+    void offsetComesFromPageTimesSize() throws Exception {
         stubOk(hitsBody(0));
 
         service.pageIds(null, null, null, 2, 25);
@@ -257,7 +257,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void unaPaginaNegativaSeTrataComoLaPrimeraYNoComoUnDesplazamientoInvalido() throws Exception {
+    void aNegativePageIsTreatedAsTheFirstNotAsAnInvalidOffset() throws Exception {
         // Un "from" negativo lo rechaza OpenSearch con 400 y la pantalla quedaría vacía.
         stubOk(hitsBody(0));
 
@@ -269,7 +269,7 @@ class Cov01OrderSearchServiceTest {
     /* ============ lectura de la respuesta ============ */
 
     @Test
-    void devuelveLosIdsEnElOrdenDelIndiceConSuTotal() throws Exception {
+    void returnsIdsInIndexOrderWithTheirTotal() throws Exception {
         stubOk(hitsBody(137, "{\"_source\":{\"id\":\"" + ID_1 + "\"}}", "{\"_source\":{\"id\":\"" + ID_2 + "\"}}"));
 
         Optional<OrderSearchService.IdPage> page = service.pageIds(null, null, null, 0, 20);
@@ -280,7 +280,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void siElHitNoTraeSourceSeUsaElIdentificadorDelDocumento() throws Exception {
+    void ifTheHitHasNoSourceTheDocumentIdIsUsed() throws Exception {
         stubOk(hitsBody(1, "{\"_id\":\"" + ID_1 + "\"}"));
 
         Optional<OrderSearchService.IdPage> page = service.pageIds(null, null, null, 0, 20);
@@ -290,7 +290,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void unIdIlegibleSeDescartaSinTumbarElRestoDeLaPagina() throws Exception {
+    void anUnreadableIdIsDiscardedWithoutFailingTheRestOfThePage() throws Exception {
         stubOk(hitsBody(2, "{\"_source\":{\"id\":\"no-es-un-uuid\"}}", "{\"_source\":{\"id\":\"" + ID_2 + "\"}}"));
 
         Optional<OrderSearchService.IdPage> page = service.pageIds(null, null, null, 0, 20);
@@ -300,7 +300,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void siNingunIdEsLegibleSeCaeALaBaseDeDatos() throws Exception {
+    void ifNoIdIsReadableItFallsBackToTheDatabase() throws Exception {
         // Devolver una página vacía con total>0 dejaría al admin con un listado en blanco y sin explicación.
         stubOk(hitsBody(3, "{\"_source\":{\"id\":\"basura\"}}"));
 
@@ -308,7 +308,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void unIndiceVacioSeTrataComoAusenciaDeIndiceYSeCaeALaBaseDeDatos() throws Exception {
+    void anEmptyIndexIsTreatedAsNoIndexAndFallsBackToTheDatabase() throws Exception {
         // Un índice recién creado (o aún sin poblar) no puede ocultar los pedidos que sí están en la BD.
         stubOk(hitsBody(0));
 
@@ -316,7 +316,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void unaRespuestaDeErrorDelIndiceSeCaeALaBaseDeDatos() throws Exception {
+    void anErrorResponseFromTheIndexFallsBackToTheDatabase() throws Exception {
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenReturn(response(503, null));
 
@@ -324,7 +324,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void unFalloDeRedSeCaeALaBaseDeDatosEnVezDePropagarse() throws Exception {
+    void aNetworkFailureFallsBackToDatabaseInsteadOfPropagating() throws Exception {
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenThrow(new IOException("opensearch caído"));
 
@@ -332,14 +332,14 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void unaRespuestaIlegibleSeCaeALaBaseDeDatos() throws Exception {
+    void anUnreadableResponseFallsBackToTheDatabase() throws Exception {
         stubOk("no soy json");
 
         assertThat(service.pageIds(null, null, null, 0, 20)).isEmpty();
     }
 
     @Test
-    void unaInterrupcionRestauraLaBanderaDelHilo() throws Exception {
+    void anInterruptionRestoresTheThreadFlag() throws Exception {
         // Tragarse la interrupción deja al pool sin enterarse de que le han pedido parar.
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenThrow(new InterruptedException("parada"));
@@ -352,7 +352,7 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
-    void laPaginaVaciaDeHitsConTotalPositivoTambienCaeALaBaseDeDatos() throws Exception {
+    void emptyHitPageWithPositiveTotalAlsoFallsBackToTheDatabase() throws Exception {
         stubOk("{\"hits\":{\"total\":{\"value\":9},\"hits\":[]}}");
 
         assertThat(service.pageIds(null, null, null, 5, 20)).isEmpty();

@@ -38,13 +38,13 @@ public class UserDeviceEntity {
 
     @Column(name = "plataforma", nullable = false, length = 16)
     @Builder.Default
-    private String plataforma = "UNKNOWN";
+    private String platform = "UNKNOWN";
 
     @Column(name = "creado_el", nullable = false)
-    private Instant creadoEl;
+    private Instant createdAt;
 
     @Column(name = "ultima_senal", nullable = false)
-    private Instant ultimaSenal;
+    private Instant lastSeenAt;
 
     /** Version de la app (versionCode) del ultimo alta; nula si el dispositivo no la informo (v208). */
     @Column(name = "app_version_code")

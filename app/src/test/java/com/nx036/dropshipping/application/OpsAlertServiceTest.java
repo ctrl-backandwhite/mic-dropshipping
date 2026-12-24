@@ -43,7 +43,7 @@ class OpsAlertServiceTest {
     }
 
     @Test
-    void avisaAlResponsableConElMotivoDelTransportista() {
+    void alertsTheOwnerWithTheCarriersReason() {
         service.fulfillmentFailed("NX-1784936692-7159", "ES", 3, "02039171 Weight should not exceed 2KG");
 
         ArgumentCaptor<String> to = ArgumentCaptor.forClass(String.class);
@@ -59,7 +59,7 @@ class OpsAlertServiceTest {
     }
 
     @Test
-    void elMismoProblemaNoSeNotificaDosVecesSeguidas() {
+    void theSameProblemIsNotNotifiedTwiceInARow() {
         // Carrier caído con tres pedidos afectados. Los mensajes REALES del proveedor incluyen el número
         // de pedido, así que si la agrupación se hiciera por el texto del mensaje saldrían tres correos:
         // el buzón quedaría inservible justo cuando hay que leerlo.
@@ -74,7 +74,7 @@ class OpsAlertServiceTest {
     }
 
     @Test
-    void laClaveDeAgrupacionIgnoraElPedidoYSeQuedaConLaCausa() {
+    void groupingKeyIgnoresTheOrderAndKeepsTheCause() {
         // Mismo código de error en pedidos distintos -> misma clave.
         assertThat(OpsAlertService
                 .causeKey("YunExpress rechazó el envío del pedido NX-1: 02039171 Order rule verification failed"))
@@ -90,7 +90,7 @@ class OpsAlertServiceTest {
     }
 
     @Test
-    void problemasDistintosSiGeneranAvisosDistintos() {
+    void differentProblemsDoGenerateDifferentAlerts() {
         service.fulfillmentFailed("NX-1", "ES", 3, "02039171 Weight should not exceed 2KG");
         service.paymentFailed("stripe", "cobro del pedido", "pay-1", "connection refused");
 
@@ -98,7 +98,7 @@ class OpsAlertServiceTest {
     }
 
     @Test
-    void elAvisoDePagoIdentificaPasarelaYOperacion() {
+    void paymentAlertIdentifiesGatewayAndOperation() {
         service.paymentFailed("stripe", "cobro del pedido", "pay-1", "connection refused");
 
         ArgumentCaptor<String> subject = ArgumentCaptor.forClass(String.class);
@@ -111,7 +111,7 @@ class OpsAlertServiceTest {
     }
 
     @Test
-    void desactivadoNoEnviaNada() {
+    void disabledSendsNothing() {
         ReflectionTestUtils.setField(service, "enabled", false);
 
         service.fulfillmentFailed("NX-1", "ES", 3, "cualquier cosa");
@@ -120,7 +120,7 @@ class OpsAlertServiceTest {
     }
 
     @Test
-    void unFalloEnviandoElAvisoNoPropagaAlFlujoQueLoOrigino() {
+    void aFailureSendingTheAlertDoesNotPropagateToTheOriginatingFlow() {
         when(emailQueue.enqueue(anyString(), anyString(), anyString(), anyMap()))
                 .thenThrow(new IllegalStateException("SMTP caído"));
 
@@ -128,7 +128,7 @@ class OpsAlertServiceTest {
     }
 
     @Test
-    void elAvisoSeLeeEnEspanolYDejaElOriginalComoDetalleTecnico() {
+    void alertReadsInSpanishAndKeepsTheOriginalAsTechnicalDetail() {
         // El transportista contesta en inglés; el aviso no puede quedar a medias entre dos idiomas.
         service.fulfillmentFailed("NX-1", "ES", 3,
                 "02039171 Order rule verification failed: Weight : should not exceed 2KG");
@@ -147,7 +147,7 @@ class OpsAlertServiceTest {
     }
 
     @Test
-    void noSeMandaIconoPorqueLaPlantillaLoTrataComoImagenAdjunta() {
+    void noIconIsSentBecauseTheTemplateTreatsItAsAnAttachedImage() {
         service.fulfillmentFailed("NX-1", "ES", 3, "error");
 
         @SuppressWarnings("unchecked")
@@ -159,7 +159,7 @@ class OpsAlertServiceTest {
     }
 
     @Test
-    void laCausaSeRecortaParaPoderAgrupar() {
+    void theCauseIsTrimmedForGrouping() {
         String largo = "a".repeat(200);
 
         assertThat(OpsAlertService.shortCause(largo)).hasSize(60);
@@ -168,7 +168,7 @@ class OpsAlertServiceTest {
     }
 
     @Test
-    void seRespetaLaClaveDeAgrupacionDelAviso() {
+    void theAlertGroupingKeyIsRespected() {
         service.notifyFailure(new Alert(AlertKind.FULFILLMENT, "t", "d", "clave-A"));
         service.notifyFailure(new Alert(AlertKind.FULFILLMENT, "t", "d", "clave-A"));
         service.notifyFailure(new Alert(AlertKind.FULFILLMENT, "t", "d", "clave-B"));

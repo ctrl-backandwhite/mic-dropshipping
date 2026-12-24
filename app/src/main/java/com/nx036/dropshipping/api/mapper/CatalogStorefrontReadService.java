@@ -6,8 +6,8 @@ import com.nx036.dropshipping.api.dto.StorefrontViews.CategoryBreadcrumb;
 import com.nx036.dropshipping.api.dto.StorefrontViews.CategoryView;
 import com.nx036.dropshipping.api.dto.StorefrontViews.SupplierView;
 import com.nx036.dropshipping.api.dto.StorefrontViews.VariantView;
-import com.nx036.dropshipping.application.service.CategoriasOcultasEnLaApp;
-import com.nx036.dropshipping.application.service.PaisesDelProducto;
+import com.nx036.dropshipping.application.service.AppHiddenCategories;
+import com.nx036.dropshipping.application.service.ProductCountries;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PricingService.PricedAmount;
 import com.nx036.dropshipping.application.service.ProductViewHistoryService;
@@ -75,15 +75,15 @@ import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_STOC
 public class CatalogStorefrontReadService {
 
     /** Identificadores del buscador por sentencia SQL. */
-    private static final int TANDA_DE_IDS = 1000;
+    private static final int IDS_BATCH = 1000;
     /** Filas por página del barrido del catálogo. */
-    private static final int TANDA_DEL_BARRIDO = 2000;
+    private static final int SWEEP_BATCH = 2000;
     /** Tope de seguridad del barrido: muy por encima del catálogo (11.936 en PRE, unas 500 en PRO). */
-    private static final int MAX_BARRIDO = 50_000;
+    private static final int MAX_SWEEP = 50_000;
 
     private final ProductRepository productRepository;
     /** Favoritos e historial pueden guardar productos de categorías que la app móvil no enseña. */
-    private final CategoriasOcultasEnLaApp ocultasEnLaApp;
+    private final AppHiddenCategories hiddenInAppOnes;
     private final CustomsDeclarationGroupRepository declarationGroupRepository;
     private final CategoryRepository categoryRepository;
     private final SupplierRepository supplierRepository;
@@ -246,14 +246,14 @@ public class CatalogStorefrontReadService {
      * pregunta): un país con productos que luego no salen sería un filtro que devuelve cero. La clave lleva el
      * cliente (web o app) porque las categorías ocultas en la app cambian la cuenta; se vacía al editar.
      */
-    @Cacheable(value = CACHE_STOCK_COUNTRIES, key = "T(com.nx036.dropshipping.common.application.service.ClienteDeLaPeticion).clave()")
+    @Cacheable(value = CACHE_STOCK_COUNTRIES, key = "T(com.nx036.dropshipping.common.application.service.RequestClient).clave()")
     @Transactional(readOnly = true)
     public List<StockCountryView> stockCountries() {
-        List<StockCountryView> cuentas = new ArrayList<>();
+        List<StockCountryView> accounts = new ArrayList<>();
         for (Object[] fila : productRepository.countVisibleByStockCountry(ProductStatus.ACTIVE)) {
-            cuentas.add(new StockCountryView((String) fila[0], ((Number) fila[1]).longValue()));
+            accounts.add(new StockCountryView((String) fila[0], ((Number) fila[1]).longValue()));
         }
-        return List.copyOf(cuentas);
+        return List.copyOf(accounts);
     }
 
     /* ============================ Products listing ============================ */
@@ -284,8 +284,8 @@ public class CatalogStorefrontReadService {
     @Cacheable(value = CACHE_PRODUCT_LIST, keyGenerator = "currencyAwareKeyGenerator")
     @Transactional(readOnly = true)
     public PageResponse<ProductSummaryView> productListFull(int page, int size, String lang, ProductListFilters filters,
-            String sort, Integer semilla) {
-        return listing(page, size, lang, filters, sort, semilla);
+            String sort, Integer seed) {
+        return listing(page, size, lang, filters, sort, seed);
     }
 
     /**
@@ -295,33 +295,33 @@ public class CatalogStorefrontReadService {
      * anotaciones quedan solo donde de verdad actúan: el método público por el que entra la petición.
      */
     private PageResponse<ProductSummaryView> listing(int page, int size, String lang, ProductListFilters filters,
-            String sort, Integer semilla) {
+            String sort, Integer seed) {
         String q = filters.q();
         UUID categoryId = filters.categoryId();
         UUID supplierId = filters.supplierId();
         BigDecimal minPrice = filters.minPrice();
         BigDecimal maxPrice = filters.maxPrice();
         String shipFrom = filters.shipFrom();
-        Boolean conSubsidioDeEnvio = filters.shippingSubsidy();
+        Boolean withShippingSubsidy = filters.shippingSubsidy();
         Boolean selfPickup = filters.selfPickup();
         Boolean hasVideo = filters.hasVideo();
         Integer minRating = filters.minRating();
         Integer inventoryMin = filters.inventoryMin();
         String certification = filters.certification();
         Boolean verified = filters.verified();
-        String stockCountry = PaisesDelProducto.filtro(filters.stockCountry());
+        String stockCountry = ProductCountries.filter(filters.stockCountry());
 
         int safeSize = Math.min(size, 100);
         // Acotar `page`: un offset gigante (page*size) desbordaba y caía en un 500 genérico. Con un techo
         // razonable devolvemos una página vacía en vez de reventar (el catálogo real nunca llega ahí).
         int safePage = Math.max(0, Math.min(page, 100_000));
-        Sort sortSpec = sortFor(sort, semilla);
+        Sort sortSpec = sortFor(sort, seed);
         Pageable pageable = PageRequest.of(safePage, safeSize, sortSpec);
 
         String needle = (q == null || q.isBlank()) ? null : Texts.escapeLikeWildcards(q.trim().toLowerCase());
         // Al buscador va el texto SIN los escapes de LIKE: él no usa LIKE, y `t_shirt` le llegaba como
         // `t\_shirt`, que no casa con nada.
-        String textoDelBuscador = needle == null ? null : q.trim().toLowerCase();
+        String searchText = needle == null ? null : q.trim().toLowerCase();
         String shipCc = shipFrom == null ? null : shipFrom.toUpperCase();
         BigDecimal minRatingBd = minRating == null ? null : BigDecimal.valueOf(minRating);
         boolean certFilter = certification != null && !certification.isBlank();
@@ -343,7 +343,7 @@ public class CatalogStorefrontReadService {
         // falda cuya descripción dice "combina con botas" no es un resultado de "botas", pero sí es mejor
         // que devolver la página vacía cuando NADA casa por título/atributo/variante.
         BiFunction<Boolean, Pageable, Page<ProductEntity>> search = (wide, pg) -> productRepository.searchStorefront(
-                ProductStatus.ACTIVE, needle, categoryId, supplierId, null, null, shipCc, conSubsidioDeEnvio,
+                ProductStatus.ACTIVE, needle, categoryId, supplierId, null, null, shipCc, withShippingSubsidy,
                 selfPickup, hasVideo, minRatingBd, inventoryMin, verifiedFilter ? verified : null, stockCountry,
                 langCode, wide, ranked, pg);
 
@@ -358,9 +358,9 @@ public class CatalogStorefrontReadService {
         // El precio de TODOS los candidatos solo hace falta para filtrar u ordenar por precio. En el resto
         // de los casos se calcula al pintar la página: es lo que permite recorrer el catálogo entero (y
         // todos los aciertos del buscador) sin que el listado tarde lo que tarda tarificar miles de fichas.
-        boolean ordenPorPrecio = "price_asc".equals(sort) || "price_desc".equals(sort);
+        boolean orderByPrice = "price_asc".equals(sort) || "price_desc".equals(sort);
         InMemoryFilters postFilters = new InMemoryFilters(promoFilter, certUp, false, null, minPrice, maxPrice,
-                priceFilter || ordenPorPrecio);
+                priceFilter || orderByPrice);
         Boolean verificado = verifiedFilter ? verified : null;
 
         // TEXTO LIBRE → OpenSearch, que es el motor principal de la búsqueda: entiende la morfología de los
@@ -369,29 +369,29 @@ public class CatalogStorefrontReadService {
         // «Ver los que no suman arancel»: el grupo se resuelve a los productos de su TERNA y se entra por el
         // mismo camino que los resultados del buscador. Nulo = sin filtro; vacío = el grupo no existe o no
         // tiene productos, y entonces la respuesta es una página vacía, nunca el catálogo entero.
-        List<UUID> delGrupo = idsDeLasLineasDe(filters.dutyLines());
-        if (delGrupo != null && delGrupo.isEmpty()) {
+        List<UUID> ofGroup = lineIdsOf(filters.dutyLines());
+        if (ofGroup != null && ofGroup.isEmpty()) {
             return PageResponse.from(new PageImpl<>(List.of(), pageable, 0));
         }
 
         if (needle != null) {
-            Optional<List<UUID>> relevant = productSearchService.searchRelevantIds(textoDelBuscador, langCode);
+            Optional<List<UUID>> relevant = productSearchService.searchRelevantIds(searchText, langCode);
             if (relevant.isPresent()) {
-                PageResponse<ProductSummaryView> encontrados = fromRelevantIds(dentroDelGrupo(relevant.get(), delGrupo),
-                        categoryId, supplierId, shipCc, conSubsidioDeEnvio, selfPickup, hasVideo, minRatingBd,
+                PageResponse<ProductSummaryView> foundOnes = fromRelevantIds(withinGroup(relevant.get(), ofGroup),
+                        categoryId, supplierId, shipCc, withShippingSubsidy, selfPickup, hasVideo, minRatingBd,
                         inventoryMin, verificado, stockCountry, sort, lang, postFilters, safePage, safeSize, pageable);
                 // Si los filtros han vaciado la pasada estricta se prueba la amplia, igual que hace el SQL con
                 // el resultado YA filtrado. Sin esto, texto + categoría salía vacío con el buscador y con
                 // resultados sin él.
-                if (encontrados.totalElements() == 0) {
-                    Optional<List<UUID>> amplia = productSearchService.searchWideIds(textoDelBuscador, langCode);
-                    if (amplia.isPresent() && !amplia.get().equals(relevant.get())) {
-                        encontrados = fromRelevantIds(dentroDelGrupo(amplia.get(), delGrupo), categoryId, supplierId,
-                                shipCc, conSubsidioDeEnvio, selfPickup, hasVideo, minRatingBd, inventoryMin, verificado,
+                if (foundOnes.totalElements() == 0) {
+                    Optional<List<UUID>> widened = productSearchService.searchWideIds(searchText, langCode);
+                    if (widened.isPresent() && !widened.get().equals(relevant.get())) {
+                        foundOnes = fromRelevantIds(withinGroup(widened.get(), ofGroup), categoryId, supplierId,
+                                shipCc, withShippingSubsidy, selfPickup, hasVideo, minRatingBd, inventoryMin, verificado,
                                 stockCountry, sort, lang, postFilters, safePage, safeSize, pageable);
                     }
                 }
-                return encontrados;
+                return foundOnes;
             }
             // Si el buscador no ha podido responder (caído, índice aún sin construir) se sigue por SQL: la
             // búsqueda se degrada, pero el catálogo NUNCA deja de funcionar.
@@ -402,11 +402,11 @@ public class CatalogStorefrontReadService {
         // pierde: enseñar productos de FUERA del grupo sería prometer «no suma arancel» de mercancía que sí
         // lo suma, y esa diferencia la pondría el comercio al despachar. Devolver de más dentro del grupo es
         // ruido; devolver de fuera es una promesa falsa.
-        if (delGrupo != null) {
+        if (ofGroup != null) {
             if (needle != null) {
                 log.debug("Filtro por grupo con texto '{}' sin buscador: se ignora el texto", needle);
             }
-            return fromRelevantIds(delGrupo, categoryId, supplierId, shipCc, conSubsidioDeEnvio, selfPickup, hasVideo,
+            return fromRelevantIds(ofGroup, categoryId, supplierId, shipCc, withShippingSubsidy, selfPickup, hasVideo,
                     minRatingBd, inventoryMin, verificado, stockCountry, sort, lang, postFilters, safePage, safeSize,
                     pageable);
         }
@@ -420,12 +420,12 @@ public class CatalogStorefrontReadService {
         // El barrido recorre el catálogo ENTERO (13-dic-2026; antes, las 5.000 primeras filas) y se
         // reordena por el precio que se pinta. Ordenar o filtrar por un número que la base no conoce
         // obliga a tarificar todo lo que casa; sin precio de por medio, solo se tarifica la página.
-        if (priceFilter || certFilter || promoFilter != null || ordenPorPrecio) {
-            List<ProductEntity> barrido = barre(search, false, sortSpec);
-            if (needle != null && barrido.isEmpty()) {
-                barrido = barre(search, true, sortSpec);
+        if (priceFilter || certFilter || promoFilter != null || orderByPrice) {
+            List<ProductEntity> sweep = barre(search, false, sortSpec);
+            if (needle != null && sweep.isEmpty()) {
+                sweep = barre(search, true, sortSpec);
             }
-            return paginate(byDisplayPrice(tarificaYFiltra(barrido, postFilters), sort), safePage, safeSize, pageable,
+            return paginate(byDisplayPrice(tarificaYFiltra(sweep, postFilters), sort), safePage, safeSize, pageable,
                     lang);
         }
 
@@ -453,20 +453,20 @@ public class CatalogStorefrontReadService {
      * clasificación + descripción + origen. Sin él, el filtro devolvía productos del mismo grupo pero de
      * otro país, que abren línea nueva y suman los 3 EUR igualmente.
      */
-    private List<UUID> idsDeLasLineasDe(List<ProductListFilters.DutyLine> dutyLines) {
+    private List<UUID> lineIdsOf(List<ProductListFilters.DutyLine> dutyLines) {
         // Nulo = sin filtro. Lista VACÍA = filtro que no casa con nada, que es lo que corresponde cuando
         // se pide «los de mi carrito» y en el carrito no hay ni un grupo aprobado: entonces cualquier
         // producto abre línea nueva. Devolver el catálogo entero sería justo la promesa contraria.
         if (dutyLines == null) {
             return null;
         }
-        Set<UUID> vistos = new LinkedHashSet<>();
+        Set<UUID> seenOnes = new LinkedHashSet<>();
         for (ProductListFilters.DutyLine linea : dutyLines) {
             declarationGroupRepository.findById(linea.groupId())
-                    .ifPresent(g -> vistos.addAll(productRepository.idsForCustomsTerna(ProductStatus.ACTIVE, g.getHs6(),
+                    .ifPresent(g -> seenOnes.addAll(productRepository.idsForCustomsTriple(ProductStatus.ACTIVE, g.getHs6(),
                             g.getMaterial(), g.getUsageCode(), linea.originCountry())));
         }
-        return List.copyOf(vistos);
+        return List.copyOf(seenOnes);
     }
 
     /**
@@ -479,7 +479,7 @@ public class CatalogStorefrontReadService {
      */
     @SuppressWarnings("java:S107")
     private PageResponse<ProductSummaryView> fromRelevantIds(List<UUID> ids, UUID categoryId, UUID supplierId,
-            String shipCc, Boolean conSubsidioDeEnvio, Boolean selfPickup, Boolean hasVideo, BigDecimal minRatingBd,
+            String shipCc, Boolean withShippingSubsidy, Boolean selfPickup, Boolean hasVideo, BigDecimal minRatingBd,
             Integer inventoryMin, Boolean verificado, String stockCountry, String sort, String lang,
             InMemoryFilters postFilters, int safePage, int safeSize, Pageable pageable) {
         if (ids.isEmpty()) {
@@ -488,10 +488,10 @@ public class CatalogStorefrontReadService {
         // Por TANDAS: el buscador ya no se corta en 1000 y una sentencia con miles de parámetros acaba
         // chocando con el límite de Postgres (32.767) y con la caché de planes.
         List<ProductEntity> found = new ArrayList<>();
-        for (int desde = 0; desde < ids.size(); desde += TANDA_DE_IDS) {
+        for (int from = 0; from < ids.size(); from += IDS_BATCH) {
             found.addAll(productRepository.searchStorefrontByIds(ProductStatus.ACTIVE,
-                    ids.subList(desde, Math.min(desde + TANDA_DE_IDS, ids.size())), categoryId, supplierId, shipCc,
-                    conSubsidioDeEnvio, selfPickup, hasVideo, minRatingBd, inventoryMin, verificado, stockCountry));
+                    ids.subList(from, Math.min(from + IDS_BATCH, ids.size())), categoryId, supplierId, shipCc,
+                    withShippingSubsidy, selfPickup, hasVideo, minRatingBd, inventoryMin, verificado, stockCountry));
         }
         List<ProductEntity> ordered = orderBy(found, ids, sort);
         return paginate(byDisplayPrice(tarificaYFiltra(ordered, postFilters), sort), safePage, safeSize, pageable,
@@ -499,8 +499,8 @@ public class CatalogStorefrontReadService {
     }
 
     /** Los aciertos del buscador que están en el grupo de arancel pedido; todos si no se pidió grupo. */
-    private static List<UUID> dentroDelGrupo(List<UUID> ids, List<UUID> delGrupo) {
-        return delGrupo == null ? ids : ids.stream().filter(delGrupo::contains).toList();
+    private static List<UUID> withinGroup(List<UUID> ids, List<UUID> ofGroup) {
+        return ofGroup == null ? ids : ids.stream().filter(ofGroup::contains).toList();
     }
 
     /**
@@ -510,17 +510,17 @@ public class CatalogStorefrontReadService {
      * de precio, certificación o promoción más allá de esa fila no aparecía nunca, y con una semilla esas
      * 5.000 cambiaban en cada recarga. El tope que queda es de seguridad, muy por encima del catálogo.
      */
-    private static List<ProductEntity> barre(BiFunction<Boolean, Pageable, Page<ProductEntity>> search, boolean amplia,
-            Sort orden) {
-        List<ProductEntity> todos = new ArrayList<>();
-        for (int pagina = 0; pagina * TANDA_DEL_BARRIDO < MAX_BARRIDO; pagina++) {
-            Page<ProductEntity> tanda = search.apply(amplia, PageRequest.of(pagina, TANDA_DEL_BARRIDO, orden));
-            todos.addAll(tanda.getContent());
-            if (tanda.isLast() || tanda.getContent().isEmpty()) {
+    private static List<ProductEntity> barre(BiFunction<Boolean, Pageable, Page<ProductEntity>> search, boolean widened,
+            Sort order) {
+        List<ProductEntity> allOnes = new ArrayList<>();
+        for (int pagina = 0; pagina * SWEEP_BATCH < MAX_SWEEP; pagina++) {
+            Page<ProductEntity> batchRun = search.apply(widened, PageRequest.of(pagina, SWEEP_BATCH, order));
+            allOnes.addAll(batchRun.getContent());
+            if (batchRun.isLast() || batchRun.getContent().isEmpty()) {
                 break;
             }
         }
-        return todos;
+        return allOnes;
     }
 
     /**
@@ -536,12 +536,12 @@ public class CatalogStorefrontReadService {
      * ordenando en base de datos», y eso era el defecto: hasta el 22-oct-2026 el listado ordenaba por
      * el coste y las tarjetas enseñaban otro orden.
      */
-    private static List<ProductoTarifado> byDisplayPrice(List<ProductoTarifado> tarifados, String sort) {
+    private static List<PricedProduct> byDisplayPrice(List<PricedProduct> tarifados, String sort) {
         if (!"price_asc".equals(sort) && !"price_desc".equals(sort)) {
             return tarifados;
         }
-        Comparator<ProductoTarifado> byPrice = Comparator.comparing(
-                (ProductoTarifado t) -> t.precio() == null ? null : t.precio().displayAmount(),
+        Comparator<PricedProduct> byPrice = Comparator.comparing(
+                (PricedProduct t) -> t.price() == null ? null : t.price().displayAmount(),
                 Comparator.nullsLast(Comparator.naturalOrder()));
         return tarifados.stream().sorted("price_desc".equals(sort) ? byPrice.reversed() : byPrice).toList();
     }
@@ -580,11 +580,11 @@ public class CatalogStorefrontReadService {
     /** Filtros que solo se pueden resolver con el producto ya mapeado (precio en divisa) o en memoria. */
     private record InMemoryFilters(java.util.function.Predicate<ProductEntity> promo, String certification,
             boolean verifiedFilter, Boolean verified, BigDecimal minPrice, BigDecimal maxPrice,
-            boolean necesitaPrecio) {
+            boolean needsPrice) {
     }
 
     /** Un producto con su precio ya resuelto, para no volver a calcularlo al pintar la pagina. */
-    private record ProductoTarifado(ProductEntity entidad, PricedAmount precio) {
+    private record PricedProduct(ProductEntity entity, PricedAmount price) {
     }
 
     /**
@@ -607,15 +607,15 @@ public class CatalogStorefrontReadService {
      * medio segundo, sino en hidratarlas enteras para tirar el 99 %. El precio SI hay que calcularlo
      * para poder filtrar, pero es aritmetica sobre columnas que ya estan en el producto.
      */
-    private List<ProductoTarifado> tarificaYFiltra(List<ProductEntity> entities, InMemoryFilters f) {
+    private List<PricedProduct> tarificaYFiltra(List<ProductEntity> entities, InMemoryFilters f) {
         return entities.stream().filter(p -> f.promo() == null || f.promo().test(p))
                 .filter(p -> f.certification() == null || (p.getCertifications() != null && p.getCertifications()
                         .stream().anyMatch(c -> c != null && c.toUpperCase().contains(f.certification()))))
                 .filter(p -> !f.verifiedFilter() || f.verified().equals(Boolean.TRUE.equals(p.getVerified())))
-                .map(p -> new ProductoTarifado(p, f.necesitaPrecio() ? pricingService.priceFor(p) : null))
+                .map(p -> new PricedProduct(p, f.needsPrice() ? pricingService.priceFor(p) : null))
                 // Sin precio se pasa NULO, no se revienta: `withinPrice` ya sabe que un producto sin
                 // precio queda fuera cuando hay filtro, y dentro cuando no lo hay.
-                .filter(t -> withinPrice(t.precio() == null ? null : t.precio().displayAmount(), f.minPrice(),
+                .filter(t -> withinPrice(t.price() == null ? null : t.price().displayAmount(), f.minPrice(),
                         f.maxPrice()))
                 .toList();
     }
@@ -626,7 +626,7 @@ public class CatalogStorefrontReadService {
      * <p>El resumen se construye con el precio YA RESUELTO —la sobrecarga de tres argumentos de
      * {@code toSummary} existe justo para esto— asi que no se tarifica dos veces.
      */
-    private PageResponse<ProductSummaryView> paginate(List<ProductoTarifado> all, int safePage, int safeSize,
+    private PageResponse<ProductSummaryView> paginate(List<PricedProduct> all, int safePage, int safeSize,
             Pageable pageable, String lang) {
         int total = all.size();
         // (long) para que un ?page enorme no desborde el int: el índice salía negativo y el subList
@@ -635,9 +635,9 @@ public class CatalogStorefrontReadService {
         int to = Math.min(from + safeSize, total);
         // Sin precio resuelto (no hacía falta para filtrar ni ordenar) se tarifica aquí, solo la página.
         List<ProductSummaryView> pagina = all.subList(from, to).stream()
-                .map(t -> t.precio() == null
-                        ? productMapper.toSummary(t.entidad(), lang)
-                        : productMapper.toSummary(t.entidad(), lang, t.precio()))
+                .map(t -> t.price() == null
+                        ? productMapper.toSummary(t.entity(), lang)
+                        : productMapper.toSummary(t.entity(), lang, t.price()))
                 .toList();
         return PageResponse.from(new PageImpl<>(pagina, pageable, total));
     }
@@ -654,7 +654,7 @@ public class CatalogStorefrontReadService {
             return PageResponse.from(new PageImpl<>(List.of(), pageable, 0));
         }
         Map<UUID, ProductEntity> byId = productRepository.findAllById(productIds).stream()
-                .filter(p -> p.getStatus() == ProductStatus.ACTIVE && !ocultasEnLaApp.oculto(p))
+                .filter(p -> p.getStatus() == ProductStatus.ACTIVE && !hiddenInAppOnes.masked(p))
                 .collect(Collectors.toMap(ProductEntity::getId, p -> p, (a, b) -> a));
         List<ProductSummaryView> all = productIds.stream().map(byId::get).filter(Objects::nonNull)
                 .map(p -> productMapper.toSummary(p, lang)).toList();
@@ -680,21 +680,21 @@ public class CatalogStorefrontReadService {
     // que son LAZY, y sin sesión abierta el endpoint entero devuelve un 500. Sin esto, las cinco pruebas
     // de ProductHistoryFlowIT fallaban con LazyInitializationException.
     @Transactional(readOnly = true)
-    public PageResponse<ProductSummaryView> historial(List<ProductViewHistoryService.FichaVista> fichas, int page,
+    public PageResponse<ProductSummaryView> history(List<ProductViewHistoryService.ViewedProduct> sheets, int page,
             int size, String lang) {
         int safe = Math.min(size, 100);
         Pageable pageable = PageRequest.of(page, safe);
-        if (fichas == null || fichas.isEmpty()) {
+        if (sheets == null || sheets.isEmpty()) {
             return PageResponse.from(new PageImpl<>(List.of(), pageable, 0));
         }
-        List<UUID> ids = fichas.stream().map(ProductViewHistoryService.FichaVista::productId).toList();
+        List<UUID> ids = sheets.stream().map(ProductViewHistoryService.ViewedProduct::productId).toList();
         Map<UUID, ProductEntity> byId = productRepository.findAllById(ids).stream()
-                .filter(p -> p.getStatus() == ProductStatus.ACTIVE && !ocultasEnLaApp.oculto(p))
+                .filter(p -> p.getStatus() == ProductStatus.ACTIVE && !hiddenInAppOnes.masked(p))
                 .collect(Collectors.toMap(ProductEntity::getId, p -> p, (a, b) -> a));
-        List<ProductSummaryView> all = fichas.stream().filter(ficha -> byId.containsKey(ficha.productId()))
-                .map(ficha -> productMapper.toSummary(byId.get(ficha.productId()), lang,
-                        precioGuardadoUtilizable(ficha)
-                                ? pricingService.precioYaVisto(ficha.precio(), ficha.moneda(), ficha.formateado())
+        List<ProductSummaryView> all = sheets.stream().filter(sheet -> byId.containsKey(sheet.productId()))
+                .map(sheet -> productMapper.toSummary(byId.get(sheet.productId()), lang,
+                        usableStoredPrice(sheet)
+                                ? pricingService.alreadySeenPrice(sheet.price(), sheet.currency(), sheet.formateado())
                                 : null))
                 .toList();
         int from = (int) Math.min((long) page * safe, all.size());
@@ -711,9 +711,9 @@ public class CatalogStorefrontReadService {
      * la misma rejilla. Cuando la moneda guardada no es la de hoy se devuelve `null` y esa ficha, solo
      * esa, se vuelve a calcular: en el caso normal —todas en la misma moneda— no se paga nada.
      */
-    private boolean precioGuardadoUtilizable(ProductViewHistoryService.FichaVista ficha) {
-        return ficha.formateado() != null && ficha.moneda() != null
-                && ficha.moneda().equalsIgnoreCase(CurrencyHolder.get());
+    private boolean usableStoredPrice(ProductViewHistoryService.ViewedProduct sheet) {
+        return sheet.formateado() != null && sheet.currency() != null
+                && sheet.currency().equalsIgnoreCase(CurrencyHolder.get());
     }
 
     /** El precio ya viene en la moneda del usuario (displayPrice); rango inclusivo, excluye nulos si hay filtro. */
@@ -800,8 +800,8 @@ public class CatalogStorefrontReadService {
      *
      * @param semilla cualquier entero; {@code null} mantiene el orden fijo por id
      */
-    public Sort sortFor(String sort, Integer semilla) {
-        Sort criterio = switch (sort == null ? "best_match" : sort) {
+    public Sort sortFor(String sort, Integer seed) {
+        Sort criterion = switch (sort == null ? "best_match" : sort) {
             /*
              * «Variado»: no hay criterio, manda la baraja.
              *
@@ -819,11 +819,11 @@ public class CatalogStorefrontReadService {
             case "inventory" -> Sort.by(Sort.Direction.DESC, "inventoryCount");
             default -> Sort.by(Sort.Direction.DESC, "trendScore");
         };
-        return criterio.and(desempate(semilla));
+        return criterion.and(desempate(seed));
     }
 
     /** Cuántas barajas distintas existen. Acotarlas es lo que deja la caché del listado utilizable. */
-    private static final int BARAJAS = 32;
+    private static final int SHUFFLES = 32;
 
     /**
      * El desempate, fijo o barajado.
@@ -837,14 +837,14 @@ public class CatalogStorefrontReadService {
      * propio orden y la caché del listado —que va por clave de argumentos— no acertaría nunca; con 32 hay
      * variedad de sobra al refrescar y la caché se multiplica por un factor conocido.
      */
-    private static Sort desempate(Integer semilla) {
-        if (semilla == null) {
+    private static Sort desempate(Integer seed) {
+        if (seed == null) {
             return DESEMPATE;
         }
-        int baraja = Math.floorMod(semilla, BARAJAS);
+        int shuffle = Math.floorMod(seed, SHUFFLES);
         // El alias `p` es el de TODAS las consultas del escaparate que reciben este Sort; Spring Data no
         // cualifica las expresiones marcadas como «unsafe», así que hay que escribirlo aquí.
-        return JpaSort.unsafe(Sort.Direction.ASC, "function('md5', concat(cast(p.id as string), '" + baraja + "'))");
+        return JpaSort.unsafe(Sort.Direction.ASC, "function('md5', concat(cast(p.id as string), '" + shuffle + "'))");
     }
 
     /**

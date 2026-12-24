@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.application.service.AdminOrderCanalService.CanalDelPedido;
-import com.nx036.dropshipping.domain.enums.MotivoCanalNoAdmisible;
+import com.nx036.dropshipping.application.service.AdminOrderCanalService.OrderChannel;
+import com.nx036.dropshipping.domain.enums.InadmissibleChannelReason;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
-import com.nx036.dropshipping.domain.enums.TipoDeLinea;
+import com.nx036.dropshipping.domain.enums.LineType;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentRepository;
@@ -28,147 +28,147 @@ import static org.mockito.Mockito.when;
  */
 class AdminOrderCanalServiceTest {
 
-    private final CanalDelEnvio canal = mock(CanalDelEnvio.class);
-    private final OrderShipmentRepository bultos = mock(OrderShipmentRepository.class);
-    private final com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentItemRepository contenidos = mock(
+    private final ShipmentChannel canal = mock(ShipmentChannel.class);
+    private final OrderShipmentRepository parcels = mock(OrderShipmentRepository.class);
+    private final com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentItemRepository contents = mock(
             com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentItemRepository.class);
-    private final AdminOrderCanalService servicio = new AdminOrderCanalService(canal, bultos, contenidos);
+    private final AdminOrderCanalService service = new AdminOrderCanalService(canal, parcels, contents);
 
-    private static Order pedido(String transportista, String codigo, OrderStatus estado, String tracking) {
+    private static Order pedido(String carrier, String codigo, OrderStatus status, String tracking) {
         Order o = new Order();
         o.setId(UUID.randomUUID());
-        o.setShippingCarrier(transportista);
+        o.setShippingCarrier(carrier);
         o.setShippingChannelCode(codigo);
-        o.setStatus(estado);
+        o.setStatus(status);
         o.setTrackingNumber(tracking);
         return o;
     }
 
     @BeforeEach
-    void pedidosAdmisiblesPorDefecto() {
-        when(canal.verificaPedido(any())).thenReturn(new CanalDelEnvio.Verificacion(true, null, null));
-        when(canal.tipoDeLinea(any())).thenReturn(TipoDeLinea.ROPA);
+    void ordersAdmissibleByDefault() {
+        when(canal.verifyOrder(any())).thenReturn(new ShipmentChannel.Verification(true, null, null));
+        when(canal.lineType(any())).thenReturn(LineType.ROPA);
     }
 
     @Test
     @DisplayName("un pedido admisible lo dice, con el tipo de línea de su canal")
-    void unPedidoAdmisible() {
-        CanalDelPedido vista = servicio.de(pedido("YUNEXPRESS", "FZZXR", OrderStatus.PAID, null));
+    void anAdmissibleOrder() {
+        OrderChannel vista = service.de(pedido("YUNEXPRESS", "FZZXR", OrderStatus.PAID, null));
 
-        assertThat(vista.admisible()).isTrue();
-        assertThat(vista.motivo()).isNull();
-        assertThat(vista.tipoDeLinea()).isEqualTo(TipoDeLinea.ROPA);
+        assertThat(vista.admissible()).isTrue();
+        assertThat(vista.reason()).isNull();
+        assertThat(vista.lineType()).isEqualTo(LineType.ROPA);
     }
 
     @Test
     @DisplayName("un pedido sin canal NO es admisible y dice por qué: la fila se pinta, no desaparece")
-    void unPedidoSinCanal() {
-        when(canal.verificaPedido(any()))
-                .thenReturn(new CanalDelEnvio.Verificacion(false, MotivoCanalNoAdmisible.SIN_CANAL, "no anota canal"));
-        when(canal.tipoDeLinea(any())).thenReturn(TipoDeLinea.DESCONOCIDA);
+    void anOrderWithoutChannel() {
+        when(canal.verifyOrder(any()))
+                .thenReturn(new ShipmentChannel.Verification(false, InadmissibleChannelReason.SIN_CANAL, "no anota canal"));
+        when(canal.lineType(any())).thenReturn(LineType.DESCONOCIDA);
 
-        CanalDelPedido vista = servicio.de(pedido("YUNEXPRESS", null, OrderStatus.PAID, null));
+        OrderChannel vista = service.de(pedido("YUNEXPRESS", null, OrderStatus.PAID, null));
 
-        assertThat(vista.admisible()).isFalse();
-        assertThat(vista.motivo()).isEqualTo(MotivoCanalNoAdmisible.SIN_CANAL);
-        assertThat(vista.detalle()).isEqualTo("no anota canal");
-        assertThat(vista.tipoDeLinea()).isEqualTo(TipoDeLinea.DESCONOCIDA);
+        assertThat(vista.admissible()).isFalse();
+        assertThat(vista.reason()).isEqualTo(InadmissibleChannelReason.SIN_CANAL);
+        assertThat(vista.detail()).isEqualTo("no anota canal");
+        assertThat(vista.lineType()).isEqualTo(LineType.DESCONOCIDA);
     }
 
     @Test
     @DisplayName("cada bulto enseña el canal con el que realmente se emitió, y si coincide con el del pedido")
-    void losBultosEnsenanSuCanal() {
+    void parcelsShowTheirChannel() {
         OrderShipmentEntity primero = OrderShipmentEntity.builder().sequenceNo(1).carrier("Standard Shipping")
                 .productCode("FZZXR").trackingNumber("T1").build();
         OrderShipmentEntity segundo = OrderShipmentEntity.builder().sequenceNo(2).carrier("Standard Shipping")
                 .productCode("THPHR").trackingNumber("T2").build();
         Order o = pedido("YUNEXPRESS", "fzzxr", OrderStatus.SHIPPED, "T1");
-        when(bultos.findByOrderIdOrderBySequenceNoAsc(o.getId())).thenReturn(List.of(primero, segundo));
+        when(parcels.findByOrderIdOrderBySequenceNoAsc(o.getId())).thenReturn(List.of(primero, segundo));
 
-        var vistas = servicio.bultosDe(o);
+        var vistas = service.parcelsOf(o);
 
-        assertThat(vistas).extracting(AdminOrderCanalService.BultoDelPedido::productCode).containsExactly("FZZXR",
+        assertThat(vistas).extracting(AdminOrderCanalService.OrderParcel::productCode).containsExactly("FZZXR",
                 "THPHR");
-        assertThat(vistas).extracting(AdminOrderCanalService.BultoDelPedido::coincideConElCanal)
+        assertThat(vistas).extracting(AdminOrderCanalService.OrderParcel::matchesChannel)
                 .as("el segundo salió por otro canal que el cobrado: hay que verlo").containsExactly(true, false);
     }
 
     @Test
     @DisplayName("un pedido sin bultos emitidos devuelve una lista vacía, no nulo")
-    void sinBultos() {
+    void withoutParcels() {
         Order o = pedido("YUNEXPRESS", "FZZXR", OrderStatus.PAID, null);
-        when(bultos.findByOrderIdOrderBySequenceNoAsc(o.getId())).thenReturn(List.of());
+        when(parcels.findByOrderIdOrderBySequenceNoAsc(o.getId())).thenReturn(List.of());
 
-        assertThat(servicio.bultosDe(o)).isEmpty();
+        assertThat(service.parcelsOf(o)).isEmpty();
     }
 
     // ------------------------------------------------------------------ el filtro «canal con problema»
 
     @Test
     @DisplayName("un pedido vivo y sin guía con el canal no admisible cuenta como problema")
-    void unPedidoVivoSinGuiaConProblema() {
-        when(canal.verificaPedido(any()))
-                .thenReturn(new CanalDelEnvio.Verificacion(false, MotivoCanalNoAdmisible.SIN_CANAL, "x"));
+    void aLiveOrderWithoutWaybillWithProblem() {
+        when(canal.verifyOrder(any()))
+                .thenReturn(new ShipmentChannel.Verification(false, InadmissibleChannelReason.SIN_CANAL, "x"));
 
-        assertThat(servicio.tieneProblemaDeCanal(pedido("YUNEXPRESS", null, OrderStatus.PAID, null))).isTrue();
-        assertThat(servicio.tieneProblemaDeCanal(pedido(null, null, OrderStatus.FORWARDED, null))).isTrue();
+        assertThat(service.hasChannelProblem(pedido("YUNEXPRESS", null, OrderStatus.PAID, null))).isTrue();
+        assertThat(service.hasChannelProblem(pedido(null, null, OrderStatus.FORWARDED, null))).isTrue();
     }
 
     @Test
     @DisplayName("un pedido admisible no es problema")
-    void unPedidoAdmisibleNoEsProblema() {
-        assertThat(servicio.tieneProblemaDeCanal(pedido("YUNEXPRESS", "FZZXR", OrderStatus.PAID, null))).isFalse();
+    void anAdmissibleOrderIsNotAProblem() {
+        assertThat(service.hasChannelProblem(pedido("YUNEXPRESS", "FZZXR", OrderStatus.PAID, null))).isFalse();
     }
 
     @Test
     @DisplayName("lo cancelado, reembolsado o ya con guía emitida es historia, no un pedido por rescatar")
-    void loQueYaNoSeVaAEmitirNoCuenta() {
-        when(canal.verificaPedido(any()))
-                .thenReturn(new CanalDelEnvio.Verificacion(false, MotivoCanalNoAdmisible.SIN_CANAL, "x"));
+    void whatWillNoLongerBeIssuedDoesNotCount() {
+        when(canal.verifyOrder(any()))
+                .thenReturn(new ShipmentChannel.Verification(false, InadmissibleChannelReason.SIN_CANAL, "x"));
 
-        assertThat(servicio.tieneProblemaDeCanal(pedido(null, null, OrderStatus.CANCELLED, null))).isFalse();
-        assertThat(servicio.tieneProblemaDeCanal(pedido(null, null, OrderStatus.REFUNDED, null))).isFalse();
-        assertThat(servicio.tieneProblemaDeCanal(pedido(null, null, OrderStatus.SHIPPED, "T1"))).isFalse();
-        assertThat(servicio.tieneProblemaDeCanal(pedido(null, null, OrderStatus.DELIVERED, "T1"))).isFalse();
+        assertThat(service.hasChannelProblem(pedido(null, null, OrderStatus.CANCELLED, null))).isFalse();
+        assertThat(service.hasChannelProblem(pedido(null, null, OrderStatus.REFUNDED, null))).isFalse();
+        assertThat(service.hasChannelProblem(pedido(null, null, OrderStatus.SHIPPED, "T1"))).isFalse();
+        assertThat(service.hasChannelProblem(pedido(null, null, OrderStatus.DELIVERED, "T1"))).isFalse();
     }
 
     // ------------------------------------------------------------------ pedido dividido: el canal de la CLASE del bulto
 
     @Test
     @DisplayName("en un pedido dividido cada bulto se compara con el canal del grupo de SU clase, no con cualquiera")
-    void cadaBultoSeComparaConElGrupoDeSuClase() {
+    void eachParcelIsComparedWithItsClassGroup() {
         Order o = pedido("YUNEXPRESS", "THPHR", OrderStatus.SHIPPED, "T1");
         o.setShippingGroups(new java.util.ArrayList<>(List.of(
                 new com.nx036.dropshipping.domain.model.OrderShippingGroup(
-                        com.nx036.dropshipping.domain.enums.ClaseDeBulto.GENERAL, "YUNEXPRESS", "THPHR", "g",
+                        com.nx036.dropshipping.domain.enums.ParcelClass.GENERAL, "YUNEXPRESS", "THPHR", "g",
                         600),
                 new com.nx036.dropshipping.domain.model.OrderShippingGroup(
-                        com.nx036.dropshipping.domain.enums.ClaseDeBulto.BATERIA, "YUNEXPRESS", "THZXR", "b",
+                        com.nx036.dropshipping.domain.enums.ParcelClass.BATERIA, "YUNEXPRESS", "THZXR", "b",
                         990))));
         UUID idGeneral = UUID.randomUUID();
-        UUID idBateria = UUID.randomUUID();
-        OrderShipmentEntity deBolsos = OrderShipmentEntity.builder().id(idGeneral).sequenceNo(1).productCode("THZXR")
+        UUID batteryId = UUID.randomUUID();
+        OrderShipmentEntity bagsGroup = OrderShipmentEntity.builder().id(idGeneral).sequenceNo(1).productCode("THZXR")
                 .build();
-        OrderShipmentEntity deRelojes = OrderShipmentEntity.builder().id(idBateria).sequenceNo(2).productCode("THZXR")
+        OrderShipmentEntity watchesGroup = OrderShipmentEntity.builder().id(batteryId).sequenceNo(2).productCode("THZXR")
                 .build();
-        when(bultos.findByOrderIdOrderBySequenceNoAsc(o.getId())).thenReturn(List.of(deBolsos, deRelojes));
-        UUID lineaBolso = UUID.randomUUID();
-        UUID lineaReloj = UUID.randomUUID();
-        when(contenidos.findByShipmentId(idGeneral)).thenReturn(
+        when(parcels.findByOrderIdOrderBySequenceNoAsc(o.getId())).thenReturn(List.of(bagsGroup, watchesGroup));
+        UUID bagLine = UUID.randomUUID();
+        UUID watchLine = UUID.randomUUID();
+        when(contents.findByShipmentId(idGeneral)).thenReturn(
                 List.of(com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentItemEntity
-                        .builder().orderItemId(lineaBolso).quantity(2).build()));
-        when(contenidos.findByShipmentId(idBateria)).thenReturn(
+                        .builder().orderItemId(bagLine).quantity(2).build()));
+        when(contents.findByShipmentId(batteryId)).thenReturn(
                 List.of(com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentItemEntity
-                        .builder().orderItemId(lineaReloj).quantity(2).build()));
-        when(canal.claseDeLineas(any(), org.mockito.ArgumentMatchers.argThat(c -> c != null && c.contains(lineaBolso))))
-                .thenReturn(com.nx036.dropshipping.domain.enums.ClaseDeBulto.GENERAL);
-        when(canal.claseDeLineas(any(), org.mockito.ArgumentMatchers.argThat(c -> c != null && c.contains(lineaReloj))))
-                .thenReturn(com.nx036.dropshipping.domain.enums.ClaseDeBulto.BATERIA);
+                        .builder().orderItemId(watchLine).quantity(2).build()));
+        when(canal.classOfLines(any(), org.mockito.ArgumentMatchers.argThat(c -> c != null && c.contains(bagLine))))
+                .thenReturn(com.nx036.dropshipping.domain.enums.ParcelClass.GENERAL);
+        when(canal.classOfLines(any(), org.mockito.ArgumentMatchers.argThat(c -> c != null && c.contains(watchLine))))
+                .thenReturn(com.nx036.dropshipping.domain.enums.ParcelClass.BATERIA);
 
-        var vistas = servicio.bultosDe(o);
+        var vistas = service.parcelsOf(o);
 
         // El bulto de bolsos salió por THZXR (línea de batería): NO es la de su clase, aunque THZXR sea un canal del pedido.
-        assertThat(vistas).extracting(AdminOrderCanalService.BultoDelPedido::coincideConElCanal).containsExactly(false,
+        assertThat(vistas).extracting(AdminOrderCanalService.OrderParcel::matchesChannel).containsExactly(false,
                 true);
     }
 }

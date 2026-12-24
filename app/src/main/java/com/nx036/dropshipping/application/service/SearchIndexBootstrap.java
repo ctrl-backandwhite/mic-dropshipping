@@ -31,7 +31,7 @@ public class SearchIndexBootstrap {
      * <p>No se exige coincidencia exacta: siempre hay productos que no llegan al índice por su cuenta —sin
      * imagen espejada, retirados a media pasada—, y una alarma que salta siempre deja de leerse.
      */
-    private static final double PARTE_MINIMA_INDEXADA = 0.9;
+    private static final double MIN_INDEXED_SHARE = 0.9;
 
     private final ProductIndexer productIndexer;
     private final ProductRepository productRepository;
@@ -47,7 +47,7 @@ public class SearchIndexBootstrap {
             return;
         }
         if (!productIndexer.isFreshlyCreated()) {
-            completaElIndiceSiEstaIncompleto();
+            completeIndexIfPartial();
             return;
         }
         if (!reindexRunner.tryAcquire()) {
@@ -76,13 +76,13 @@ public class SearchIndexBootstrap {
      * purgarían al arrancar y el buscador se quedaría vacío mientras compiten. Rellenar solo lo que falta
      * no purga y es idempotente, así que sí puede correr sin cerrojo entre réplicas.
      */
-    private void completaElIndiceSiEstaIncompleto() {
+    private void completeIndexIfPartial() {
         long enElIndice = productIndexer.documentCount();
         if (enElIndice < 0) {
             return;
         }
         long enElCatalogo = productRepository.count();
-        if (enElCatalogo == 0 || enElIndice >= enElCatalogo * PARTE_MINIMA_INDEXADA) {
+        if (enElCatalogo == 0 || enElIndice >= enElCatalogo * MIN_INDEXED_SHARE) {
             return;
         }
         log.warn(
@@ -93,6 +93,6 @@ public class SearchIndexBootstrap {
             log.info("::> [SEARCH] índice incompleto, pero ya hay un reindexado en curso que lo repoblará");
             return;
         }
-        reindexRunner.completaAsync();
+        reindexRunner.completeAsync();
     }
 }

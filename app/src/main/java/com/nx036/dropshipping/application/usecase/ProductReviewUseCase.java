@@ -24,7 +24,7 @@ public interface ProductReviewUseCase extends BaseUseCase<ProductReview, Product
      *
      * @param fotos los ficheros tal cual llegaron (0 a 4); la validación y la recodificación son del puerto
      */
-    ProductReview create(UUID productId, ProductReview review, UUID userId, List<byte[]> fotos);
+    ProductReview create(UUID productId, ProductReview review, UUID userId, List<byte[]> photos);
 
     /** Moderación: aprueba u oculta una reseña y recalcula la valoración del producto con las aprobadas. */
     ProductReview setApproved(UUID reviewId, boolean approved);

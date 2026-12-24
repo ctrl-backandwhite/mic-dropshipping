@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.integration.pricing;
 
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
-import com.nx036.dropshipping.common.infrastructure.security.GeolocalizacionDelCdn;
+import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
 import jakarta.servlet.FilterChain;
@@ -55,7 +55,7 @@ class PricingCountryFilterTest {
      * ellos pasarían a probar el camino equivocado sin decir nada.
      */
     @Spy
-    GeolocalizacionDelCdn cdn = new GeolocalizacionDelCdn();
+    CdnGeolocation cdn = new CdnGeolocation();
 
     @InjectMocks
     PricingCountryFilter filter;
@@ -63,19 +63,19 @@ class PricingCountryFilterTest {
     private static final UUID USER_ID = UUID.randomUUID();
 
     @AfterEach
-    void limpiar() {
+    void clear() {
         SecurityContextHolder.clearContext();
         PricingCountryHolder.clear();
     }
 
     /** Deja al usuario autenticado con el país que tenga grabado en su ficha. */
-    private void usuarioAutenticadoCon(String pais) {
-        usuarioAutenticadoCon(pais, "ROLE_USER");
+    private void authenticatedUserWith(String pais) {
+        authenticatedUserWith(pais, "ROLE_USER");
     }
 
-    private void usuarioAutenticadoCon(String pais, String rol) {
+    private void authenticatedUserWith(String pais, String role) {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(USER_ID.toString(),
-                null, AuthorityUtils.createAuthorityList(rol)));
+                null, AuthorityUtils.createAuthorityList(role)));
         UserEntity u = new UserEntity();
         u.setId(USER_ID);
         u.setCountry(pais);
@@ -83,40 +83,40 @@ class PricingCountryFilterTest {
     }
 
     /** Corre el filtro y devuelve el país que quedó fijado mientras duraba la petición. */
-    private String paisResuelto(MockHttpServletRequest req) throws Exception {
-        AtomicReference<String> visto = new AtomicReference<>();
-        FilterChain chain = (a, b) -> visto.set(PricingCountryHolder.get());
+    private String resolvedCountry(MockHttpServletRequest req) throws Exception {
+        AtomicReference<String> seen = new AtomicReference<>();
+        FilterChain chain = (a, b) -> seen.set(PricingCountryHolder.get());
         filter.doFilter(req, new MockHttpServletResponse(), chain);
-        return visto.get();
+        return seen.get();
     }
 
     @Test
-    void aUnUsuarioIdentificadoSeLeCobraPorSuPaisDeRegistro() throws Exception {
-        usuarioAutenticadoCon("ES");
+    void aSignedInUserIsChargedByTheirRegistrationCountry() throws Exception {
+        authenticatedUserWith("ES");
         MockHttpServletRequest req = new MockHttpServletRequest();
         // El navegador dice que está en Estados Unidos. No cuela.
         req.addHeader("X-Country", "US");
 
-        assertThat(paisResuelto(req)).isEqualTo("ES");
+        assertThat(resolvedCountry(req)).isEqualTo("ES");
     }
 
     /** Ni con la cabecera del CDN: la ficha del usuario manda sobre cualquier cosa que llegue por HTTP. */
     @Test
-    void niLaCabeceraDelCdnPisaElPaisDelUsuario() throws Exception {
-        usuarioAutenticadoCon("ES");
+    void notEvenTheCdnHeaderOverridesTheUserCountry() throws Exception {
+        authenticatedUserWith("ES");
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader("CF-IPCountry", "US");
 
-        assertThat(paisResuelto(req)).isEqualTo("ES");
+        assertThat(resolvedCountry(req)).isEqualTo("ES");
     }
 
     /** Quien no ha iniciado sesión no tiene ficha: ahí la cabecera del CDN es la mejor pista que hay. */
     @Test
-    void alInvitadoSeLeAplicaElPaisQueDiceElCdn() throws Exception {
+    void theGuestGetsTheCountryReportedByTheCdn() throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader("CF-IPCountry", "FR");
 
-        assertThat(paisResuelto(req)).isEqualTo("FR");
+        assertThat(resolvedCountry(req)).isEqualTo("FR");
         verify(userRepository, never()).findById(any());
     }
 
@@ -125,115 +125,115 @@ class PricingCountryFilterTest {
      * el cliente no la puede falsear; X-Country sí.
      */
     @Test
-    void paraElInvitadoElCdnGanaALaCabeceraDelNavegador() throws Exception {
+    void forTheGuestTheCdnBeatsTheBrowserHeader() throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader("X-Country", "US");
         req.addHeader("CF-IPCountry", "ES");
 
-        assertThat(paisResuelto(req)).isEqualTo("ES");
+        assertThat(resolvedCountry(req)).isEqualTo("ES");
     }
 
     /** Sin sesión y sin CDN —desarrollo local, o un CDN que no lo rellena— queda la cabecera del cliente. */
     @Test
-    void sinSesionYSinCdnSeAceptaLaCabeceraDelCliente() throws Exception {
+    void withoutSessionAndCdnTheClientHeaderIsAccepted() throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader("X-Country", "PT");
 
-        assertThat(paisResuelto(req)).isEqualTo("PT");
+        assertThat(resolvedCountry(req)).isEqualTo("PT");
     }
 
     /** Un usuario sin país en su ficha no bloquea nada: se sigue con las pistas de la petición. */
     @Test
-    void siElUsuarioNoTienePaisSeCaeALasCabeceras() throws Exception {
-        usuarioAutenticadoCon(null);
+    void ifTheUserHasNoCountryItFallsBackToTheHeaders() throws Exception {
+        authenticatedUserWith(null);
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader("CF-IPCountry", "IT");
 
-        assertThat(paisResuelto(req)).isEqualTo("IT");
+        assertThat(resolvedCountry(req)).isEqualTo("IT");
     }
 
     /** Algunos CDN mandan XX o T1 (Tor) cuando no saben el país: eso no es un país. */
     @Test
-    void lasMarcasDeCdnQueNoSonUnPaisSeIgnoran() throws Exception {
+    void cdnMarkersThatAreNotACountryAreIgnored() throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader("CF-IPCountry", "XX");
         req.addHeader("X-Vercel-IP-Country", "T1");
 
-        assertThat(paisResuelto(req)).isNull();
+        assertThat(resolvedCountry(req)).isNull();
     }
 
     /** El hilo vuelve al pool limpio: si no, la siguiente petición hereda el país de la anterior. */
     @Test
-    void elPaisNoSeQuedaPegadoAlHiloAlTerminar() throws Exception {
+    void theCountryDoesNotStickToTheThreadAfterwards() throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader("CF-IPCountry", "DE");
 
-        paisResuelto(req);
+        resolvedCountry(req);
 
         assertThat(PricingCountryHolder.get()).isNull();
     }
 
     /** Un token con un subject que no es un UUID no puede tumbar la petición entera. */
     @Test
-    void unSubjectQueNoEsUnIdentificadorNoRevienta() throws Exception {
+    void aSubjectThatIsNotAnIdentifierDoesNotBlowUp() throws Exception {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("no-es-un-uuid",
                 null, AuthorityUtils.createAuthorityList("ROLE_USER")));
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader("CF-IPCountry", "NL");
 
-        assertThat(paisResuelto(req)).isEqualTo("NL");
+        assertThat(resolvedCountry(req)).isEqualTo("NL");
     }
 
     /** Un USER con ficha ES que manda X-Country: CO sigue pagando por ES: el cliente no manda sobre su ficha. */
     @Test
-    void unUsuarioCorrienteNoCambiaDePaisConLaCabecera() throws Exception {
-        usuarioAutenticadoCon("ES", "ROLE_USER");
+    void aRegularUserDoesNotChangeCountryWithTheHeader() throws Exception {
+        authenticatedUserWith("ES", "ROLE_USER");
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader("X-Country", "CO");
 
-        assertThat(paisResuelto(req)).isEqualTo("ES");
+        assertThat(resolvedCountry(req)).isEqualTo("ES");
     }
 
     /** Excepcion del admin (17-dic-2026): ve los precios reales del pais que elige en el selector. */
     @Test
-    void elAdminVeElPaisQueEligeAunqueSuFichaDigaOtro() throws Exception {
-        usuarioAutenticadoCon("ES", "ROLE_ADMIN");
+    void theAdminSeesTheChosenCountryEvenIfTheirProfileSaysAnother() throws Exception {
+        authenticatedUserWith("ES", "ROLE_ADMIN");
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader("X-Country", "CO");
 
-        assertThat(paisResuelto(req)).isEqualTo("CO");
+        assertThat(resolvedCountry(req)).isEqualTo("CO");
     }
 
     @Test
-    void elAdminNormalizaLaCabeceraAMayusculas() throws Exception {
-        usuarioAutenticadoCon("ES", "ROLE_ADMIN");
+    void theAdminHeaderIsNormalizedToUppercase() throws Exception {
+        authenticatedUserWith("ES", "ROLE_ADMIN");
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader("X-Country", " co ");
 
-        assertThat(paisResuelto(req)).isEqualTo("CO");
+        assertThat(resolvedCountry(req)).isEqualTo("CO");
     }
 
     @Test
-    void laCabeceraInvalidaDelAdminSeIgnora() throws Exception {
-        for (String mala : new String[]{"c0l", "", "COL", "C", "1A", "C-"}) {
-            usuarioAutenticadoCon("ES", "ROLE_ADMIN");
+    void theInvalidAdminHeaderIsIgnored() throws Exception {
+        for (String badOne : new String[]{"c0l", "", "COL", "C", "1A", "C-"}) {
+            authenticatedUserWith("ES", "ROLE_ADMIN");
             MockHttpServletRequest req = new MockHttpServletRequest();
-            req.addHeader("X-Country", mala);
+            req.addHeader("X-Country", badOne);
 
-            assertThat(paisResuelto(req)).as("X-Country=" + mala).isEqualTo("ES");
+            assertThat(resolvedCountry(req)).as("X-Country=" + badOne).isEqualTo("ES");
         }
     }
 
     /** Un invitado sigue como siempre: CDN primero y luego X-Country. */
     @Test
-    void elInvitadoSigueIgualConCdnYLuegoCabecera() throws Exception {
-        MockHttpServletRequest conCdn = new MockHttpServletRequest();
-        conCdn.addHeader("X-Country", "CO");
-        conCdn.addHeader("CF-IPCountry", "FR");
-        assertThat(paisResuelto(conCdn)).isEqualTo("FR");
+    void theGuestStillGoesByCdnAndThenHeader() throws Exception {
+        MockHttpServletRequest withCdn = new MockHttpServletRequest();
+        withCdn.addHeader("X-Country", "CO");
+        withCdn.addHeader("CF-IPCountry", "FR");
+        assertThat(resolvedCountry(withCdn)).isEqualTo("FR");
 
-        MockHttpServletRequest sinCdn = new MockHttpServletRequest();
-        sinCdn.addHeader("X-Country", "CO");
-        assertThat(paisResuelto(sinCdn)).isEqualTo("CO");
+        MockHttpServletRequest withoutCdn = new MockHttpServletRequest();
+        withoutCdn.addHeader("X-Country", "CO");
+        assertThat(resolvedCountry(withoutCdn)).isEqualTo("CO");
     }
 }

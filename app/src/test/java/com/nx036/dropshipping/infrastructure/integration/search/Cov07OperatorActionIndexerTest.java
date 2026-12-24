@@ -73,7 +73,7 @@ class Cov07OperatorActionIndexerTest {
     /* ==================== creación del índice ==================== */
 
     @Test
-    void siElIndiceYaExisteNoSeVuelveACrear() throws IOException {
+    void ifTheIndexExistsItIsNotCreatedAgain() throws IOException {
         when(indices.exists(existsFn())).thenReturn(new BooleanResponse(true));
 
         indexer.ensureIndex();
@@ -83,7 +83,7 @@ class Cov07OperatorActionIndexerTest {
     }
 
     @Test
-    void siNoExisteSeCreaConElMapeoDeLasAccionesDelOperador() throws IOException {
+    void ifMissingItIsCreatedWithTheOperatorActionsMapping() throws IOException {
         when(indices.exists(existsFn())).thenReturn(new BooleanResponse(false));
         when(indices.create(any(CreateIndexRequest.class))).thenReturn(mock(CreateIndexResponse.class));
 
@@ -98,7 +98,7 @@ class Cov07OperatorActionIndexerTest {
     }
 
     @Test
-    void unFalloDeOpenSearchAlAsegurarElIndiceNoTumbaElArranque() throws IOException {
+    void anOpenSearchFailureEnsuringTheIndexDoesNotBreakStartup() throws IOException {
         when(indices.exists(existsFn())).thenThrow(new IOException("opensearch caído"));
 
         assertThatCode(() -> indexer.ensureIndex()).doesNotThrowAnyException();
@@ -107,7 +107,7 @@ class Cov07OperatorActionIndexerTest {
     /* ==================== indexado ==================== */
 
     @Test
-    void laAccionSeIndexaConSuIdComoIdentificadorDelDocumento() throws IOException {
+    void theActionIsIndexedWithItsIdAsDocumentIdentifier() throws IOException {
         OperatorOrderActionEntity action = action();
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
 
@@ -125,7 +125,7 @@ class Cov07OperatorActionIndexerTest {
     }
 
     @Test
-    void unaAccionSinPedidoNiFechaSeIndexaConNulosEnEsosCampos() throws IOException {
+    void anActionWithoutOrderOrDateIsIndexedWithNullsInThoseFields() throws IOException {
         OperatorOrderActionEntity action = action();
         action.setOrderId(null);
         action.setProcessedAt(null);
@@ -138,7 +138,7 @@ class Cov07OperatorActionIndexerTest {
     }
 
     @Test
-    void unFalloAlIndexarNoBloqueaElCobroDeLaComision() throws IOException {
+    void anIndexingFailureDoesNotBlockTheCommissionCharge() throws IOException {
         when(client.index(any(IndexRequest.class))).thenThrow(new IOException("opensearch caído"));
 
         // Postgres ya tiene la acción: si esto propagara, revertiría una comisión ya ganada.
@@ -148,7 +148,7 @@ class Cov07OperatorActionIndexerTest {
     /* ==================== consulta ==================== */
 
     @Test
-    void sinOperadorLaConsultaFiltraSoloPorRangoDeFechas() throws IOException {
+    void withoutOperatorTheQueryFiltersOnlyByDateRange() throws IOException {
         stubSearch(List.of(), 0L);
 
         indexer.search("   ", Instant.parse("2026-07-01T00:00:00Z"), Instant.parse("2026-07-31T00:00:00Z"), 2, 25);
@@ -164,7 +164,7 @@ class Cov07OperatorActionIndexerTest {
     }
 
     @Test
-    void conOperadorLaConsultaExigeFechaYSujetoALaVez() throws IOException {
+    void withOperatorTheQueryRequiresDateAndSubjectTogether() throws IOException {
         stubSearch(List.of(), 0L);
 
         indexer.search("op-1", Instant.EPOCH, Instant.EPOCH.plusSeconds(1), 0, 10);
@@ -176,7 +176,7 @@ class Cov07OperatorActionIndexerTest {
     }
 
     @Test
-    void laConsultaDevuelveLosDocumentosConSuTotalYPaginacion() throws IOException {
+    void theQueryReturnsTheDocumentsWithTotalAndPaging() throws IOException {
         stubSearch(List.of(Map.<String, Object>of("action", "DELIVERED"), Map.of("action", "SHIPPED")), 7L);
 
         Map<String, Object> out = indexer.search(null, Instant.EPOCH, Instant.EPOCH.plusSeconds(1), 1, 2);
@@ -186,7 +186,7 @@ class Cov07OperatorActionIndexerTest {
     }
 
     @Test
-    void siOpenSearchNoInformaElTotalSeUsaElNumeroDeResultados() throws IOException {
+    void ifOpenSearchDoesNotReportTheTotalTheResultCountIsUsed() throws IOException {
         stubSearch(List.of(Map.<String, Object>of("action", "DELIVERED")), null);
 
         Map<String, Object> out = indexer.search(null, Instant.EPOCH, Instant.EPOCH.plusSeconds(1), 0, 10);
@@ -195,7 +195,7 @@ class Cov07OperatorActionIndexerTest {
     }
 
     @Test
-    void losResultadosSinDocumentoSeDescartan() throws IOException {
+    void resultsWithoutDocumentAreDiscarded() throws IOException {
         stubSearch(Arrays.asList(Map.<String, Object>of("action", "DELIVERED"), null), 2L);
 
         Map<String, Object> out = indexer.search(null, Instant.EPOCH, Instant.EPOCH.plusSeconds(1), 0, 10);

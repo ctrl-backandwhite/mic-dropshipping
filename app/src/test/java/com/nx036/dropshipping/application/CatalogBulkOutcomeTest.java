@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CatalogBulkOutcomeTest {
 
     @Test
-    void cuentaAciertosYFallosPorSeparado() {
+    void countsSuccessesAndFailuresSeparately() {
         BulkOutcome outcome = new BulkOutcome(3, List.of("id-1: tiene pedidos", "id-2: no existe"));
 
         assertThat(outcome.succeeded()).isEqualTo(3);
@@ -26,7 +26,7 @@ class CatalogBulkOutcomeTest {
     }
 
     @Test
-    void unLoteCompletamenteCorrectoNoReportaFallos() {
+    void aFullyCorrectBatchReportsNoFailures() {
         BulkOutcome outcome = new BulkOutcome(5, List.of());
 
         assertThat(outcome.failed()).isZero();
@@ -34,7 +34,7 @@ class CatalogBulkOutcomeTest {
     }
 
     @Test
-    void losMotivosDeFalloSeConservanParaElAdmin() {
+    void failureReasonsAreKeptForTheAdmin() {
         BulkOutcome outcome = new BulkOutcome(0, List.of("id-9: el producto tiene pedidos"));
 
         assertThat(outcome.errors().get(0)).contains("tiene pedidos");

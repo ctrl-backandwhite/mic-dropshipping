@@ -64,7 +64,7 @@ class Cov07AdminPartnerOAuthTest {
     /* ==================== alta de cliente OAuth ==================== */
 
     @Test
-    void unClienteOAuthSinNombreNoSeCrea() {
+    void anOAuthClientWithoutNameIsNotCreated() {
         List<String> scopes = List.of("catalog.read");
         UUID ownerId = UUID.randomUUID();
 
@@ -76,7 +76,7 @@ class Cov07AdminPartnerOAuthTest {
     }
 
     @Test
-    void sinScopesElClienteNaceSoloConLecturaDeCatalogo() {
+    void withoutScopesTheClientStartsWithCatalogReadOnly() {
         when(passwordEncoder.encode(anyString())).thenReturn("HASH");
 
         useCase.createOAuthClient("Tienda Ana", null, UUID.randomUUID());
@@ -85,7 +85,7 @@ class Cov07AdminPartnerOAuthTest {
     }
 
     @Test
-    void losScopesConDosPuntosSeNormalizanAPunto() {
+    void scopesWithColonAreNormalizedToDot() {
         when(passwordEncoder.encode(anyString())).thenReturn("HASH");
 
         useCase.createOAuthClient("Tienda Ana", List.of("catalog:read", "orders.write"), UUID.randomUUID());
@@ -95,7 +95,7 @@ class Cov07AdminPartnerOAuthTest {
     }
 
     @Test
-    void elClienteSeCreaConCredencialesDeClienteYSecretoHasheado() {
+    void theClientIsCreatedWithClientCredentialsAndHashedSecret() {
         when(passwordEncoder.encode(anyString())).thenReturn("HASH");
 
         AdminOAuthClientCreated created = useCase.createOAuthClient("Tienda Ana", List.of("catalog.read"),
@@ -111,7 +111,7 @@ class Cov07AdminPartnerOAuthTest {
     }
 
     @Test
-    void elAltaEnlazaUnaFilaPartnerAppConElUuidDeterministaDelClientId() {
+    void creationLinksAPartnerAppRowWithTheDeterministicUuidOfTheClientId() {
         when(passwordEncoder.encode(anyString())).thenReturn("HASH");
         UUID owner = UUID.randomUUID();
 
@@ -126,7 +126,7 @@ class Cov07AdminPartnerOAuthTest {
     /* ==================== rotación y baja ==================== */
 
     @Test
-    void rotarElSecretoDeUnClienteInexistenteFalla() {
+    void rotatingTheSecretOfAnUnknownClientFails() {
         when(registeredClientRepository.findByClientId("partner_x")).thenReturn(null);
 
         assertThatThrownBy(() -> useCase.rotateSecret("partner_x")).isInstanceOf(NotFoundException.class);
@@ -134,7 +134,7 @@ class Cov07AdminPartnerOAuthTest {
     }
 
     @Test
-    void rotarElSecretoGuardaElNuevoHashYDevuelveElSecretoEnClaroUnaSolaVez() {
+    void rotatingTheSecretStoresTheNewHashAndReturnsThePlainSecretOnce() {
         RegisteredClient existing = RegisteredClient.withId("id-1").clientId("partner_x").clientName("Tienda Ana")
                 .clientSecret("HASH_VIEJO").clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS).scope("catalog.read").build();
@@ -152,14 +152,14 @@ class Cov07AdminPartnerOAuthTest {
     }
 
     @Test
-    void borrarUnClienteQueNoExisteFalla() {
+    void deletingAnUnknownClientFails() {
         when(jdbc.update(contains("DELETE FROM oauth2_registered_client"), eq("x"), eq("x"))).thenReturn(0);
 
         assertThatThrownBy(() -> useCase.deleteOAuthClient("x")).isInstanceOf(NotFoundException.class);
     }
 
     @Test
-    void borrarAceptaTantoElIdInternoComoElClientId() {
+    void deleteAcceptsBothTheInternalIdAndTheClientId() {
         when(jdbc.update(anyString(), eq("partner_x"), eq("partner_x"))).thenReturn(1);
 
         useCase.deleteOAuthClient("partner_x");
@@ -170,7 +170,7 @@ class Cov07AdminPartnerOAuthTest {
     /* ==================== mapeo de filas ==================== */
 
     @Test
-    void unaEntregaDeWebhookSinIntentosNiRespuestaSeMapeaANulos() throws SQLException {
+    void aWebhookDeliveryWithoutAttemptsOrResponseIsMappedToNulls() throws SQLException {
         ResultSet rs = mock(ResultSet.class);
         when(rs.getInt("attempt_count")).thenReturn(0);
         when(rs.getInt("response_code")).thenReturn(0);
@@ -189,7 +189,7 @@ class Cov07AdminPartnerOAuthTest {
     }
 
     @Test
-    void unaEntregaDeWebhookConDatosMantieneSusValores() throws SQLException {
+    void aWebhookDeliveryWithDataKeepsItsValues() throws SQLException {
         Instant created = Instant.parse("2026-07-01T10:00:00Z");
         ResultSet rs = mock(ResultSet.class);
         UUID id = UUID.randomUUID();
@@ -211,7 +211,7 @@ class Cov07AdminPartnerOAuthTest {
     }
 
     @Test
-    void unaAppDePartnerSinColumnaActivaSeMapeaANulo() throws SQLException {
+    void aPartnerAppWithoutActiveColumnIsMappedToNull() throws SQLException {
         ResultSet rs = mock(ResultSet.class);
         when(rs.getBoolean("active")).thenReturn(false);
         when(rs.wasNull()).thenReturn(true);
@@ -226,7 +226,7 @@ class Cov07AdminPartnerOAuthTest {
     }
 
     @Test
-    void unaAppDePartnerActivaSeMapeaComoActiva() throws SQLException {
+    void anActivePartnerAppIsMappedAsActive() throws SQLException {
         ResultSet rs = mock(ResultSet.class);
         when(rs.getBoolean("active")).thenReturn(true);
         when(rs.wasNull()).thenReturn(false);
@@ -239,7 +239,7 @@ class Cov07AdminPartnerOAuthTest {
     }
 
     @Test
-    void unaConexionDeTiendaSeMapeaConSuPlataformaYHandle() throws SQLException {
+    void aStoreConnectionIsMappedWithItsPlatformAndHandle() throws SQLException {
         ResultSet rs = mock(ResultSet.class);
         when(rs.getString("platform")).thenReturn("shopify");
         when(rs.getString("shop_handle")).thenReturn("mi-tienda.myshopify.com");
@@ -254,7 +254,7 @@ class Cov07AdminPartnerOAuthTest {
     }
 
     @Test
-    void unClienteOAuthSeMapeaConSusMetodosYScopes() throws SQLException {
+    void anOAuthClientIsMappedWithItsMethodsAndScopes() throws SQLException {
         ResultSet rs = mock(ResultSet.class);
         when(rs.getString("id")).thenReturn("id-1");
         when(rs.getString("client_id")).thenReturn("partner_x");

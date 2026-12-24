@@ -72,7 +72,7 @@ class Cov05ProductRawConsumerTest {
 
     @Test
     @DisplayName("un mensaje vacío se descarta sin tumbar al consumidor")
-    void unMensajeVacioNoTumbaAlConsumidor() {
+    void anEmptyMessageDoesNotCrashTheConsumer() {
         assertThatCode(() -> consumer.onProductRaw(null)).doesNotThrowAnyException();
         verify(catalogService, never()).upsertProduct(any());
         verify(catalogService, never()).upsertSupplier(any());
@@ -80,7 +80,7 @@ class Cov05ProductRawConsumerTest {
 
     @Test
     @DisplayName("si el catálogo falla al persistir, la excepción no sale del consumidor")
-    void unFalloDelCatalogoNoSaleDelConsumidor() {
+    void aCatalogFailureDoesNotEscapeTheConsumer() {
         when(catalogService.upsertProduct(any())).thenThrow(new IllegalStateException("constraint violada"));
 
         assertThatCode(() -> consumer.onProductRaw(minimalProduct())).doesNotThrowAnyException();
@@ -88,7 +88,7 @@ class Cov05ProductRawConsumerTest {
 
     @Test
     @DisplayName("un producto sin proveedor no da de alta ningún proveedor")
-    void unProductoSinProveedorNoCreaProveedor() {
+    void aProductWithoutSupplierCreatesNoSupplier() {
         consumer.onProductRaw(minimalProduct());
 
         verify(catalogService, never()).upsertSupplier(any());
@@ -97,7 +97,7 @@ class Cov05ProductRawConsumerTest {
 
     @Test
     @DisplayName("el proveedor se da de alta antes que el producto y su id queda enlazado")
-    void elProveedorSeCreaAntesYSuIdQuedaEnlazado() {
+    void theSupplierIsCreatedFirstAndItsIdLinked() {
         SupplierEntity supplier = new SupplierEntity();
         supplier.setId(SUPPLIER_ID);
         when(catalogService.upsertSupplier(any())).thenReturn(supplier);
@@ -131,7 +131,7 @@ class Cov05ProductRawConsumerTest {
 
     @Test
     @DisplayName("un proveedor explícitamente nulo se trata como 'sin proveedor'")
-    void unProveedorNuloSeTrataComoSinProveedor() {
+    void aNullSupplierIsTreatedAsNoSupplier() {
         Map<String, Object> payload = minimalProduct();
         payload.put("supplier", null);
 
@@ -142,7 +142,7 @@ class Cov05ProductRawConsumerTest {
 
     @Test
     @DisplayName("los indicadores del proveedor que no llegan valen 'no' en vez de romper")
-    void losIndicadoresDelProveedorQueFaltanValenNo() {
+    void missingSupplierFlagsMeanNo() {
         SupplierEntity supplier = new SupplierEntity();
         supplier.setId(SUPPLIER_ID);
         when(catalogService.upsertSupplier(any())).thenReturn(supplier);
@@ -161,7 +161,7 @@ class Cov05ProductRawConsumerTest {
 
     @Test
     @DisplayName("un mensaje sin colecciones produce listas vacías, nunca nulos")
-    void unMensajeSinColeccionesProduceListasVacias() {
+    void aMessageWithoutCollectionsProducesEmptyLists() {
         consumer.onProductRaw(minimalProduct());
 
         IngestProductRequest req = captureProduct();
@@ -173,7 +173,7 @@ class Cov05ProductRawConsumerTest {
 
     @Test
     @DisplayName("las imágenes sin URL se descartan y el resto conserva su posición")
-    void lasImagenesSinUrlSeDescartan() {
+    void imagesWithoutUrlAreDiscarded() {
         Map<String, Object> payload = minimalProduct();
         List<Map<String, Object>> images = new ArrayList<>();
         images.add(Map.of("source_url", "https://cbu01.alicdn.com/a.jpg", "position", 0, "role", "MAIN"));
@@ -191,7 +191,7 @@ class Cov05ProductRawConsumerTest {
 
     @Test
     @DisplayName("los tramos de precio sin importe se descartan (un tramo sin precio no es vendible)")
-    void losTramosSinImporteSeDescartan() {
+    void tiersWithoutAmountAreDiscarded() {
         Map<String, Object> payload = minimalProduct();
         List<Map<String, Object>> tiers = new ArrayList<>();
         tiers.add(Map.of("min_qty", 1, "max_qty", 9, "unit_price", "10.00", "currency", "CNY"));
@@ -209,7 +209,7 @@ class Cov05ProductRawConsumerTest {
 
     @Test
     @DisplayName("cada variante conserva sus ejes de opción como pares nombre/valor")
-    void cadaVarianteConservaSusEjesDeOpcion() {
+    void eachVariantKeepsItsOptionAxes() {
         Map<String, Object> payload = minimalProduct();
         Map<String, Object> variant = new LinkedHashMap<>();
         variant.put("external_id", "sku-1");
@@ -235,7 +235,7 @@ class Cov05ProductRawConsumerTest {
 
     @Test
     @DisplayName("una variante sin ejes de opción llega con el mapa vacío, no nulo")
-    void unaVarianteSinEjesLlegaConMapaVacio() {
+    void aVariantWithoutAxesArrivesWithAnEmptyMap() {
         Map<String, Object> payload = minimalProduct();
         payload.put("variants", List.of(Map.of("sku", "SKU-1", "price", "9.00")));
 
@@ -246,7 +246,7 @@ class Cov05ProductRawConsumerTest {
 
     @Test
     @DisplayName("los ejes de opción conservan sus valores, posiciones e imagen por valor")
-    void losEjesDeOpcionConservanValoresYPosiciones() {
+    void optionAxesKeepValuesAndPositions() {
         Map<String, Object> payload = minimalProduct();
         Map<String, Object> option = new LinkedHashMap<>();
         option.put("name_zh", "颜色");
@@ -269,7 +269,7 @@ class Cov05ProductRawConsumerTest {
 
     @Test
     @DisplayName("un eje sin lista de valores no rompe el mapeo")
-    void unEjeSinValoresNoRompeElMapeo() {
+    void anAxisWithoutValuesDoesNotBreakTheMapping() {
         Map<String, Object> payload = minimalProduct();
         payload.put("options", List.of(Map.of("name_zh", "颜色", "position", 0)));
 
@@ -280,7 +280,7 @@ class Cov05ProductRawConsumerTest {
 
     @Test
     @DisplayName("un número que llega en blanco se interpreta como ausente, no como cero")
-    void unNumeroEnBlancoSeInterpretaComoAusente() {
+    void aBlankNumberIsTreatedAsMissing() {
         Map<String, Object> payload = minimalProduct();
         payload.put("base_price", "  ");
         payload.put("rating", "");
@@ -297,7 +297,7 @@ class Cov05ProductRawConsumerTest {
 
     @Test
     @DisplayName("las colecciones que no son listas se ignoran en vez de reventar")
-    void lasColeccionesMalFormadasSeIgnoran() {
+    void malformedCollectionsAreIgnored() {
         Map<String, Object> payload = minimalProduct();
         payload.put("images", "no-soy-una-lista");
         payload.put("variants", 42);
@@ -315,7 +315,7 @@ class Cov05ProductRawConsumerTest {
 
     @Test
     @DisplayName("los campos escalares del producto viajan tal cual desde el mensaje del crawler")
-    void losCamposEscalaresViajanTalCual() {
+    void scalarFieldsTravelAsIs() {
         Map<String, Object> payload = minimalProduct();
         payload.put("short_description_zh", "短描述");
         payload.put("description_zh", "长描述");

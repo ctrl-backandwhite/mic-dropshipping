@@ -5,7 +5,7 @@ import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
 import com.nx036.dropshipping.domain.enums.MarginType;
 import com.nx036.dropshipping.domain.enums.PriceRuleScope;
-import com.nx036.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
+import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
 import com.nx036.dropshipping.infrastructure.persistence.entity.MoqMarginSettingEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PriceRuleEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
@@ -44,7 +44,7 @@ import java.util.UUID;
  * por la categoría exacta.
  *
  * <p>Rules are cached in-memory (5 min TTL). Las mutaciones del panel la vacían en TODAS las réplicas tras el
- * commit, vía {@link InvalidacionDePreciosEntreReplicas}, que llama a {@link #invalidateCache()} en cada una.
+ * commit, vía {@link CrossReplicaPriceInvalidation}, que llama a {@link #invalidateCache()} en cada una.
  */
 @Slf4j
 @Service
@@ -86,7 +86,7 @@ public class MarginService {
     private final ProductGroupMemberRepository groupMemberRepository;
     private final CategoryGroupMemberRepository categoryGroupMemberRepository;
     private final MoqMarginSettingRepository moqRepository;
-    private final InvalidacionDePreciosEntreReplicas invalidacion;
+    private final CrossReplicaPriceInvalidation invalidation;
     private final CategoryRepository categoryRepository;
     /**
      * Reglas vigentes. Se SUSTITUYE entera, nunca se vacía y se rellena: quien esté tarificando ya pasó
@@ -104,15 +104,15 @@ public class MarginService {
     private volatile Map<UUID, UUID> padreDe = Map.of();
 
     /** Tope de niveles al subir por el árbol: un ciclo metido a mano colgaría cada ficha del catálogo. */
-    private static final int PROFUNDIDAD_MAXIMA = 12;
+    private static final int MAX_DEPTH = 12;
 
     /** Ajuste MOQ por defecto, cuando la fila única (id=1) no está en la base. */
-    private static final boolean MOQ_ACTIVO_POR_DEFECTO = true;
-    private static final BigDecimal MOQ_FACTOR_POR_DEFECTO = new BigDecimal("50");
+    private static final boolean DEFAULT_MOQ_ACTIVE = true;
+    private static final BigDecimal DEFAULT_MOQ_FACTOR = new BigDecimal("50");
 
     /** Ajuste MOQ cacheado (se refresca con el mismo ciclo que las reglas). Por defecto: activo al 50%. */
-    private volatile boolean moqEnabled = MOQ_ACTIVO_POR_DEFECTO;
-    private volatile BigDecimal moqFactorPercent = MOQ_FACTOR_POR_DEFECTO;
+    private volatile boolean moqEnabled = DEFAULT_MOQ_ACTIVE;
+    private volatile BigDecimal moqFactorPercent = DEFAULT_MOQ_FACTOR;
 
     @PostConstruct
     public void warm() {
@@ -164,7 +164,7 @@ public class MarginService {
         // un ámbito da coincidencia se devuelve, sin mirar los menos específicos.
         for (PriceRuleScope scope : PriceRuleScope.values()) {
             Optional<PriceRuleEntity> match = scope == PriceRuleScope.CATEGORY
-                    ? porCategoriaMasCercana(ids.categoryId(), channel, country, costUsd)
+                    ? byNearestCategory(ids.categoryId(), channel, country, costUsd)
                     : bestMatch(scope, targetsFor(scope, ids), channel, country, costUsd);
             if (match.isPresent())
                 return match;
@@ -176,11 +176,11 @@ public class MarginService {
      * Sube desde la categoría del producto hacia la raíz y devuelve la regla del PRIMER nivel que tenga alguna:
      * el nivel manda antes que el país, el rango de coste o la posición, que solo desempatan dentro de un nivel.
      */
-    private Optional<PriceRuleEntity> porCategoriaMasCercana(UUID categoryId, PriceRuleChannel channel, String country,
+    private Optional<PriceRuleEntity> byNearestCategory(UUID categoryId, PriceRuleChannel channel, String country,
             BigDecimal costUsd) {
         Set<UUID> vistas = new HashSet<>();
         UUID actual = categoryId;
-        for (int nivel = 0; actual != null && nivel < PROFUNDIDAD_MAXIMA && vistas.add(actual); nivel++) {
+        for (int level = 0; actual != null && level < MAX_DEPTH && vistas.add(actual); level++) {
             Optional<PriceRuleEntity> match = bestMatch(PriceRuleScope.CATEGORY, Set.of(actual), channel, country,
                     costUsd);
             if (match.isPresent()) {
@@ -288,10 +288,10 @@ public class MarginService {
         // Se carga PRIMERO y se sustituye después: entre el vaciado y la carga había una ventana —un viaje
         // a la base de datos— en la que el catálogo no tenía ninguna regla y se tarificaba a coste.
         List<PriceRuleEntity> recargadas = List.copyOf(repository.findByActiveTrueOrderByPositionAsc());
-        Map<UUID, UUID> arbol = new HashMap<>();
+        Map<UUID, UUID> tree = new HashMap<>();
         for (Object[] fila : categoryRepository.findParentIds()) {
             if (fila[1] != null) {
-                arbol.put((UUID) fila[0], (UUID) fila[1]);
+                tree.put((UUID) fila[0], (UUID) fila[1]);
             }
         }
 
@@ -308,15 +308,15 @@ public class MarginService {
         //
         // En producción la fila existe, así que no cambia nada hoy; pero si alguien la borra, el servicio
         // aplicaría el valor viejo hasta reiniciar, sin que nada lo delate.
-        moqRepository.findById((short) 1).ifPresentOrElse(ajuste -> {
-            moqEnabled = ajuste.isEnabled();
-            moqFactorPercent = ajuste.getFactorPercent();
+        moqRepository.findById((short) 1).ifPresentOrElse(adjustment -> {
+            moqEnabled = adjustment.isEnabled();
+            moqFactorPercent = adjustment.getFactorPercent();
         }, () -> {
-            moqEnabled = MOQ_ACTIVO_POR_DEFECTO;
-            moqFactorPercent = MOQ_FACTOR_POR_DEFECTO;
+            moqEnabled = DEFAULT_MOQ_ACTIVE;
+            moqFactorPercent = DEFAULT_MOQ_FACTOR;
         });
 
-        padreDe = Map.copyOf(arbol);
+        padreDe = Map.copyOf(tree);
         cache = recargadas;
         cacheStamp = Instant.now();
     }
@@ -351,7 +351,7 @@ public class MarginService {
         e.setFactorPercent(factorPercent);
         e.setUpdatedAt(Instant.now());
         moqRepository.save(e);
-        invalidacion.invalidarEnTodasTrasCommit();
+        invalidation.invalidateEverywhereAfterCommit();
         return new MoqMarginView(enabled, factorPercent);
     }
 

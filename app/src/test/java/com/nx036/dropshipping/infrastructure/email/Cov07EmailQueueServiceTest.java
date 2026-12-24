@@ -76,13 +76,13 @@ class Cov07EmailQueueServiceTest {
         // El barrido RECLAMA la fila antes de enviar (UPDATE condicional que solo prospera si sigue en
         // PENDING): es lo que impide que dos réplicas manden el mismo correo al cliente. Aquí se simula
         // que la reclama siempre este barrido; el caso de perder la carrera se cubre aparte.
-        lenient().when(repo.reclamarParaEnvio(any())).thenReturn(1);
+        lenient().when(repo.claimForSending(any())).thenReturn(1);
     }
 
     /* ==================== encolado ==================== */
 
     @Test
-    void alEncolarSeRenderizaLaPlantillaConSusVariablesYLaFilaNacePendiente() {
+    void enqueuingRendersTheTemplateWithItsVariablesAndTheRowStartsPending() {
         OutboundEmailEntity email = service.enqueue("u@example.com", "Bienvenida", "<p th:text=\"${name}\">x</p>",
                 Map.of("name", "Ana"));
 
@@ -95,18 +95,18 @@ class Cov07EmailQueueServiceTest {
     }
 
     @Test
-    void sinImagenesIncrustadasLaColumnaQuedaVacia() {
-        OutboundEmailEntity sinMapa = service.enqueue("u@example.com", "r@example.com", "S", "t", Map.of());
-        OutboundEmailEntity mapaVacio = service.enqueue("u@example.com", null, "S", "t", Map.of(), Map.of());
+    void withoutEmbeddedImagesTheColumnStaysEmpty() {
+        OutboundEmailEntity withoutMap = service.enqueue("u@example.com", "r@example.com", "S", "t", Map.of());
+        OutboundEmailEntity emptyMap = service.enqueue("u@example.com", null, "S", "t", Map.of(), Map.of());
 
         // null (no la cadena "{}") para que la columna quede realmente vacía en base de datos.
-        assertThat(sinMapa.getInlineImages()).isNull();
-        assertThat(mapaVacio.getInlineImages()).isNull();
-        assertThat(sinMapa.getReplyTo()).isEqualTo("r@example.com");
+        assertThat(withoutMap.getInlineImages()).isNull();
+        assertThat(emptyMap.getInlineImages()).isNull();
+        assertThat(withoutMap.getReplyTo()).isEqualTo("r@example.com");
     }
 
     @Test
-    void lasImagenesIncrustadasSePersistenComoJsonParaElEnvioDiferido() {
+    void embeddedImagesArePersistedAsJsonForTheDeferredSend() {
         OutboundEmailEntity email = service.enqueue("u@example.com", null, "S", "t", Map.of(),
                 Map.of("img1", "http://cdn/1.jpg"));
 
@@ -116,7 +116,7 @@ class Cov07EmailQueueServiceTest {
     /* ==================== envío ==================== */
 
     @Test
-    void unCorreoEnviadoQuedaMarcadoComoSentConSuFecha() throws Exception {
+    void aSentEmailIsMarkedAsSentWithItsDate() throws Exception {
         pending("<p>sin imágenes</p>", "emails/welcome", null, null);
 
         service.dispatchPending();
@@ -136,16 +136,16 @@ class Cov07EmailQueueServiceTest {
     @ParameterizedTest(name = "{0} → {1}")
     @CsvSource(nullValues = "SIN_PLANTILLA", value = {"emails/invoice, billing@nexadrop.local",
             "emails/contact-ack, support@nexadrop.local", "SIN_PLANTILLA, noreply@nexadrop.local"})
-    void elRemitenteLoDecideLaPlantillaDelCorreo(String plantilla, String remitenteEsperado) throws Exception {
-        pending("<p>x</p>", plantilla, null, null);
+    void theSenderIsDecidedByTheEmailTemplate(String template, String expectedSender) throws Exception {
+        pending("<p>x</p>", template, null, null);
 
         service.dispatchPending();
 
-        assertThat(((InternetAddress) message.getFrom()[0]).getAddress()).isEqualTo(remitenteEsperado);
+        assertThat(((InternetAddress) message.getFrom()[0]).getAddress()).isEqualTo(expectedSender);
     }
 
     @Test
-    void elReplyToPropioMandaSobreElRemitente() throws Exception {
+    void anOwnReplyToTakesPrecedenceOverTheSender() throws Exception {
         pending("<p>x</p>", "emails/welcome", null, "soporte@cliente.com");
 
         service.dispatchPending();
@@ -154,7 +154,7 @@ class Cov07EmailQueueServiceTest {
     }
 
     @Test
-    void unReplyToEnBlancoSeIgnoraYSeRespondeAlRemitente() throws Exception {
+    void aBlankReplyToIsIgnoredAndRepliesGoToTheSender() throws Exception {
         pending("<p>x</p>", "emails/welcome", null, "   ");
 
         service.dispatchPending();
@@ -163,7 +163,7 @@ class Cov07EmailQueueServiceTest {
     }
 
     @Test
-    void unFalloDeEnvioCuentaElIntentoYDejaLaFilaEnColaSinPropagarLaExcepcion() {
+    void aSendFailureCountsTheAttemptAndKeepsTheRowQueuedWithoutThrowing() {
         OutboundEmailEntity email = pending("<p>x</p>", "emails/welcome", null, null);
         email.setAttemptCount(2);
         doThrow(new IllegalStateException("SMTP caído")).when(mailSender).send(any(MimeMessage.class));
@@ -180,7 +180,7 @@ class Cov07EmailQueueServiceTest {
     }
 
     @Test
-    void unRateLimitDelProveedorAplazaElCorreoYNoLoDescartaNuncaPorMuchosIntentos() {
+    void aProviderRateLimitPostponesTheEmailAndNeverDiscardsItForAttempts() {
         OutboundEmailEntity email = pending("<p>x</p>", "emails/welcome", null, null);
         email.setAttemptCount(50); // ya lleva muchísimos intentos...
         doThrow(new RuntimeException("Failed messages: org.eclipse.angus.mail.smtp.SMTPSendFailedException: "
@@ -196,7 +196,7 @@ class Cov07EmailQueueServiceTest {
     }
 
     @Test
-    void unErrorPermanenteDescartaElCorreoAlPrimerIntento() {
+    void aPermanentErrorDiscardsTheEmailOnTheFirstAttempt() {
         OutboundEmailEntity email = pending("<p>x</p>", "emails/welcome", null, null);
         doThrow(new RuntimeException("550 5.1.1 <destino@example.com>: user unknown")).when(mailSender)
                 .send(any(MimeMessage.class));
@@ -210,7 +210,7 @@ class Cov07EmailQueueServiceTest {
     }
 
     @Test
-    void unFalloTemporalSeRindeCuandoElCorreoYaEsDemasiadoViejo() {
+    void aTemporaryFailureGivesUpWhenTheEmailIsAlreadyTooOld() {
         OutboundEmailEntity email = pending("<p>x</p>", "emails/welcome", null, null);
         email.setCreatedAt(Instant.now().minus(Duration.ofHours(25))); // lleva más de 24 h reintentando
         doThrow(new RuntimeException("451 4.7.1 Ratelimit exceeded")).when(mailSender).send(any(MimeMessage.class));
@@ -223,7 +223,7 @@ class Cov07EmailQueueServiceTest {
     /* ==================== imágenes incrustadas (CID) ==================== */
 
     @Test
-    void unCidQueCoincideConUnIconoEmpaquetadoNoSeBuscaEnElStorage() {
+    void aCidMatchingABundledIconIsNotLookedUpInStorage() {
         // truck.png existe en src/main/resources/email-icons: gana al mapa de imágenes del storage.
         pending("<img src=\"cid:truck\">", "emails/welcome", "{\"truck\":\"http://cdn/otra.jpg\"}", null);
 
@@ -233,7 +233,7 @@ class Cov07EmailQueueServiceTest {
     }
 
     @Test
-    void unCidQueNoEsIconoSeResuelveContraLasImagenesDelStorage() {
+    void aCidThatIsNotAnIconIsResolvedAgainstStorageImages() {
         pending("<img src=\"cid:foto1\">", "emails/invoice", "{\"foto1\":\"http://cdn/1.jpg\"}", null);
         when(storage.bytesFromPublicUrl("http://cdn/1.jpg")).thenReturn(new byte[]{9, 9, 9});
 
@@ -243,7 +243,7 @@ class Cov07EmailQueueServiceTest {
     }
 
     @Test
-    void unCidSinUrlDeclaradaNoSeDescargaYElCorreoSaleIgual() {
+    void aCidWithoutDeclaredUrlIsNotDownloadedAndTheEmailStillGoesOut() {
         OutboundEmailEntity email = pending("<img src=\"cid:huerfano\">", "emails/invoice", "{}", null);
 
         service.dispatchPending();
@@ -253,7 +253,7 @@ class Cov07EmailQueueServiceTest {
     }
 
     @Test
-    void unaImagenQueElStorageNoDevuelveNoRompeElEnvio() {
+    void anImageStorageDoesNotReturnDoesNotBreakTheSend() {
         OutboundEmailEntity email = pending("<img src=\"cid:foto1\">", "emails/invoice",
                 "{\"foto1\":\"http://externo/1.jpg\"}", null);
         when(storage.bytesFromPublicUrl("http://externo/1.jpg")).thenReturn(new byte[0]);
@@ -264,7 +264,7 @@ class Cov07EmailQueueServiceTest {
     }
 
     @Test
-    void unJsonDeImagenesCorruptoSeIgnoraYElCorreoSeEnviaIgual() {
+    void aCorruptImageJsonIsIgnoredAndTheEmailIsStillSent() {
         OutboundEmailEntity email = pending("<img src=\"cid:foto1\">", "emails/invoice", "esto-no-es-json", null);
 
         service.dispatchPending();
@@ -274,7 +274,7 @@ class Cov07EmailQueueServiceTest {
     }
 
     @Test
-    void seRecogenTodosLosCidDistintosDelHtmlUnaSolaVez() {
+    void allDistinctCidsOfTheHtmlAreCollectedOnce() {
         pending("<img src=\"cid:foto1\"><img src=\"cid:foto1\"><img src=\"cid:foto2\">", "emails/invoice",
                 "{\"foto1\":\"http://cdn/1.jpg\",\"foto2\":\"http://cdn/2.jpg\"}", null);
         when(storage.bytesFromPublicUrl(anyString())).thenReturn(new byte[]{1});
@@ -287,7 +287,7 @@ class Cov07EmailQueueServiceTest {
     }
 
     @Test
-    void unCuerpoNuloNoRompeElBarrido() {
+    void aNullBodyDoesNotBreakTheSweep() {
         OutboundEmailEntity email = pending(null, "emails/welcome", null, null);
 
         service.dispatchPending();

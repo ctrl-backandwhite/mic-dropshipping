@@ -35,7 +35,7 @@ public class CaptchaService {
 
     private static final String ALGORITHM = "SHA-256";
     private static final String HMAC_ALGORITHM = "HmacSHA256";
-    private static final String CLAVE_GASTADA = "nx036:captcha:";
+    private static final String SPENT_KEY = "nx036:captcha:";
     private final SecureRandom secureRandom = new SecureRandom();
 
     /**
@@ -147,15 +147,15 @@ public class CaptchaService {
      * Gasta la solución en esta réplica y, con Redis, en todas. Sin Redis (o caído) queda la memoria local: mejor
      * admitir un reintento en otra réplica que dejar a la gente sin poder enviar el formulario.
      */
-    private boolean primerUso(String firma) {
-        if (consumed.asMap().putIfAbsent(firma, Boolean.TRUE) != null) {
+    private boolean primerUso(String signature) {
+        if (consumed.asMap().putIfAbsent(signature, Boolean.TRUE) != null) {
             return false;
         }
         if (redis == null) {
             return true;
         }
         try {
-            return !Boolean.FALSE.equals(redis.opsForValue().setIfAbsent(CLAVE_GASTADA + firma, "1",
+            return !Boolean.FALSE.equals(redis.opsForValue().setIfAbsent(SPENT_KEY + signature, "1",
                     Duration.ofSeconds(expirySeconds + 60)));
         } catch (DataAccessException e) {
             log.warn("CAPTCHA: Redis no disponible, el uso único queda solo en esta réplica: {}", e.getMessage());

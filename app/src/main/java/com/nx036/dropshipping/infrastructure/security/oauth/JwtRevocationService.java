@@ -24,7 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * mismo costo O(1) por verificación.
  *
  * Redis (StringRedisTemplate) es la vía rápida y compartida, pero puede desalojar
- * claves: cada revocación se guarda además en la base ({@link RevocacionesGuardadas}),
+ * claves: cada revocación se guarda además en la base ({@link StoredRevocations}),
  * que se consulta como mucho cada 30 s por sujeto y réplica. Manda la más reciente.
  *
  * Llamado desde:
@@ -48,20 +48,20 @@ public class JwtRevocationService {
     private static final Duration TTL = Duration.ofDays(15);
 
     /** Cuánto se recuerda lo que dijo la base: acota las consultas sin retrasar una revocación hecha aquí. */
-    private static final Duration MEMORIA_DE_LA_BASE = Duration.ofSeconds(30);
-    private static final long SIN_REVOCAR = -1;
+    private static final Duration DATABASE_MEMORY = Duration.ofSeconds(30);
+    private static final long NOT_REVOKED = -1;
 
     private final StringRedisTemplate redis;
-    private final RevocacionesGuardadas guardadas;
+    private final StoredRevocations storedOnes;
     private final Cache<String, Long> deLaBase = Caffeine.newBuilder().maximumSize(100_000)
-            .expireAfterWrite(MEMORIA_DE_LA_BASE).build();
+            .expireAfterWrite(DATABASE_MEMORY).build();
     private final ConcurrentHashMap<String, Long> fallback = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Long> usedJtis = new ConcurrentHashMap<>();
 
     public JwtRevocationService(@Autowired(required = false) StringRedisTemplate redis,
-            RevocacionesGuardadas guardadas) {
+            StoredRevocations storedOnes) {
         this.redis = redis;
-        this.guardadas = guardadas;
+        this.storedOnes = storedOnes;
         if (redis == null) {
             log.warn("Redis not configured — JWT revocation will use in-memory fallback (NOT for production)");
         }
@@ -86,7 +86,7 @@ public class JwtRevocationService {
         if (clientId == null || clientId.isBlank())
             return;
         long now = Instant.now().getEpochSecond();
-        guarda(clientId, now);
+        store(clientId, now);
         if (redis == null) {
             fallback.put(clientId, now);
         } else {
@@ -155,11 +155,11 @@ public class JwtRevocationService {
      */
     private Long leerRevocacion(String clientId) {
         Long rapida = leerDeRedis(clientId);
-        long duradera = deLaBase.get(clientId, this::leerDeLaBase);
-        if (duradera == SIN_REVOCAR) {
+        long durable = deLaBase.get(clientId, this::leerDeLaBase);
+        if (durable == NOT_REVOKED) {
             return rapida;
         }
-        return rapida == null || duradera > rapida ? duradera : rapida;
+        return rapida == null || durable > rapida ? durable : rapida;
     }
 
     private Long leerDeRedis(String clientId) {
@@ -181,17 +181,17 @@ public class JwtRevocationService {
     /** Si la base falla, se sigue con lo que diga Redis: tumbar toda la autenticación sería peor. */
     private Long leerDeLaBase(String clientId) {
         try {
-            return guardadas.busca(clientId).orElse(SIN_REVOCAR);
+            return storedOnes.lookUp(clientId).orElse(NOT_REVOKED);
         } catch (RuntimeException e) {
             log.warn("::> [REVOCACION] No se puede leer la revocación guardada de {} ({})", clientId,
                     e.getClass().getSimpleName());
-            return SIN_REVOCAR;
+            return NOT_REVOKED;
         }
     }
 
-    private void guarda(String clientId, long epoch) {
+    private void store(String clientId, long epoch) {
         try {
-            guardadas.guarda(clientId, epoch);
+            storedOnes.store(clientId, epoch);
         } catch (RuntimeException e) {
             log.warn("::> [REVOCACION] La revocación de {} no queda guardada en la base ({}): solo en Redis", clientId,
                     e.getClass().getSimpleName());

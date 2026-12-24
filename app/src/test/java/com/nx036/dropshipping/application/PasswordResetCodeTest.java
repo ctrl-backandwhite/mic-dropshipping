@@ -50,7 +50,7 @@ class PasswordResetCodeTest {
 
     private static final String EMAIL = "ana@x.com";
     private static final String NEW_PASSWORD = "Str0ngP@ssword!";
-    private static final Pattern SEIS_CIFRAS = Pattern.compile("(?<!\\d)\\d{6}(?!\\d)");
+    private static final Pattern SIX_DIGITS = Pattern.compile("(?<!\\d)\\d{6}(?!\\d)");
 
     private final UserRepository userRepository = mock(UserRepository.class);
     private final PasswordResetTokenRepository tokens = mock(PasswordResetTokenRepository.class);
@@ -70,7 +70,7 @@ class PasswordResetCodeTest {
 
     @BeforeEach
     @SuppressWarnings("unchecked")
-    void pedirElCodigo() {
+    void requestTheCode() {
         useCase = new UserUseCaseImpl(userRepository, tokens, userJpa, encoder, new PasswordPolicy(), email, audit,
                 mock(UserUpdateMapper.class), mock(UserAddressRepository.class), revocation,
                 mock(com.nx036.dropshipping.infrastructure.persistence.repository.WebSessionRepository.class));
@@ -92,8 +92,8 @@ class PasswordResetCodeTest {
         fila.setCreatedAt(Instant.now());
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
         verify(email).enqueue(eq(EMAIL), anyString(), anyString(), vars.capture());
-        String cuerpo = (String) vars.getValue().get("bodyHtml");
-        Matcher m = SEIS_CIFRAS.matcher(cuerpo);
+        String body = (String) vars.getValue().get("bodyHtml");
+        Matcher m = SIX_DIGITS.matcher(body);
         assertThat(m.find()).as("el correo lleva el código de 6 cifras bien visible").isTrue();
         codigo = m.group();
         enlace = ((String) vars.getValue().get("ctaUrl")).replaceAll(".*token=", "");
@@ -101,13 +101,13 @@ class PasswordResetCodeTest {
                 .thenReturn(Optional.of(fila));
     }
 
-    private static String otroCodigo(String codigo) {
+    private static String anotherCode(String codigo) {
         return "000000".equals(codigo) ? "111111" : "000000";
     }
 
     @Test
     @DisplayName("pedir el reset guarda el código CON HASH (nunca en claro) y deja el enlace funcionando")
-    void guardaElHash() {
+    void storesTheHash() {
         assertThat(codigo).hasSize(6);
         assertThat(fila.getCodeHash()).isNotBlank().doesNotContain(codigo).hasSize(64);
         assertThat(fila.getCodeAttempts()).isZero();
@@ -117,7 +117,7 @@ class PasswordResetCodeTest {
 
     @Test
     @DisplayName("código correcto: cambia la contraseña, consume la fila, revoca sesiones y audita")
-    void codigoCorrecto() {
+    void correctCode() {
         useCase.confirmPasswordResetWithCode(EMAIL, codigo, NEW_PASSWORD);
 
         assertThat(encoder.matches(NEW_PASSWORD, user.getPasswordHash())).isTrue();
@@ -130,15 +130,15 @@ class PasswordResetCodeTest {
 
     @Test
     @DisplayName("código con espacios alrededor (pegado del correo) también vale")
-    void codigoConEspacios() {
+    void codeWithSpaces() {
         useCase.confirmPasswordResetWithCode(EMAIL.toUpperCase(), "  " + codigo + " ", NEW_PASSWORD);
         assertThat(fila.getConsumedAt()).isNotNull();
     }
 
     @Test
     @DisplayName("código incorrecto: error genérico, cuenta el intento y NO cambia la contraseña")
-    void codigoIncorrecto() {
-        assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, otroCodigo(codigo), NEW_PASSWORD))
+    void incorrectCode() {
+        assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, anotherCode(codigo), NEW_PASSWORD))
                 .isInstanceOf(BusinessException.class).hasMessage("Invalid or expired token");
 
         assertThat(fila.getCodeAttempts()).isEqualTo(1);
@@ -149,9 +149,9 @@ class PasswordResetCodeTest {
 
     @Test
     @DisplayName("al 5.º fallo la fila queda consumida: ni el código bueno la reabre (fuerza bruta de 1e6)")
-    void cincoIntentos() {
+    void fiveAttempts() {
         for (int i = 0; i < 5; i++) {
-            assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, otroCodigo(codigo), NEW_PASSWORD))
+            assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, anotherCode(codigo), NEW_PASSWORD))
                     .isInstanceOf(BusinessException.class);
         }
         assertThat(fila.getCodeAttempts()).isEqualTo(5);
@@ -172,7 +172,7 @@ class PasswordResetCodeTest {
      */
     @Test
     @DisplayName("con 10 fallos en 24 h entre todas las solicitudes, ni el código bueno vale hasta el día siguiente")
-    void topeDeFallosPorCuenta() {
+    void failureCapPerAccount() {
         when(tokens.sumCodeAttemptsSince(eq(userId), any(Instant.class))).thenReturn(10L);
 
         assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, codigo, NEW_PASSWORD))
@@ -184,7 +184,7 @@ class PasswordResetCodeTest {
 
     @Test
     @DisplayName("por debajo del tope diario el código bueno sigue valiendo")
-    void bajoElTopeDeFallos() {
+    void underTheFailureCap() {
         when(tokens.sumCodeAttemptsSince(eq(userId), any(Instant.class))).thenReturn(9L);
 
         useCase.confirmPasswordResetWithCode(EMAIL, codigo, NEW_PASSWORD);
@@ -194,7 +194,7 @@ class PasswordResetCodeTest {
 
     @Test
     @DisplayName("el código caduca a los 15 minutos aunque el enlace dure 30")
-    void codigoCaducado() {
+    void expiredCode() {
         fila.setCreatedAt(Instant.now().minus(16, ChronoUnit.MINUTES));
 
         assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, codigo, NEW_PASSWORD))
@@ -204,7 +204,7 @@ class PasswordResetCodeTest {
 
     @Test
     @DisplayName("email inexistente: el MISMO error que un código malo, sin revelar si la cuenta existe")
-    void emailInexistente() {
+    void unknownEmail() {
         when(userRepository.findByEmail("nadie@x.com")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode("nadie@x.com", "123456", NEW_PASSWORD))
@@ -213,7 +213,7 @@ class PasswordResetCodeTest {
 
     @Test
     @DisplayName("cuenta sin ninguna solicitud vigente: mismo error genérico")
-    void sinSolicitudVigente() {
+    void noPendingRequest() {
         when(tokens.findFirstByUser_IdAndConsumedAtIsNullAndCodeHashIsNotNullOrderByCreatedAtDesc(userId))
                 .thenReturn(Optional.empty());
 
@@ -223,7 +223,7 @@ class PasswordResetCodeTest {
 
     @Test
     @DisplayName("un código que no son 6 cifras no llega a mirar la base: error genérico")
-    void formatoMalo() {
+    void badFormat() {
         assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, "12ab56", NEW_PASSWORD))
                 .isInstanceOf(BusinessException.class).hasMessage("Invalid or expired token");
         assertThat(fila.getCodeAttempts()).isZero();
@@ -231,7 +231,7 @@ class PasswordResetCodeTest {
 
     @Test
     @DisplayName("contraseña débil: se rechaza SIN gastar un intento del código")
-    void contrasenaDebil() {
+    void weakPassword() {
         assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, codigo, "weak"))
                 .isInstanceOf(BusinessException.class);
         assertThat(fila.getCodeAttempts()).isZero();
@@ -240,7 +240,7 @@ class PasswordResetCodeTest {
 
     @Test
     @DisplayName("el enlace de siempre sigue funcionando con el token del correo")
-    void elEnlaceSigueFuncionando() {
+    void theLinkStillWorks() {
         when(tokens.findByTokenHash(fila.getTokenHash())).thenReturn(Optional.of(fila));
         fila.setUser(UserEntity.builder().build());
         fila.getUser().setId(userId);
@@ -253,7 +253,7 @@ class PasswordResetCodeTest {
 
     @Test
     @DisplayName("pedir otro reset invalida el token anterior (también su código)")
-    void tokenViejoInvalidado() {
+    void oldTokenInvalidated() {
         useCase.requestPasswordReset(EMAIL);
 
         // consumeAllActiveForUser corre en cada solicitud: la inicial y esta. Es lo que deja sin efecto el

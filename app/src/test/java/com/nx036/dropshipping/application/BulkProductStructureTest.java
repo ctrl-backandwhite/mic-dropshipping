@@ -61,7 +61,7 @@ class BulkProductStructureTest {
     // ---------------------------------------------------------------- ejes de variación
 
     @Test
-    void losEjesDeclaradosConservanSuOrdenYLaFotoDeCadaValor() {
+    void declaredAxesKeepTheirOrderAndEachValuesPhoto() {
         BulkProductDtoIn r = row();
         r.setVariantAxes(List.of(axis("Color", List.of("Rojo", "Azul"), Map.of("Rojo", "https://cdn/rojo.jpg")),
                 axis("Talla", List.of("M", "L"), null)));
@@ -77,7 +77,7 @@ class BulkProductStructureTest {
     }
 
     @Test
-    void unEjeSinNombreSeDescartaSinRomperLaNumeracionDelResto() {
+    void anUnnamedAxisIsDroppedWithoutBreakingTheOthersNumbering() {
         BulkProductDtoIn r = row();
         r.setVariantAxes(List.of(axis("   ", List.of("x"), null), axis("Talla", List.of("M"), null)));
 
@@ -89,7 +89,7 @@ class BulkProductStructureTest {
     }
 
     @Test
-    void sinEjesDeclaradosSeDerivanDeLosValoresDeLasVariantes() {
+    void withoutDeclaredAxesTheyAreDerivedFromVariantValues() {
         // Sin esto, un alta que sólo trae variantes se queda sin selector en la ficha y el comprador no
         // puede elegir color ni talla.
         BulkProductDtoIn r = row();
@@ -106,7 +106,7 @@ class BulkProductStructureTest {
     }
 
     @Test
-    void losEjesDeclaradosMandanSobreLosQueSePodrianDerivar() {
+    void declaredAxesOverrideTheDerivableOnes() {
         BulkProductDtoIn r = row();
         r.setVariantAxes(List.of(axis("Talla", List.of("M", "L"), null)));
         r.setVariants(List.of(variant("SKU-1", "70.00", 1, Map.of("Color", "Rojo"))));
@@ -115,25 +115,25 @@ class BulkProductStructureTest {
     }
 
     @Test
-    void unValorDeVarianteEnBlancoNoGeneraUnEjeVacio() {
+    void aBlankVariantValueGeneratesNoEmptyAxis() {
         BulkProductDtoIn r = row();
-        LinkedHashMap<String, String> valores = new LinkedHashMap<>();
-        valores.put("Color", "   ");
-        valores.put("  ", "Rojo");
-        r.setVariants(List.of(variant("SKU-1", "70.00", 1, valores)));
+        LinkedHashMap<String, String> values = new LinkedHashMap<>();
+        values.put("Color", "   ");
+        values.put("  ", "Rojo");
+        r.setVariants(List.of(variant("SKU-1", "70.00", 1, values)));
 
         assertThat(BulkProductStructure.variantOptionsOf(r)).isEmpty();
     }
 
     @Test
-    void unaFilaSinEjesNiVariantesNoTieneSelector() {
+    void aRowWithoutAxesOrVariantsHasNoSelector() {
         assertThat(BulkProductStructure.variantOptionsOf(row())).isEmpty();
     }
 
     // ---------------------------------------------------------------- variantes
 
     @Test
-    void cadaVarianteConservaSuPropioPrecio() {
+    void eachVariantKeepsItsOwnPrice() {
         // Un producto de 1688 con varios colores no cuesta lo mismo en todos; cobrar un precio único
         // haría perder dinero en los caros.
         BulkProductDtoIn r = row();
@@ -147,7 +147,7 @@ class BulkProductStructureTest {
     }
 
     @Test
-    void unaVarianteSinPrecioPropioHeredaElDelProducto() {
+    void aVariantWithoutOwnPriceInheritsTheProducts() {
         BulkProductDtoIn r = row();
         r.setVariants(List.of(variant("SKU-R", null, 10, null)));
 
@@ -156,7 +156,7 @@ class BulkProductStructureTest {
     }
 
     @Test
-    void unaVarianteSinSkuRecibeUnoDerivadoDelIdentificadorExterno() {
+    void aVariantWithoutSkuGetsOneDerivedFromTheExternalId() {
         // Hace falta para poder emparejarla en una reimportación posterior (pesos, imágenes...).
         BulkProductDtoIn r = row();
         r.setVariants(List.of(variant(null, "70.00", 1, null), variant("  ", "70.00", 1, null)));
@@ -168,7 +168,7 @@ class BulkProductStructureTest {
     }
 
     @Test
-    void sinVariantesDeclaradasSeCreaUnaPorDefectoParaQueElProductoSePuedaComprar() {
+    void withoutVariantsADefaultOneIsCreatedSoProductIsPurchasable() {
         List<IngestVariant> variants = BulkProductStructure.variantsOf(row(), "1688-1", "Reloj", FALLBACK);
 
         assertThat(variants).hasSize(1);
@@ -177,7 +177,7 @@ class BulkProductStructureTest {
     }
 
     @Test
-    void elStockNoSeInventaCuandoElProveedorNoLoDeclara() {
+    void stockIsNotMadeUpWhenTheSupplierDoesNotDeclareIt() {
         // DROP-680: un stock inventado vende lo que no se puede servir.
         BulkProductDtoIn r = row();
         r.setVariants(List.of(variant("SKU-R", "70.00", null, null)));
@@ -189,7 +189,7 @@ class BulkProductStructureTest {
     // ---------------------------------------------------------------- tramos de precio
 
     @Test
-    void losTramosSePersistenTalComoLosDeclaraElProveedor() {
+    void tiersArePersistedAsTheSupplierDeclaresThem() {
         BulkProductDtoIn r = row();
         r.setTieredPricing(List.of(tier(1, 9, "80.00", "CNY"), tier(10, null, "62.50", "CNY")));
 
@@ -203,16 +203,16 @@ class BulkProductStructureTest {
     }
 
     @Test
-    void sinTramosNoSeInventaNingunDescuentoPorVolumen() {
+    void withoutTiersNoVolumeDiscountIsMadeUp() {
         assertThat(BulkProductStructure.priceTiersOf(row(), FALLBACK)).isEmpty();
 
-        BulkProductDtoIn vacios = row();
-        vacios.setTieredPricing(List.of());
-        assertThat(BulkProductStructure.priceTiersOf(vacios, FALLBACK)).isEmpty();
+        BulkProductDtoIn emptyOnes = row();
+        emptyOnes.setTieredPricing(List.of());
+        assertThat(BulkProductStructure.priceTiersOf(emptyOnes, FALLBACK)).isEmpty();
     }
 
     @Test
-    void unTramoIncompletoSeCompletaConLosValoresPorDefecto() {
+    void anIncompleteTierIsFilledWithDefaults() {
         BulkProductDtoIn r = row();
         r.setTieredPricing(List.of(tier(null, null, null, null)));
 

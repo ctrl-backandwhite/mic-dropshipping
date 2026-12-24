@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.common.infrastructure.security.ClientIpResolver;
-import com.nx036.dropshipping.common.infrastructure.security.GeolocalizacionDelCdn;
+import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserSessionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserSessionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.WebSessionRepository;
@@ -41,7 +41,7 @@ public class DeviceSessionService {
 
     private final UserSessionRepository repository;
     private final WebSessionRepository webSessionRepository;
-    private final GeolocalizacionDelCdn cdn;
+    private final CdnGeolocation cdn;
     @Value("${nexadrop.security.trusted-proxy-count:1}")
     private int trustedProxyCount;
 
@@ -70,15 +70,15 @@ public class DeviceSessionService {
 
     private UUID registra(UUID userId, HttpServletRequest req, HttpServletResponse res, Instant identificado) {
         String token = readDeviceToken(req);
-        UserSessionEntity existente = token != null ? repository.findByDeviceToken(token).orElse(null) : null;
+        UserSessionEntity existing = token != null ? repository.findByDeviceToken(token).orElse(null) : null;
         UserSessionEntity row;
-        boolean suyo = existente != null && userId.equals(existente.getUserId());
-        if (suyo && existente.getRevokedAt() == null) {
-            row = existente;
-        } else if (suyo) {
+        boolean itsOwn = existing != null && userId.equals(existing.getUserId());
+        if (itsOwn && existing.getRevokedAt() == null) {
+            row = existing;
+        } else if (itsOwn) {
             // Mismo aparato, pero cerrado antes. Se estrena fila en vez de reabrir la vieja: los testigos que se
             // revocaron apuntan a ella, y reabrirla se los devolvería vivos a quien los tuviera.
-            repository.delete(existente);
+            repository.delete(existing);
             repository.flush();
             row = UserSessionEntity.builder().userId(userId).deviceToken(token).createdAt(Instant.now()).build();
         } else {
@@ -87,7 +87,7 @@ public class DeviceSessionService {
             // servidor lo dejaba sin adoptar y el teléfono volvía a darse de alta en CADA entrada.
             // Cuando llega por cookie —o cuando el identificador ya es de otro— se emite uno nuevo, que
             // es como funcionaba y como se le devuelve al navegador.
-            boolean adoptable = token != null && token.equals(req.getHeader(DEVICE_HEADER)) && existente == null;
+            boolean adoptable = token != null && token.equals(req.getHeader(DEVICE_HEADER)) && existing == null;
             token = adoptable ? token : UUID.randomUUID().toString().replace("-", "");
             row = UserSessionEntity.builder().userId(userId).deviceToken(token).createdAt(Instant.now()).build();
         }
@@ -105,10 +105,10 @@ public class DeviceSessionService {
 
     /** ¿Presentó este usuario sus credenciales en ese dispositivo hace menos de {@code margen}? */
     @Transactional(readOnly = true)
-    public boolean recienIdentificado(UUID userId, UUID dispositivo, Duration margen) {
-        Instant desde = Instant.now().minus(margen);
-        return repository.findById(dispositivo).filter(s -> userId.equals(s.getUserId()) && s.getRevokedAt() == null
-                && s.getAuthenticatedAt() != null && s.getAuthenticatedAt().isAfter(desde)).isPresent();
+    public boolean recienIdentificado(UUID userId, UUID device, Duration margin) {
+        Instant from = Instant.now().minus(margin);
+        return repository.findById(device).filter(s -> userId.equals(s.getUserId()) && s.getRevokedAt() == null
+                && s.getAuthenticatedAt() != null && s.getAuthenticatedAt().isAfter(from)).isPresent();
     }
 
     /** Dispositivos conectados (no revocados) del usuario, marcando el actual. */
@@ -127,14 +127,14 @@ public class DeviceSessionService {
         repository.findById(sessionId).filter(s -> userId.equals(s.getUserId())).ifPresent(s -> {
             s.setRevokedAt(Instant.now());
             repository.save(s);
-            webSessionRepository.cierraLasDelDispositivo(sessionId, Instant.now());
+            webSessionRepository.closeThoseOfDevice(sessionId, Instant.now());
         });
     }
 
     /** ¿Está cerrado el dispositivo para el que se emitió el testigo? Si la fila ya no existe, también. */
     @Transactional(readOnly = true)
-    public boolean estaCerrado(UUID dispositivo) {
-        return !repository.existsByIdAndRevokedAtIsNull(dispositivo);
+    public boolean isClosed(UUID device) {
+        return !repository.existsByIdAndRevokedAtIsNull(device);
     }
 
     /** ¿La cookie de dispositivo de esta petición corresponde a una sesión revocada? (enforcement). */

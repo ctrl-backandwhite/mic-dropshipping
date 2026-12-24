@@ -41,7 +41,7 @@ import static org.mockito.Mockito.when;
 @MockitoSettings(strictness = Strictness.STRICT_STUBS)
 class UserTokenServiceTest {
 
-    private static final UUID DISPOSITIVO = UUID.randomUUID();
+    private static final UUID DEVICE = UUID.randomUUID();
     private static final String ISSUER = "https://auth.test.local";
 
     @Mock
@@ -64,9 +64,9 @@ class UserTokenServiceTest {
      * cambia ninguna aserción. El `kid` sí se sigue sorteando en cada prueba, que es lo único que
      * alguna comprueba que sea distinto.
      */
-    private static final KeyPair PAR_RSA = generarParRsa();
+    private static final KeyPair RSA_KEY_PAIR = generateRsaKeyPair();
 
-    private static KeyPair generarParRsa() {
+    private static KeyPair generateRsaKeyPair() {
         try {
             KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA");
             gen.initialize(2048);
@@ -79,7 +79,7 @@ class UserTokenServiceTest {
     @BeforeEach
     void setUp() throws Exception {
         // JWKSource RSA real en memoria → firma y validación reales (NimbusJwtEncoder/Decoder).
-        KeyPair pair = PAR_RSA;
+        KeyPair pair = RSA_KEY_PAIR;
         kid = UUID.randomUUID().toString();
         RSAKey rsaKey = new RSAKey.Builder((RSAPublicKey) pair.getPublic())
                 .privateKey((RSAPrivateKey) pair.getPrivate()).keyID(kid).build();
@@ -99,7 +99,7 @@ class UserTokenServiceTest {
         UUID userId = UUID.randomUUID();
 
         UserTokenService.Tokens tokens = service.issue(userId, "user@test.local", "ADMIN",
-                List.of("ROLE_ADMIN", "ROLE_USER"), DISPOSITIVO);
+                List.of("ROLE_ADMIN", "ROLE_USER"), DEVICE);
 
         assertThat(tokens.expiresInSeconds()).isEqualTo(3600L);
 
@@ -125,7 +125,7 @@ class UserTokenServiceTest {
     void validateAndRotate_acceptsValidRefreshAndConsumesJti() {
         when(jwkKeyService.activeKid()).thenReturn(kid);
         UUID userId = UUID.randomUUID();
-        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DISPOSITIVO)
+        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DEVICE)
                 .refreshToken();
 
         when(revocationService.isStillValid(anyString(), org.mockito.ArgumentMatchers.anyLong())).thenReturn(true);
@@ -145,7 +145,7 @@ class UserTokenServiceTest {
         when(jwkKeyService.activeKid()).thenReturn(kid);
         UUID userId = UUID.randomUUID();
         // El access token (typ=access) no debe aceptarse en /refresh.
-        String accessToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DISPOSITIVO)
+        String accessToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DEVICE)
                 .accessToken();
 
         assertThatThrownBy(() -> service.validateAndRotate(accessToken)).isInstanceOf(BadCredentialsException.class)
@@ -156,7 +156,7 @@ class UserTokenServiceTest {
     void validateAndRotate_rejectsWhenRevoked() {
         when(jwkKeyService.activeKid()).thenReturn(kid);
         UUID userId = UUID.randomUUID();
-        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DISPOSITIVO)
+        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DEVICE)
                 .refreshToken();
 
         when(revocationService.isStillValid(anyString(), org.mockito.ArgumentMatchers.anyLong())).thenReturn(false);
@@ -169,7 +169,7 @@ class UserTokenServiceTest {
     void validateAndRotate_panicRevokesAllWhenJtiReused() {
         when(jwkKeyService.activeKid()).thenReturn(kid);
         UUID userId = UUID.randomUUID();
-        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DISPOSITIVO)
+        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DEVICE)
                 .refreshToken();
 
         when(revocationService.isStillValid(anyString(), org.mockito.ArgumentMatchers.anyLong())).thenReturn(true);

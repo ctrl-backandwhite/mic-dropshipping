@@ -24,74 +24,74 @@ import static org.mockito.Mockito.mock;
  */
 class RateLimitBuildExemptionTest {
 
-    private static final String TESTIGO = "testigo-de-compilacion-0123456789";
-    private static final String CABECERA = "X-Prerender-Token";
-    private static final String FICHA = "/api/catalog/products/gorro-de-lana";
+    private static final String TOKEN = "testigo-de-compilacion-0123456789";
+    private static final String HEADER = "X-Prerender-Token";
+    private static final String PRODUCT_SHEET = "/api/catalog/products/gorro-de-lana";
 
-    private RateLimitFilter filtro;
+    private RateLimitFilter filter;
 
     @BeforeEach
     void setUp() {
-        filtro = new RateLimitFilter();
-        ReflectionTestUtils.setField(filtro, "buildToken", TESTIGO);
-        ReflectionTestUtils.setField(filtro, "buildCapacity", 1200L);
+        filter = new RateLimitFilter();
+        ReflectionTestUtils.setField(filter, "buildToken", TOKEN);
+        ReflectionTestUtils.setField(filter, "buildCapacity", 1200L);
     }
 
     /** Devuelve el estado de la respuesta tras pasar la petición por el filtro. */
-    private MockHttpServletResponse pasa(String metodo, String camino, String testigo) throws Exception {
-        MockHttpServletRequest peticion = new MockHttpServletRequest(metodo, camino);
-        peticion.setRemoteAddr("10.9.9.9");
-        if (testigo != null) {
-            peticion.addHeader(CABECERA, testigo);
+    private MockHttpServletResponse passes(String method, String path, String token) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, path);
+        request.setRemoteAddr("10.9.9.9");
+        if (token != null) {
+            request.addHeader(HEADER, token);
         }
-        MockHttpServletResponse respuesta = new MockHttpServletResponse();
-        filtro.doFilter(peticion, respuesta, mock(FilterChain.class));
-        return respuesta;
+        MockHttpServletResponse reply = new MockHttpServletResponse();
+        filter.doFilter(request, reply, mock(FilterChain.class));
+        return reply;
     }
 
     @Test
     @DisplayName("con el testigo correcto la compilación pasa de las 100 del escaparate")
-    void con_testigo_pasa_del_cupo_del_escaparate() throws Exception {
+    void with_token_goes_beyond_the_storefront_quota() throws Exception {
         for (int i = 0; i < 150; i++) {
-            assertThat(pasa("GET", FICHA, TESTIGO).getStatus())
+            assertThat(passes("GET", PRODUCT_SHEET, TOKEN).getStatus())
                     .as("cortada en la petición %d, que es justo lo que se venía a arreglar", i).isEqualTo(200);
         }
-        assertThat(pasa("GET", FICHA, TESTIGO).getHeader("X-RateLimit-Policy")).isEqualTo("build.prerender");
+        assertThat(passes("GET", PRODUCT_SHEET, TOKEN).getHeader("X-RateLimit-Policy")).isEqualTo("build.prerender");
     }
 
     /** Sigue siendo un cupo, no la ausencia de límite: el día que el testigo se filtre, eso es lo que queda. */
     @Test
     @DisplayName("el cupo de la compilación también se acaba")
-    void el_cupo_de_la_compilacion_tambien_se_acaba() throws Exception {
-        ReflectionTestUtils.setField(filtro, "buildCapacity", 3L);
+    void the_build_quota_also_runs_out() throws Exception {
+        ReflectionTestUtils.setField(filter, "buildCapacity", 3L);
 
         for (int i = 0; i < 3; i++) {
-            assertThat(pasa("GET", FICHA, TESTIGO).getStatus()).isEqualTo(200);
+            assertThat(passes("GET", PRODUCT_SHEET, TOKEN).getStatus()).isEqualTo(200);
         }
 
-        assertThat(pasa("GET", FICHA, TESTIGO).getStatus()).isEqualTo(429);
+        assertThat(passes("GET", PRODUCT_SHEET, TOKEN).getStatus()).isEqualTo(429);
     }
 
     @Test
     @DisplayName("sin testigo se sigue aplicando el límite del escaparate")
-    void sin_testigo_manda_el_escaparate() throws Exception {
+    void without_token_the_storefront_applies() throws Exception {
         for (int i = 0; i < 100; i++) {
-            assertThat(pasa("GET", FICHA, null).getStatus()).isEqualTo(200);
+            assertThat(passes("GET", PRODUCT_SHEET, null).getStatus()).isEqualTo(200);
         }
 
-        MockHttpServletResponse cortada = pasa("GET", FICHA, null);
-        assertThat(cortada.getStatus()).isEqualTo(429);
-        assertThat(cortada.getHeader("X-RateLimit-Policy")).isEqualTo("storefront.web");
+        MockHttpServletResponse throttled = passes("GET", PRODUCT_SHEET, null);
+        assertThat(throttled.getStatus()).isEqualTo(429);
+        assertThat(throttled.getHeader("X-RateLimit-Policy")).isEqualTo("storefront.web");
     }
 
     @Test
     @DisplayName("un testigo que no es el bueno no exime de nada")
-    void testigo_equivocado_no_exime() throws Exception {
+    void wrong_token_does_not_exempt() throws Exception {
         for (int i = 0; i < 100; i++) {
-            pasa("GET", FICHA, "no-es-este");
+            passes("GET", PRODUCT_SHEET, "no-es-este");
         }
 
-        assertThat(pasa("GET", FICHA, "no-es-este").getStatus()).isEqualTo(429);
+        assertThat(passes("GET", PRODUCT_SHEET, "no-es-este").getStatus()).isEqualTo(429);
     }
 
     /**
@@ -100,37 +100,37 @@ class RateLimitBuildExemptionTest {
      */
     @Test
     @DisplayName("el testigo no sirve para nada que no sea un GET")
-    void el_testigo_no_vale_para_escribir() throws Exception {
+    void the_token_is_not_valid_for_writing() throws Exception {
         for (int i = 0; i < 5; i++) {
-            assertThat(pasa("POST", "/api/auth/register", TESTIGO).getStatus()).isEqualTo(200);
+            assertThat(passes("POST", "/api/auth/register", TOKEN).getStatus()).isEqualTo(200);
         }
 
-        MockHttpServletResponse cortada = pasa("POST", "/api/auth/register", TESTIGO);
-        assertThat(cortada.getStatus()).isEqualTo(429);
-        assertThat(cortada.getHeader("X-RateLimit-Policy")).isEqualTo("auth.register");
+        MockHttpServletResponse throttled = passes("POST", "/api/auth/register", TOKEN);
+        assertThat(throttled.getStatus()).isEqualTo(429);
+        assertThat(throttled.getHeader("X-RateLimit-Policy")).isEqualTo("auth.register");
     }
 
     /** Y tampoco un camino fuera del escaparate: la autenticación conserva sus propias reglas. */
     @Test
     @DisplayName("el testigo no toca las reglas de autenticación")
-    void el_testigo_no_toca_la_autenticacion() throws Exception {
+    void the_token_does_not_touch_authentication() throws Exception {
         for (int i = 0; i < 10; i++) {
-            assertThat(pasa("GET", "/api/auth/login", TESTIGO).getStatus()).isEqualTo(200);
+            assertThat(passes("GET", "/api/auth/login", TOKEN).getStatus()).isEqualTo(200);
         }
 
-        assertThat(pasa("GET", "/api/auth/login", TESTIGO).getStatus()).isEqualTo(429);
+        assertThat(passes("GET", "/api/auth/login", TOKEN).getStatus()).isEqualTo(429);
     }
 
     /** Sin testigo configurado la puerta ni existe: es el estado de cualquier entorno que no compile. */
     @Test
     @DisplayName("con el testigo sin configurar, la cabecera no vale nada")
-    void sin_configurar_la_cabecera_no_vale() throws Exception {
-        ReflectionTestUtils.setField(filtro, "buildToken", "");
+    void without_configuration_the_header_is_not_valid() throws Exception {
+        ReflectionTestUtils.setField(filter, "buildToken", "");
 
         for (int i = 0; i < 100; i++) {
-            pasa("GET", FICHA, "");
+            passes("GET", PRODUCT_SHEET, "");
         }
 
-        assertThat(pasa("GET", FICHA, "").getStatus()).isEqualTo(429);
+        assertThat(passes("GET", PRODUCT_SHEET, "").getStatus()).isEqualTo(429);
     }
 }

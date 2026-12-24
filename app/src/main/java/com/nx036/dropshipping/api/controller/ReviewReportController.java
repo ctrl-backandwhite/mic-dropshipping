@@ -32,7 +32,7 @@ public class ReviewReportController {
     @PostMapping("/{id}/report")
     public ResponseEntity<Void> report(@PathVariable UUID id, @Valid @RequestBody ReportReviewDtoIn body,
             Authentication auth, HttpServletRequest request) {
-        limiter.comprueba(request, auth.getName());
+        limiter.check(request, auth.getName());
         service.report(id, UUID.fromString(auth.getName()), body.getReason(), body.getComment());
         return ResponseEntity.noContent().build();
     }

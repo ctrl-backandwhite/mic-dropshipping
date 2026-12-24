@@ -46,7 +46,7 @@ public interface OutboundEmailRepository extends JpaRepository<OutboundEmailEnti
     @Transactional
     @Modifying(clearAutomatically = true)
     @Query("update OutboundEmailEntity e set e.status = 'SENDING' where e.id = :id and e.status = 'PENDING'")
-    int reclamarParaEnvio(@Param("id") UUID id);
+    int claimForSending(@Param("id") UUID id);
 
     /** Deduplicación de campañas: ¿ya se encoló este template a esta dirección desde {@code createdAt}? */
     boolean existsByToAddressAndTemplateAndCreatedAtGreaterThanEqual(String toAddress, String template,

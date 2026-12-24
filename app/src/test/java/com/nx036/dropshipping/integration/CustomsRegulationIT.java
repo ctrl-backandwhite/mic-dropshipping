@@ -60,23 +60,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CustomsRegulationIT extends BaseIntegration {
 
     /** España: Estado miembro de la UE, sujeto al derecho temporal. */
-    private static final String DESTINO_UE = "ES";
+    private static final String EU_DESTINATION = "ES";
     /** Estados Unidos: fuera del territorio aduanero de la Unión, ajeno a esta norma. */
-    private static final String DESTINO_NO_UE = "US";
+    private static final String NON_EU_DESTINATION = "US";
 
     /** [REG] art. 2: 3 EUR por «item». Con el euro a 1,00 USD son 300 céntimos. */
-    private static final int DERECHO_POR_LINEA = 300;
+    private static final int DUTY_PER_LINE = 300;
     /** [REG] art. 2: franquicia de 150 EUR de valor intrínseco. */
-    private static final int FRANQUICIA = 15_000;
+    private static final int ALLOWANCE = 15_000;
 
     /* Subpartidas del SA reales, para que los ejemplos se puedan contrastar con el TARIC. */
     private static final String HS_VAQUEROS = "620342";
-    private static final String HS_CAMISETAS = "610910";
-    private static final String HS_ZAPATOS = "640399";
-    private static final String HS_TRAJES_MUJER = "610419";
+    private static final String TSHIRTS_HS = "610910";
+    private static final String SHOES_HS = "640399";
+    private static final String WOMENS_SUITS_HS = "610419";
     private static final String HS_PERFUME = "330300";
-    private static final String HS_LICOR = "220870";
-    private static final String HS_TABACO = "240220";
+    private static final String LIQUOR_HS = "220870";
+    private static final String TOBACCO_HS = "240220";
 
     @Autowired
     private CustomsDutyLinesService dutyLines;
@@ -95,7 +95,7 @@ class CustomsRegulationIT extends BaseIntegration {
      * es el estado exacto sobre el que se afirma, sin depender de lo que traigan las migraciones.
      */
     @BeforeEach
-    void sembrarLaNormaAduanera() {
+    void seedTheCustomsRegulation() {
         // El euro a 1,00 USD: no se está probando la conversión de divisa, sino la aritmética del arancel.
         // Sembrarlo 1:1 hace que 3 EUR sean 300 céntimos y 150 EUR sean 15.000, tal y como los escribe la
         // norma, y evita que un cambio en la tasa del día haga fallar una prueba de derecho aduanero.
@@ -106,58 +106,58 @@ class CustomsRegulationIT extends BaseIntegration {
         // El servicio de divisas cachea 5 minutos; sin refrescar seguiría viendo la tasa del arranque.
         currencyRates.warm();
 
-        sembrarRegla(DESTINO_UE, "150.00", "EUR", "3.00", "EUR");
+        seedRule(EU_DESTINATION, "150.00", "EUR", "3.00", "EUR");
         // Fuera de la UE no hay derecho temporal: arancel por línea a 0 y sin franquicia configurada.
-        sembrarRegla(DESTINO_NO_UE, "0.00", "USD", "0.00", "USD");
+        seedRule(NON_EU_DESTINATION, "0.00", "USD", "0.00", "USD");
 
         // Sin límites de canal, todo viaja en un bulto. Los tests que necesiten reparto los fijan aparte.
-        limitarBultos(0, 0);
+        limitParcels(0, 0);
     }
 
     /**
      * Regla aduanera del país con todos los recargos comerciales a cero, para que el importe resultante sea
      * exclusivamente el derecho temporal y se pueda comparar al céntimo.
      */
-    private void sembrarRegla(String pais, String franquicia, String divisaFranquicia, String derecho,
-            String divisaDerecho) {
+    private void seedRule(String pais, String allowance, String allowanceCurrency, String entitlement,
+            String dutyCurrency) {
         jdbcTemplate.update("INSERT INTO country_customs_rule (id, country_code, tax_mode, de_minimis_amount, "
                 + "de_minimis_currency, over_threshold_policy, handling_fee_cents, handling_percent_bps, "
                 + "over_threshold_surcharge_cents, duty_rate_bps, vat_prepay_percent_bps, "
                 + "per_article_fee_amount, per_article_fee_currency, active) "
                 + "VALUES (gen_random_uuid(), ?, 'DDP', CAST(? AS numeric), ?, 'SURCHARGE', 0, 0, 0, 0, 0, "
-                + "CAST(? AS numeric), ?, true)", pais, franquicia, divisaFranquicia, derecho, divisaDerecho);
+                + "CAST(? AS numeric), ?, true)", pais, allowance, allowanceCurrency, entitlement, dutyCurrency);
     }
 
     /** Fija los topes del canal de transporte (0 = sin tope) sobre el bean real del contexto. */
-    private void limitarBultos(int maxUnidadesPorBulto, int maxValorCentimos) {
-        CustomsDutyLinesService objetivo = AopTestUtils.getTargetObject(dutyLines);
-        ReflectionTestUtils.setField(objetivo, "maxParcelUnits", maxUnidadesPorBulto);
-        ReflectionTestUtils.setField(objetivo, "maxParcelValueCents", maxValorCentimos);
-        ReflectionTestUtils.setField(objetivo, "maxParcelWeightGrams", 0);
+    private void limitParcels(int maxUnitsPerParcel, int maxValorCentimos) {
+        CustomsDutyLinesService target = AopTestUtils.getTargetObject(dutyLines);
+        ReflectionTestUtils.setField(target, "maxParcelUnits", maxUnitsPerParcel);
+        ReflectionTestUtils.setField(target, "maxParcelValueCents", maxValorCentimos);
+        ReflectionTestUtils.setField(target, "maxParcelWeightGrams", 0);
     }
 
     /**
      * Da de alta un producto con el {@code hs_code} que se quiere probar y devuelve una línea de pedido que
      * lo referencia. La partida viaja tal y como se lee de la columna, que es lo que hace el checkout real.
      */
-    private Line productoConPartida(String hsCode, int cantidad, int precioUnitarioCentimos) {
+    private Line productWithTariffLine(String hsCode, int quantity, int unitPriceCentimos) {
         UUID id = UUID.randomUUID();
-        String sufijo = id.toString().substring(0, 8);
+        String suffix = id.toString().substring(0, 8);
         jdbcTemplate.update(
                 "INSERT INTO product (id, slug, external_id, title_zh, hs_code, weight_grams, "
                         + "status) VALUES (?, ?, ?, ?, ?, 100, 'ACTIVE')",
-                id, "producto-" + sufijo, "ext-" + sufijo, "测试商品", hsCode);
-        String leido = jdbcTemplate.queryForObject("SELECT hs_code FROM product WHERE id = ?", String.class, id);
+                id, "producto-" + suffix, "ext-" + suffix, "测试商品", hsCode);
+        String readNotice = jdbcTemplate.queryForObject("SELECT hs_code FROM product WHERE id = ?", String.class, id);
         // Sin descripción declarada: el producto se siembra sin traducciones, que es lo que
         // CustomsDutyLinesService.declaredDescriptionOf leería de él. Así estos casos siguen midiendo lo
         // que afirman —la clasificación arancelaria— y no el texto del título.
         // 100 g por unidad: estos casos miden cómo se cuentan las partidas DENTRO de un bulto, así que el
         // pedido tiene que caber en uno (2 kg desde el 13-dic-2026) salvo donde se dice lo contrario.
-        return new Line(id, leido, null, "CN", cantidad, precioUnitarioCentimos, 100, 0, 0, 0, false);
+        return new Line(id, readNotice, null, "CN", quantity, unitPriceCentimos, 100, 0, 0, 0, false);
     }
 
     /** Valor intrínseco del pedido: lo que el cliente paga por los bienes, sin envío ni impuestos. */
-    private static int valorIntrinseco(List<Line> lineas) {
+    private static int intrinsicValue(List<Line> lineas) {
         int total = 0;
         for (Line linea : lineas) {
             total += linea.quantity() * linea.unitPriceCents();
@@ -166,14 +166,14 @@ class CustomsRegulationIT extends BaseIntegration {
     }
 
     /** Valoración aduanera completa del pedido: reparte en bultos y aplica la regla del país. */
-    private CustomsValuation valorar(String pais, List<Line> lineas) {
-        List<DutyParcel> bultos = dutyLines.parcelsOf(lineas);
-        return valuation.valuate(pais, valorIntrinseco(lineas), 0, bultos);
+    private CustomsValuation evaluate(String pais, List<Line> lineas) {
+        List<DutyParcel> parcels = dutyLines.parcelsOf(lineas);
+        return valuation.valuate(pais, intrinsicValue(lineas), 0, parcels);
     }
 
     /** Solo el derecho arancelario, en céntimos (el resto de recargos está sembrado a cero). */
-    private int derechoDe(String pais, List<Line> lineas) {
-        return valorar(pais, lineas).handlingFeeCents();
+    private int dutyOf(String pais, List<Line> lineas) {
+        return evaluate(pais, lineas).handlingFeeCents();
     }
 
     /* ==================== La unidad de cobro: la línea de declaración ==================== */
@@ -190,11 +190,11 @@ class CustomsRegulationIT extends BaseIntegration {
      */
     @Test
     @DisplayName("el derecho se cobra por línea de declaración, y la cantidad no lo multiplica")
-    void elDerechoSeCobraPorLineaNoPorUnidad() {
-        assertThat(derechoDe(DESTINO_UE, List.of(productoConPartida(HS_VAQUEROS, 5, 1_000))))
-                .isEqualTo(DERECHO_POR_LINEA);
-        assertThat(derechoDe(DESTINO_UE, List.of(productoConPartida(HS_VAQUEROS, 1, 1_000))))
-                .isEqualTo(DERECHO_POR_LINEA);
+    void theDutyIsChargedPerLineNotPerUnit() {
+        assertThat(dutyOf(EU_DESTINATION, List.of(productWithTariffLine(HS_VAQUEROS, 5, 1_000))))
+                .isEqualTo(DUTY_PER_LINE);
+        assertThat(dutyOf(EU_DESTINATION, List.of(productWithTariffLine(HS_VAQUEROS, 1, 1_000))))
+                .isEqualTo(DUTY_PER_LINE);
     }
 
     /**
@@ -209,11 +209,11 @@ class CustomsRegulationIT extends BaseIntegration {
      */
     @Test
     @DisplayName("productos distintos bajo la misma subpartida son una sola línea de declaración")
-    void productosDistintosBajoLaMismaSubpartidaSonUnaLinea() {
-        List<Line> pedido = List.of(productoConPartida(HS_TRAJES_MUJER, 1, 3_000),
-                productoConPartida(HS_TRAJES_MUJER, 1, 3_000), productoConPartida(HS_TRAJES_MUJER, 1, 3_000));
+    void differentProductsUnderTheSameSubheadingAreOneLine() {
+        List<Line> order = List.of(productWithTariffLine(WOMENS_SUITS_HS, 1, 3_000),
+                productWithTariffLine(WOMENS_SUITS_HS, 1, 3_000), productWithTariffLine(WOMENS_SUITS_HS, 1, 3_000));
 
-        assertThat(derechoDe(DESTINO_UE, pedido)).isEqualTo(DERECHO_POR_LINEA);
+        assertThat(dutyOf(EU_DESTINATION, order)).isEqualTo(DUTY_PER_LINE);
     }
 
     /**
@@ -230,17 +230,17 @@ class CustomsRegulationIT extends BaseIntegration {
      */
     @Test
     @DisplayName("cada subpartida distinta es una línea que paga su propio derecho")
-    void cadaSubpartidaDistintaEsUnaLinea() {
-        List<Line> tresFamilias = List.of(productoConPartida(HS_VAQUEROS, 1, 1_000),
-                productoConPartida(HS_CAMISETAS, 1, 1_000), productoConPartida(HS_ZAPATOS, 1, 1_000));
+    void eachDistinctSubheadingIsOneLine() {
+        List<Line> threeFamilies = List.of(productWithTariffLine(HS_VAQUEROS, 1, 1_000),
+                productWithTariffLine(TSHIRTS_HS, 1, 1_000), productWithTariffLine(SHOES_HS, 1, 1_000));
 
-        assertThat(derechoDe(DESTINO_UE, tresFamilias)).isEqualTo(3 * DERECHO_POR_LINEA);
+        assertThat(dutyOf(EU_DESTINATION, threeFamilies)).isEqualTo(3 * DUTY_PER_LINE);
 
         // El mismo código con más detalle del que cabe en el H7 sigue siendo una única subpartida.
-        List<Line> mismaSubpartidaConDetalle = List.of(productoConPartida("6104199010", 1, 1_000),
-                productoConPartida("610419 90 20", 1, 1_000), productoConPartida("6104.19.90.90", 1, 1_000));
+        List<Line> sameSubheadingWithDetail = List.of(productWithTariffLine("6104199010", 1, 1_000),
+                productWithTariffLine("610419 90 20", 1, 1_000), productWithTariffLine("6104.19.90.90", 1, 1_000));
 
-        assertThat(derechoDe(DESTINO_UE, mismaSubpartidaConDetalle)).isEqualTo(DERECHO_POR_LINEA);
+        assertThat(dutyOf(EU_DESTINATION, sameSubheadingWithDetail)).isEqualTo(DUTY_PER_LINE);
     }
 
     /**
@@ -252,12 +252,12 @@ class CustomsRegulationIT extends BaseIntegration {
      */
     @Test
     @DisplayName("un envío con muchas familias paga una línea por familia, no por artículo")
-    void unEnvioDeMuchasFamiliasPagaUnaLineaPorFamilia() {
-        List<Line> pedido = List.of(productoConPartida(HS_VAQUEROS, 5, 1_000),
-                productoConPartida(HS_CAMISETAS, 3, 1_000), productoConPartida(HS_ZAPATOS, 1, 1_000),
-                productoConPartida(HS_TRAJES_MUJER, 3, 1_000), productoConPartida(HS_PERFUME, 1, 1_000));
+    void aShipmentOfManyFamiliesPaysOneLinePerFamily() {
+        List<Line> order = List.of(productWithTariffLine(HS_VAQUEROS, 5, 1_000),
+                productWithTariffLine(TSHIRTS_HS, 3, 1_000), productWithTariffLine(SHOES_HS, 1, 1_000),
+                productWithTariffLine(WOMENS_SUITS_HS, 3, 1_000), productWithTariffLine(HS_PERFUME, 1, 1_000));
 
-        assertThat(derechoDe(DESTINO_UE, pedido)).isEqualTo(5 * DERECHO_POR_LINEA);
+        assertThat(dutyOf(EU_DESTINATION, order)).isEqualTo(5 * DUTY_PER_LINE);
     }
 
     /**
@@ -275,11 +275,11 @@ class CustomsRegulationIT extends BaseIntegration {
      */
     @Test
     @DisplayName("un producto sin código HS cuenta como línea propia y no se agrupa con nadie")
-    void unProductoSinCodigoHsCuentaComoLineaPropia() {
-        List<Line> pedido = List.of(productoConPartida(null, 1, 1_000), productoConPartida("", 1, 1_000),
-                productoConPartida("123", 1, 1_000), productoConPartida(HS_VAQUEROS, 1, 1_000));
+    void aProductWithoutHsCodeCountsAsItsOwnLine() {
+        List<Line> order = List.of(productWithTariffLine(null, 1, 1_000), productWithTariffLine("", 1, 1_000),
+                productWithTariffLine("123", 1, 1_000), productWithTariffLine(HS_VAQUEROS, 1, 1_000));
 
-        assertThat(derechoDe(DESTINO_UE, pedido)).isEqualTo(4 * DERECHO_POR_LINEA);
+        assertThat(dutyOf(EU_DESTINATION, order)).isEqualTo(4 * DUTY_PER_LINE);
     }
 
     /**
@@ -296,19 +296,19 @@ class CustomsRegulationIT extends BaseIntegration {
      */
     @Test
     @DisplayName("una cantidad grande de la misma referencia sigue siendo una única línea")
-    void unaCantidadGrandeSigueSiendoUnaUnicaLinea() {
+    void aLargeQuantityIsStillASingleLine() {
         // 20 camisetas de 100 g caben en un bulto: UNA línea, no veinte.
-        assertThat(derechoDe(DESTINO_UE, List.of(productoConPartida(HS_CAMISETAS, 20, 50))))
-                .isEqualTo(DERECHO_POR_LINEA);
+        assertThat(dutyOf(EU_DESTINATION, List.of(productWithTariffLine(TSHIRTS_HS, 20, 50))))
+                .isEqualTo(DUTY_PER_LINE);
         // 200 son 20 kg: 10 bultos de 2 kg, y cada bulto declara su línea (13-dic-2026). Diez derechos, no 200.
-        assertThat(derechoDe(DESTINO_UE, List.of(productoConPartida(HS_CAMISETAS, 200, 50))))
-                .isEqualTo(10 * DERECHO_POR_LINEA);
+        assertThat(dutyOf(EU_DESTINATION, List.of(productWithTariffLine(TSHIRTS_HS, 200, 50))))
+                .isEqualTo(10 * DUTY_PER_LINE);
 
         // Cantidad absurda (50.000 × 100 g = 5.000 kg): no revienta el proceso y cuenta bultos hasta pasar el
         // tope de 200 por pedido. Un pedido así no se cotiza (FulfillmentRouter.cotizarBultos), así que no se
         // puede comprar: lo que importa es que no se cobre de menos ni se agote la memoria.
-        assertThat(derechoDe(DESTINO_UE, List.of(productoConPartida(HS_CAMISETAS, 50_000, 1))))
-                .isGreaterThan(200 * DERECHO_POR_LINEA);
+        assertThat(dutyOf(EU_DESTINATION, List.of(productWithTariffLine(TSHIRTS_HS, 50_000, 1))))
+                .isGreaterThan(200 * DUTY_PER_LINE);
     }
 
     /* ==================== La franquicia de 150 EUR ==================== */
@@ -327,20 +327,20 @@ class CustomsRegulationIT extends BaseIntegration {
      */
     @Test
     @DisplayName("la franquicia es «no excede»: 150,00 EUR exactos siguen dentro del régimen de bajo valor")
-    void laFranquiciaUsaComparacionEstricta() {
-        CustomsValuation justoDebajo = valorar(DESTINO_UE, List.of(productoConPartida(HS_VAQUEROS, 1, FRANQUICIA - 1)));
-        assertThat(justoDebajo.deMinimisExceeded()).isFalse();
-        assertThat(justoDebajo.handlingFeeCents()).isEqualTo(DERECHO_POR_LINEA);
+    void theAllowanceUsesStrictComparison() {
+        CustomsValuation justBelow = evaluate(EU_DESTINATION, List.of(productWithTariffLine(HS_VAQUEROS, 1, ALLOWANCE - 1)));
+        assertThat(justBelow.deMinimisExceeded()).isFalse();
+        assertThat(justBelow.handlingFeeCents()).isEqualTo(DUTY_PER_LINE);
 
         // El borde exacto: 150,00 EUR NO exceden 150,00 EUR.
-        CustomsValuation enElBorde = valorar(DESTINO_UE, List.of(productoConPartida(HS_VAQUEROS, 1, FRANQUICIA)));
-        assertThat(enElBorde.deMinimisExceeded()).isFalse();
-        assertThat(enElBorde.handlingFeeCents()).isEqualTo(DERECHO_POR_LINEA);
+        CustomsValuation atTheEdge = evaluate(EU_DESTINATION, List.of(productWithTariffLine(HS_VAQUEROS, 1, ALLOWANCE)));
+        assertThat(atTheEdge.deMinimisExceeded()).isFalse();
+        assertThat(atTheEdge.handlingFeeCents()).isEqualTo(DUTY_PER_LINE);
 
         // Un céntimo por encima: fuera del régimen, no se aplica el importe fijo de 3 EUR.
-        CustomsValuation justoEncima = valorar(DESTINO_UE, List.of(productoConPartida(HS_VAQUEROS, 1, FRANQUICIA + 1)));
-        assertThat(justoEncima.deMinimisExceeded()).isTrue();
-        assertThat(justoEncima.handlingFeeCents()).isZero();
+        CustomsValuation justAbove = evaluate(EU_DESTINATION, List.of(productWithTariffLine(HS_VAQUEROS, 1, ALLOWANCE + 1)));
+        assertThat(justAbove.deMinimisExceeded()).isTrue();
+        assertThat(justAbove.handlingFeeCents()).isZero();
     }
 
     /**
@@ -357,15 +357,15 @@ class CustomsRegulationIT extends BaseIntegration {
      */
     @Test
     @DisplayName("el valor intrínseco excluye el transporte: el envío no empuja el pedido fuera de la franquicia")
-    void elValorIntrinsecoExcluyeElTransporte() {
-        List<Line> pedido = List.of(productoConPartida(HS_VAQUEROS, 1, FRANQUICIA));
-        List<DutyParcel> bultos = dutyLines.parcelsOf(pedido);
+    void theIntrinsicValueExcludesTransport() {
+        List<Line> order = List.of(productWithTariffLine(HS_VAQUEROS, 1, ALLOWANCE));
+        List<DutyParcel> parcels = dutyLines.parcelsOf(order);
 
-        CheckoutTotals totales = checkoutTotals.compute(DESTINO_UE, null, FRANQUICIA, 5_000, bultos);
+        CheckoutTotals totales = checkoutTotals.compute(EU_DESTINATION, null, ALLOWANCE, 5_000, parcels);
 
-        assertThat(totales.customs().declaredValueCents()).isEqualTo(FRANQUICIA);
+        assertThat(totales.customs().declaredValueCents()).isEqualTo(ALLOWANCE);
         assertThat(totales.customs().deMinimisExceeded()).isFalse();
-        assertThat(totales.customsHandlingCents()).isEqualTo(DERECHO_POR_LINEA);
+        assertThat(totales.customsHandlingCents()).isEqualTo(DUTY_PER_LINE);
     }
 
     /* ==================== Alcance de la norma ==================== */
@@ -384,11 +384,11 @@ class CustomsRegulationIT extends BaseIntegration {
      */
     @Test
     @DisplayName("alcohol, perfume y tabaco no están excluidos: cuentan como cualquier otra línea")
-    void alcoholPerfumeYTabacoNoEstanExcluidos() {
-        List<Line> pedido = List.of(productoConPartida(HS_PERFUME, 1, 2_000), productoConPartida(HS_LICOR, 1, 2_000),
-                productoConPartida(HS_TABACO, 1, 2_000));
+    void alcoholPerfumeAndTobaccoAreNotExcluded() {
+        List<Line> order = List.of(productWithTariffLine(HS_PERFUME, 1, 2_000), productWithTariffLine(LIQUOR_HS, 1, 2_000),
+                productWithTariffLine(TOBACCO_HS, 1, 2_000));
 
-        assertThat(derechoDe(DESTINO_UE, pedido)).isEqualTo(3 * DERECHO_POR_LINEA);
+        assertThat(dutyOf(EU_DESTINATION, order)).isEqualTo(3 * DUTY_PER_LINE);
     }
 
     /**
@@ -404,12 +404,12 @@ class CustomsRegulationIT extends BaseIntegration {
      */
     @Test
     @DisplayName("un destino fuera de la UE no paga el derecho temporal aunque lleve varias líneas")
-    void unDestinoFueraDeLaUeNoPagaElDerechoTemporal() {
-        List<Line> pedido = List.of(productoConPartida(HS_VAQUEROS, 1, 1_000),
-                productoConPartida(HS_CAMISETAS, 1, 1_000), productoConPartida(HS_ZAPATOS, 1, 1_000));
+    void aDestinationOutsideTheEuDoesNotPayTheTemporaryDuty() {
+        List<Line> order = List.of(productWithTariffLine(HS_VAQUEROS, 1, 1_000),
+                productWithTariffLine(TSHIRTS_HS, 1, 1_000), productWithTariffLine(SHOES_HS, 1, 1_000));
 
-        assertThat(derechoDe(DESTINO_NO_UE, pedido)).isZero();
-        assertThat(derechoDe(DESTINO_UE, pedido)).isEqualTo(3 * DERECHO_POR_LINEA);
+        assertThat(dutyOf(NON_EU_DESTINATION, order)).isZero();
+        assertThat(dutyOf(EU_DESTINATION, order)).isEqualTo(3 * DUTY_PER_LINE);
     }
 
     /* ==================== Envío repartido en varios bultos ==================== */
@@ -429,18 +429,18 @@ class CustomsRegulationIT extends BaseIntegration {
      */
     @Test
     @DisplayName("cuando el envío se parte en varios bultos, cada bulto declara y paga sus propias líneas")
-    void cadaBultoDeclaraYPagaSusPropiasLineas() {
-        List<Line> pedido = List.of(productoConPartida(HS_VAQUEROS, 2, 1_000));
+    void eachParcelDeclaresAndPaysItsOwnLines() {
+        List<Line> order = List.of(productWithTariffLine(HS_VAQUEROS, 2, 1_000));
 
         // En un solo bulto: una línea, un derecho.
-        assertThat(derechoDe(DESTINO_UE, pedido)).isEqualTo(DERECHO_POR_LINEA);
+        assertThat(dutyOf(EU_DESTINATION, order)).isEqualTo(DUTY_PER_LINE);
 
         // El canal solo admite una unidad por bulto: dos declaraciones, cada una con su línea.
-        limitarBultos(1, 0);
-        List<DutyParcel> bultos = dutyLines.parcelsOf(pedido);
-        assertThat(bultos).hasSize(2);
-        assertThat(bultos).allSatisfy(bulto -> assertThat(bulto.tariffLines()).isEqualTo(1));
-        assertThat(derechoDe(DESTINO_UE, pedido)).isEqualTo(2 * DERECHO_POR_LINEA);
+        limitParcels(1, 0);
+        List<DutyParcel> parcels = dutyLines.parcelsOf(order);
+        assertThat(parcels).hasSize(2);
+        assertThat(parcels).allSatisfy(parcel -> assertThat(parcel.tariffLines()).isEqualTo(1));
+        assertThat(dutyOf(EU_DESTINATION, order)).isEqualTo(2 * DUTY_PER_LINE);
     }
 
     /**
@@ -454,21 +454,21 @@ class CustomsRegulationIT extends BaseIntegration {
      * 140,00 EUR cabe en un bulto y está por debajo de la franquicia → paga sus líneas.
      *
      * <p>El caso en que el tope del canal SÍ parte un pedido que supera la franquicia está documentado —y
-     * cuestionado— en {@link #franquiciaMedidaPorBultoEnLugarDePorEnvio()}.
+     * cuestionado— en {@link #allowanceMeasuredPerParcelInsteadOfPerShipment()}.
      */
     @Test
     @DisplayName("el tope del canal y la franquicia aduanera son umbrales distintos que no se confunden")
-    void elTopeDelCanalYLaFranquiciaSonUmbralesDistintos() {
-        limitarBultos(0, 15_500);
-        List<Line> pedido = List.of(productoConPartida(HS_VAQUEROS, 1, 7_000),
-                productoConPartida(HS_CAMISETAS, 1, 7_000));
+    void theChannelCapAndTheAllowanceAreDifferentThresholds() {
+        limitParcels(0, 15_500);
+        List<Line> order = List.of(productWithTariffLine(HS_VAQUEROS, 1, 7_000),
+                productWithTariffLine(TSHIRTS_HS, 1, 7_000));
 
-        List<DutyParcel> bultos = dutyLines.parcelsOf(pedido);
-        assertThat(bultos).hasSize(1);
+        List<DutyParcel> parcels = dutyLines.parcelsOf(order);
+        assertThat(parcels).hasSize(1);
 
-        CustomsValuation resultado = valorar(DESTINO_UE, pedido);
-        assertThat(resultado.deMinimisExceeded()).isFalse();
-        assertThat(resultado.handlingFeeCents()).isEqualTo(2 * DERECHO_POR_LINEA);
+        CustomsValuation result = evaluate(EU_DESTINATION, order);
+        assertThat(result.deMinimisExceeded()).isFalse();
+        assertThat(result.handlingFeeCents()).isEqualTo(2 * DUTY_PER_LINE);
     }
 
     /* ==================== Discrepancia documentada ==================== */
@@ -511,22 +511,22 @@ class CustomsRegulationIT extends BaseIntegration {
             + "false para un pedido de 300 EUR partido en dos bultos de 150. Pendiente de confirmar con el "
             + "transportista si cada bulto es una expedición independiente; ver el javadoc del test.")
     @DisplayName("la franquicia debería medirse sobre el envío completo, no bulto a bulto")
-    void franquiciaMedidaPorBultoEnLugarDePorEnvio() {
+    void allowanceMeasuredPerParcelInsteadOfPerShipment() {
         // El tope de valor del canal (155 USD) parte el pedido en dos bultos de 150,00 EUR.
-        limitarBultos(0, 15_500);
-        List<Line> pedido = List.of(productoConPartida(HS_VAQUEROS, 1, FRANQUICIA),
-                productoConPartida(HS_CAMISETAS, 1, FRANQUICIA));
+        limitParcels(0, 15_500);
+        List<Line> order = List.of(productWithTariffLine(HS_VAQUEROS, 1, ALLOWANCE),
+                productWithTariffLine(TSHIRTS_HS, 1, ALLOWANCE));
 
-        List<DutyParcel> bultos = dutyLines.parcelsOf(pedido);
-        assertThat(bultos).hasSize(2);
+        List<DutyParcel> parcels = dutyLines.parcelsOf(order);
+        assertThat(parcels).hasSize(2);
 
-        CustomsValuation resultado = valorar(DESTINO_UE, pedido);
+        CustomsValuation result = evaluate(EU_DESTINATION, order);
 
         // El pedido vale 300,00 EUR: como envío único supera la franquicia de 150,00.
-        assertThat(valorIntrinseco(pedido)).isEqualTo(2 * FRANQUICIA);
-        assertThat(resultado.deMinimisExceeded()).isTrue();
+        assertThat(intrinsicValue(order)).isEqualTo(2 * ALLOWANCE);
+        assertThat(result.deMinimisExceeded()).isTrue();
         // Y por encima de la franquicia no corresponde el importe fijo de 3 EUR por línea.
-        assertThat(resultado.handlingFeeCents()).isZero();
+        assertThat(result.handlingFeeCents()).isZero();
     }
 
     /**
@@ -537,16 +537,16 @@ class CustomsRegulationIT extends BaseIntegration {
      */
     @Test
     @DisplayName("sin líneas no hay bultos que declarar ni derecho que cobrar")
-    void sinLineasNoHayDerechoQueCobrar() {
+    void withoutLinesThereIsNoDutyToCharge() {
         assertThat(dutyLines.parcelsOf(List.of())).isEmpty();
         assertThat(dutyLines.parcelsOf(null)).isEmpty();
-        assertThat(valuation.valuate(DESTINO_UE, 0, 0, new ArrayList<>()).handlingFeeCents()).isZero();
+        assertThat(valuation.valuate(EU_DESTINATION, 0, 0, new ArrayList<>()).handlingFeeCents()).isZero();
     }
 
     /* ==================== Destinos SIN franquicia (v153) ==================== */
 
     /** Marca el país como destino sin franquicia y con la política de rechazo, igual que hace la v153. */
-    private void marcarSinFranquicia(String pais) {
+    private void markWithoutAllowance(String pais) {
         jdbcTemplate.update("UPDATE country_customs_rule SET de_minimis_applies = false, "
                 + "over_threshold_policy = 'BLOCK' WHERE country_code = ?", pais);
     }
@@ -564,11 +564,11 @@ class CustomsRegulationIT extends BaseIntegration {
      */
     @Test
     @DisplayName("un destino sin franquicia rechaza cualquier pedido, por pequeño que sea")
-    void destinoSinFranquiciaRechazaCualquierPedido() {
-        marcarSinFranquicia(DESTINO_NO_UE);
+    void destinationWithoutAllowanceRejectsAnyOrder() {
+        markWithoutAllowance(NON_EU_DESTINATION);
 
-        assertThat(valorar(DESTINO_NO_UE, List.of(productoConPartida(HS_VAQUEROS, 1, 1_00))).blocked()).isTrue();
-        assertThat(valorar(DESTINO_NO_UE, List.of(productoConPartida(HS_VAQUEROS, 1, 500_00))).blocked()).isTrue();
+        assertThat(evaluate(NON_EU_DESTINATION, List.of(productWithTariffLine(HS_VAQUEROS, 1, 1_00))).blocked()).isTrue();
+        assertThat(evaluate(NON_EU_DESTINATION, List.of(productWithTariffLine(HS_VAQUEROS, 1, 500_00))).blocked()).isTrue();
     }
 
     /**
@@ -580,11 +580,11 @@ class CustomsRegulationIT extends BaseIntegration {
      */
     @Test
     @DisplayName("marcar un destino sin franquicia no altera a los que sí la tienen")
-    void marcarUnDestinoSinFranquiciaNoAlteraALosDemas() {
-        marcarSinFranquicia(DESTINO_NO_UE);
+    void markingADestinationWithoutAllowanceDoesNotAlterTheOthers() {
+        markWithoutAllowance(NON_EU_DESTINATION);
 
-        CustomsValuation ue = valorar(DESTINO_UE, List.of(productoConPartida(HS_VAQUEROS, 2, 1_000)));
+        CustomsValuation ue = evaluate(EU_DESTINATION, List.of(productWithTariffLine(HS_VAQUEROS, 2, 1_000)));
         assertThat(ue.blocked()).isFalse();
-        assertThat(ue.handlingFeeCents()).isEqualTo(DERECHO_POR_LINEA);
+        assertThat(ue.handlingFeeCents()).isEqualTo(DUTY_PER_LINE);
     }
 }

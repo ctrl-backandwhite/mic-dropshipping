@@ -30,7 +30,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class PartnerCatalogControllerTest {
 
-    private static final String FOTO_AJENA = "https://cbu01.alicdn.com/img/ibank/1.jpg";
+    private static final String FOREIGN_PHOTO = "https://cbu01.alicdn.com/img/ibank/1.jpg";
 
     @Mock
     CatalogUseCase catalogUseCase;
@@ -40,15 +40,15 @@ class PartnerCatalogControllerTest {
     PartnerCatalogController controller;
 
     @AfterEach
-    void sinSesion() {
+    void withoutSession() {
         SecurityContextHolder.clearContext();
     }
 
     @Test
-    void lasVariantesSalenSinIdentificadorNiFotoDelProveedor() {
+    void variantsComeWithoutSupplierIdOrPhoto() {
         UUID id = UUID.randomUUID();
         when(storefrontRead.variantById(id)).thenReturn(
-                new VariantView(id, "SKU", "1688-99", "Roja", BigDecimal.TEN, 3, FOTO_AJENA, Map.of(), true));
+                new VariantView(id, "SKU", "1688-99", "Roja", BigDecimal.TEN, 3, FOREIGN_PHOTO, Map.of(), true));
 
         VariantView vista = controller.variantDetail(id);
 
@@ -57,8 +57,8 @@ class PartnerCatalogControllerTest {
     }
 
     @Test
-    void losListadosNoPublicanLaFotoEnElServidorDelProveedor() {
-        ProductSummaryView fila = new ProductSummaryView(UUID.randomUUID(), "s", "t", FOTO_AJENA, BigDecimal.ONE, "CNY",
+    void listsDoNotPublishThePhotoOnTheSupplierServer() {
+        ProductSummaryView fila = new ProductSummaryView(UUID.randomUUID(), "s", "t", FOREIGN_PHOTO, BigDecimal.ONE, "CNY",
                 BigDecimal.ONE, 1, 1, BigDecimal.ONE, "ACTIVE", BigDecimal.ONE, BigDecimal.TEN, "EUR", "€", "10 €", 1,
                 1, true);
         when(storefrontRead.productsByCategory("ropa", 0, 20, "es", null))
@@ -73,7 +73,7 @@ class PartnerCatalogControllerTest {
     }
 
     @Test
-    void losProveedoresNoExistenParaUnSocio() {
+    void suppliersDoNotExistForAPartner() {
         UUID id = UUID.randomUUID();
 
         assertThat(controller.suppliers()).isEmpty();
@@ -85,14 +85,14 @@ class PartnerCatalogControllerTest {
     }
 
     @Test
-    void unAdministradorSiLosVe() {
+    void anAdminDoesSeeThem() {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("jefe", "x",
                 List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
         UUID id = UUID.randomUUID();
-        VariantView completa = new VariantView(id, "SKU", "1688-99", "Roja", BigDecimal.TEN, 3, FOTO_AJENA, Map.of(),
+        VariantView complete = new VariantView(id, "SKU", "1688-99", "Roja", BigDecimal.TEN, 3, FOREIGN_PHOTO, Map.of(),
                 true);
-        when(storefrontRead.variantById(id)).thenReturn(completa);
+        when(storefrontRead.variantById(id)).thenReturn(complete);
 
-        assertThat(controller.variantDetail(id)).isEqualTo(completa);
+        assertThat(controller.variantDetail(id)).isEqualTo(complete);
     }
 }

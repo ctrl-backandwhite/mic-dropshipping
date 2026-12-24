@@ -43,13 +43,13 @@ import java.util.stream.Stream;
 public class WelcomeExamplesService {
 
     /** Cuántos ejemplos ilustran la guía. Tres son los mínimos para enseñar «misma partida» y «otra». */
-    public static final int CUANTOS = 3;
+    public static final int HOW_MANY = 3;
 
     /**
      * De cuántos candidatos se elige. Se miran los más vendidos y no el catálogo entero: basta para
      * encontrar dos partidas distintas y evita traerse miles de filas para escoger tres.
      */
-    private static final int CANDIDATOS = 300;
+    private static final int CANDIDATES = 300;
 
     private final ProductRepository productRepository;
     private final WelcomeExampleSettingRepository settingRepository;
@@ -65,11 +65,11 @@ public class WelcomeExamplesService {
      */
     @Transactional(readOnly = true)
     public List<ProductEntity> examples() {
-        List<ProductEntity> fijados = fijadosPorElAdmin();
-        if (!fijados.isEmpty()) {
-            return fijados;
+        List<ProductEntity> pinned = pinnedByAdmin();
+        if (!pinned.isEmpty()) {
+            return pinned;
         }
-        return elegirAutomaticamente();
+        return chooseAutomatically();
     }
 
     /** La clave de partida arancelaria de un producto: es la que el simulador cuenta para el arancel. */
@@ -87,28 +87,28 @@ public class WelcomeExamplesService {
      * Los que el admin haya fijado, si siguen siendo comprables. Se descartan en bloque y no uno a uno:
      * una selección a medias perdería el emparejamiento de partidas que el admin quiso montar.
      */
-    private List<ProductEntity> fijadosPorElAdmin() {
-        Optional<WelcomeExampleSettingEntity> ajuste = settingRepository.findById((short) 1);
-        if (ajuste.isEmpty()) {
+    private List<ProductEntity> pinnedByAdmin() {
+        Optional<WelcomeExampleSettingEntity> adjustment = settingRepository.findById((short) 1);
+        if (adjustment.isEmpty()) {
             return List.of();
         }
         // Stream.of y no List.of: el admin puede haber fijado solo uno o dos, y List.of no admite nulos
         // —revienta con NullPointerException antes de llegar a filtrarlos—.
         List<UUID> ids = Stream
-                .of(ajuste.get().getProductId1(), ajuste.get().getProductId2(), ajuste.get().getProductId3())
+                .of(adjustment.get().getProductId1(), adjustment.get().getProductId2(), adjustment.get().getProductId3())
                 .filter(Objects::nonNull).toList();
         if (ids.isEmpty()) {
             return List.of();
         }
-        List<ProductEntity> encontrados = productRepository.findAllById(ids).stream()
+        List<ProductEntity> foundOnes = productRepository.findAllById(ids).stream()
                 .filter(p -> p.getStatus() == ProductStatus.ACTIVE).toList();
-        if (encontrados.size() != ids.size()) {
+        if (foundOnes.size() != ids.size()) {
             log.info("Ejemplos de bienvenida: {} de {} fijados ya no están disponibles; se eligen solos",
-                    ids.size() - encontrados.size(), ids.size());
+                    ids.size() - foundOnes.size(), ids.size());
             return List.of();
         }
         // Se devuelven en el orden en que el admin los grabó, no en el que los saque la consulta.
-        return ids.stream().map(id -> encontrados.stream().filter(p -> id.equals(p.getId())).findFirst().orElse(null))
+        return ids.stream().map(id -> foundOnes.stream().filter(p -> id.equals(p.getId())).findFirst().orElse(null))
                 .filter(Objects::nonNull).toList();
     }
 
@@ -119,40 +119,40 @@ public class WelcomeExamplesService {
      * navegar: si la pareja se formara con una partida rara, el ejemplo enseñaría un caso que casi nunca
      * le va a tocar.
      */
-    private List<ProductEntity> elegirAutomaticamente() {
-        List<ProductEntity> candidatos = productRepository.findWelcomeExampleCandidates(ProductStatus.ACTIVE,
-                PageRequest.of(0, CANDIDATOS));
-        if (candidatos.isEmpty()) {
+    private List<ProductEntity> chooseAutomatically() {
+        List<ProductEntity> candidates = productRepository.findWelcomeExampleCandidates(ProductStatus.ACTIVE,
+                PageRequest.of(0, CANDIDATES));
+        if (candidates.isEmpty()) {
             return List.of();
         }
-        Map<String, List<ProductEntity>> porPartida = new LinkedHashMap<>();
-        for (ProductEntity p : candidatos) {
-            porPartida.computeIfAbsent(dutyGroupOf(p), k -> new ArrayList<>()).add(p);
+        Map<String, List<ProductEntity>> byTariffLine = new LinkedHashMap<>();
+        for (ProductEntity p : candidates) {
+            byTariffLine.computeIfAbsent(dutyGroupOf(p), k -> new ArrayList<>()).add(p);
         }
-        String masPoblada = porPartida.entrySet().stream().max(Comparator.comparingInt(e -> e.getValue().size()))
+        String mostPopulated = byTariffLine.entrySet().stream().max(Comparator.comparingInt(e -> e.getValue().size()))
                 .map(Map.Entry::getKey).orElse(null);
-        List<ProductEntity> pareja = porPartida.getOrDefault(masPoblada, List.of());
+        List<ProductEntity> pair = byTariffLine.getOrDefault(mostPopulated, List.of());
 
-        List<ProductEntity> elegidos = new ArrayList<>(pareja.stream().limit(2).toList());
-        porPartida.entrySet().stream().filter(e -> !e.getKey().equals(masPoblada)).map(e -> e.getValue().get(0))
-                .findFirst().ifPresent(elegidos::add);
-        return elegidos.stream().limit(CUANTOS).toList();
+        List<ProductEntity> chosenOnes = new ArrayList<>(pair.stream().limit(2).toList());
+        byTariffLine.entrySet().stream().filter(e -> !e.getKey().equals(mostPopulated)).map(e -> e.getValue().get(0))
+                .findFirst().ifPresent(chosenOnes::add);
+        return chosenOnes.stream().limit(HOW_MANY).toList();
     }
 
     /** Fija a mano los tres ejemplos. Con la lista vacía se vuelve a la elección automática. */
     @Transactional
-    public void fijar(List<UUID> productIds, String quien) {
-        WelcomeExampleSettingEntity ajuste = settingRepository.findById((short) 1).orElseGet(() -> {
-            WelcomeExampleSettingEntity nuevo = new WelcomeExampleSettingEntity();
-            nuevo.setId((short) 1);
-            return nuevo;
+    public void pin(List<UUID> productIds, String who) {
+        WelcomeExampleSettingEntity adjustment = settingRepository.findById((short) 1).orElseGet(() -> {
+            WelcomeExampleSettingEntity newOne = new WelcomeExampleSettingEntity();
+            newOne.setId((short) 1);
+            return newOne;
         });
         List<UUID> ids = productIds == null ? List.of() : productIds;
-        ajuste.setProductId1(ids.size() > 0 ? ids.get(0) : null);
-        ajuste.setProductId2(ids.size() > 1 ? ids.get(1) : null);
-        ajuste.setProductId3(ids.size() > 2 ? ids.get(2) : null);
-        ajuste.setUpdatedAt(Instant.now());
-        ajuste.setUpdatedBy(quien);
-        settingRepository.save(ajuste);
+        adjustment.setProductId1(ids.size() > 0 ? ids.get(0) : null);
+        adjustment.setProductId2(ids.size() > 1 ? ids.get(1) : null);
+        adjustment.setProductId3(ids.size() > 2 ? ids.get(2) : null);
+        adjustment.setUpdatedAt(Instant.now());
+        adjustment.setUpdatedBy(who);
+        settingRepository.save(adjustment);
     }
 }

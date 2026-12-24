@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.CountryTaxService;
-import com.nx036.dropshipping.application.service.EtiquetaDeVariante;
+import com.nx036.dropshipping.application.service.VariantLabel;
 import com.nx036.dropshipping.application.service.EuComplianceService;
 import com.nx036.dropshipping.application.service.InvoiceService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
@@ -57,7 +57,7 @@ class InvoiceServiceTest {
         service = new InvoiceService(templateEngine, currencyRateService, mock(EuComplianceService.class),
                 new OrderAmounts(currencyRateService), mock(PaymentJpaRepositoryAdapter.class),
                 mock(ProductRepository.class), mock(ProductVariantRepository.class), mock(ObjectStorageService.class),
-                mock(OrderChargeService.class), mock(EtiquetaDeVariante.class), mock(CountryTaxService.class));
+                mock(OrderChargeService.class), mock(VariantLabel.class), mock(CountryTaxService.class));
     }
 
     private static Order order(String currency, OrderItem... items) {

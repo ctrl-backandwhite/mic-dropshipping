@@ -64,7 +64,7 @@ class UserTokenRevocationFilterTest {
     }
 
     @Test
-    void rechazaElTokenRevocadoEnRutaAutenticada() throws Exception {
+    void rejectsARevokedTokenOnAnAuthenticatedRoute() throws Exception {
         when(revocationService.isStillValid(eq("user-1"), anyLong())).thenReturn(false);
 
         filter.doFilterInternal(request("/api/admin/orders", token("user-1", 1000L)), res, chain);
@@ -75,7 +75,7 @@ class UserTokenRevocationFilterTest {
     }
 
     @Test
-    void dejaPasarElTokenVigente() throws Exception {
+    void letsTheCurrentTokenThrough() throws Exception {
         when(revocationService.isStillValid(eq("user-1"), anyLong())).thenReturn(true);
 
         filter.doFilterInternal(request("/api/me/orders", token("user-1", 9999L)), res, chain);
@@ -85,7 +85,7 @@ class UserTokenRevocationFilterTest {
     }
 
     @Test
-    void noComprubaLasRutasPublicas() throws Exception {
+    void doesNotCheckPublicRoutes() throws Exception {
         // El catálogo es navegación anónima: ni se mira la revocación, para no penalizarla.
         filter.doFilterInternal(request("/api/catalog/products", token("user-1", 1000L)), res, chain);
 
@@ -94,7 +94,7 @@ class UserTokenRevocationFilterTest {
     }
 
     @Test
-    void sinTokenPasaYQueLoRechaceElResourceServer() throws Exception {
+    void withoutTokenPassesAndLetsTheResourceServerReject() throws Exception {
         filter.doFilterInternal(request("/api/me/orders", null), res, chain);
 
         verifyNoInteractions(revocationService);

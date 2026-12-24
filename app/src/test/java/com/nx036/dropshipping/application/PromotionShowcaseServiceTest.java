@@ -52,39 +52,39 @@ class PromotionShowcaseServiceTest {
         lenient().when(storefrontRead.favorites(any(), anyInt(), anyInt(), anyString())).thenReturn(pagina(1));
     }
 
-    private static PageResponse<ProductSummaryView> pagina(int cuantos) {
+    private static PageResponse<ProductSummaryView> pagina(int howMany) {
         List<ProductSummaryView> items = new java.util.ArrayList<>();
-        for (int i = 0; i < cuantos; i++) {
+        for (int i = 0; i < howMany; i++) {
             items.add(new ProductSummaryView(UUID.randomUUID(), "slug-" + i, "Producto " + i, null, null, null, null, 0,
                     0, null, null, null, null, null, null, null, null, null, false));
         }
-        return new PageResponse<>(items, 0, cuantos, cuantos, 1);
+        return new PageResponse<>(items, 0, howMany, howMany, 1);
     }
 
-    private static PromotionEntity rebaja(String nombre, int porcentaje, PromotionScope alcance) {
-        return PromotionEntity.builder().id(UUID.randomUUID()).name(nombre).kind(PromotionKind.SEASONAL).scope(alcance)
-                .percentOff(BigDecimal.valueOf(porcentaje)).active(true).createdAt(Instant.now()).build();
+    private static PromotionEntity discount(String name, int percentage, PromotionScope scope) {
+        return PromotionEntity.builder().id(UUID.randomUUID()).name(name).kind(PromotionKind.SEASONAL).scope(scope)
+                .percentOff(BigDecimal.valueOf(percentage)).active(true).createdAt(Instant.now()).build();
     }
 
     @Test
     @DisplayName("un cupón no se anuncia en la portada aunque esté vivo")
-    void cuponNoSeAnuncia() {
-        PromotionEntity cupon = rebaja("Bienvenida", 25, PromotionScope.ALL);
-        cupon.setCode("BIENVENIDA");
-        when(promotionRepository.findAll()).thenReturn(List.of(cupon));
+    void couponIsNotAnnounced() {
+        PromotionEntity coupon = discount("Bienvenida", 25, PromotionScope.ALL);
+        coupon.setCode("BIENVENIDA");
+        when(promotionRepository.findAll()).thenReturn(List.of(coupon));
 
         assertThat(service.live("es")).isEmpty();
     }
 
     @Test
     @DisplayName("una promoción desactivada o fuera de fechas no sale")
-    void soloLasVivas() {
-        PromotionEntity apagada = rebaja("Apagada", 40, PromotionScope.ALL);
-        apagada.setActive(false);
-        PromotionEntity caducada = rebaja("Caducada", 50, PromotionScope.ALL);
-        caducada.setEndsAt(Instant.now().minus(1, ChronoUnit.DAYS));
-        PromotionEntity viva = rebaja("Invierno", 30, PromotionScope.ALL);
-        when(promotionRepository.findAll()).thenReturn(List.of(apagada, caducada, viva));
+    void onlyTheLiveOnes() {
+        PromotionEntity disabled = discount("Apagada", 40, PromotionScope.ALL);
+        disabled.setActive(false);
+        PromotionEntity expired = discount("Caducada", 50, PromotionScope.ALL);
+        expired.setEndsAt(Instant.now().minus(1, ChronoUnit.DAYS));
+        PromotionEntity viva = discount("Invierno", 30, PromotionScope.ALL);
+        when(promotionRepository.findAll()).thenReturn(List.of(disabled, expired, viva));
 
         List<LivePromotionView> out = service.live("es");
 
@@ -93,32 +93,32 @@ class PromotionShowcaseServiceTest {
 
     @Test
     @DisplayName("se ordenan de mayor a menor descuento")
-    void ordenPorDescuento() {
+    void orderByDiscount() {
         when(promotionRepository.findAll())
-                .thenReturn(List.of(rebaja("Floja", 10, PromotionScope.ALL), rebaja("Fuerte", 40, PromotionScope.ALL)));
+                .thenReturn(List.of(discount("Floja", 10, PromotionScope.ALL), discount("Fuerte", 40, PromotionScope.ALL)));
 
         assertThat(service.live("es")).extracting(LivePromotionView::name).containsExactly("Fuerte", "Floja");
     }
 
     @Test
     @DisplayName("una promoción de productos concretos trae solo esos productos")
-    void alcanceDeProductos() {
-        PromotionEntity p = rebaja("Selección", 20, PromotionScope.PRODUCT);
-        UUID producto = UUID.randomUUID();
+    void productReach() {
+        PromotionEntity p = discount("Selección", 20, PromotionScope.PRODUCT);
+        UUID product = UUID.randomUUID();
         when(promotionRepository.findAll()).thenReturn(List.of(p));
         when(targetRepository.findByPromotionId(p.getId()))
-                .thenReturn(List.of(PromotionTargetEntity.builder().productId(producto).build()));
+                .thenReturn(List.of(PromotionTargetEntity.builder().productId(product).build()));
 
         List<LivePromotionView> out = service.live("es");
 
         assertThat(out).singleElement().extracting(v -> v.products().size()).isEqualTo(1);
-        verify(storefrontRead).favorites(eq(List.of(producto)), eq(0), anyInt(), eq("es"));
+        verify(storefrontRead).favorites(eq(List.of(product)), eq(0), anyInt(), eq("es"));
     }
 
     @Test
     @DisplayName("una promoción de categoría sin categoría apuntada no pide productos al catálogo")
-    void categoriaHuerfana() {
-        PromotionEntity p = rebaja("Rota", 20, PromotionScope.CATEGORY);
+    void orphanCategory() {
+        PromotionEntity p = discount("Rota", 20, PromotionScope.CATEGORY);
         when(promotionRepository.findAll()).thenReturn(List.of(p));
         when(targetRepository.findByPromotionId(p.getId())).thenReturn(List.of());
 
@@ -130,8 +130,8 @@ class PromotionShowcaseServiceTest {
 
     @Test
     @DisplayName("si el catálogo falla, la rebaja se anuncia igual pero sin fotos")
-    void catalogoCaidoNoTumbaElBanner() {
-        when(promotionRepository.findAll()).thenReturn(List.of(rebaja("Invierno", 30, PromotionScope.ALL)));
+    void catalogDownDoesNotBringDownTheBanner() {
+        when(promotionRepository.findAll()).thenReturn(List.of(discount("Invierno", 30, PromotionScope.ALL)));
         when(storefrontRead.productList(anyInt(), anyInt(), anyString(), any(), any(), any(), any(), any(),
                 anyString())).thenThrow(new IllegalStateException("catálogo caído"));
 

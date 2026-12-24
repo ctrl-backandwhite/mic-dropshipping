@@ -14,29 +14,29 @@ import com.nx036.dropshipping.api.dto.in.UpdateProfileDtoIn;
 import com.nx036.dropshipping.api.dto.out.LoginDtoOut;
 import com.nx036.dropshipping.api.dto.out.MeDtoOut;
 import com.nx036.dropshipping.api.dto.out.RegisterDtoOut;
-import com.nx036.dropshipping.api.exception.AccesoConGoogleRechazadoException;
-import com.nx036.dropshipping.api.exception.CuentaSinActivarException;
+import com.nx036.dropshipping.api.exception.GoogleSignInRejectedException;
+import com.nx036.dropshipping.api.exception.AccountNotActivatedException;
 import com.nx036.dropshipping.api.exception.TwoFactorInvalidException;
 import com.nx036.dropshipping.api.exception.TwoFactorRequiredException;
 import com.nx036.dropshipping.api.mapper.UserDtoMapper;
-import com.nx036.dropshipping.application.service.AccesoConGoogle;
+import com.nx036.dropshipping.application.service.GoogleSignIn;
 import com.nx036.dropshipping.application.service.CountryCurrencyService;
 import com.nx036.dropshipping.application.service.DeviceSessionService;
-import com.nx036.dropshipping.application.service.Reautenticacion;
-import com.nx036.dropshipping.application.service.SesionWebService;
+import com.nx036.dropshipping.application.service.Reauthentication;
+import com.nx036.dropshipping.application.service.WebSessionService;
 import com.nx036.dropshipping.application.service.TotpService;
 import com.nx036.dropshipping.application.usecase.AuthUseCase;
 import com.nx036.dropshipping.application.usecase.UserUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
-import com.nx036.dropshipping.common.domain.enums.UnionEuropea;
-import com.nx036.dropshipping.common.infrastructure.security.GeolocalizacionDelCdn;
+import com.nx036.dropshipping.common.domain.enums.EuropeanUnion;
+import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.infrastructure.integration.payment.PaymentClientFilter;
 import com.nx036.dropshipping.infrastructure.security.jwt.UserTokenService;
 import com.nx036.dropshipping.infrastructure.security.oauth.GoogleOAuth2SuccessHandler;
-import com.nx036.dropshipping.infrastructure.security.oauth.VerificadorIdTokenGoogle;
-import com.nx036.dropshipping.infrastructure.security.sesion.CookiesDeSesionWeb;
+import com.nx036.dropshipping.infrastructure.security.oauth.GoogleIdTokenVerifier;
+import com.nx036.dropshipping.infrastructure.security.sesion.WebSessionCookies;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -70,16 +70,16 @@ public class AuthUseCaseImpl implements AuthUseCase {
 
     private final UserUseCase userUseCase;
     private final AuthenticationManager authenticationManager;
-    private final Reautenticacion reautenticacion;
+    private final Reauthentication reauthentication;
     private final UserDtoMapper mapper;
     private final DeviceSessionService deviceSessionService;
     private final UserTokenService userTokenService;
     private final TotpService totpService;
-    private final SesionWebService sesionWebService;
+    private final WebSessionService sesionWebService;
     private final CountryCurrencyService countryCurrencyService;
-    private final VerificadorIdTokenGoogle verificadorIdTokenGoogle;
+    private final GoogleIdTokenVerifier googleIdTokenVerifier;
     /** Decide si puede creerse la geolocalización del CDN para el país de un alta nueva. */
-    private final GeolocalizacionDelCdn cdn;
+    private final CdnGeolocation cdn;
 
     /**
      * El perfil, con la divisa que le toca por su PAÍS DE REGISTRO.
@@ -88,8 +88,8 @@ public class AuthUseCaseImpl implements AuthUseCase {
      * precios en libras porque el teléfono arrastraba la preferencia de la sesión anterior. Quien
      * quiera otra divisa la elige a mano; lo que no puede es heredarla de otra persona.
      */
-    private MeDtoOut conDivisa(MeDtoOut perfil, User user) {
-        return perfil == null ? null : perfil.withCurrency(countryCurrencyService.forCountry(user.getCountry()));
+    private MeDtoOut withCurrency(MeDtoOut profile, User user) {
+        return profile == null ? null : profile.withCurrency(countryCurrencyService.forCountry(user.getCountry()));
     }
 
     @Override
@@ -124,8 +124,8 @@ public class AuthUseCaseImpl implements AuthUseCase {
         } catch (DisabledException ex) {
             // Cuenta sin activar: con la contraseña BUENA se dice el motivo (no enumera nada: ya es su dueño) y la
             // web y la app llevan a teclear el código. Con la mala, o si está dada de baja, el 401 de siempre.
-            if (userUseCase.esperaActivacion(normalizedEmail, req.getPassword())) {
-                throw new CuentaSinActivarException();
+            if (userUseCase.awaitsActivation(normalizedEmail, req.getPassword())) {
+                throw new AccountNotActivatedException();
             }
             // La contraseña MALA ya cuenta para el bloqueo: Spring publica el fallo (DisabledException) y
             // LoginAuditListener lo anota. Contarlo aquí también lo sumaba dos veces. Bloqueada la cuenta, Spring
@@ -134,7 +134,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
         }
         // Una contraseña MALA no se cuenta aquí: el AuthenticationManager publica el evento de fallo y
         // LoginAuditListener lo anota para el bloqueo (5 → 15 min). Hasta el 17-dic-2026 se contaba también aquí y
-        // cada fallo sumaba dos: la cuenta se bloqueaba al tercero (BloqueoALosCincoFallosIT).
+        // cada fallo sumaba dos: la cuenta se bloqueaba al tercero (LockoutAfterFiveFailuresIT).
 
         UUID id = UUID.fromString(auth.getName());
         User user = userUseCase.findById(id);
@@ -157,7 +157,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
         if (req.isLinkSocial()) {
             userUseCase.linkGoogleAccount(id);
         }
-        UUID dispositivo = deviceSessionService.recordLogin(id, httpRequest, httpResponse);
+        UUID device = deviceSessionService.recordLogin(id, httpRequest, httpResponse);
         // Registro del login con el EMAIL real (el evento AuthenticationSuccessEvent solo trae el UUID
         // del JWT y se dispara por request, por eso allí no se actualiza last_login).
         userUseCase.recordSuccessfulLogin(user.getEmail());
@@ -169,55 +169,55 @@ public class AuthUseCaseImpl implements AuthUseCase {
         } catch (RuntimeException ignored) {
             // notificación best-effort
         }
-        LoginDtoOut acceso = buildLogin(user, authorities(auth), dispositivo);
-        return esLaWeb(httpRequest) ? guardaEnElServidor(acceso, user, dispositivo, httpResponse) : acceso;
+        LoginDtoOut access = buildLogin(user, authorities(auth), device);
+        return esLaWeb(httpRequest) ? storeOnServer(access, user, device, httpResponse) : access;
     }
 
     @Override
     public LoginDtoOut loginWithGoogle(GoogleIdTokenDtoIn req, HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
-        VerificadorIdTokenGoogle.IdentidadGoogle google = verificadorIdTokenGoogle.verifica(req.getIdToken(),
+        GoogleIdTokenVerifier.GoogleIdentity google = googleIdTokenVerifier.verifica(req.getIdToken(),
                 req.getNonce());
-        AccesoConGoogle.Decision decision = new AccesoConGoogle(userUseCase, totpService).decide(google.email(),
-                google.nombre(), google.apellido(), cdn.paisDeConfianza(httpRequest));
-        switch (decision.veredicto()) {
+        GoogleSignIn.Decision decision = new GoogleSignIn(userUseCase, totpService).decide(google.email(),
+                google.name(), google.lastName(), cdn.trustedCountry(httpRequest));
+        switch (decision.verdict()) {
             // La app no tiene la sesión del servidor en la que la web aparca el correo pendiente: quien vea este
             // aviso entra con su contraseña y el vínculo se confirma desde ahí.
-            case VINCULAR -> throw new AccesoConGoogleRechazadoException(ErrorCode.SOCIAL_LINK_REQUIRED);
-            case CUENTA_NO_OPERATIVA -> throw new AccesoConGoogleRechazadoException(ErrorCode.SOCIAL_ACCOUNT_DISABLED);
-            case SEGUNDO_FACTOR -> throw new AccesoConGoogleRechazadoException(ErrorCode.SOCIAL_MFA_REQUIRED);
+            case VINCULAR -> throw new GoogleSignInRejectedException(ErrorCode.SOCIAL_LINK_REQUIRED);
+            case CUENTA_NO_OPERATIVA -> throw new GoogleSignInRejectedException(ErrorCode.SOCIAL_ACCOUNT_DISABLED);
+            case SEGUNDO_FACTOR -> throw new GoogleSignInRejectedException(ErrorCode.SOCIAL_MFA_REQUIRED);
             case CONCEDIDO -> {
                 // Sigue abajo.
             }
         }
         User user = decision.user();
-        UUID dispositivo = deviceSessionService.recordLogin(user.getId(), httpRequest, httpResponse);
+        UUID device = deviceSessionService.recordLogin(user.getId(), httpRequest, httpResponse);
         userUseCase.recordSuccessfulLogin(user.getEmail());
         try {
             userUseCase.notifyLoginDetected(user.getEmail());
         } catch (RuntimeException ignored) {
             // notificación best-effort: nunca bloquea el acceso
         }
-        return buildLogin(user, Set.of(user.getRole().authority()), dispositivo);
+        return buildLogin(user, Set.of(user.getRole().authority()), device);
     }
 
     @Override
     public LoginDtoOut refresh(RefreshTokenDtoIn req, HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
-        UserTokenService.Refresco refresco = userTokenService.validateAndRotate(req.getRefreshToken());
-        User user = userUseCase.findById(refresco.userId());
+        UserTokenService.Refresh refresh = userTokenService.validateAndRotate(req.getRefreshToken());
+        User user = userUseCase.findById(refresh.userId());
         // El token puede ser impecable y la cuenta ya no estarlo. Sin preguntarlo aquí, expulsar a alguien no lo
         // expulsaba: canjeaba el refresco por otro par con catorce días más, indefinidamente.
-        if (!user.estaOperativa(Instant.now())) {
+        if (!user.isOperational(Instant.now())) {
             throw new BadCredentialsException("La cuenta no está operativa");
         }
-        if (refresco.dispositivo() != null && deviceSessionService.estaCerrado(refresco.dispositivo())) {
+        if (refresh.device() != null && deviceSessionService.isClosed(refresh.device())) {
             throw new BadCredentialsException("El dispositivo se cerró");
         }
-        UUID dispositivo = refresco.dispositivo() != null
-                ? refresco.dispositivo()
+        UUID device = refresh.device() != null
+                ? refresh.device()
                 : deviceSessionService.recordRenovacion(user.getId(), httpRequest, httpResponse);
-        return buildLogin(user, Set.of(user.getRole().authority()), dispositivo);
+        return buildLogin(user, Set.of(user.getRole().authority()), device);
     }
 
     @Override
@@ -227,11 +227,11 @@ public class AuthUseCaseImpl implements AuthUseCase {
         }
         // Salir cierra ESTE dispositivo. Hasta el 22-dic-2026 revocaba todos los testigos de la persona: salir en el
         // ordenador la echaba también del teléfono. Cerrar otro se hace desde «Sesiones activas».
-        UUID dispositivo = UserTokenService.dispositivoDe(authentication);
-        if (dispositivo == null) {
+        UUID device = UserTokenService.deviceOf(authentication);
+        if (device == null) {
             userTokenService.revokeAll(authentication.getName());
         } else {
-            deviceSessionService.revoke(UUID.fromString(authentication.getName()), dispositivo);
+            deviceSessionService.revoke(UUID.fromString(authentication.getName()), device);
         }
     }
 
@@ -256,11 +256,11 @@ public class AuthUseCaseImpl implements AuthUseCase {
     }
 
     /** Emite el par de tokens para {@code user} y arma la respuesta de login. */
-    private LoginDtoOut buildLogin(User user, Set<String> authorities, UUID dispositivo) {
+    private LoginDtoOut buildLogin(User user, Set<String> authorities, UUID device) {
         UserTokenService.Tokens tokens = userTokenService.issue(user.getId(), user.getEmail(), user.getRole().name(),
-                authorities, dispositivo);
+                authorities, device);
         return LoginDtoOut.builder().token(tokens.accessToken()).refreshToken(tokens.refreshToken()).tokenType("Bearer")
-                .expiresIn(tokens.expiresInSeconds()).user(conDivisa(mapper.toMeDtoOut(user, authorities), user))
+                .expiresIn(tokens.expiresInSeconds()).user(withCurrency(mapper.toMeDtoOut(user, authorities), user))
                 .build();
     }
 
@@ -270,10 +270,10 @@ public class AuthUseCaseImpl implements AuthUseCase {
     }
 
     /** Los testigos se quedan en el servidor: al navegador le llegan las cookies y el perfil, nada más. */
-    private LoginDtoOut guardaEnElServidor(LoginDtoOut acceso, User user, UUID dispositivo, HttpServletResponse res) {
-        CookiesDeSesionWeb.pon(res, sesionWebService.abre(user.getId(), dispositivo,
-                new UserTokenService.Tokens(acceso.getToken(), acceso.getRefreshToken(), acceso.getExpiresIn())));
-        return LoginDtoOut.builder().user(acceso.getUser()).build();
+    private LoginDtoOut storeOnServer(LoginDtoOut access, User user, UUID device, HttpServletResponse res) {
+        WebSessionCookies.put(res, sesionWebService.abre(user.getId(), device,
+                new UserTokenService.Tokens(access.getToken(), access.getRefreshToken(), access.getExpiresIn())));
+        return LoginDtoOut.builder().user(access.getUser()).build();
     }
 
     /**
@@ -347,7 +347,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
             id = userUseCase.findByEmail(authentication.getName()).getId();
         }
         User user = userUseCase.findById(id);
-        return conDivisa(mapper.toMeDtoOut(user, authorities(authentication)), user);
+        return withCurrency(mapper.toMeDtoOut(user, authorities(authentication)), user);
     }
 
     @Override
@@ -357,7 +357,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
             throw new BusinessException("Not authenticated");
         }
         UUID id = UUID.fromString(authentication.getName());
-        reautenticacion.exigeContrasena(id, req.getCurrentPassword());
+        reauthentication.exigeContrasena(id, req.getCurrentPassword());
         userUseCase.changePassword(userUseCase.findById(id), req.getNewPassword());
     }
 
@@ -391,7 +391,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
             String current = user.getCountry() != null ? user.getCountry().trim().toUpperCase() : null;
             // Candado anti-trampa: un usuario con país UE NO puede cambiar su país (evitar saltar a un país
             // con margen más favorable). Puede fijarlo si aún no tiene, o cambiarlo si su país actual no es UE.
-            if (current != null && UnionEuropea.contiene(current) && !newCountry.equals(current)) {
+            if (current != null && EuropeanUnion.contains(current) && !newCountry.equals(current)) {
                 throw new BusinessException("EU_COUNTRY_LOCKED",
                         "Los usuarios registrados en la UE no pueden cambiar su país");
             }
@@ -400,7 +400,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
         if (req.getLanguage() != null)
             user.setLanguage(req.getLanguage());
         User saved = userUseCase.updateUser(user);
-        return conDivisa(mapper.toMeDtoOut(saved, authorities(authentication)), saved);
+        return withCurrency(mapper.toMeDtoOut(saved, authorities(authentication)), saved);
     }
 
     @Override

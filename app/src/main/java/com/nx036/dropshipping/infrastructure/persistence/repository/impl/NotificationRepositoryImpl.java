@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 
-import com.nx036.dropshipping.application.notifications.AvisoCreado;
-import com.nx036.dropshipping.application.notifications.AvisoDestino;
+import com.nx036.dropshipping.application.notifications.NoticeCreated;
+import com.nx036.dropshipping.application.notifications.NoticeTarget;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.PlatformNotification;
 import com.nx036.dropshipping.domain.repository.NotificationRepository;
@@ -29,12 +29,12 @@ import java.util.UUID;
 public class NotificationRepositoryImpl implements NotificationRepository {
 
     /** Lo que guarda el buzón de cada usuario (decisión del titular, 22-dic-2026). */
-    static final int MAXIMO_POR_USUARIO = 300;
+    static final int MAX_PER_USER = 300;
 
     private final NotificationEntityMapper notificationEntityMapper;
     private final NotificationJpaRepositoryAdapter notificationJpaRepositoryAdapter;
     private final UserRepository userRepository;
-    private final ApplicationEventPublisher eventos;
+    private final ApplicationEventPublisher events;
 
     @Override
     public PlatformNotification save(PlatformNotification model) {
@@ -45,16 +45,16 @@ public class NotificationRepositoryImpl implements NotificationRepository {
         NotificationEntity entity = resolveEntity(model);
         applyModel(entity, model);
         NotificationEntity saved = notificationJpaRepositoryAdapter.save(entity);
-        PlatformNotification guardado = notificationEntityMapper.toDomain(saved);
+        PlatformNotification stored = notificationEntityMapper.toDomain(saved);
         if (esAlta) {
-            notificationJpaRepositoryAdapter.borraLosAntiguos(guardado.getUserId(), MAXIMO_POR_USUARIO);
-            Object pedido = guardado.getPayload() != null ? guardado.getPayload().get("orderId") : null;
-            AvisoDestino destino = AvisoDestino.de(guardado.getPayload());
-            eventos.publishEvent(new AvisoCreado(guardado.getUserId(), guardado.getId(), guardado.getTitle(),
-                    guardado.getBody(), guardado.getEventType(), pedido != null ? String.valueOf(pedido) : null,
-                    destino.target().name(), destino.productSlug()));
+            notificationJpaRepositoryAdapter.deleteOldOnes(stored.getUserId(), MAX_PER_USER);
+            Object order = stored.getPayload() != null ? stored.getPayload().get("orderId") : null;
+            NoticeTarget destination = NoticeTarget.de(stored.getPayload());
+            events.publishEvent(new NoticeCreated(stored.getUserId(), stored.getId(), stored.getTitle(),
+                    stored.getBody(), stored.getEventType(), order != null ? String.valueOf(order) : null,
+                    destination.target().name(), destination.productSlug()));
         }
-        return guardado;
+        return stored;
     }
 
     @Override

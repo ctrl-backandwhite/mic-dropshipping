@@ -35,7 +35,7 @@ public class CartSuggestionDtoOut {
     boolean hasVariants;
 
     /** Qué pasa con lo que se PAGA de envío: SIGUE_GRATIS, QUEDA_GRATIS, IGUAL, SUBE o BAJA. */
-    CartSuggestionService.EfectoEnElEnvio shippingEffect;
+    CartSuggestionService.ShippingEffect shippingEffect;
 
     /** Cuánto sube o baja ese pago. Nulo si no cambia. */
     String shippingDeltaFormatted;

@@ -2,8 +2,8 @@ package com.nx036.dropshipping.infrastructure.email;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nx036.dropshipping.application.service.PieDeCorreo;
-import com.nx036.dropshipping.common.domain.enums.Idiomas;
+import com.nx036.dropshipping.application.service.EmailFooter;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 import com.nx036.dropshipping.common.infrastructure.messaging.NexaTopics;
 import com.nx036.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nx036.dropshipping.infrastructure.persistence.entity.NewsletterSubscriberEntity;
@@ -62,11 +62,11 @@ public class EmailDispatchConsumer {
             vars.put(BODYHTML, text(n, BODYHTML));
             vars.put("ctaUrl", absolute(text(n, "ctaUrl")));
             // El evento lleva el idioma de su destinatario («locale»): cabecera, pie y botón por defecto en él.
-            String lang = Idiomas.corto(text(n, "locale"));
+            String lang = Languages.shortened(text(n, "locale"));
             String cta = text(n, "ctaLabel");
             vars.put("ctaLabel", cta != null && !cta.isBlank() ? cta : ServiceNoticeLabel.CTA_VIEW.of(lang));
             vars.put("preheader", text(n, "preheader"));
-            emailQueue.enqueue(email, title, "emails/notification", PieDeCorreo.enIdioma(vars, lang));
+            emailQueue.enqueue(email, title, "emails/notification", EmailFooter.inLanguage(vars, lang));
         } catch (RuntimeException e) {
             log.warn("email dispatch failed: {}", e.getMessage());
         }
@@ -90,11 +90,11 @@ public class EmailDispatchConsumer {
                 vars.put("unsubscribeUrl", baseUrl + "/newsletter/unsubscribe?token=" + sub.getToken());
                 // El asunto y el cuerpo los escribe el admin en un solo idioma; el resto del correo va en el del
                 // suscriptor si tiene cuenta (y en español si no).
-                String lang = Idiomas
-                        .corto(userRepository.findByEmail(sub.getEmail()).map(u -> u.getLanguage()).orElse(null));
+                String lang = Languages
+                        .shortened(userRepository.findByEmail(sub.getEmail()).map(u -> u.getLanguage()).orElse(null));
                 vars.put("footerNote", ServiceNoticeLabel.NEWSLETTER_FOOTER.of(lang));
                 vars.put("unsubscribeLabel", ServiceNoticeLabel.NEWSLETTER_UNSUBSCRIBE.of(lang));
-                emailQueue.enqueue(sub.getEmail(), subject, "emails/notification", PieDeCorreo.enIdioma(vars, lang));
+                emailQueue.enqueue(sub.getEmail(), subject, "emails/notification", EmailFooter.inLanguage(vars, lang));
                 sent++;
             }
             log.info("::> [NEWSLETTER] queued {} emails", sent);

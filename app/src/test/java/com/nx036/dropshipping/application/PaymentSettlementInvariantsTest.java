@@ -18,7 +18,7 @@ import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.DomainException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
-import com.nx036.dropshipping.common.application.service.EfectosTrasCommit;
+import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
@@ -125,7 +125,7 @@ class PaymentSettlementInvariantsTest {
                 customerSubscriptionUseCase, subscriptionNotificationService, new ObjectMapper(), orderEmailService,
                 currencyRateService, new OrderAmounts(currencyRateService), stockService, supplierPurchaseService,
                 opsAlertService, mock(OrderChargeService.class), cartService, notificationUseCase,
-                new EfectosTrasCommit(null));
+                new AfterCommitEffects(null));
     }
 
     private Payment recharge(PaymentStatus status, String providerRef) {
@@ -189,7 +189,7 @@ class PaymentSettlementInvariantsTest {
     // ---------------------------------------------------------------- abono del saldo
 
     @Test
-    void confirmarDosVecesLaMismaRecargaAbonaElSaldoUnaSolaVez() {
+    void confirmingTheSameTopUpTwiceCreditsBalanceOnce() {
         Payment p = recharge(PaymentStatus.PENDING, "cs_mock_1");
 
         useCase().confirmSucceeded(p.getId(), Map.of());
@@ -199,7 +199,7 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
-    void elAbonoDeLaRecargaLlevaClaveDeIdempotenciaDerivadaDelPago() {
+    void topUpCreditCarriesIdempotencyKeyDerivedFromThePayment() {
         // La clave es lo que impide que dos webhooks del mismo pago abonen dos veces aunque lleguen a la
         // vez por hilos distintos; sin ella la protección de arriba se cae en cuanto hay concurrencia.
         Payment p = recharge(PaymentStatus.PENDING, "cs_mock_1");
@@ -210,7 +210,7 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
-    void confirmarElPagoDeUnPedidoNoAbonaSaldoAlComprador() {
+    void confirmingAnOrderPaymentDoesNotCreditTheBuyer() {
         // Cobrar un pedido y acreditar saldo son ramas excluyentes: si se cruzaran, el comprador pagaría
         // el pedido y encima se llevaría el importe en el monedero.
         Payment p = orderPayment(PaymentStatus.PENDING, "cs_mock_1");
@@ -224,7 +224,7 @@ class PaymentSettlementInvariantsTest {
     // ---------------------------------------------------------------- estado del pedido y stock
 
     @Test
-    void confirmarElPagoDejaElPedidoPagadoYDescuentaExistenciasUnaVez() {
+    void confirmingPaymentMarksOrderPaidAndDeductsStockOnce() {
         Payment p = orderPayment(PaymentStatus.PENDING, "cs_mock_1");
         Order o = order(OrderStatus.AWAITING_PAYMENT);
 
@@ -236,7 +236,7 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
-    void unPedidoYaEnviadoNoRetrocedeAPagadoNiVuelveADescontarExistencias() {
+    void aShippedOrderNeitherRevertsToPaidNorDeductsStockAgain() {
         // Un webhook que llega tarde (o se reprocesa) no puede tirar hacia atrás un pedido que ya avanzó.
         Payment p = orderPayment(PaymentStatus.PENDING, "cs_mock_1");
         Order o = order(OrderStatus.SHIPPED);
@@ -251,7 +251,7 @@ class PaymentSettlementInvariantsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"cs_test_51Abc", "cs_live_51Abc", "pi_3Abc", "PAYID-REAL", ""})
-    void laViaMockNoAcreditaSaldoDeUnaPasarelaReal(String realRef) {
+    void theMockRouteDoesNotCreditARealGatewayPayment(String realRef) {
         // Sin esta comprobación cualquiera inicia una recarga y la "confirma" sin pagar: dinero libre.
         recharge(PaymentStatus.PENDING, realRef);
 
@@ -263,7 +263,7 @@ class PaymentSettlementInvariantsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"cs_mock_1", "paypal_mock_1", "pi_mock_1"})
-    void laViaMockSiAcreditaLosPagosSinteticosDeModoSimulado(String mockRef) {
+    void theMockRouteDoesCreditSyntheticSimulatedPayments(String mockRef) {
         Payment p = recharge(PaymentStatus.PENDING, mockRef);
 
         useCase().confirmMockRecharge(userId, p.getId());
@@ -272,7 +272,7 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
-    void nadieConfirmaLaRecargaDeOtroYElPagoAjenoNiSeReconoce() {
+    void nobodyConfirmsAnothersTopUpAndTheForeignPaymentIsNotAcknowledged() {
         // 404 y no 403: un 403 confirmaría al atacante que ese identificador de pago existe.
         recharge(PaymentStatus.PENDING, "cs_mock_1");
 
@@ -284,7 +284,7 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
-    void confirmarUnaRecargaYaAbonadaNoVuelveAAbonar() {
+    void confirmingACreditedTopUpDoesNotCreditAgain() {
         Payment p = recharge(PaymentStatus.SUCCEEDED, "cs_mock_1");
 
         assertThat(useCase().confirmRecharge(userId, p.getId()).getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
@@ -296,7 +296,7 @@ class PaymentSettlementInvariantsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"PENDING", "FAILED", "REFUNDED"})
-    void soloSeReembolsaLoQueDeVerdadSeCobro(String status) {
+    void onlyWhatWasActuallyChargedIsRefunded(String status) {
         // Reembolsar un pago no cobrado saca dinero de la plataforma por algo que nunca entró.
         orderPayment(PaymentStatus.valueOf(status), "pi_3Abc");
 
@@ -305,7 +305,7 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
-    void unaConfirmacionQueLlegaTrasElReembolsoNoVuelveAMarcarElPagoComoCobrado() {
+    void aConfirmationAfterTheRefundDoesNotMarkThePaymentChargedAgain() {
         // Pasó en PRE el 19-nov-2026 (NX-1795086394-2785): se canceló el pedido, Stripe devolvió el
         // dinero y 23 minutos después llegó un webhook reenviado de ese mismo pago. El pago volvió a
         // SUCCEEDED —factura, método de pago e informes lo daban por cobrado— y al cliente le llegó otra
@@ -321,7 +321,7 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
-    void unaRecargaReembolsadaNoSeAbonaSiLlegaOtraConfirmacion() {
+    void aRefundedTopUpIsNotCreditedOnAnotherConfirmation() {
         // Mismo webhook tardío sobre una recarga: abonar el saldo de algo devuelto es dinero regalado.
         recharge(PaymentStatus.REFUNDED, "cs_mock_1");
 
@@ -331,7 +331,7 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
-    void unMetodoSinReembolsoSoportadoNoMarcaElPagoComoDevuelto() {
+    void aMethodWithoutRefundSupportDoesNotMarkThePaymentRefunded() {
         Payment p = orderPayment(PaymentStatus.SUCCEEDED, "usdt-tx");
         p.setMethod(PaymentMethod.USDT);
 
@@ -342,7 +342,7 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
-    void unPagoDeOtroPedidoNoSeConfirmaNiSeReembolsa() {
+    void aPaymentOfAnotherOrderIsNeitherConfirmedNorRefunded() {
         UUID foreignOrder = UUID.randomUUID();
         orderPayment(PaymentStatus.SUCCEEDED, "pi_3Abc");
 
@@ -355,7 +355,7 @@ class PaymentSettlementInvariantsTest {
     // ---------------------------------------------------------------- cargo al monedero
 
     @Test
-    void cobrarConSaldoDescuentaElTotalDelPedidoYLoDejaPagado() {
+    void chargingBalanceDeductsOrderTotalAndMarksItPaid() {
         Order o = order(OrderStatus.AWAITING_PAYMENT);
         Wallet wallet = new Wallet();
         wallet.setId(UUID.randomUUID());
@@ -382,7 +382,7 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
-    void siElCargoAlSaldoFallaElPedidoNoQuedaPagado() {
+    void ifTheBalanceChargeFailsTheOrderIsNotMarkedPaid() {
         // El orden importa: primero se cobra, y sólo si el cobro sale bien se marca PAID. Al revés, un
         // saldo insuficiente dejaría el pedido cobrado sin haber cobrado.
         Order o = order(OrderStatus.AWAITING_PAYMENT);
@@ -402,7 +402,7 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
-    void noSeCobraConSaldoUnPedidoDeUnUsuarioQueNoExiste() {
+    void anOrderOfANonexistentUserIsNotChargedWithBalance() {
         order(OrderStatus.AWAITING_PAYMENT);
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
 
@@ -415,7 +415,7 @@ class PaymentSettlementInvariantsTest {
     // ---------------------------------------------------------------- fallos
 
     @Test
-    void marcarFallidoConservaLaRespuestaPreviaDelProveedor() {
+    void markingFailedKeepsThePreviousProviderResponse() {
         // El diagnóstico de una incidencia de cobro depende de no perder lo que dijo la pasarela antes.
         Payment p = recharge(PaymentStatus.PENDING, "pi_3Abc");
         p.setProviderResponse(new java.util.HashMap<>(Map.of("intent", "pi_3Abc")));
@@ -431,7 +431,7 @@ class PaymentSettlementInvariantsTest {
     // ---------------------------------------------------------------- pedido cerrado: nunca se cobra
 
     /** Pasarela de tarjeta simulada: reembolsa con éxito y no sabe de sesiones reales. */
-    private StripeGateway pasarelaDeTarjeta() {
+    private StripeGateway cardGateway() {
         StripeGateway sg = mock(StripeGateway.class);
         when(sg.supports(PaymentMethod.CARD)).thenReturn(true);
         when(sg.refund(anyString(), anyLong())).thenReturn(Map.of("status", "succeeded", "id", "re_1"));
@@ -439,11 +439,11 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
-    void unCobroTardioSobreUnPedidoCanceladoSeReembolsaYNoPreparaNada() {
+    void aLateChargeOnACancelledOrderIsRefundedAndPreparesNothing() {
         // PRO, 18-dic-2026: el comprador deja la pestaña de pago abierta, el pedido se sustituye o caduca, y
         // paga a destiempo. Sin esto el dinero queda cobrado sobre un pedido cerrado: nadie lo prepara y nadie
         // lo devuelve. Tampoco puede mandarse «pago confirmado» ni comprarse la mercancía en 1688.
-        StripeGateway sg = pasarelaDeTarjeta();
+        StripeGateway sg = cardGateway();
         Payment p = orderPayment(PaymentStatus.CANCELLED, "pi_3Abc");
         Order o = order(OrderStatus.CANCELLED);
 
@@ -460,8 +460,8 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
-    void tambienSeReembolsaUnCobroTardioSobreUnPedidoReembolsado() {
-        StripeGateway sg = pasarelaDeTarjeta();
+    void aLateChargeOnARefundedOrderIsAlsoRefunded() {
+        StripeGateway sg = cardGateway();
         Payment p = orderPayment(PaymentStatus.REQUIRES_ACTION, "pi_3Abc");
         order(OrderStatus.REFUNDED);
 
@@ -472,7 +472,7 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
-    void siElReembolsoDelCobroTardioFallaElPagoSigueCobradoYSeAvisaSinTumbarElWebhook() {
+    void ifLateChargeRefundFailsPaymentStaysChargedAndAlertsWebhookSurvives() {
         // Un cripto (o una pasarela caída) no se puede devolver solo. Lanzar aquí haría que Stripe
         // reintentara tres días un error que no se arregla solo; el dinero cobrado no se puede perder de
         // vista, así que el pago queda SUCCEEDED y se avisa al responsable.
@@ -488,9 +488,9 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
-    void unPagoYaReembolsadoNoSeTocaAlLlegarOtroAvisoSobrePedidoCerrado() {
+    void aRefundedPaymentIsUntouchedByAnotherNoticeOnAClosedOrder() {
         // webhook-tardio-deshacia-reembolso: un pago REFUNDED no vuelve a cobrarse ni a reembolsarse.
-        StripeGateway sg = pasarelaDeTarjeta();
+        StripeGateway sg = cardGateway();
         Payment p = orderPayment(PaymentStatus.REFUNDED, "pi_3Abc");
         order(OrderStatus.CANCELLED);
 
@@ -502,10 +502,10 @@ class PaymentSettlementInvariantsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"CANCELLED", "REFUNDED", "PAID"})
-    void capturarPayPalSobreUnPedidoCerradoSeRechazaConOrderNotPayable(String estado) {
+    void capturingPayPalOnAClosedOrderIsRejectedWithOrderNotPayable(String status) {
         Payment p = orderPayment(PaymentStatus.REQUIRES_ACTION, "PAYPAL-1");
         p.setMethod(PaymentMethod.PAYPAL);
-        order(OrderStatus.valueOf(estado));
+        order(OrderStatus.valueOf(status));
         when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.of(p));
 
         assertThatThrownBy(() -> subject.capturePayPal(userId, paymentId)).isInstanceOfSatisfying(DomainException.class,
@@ -514,11 +514,11 @@ class PaymentSettlementInvariantsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"CANCELLED", "REFUNDED", "PAID"})
-    void confirmarConTarjetaUnPedidoCerradoSeRechazaConOrderNotPayable(String estado) {
+    void confirmingByCardAClosedOrderIsRejectedWithOrderNotPayable(String status) {
         // La vuelta del navegador no confirma un pedido cerrado: el cobro, si lo hubo, lo devuelve el webhook.
         Payment p = orderPayment(PaymentStatus.REQUIRES_ACTION, "cs_test_1");
-        order(OrderStatus.valueOf(estado));
-        StripeGateway sg = pasarelaDeTarjeta();
+        order(OrderStatus.valueOf(status));
+        StripeGateway sg = cardGateway();
 
         assertThatThrownBy(() -> useCase(List.of(sg)).confirmOrderPayment(userId, orderId, paymentId))
                 .isInstanceOfSatisfying(DomainException.class,
@@ -529,7 +529,7 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
-    void confirmarUnPagoYaCobradoSobreUnPedidoCerradoSigueSiendoIdempotente() {
+    void confirmingAChargedPaymentOnAClosedOrderIsStillIdempotent() {
         // Excepción de la regla: el cobro ya está SUCCEEDED, devolverlo tal cual no cobra nada.
         Payment p = orderPayment(PaymentStatus.SUCCEEDED, "cs_test_1");
         order(OrderStatus.CANCELLED);
@@ -540,15 +540,15 @@ class PaymentSettlementInvariantsTest {
     // ---------------------------------------------------------------- anular los cobros en curso
 
     @Test
-    void anularLosCobrosEnCursoMarcaCancelledYExpiraLaSesionDeStripe() {
-        StripeGateway sg = pasarelaDeTarjeta();
+    void voidingPendingChargesMarksCancelledAndExpiresTheStripeSession() {
+        StripeGateway sg = cardGateway();
         when(sg.expireCheckoutSession("cs_test_1")).thenReturn(Map.of("status", "expired"));
         Payment p = orderPayment(PaymentStatus.REQUIRES_ACTION, "cs_test_1");
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(p));
 
-        boolean cobrado = useCase(List.of(sg)).cancelaPagosEnCurso(orderId);
+        boolean charged = useCase(List.of(sg)).cancelPaymentsInProgress(orderId);
 
-        assertThat(cobrado).isFalse();
+        assertThat(charged).isFalse();
         assertThat(p.getStatus()).isEqualTo(PaymentStatus.CANCELLED);
         verify(sg).expireCheckoutSession("cs_test_1");
         // Con el cerrojo del pago: toda lectura de un pago que se modifica va por findByIdForUpdate.
@@ -556,76 +556,76 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
-    void anularUnPaymentIntentDeTarjetaGuardadaLoCancelaEnStripe() throws Exception {
+    void voidingASavedCardPaymentIntentCancelsItInStripe() throws Exception {
         Payment p = orderPayment(PaymentStatus.REQUIRES_ACTION, "pi_3Abc");
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(p));
 
-        useCase(List.of(pasarelaDeTarjeta())).cancelaPagosEnCurso(orderId);
+        useCase(List.of(cardGateway())).cancelPaymentsInProgress(orderId);
 
         assertThat(p.getStatus()).isEqualTo(PaymentStatus.CANCELLED);
         verify(stripeService).cancelPaymentIntent("pi_3Abc");
     }
 
     @Test
-    void anularUnCobroDePayPalSoloLoMarcaPorqueNoHayOrdenQueAnular() {
-        StripeGateway sg = pasarelaDeTarjeta();
+    void voidingAPayPalChargeOnlyMarksItAsThereIsNoOrderToVoid() {
+        StripeGateway sg = cardGateway();
         Payment p = orderPayment(PaymentStatus.REQUIRES_ACTION, "5O190127TN364715T");
         p.setMethod(PaymentMethod.PAYPAL);
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(p));
 
-        useCase(List.of(sg)).cancelaPagosEnCurso(orderId);
+        useCase(List.of(sg)).cancelPaymentsInProgress(orderId);
 
         assertThat(p.getStatus()).isEqualTo(PaymentStatus.CANCELLED);
         verify(sg, never()).expireCheckoutSession(anyString());
     }
 
     @Test
-    void anularUnCobroSimuladoNoLlamaALaPasarela() {
-        StripeGateway sg = pasarelaDeTarjeta();
+    void voidingASimulatedChargeDoesNotCallTheGateway() {
+        StripeGateway sg = cardGateway();
         Payment p = orderPayment(PaymentStatus.REQUIRES_ACTION, "cs_mock_1");
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(p));
 
-        useCase(List.of(sg)).cancelaPagosEnCurso(orderId);
+        useCase(List.of(sg)).cancelPaymentsInProgress(orderId);
 
         assertThat(p.getStatus()).isEqualTo(PaymentStatus.CANCELLED);
         verify(sg, never()).expireCheckoutSession(anyString());
     }
 
     @Test
-    void siStripeFallaAlExpirarElPagoQuedaCancelledYNoSePropagaElError() {
+    void ifStripeFailsOnExpiryPaymentStaysCancelledAndErrorDoesNotPropagate() {
         // El checkout que sustituye al pedido no puede caerse por una pasarela lenta; si la sesión sigue viva
         // y alguien paga, settleOrderPayment lo reembolsa.
-        StripeGateway sg = pasarelaDeTarjeta();
+        StripeGateway sg = cardGateway();
         when(sg.expireCheckoutSession(anyString())).thenThrow(new IllegalStateException("timeout"));
         Payment p = orderPayment(PaymentStatus.REQUIRES_ACTION, "cs_test_1");
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(p));
 
-        useCase(List.of(sg)).cancelaPagosEnCurso(orderId);
+        useCase(List.of(sg)).cancelPaymentsInProgress(orderId);
 
         assertThat(p.getStatus()).isEqualTo(PaymentStatus.CANCELLED);
     }
 
     @Test
-    void anularNoTocaUnPagoCobradoYAvisaDeQueElPedidoYaSeCobro() {
+    void voidingDoesNotTouchAChargedPaymentAndReportsOrderAlreadyCharged() {
         Payment p = orderPayment(PaymentStatus.SUCCEEDED, "pi_3Abc");
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(p));
 
-        assertThat(subject.cancelaPagosEnCurso(orderId)).isTrue();
+        assertThat(subject.cancelPaymentsInProgress(orderId)).isTrue();
         assertThat(p.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
     }
 
     @Test
-    void anularNoTocaUnPagoEnCriptoNiLosYaTerminados() {
-        Payment cripto = orderPayment(PaymentStatus.REQUIRES_ACTION, "usdt-tx");
-        cripto.setMethod(PaymentMethod.USDT);
-        when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(cripto));
+    void voidingTouchesNeitherCryptoNorFinishedPayments() {
+        Payment crypto = orderPayment(PaymentStatus.REQUIRES_ACTION, "usdt-tx");
+        crypto.setMethod(PaymentMethod.USDT);
+        when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(crypto));
 
-        subject.cancelaPagosEnCurso(orderId);
+        subject.cancelPaymentsInProgress(orderId);
 
-        assertThat(cripto.getStatus()).isEqualTo(PaymentStatus.REQUIRES_ACTION);
-        cripto.setMethod(PaymentMethod.CARD);
-        cripto.setStatus(PaymentStatus.FAILED);
-        subject.cancelaPagosEnCurso(orderId);
-        assertThat(cripto.getStatus()).isEqualTo(PaymentStatus.FAILED);
+        assertThat(crypto.getStatus()).isEqualTo(PaymentStatus.REQUIRES_ACTION);
+        crypto.setMethod(PaymentMethod.CARD);
+        crypto.setStatus(PaymentStatus.FAILED);
+        subject.cancelPaymentsInProgress(orderId);
+        assertThat(crypto.getStatus()).isEqualTo(PaymentStatus.FAILED);
     }
 }

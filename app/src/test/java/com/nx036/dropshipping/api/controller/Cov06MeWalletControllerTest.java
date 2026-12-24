@@ -62,7 +62,7 @@ class Cov06MeWalletControllerTest {
     private Authentication auth;
 
     @BeforeEach
-    void preparar() {
+    void prepare() {
         userId = UUID.randomUUID();
         auth = mock(Authentication.class);
         lenient().when(auth.getName()).thenReturn(userId.toString());
@@ -70,7 +70,7 @@ class Cov06MeWalletControllerTest {
 
     /** El monedero servido es SIEMPRE el del sujeto del token; el cliente no elige de quién es. */
     @Test
-    void elMonederoDevueltoEsElDelUsuarioAutenticado() {
+    void theReturnedWalletBelongsToTheAuthenticatedUser() {
         Wallet wallet = Wallet.builder().balanceUsdCents(1000).build();
         MeWalletDtoOut dto = new MeWalletDtoOut();
         when(walletUseCase.getMyWallet(userId)).thenReturn(wallet);
@@ -86,7 +86,7 @@ class Cov06MeWalletControllerTest {
      * cargaría el histórico entero del monedero en memoria.
      */
     @Test
-    void elTamanoDePaginaSeAcotaACien() {
+    void thePageSizeIsCappedAtOneHundred() {
         when(walletUseCase.getMyTransactions(userId, 0, 100)).thenReturn(List.of());
         when(meWalletDtoMapper.toTxDtoOutList(List.of())).thenReturn(List.of());
         when(walletUseCase.countMyTransactions(userId)).thenReturn(3L);
@@ -99,7 +99,7 @@ class Cov06MeWalletControllerTest {
     }
 
     @Test
-    void unTamanoDePaginaPorDebajoDelTopeSeRespeta() {
+    void aPageSizeBelowTheCapIsRespected() {
         when(walletUseCase.getMyTransactions(userId, 2, 20)).thenReturn(List.of());
         when(meWalletDtoMapper.toTxDtoOutList(List.of())).thenReturn(List.of());
 
@@ -115,7 +115,7 @@ class Cov06MeWalletControllerTest {
      * pasarela un importe distinto del que vio.
      */
     @Test
-    void laRecargaDevuelveElImporteDeCobroFormateadoPorElBackend() {
+    void theTopUpReturnsTheChargeAmountFormattedByTheBackend() {
         Payment p = Payment.builder().id(UUID.randomUUID()).settlementCurrency("EUR")
                 .settlementAmount(new BigDecimal("23.10")).build();
         MeWalletRechargeDtoOut dto = new MeWalletRechargeDtoOut();
@@ -134,7 +134,7 @@ class Cov06MeWalletControllerTest {
 
     /** Sin importe de liquidación (cripto pendiente de fijar) NO se inventa un texto de cobro. */
     @Test
-    void sinImporteDeLiquidacionNoSeFormateaNingunCobro() {
+    void withoutSettlementAmountNoChargeIsFormatted() {
         Payment p = Payment.builder().id(UUID.randomUUID()).build();
         MeWalletRechargeDtoOut dto = new MeWalletRechargeDtoOut();
         when(paymentUseCase.initiateRecharge(any(), any(), any(), any(), any(), any(), any())).thenReturn(p);
@@ -150,7 +150,7 @@ class Cov06MeWalletControllerTest {
 
     /** Tras confirmar la recarga se devuelve el SALDO ya actualizado: el usuario debe verlo al volver. */
     @Test
-    void alConfirmarLaRecargaSeDevuelveElSaldoActualizado() {
+    void confirmingTheTopUpReturnsTheUpdatedBalance() {
         UUID paymentId = UUID.randomUUID();
         Payment p = Payment.builder().id(paymentId).status(PaymentStatus.SUCCEEDED).build();
         when(paymentUseCase.confirmRecharge(userId, paymentId)).thenReturn(p);
@@ -165,7 +165,7 @@ class Cov06MeWalletControllerTest {
 
     /** La captura de PayPal va ligada al usuario del token (IDOR); esta respuesta no recalcula el saldo. */
     @Test
-    void laCapturaDePayPalNoDevuelveSaldo() {
+    void thePayPalCaptureDoesNotReturnBalance() {
         UUID paymentId = UUID.randomUUID();
         when(paymentUseCase.capturePayPal(userId, paymentId))
                 .thenReturn(Payment.builder().id(paymentId).status(PaymentStatus.SUCCEEDED).build());
@@ -178,7 +178,7 @@ class Cov06MeWalletControllerTest {
 
     /** La confirmación simulada también es del usuario del token, nunca de un id recibido por parámetro. */
     @Test
-    void laConfirmacionSimuladaVaContraElUsuarioDelToken() {
+    void theSimulatedConfirmationRunsAgainstTheTokenUser() {
         UUID paymentId = UUID.randomUUID();
         when(paymentUseCase.confirmMockRecharge(userId, paymentId))
                 .thenReturn(Payment.builder().id(paymentId).status(PaymentStatus.SUCCEEDED).build());
@@ -191,7 +191,7 @@ class Cov06MeWalletControllerTest {
     }
 
     @Test
-    void lasOpcionesDeRecargaSeSirvenTalCualLasCalculaElCasoDeUso() {
+    void topUpOptionsAreServedExactlyAsTheUseCaseComputesThem() {
         RechargeOptions opciones = new RechargeOptions("EUR", "€", List.of());
         when(paymentUseCase.rechargeOptions("EUR")).thenReturn(opciones);
 

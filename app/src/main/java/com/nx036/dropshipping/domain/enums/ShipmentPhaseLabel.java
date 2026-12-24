@@ -41,13 +41,13 @@ public enum ShipmentPhaseLabel {
                                                                                                             "Restituito al mittente",
                                                                                                             "Teruggestuurd naar de afzender"));
 
-    private final Translations texto;
+    private final Translations text;
 
-    ShipmentPhaseLabel(Translations texto) {
-        this.texto = texto;
+    ShipmentPhaseLabel(Translations text) {
+        this.text = text;
     }
 
-    public static String de(ShipmentPhase fase, String lang) {
-        return valueOf(fase.name()).texto.forLanguage(lang);
+    public static String de(ShipmentPhase phase, String lang) {
+        return valueOf(phase.name()).text.forLanguage(lang);
     }
 }

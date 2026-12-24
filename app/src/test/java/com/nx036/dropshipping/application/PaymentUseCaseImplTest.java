@@ -16,7 +16,7 @@ import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
-import com.nx036.dropshipping.common.application.service.EfectosTrasCommit;
+import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
 import com.nx036.dropshipping.domain.model.Payment;
@@ -86,7 +86,7 @@ class PaymentUseCaseImplTest {
                 customerSubscriptionUseCase, subscriptionNotificationService, new ObjectMapper(), orderEmailService,
                 currencyRateService, new OrderAmounts(currencyRateService), stockService,
                 mock(SupplierPurchaseService.class), mock(OpsAlertService.class), mock(OrderChargeService.class),
-                mock(CartService.class), mock(NotificationUseCase.class), new EfectosTrasCommit(null));
+                mock(CartService.class), mock(NotificationUseCase.class), new AfterCommitEffects(null));
     }
 
     @Test

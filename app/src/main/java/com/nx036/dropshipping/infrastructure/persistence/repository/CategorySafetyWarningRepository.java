@@ -43,7 +43,7 @@ public interface CategorySafetyWarningRepository extends JpaRepository<CategoryS
             ) x
             ORDER BY x.pos, x.code
             """, nativeQuery = true)
-    List<String> textosParaCategoria(@Param("categoryId") UUID categoryId, @Param("lang") String lang);
+    List<String> textsForCategory(@Param("categoryId") UUID categoryId, @Param("lang") String lang);
 
     /** Advertencias declaradas directamente en una categoría (sin heredar), para la pantalla de admin. */
     List<CategorySafetyWarningEntity> findByCategoryIdOrderByPositionAsc(UUID categoryId);

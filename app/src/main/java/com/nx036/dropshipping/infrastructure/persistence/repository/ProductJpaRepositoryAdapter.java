@@ -43,7 +43,7 @@ public interface ProductJpaRepositoryAdapter extends JpaRepository<ProductEntity
             SELECT p FROM ProductEntity p
             WHERE p.status = :status
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
-              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@appHiddenCategories.idsForQuery()})
             ORDER BY p.trendScore DESC NULLS LAST
             """)
     Page<ProductEntity> findTopByTrendScore(@Param("status") ProductStatus status, Pageable pageable);
@@ -52,7 +52,7 @@ public interface ProductJpaRepositoryAdapter extends JpaRepository<ProductEntity
             SELECT p FROM ProductEntity p
             WHERE p.status = :status AND p.category.id = :categoryId
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
-              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@appHiddenCategories.idsForQuery()})
             ORDER BY p.trendScore DESC NULLS LAST
             """)
     Page<ProductEntity> findByCategoryOrderByTrend(@Param("categoryId") UUID categoryId,

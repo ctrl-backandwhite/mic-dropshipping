@@ -29,10 +29,10 @@ public class WarehouseServiceSettingEntity {
     private Short id = ID_UNICO;
 
     @Column(name = "etiquetado_cny", precision = 12, scale = 4, nullable = false)
-    private BigDecimal etiquetadoCny = BigDecimal.ZERO;
+    private BigDecimal labelingCny = BigDecimal.ZERO;
 
     @Column(name = "reempaquetado_cny", precision = 12, scale = 4, nullable = false)
-    private BigDecimal reempaquetadoCny = BigDecimal.ZERO;
+    private BigDecimal repackagingCny = BigDecimal.ZERO;
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();

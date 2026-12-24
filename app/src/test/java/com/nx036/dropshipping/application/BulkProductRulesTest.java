@@ -65,25 +65,25 @@ class BulkProductRulesTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "   "})
-    void sinTituloEnNingunIdiomaLaFilaSeRechaza(String title) {
+    void withoutTitleInAnyLanguageTheRowIsRejected(String title) {
         assertThatThrownBy(() -> BulkProductRules.assertTitle(title)).isInstanceOf(BusinessException.class)
                 .hasMessageContaining("Falta el título");
     }
 
     @Test
-    void unTituloNuloTambienSeRechaza() {
+    void aNullTitleIsAlsoRejected() {
         assertThatThrownBy(() -> BulkProductRules.assertTitle(null)).isInstanceOf(BusinessException.class);
     }
 
     // ---------------------------------------------------------------- precio
 
     @Test
-    void elPrecioExplicitoManda() {
+    void theExplicitPriceWins() {
         assertThat(BulkProductRules.resolvePrice(row(), "Reloj")).isEqualByComparingTo("70.00");
     }
 
     @Test
-    void sinPrecioExplicitoSeTomaElTramoMasBaratoQueEsUnPrecioReal() {
+    void withoutExplicitPriceTheCheapestRealTierPriceIsTaken() {
         // El de mayor cantidad es el más bajo y sigue siendo un precio de verdad del proveedor; inventar
         // uno haría que el margen se calculara sobre una base que no existe.
         BulkProductDtoIn r = row();
@@ -94,7 +94,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void losTramosSinPrecioSeIgnoranAlBuscarElMasBarato() {
+    void tiersWithoutPriceAreIgnoredWhenFindingTheCheapest() {
         BulkProductDtoIn r = row();
         r.setPrice(null);
         r.setTieredPricing(List.of(tier(1, null), tier(50, "62.50"), tier(100, null)));
@@ -103,7 +103,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void sinPrecioNiTramosLaFilaSeRechazaDiciendoDeQueProducto() {
+    void withoutPriceOrTiersTheRowIsRejectedNamingTheProduct() {
         BulkProductDtoIn r = row();
         r.setPrice(null);
 
@@ -113,7 +113,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void unosTramosTodosSinPrecioEquivalenANoTenerPrecio() {
+    void tiersAllWithoutPriceAmountToHavingNoPrice() {
         BulkProductDtoIn r = row();
         r.setPrice(null);
         r.setTieredPricing(List.of(tier(1, null), tier(50, null)));
@@ -124,7 +124,7 @@ class BulkProductRulesTest {
     // ---------------------------------------------------------------- envío e IVA
 
     @Test
-    void sinEnvioLaFilaSeRechaza() {
+    void withoutShippingTheRowIsRejected() {
         // El total es base×margen + IVA + envío: sin envío el producto se vendería por debajo de coste.
         BulkProductDtoIn r = row();
         r.setShippingCny(null);
@@ -135,7 +135,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void sinMargenInternoLaFilaSeRechaza() {
+    void withoutInternalMarginTheRowIsRejected() {
         BulkProductDtoIn r = row();
         r.setIvaCny(null);
 
@@ -144,7 +144,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void conEnvioEIvaAceroLaFilaPasaPorqueCeroEsUnDatoYNoUnaAusencia() {
+    void zeroShippingAndVatPassBecauseZeroIsDataNotAbsence() {
         BulkProductDtoIn r = row();
         r.setShippingCny(BigDecimal.ZERO);
         r.setIvaCny(BigDecimal.ZERO);
@@ -155,7 +155,7 @@ class BulkProductRulesTest {
     // ---------------------------------------------------------------- atributos de la categoría
 
     @Test
-    void unaCategoriaSinAtributosObligatoriosNoExigeNada() {
+    void aCategoryWithoutRequiredAttributesRequiresNothing() {
         BulkProductDtoIn r = row();
         assertThatCode(() -> BulkProductRules.assertRequiredAttributes(r, List.of(), "moda-relojes"))
                 .doesNotThrowAnyException();
@@ -165,7 +165,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void faltarUnAtributoObligatorioRechazaLaFilaDiciendoCualYDeQueCategoria() {
+    void missingRequiredAttributeRejectsRowSayingWhichAndCategory() {
         BulkProductDtoIn r = row();
         List<CategoryAttributeSchemaEntity> schema = List.of(attr("material", true));
 
@@ -175,7 +175,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void elAtributoObligatorioSeReconoceSinImportarMayusculasNiEspacios() {
+    void requiredAttributeIsRecognisedIgnoringCaseAndSpaces() {
         BulkProductDtoIn r = row();
         r.setAttributes(List.of(given("  Material  ", "Acero inoxidable")));
 
@@ -185,7 +185,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void unAtributoPresentePeroVacioNoCuentaComoAportado() {
+    void aPresentButEmptyAttributeDoesNotCountAsProvided() {
         // Rellenar la clave con "" pasaría el filtro y dejaría la ficha igual de incompleta.
         BulkProductDtoIn r = row();
         r.setAttributes(List.of(given("material", "   ")));
@@ -198,7 +198,7 @@ class BulkProductRulesTest {
     // ---------------------------------------------------------------- identificador externo
 
     @Test
-    void elIdentificadorDeLaFilaSeRespetaTalCualParaQueLaReimportacionActualiceEnSitio() {
+    void theRowIdIsKeptVerbatimSoReimportUpdatesInPlace() {
         // Es la clave del UPSERT: cambiarlo duplicaría el producto y perdería favoritos y pedidos.
         BulkProductDtoIn r = row();
         r.setExternalId("  1688-123456789  ");
@@ -207,7 +207,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void sinIdentificadorSeDerivaDelTituloConUnSufijoQueLoHaceUnico() {
+    void withoutIdItIsDerivedFromTheTitleWithAUniqueSuffix() {
         BulkProductDtoIn r = row();
 
         String id = BulkProductRules.externalIdOf(r, "Reloj de pulsera", s -> s.replace(' ', '-'), 42L);
@@ -216,7 +216,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void unTituloLargoNoDesbordaLaColumna() {
+    void aLongTitleDoesNotOverflowTheColumn() {
         // El varchar(120) tumbaba la importación entera con títulos largos de 1688.
         BulkProductDtoIn r = row();
 
@@ -226,7 +226,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void unIdentificadorPropioDemasiadoLargoTambienSeCapa() {
+    void anOverlongOwnIdIsAlsoCapped() {
         BulkProductDtoIn r = row();
         r.setExternalId("1688-" + "9".repeat(200));
 
@@ -234,7 +234,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void unIdentificadorEnBlancoSeTrataComoAusente() {
+    void aBlankIdIsTreatedAsAbsent() {
         BulkProductDtoIn r = row();
         r.setExternalId("   ");
 
@@ -244,7 +244,7 @@ class BulkProductRulesTest {
     // ---------------------------------------------------------------- imágenes
 
     @Test
-    void lasImagenesSeTomanEnElOrdenDeLaFilaYSinRepetir() {
+    void imagesAreTakenInRowOrderWithoutRepeating() {
         // El orden es el que el producto tiene en el proveedor y la ficha lo respeta; deduplicar
         // reordenando cambiaría cuál es la foto principal.
         BulkProductDtoIn r = row();
@@ -254,7 +254,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void elAtajoDeUnaSolaImagenSeSumaALaLista() {
+    void theSingleImageShortcutIsAddedToTheList() {
         BulkProductDtoIn r = row();
         r.setImageUrls(List.of("https://cdn/a.jpg"));
         r.setImageUrl("https://cdn/z.jpg");
@@ -263,7 +263,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void lasUrlEnBlancoSeDescartanSinContarComoImagen() {
+    void blankUrlsAreDiscardedAndNotCountedAsImages() {
         BulkProductDtoIn r = row();
         r.setImageUrls(java.util.Arrays.asList("  https://cdn/a.jpg  ", "", "   ", null));
 
@@ -271,7 +271,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void sinImagenDeProductoSeRecurreALaDeLaVariante() {
+    void withoutProductImageTheVariantImageIsUsed() {
         // Hay productos cuya única foto vive en el color; rechazarlos por eso perdería la carga.
         BulkProductDtoIn r = row();
         BulkVariant v = new BulkVariant();
@@ -283,7 +283,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void sinImagenDeProductoNiDeVarianteSeRecurreALaDelValorDelEje() {
+    void withoutProductOrVariantImageTheAxisValueImageIsUsed() {
         BulkProductDtoIn r = row();
         BulkProductDtoIn.BulkAxis ax = new BulkProductDtoIn.BulkAxis();
         ax.setName("Color");
@@ -294,7 +294,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void laImagenDeProductoTienePrioridadSobreLaDeLaVariante() {
+    void theProductImageTakesPriorityOverTheVariantImage() {
         BulkProductDtoIn r = row();
         r.setImageUrls(List.of("https://cdn/producto.jpg"));
         BulkVariant v = new BulkVariant();
@@ -305,7 +305,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void unProductoSinNingunaImagenNoSeCargaYElMensajeDiceCual() {
+    void aProductWithNoImageIsNotLoadedAndTheMessageSaysWhich() {
         // Regla dura del manual de carga: un producto sin foto no se puede vender, así que vale más que
         // la fila no entre a que entre vacía.
         BulkProductDtoIn r = row();
@@ -316,7 +316,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void sinIdentificadorElMensajeDeFaltaDeImagenIdentificaPorElTitulo() {
+    void withoutIdTheMissingImageMessageIdentifiesByTitle() {
         BulkProductDtoIn r = row();
         assertThatThrownBy(() -> BulkProductRules.imageUrlsOf(r, "Reloj de pulsera"))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("Reloj de pulsera");
@@ -331,25 +331,25 @@ class BulkProductRulesTest {
     @ValueSource(strings = {"https://gw.alicdn.com/tfs/TB1QZN.CYj1gK0jSZFuXXcrHpXa-200-200.png",
             "https://gw.alicdn.com/tfs/TB1i56xWhv1gK0jSZFFXXb0sXXa-200-200.png",
             "https://gw.alicdn.com/tfs/TB10qL.khnaK1RjSZFtXXbC2VXa-256-172.png",})
-    void losRecursosDeLaInterfazDelProveedorNoSonFotosDeProducto(String url) {
+    void supplierUiAssetsAreNotProductPhotos(String url) {
         assertThat(BulkProductRules.isProductPhoto(url)).isFalse();
     }
 
     @Test
-    void unaFotoDeProductoDelProveedorSiCuentaComoFoto() {
+    void aSupplierProductPhotoCountsAsAPhoto() {
         assertThat(BulkProductRules
                 .isProductPhoto("https://cbu01.alicdn.com/img/ibank/O1CN01E9k8Sl1JfhChRb5BB_!!3900301056-0-cib.jpg"))
                 .isTrue();
     }
 
     @Test
-    void unaUrlAusenteOEnBlancoNoEsUnaFoto() {
+    void aMissingOrBlankUrlIsNotAPhoto() {
         assertThat(BulkProductRules.isProductPhoto(null)).isFalse();
         assertThat(BulkProductRules.isProductPhoto("   ")).isFalse();
     }
 
     @Test
-    void elIconoDeLaInterfazSeCaeDeLaGaleriaYLasFotosSeQuedan() {
+    void theUiIconDropsFromTheGalleryAndThePhotosStay() {
         // Llegaba SIEMPRE en la última posición, detrás de las fotos buenas: por eso el producto se
         // veía bien hasta que alguien pasaba la galería hasta el final.
         BulkProductDtoIn r = row();
@@ -360,7 +360,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void siLaUnicaImagenDeProductoEsUnIconoSeRecurreALaDeLaVariante() {
+    void ifTheOnlyProductImageIsAnIconTheVariantImageIsUsed() {
         // El icono no puede tapar el respaldo: si lo hiciera, un producto con una foto de color buena
         // se cargaría enseñando la equis gris como imagen principal.
         BulkProductDtoIn r = row();
@@ -373,7 +373,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void elAtajoDeUnaSolaImagenTambienDescartaElIcono() {
+    void theSingleImageShortcutAlsoDiscardsTheIcon() {
         BulkProductDtoIn r = row();
         r.setImageUrls(List.of("https://cdn/a.jpg"));
         r.setImageUrl("https://gw.alicdn.com/tfs/TB1QZN.CYj1gK0jSZFuXXcrHpXa-200-200.png");
@@ -382,7 +382,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void unProductoQueSoloTraeIconosCuentaComoProductoSinImagenes() {
+    void aProductWithOnlyIconsCountsAsHavingNoImages() {
         BulkProductDtoIn r = row();
         r.setExternalId("1688-123456789");
         r.setImageUrls(List.of("https://gw.alicdn.com/tfs/TB1QZN.CYj1gK0jSZFuXXcrHpXa-200-200.png"));
@@ -392,7 +392,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void lasImagenesDeDetalleConservanLasQueTambienEstanEnLaGaleria() {
+    void detailImagesKeepThoseAlsoInTheGallery() {
         // CORRECCIÓN del 12-sep-2026. Antes se quitaban las que ya estaban en la galería, para que el
         // comprador no viera una foto dos veces. Medido sobre el producto 1031738929572: de las nueve
         // imágenes de la descripción, CINCO eran las mismas del estudio que la galería. El filtro se
@@ -413,7 +413,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void sinImagenesDeDetalleDevuelveListaVacia() {
+    void withoutDetailImagesReturnsEmptyList() {
         // Un producto sin descripción ilustrada es normal, no un error: la mayoría de los ya cargados
         // no las tienen y no se van a rellenar de momento.
         BulkProductDtoIn r = new BulkProductDtoIn();
@@ -423,7 +423,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void unPaisQueNoEsIsoRechazaLaFilaAntesDeReconstruirNada() {
+    void aNonIsoCountryRejectsTheRowBeforeRebuildingAnything() {
         com.nx036.dropshipping.api.dto.in.BulkProductDtoIn fila = new com.nx036.dropshipping.api.dto.in.BulkProductDtoIn();
         fila.setStockCountries(java.util.List.of("ES", "XX"));
 
@@ -432,7 +432,7 @@ class BulkProductRulesTest {
     }
 
     @Test
-    void sinPaisesOConPaisesValidosLaFilaPasa() {
+    void withNoCountriesOrValidOnesTheRowPasses() {
         com.nx036.dropshipping.api.dto.in.BulkProductDtoIn fila = new com.nx036.dropshipping.api.dto.in.BulkProductDtoIn();
         BulkProductRules.assertStockCountries(fila);
         fila.setStockCountries(java.util.List.of("es", "CN"));

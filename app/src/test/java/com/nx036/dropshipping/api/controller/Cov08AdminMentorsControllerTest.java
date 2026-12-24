@@ -44,7 +44,7 @@ class Cov08AdminMentorsControllerTest {
         when(repository.save(any(MentorProfileEntity.class))).thenAnswer(i -> i.getArgument(0));
     }
 
-    private static UserEntity usuario(String email, String displayName) {
+    private static UserEntity user(String email, String displayName) {
         UserEntity u = new UserEntity();
         u.setId(UUID.randomUUID());
         u.setEmail(email);
@@ -52,30 +52,30 @@ class Cov08AdminMentorsControllerTest {
         return u;
     }
 
-    private Map<String, Object> altaValida() {
+    private Map<String, Object> validCreation() {
         Map<String, Object> body = new HashMap<>();
         body.put("userEmail", " mentor@nx.local ");
         body.put("headline", "Experta en dropshipping");
         return body;
     }
 
-    private void usuarioExiste(String email, UserEntity user) {
+    private void userExists(String email, UserEntity user) {
         when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
     }
 
     // ─────────────────────── alta ───────────────────────
 
     @Test
-    void sinEmailDeUsuarioNoSePuedeCrearUnMentor() {
-        Map<String, Object> sinEmail = new HashMap<>();
-        sinEmail.put("headline", "Experta");
+    void withoutUserEmailAMentorCannotBeCreated() {
+        Map<String, Object> withoutEmail = new HashMap<>();
+        withoutEmail.put("headline", "Experta");
 
-        assertThatThrownBy(() -> controller.create(sinEmail)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> controller.create(withoutEmail)).isInstanceOf(BusinessException.class);
         verify(repository, never()).save(any());
     }
 
     @Test
-    void unEmailEnBlancoTampocoVale() {
+    void aBlankEmailIsNotValidEither() {
         Map<String, Object> body = new HashMap<>();
         body.put("userEmail", "   ");
 
@@ -83,10 +83,10 @@ class Cov08AdminMentorsControllerTest {
     }
 
     @Test
-    void noSePuedeCrearUnMentorDeUnUsuarioQueNoExiste() {
+    void aMentorForAnUnknownUserCannotBeCreated() {
         // La FK es obligatoria: un mentor huérfano no se puede guardar y el error debe salir aquí, no
         // como violación de integridad en el commit.
-        Map<String, Object> body = altaValida();
+        Map<String, Object> body = validCreation();
         when(userRepository.findByEmail("mentor@nx.local")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> controller.create(body)).isInstanceOf(BusinessException.class);
@@ -94,23 +94,23 @@ class Cov08AdminMentorsControllerTest {
     }
 
     @Test
-    void unMentorSinTitularNoSeGuarda() {
+    void aMentorWithoutOwnerIsNotSaved() {
         Map<String, Object> body = new HashMap<>();
         body.put("userEmail", "mentor@nx.local");
-        usuarioExiste("mentor@nx.local", usuario("mentor@nx.local", "Marta"));
+        userExists("mentor@nx.local", user("mentor@nx.local", "Marta"));
 
         assertThatThrownBy(() -> controller.create(body)).isInstanceOf(BusinessException.class);
         verify(repository, never()).save(any());
     }
 
     @Test
-    void elAltaNormalizaListasTarifaYEstado() {
-        Map<String, Object> body = altaValida();
+    void creationNormalizesListsRateAndStatus() {
+        Map<String, Object> body = validCreation();
         body.put("expertise", List.of(" SEO ", "", "  ", "Ads"));
         body.put("languages", List.of("es", " en "));
         body.put("hourlyRateUsd", 49.99);
         body.put("active", "false");
-        usuarioExiste("mentor@nx.local", usuario("mentor@nx.local", "Marta"));
+        userExists("mentor@nx.local", user("mentor@nx.local", "Marta"));
 
         Map<String, Object> creado = controller.create(body).getBody();
 
@@ -120,11 +120,11 @@ class Cov08AdminMentorsControllerTest {
     }
 
     @Test
-    void laTarifaTambienSePuedeMandarYaEnCentimos() {
+    void theRateCanAlsoBeSentAlreadyInCents() {
         // El panel manda euros/dólares con decimales; las importaciones antiguas mandan céntimos enteros.
-        Map<String, Object> body = altaValida();
+        Map<String, Object> body = validCreation();
         body.put("hourlyRateUsdCents", 3500);
-        usuarioExiste("mentor@nx.local", usuario("mentor@nx.local", "Marta"));
+        userExists("mentor@nx.local", user("mentor@nx.local", "Marta"));
 
         assertThat(controller.create(body).getBody()).containsEntry("hourlyRateUsd", 35.0);
     }
@@ -132,7 +132,7 @@ class Cov08AdminMentorsControllerTest {
     // ─────────────────────── edición ───────────────────────
 
     @Test
-    void editarUnMentorQueNoExisteDevuelveNoEncontrado() {
+    void editingAnUnknownMentorReturnsNotFound() {
         UUID id = UUID.randomUUID();
         when(repository.findById(id)).thenReturn(Optional.empty());
         Map<String, Object> body = new HashMap<>();
@@ -141,52 +141,52 @@ class Cov08AdminMentorsControllerTest {
     }
 
     @Test
-    void loQueNoViajaEnElCuerpoNoSeBorra() {
+    void whatDoesNotTravelInTheBodyIsNotErased() {
         // Una edición parcial (solo el titular) no puede vaciar la biografía ni la zona horaria.
         UUID id = UUID.randomUUID();
-        MentorProfileEntity existente = new MentorProfileEntity();
-        existente.setId(id);
-        existente.setUser(usuario("mentor@nx.local", "Marta"));
-        existente.setHeadline("Antiguo");
-        existente.setBio("Biografía larga");
-        existente.setTimezone("Europe/Madrid");
-        when(repository.findById(id)).thenReturn(Optional.of(existente));
+        MentorProfileEntity existing = new MentorProfileEntity();
+        existing.setId(id);
+        existing.setUser(user("mentor@nx.local", "Marta"));
+        existing.setHeadline("Antiguo");
+        existing.setBio("Biografía larga");
+        existing.setTimezone("Europe/Madrid");
+        when(repository.findById(id)).thenReturn(Optional.of(existing));
         Map<String, Object> body = new HashMap<>();
         body.put("headline", "Nuevo titular");
 
-        Map<String, Object> actualizado = controller.update(id, body).getBody();
+        Map<String, Object> updated = controller.update(id, body).getBody();
 
-        assertThat(actualizado).containsEntry("headline", "Nuevo titular").containsEntry("bio", "Biografía larga")
+        assertThat(updated).containsEntry("headline", "Nuevo titular").containsEntry("bio", "Biografía larga")
                 .containsEntry("timezone", "Europe/Madrid");
     }
 
     @Test
-    void mandarElCampoEnBlancoSiLoBorra() {
+    void sendingTheFieldBlankDoesEraseIt() {
         // Distinguir "ausente" de "vacío" es lo que permite al admin quitar una biografía.
         UUID id = UUID.randomUUID();
-        MentorProfileEntity existente = new MentorProfileEntity();
-        existente.setId(id);
-        existente.setUser(usuario("mentor@nx.local", "Marta"));
-        existente.setBio("Biografía larga");
-        existente.setTimezone("Europe/Madrid");
-        when(repository.findById(id)).thenReturn(Optional.of(existente));
+        MentorProfileEntity existing = new MentorProfileEntity();
+        existing.setId(id);
+        existing.setUser(user("mentor@nx.local", "Marta"));
+        existing.setBio("Biografía larga");
+        existing.setTimezone("Europe/Madrid");
+        when(repository.findById(id)).thenReturn(Optional.of(existing));
         Map<String, Object> body = new HashMap<>();
         body.put("bio", "   ");
         body.put("timezone", null);
 
-        Map<String, Object> actualizado = controller.update(id, body).getBody();
+        Map<String, Object> updated = controller.update(id, body).getBody();
 
-        assertThat(actualizado).containsEntry("bio", "").containsEntry("timezone", "");
-        assertThat(existente.getBio()).isNull();
-        assertThat(existente.getTimezone()).isNull();
+        assertThat(updated).containsEntry("bio", "").containsEntry("timezone", "");
+        assertThat(existing.getBio()).isNull();
+        assertThat(existing.getTimezone()).isNull();
     }
 
     // ─────────────────────── proyección al panel ───────────────────────
 
     @Test
-    void sinNombreVisibleSeMuestraElEmailComoIdentificador() {
+    void withoutDisplayNameTheEmailIsShownAsIdentifier() {
         MentorProfileEntity mentor = new MentorProfileEntity();
-        mentor.setUser(usuario("mentor@nx.local", null));
+        mentor.setUser(user("mentor@nx.local", null));
         mentor.setHeadline("Experta");
         when(repository.findAll()).thenReturn(List.of(mentor));
 
@@ -194,11 +194,11 @@ class Cov08AdminMentorsControllerTest {
     }
 
     @Test
-    void unPerfilHuerfanoSaleConCamposVaciosYNoConNulos() {
+    void anOrphanProfileComesOutWithEmptyFieldsNotNulls() {
         // El front pinta estos campos sin comprobar nulos; un mentor sin usuario (histórico) reventaría
         // el listado entero del panel.
-        MentorProfileEntity huerfano = new MentorProfileEntity();
-        when(repository.findAll()).thenReturn(List.of(huerfano));
+        MentorProfileEntity orphan = new MentorProfileEntity();
+        when(repository.findAll()).thenReturn(List.of(orphan));
 
         Map<String, Object> fila = controller.list().get(0);
 
@@ -208,7 +208,7 @@ class Cov08AdminMentorsControllerTest {
     }
 
     @Test
-    void borrarUnMentorRespondeSinContenido() {
+    void deletingAMentorRespondsNoContent() {
         UUID id = UUID.randomUUID();
 
         assertThat(controller.delete(id).getStatusCode().value()).isEqualTo(204);

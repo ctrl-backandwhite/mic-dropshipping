@@ -92,12 +92,12 @@ class IntelligenceAlertUseCaseImplTest {
     @Test
     void deactivate_ignoresAlertOfAnotherUser() {
         UUID id = UUID.randomUUID();
-        IntelligenceAlert ajena = IntelligenceAlert.builder().id(id).userId(UUID.randomUUID()).active(true).build();
-        when(intelligenceAlertRepository.getById(id)).thenReturn(ajena);
+        IntelligenceAlert foreign = IntelligenceAlert.builder().id(id).userId(UUID.randomUUID()).active(true).build();
+        when(intelligenceAlertRepository.getById(id)).thenReturn(foreign);
 
         useCase.deactivate(UUID.randomUUID(), id); // otro usuario
 
-        assertThat(ajena.isActive()).isTrue();
+        assertThat(foreign.isActive()).isTrue();
         verify(intelligenceAlertRepository, never()).update(org.mockito.ArgumentMatchers.any());
     }
 }

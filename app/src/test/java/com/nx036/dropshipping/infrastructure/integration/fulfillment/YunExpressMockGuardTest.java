@@ -3,7 +3,7 @@ package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
-import com.nx036.dropshipping.application.service.DeclaracionDelPedido;
+import com.nx036.dropshipping.application.service.OrderDeclaration;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.OverThresholdPolicy;
 import com.nx036.dropshipping.domain.enums.TaxMode;
@@ -42,13 +42,13 @@ import static org.mockito.Mockito.mock;
 class YunExpressMockGuardTest {
 
     /** El nombre con el que YunExpress se identifica como transportista. */
-    private static final String NOMBRE_YUN = "YUNEXPRESS";
+    private static final String YUN_NAME = "YUNEXPRESS";
 
     private YunExpressFulfillmentService serviceOn(String... activeProfiles) {
         CarrierShippingZoneRepository zones = mock(CarrierShippingZoneRepository.class);
         CustomsValuationService customs = mock(CustomsValuationService.class);
         YunExpressClient client = mock(YunExpressClient.class);
-        lenient().when(zones.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(eq(NOMBRE_YUN), anyString()))
+        lenient().when(zones.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(eq(YUN_NAME), anyString()))
                 .thenReturn(Optional.empty());
         lenient().when(customs.valuate(anyString(), anyInt(), anyInt(), anyList())).thenReturn(
                 new CustomsValuation("ES", TaxMode.DDP, 1000, false, OverThresholdPolicy.ALLOW, 0, false, "", false));
@@ -58,8 +58,8 @@ class YunExpressMockGuardTest {
         environment.setActiveProfiles(activeProfiles);
         YunExpressFulfillmentService service = new YunExpressFulfillmentService(zones, client, customs,
                 new CustomsDutyLinesService(null), null, null, environment, null, null,
-                new DeclaracionDelPedido(null, new CustomsDutyLinesService(null)),
-                mock(com.nx036.dropshipping.application.service.CanalDelEnvio.class));
+                new OrderDeclaration(null, new CustomsDutyLinesService(null)),
+                mock(com.nx036.dropshipping.application.service.ShipmentChannel.class));
         ReflectionTestUtils.setField(service, "enabled", false);
         ReflectionTestUtils.setField(service, "mockStageMinutes", 2L);
         return service;
@@ -78,35 +78,35 @@ class YunExpressMockGuardTest {
     }
 
     @Test
-    void enProduccionNoSeInventaUnaGuia() {
+    void inProductionNoWaybillIsMadeUp() {
         YunExpressFulfillmentService service = serviceOn("pro");
-        Order pedido = pedido();
+        Order order = pedido();
 
-        assertThatThrownBy(() -> service.createShipment(pedido)).isInstanceOf(FulfillmentFailure.class)
+        assertThatThrownBy(() -> service.createShipment(order)).isInstanceOf(FulfillmentFailure.class)
                 .hasMessageContaining("no se generan envíos simulados");
     }
 
     @Test
-    void enPreproduccionTampoco() {
+    void notInPreproductionEither() {
         YunExpressFulfillmentService service = serviceOn("pre");
-        Order pedido = pedido();
+        Order order = pedido();
 
-        assertThatThrownBy(() -> service.createShipment(pedido)).isInstanceOf(FulfillmentFailure.class);
+        assertThatThrownBy(() -> service.createShipment(order)).isInstanceOf(FulfillmentFailure.class);
     }
 
     @Test
-    void esUnFalloTransitorioParaQueSeRecupereSolOAlVolverElServicio() {
+    void isATransientFailureSoItRecoversWhenTheServiceReturns() {
         YunExpressFulfillmentService service = serviceOn("pro");
-        Order pedido = pedido();
+        Order order = pedido();
 
         // Transitorio a propósito: si mañana se arreglan las credenciales, el envío debe salir sin que
         // nadie tenga que rehabilitarlo a mano.
-        assertThatThrownBy(() -> service.createShipment(pedido))
+        assertThatThrownBy(() -> service.createShipment(order))
                 .asInstanceOf(InstanceOfAssertFactories.type(FulfillmentFailure.class)).matches(f -> !f.isPermanent());
     }
 
     @Test
-    void enProduccionElSeguimientoNoAvanzaSolo() {
+    void inProductionTrackingDoesNotAdvanceOnItsOwn() {
         YunExpressFulfillmentService service = serviceOn("pro");
 
         // Una hora larga después del despacho: con el mock, esto ya estaría "entregado".
@@ -117,7 +117,7 @@ class YunExpressMockGuardTest {
     }
 
     @Test
-    void enLocalElMockSigueFuncionandoParaPoderProbarElFlujo() {
+    void inLocalTheMockStillWorksSoTheFlowCanBeTested() {
         YunExpressFulfillmentService service = serviceOn("local");
 
         FulfillmentResult result = service.createShipment(pedido());

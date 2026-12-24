@@ -11,12 +11,12 @@ import java.util.List;
 public interface ReviewImageStore {
 
     /** Máximo de fotos por reseña. */
-    int MAX_FOTOS = 4;
+    int MAX_PHOTOS = 4;
 
     /**
      * Valida, recodifica y guarda las fotos, en el orden recibido. TODO O NADA: si una se rechaza no se
      * sube ninguna. Lanza {@code ReviewImageException} con el motivo (demasiadas, inválida, pesada o
      * almacén no disponible).
      */
-    List<StoredReviewImage> guardar(List<byte[]> fotos);
+    List<StoredReviewImage> save(List<byte[]> photos);
 }

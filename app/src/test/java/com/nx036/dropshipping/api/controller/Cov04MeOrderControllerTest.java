@@ -75,31 +75,31 @@ class Cov04MeOrderControllerTest {
 
     private UUID userId;
     private UUID orderId;
-    private Order pedido;
+    private Order order;
     private Authentication auth;
 
     @BeforeEach
     void setUp() {
         userId = UUID.randomUUID();
         orderId = UUID.randomUUID();
-        pedido = Order.builder().id(orderId).orderNumber("NX-100").userId(userId).build();
+        order = Order.builder().id(orderId).orderNumber("NX-100").userId(userId).build();
         auth = mock(Authentication.class);
         when(auth.getName()).thenReturn(userId.toString());
         when(meOrderDtoMapper.toDetailDtoOut(any(Order.class)))
                 .thenReturn(MeOrderDetailDtoOut.builder().id(orderId).orderNumber("NX-100").build());
     }
 
-    private static PaymentEntity pago(PaymentMethod metodo, PaymentStatus estado) {
+    private static PaymentEntity pago(PaymentMethod method, PaymentStatus status) {
         PaymentEntity p = new PaymentEntity();
-        p.setMethod(metodo);
-        p.setStatus(estado);
+        p.setMethod(method);
+        p.setStatus(status);
         return p;
     }
 
     @Test
-    void unPedidoNuevoSeCreaConCodigo201() {
+    void aNewOrderIsCreatedWithCode201() {
         MeCheckoutDtoIn req = new MeCheckoutDtoIn();
-        when(orderUseCase.checkout(userId, req, "idem-1")).thenReturn(pedido);
+        when(orderUseCase.checkout(userId, req, "idem-1")).thenReturn(order);
 
         ResponseEntity<MeOrderDetailDtoOut> resp = controller.checkout(auth, req, "idem-1");
 
@@ -108,12 +108,12 @@ class Cov04MeOrderControllerTest {
     }
 
     @Test
-    void elTotalDeLaListaSeFormateaConElMismoMetodoQueElDetalle() {
+    void theListTotalIsFormattedWithTheSameMethodAsTheDetail() {
         // Lista y detalle mostraban importes distintos porque la fila traía el total sin convertir.
-        when(orderUseCase.listMyOrders(userId)).thenReturn(List.of(pedido));
-        when(adminOrderMapper.toMeRows(List.of(pedido)))
+        when(orderUseCase.listMyOrders(userId)).thenReturn(List.of(order));
+        when(adminOrderMapper.toMeRows(List.of(order)))
                 .thenReturn(List.of(MeOrderRowDtoOut.builder().id(orderId).totalFormatted("SIN FORMATO").build()));
-        when(meOrderDtoMapper.formatOrderTotal(pedido, List.of())).thenReturn("19,22 €");
+        when(meOrderDtoMapper.formatOrderTotal(order, List.of())).thenReturn("19,22 €");
 
         ResponseEntity<List<MeOrderRowDtoOut>> resp = controller.list(auth);
 
@@ -122,70 +122,70 @@ class Cov04MeOrderControllerTest {
     }
 
     @Test
-    void laListaDiceQuePedidosSePuedenCancelarTodavia() {
+    void theListSaysWhichOrdersCanStillBeCancelled() {
         // No se deduce del estado: un pedido PAGADO deja de poder cancelarse en cuanto se compra el
         // género en 1688, y esa compra avanza en su propio tablero sin mover el estado del pedido. Si la
         // fila no lo dijera, la pantalla ofrecería un botón que el servidor va a rechazar.
-        UUID compradoId = UUID.randomUUID();
-        Order comprado = Order.builder().id(compradoId).orderNumber("NX-300").userId(userId).status(OrderStatus.PAID)
+        UUID boughtId = UUID.randomUUID();
+        Order bought = Order.builder().id(boughtId).orderNumber("NX-300").userId(userId).status(OrderStatus.PAID)
                 .build();
-        pedido.setStatus(OrderStatus.PAID);
-        when(orderUseCase.listMyOrders(userId)).thenReturn(List.of(pedido, comprado));
-        when(adminOrderMapper.toMeRows(List.of(pedido, comprado))).thenReturn(List
-                .of(MeOrderRowDtoOut.builder().id(orderId).build(), MeOrderRowDtoOut.builder().id(compradoId).build()));
-        when(supplierPurchaseService.ordersAlreadyBought(List.of(orderId, compradoId)))
-                .thenReturn(java.util.Set.of(compradoId));
+        order.setStatus(OrderStatus.PAID);
+        when(orderUseCase.listMyOrders(userId)).thenReturn(List.of(order, bought));
+        when(adminOrderMapper.toMeRows(List.of(order, bought))).thenReturn(List
+                .of(MeOrderRowDtoOut.builder().id(orderId).build(), MeOrderRowDtoOut.builder().id(boughtId).build()));
+        when(supplierPurchaseService.ordersAlreadyBought(List.of(orderId, boughtId)))
+                .thenReturn(java.util.Set.of(boughtId));
 
-        List<MeOrderRowDtoOut> filas = controller.list(auth).getBody();
+        List<MeOrderRowDtoOut> rows = controller.list(auth).getBody();
 
-        assertThat(filas).extracting(MeOrderRowDtoOut::isCancellable).containsExactly(true, false);
+        assertThat(rows).extracting(MeOrderRowDtoOut::isCancellable).containsExactly(true, false);
     }
 
     @Test
-    void unPedidoQueYaAvanzoNoSeAnunciaComoCancelable() {
+    void anOrderThatAlreadyProgressedIsNotShownAsCancellable() {
         // Enviado al proveedor: aunque no haya compra registrada, el estado ya lo impide.
-        pedido.setStatus(OrderStatus.FORWARDED);
-        when(orderUseCase.listMyOrders(userId)).thenReturn(List.of(pedido));
-        when(adminOrderMapper.toMeRows(List.of(pedido)))
+        order.setStatus(OrderStatus.FORWARDED);
+        when(orderUseCase.listMyOrders(userId)).thenReturn(List.of(order));
+        when(adminOrderMapper.toMeRows(List.of(order)))
                 .thenReturn(List.of(MeOrderRowDtoOut.builder().id(orderId).build()));
 
         assertThat(controller.list(auth).getBody().getFirst().isCancellable()).isFalse();
     }
 
     @Test
-    void cadaFilaSeEmparejaConSuPedidoRespetandoElOrden() {
+    void eachRowIsPairedWithItsOrderKeepingTheOrdering() {
         // toMeRows conserva el orden: si se cruzaran, cada pedido mostraría el importe de otro.
-        UUID otroId = UUID.randomUUID();
-        Order otro = Order.builder().id(otroId).orderNumber("NX-200").userId(userId).build();
-        when(orderUseCase.listMyOrders(userId)).thenReturn(List.of(pedido, otro));
-        when(adminOrderMapper.toMeRows(List.of(pedido, otro))).thenReturn(
-                List.of(MeOrderRowDtoOut.builder().id(orderId).build(), MeOrderRowDtoOut.builder().id(otroId).build()));
+        UUID otherId = UUID.randomUUID();
+        Order other = Order.builder().id(otherId).orderNumber("NX-200").userId(userId).build();
+        when(orderUseCase.listMyOrders(userId)).thenReturn(List.of(order, other));
+        when(adminOrderMapper.toMeRows(List.of(order, other))).thenReturn(
+                List.of(MeOrderRowDtoOut.builder().id(orderId).build(), MeOrderRowDtoOut.builder().id(otherId).build()));
         // Los cobros llegan juntos: si se repartieran mal, un pedido enseñaría lo que se cobró por otro.
-        PaymentEntity cobro = pago(PaymentMethod.CARD, PaymentStatus.SUCCEEDED);
-        cobro.setOrderId(orderId);
-        when(paymentRepository.findByOrderIdInOrderByCreatedAtDesc(List.of(orderId, otroId)))
-                .thenReturn(List.of(cobro));
-        when(meOrderDtoMapper.formatOrderTotal(pedido, List.of(cobro))).thenReturn("10,00 €");
-        when(meOrderDtoMapper.formatOrderTotal(otro, List.of())).thenReturn("20,00 €");
+        PaymentEntity charge = pago(PaymentMethod.CARD, PaymentStatus.SUCCEEDED);
+        charge.setOrderId(orderId);
+        when(paymentRepository.findByOrderIdInOrderByCreatedAtDesc(List.of(orderId, otherId)))
+                .thenReturn(List.of(charge));
+        when(meOrderDtoMapper.formatOrderTotal(order, List.of(charge))).thenReturn("10,00 €");
+        when(meOrderDtoMapper.formatOrderTotal(other, List.of())).thenReturn("20,00 €");
 
-        List<MeOrderRowDtoOut> filas = controller.list(auth).getBody();
+        List<MeOrderRowDtoOut> rows = controller.list(auth).getBody();
 
-        assertThat(filas).extracting(MeOrderRowDtoOut::getId).containsExactly(orderId, otroId);
-        assertThat(filas).extracting(MeOrderRowDtoOut::getTotalFormatted).containsExactly("10,00 €", "20,00 €");
+        assertThat(rows).extracting(MeOrderRowDtoOut::getId).containsExactly(orderId, otherId);
+        assertThat(rows).extracting(MeOrderRowDtoOut::getTotalFormatted).containsExactly("10,00 €", "20,00 €");
         // El pedido sin pago externo se paga con saldo: el botón de cancelar debe ofrecer la wallet.
-        assertThat(filas).extracting(MeOrderRowDtoOut::getPaymentMethod).containsExactly("CARD", "WALLET");
+        assertThat(rows).extracting(MeOrderRowDtoOut::getPaymentMethod).containsExactly("CARD", "WALLET");
     }
 
     /* ============================ «Mis pedidos» paginado ============================ */
 
     @Test
-    void laPaginaDevuelveLasFilasYLosDatosDePaginacionYLosAnos() {
+    void thePageReturnsRowsPagingDataAndTheYears() {
         when(orderUseCase.pageMyOrders(eq(userId), eq("PAID"), eq("9325"), any(), eq(ZoneId.of("America/Bogota")),
                 eq(1), eq(50)))
-                .thenReturn(new OrderUseCase.MyOrderPage(List.of(pedido), 1, 50, 51, List.of(2026, 2025)));
-        when(adminOrderMapper.toMeRows(List.of(pedido)))
+                .thenReturn(new OrderUseCase.MyOrderPage(List.of(order), 1, 50, 51, List.of(2026, 2025)));
+        when(adminOrderMapper.toMeRows(List.of(order)))
                 .thenReturn(List.of(MeOrderRowDtoOut.builder().id(orderId).build()));
-        when(meOrderDtoMapper.formatOrderTotal(pedido, List.of())).thenReturn("19,22 €");
+        when(meOrderDtoMapper.formatOrderTotal(order, List.of())).thenReturn("19,22 €");
 
         MeOrderPageDtoOut p = controller
                 .page(auth, 1, 50, "PAID", "9325", null, null, null, null, null, "America/Bogota").getBody();
@@ -198,7 +198,7 @@ class Cov04MeOrderControllerTest {
     }
 
     @Test
-    void elTamanoDePaginaTieneTopeYNoVuelveASerLaListaEntera() {
+    void thePageSizeIsCappedAndIsNotTheWholeListAgain() {
         when(orderUseCase.pageMyOrders(any(), any(), any(), any(), any(), anyInt(), anyInt()))
                 .thenReturn(new OrderUseCase.MyOrderPage(List.of(), 0, 100, 0, List.of()));
 
@@ -211,7 +211,7 @@ class Cov04MeOrderControllerTest {
     }
 
     @Test
-    void lasFechasYLaZonaMalformadasNoAcotanEnVezDeDarError() {
+    void malformedDatesAndZoneDoNotFilterInsteadOfFailing() {
         // Como en el panel: un parámetro mal escrito no es un 400, simplemente no filtra.
         when(orderUseCase.pageMyOrders(any(), any(), any(), any(), any(), anyInt(), anyInt()))
                 .thenReturn(new OrderUseCase.MyOrderPage(List.of(), 0, 50, 0, List.of()));
@@ -224,21 +224,21 @@ class Cov04MeOrderControllerTest {
     }
 
     @Test
-    void laListaSinPaginaSigueSiendoLaListaEnteraQueUsaLaAppMovil() {
+    void theUnpagedListIsStillTheFullListTheMobileAppUses() {
         // La app móvil llama a GET /me/orders sin parámetros y espera un array: ese contrato no cambia.
-        when(orderUseCase.listMyOrders(userId)).thenReturn(List.of(pedido));
-        when(adminOrderMapper.toMeRows(List.of(pedido)))
+        when(orderUseCase.listMyOrders(userId)).thenReturn(List.of(order));
+        when(adminOrderMapper.toMeRows(List.of(order)))
                 .thenReturn(List.of(MeOrderRowDtoOut.builder().id(orderId).build()));
 
-        List<MeOrderRowDtoOut> filas = controller.list(auth).getBody();
+        List<MeOrderRowDtoOut> rows = controller.list(auth).getBody();
 
-        assertThat(filas).extracting(MeOrderRowDtoOut::getId).containsExactly(orderId);
+        assertThat(rows).extracting(MeOrderRowDtoOut::getId).containsExactly(orderId);
         verify(orderUseCase, never()).pageMyOrders(any(), any(), any(), any(), any(), anyInt(), anyInt());
     }
 
     @Test
-    void elDetalleDevuelveElMetodoDelPagoQueDeVerdadSeCobro() {
-        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(pedido);
+    void theDetailReturnsTheMethodOfThePaymentActuallyCharged() {
+        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(order);
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId))
                 .thenReturn(List.of(pago(PaymentMethod.PAYPAL, PaymentStatus.SUCCEEDED)));
 
@@ -248,26 +248,26 @@ class Cov04MeOrderControllerTest {
     }
 
     @Test
-    void elDetalleDicePorQueEtapaDelCaminoAlAlmacenVaElPedido() {
-        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(pedido);
+    void theDetailSaysWhichStageToTheWarehouseTheOrderIsAt() {
+        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(order);
         when(supplierPurchaseService.sourcingStageOf(orderId)).thenReturn(Optional.of(SourcingStage.TO_WAREHOUSE));
 
         assertThat(controller.detail(auth, orderId, "es").getBody().getSourcingStage()).isEqualTo("TO_WAREHOUSE");
     }
 
     @Test
-    void sinComprasVivasLaEtapaDelDetalleEsNula() {
+    void withoutLivePurchasesTheDetailStageIsNull() {
         // El front distingue «sin etapa» de «pendiente»: un null pintado como PENDING mentiría.
-        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(pedido);
+        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(order);
         when(supplierPurchaseService.sourcingStageOf(orderId)).thenReturn(Optional.empty());
 
         assertThat(controller.detail(auth, orderId, "es").getBody().getSourcingStage()).isNull();
     }
 
     @Test
-    void unIntentoDePagoFallidoNoCuentaComoMetodoDeReembolso() {
+    void aFailedPaymentAttemptDoesNotCountAsRefundMethod() {
         // Reembolsar a una tarjeta que nunca llegó a cobrarse sería devolver dinero a ninguna parte.
-        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(pedido);
+        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(order);
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId))
                 .thenReturn(List.of(pago(PaymentMethod.CARD, PaymentStatus.FAILED)));
 
@@ -275,28 +275,28 @@ class Cov04MeOrderControllerTest {
     }
 
     @Test
-    void sinNingunPagoRegistradoElPedidoSeConsideraPagadoConSaldo() {
-        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(pedido);
+    void withNoRecordedPaymentTheOrderCountsAsBalancePaid() {
+        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(order);
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of());
 
         assertThat(controller.detail(auth, orderId, "es").getBody().getPaymentMethod()).isEqualTo("WALLET");
     }
 
     @Test
-    void cancelarPrimeroAnulaYDespuesReleeElDetalleYaActualizado() {
+    void cancellingFirstVoidsThenRereadsTheUpdatedDetail() {
         // Al revés devolvería el estado anterior a la cancelación y el front pintaría el pedido vivo.
-        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(pedido);
+        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(order);
 
         controller.cancel(auth, orderId, "es");
 
-        InOrder orden = inOrder(orderUseCase);
-        orden.verify(orderUseCase).cancelMyOrder(userId, orderId);
-        orden.verify(orderUseCase).getMyOrderDetail(userId, orderId, "es");
+        InOrder callOrder = inOrder(orderUseCase);
+        callOrder.verify(orderUseCase).cancelMyOrder(userId, orderId);
+        callOrder.verify(orderUseCase).getMyOrderDetail(userId, orderId, "es");
     }
 
     @Test
-    void alCancelarTambienSeDevuelveElMetodoDePagoParaElReembolso() {
-        when(orderUseCase.getMyOrderDetail(userId, orderId, null)).thenReturn(pedido);
+    void cancellingAlsoReturnsThePaymentMethodForTheRefund() {
+        when(orderUseCase.getMyOrderDetail(userId, orderId, null)).thenReturn(order);
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId))
                 .thenReturn(List.of(pago(PaymentMethod.USDT, PaymentStatus.SUCCEEDED)));
 
@@ -306,12 +306,12 @@ class Cov04MeOrderControllerTest {
     }
 
     @Test
-    void elDetalleDiceSiHayFacturaSegunSeHayaCobradoElPedido() {
+    void theDetailSaysThereIsAnInvoiceDependingOnWhetherItWasCharged() {
         // Un cancelado cobrado conserva la factura; uno cancelado sin cobro no la tiene. Lo decide el
         // servidor (OrderChargeService), el front no lo deduce del estado.
         when(meOrderDtoMapper.toDetailDtoOut(any(Order.class))).thenReturn(
                 MeOrderDetailDtoOut.builder().id(orderId).orderNumber("NX-100").status("CANCELLED").build());
-        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(pedido);
+        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(order);
         when(orderChargeService.invoiceAvailable(orderId, OrderStatus.CANCELLED)).thenReturn(true);
 
         assertThat(controller.detail(auth, orderId, "es").getBody().isInvoiceAvailable()).isTrue();
@@ -322,10 +322,10 @@ class Cov04MeOrderControllerTest {
     }
 
     @Test
-    void trasReembolsarLaTarjetaElMetodoDePagoSigueSiendoLaTarjeta() {
+    void afterRefundingTheCardThePaymentMethodIsStillTheCard() {
         // Al cancelar, el pago pasa de SUCCEEDED a REFUNDED. Mirando solo SUCCEEDED el detalle decía
         // «WALLET» de un pedido cobrado y devuelto en la tarjeta, y la pantalla hablaba de la billetera.
-        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(pedido);
+        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(order);
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId))
                 .thenReturn(List.of(pago(PaymentMethod.CARD, PaymentStatus.REFUNDED)));
 
@@ -333,8 +333,8 @@ class Cov04MeOrderControllerTest {
     }
 
     @Test
-    void unPagoSinMetodoRegistradoNoSeOfreceComoDestinoDelReembolso() {
-        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(pedido);
+    void aPaymentWithoutMethodIsNotOfferedAsRefundDestination() {
+        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(order);
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId))
                 .thenReturn(List.of(pago(null, PaymentStatus.SUCCEEDED)));
 
@@ -342,7 +342,7 @@ class Cov04MeOrderControllerTest {
     }
 
     @Test
-    void unaListaVaciaDePedidosNoRompeElListado() {
+    void anEmptyOrderListDoesNotBreakTheListing() {
         when(orderUseCase.listMyOrders(userId)).thenReturn(List.of());
         when(adminOrderMapper.toMeRows(List.of())).thenReturn(List.of());
 

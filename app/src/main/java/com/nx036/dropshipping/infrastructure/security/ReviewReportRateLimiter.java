@@ -3,7 +3,7 @@ package com.nx036.dropshipping.infrastructure.security;
 import com.nx036.dropshipping.api.exception.ReviewRateLimitedException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.infrastructure.security.ClientIpResolver;
-import com.nx036.dropshipping.common.infrastructure.security.GeolocalizacionDelCdn;
+import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
 import com.nx036.dropshipping.common.infrastructure.security.ratelimit.BucketFactory;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
@@ -36,12 +36,12 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class ReviewReportRateLimiter {
 
-    static final long USUARIO_POR_HORA = 10;
-    static final long USUARIO_POR_DIA = 30;
-    static final long IP_POR_HORA = 30;
+    static final long USER_PER_HOUR = 10;
+    static final long USER_PER_DAY = 30;
+    static final long IP_PER_HOUR = 30;
 
     private final BucketFactory bucketFactory;
-    private final GeolocalizacionDelCdn cdn;
+    private final CdnGeolocation cdn;
     private final Map<String, Bucket> locales = new ConcurrentHashMap<>();
 
     @Value("${nexadrop.ratelimit.enabled:true}")
@@ -51,58 +51,58 @@ public class ReviewReportRateLimiter {
     private int trustedProxyCount;
 
     @Autowired
-    public ReviewReportRateLimiter(BucketFactory bucketFactory, GeolocalizacionDelCdn cdn) {
+    public ReviewReportRateLimiter(BucketFactory bucketFactory, CdnGeolocation cdn) {
         this.cdn = cdn;
         this.bucketFactory = bucketFactory;
     }
 
-    private record Regla(String nombre, String clave, long capacidad, Duration periodo) {
+    private record Rule(String name, String clave, long capacity, Duration period) {
     }
 
     /**
      * @param userId el sujeto AUTENTICADO
      * @throws ReviewRateLimitedException si algún cubo no admite la petición
      */
-    public void comprueba(HttpServletRequest req, String userId) {
+    public void check(HttpServletRequest req, String userId) {
         if (!enabled) {
             return;
         }
-        List<Regla> reglas = List.of(
-                new Regla("report.ip", "report.ip:" + ClientIpResolver.resolve(req, trustedProxyCount, cdn),
-                        IP_POR_HORA, Duration.ofHours(1)),
-                new Regla("report.user.hour", "report.user.hour:" + userId, USUARIO_POR_HORA, Duration.ofHours(1)),
-                new Regla("report.user.day", "report.user.day:" + userId, USUARIO_POR_DIA, Duration.ofDays(1)));
-        List<Bucket> cubos = reglas.stream().map(this::cubo).toList();
-        for (int i = 0; i < reglas.size(); i++) {
-            EstimationProbe estimacion = cubos.get(i).estimateAbilityToConsume(1);
+        List<Rule> rules = List.of(
+                new Rule("report.ip", "report.ip:" + ClientIpResolver.resolve(req, trustedProxyCount, cdn),
+                        IP_PER_HOUR, Duration.ofHours(1)),
+                new Rule("report.user.hour", "report.user.hour:" + userId, USER_PER_HOUR, Duration.ofHours(1)),
+                new Rule("report.user.day", "report.user.day:" + userId, USER_PER_DAY, Duration.ofDays(1)));
+        List<Bucket> buckets = rules.stream().map(this::bucket).toList();
+        for (int i = 0; i < rules.size(); i++) {
+            EstimationProbe estimacion = buckets.get(i).estimateAbilityToConsume(1);
             if (!estimacion.canBeConsumed()) {
-                throw rechazo(reglas.get(i), estimacion.getNanosToWaitForRefill());
+                throw rejection(rules.get(i), estimacion.getNanosToWaitForRefill());
             }
         }
-        for (int i = 0; i < reglas.size(); i++) {
-            ConsumptionProbe sonda = cubos.get(i).tryConsumeAndReturnRemaining(1);
-            if (!sonda.isConsumed()) {
-                throw rechazo(reglas.get(i), sonda.getNanosToWaitForRefill());
+        for (int i = 0; i < rules.size(); i++) {
+            ConsumptionProbe probe = buckets.get(i).tryConsumeAndReturnRemaining(1);
+            if (!probe.isConsumed()) {
+                throw rejection(rules.get(i), probe.getNanosToWaitForRefill());
             }
         }
     }
 
-    private static ReviewRateLimitedException rechazo(Regla regla, long nanos) {
-        return new ReviewRateLimitedException(ErrorCode.REVIEW_REPORT_RATE_LIMITED, regla.nombre(),
+    private static ReviewRateLimitedException rejection(Rule rule, long nanos) {
+        return new ReviewRateLimitedException(ErrorCode.REVIEW_REPORT_RATE_LIMITED, rule.name(),
                 Math.max(1, TimeUnit.NANOSECONDS.toSeconds(nanos)));
     }
 
-    private Bucket cubo(Regla r) {
+    private Bucket bucket(Rule r) {
         try {
             if (bucketFactory != null) {
-                return bucketFactory.resolve(r.clave(), r.capacidad(), r.periodo());
+                return bucketFactory.resolve(r.clave(), r.capacity(), r.period());
             }
         } catch (RuntimeException e) {
             log.warn("::> [RATELIMIT] cupo distribuido no disponible para '{}', se degrada al cubo local: {}",
-                    r.nombre(), e.toString());
+                    r.name(), e.toString());
         }
         return locales.computeIfAbsent(r.clave(), k -> Bucket.builder().addLimit(
-                Bandwidth.builder().capacity(r.capacidad()).refillIntervally(r.capacidad(), r.periodo()).build())
+                Bandwidth.builder().capacity(r.capacity()).refillIntervally(r.capacity(), r.period()).build())
                 .build());
     }
 

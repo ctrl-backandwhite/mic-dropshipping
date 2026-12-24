@@ -16,7 +16,7 @@ import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
-import com.nx036.dropshipping.common.application.service.EfectosTrasCommit;
+import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
@@ -125,7 +125,7 @@ class CartEmptiedWhenOrderPaidTest {
                 partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
                 stockService, supplierPurchaseService, mock(OpsAlertService.class), mock(OrderChargeService.class),
-                cartService, mock(NotificationUseCase.class), new EfectosTrasCommit(null));
+                cartService, mock(NotificationUseCase.class), new AfterCommitEffects(null));
         when(paymentRepository.save(any())).thenAnswer(i -> {
             Payment saved = i.getArgument(0);
             if (saved.getId() == null) {
@@ -169,7 +169,7 @@ class CartEmptiedWhenOrderPaidTest {
     }
 
     /** El pedido que se le pasó a la cesta para limpiar (o el fallo del test si nunca se le pasó). */
-    private Order pedidoVaciado() {
+    private Order clearedOrder() {
         ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
         verify(cartService).removePurchased(captor.capture());
         return captor.getValue();
@@ -179,7 +179,7 @@ class CartEmptiedWhenOrderPaidTest {
 
     @Test
     @DisplayName("al confirmarse el cobro externo, lo comprado sale de la cesta")
-    void alConfirmarseElCobroExternoLoCompradoSaleDeLaCesta() {
+    void onExternalChargeConfirmationPurchasedItemsLeaveTheCart() {
         orderPayment(PaymentStatus.PENDING);
         Order o = order(OrderStatus.PENDING);
 
@@ -187,9 +187,9 @@ class CartEmptiedWhenOrderPaidTest {
 
         assertThat(o.getStatus()).isEqualTo(OrderStatus.PAID);
         // Se limpia el pedido pagado: su usuario y sus líneas, no una cesta cualquiera.
-        Order vaciado = pedidoVaciado();
-        assertThat(vaciado.getUserId()).isEqualTo(userId);
-        assertThat(vaciado.getItems()).extracting(OrderItem::getProductId).containsExactly(productId);
+        Order cleared = clearedOrder();
+        assertThat(cleared.getUserId()).isEqualTo(userId);
+        assertThat(cleared.getItems()).extracting(OrderItem::getProductId).containsExactly(productId);
     }
 
     /**
@@ -198,7 +198,7 @@ class CartEmptiedWhenOrderPaidTest {
      */
     @Test
     @DisplayName("al CREAR el pedido con pago externo la cesta sigue intacta")
-    void alCrearElPedidoConPagoExternoLaCestaSigueIntacta() {
+    void creatingAnExternalPaymentOrderKeepsTheCartIntact() {
         order(OrderStatus.PENDING);
         Wallet wallet = new Wallet();
         wallet.setId(UUID.randomUUID());
@@ -217,7 +217,7 @@ class CartEmptiedWhenOrderPaidTest {
 
     @Test
     @DisplayName("si el cobro externo falla, la cesta permanece")
-    void siElCobroExternoFallaLaCestaPermanece() {
+    void ifTheExternalChargeFailsTheCartRemains() {
         orderPayment(PaymentStatus.REQUIRES_ACTION);
         order(OrderStatus.PENDING);
 
@@ -232,7 +232,7 @@ class CartEmptiedWhenOrderPaidTest {
      */
     @Test
     @DisplayName("un pago que nunca se confirma deja el pedido pendiente y la cesta llena")
-    void unPagoQueNuncaSeConfirmaDejaLaCestaLlena() {
+    void aNeverConfirmedPaymentLeavesTheCartFull() {
         orderPayment(PaymentStatus.REQUIRES_ACTION);
         Order o = order(OrderStatus.PENDING);
 
@@ -244,7 +244,7 @@ class CartEmptiedWhenOrderPaidTest {
 
     @Test
     @DisplayName("una segunda confirmación del mismo cobro no vuelve a tocar la cesta")
-    void unaSegundaConfirmacionNoVuelveATocarLaCesta() {
+    void aSecondConfirmationDoesNotTouchTheCartAgain() {
         orderPayment(PaymentStatus.PENDING);
         order(OrderStatus.PENDING);
 
@@ -257,7 +257,7 @@ class CartEmptiedWhenOrderPaidTest {
 
     @Test
     @DisplayName("un webhook tardío sobre un pedido ya avanzado no toca la cesta")
-    void unWebhookTardioSobreUnPedidoYaAvanzadoNoTocaLaCesta() {
+    void aLateWebhookOnAnAdvancedOrderDoesNotTouchTheCart() {
         orderPayment(PaymentStatus.PENDING);
         Order o = order(OrderStatus.SHIPPED);
 
@@ -271,7 +271,7 @@ class CartEmptiedWhenOrderPaidTest {
 
     @Test
     @DisplayName("al pagar con el saldo del monedero, lo comprado sale de la cesta")
-    void alPagarConSaldoLoCompradoSaleDeLaCesta() {
+    void payingWithBalanceRemovesPurchasedItemsFromTheCart() {
         Order o = order(OrderStatus.AWAITING_PAYMENT);
         Wallet wallet = new Wallet();
         wallet.setId(UUID.randomUUID());
@@ -280,14 +280,14 @@ class CartEmptiedWhenOrderPaidTest {
         subject.chargeWalletForOrder(orderId, userId, "idem-1");
 
         assertThat(o.getStatus()).isEqualTo(OrderStatus.PAID);
-        assertThat(pedidoVaciado().getUserId()).isEqualTo(userId);
+        assertThat(clearedOrder().getUserId()).isEqualTo(userId);
         // El resto de la liquidación con saldo sigue intacta: la mercancía hay que comprarla en 1688.
         verify(supplierPurchaseService).planPurchases(any());
     }
 
     @Test
     @DisplayName("si el cargo al saldo falla, el pedido no queda pagado y la cesta permanece")
-    void siElCargoAlSaldoFallaLaCestaPermanece() {
+    void ifTheBalanceChargeFailsTheCartRemains() {
         Order o = order(OrderStatus.AWAITING_PAYMENT);
         Wallet wallet = new Wallet();
         wallet.setId(UUID.randomUUID());
@@ -314,14 +314,14 @@ class CartEmptiedWhenOrderPaidTest {
      */
     @Test
     @DisplayName("un fallo al vaciar la cesta no impide que el pedido quede pagado")
-    void unFalloAlVaciarLaCestaNoImpideQueElPedidoQuedePagado() {
+    void aCartClearingFailureDoesNotStopTheOrderBeingPaid() {
         Payment p = orderPayment(PaymentStatus.PENDING);
         Order o = order(OrderStatus.PENDING);
         doThrow(new IllegalStateException("la base de datos no responde")).when(cartService).removePurchased(any());
 
-        Payment confirmado = subject.confirmSucceeded(paymentId, Map.of());
+        Payment confirmed = subject.confirmSucceeded(paymentId, Map.of());
 
-        assertThat(confirmado.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
+        assertThat(confirmed.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
         assertThat(p.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
         assertThat(o.getStatus()).isEqualTo(OrderStatus.PAID);
         // Y el resto de la liquidación sigue su curso: existencias y factura.
@@ -331,7 +331,7 @@ class CartEmptiedWhenOrderPaidTest {
 
     @Test
     @DisplayName("un fallo al vaciar la cesta tampoco tumba el cobro con saldo")
-    void unFalloAlVaciarLaCestaTampocoTumbaElCobroConSaldo() {
+    void aCartClearingFailureDoesNotBreakTheBalanceChargeEither() {
         Order o = order(OrderStatus.AWAITING_PAYMENT);
         Wallet wallet = new Wallet();
         wallet.setId(UUID.randomUUID());

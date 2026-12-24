@@ -68,7 +68,7 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void unSoloBultoSeReempaquetaYNoLlevaNota() {
+    void aSingleParcelIsRepackedWithoutNote() {
         // «更换包装» no admite observaciones: mandarlas invalidaría la fila entera.
         when(purchaseService.exportQueue()).thenReturn(List.of(purchase("SF123")));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order("YT999")));
@@ -85,7 +85,7 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void variosBultosDelMismoPedidoSeConsolidanBajoUnSoloYt() {
+    void severalParcelsOfTheSameOrderAreConsolidatedUnderOneYt() {
         when(purchaseService.exportQueue()).thenReturn(List.of(purchase("SF123"), purchase("JT456")));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order("YT999")));
 
@@ -99,7 +99,7 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void sinSeguimientoNacionalNoSeExportaYSeExplicaPorQue() {
+    void withoutDomesticTrackingItIsNotExportedAndTheReasonIsGiven() {
         when(purchaseService.exportQueue()).thenReturn(List.of(purchase(null)));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order("YT999")));
 
@@ -111,7 +111,7 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void detectaLosNumerosCruzadosEntreNacionalYYt() {
+    void detectsSwappedNumbersBetweenDomesticAndYt() {
         // Causa real del OMS: «the domestic tracking number and the YT tracking number are registered
         // in the wrong positions».
         when(purchaseService.exportQueue()).thenReturn(List.of(purchase("YT888")));
@@ -124,7 +124,7 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void sinGuiaInternacionalNoHayNumeroYtQueRegistrar() {
+    void withoutInternationalWaybillThereIsNoYtNumberToRegister() {
         when(purchaseService.exportQueue()).thenReturn(List.of(purchase("SF123")));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order(null)));
 
@@ -135,10 +135,10 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void unaCompraYaReempaquetadaNoSeVuelveASubir() {
-        SupplierPurchaseEntity yaHecha = purchase("SF123");
-        yaHecha.setPackOrderNo("PK-1");
-        when(purchaseService.exportQueue()).thenReturn(List.of(yaHecha));
+    void anAlreadyRepackedPurchaseIsNotUploadedAgain() {
+        SupplierPurchaseEntity alreadyDone = purchase("SF123");
+        alreadyDone.setPackOrderNo("PK-1");
+        when(purchaseService.exportQueue()).thenReturn(List.of(alreadyDone));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order("YT999")));
 
         PackOrderPlan plan = service.plan();
@@ -148,11 +148,11 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void lasComprasCanceladasNoCuentanComoBultos() {
+    void cancelledPurchasesDoNotCountAsParcels() {
         SupplierPurchaseEntity viva = purchase("SF123");
-        SupplierPurchaseEntity muerta = purchase("JT456");
-        muerta.setStatus(SupplierPurchaseStatus.CANCELLED);
-        when(purchaseService.exportQueue()).thenReturn(List.of(viva, muerta));
+        SupplierPurchaseEntity dead = purchase("JT456");
+        dead.setStatus(SupplierPurchaseStatus.CANCELLED);
+        when(purchaseService.exportQueue()).thenReturn(List.of(viva, dead));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order("YT999")));
 
         PackOrderPlan plan = service.plan();
@@ -164,7 +164,7 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void elFicheroLlevaElEncabezadoExactoDeLaPlantillaOficial() throws IOException {
+    void fileHasTheExactHeaderOfTheOfficialTemplate() throws IOException {
         PackOrderRow row = new PackOrderRow(PackServiceType.CONSOLIDATE, "CNCHASHAN", List.of("SF123", "JT456"),
                 List.of("YT999"), false, false, true, "Consolidar");
 
@@ -190,7 +190,7 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void elAlmacenDePruebasNoAdmiteOrdenesYSeAvisaAntesDeGenerarElFichero() {
+    void testWarehouseRejectsOrdersAndWarnsBeforeGeneratingTheFile() {
         // Comprobado contra el OMS el 8-ago-2026: TESTSTORE sale en los filtros pero al importar
         // devuelve «Warehouse does not exist» y tumba el fichero ENTERO, no solo esa fila.
         SupplierPurchaseEntity p = purchase("SF123");
@@ -206,7 +206,7 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void soloLosAlmacenesConDireccionFisicaSirvenParaImportar() {
+    void onlyWarehousesWithPhysicalAddressCanImport() {
         assertThat(PackWarehouse.CNCHASHAN.usableForImport()).isTrue();
         assertThat(PackWarehouse.CNJIASHAN.usableForImport()).isTrue();
         assertThat(PackWarehouse.TESTSTORE.usableForImport()).isFalse();
@@ -218,7 +218,7 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void elServicioSeEligePorNumeroDeBultosYCadaUnoTieneSuTarifa() {
+    void serviceIsChosenByParcelCountAndEachHasItsRate() {
         assertThat(PackServiceType.forIncomingParcels(1)).isEqualTo(PackServiceType.REPACKAGING);
         assertThat(PackServiceType.forIncomingParcels(3)).isEqualTo(PackServiceType.CONSOLIDATE);
         assertThat(PackServiceType.REPACKAGING.priceCnyCents()).isEqualTo(200L);
@@ -231,7 +231,7 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void unPedidoYaRegistradoPorApiNoVuelveAlFicheroManual() {
+    void anOrderRegisteredViaApiDoesNotReturnToTheManualFile() {
         // Si el .xls lo incluyera, el almacén rechazaría el YT duplicado y el fichero entero se perdería por
         // esa fila: los demás pedidos se quedarían sin registrar corriendo hacia los 30 días.
         when(purchaseService.exportQueue()).thenReturn(List.of(purchase("SF123")));
@@ -249,7 +249,7 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void unRegistroFallidoNoBloqueaElRespaldoManual() {
+    void aFailedRegistrationDoesNotBlockTheManualFallback() {
         // Mientras la API no lo haya conseguido, el .xls sigue siendo la salida: el bulto no puede quedarse
         // sin orden por un fallo de la integración.
         when(purchaseService.exportQueue()).thenReturn(List.of(purchase("SF123")));
@@ -263,7 +263,7 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void laLecturaParaLaApiNoExcluyeLosRegistrosPeroSiLosValida() {
+    void readingForTheApiDoesNotExcludeRegistrationsButValidatesThem() {
         when(purchaseService.exportQueue()).thenReturn(List.of(purchase("SF123")));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order("YT999")));
 
@@ -278,13 +278,13 @@ class PackOrderExportServiceTest {
     // Pedidos repartidos en varios bultos: un pedido de almacén por grupo de salida.
     // ---------------------------------------------------------------------------------------------
 
-    private static final UUID LINEA_X = UUID.randomUUID();
-    private static final UUID LINEA_Y = UUID.randomUUID();
+    private static final UUID LINE_X = UUID.randomUUID();
+    private static final UUID LINE_Y = UUID.randomUUID();
 
-    private static Order pedidoConLineas() {
+    private static Order orderWithLines() {
         return Order.builder().id(ORDER_ID).orderNumber("NX-100").trackingNumber("YT1")
-                .items(List.of(OrderItem.builder().id(LINEA_X).skuSnapshot("SKU-X").quantity(3).build(),
-                        OrderItem.builder().id(LINEA_Y).skuSnapshot("SKU-Y").quantity(4).build()))
+                .items(List.of(OrderItem.builder().id(LINE_X).skuSnapshot("SKU-X").quantity(3).build(),
+                        OrderItem.builder().id(LINE_Y).skuSnapshot("SKU-Y").quantity(4).build()))
                 .build();
     }
 
@@ -293,35 +293,35 @@ class PackOrderExportServiceTest {
                 .build();
     }
 
-    private static OrderShipmentItemEntity contenido(OrderShipmentEntity bulto, UUID linea, int uds) {
-        return OrderShipmentItemEntity.builder().shipmentId(bulto.getId()).orderItemId(linea).quantity(uds).build();
+    private static OrderShipmentItemEntity contenido(OrderShipmentEntity parcel, UUID linea, int units) {
+        return OrderShipmentItemEntity.builder().shipmentId(parcel.getId()).orderItemId(linea).quantity(units).build();
     }
 
     /** Declara qué línea y cuántas unidades cubre cada compra (lo comprado al proveedor). */
-    private void compraCubre(SupplierPurchaseEntity compra, UUID linea, int uds) {
-        when(purchaseService.itemsOf(compra.getId())).thenReturn(List.of(SupplierPurchaseItemEntity.builder()
-                .purchaseId(compra.getId()).orderItemId(linea).quantity(uds).build()));
+    private void purchaseCovers(SupplierPurchaseEntity purchase, UUID linea, int units) {
+        when(purchaseService.itemsOf(purchase.getId())).thenReturn(List.of(SupplierPurchaseItemEntity.builder()
+                .purchaseId(purchase.getId()).orderItemId(linea).quantity(units).build()));
     }
 
-    private void repartoEnBultos(List<OrderShipmentEntity> bultos, OrderShipmentItemEntity... contenidos) {
-        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(ORDER_ID)).thenReturn(bultos);
+    private void splitIntoParcels(List<OrderShipmentEntity> parcels, OrderShipmentItemEntity... contents) {
+        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(ORDER_ID)).thenReturn(parcels);
         // lenient: algunos pedidos se descartan antes de leer el contenido de los bultos.
         lenient().when(shipmentItemRepository.findByShipmentIdIn(org.mockito.ArgumentMatchers.anyCollection()))
-                .thenReturn(List.of(contenidos));
+                .thenReturn(List.of(contents));
     }
 
     @Test
-    void unProveedorPartidoEnTresGuiasSeRegistraComoSplitConLaNotaDeQueVaEnCada() {
+    void aSupplierSplitAcrossThreeWaybillsIsRegisteredAsSplitWithContentsNote() {
         SupplierPurchaseEntity x = purchase("SF1");
-        compraCubre(x, LINEA_X, 3);
+        purchaseCovers(x, LINE_X, 3);
         OrderShipmentEntity b1 = bulto(1, "YT1");
         OrderShipmentEntity b2 = bulto(2, "YT2");
         OrderShipmentEntity b3 = bulto(3, "YT3");
-        repartoEnBultos(List.of(b1, b2, b3), contenido(b1, LINEA_X, 1), contenido(b2, LINEA_X, 1),
-                contenido(b3, LINEA_X, 1));
+        splitIntoParcels(List.of(b1, b2, b3), contenido(b1, LINE_X, 1), contenido(b2, LINE_X, 1),
+                contenido(b3, LINE_X, 1));
         when(purchaseService.exportQueue()).thenReturn(List.of(x));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x));
-        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(pedidoConLineas()));
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
 
         PackOrderPlan plan = service.plan();
 
@@ -335,30 +335,30 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void unProveedorPartidoYOtroSoloSonDosPedidosDeAlmacenYCadaGrupoLlevaSuNumero() {
+    void aSplitSupplierAndAnotherAloneAreTwoWarehouseOrdersEachGroupNumbered() {
         SupplierPurchaseEntity x = purchase("SF1");
         SupplierPurchaseEntity y = purchase("JT2");
-        compraCubre(x, LINEA_X, 3);
-        compraCubre(y, LINEA_Y, 4);
+        purchaseCovers(x, LINE_X, 3);
+        purchaseCovers(y, LINE_Y, 4);
         OrderShipmentEntity b1 = bulto(1, "YT1");
         OrderShipmentEntity b2 = bulto(2, "YT2");
         OrderShipmentEntity b3 = bulto(3, "YT3");
-        repartoEnBultos(List.of(b1, b2, b3), contenido(b1, LINEA_X, 2), contenido(b2, LINEA_X, 1),
-                contenido(b3, LINEA_Y, 4));
+        splitIntoParcels(List.of(b1, b2, b3), contenido(b1, LINE_X, 2), contenido(b2, LINE_X, 1),
+                contenido(b3, LINE_Y, 4));
         when(purchaseService.exportQueue()).thenReturn(List.of(x, y));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x, y));
-        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(pedidoConLineas()));
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
 
         PackOrderExportService.Readiness readiness = service.readiness();
 
         assertThat(readiness.issues()).isEmpty();
-        PackOrderExportService.ReadyOrder listo = readiness.ready().get(0);
-        assertThat(listo.groups()).extracting(PackOrderExportService.ReadyGroup::grupo).containsExactly(1, 2);
-        assertThat(listo.rows()).extracting(PackOrderRow::service).containsExactly(PackServiceType.SPLIT,
+        PackOrderExportService.ReadyOrder ready = readiness.ready().get(0);
+        assertThat(ready.groups()).extracting(PackOrderExportService.ReadyGroup::group).containsExactly(1, 2);
+        assertThat(ready.rows()).extracting(PackOrderRow::service).containsExactly(PackServiceType.SPLIT,
                 PackServiceType.REPACKAGING);
-        assertThat(listo.rows().get(1).ytNumbers()).containsExactly("YT3");
+        assertThat(ready.rows().get(1).ytNumbers()).containsExactly("YT3");
         // El reempaquetado no admite nota: mandarla invalidaría la fila.
-        assertThat(listo.rows().get(1).remarks()).isEmpty();
+        assertThat(ready.rows().get(1).remarks()).isEmpty();
         // El .xls exporta una fila por grupo y marca como exportadas SOLO las compras de esas filas.
         PackOrderPlan plan = service.plan();
         assertThat(plan.rows()).hasSize(2);
@@ -367,45 +367,45 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void dosProveedoresEnUnaSolaGuiaSiguenSiendoUnConsolidadoAunqueElPedidoTengaOtrosBultos() {
+    void twoSuppliersOnOneWaybillAreStillConsolidatedEvenIfOrderHasOtherParcels() {
         SupplierPurchaseEntity x = purchase("SF1");
         SupplierPurchaseEntity y = purchase("JT2");
         SupplierPurchaseEntity z = purchase("ZT3");
-        UUID lineaZ = UUID.randomUUID();
-        compraCubre(x, LINEA_X, 3);
-        compraCubre(y, LINEA_Y, 4);
-        compraCubre(z, lineaZ, 2);
+        UUID lineZ = UUID.randomUUID();
+        purchaseCovers(x, LINE_X, 3);
+        purchaseCovers(y, LINE_Y, 4);
+        purchaseCovers(z, lineZ, 2);
         OrderShipmentEntity b1 = bulto(1, "YT1");
         OrderShipmentEntity b2 = bulto(2, "YT2");
-        repartoEnBultos(List.of(b1, b2), contenido(b1, LINEA_X, 3), contenido(b1, LINEA_Y, 4),
-                contenido(b2, lineaZ, 2));
+        splitIntoParcels(List.of(b1, b2), contenido(b1, LINE_X, 3), contenido(b1, LINE_Y, 4),
+                contenido(b2, lineZ, 2));
         when(purchaseService.exportQueue()).thenReturn(List.of(x, y, z));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x, y, z));
-        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(pedidoConLineas()));
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
 
-        PackOrderExportService.ReadyOrder listo = service.readiness().ready().get(0);
+        PackOrderExportService.ReadyOrder ready = service.readiness().ready().get(0);
 
-        assertThat(listo.rows()).extracting(PackOrderRow::service).containsExactly(PackServiceType.CONSOLIDATE,
+        assertThat(ready.rows()).extracting(PackOrderRow::service).containsExactly(PackServiceType.CONSOLIDATE,
                 PackServiceType.REPACKAGING);
-        assertThat(listo.rows().get(0).domesticNumbers()).containsExactly("SF1", "JT2");
-        assertThat(listo.rows().get(0).remarks()).isEqualTo("Consolidar en un solo envío");
+        assertThat(ready.rows().get(0).domesticNumbers()).containsExactly("SF1", "JT2");
+        assertThat(ready.rows().get(0).remarks()).isEqualTo("Consolidar en un solo envío");
     }
 
     @Test
-    void variosProveedoresEnVariasGuiasNoSeRegistranSolosYSeAvisaAlAdmin() {
+    void severalSuppliersOnSeveralWaybillsAreNotAutoRegisteredAndAdminIsAlerted() {
         // Qué se rompería: el almacén no tiene «varios paquetes a varias YT»; registrarlo como consolidado o
         // como división mandaría un reparto falso y la mercancía saldría en la guía equivocada.
         SupplierPurchaseEntity x = purchase("SF1");
         SupplierPurchaseEntity y = purchase("JT2");
-        compraCubre(x, LINEA_X, 3);
-        compraCubre(y, LINEA_Y, 4);
+        purchaseCovers(x, LINE_X, 3);
+        purchaseCovers(y, LINE_Y, 4);
         OrderShipmentEntity b1 = bulto(1, "YT1");
         OrderShipmentEntity b2 = bulto(2, "YT2");
-        repartoEnBultos(List.of(b1, b2), contenido(b1, LINEA_X, 2), contenido(b2, LINEA_X, 1),
-                contenido(b2, LINEA_Y, 4));
+        splitIntoParcels(List.of(b1, b2), contenido(b1, LINE_X, 2), contenido(b2, LINE_X, 1),
+                contenido(b2, LINE_Y, 4));
         when(purchaseService.exportQueue()).thenReturn(List.of(x, y));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x, y));
-        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(pedidoConLineas()));
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
 
         PackOrderPlan plan = service.plan();
 
@@ -416,16 +416,16 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void siLosBultosNoCubrenTodoLoCompradoNoSeInventaElReparto() {
+    void ifParcelsDoNotCoverAllPurchasedNoSplitIsInvented() {
         // Un pedido antiguo, o con una guía sin emitir tras un fallo a mitad: no se sabe qué va en cada YT.
         SupplierPurchaseEntity x = purchase("SF1");
-        compraCubre(x, LINEA_X, 3);
+        purchaseCovers(x, LINE_X, 3);
         OrderShipmentEntity b1 = bulto(1, "YT1");
         OrderShipmentEntity b2 = bulto(2, "YT2");
-        repartoEnBultos(List.of(b1, b2), contenido(b1, LINEA_X, 1));
+        splitIntoParcels(List.of(b1, b2), contenido(b1, LINE_X, 1));
         when(purchaseService.exportQueue()).thenReturn(List.of(x));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x));
-        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(pedidoConLineas()));
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
 
         PackOrderPlan plan = service.plan();
 
@@ -435,17 +435,17 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void unBultoSinGuiaYtBloqueaSoloSuGrupo() {
+    void aParcelWithoutYtWaybillBlocksOnlyItsGroup() {
         SupplierPurchaseEntity x = purchase("SF1");
         SupplierPurchaseEntity y = purchase("JT2");
-        compraCubre(x, LINEA_X, 3);
-        compraCubre(y, LINEA_Y, 4);
+        purchaseCovers(x, LINE_X, 3);
+        purchaseCovers(y, LINE_Y, 4);
         OrderShipmentEntity b1 = bulto(1, null);
         OrderShipmentEntity b2 = bulto(2, "YT2");
-        repartoEnBultos(List.of(b1, b2), contenido(b1, LINEA_X, 3), contenido(b2, LINEA_Y, 4));
+        splitIntoParcels(List.of(b1, b2), contenido(b1, LINE_X, 3), contenido(b2, LINE_Y, 4));
         when(purchaseService.exportQueue()).thenReturn(List.of(x, y));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x, y));
-        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(pedidoConLineas()));
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
 
         PackOrderPlan plan = service.plan();
 
@@ -454,46 +454,46 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void unGrupoYaRegistradoNoVuelveYElOtroSiSale() {
+    void aRegisteredGroupDoesNotReturnButTheOtherDoes() {
         // X (grupo 1) ya salió de la cola porque se registró; queda Y, que sigue siendo el grupo 2: la
         // numeración se calcula con TODAS las compras del pedido y no cambia porque una ya esté hecha.
         SupplierPurchaseEntity x = purchase("SF1");
         x.setPackOrderNo("OC-1");
         SupplierPurchaseEntity y = purchase("JT2");
-        compraCubre(x, LINEA_X, 3);
-        compraCubre(y, LINEA_Y, 4);
+        purchaseCovers(x, LINE_X, 3);
+        purchaseCovers(y, LINE_Y, 4);
         OrderShipmentEntity b1 = bulto(1, "YT1");
         OrderShipmentEntity b2 = bulto(2, "YT2");
-        repartoEnBultos(List.of(b1, b2), contenido(b1, LINEA_X, 3), contenido(b2, LINEA_Y, 4));
+        splitIntoParcels(List.of(b1, b2), contenido(b1, LINE_X, 3), contenido(b2, LINE_Y, 4));
         when(purchaseService.exportQueue()).thenReturn(List.of(y));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x, y));
-        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(pedidoConLineas()));
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
 
         PackOrderExportService.Readiness readiness = service.readiness();
 
         assertThat(readiness.issues()).isEmpty();
         assertThat(readiness.ready().get(0).groups()).singleElement().satisfies(g -> {
-            assertThat(g.grupo()).isEqualTo(2);
+            assertThat(g.group()).isEqualTo(2);
             assertThat(g.row().ytNumbers()).containsExactly("YT2");
         });
     }
 
     @Test
-    void unGrupoRegistradoPorApiSeExcluyeDelFicheroPeroNoElOtroGrupo() {
+    void aGroupRegisteredViaApiIsExcludedFromTheFileButNotTheOtherGroup() {
         SupplierPurchaseEntity x = purchase("SF1");
         SupplierPurchaseEntity y = purchase("JT2");
-        compraCubre(x, LINEA_X, 3);
-        compraCubre(y, LINEA_Y, 4);
+        purchaseCovers(x, LINE_X, 3);
+        purchaseCovers(y, LINE_Y, 4);
         OrderShipmentEntity b1 = bulto(1, "YT1");
         OrderShipmentEntity b2 = bulto(2, "YT2");
-        repartoEnBultos(List.of(b1, b2), contenido(b1, LINEA_X, 3), contenido(b2, LINEA_Y, 4));
+        splitIntoParcels(List.of(b1, b2), contenido(b1, LINE_X, 3), contenido(b2, LINE_Y, 4));
         when(purchaseService.exportQueue()).thenReturn(List.of(x, y));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x, y));
-        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(pedidoConLineas()));
-        PackOrderRegistrationEntity grupo2 = PackOrderRegistrationEntity.builder().orderId(ORDER_ID).grupo(2)
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
+        PackOrderRegistrationEntity group2 = PackOrderRegistrationEntity.builder().orderId(ORDER_ID).dispatchGroup(2)
                 .status(PackOrderRegistrationStatus.REGISTERED).build();
         when(registrationRepository.findByOrderIdIn(org.mockito.ArgumentMatchers.anyCollection()))
-                .thenReturn(List.of(grupo2));
+                .thenReturn(List.of(group2));
 
         PackOrderPlan plan = service.plan();
 
@@ -503,15 +503,15 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void unPedidoRepartidoDeOtroTransportistaNoEsDeEsteFichero() {
+    void aSplitOrderOfAnotherCarrierDoesNotBelongToThisFile() {
         SupplierPurchaseEntity x = purchase("SF1");
         OrderShipmentEntity b1 = bulto(1, "4PX1");
         OrderShipmentEntity b2 = bulto(2, "4PX2");
-        repartoEnBultos(List.of(b1, b2));
-        Order pedido = pedidoConLineas();
-        pedido.setShippingCarrier("4PX");
+        splitIntoParcels(List.of(b1, b2));
+        Order order = orderWithLines();
+        order.setShippingCarrier("4PX");
         when(purchaseService.exportQueue()).thenReturn(List.of(x));
-        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(pedido));
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order));
 
         PackOrderPlan plan = service.plan();
 
@@ -520,13 +520,13 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void unPedidoRepartidoConTodasLasComprasCanceladasNoTieneNadaQueRegistrar() {
+    void aSplitOrderWithAllPurchasesCancelledHasNothingToRegister() {
         SupplierPurchaseEntity x = purchase("SF1");
         x.setStatus(SupplierPurchaseStatus.CANCELLED);
-        repartoEnBultos(List.of(bulto(1, "YT1"), bulto(2, "YT2")));
+        splitIntoParcels(List.of(bulto(1, "YT1"), bulto(2, "YT2")));
         when(purchaseService.exportQueue()).thenReturn(List.of(x));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x));
-        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(pedidoConLineas()));
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
 
         PackOrderPlan plan = service.plan();
 
@@ -535,7 +535,7 @@ class PackOrderExportServiceTest {
     }
 
     @Test
-    void conUnSoloBultoGuardadoElPedidoSeTrataComoSiempreConLaGuiaDelPedido() {
+    void withOneStoredParcelTheOrderIsHandledAsUsualWithItsWaybill() {
         // Los pedidos de un bulto no cambian: la guía es la del pedido y no se mira el reparto.
         when(purchaseService.exportQueue()).thenReturn(List.of(purchase("SF1"), purchase("JT2")));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order("YT999")));

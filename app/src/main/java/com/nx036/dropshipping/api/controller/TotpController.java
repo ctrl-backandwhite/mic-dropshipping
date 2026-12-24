@@ -39,14 +39,14 @@ public class TotpController implements TotpApi {
         String password = req == null ? null : req.getPassword();
         return new ResponseEntity<>(
                 mapper.toSetupDtoOut(
-                        useCase.setup(UUID.fromString(auth.getName()), password, UserTokenService.dispositivoDe(auth))),
+                        useCase.setup(UUID.fromString(auth.getName()), password, UserTokenService.deviceOf(auth))),
                 HttpStatus.OK);
     }
 
     @Override
     public ResponseEntity<TotpEnableDtoOut> verifyAndEnable(Authentication auth, TotpVerifyDtoIn req) {
         return new ResponseEntity<>(mapper.toEnableDtoOut(useCase.verifyAndEnable(UUID.fromString(auth.getName()),
-                req.getOtp(), req.getPassword(), UserTokenService.dispositivoDe(auth))), HttpStatus.OK);
+                req.getOtp(), req.getPassword(), UserTokenService.deviceOf(auth))), HttpStatus.OK);
     }
 
     @Override
@@ -57,9 +57,9 @@ public class TotpController implements TotpApi {
 
     @Override
     public ResponseEntity<TotpBackupCodesDtoOut> regenerate(Authentication auth, TotpReauthDtoIn req) {
-        TotpReauthDtoIn datos = req == null ? new TotpReauthDtoIn() : req;
+        TotpReauthDtoIn data = req == null ? new TotpReauthDtoIn() : req;
         return new ResponseEntity<>(mapper.toBackupCodesDtoOut(
-                useCase.regenerateBackupCodes(UUID.fromString(auth.getName()), datos.getPassword(), datos.getOtp())),
+                useCase.regenerateBackupCodes(UUID.fromString(auth.getName()), data.getPassword(), data.getOtp())),
                 HttpStatus.OK);
     }
 

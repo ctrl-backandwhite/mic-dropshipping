@@ -34,7 +34,7 @@ public class CatalogSearchTool implements ChatTool {
     private static final List<String> CAMPOS_PUBLICOS = List.of("id", "slug", "rating", "monthlySales", "freeShipping",
             "hasVideo", "mainImage", "categoryName");
 
-    private static final int MAX_RESULTADOS = 6;
+    private static final int MAX_RESULTS = 6;
 
     private final ProductSearchService search;
     private final ObjectMapper mapper;
@@ -43,7 +43,7 @@ public class CatalogSearchTool implements ChatTool {
     public ChatToolSpec spec() {
         return new ChatToolSpec("buscar_productos",
                 "Busca productos en el catálogo de la tienda por palabras clave. " + "Devuelve como mucho "
-                        + MAX_RESULTADOS + " resultados con su identificador, "
+                        + MAX_RESULTS + " resultados con su identificador, "
                         + "título e imagen. No devuelve precios: el precio se muestra en la ficha.",
                 """
                         {"type":"object",
@@ -55,43 +55,43 @@ public class CatalogSearchTool implements ChatTool {
 
     @Override
     public String execute(JsonNode arguments, ChatContext context) {
-        String consulta = arguments.path("consulta").asText("");
-        if (consulta.isBlank()) {
+        String query = arguments.path("consulta").asText("");
+        if (query.isBlank()) {
             return "{\"items\":[],\"aviso\":\"consulta vacía\"}";
         }
-        SearchResultDtoOut resultado = search.searchTyped(consulta, context.language(), 0, MAX_RESULTADOS);
-        ObjectNode salida = mapper.createObjectNode();
+        SearchResultDtoOut result = search.searchTyped(query, context.language(), 0, MAX_RESULTS);
+        ObjectNode output = mapper.createObjectNode();
         // La consulta viaja de vuelta para que el escaparate pueda repetirla en su catálogo: el
         // panel enseña unas pocas fichas, la rejilla las enseña todas con sus filtros y su precio.
-        salida.put("consulta", consulta);
-        salida.put("total", resultado.getTotal());
-        ArrayNode items = salida.putArray("items");
-        for (SearchHitDtoOut hit : resultado.getItems()) {
-            items.add(depurar(hit.getSource(), context.language()));
+        output.put("consulta", query);
+        output.put("total", result.getTotal());
+        ArrayNode items = output.putArray("items");
+        for (SearchHitDtoOut hit : result.getItems()) {
+            items.add(purge(hit.getSource(), context.language()));
         }
-        return salida.toString();
+        return output.toString();
     }
 
     /** Deja pasar solo los campos públicos y el título del idioma de la conversación. */
-    private ObjectNode depurar(Map<String, Object> source, String language) {
-        ObjectNode limpio = mapper.createObjectNode();
+    private ObjectNode purge(Map<String, Object> source, String language) {
+        ObjectNode cleaned = mapper.createObjectNode();
         for (String campo : CAMPOS_PUBLICOS) {
             Object valor = source.get(campo);
             if (valor != null) {
-                limpio.putPOJO(campo, valor);
+                cleaned.putPOJO(campo, valor);
             }
         }
-        Object titulo = source.get(tituloDelIdioma(language));
+        Object titulo = source.get(titleInLanguage(language));
         if (titulo == null) {
             titulo = source.get("titleEs");
         }
         if (titulo != null) {
-            limpio.putPOJO("titulo", titulo);
+            cleaned.putPOJO("titulo", titulo);
         }
-        return limpio;
+        return cleaned;
     }
 
-    private String tituloDelIdioma(String language) {
+    private String titleInLanguage(String language) {
         if (language == null || language.isBlank()) {
             return "titleEs";
         }

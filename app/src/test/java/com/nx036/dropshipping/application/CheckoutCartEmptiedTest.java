@@ -134,12 +134,12 @@ class CheckoutCartEmptiedTest {
     private final UUID productId = UUID.fromString("55555555-5555-5555-5555-555555555555");
 
     /** Último pedido guardado: el checkout lo relee por id justo después de crearlo. */
-    private final AtomicReference<Order> guardado = new AtomicReference<>();
+    private final AtomicReference<Order> stored = new AtomicReference<>();
 
     private OrderUseCaseImpl subject;
 
     /** Sin escalera de cantidades: estas pruebas miden otra cosa y un tramo la falsearía. */
-    private final ProductPriceTierRepository tramos = mock(ProductPriceTierRepository.class);
+    private final ProductPriceTierRepository tiers = mock(ProductPriceTierRepository.class);
 
     @BeforeEach
     void setUp() {
@@ -147,9 +147,9 @@ class CheckoutCartEmptiedTest {
                 userRepository, shopConnectionRepository, userAddressRepository, webhooks, walletUseCase,
                 notificationsPublisher,
                 mock(com.nx036.dropshipping.application.usecase.NotificationUseCase.class), pricingService,
-                tramos, affiliateProgramService, stockService, paymentUseCase, mock(OrderChargeService.class),
+                tiers, affiliateProgramService, stockService, paymentUseCase, mock(OrderChargeService.class),
                 orderEmailService, router, mock(FulfillmentProviderSelector.class), checkoutTotalsService,
-                subvenciones(), new CustomsDutyLinesService(null), mock(UnserviceableZoneService.class),
+                subsidies(), new CustomsDutyLinesService(null), mock(UnserviceableZoneService.class),
                 operatorCommissionService, promotionService, supplierPurchaseService,
                 mock(com.nx036.dropshipping.application.service.CustomsDeclarationGroupService.class),
                 trackingRepository, orderIndexer, orderSearchService, cartService);
@@ -165,8 +165,8 @@ class CheckoutCartEmptiedTest {
                 .thenReturn(new PricingService.PricedAmount(new BigDecimal("10.00"), new BigDecimal("20.00"), null,
                         "USD", "$", null, null, null, null, null, null, null, null, null));
 
-        when(router.algunoLlegaA("ES")).thenReturn(true);
-        when(router.cotizar(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress",
+        when(router.anyReaches("ES")).thenReturn(true);
+        when(router.quote(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress",
                 "Standard", 7, 15, "EU", List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
         when(affiliateProgramService.referralDiscountCents(any(), anyLong())).thenReturn(0L);
         CheckoutTotalsService.CheckoutTotals totals = mock(CheckoutTotalsService.CheckoutTotals.class);
@@ -174,9 +174,9 @@ class CheckoutCartEmptiedTest {
         when(totals.shippingCents()).thenReturn(0);
         when(totals.taxCents()).thenReturn(0);
         when(totals.totalCents(anyInt())).thenAnswer(i -> i.getArgument(0));
-        when(checkoutTotalsService.computeConTope(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
+        when(checkoutTotalsService.computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
                 any(), any(), any()))
-                .thenAnswer(inv -> new CheckoutTotalsService.ConTope(totals, inv.getArgument(4), null, 1));
+                .thenAnswer(inv -> new CheckoutTotalsService.WithLimit(totals, inv.getArgument(4), null, 1));
 
         // El pedido guardado se recuerda para que el findById posterior del checkout devuelva ESE pedido.
         when(orderRepository.save(any())).thenAnswer(i -> {
@@ -184,23 +184,23 @@ class CheckoutCartEmptiedTest {
             if (o.getId() == null) {
                 o.setId(UUID.randomUUID());
             }
-            guardado.set(o);
+            stored.set(o);
             return o;
         });
-        when(orderRepository.findById(any())).thenAnswer(i -> Optional.ofNullable(guardado.get()));
+        when(orderRepository.findById(any())).thenAnswer(i -> Optional.ofNullable(stored.get()));
     }
 
-    private static MeCheckoutDtoIn peticion(String metodoPago, UUID productId) {
+    private static MeCheckoutDtoIn peticion(String paymentMethod, UUID productId) {
         MeCheckoutDtoIn req = new MeCheckoutDtoIn();
         req.setShippingAddressInline(new AddressInput("Nombre Apellido", "+34600000000", "cliente@example.com",
                 "Calle 1", null, "Madrid", "Madrid", "28001", "ES"));
         req.setItems(List.of(new MeCheckoutDtoIn.Item(productId, null, 2)));
-        req.setPaymentMethod(metodoPago);
+        req.setPaymentMethod(paymentMethod);
         return req;
     }
 
     /** El pedido que se le pasó a la cesta para limpiar (o el fallo del test si nunca se le pasó). */
-    private Order pedidoVaciado() {
+    private Order clearedOrder() {
         ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
         verify(cartService).removePurchased(captor.capture());
         return captor.getValue();
@@ -208,13 +208,13 @@ class CheckoutCartEmptiedTest {
 
     @Test
     @DisplayName("pagando con saldo el pedido sale PAGADO y lo comprado sale de la cesta")
-    void pagandoConSaldoLoCompradoSaleDeLaCesta() {
-        Order pedido = subject.checkout(userId, peticion("WALLET", productId), "idem-1");
+    void payingWithBalanceThePurchasedItemsLeaveTheCart() {
+        Order order = subject.checkout(userId, peticion("WALLET", productId), "idem-1");
 
-        assertThat(pedido.getStatus()).isEqualTo(OrderStatus.PAID);
-        Order vaciado = pedidoVaciado();
-        assertThat(vaciado.getUserId()).isEqualTo(userId);
-        assertThat(vaciado.getItems()).extracting(OrderItem::getProductId).containsExactly(productId);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
+        Order cleared = clearedOrder();
+        assertThat(cleared.getUserId()).isEqualTo(userId);
+        assertThat(cleared.getItems()).extracting(OrderItem::getProductId).containsExactly(productId);
     }
 
     /**
@@ -232,12 +232,12 @@ class CheckoutCartEmptiedTest {
      */
     @Test
     @DisplayName("el cargo del checkout con saldo usa la misma clave que el pago posterior del pedido")
-    void elCargoConSaldoUsaLaClaveCanonicaDelPedido() {
-        Order pedido = subject.checkout(userId, peticion("WALLET", productId), "idem-9");
+    void walletChargeUsesTheOrderCanonicalKey() {
+        Order order = subject.checkout(userId, peticion("WALLET", productId), "idem-9");
 
         ArgumentCaptor<String> clave = ArgumentCaptor.forClass(String.class);
         verify(walletUseCase).charge(any(), anyLong(), any(), clave.capture(), anyString());
-        assertThat(clave.getValue()).isEqualTo(WalletUseCase.claveDeCargoDePedido(pedido.getId()));
+        assertThat(clave.getValue()).isEqualTo(WalletUseCase.orderChargeKey(order.getId()));
     }
 
     /**
@@ -246,16 +246,16 @@ class CheckoutCartEmptiedTest {
      */
     @Test
     @DisplayName("con pago externo el pedido queda PENDIENTE y la cesta no se toca")
-    void conPagoExternoLaCestaNoSeToca() {
-        Order pedido = subject.checkout(userId, peticion("CARD", productId), "idem-2");
+    void withExternalPaymentTheCartIsUntouched() {
+        Order order = subject.checkout(userId, peticion("CARD", productId), "idem-2");
 
-        assertThat(pedido.getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING);
         verify(cartService, never()).removePurchased(any());
     }
 
     @Test
     @DisplayName("si el saldo no llega, no hay pedido pagado ni cesta vaciada")
-    void siElSaldoNoLlegaNoSeVaciaLaCesta() {
+    void ifBalanceIsNotEnoughTheCartIsNotEmptied() {
         doThrow(new BusinessException("Saldo insuficiente")).when(walletUseCase).charge(any(), anyLong(), any(),
                 anyString(), anyString());
         MeCheckoutDtoIn req = peticion("WALLET", productId);
@@ -271,27 +271,27 @@ class CheckoutCartEmptiedTest {
      */
     @Test
     @DisplayName("un fallo al vaciar la cesta no tumba el checkout pagado con saldo")
-    void unFalloAlVaciarLaCestaNoTumbaElCheckout() {
+    void aFailureEmptyingTheCartDoesNotBreakCheckout() {
         doThrow(new IllegalStateException("la base de datos no responde")).when(cartService).removePurchased(any());
 
-        Order pedido = subject.checkout(userId, peticion("WALLET", productId), "idem-4");
+        Order order = subject.checkout(userId, peticion("WALLET", productId), "idem-4");
 
-        assertThat(pedido.getStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
         verify(walletUseCase).charge(any(), anyLong(), any(), anyString(), anyString());
     }
 
     /** La bolsa de subvención del envío, real y con su suelo puesto (mide importes, no puede ser un cero). */
-    private static com.nx036.dropshipping.application.service.ProductSubsidyService subvenciones() {
-        com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService divisa = org.mockito.Mockito
+    private static com.nx036.dropshipping.application.service.ProductSubsidyService subsidies() {
+        com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService currency = org.mockito.Mockito
                 .mock(com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService.class);
         org.mockito.Mockito.lenient()
-                .when(divisa.toUsd(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+                .when(currency.toUsd(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(new java.math.BigDecimal("5.85"));
         // El país del precio cobra el cargo por partida (UE): el subsidio de arancel va en el precio.
-        com.nx036.dropshipping.application.service.CustomsValuationService aduana = org.mockito.Mockito
+        com.nx036.dropshipping.application.service.CustomsValuationService customs = org.mockito.Mockito
                 .mock(com.nx036.dropshipping.application.service.CustomsValuationService.class);
-        org.mockito.Mockito.lenient().when(aduana.perArticleFeeUsdCents(org.mockito.ArgumentMatchers.any()))
+        org.mockito.Mockito.lenient().when(customs.perArticleFeeUsdCents(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(500);
-        return new com.nx036.dropshipping.application.service.ProductSubsidyService(divisa, aduana);
+        return new com.nx036.dropshipping.application.service.ProductSubsidyService(currency, customs);
     }
 }

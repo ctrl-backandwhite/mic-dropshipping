@@ -59,8 +59,8 @@ class PackOrderAlertServiceTest {
         service = new PackOrderAlertService(registrations, purchases, orderRepository, userRepository, emailQueue);
         lenient().when(registrations.overduePending()).thenReturn(List.of());
         lenient().when(registrations.failed()).thenReturn(List.of());
-        lenient().when(registrations.conIncidenciaEnElAlmacen()).thenReturn(List.of());
-        lenient().when(registrations.sinRespuestaDelAlmacen()).thenReturn(List.of());
+        lenient().when(registrations.withWarehouseIncident()).thenReturn(List.of());
+        lenient().when(registrations.withoutWarehouseReply()).thenReturn(List.of());
         lenient().when(purchases.atRiskOfDestruction()).thenReturn(List.of());
         lenient().when(registrations.pendingAlertDays()).thenReturn(3);
         lenient().when(orderRepository.findById(ORDER_ID))
@@ -77,7 +77,7 @@ class PackOrderAlertServiceTest {
     }
 
     @Test
-    void sinNadaQueAvisarNoSeManda_ningunCorreo() {
+    void nothingToReport_sendsNoEmail() {
         // Qué se rompería: un correo diario vacío enseña a los administradores a ignorarlo, justo el día
         // que sí hay un bulto a punto de destruirse.
         assertThat(service.sendDailySummary()).isZero();
@@ -87,7 +87,7 @@ class PackOrderAlertServiceTest {
     }
 
     @Test
-    void unPendienteVencidoManda_UnCorreoACadaAdminYNingunoAOtrosRoles() {
+    void anOverduePendingSends_oneEmailToEachAdminAndNoneToOtherRoles() {
         when(registrations.overduePending()).thenReturn(List.of(pending()));
         when(registrations.daysPending(any())).thenReturn(5);
         when(userRepository.findAll())
@@ -102,16 +102,16 @@ class PackOrderAlertServiceTest {
     }
 
     @Test
-    void elCorreoResumeLosTresApartadosYEscapaElHtml() {
-        SupplierPurchaseEntity enRiesgo = SupplierPurchaseEntity.builder().orderId(ORDER_ID)
+    void emailSummarisesTheThreeSectionsAndEscapesHtml() {
+        SupplierPurchaseEntity atRisk = SupplierPurchaseEntity.builder().orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.AT_WAREHOUSE).domesticTracking("SF1")
                 .receivedAt(Instant.now().minus(Duration.ofDays(22))).build();
-        PackOrderRegistrationEntity fallido = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
+        PackOrderRegistrationEntity failed = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
                 .status(PackOrderRegistrationStatus.FAILED).ytNumber("YT2").lastError("<script>x</script>").build();
         when(registrations.overduePending()).thenReturn(List.of(pending()));
         when(registrations.daysPending(any())).thenReturn(5);
-        when(registrations.failed()).thenReturn(List.of(fallido));
-        when(purchases.atRiskOfDestruction()).thenReturn(List.of(enRiesgo));
+        when(registrations.failed()).thenReturn(List.of(failed));
+        when(purchases.atRiskOfDestruction()).thenReturn(List.of(atRisk));
         when(userRepository.findAll()).thenReturn(List.of(user(UserRole.ADMIN, "a@x.com")));
 
         service.sendDailySummary();
@@ -131,11 +131,11 @@ class PackOrderAlertServiceTest {
     }
 
     @Test
-    void unaOrdenConVariasGuiasLasEnseñaTodas() {
+    void anOrderWithSeveralWaybillsShowsThemAll() {
         // Qué se rompería: el aviso decía «YT1» de una orden que lleva tres guías, y el admin buscaba el resto.
-        PackOrderRegistrationEntity fallido = PackOrderRegistrationEntity.builder().orderId(ORDER_ID).grupo(2)
+        PackOrderRegistrationEntity failed = PackOrderRegistrationEntity.builder().orderId(ORDER_ID).dispatchGroup(2)
                 .status(PackOrderRegistrationStatus.FAILED).ytNumber("YT1,YT2,YT3").lastError("rechazada").build();
-        when(registrations.failed()).thenReturn(List.of(fallido));
+        when(registrations.failed()).thenReturn(List.of(failed));
         when(userRepository.findAll()).thenReturn(List.of(user(UserRole.ADMIN, "a@x.com")));
 
         service.sendDailySummary();
@@ -147,10 +147,10 @@ class PackOrderAlertServiceTest {
     }
 
     @Test
-    void conMuchasLineasSeCortaYSeDiceCuantasFaltan() {
-        List<PackOrderRegistrationEntity> muchos = java.util.stream.IntStream.range(0, 20).mapToObj(i -> pending())
+    void withManyLinesItIsTruncatedAndSaysHowManyAreLeft() {
+        List<PackOrderRegistrationEntity> many = java.util.stream.IntStream.range(0, 20).mapToObj(i -> pending())
                 .toList();
-        when(registrations.overduePending()).thenReturn(muchos);
+        when(registrations.overduePending()).thenReturn(many);
         when(registrations.daysPending(any())).thenReturn(5);
         when(userRepository.findAll()).thenReturn(List.of(user(UserRole.ADMIN, "a@x.com")));
 
@@ -163,7 +163,7 @@ class PackOrderAlertServiceTest {
     }
 
     @Test
-    void sinAdministradoresNoSeEncolaNada() {
+    void withoutAdminsNothingIsQueued() {
         when(registrations.overduePending()).thenReturn(List.of(pending()));
         when(registrations.daysPending(any())).thenReturn(5);
         when(userRepository.findAll()).thenReturn(List.of(user(UserRole.USER, "c@x.com")));
@@ -172,16 +172,16 @@ class PackOrderAlertServiceTest {
     }
 
     @Test
-    void unaIncidenciaDelAlmacenYUnaOrdenSinRespuestaSeAvisanAunqueNoHayaNadaMas() {
+    void warehouseIncidentAndUnansweredOrderAreReportedEvenWithNothingElse() {
         // Qué se rompería: una incidencia abierta o un almacén mudo desde ayer pasarían inadvertidos hasta que
         // el bulto cumpliera los 30 días y se destruyera sin compensación.
-        PackOrderRegistrationEntity incidencia = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
+        PackOrderRegistrationEntity incident = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
                 .status(PackOrderRegistrationStatus.REGISTERED).ytNumber("YT3").exceptionInfo("Bulto <roto>").build();
-        PackOrderRegistrationEntity muda = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
+        PackOrderRegistrationEntity silent = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
                 .status(PackOrderRegistrationStatus.REGISTERED).ytNumber("YT4")
                 .checkFailingSince(Instant.now().minus(Duration.ofHours(9))).build();
-        when(registrations.conIncidenciaEnElAlmacen()).thenReturn(List.of(incidencia));
-        when(registrations.sinRespuestaDelAlmacen()).thenReturn(List.of(muda));
+        when(registrations.withWarehouseIncident()).thenReturn(List.of(incident));
+        when(registrations.withoutWarehouseReply()).thenReturn(List.of(silent));
         when(userRepository.findAll()).thenReturn(List.of(user(UserRole.ADMIN, "a@x.com")));
 
         assertThat(service.sendDailySummary()).isEqualTo(1);

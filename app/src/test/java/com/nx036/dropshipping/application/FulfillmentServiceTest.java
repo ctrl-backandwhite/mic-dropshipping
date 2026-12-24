@@ -52,7 +52,7 @@ class FulfillmentServiceTest {
     @Mock
     FulfillmentProvider cainiao;
     @Mock
-    FulfillmentProviderSelector transportistas;
+    FulfillmentProviderSelector carriers;
     @Mock
     UserRepository userRepository;
     @Mock
@@ -73,8 +73,8 @@ class FulfillmentServiceTest {
      * cosas y ninguna de estas pruebas llegaría a ejercitar lo que quiere comprobar.
      */
     @BeforeEach
-    void unSoloTransportistaQuePuedeDespachar() {
-        lenient().when(transportistas.para(any())).thenReturn(Optional.of(cainiao));
+    void aSingleCarrierThatCanDispatch() {
+        lenient().when(carriers.forTarget(any())).thenReturn(Optional.of(cainiao));
         lenient().when(cainiao.readyToShip(any())).thenReturn(true);
     }
 
@@ -239,9 +239,9 @@ class FulfillmentServiceTest {
         o.setUserId(UUID.randomUUID());
         when(orderRepository.findById(o.getId())).thenReturn(Optional.of(o));
 
-        UUID otroUsuario = UUID.randomUUID();
-        UUID pedidoId = o.getId();
-        assertThatThrownBy(() -> service.myTrackingView(otroUsuario, pedidoId)).isInstanceOf(NotFoundException.class);
+        UUID otherUser = UUID.randomUUID();
+        UUID orderId = o.getId();
+        assertThatThrownBy(() -> service.myTrackingView(otherUser, orderId)).isInstanceOf(NotFoundException.class);
     }
 
     @Test

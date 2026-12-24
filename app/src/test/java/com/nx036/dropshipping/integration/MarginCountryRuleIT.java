@@ -43,44 +43,44 @@ class MarginCountryRuleIT extends BaseIntegration {
     private static final BigDecimal BASE_CNY = new BigDecimal("72.40");
 
     /** Regla GLOBAL sin país: 120 % → 22,00 $. Es la que cobra todo país que no tenga la suya. */
-    private static final String PRECIO_RESTO_DEL_MUNDO = "$22.00";
+    private static final String REST_OF_WORLD_PRICE = "$22.00";
     /** Regla GLOBAL con país: 104 % → 20,40 $. Es la que cobran los 27 de la UE. */
-    private static final String PRECIO_UE = "$20.40";
+    private static final String EU_PRICE = "$20.40";
 
-    private static final String FICHA = "/api/catalog/products/by-id/{id}?lang=es";
-    private static final String LISTADO = "/api/catalog/products?size=50";
+    private static final String PRODUCT_SHEET = "/api/catalog/products/by-id/{id}?lang=es";
+    private static final String LISTING = "/api/catalog/products?size=50";
     /** Cabecera de país por IP que inyecta Cloudflare cuando el front no manda país (comprador invitado). */
-    private static final String CABECERA_CDN = "CF-IPCountry";
+    private static final String CDN_HEADER = "CF-IPCountry";
 
     /** Los 27 de la UE, tal cual los siembra la migración v107. */
     private static final List<String> UE_27 = List.of("AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE",
             "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE");
 
     @Autowired
-    private MarginService margenes;
+    private MarginService margins;
     @Autowired
-    private CurrencyRateService divisas;
+    private CurrencyRateService currencies;
 
-    private UUID producto;
+    private UUID product;
 
     @BeforeEach
-    void sembrarDivisasReglasYProducto() {
-        sembrarDivisa("USD", "US Dollar", "$", "en-US", "1.00");
-        sembrarDivisa("CNY", "Chinese Yuan", "¥", "zh-CN", "7.24");
+    void seedCurrenciesRulesAndProduct() {
+        seedCurrency("USD", "US Dollar", "$", "en-US", "1.00");
+        seedCurrency("CNY", "Chinese Yuan", "¥", "zh-CN", "7.24");
         // La caché de tasas (TTL 5 min) sobrevive al TRUNCATE de BaseIntegration; `overrideRate` es el único
         // punto público que la vuelve a leer de la tabla, y con USD = 1 la operación es neutra.
-        divisas.overrideRate("USD", BigDecimal.ONE);
+        currencies.overrideRate("USD", BigDecimal.ONE);
 
-        sembrarReglaGlobal(null, "120.00");
-        sembrarReglaGlobal("ES", "104.00");
+        seedGlobalRule(null, "120.00");
+        seedGlobalRule("ES", "104.00");
         // El ajuste MOQ es una fila única que el TRUNCATE borra, pero el servicio conserva en memoria el
         // valor que dejó otra clase de prueba. Se repone el de producción para que el producto de la
         // muestra (MOQ 1, que no lo activa) no dependa de quién corrió antes.
         jdbcTemplate.update("INSERT INTO moq_margin_setting (id, enabled, factor_percent) VALUES (1, TRUE, 50) "
                 + "ON CONFLICT (id) DO UPDATE SET enabled = TRUE, factor_percent = 50");
-        margenes.invalidateCache();
+        margins.invalidateCache();
 
-        producto = sembrarProducto("camiseta-margen-por-pais");
+        product = seedProduct("camiseta-margen-por-pais");
     }
 
     /* ==================================================================================
@@ -89,43 +89,43 @@ class MarginCountryRuleIT extends BaseIntegration {
 
     @Test
     @DisplayName("Un país CON regla propia cobra su margen: España al 104 % → 20,40 $")
-    void elPaisConReglaPropiaCobraSuMargen() {
-        precioDeLaFichaCon(PricingCountryFilter.HEADER_COUNTRY, "ES", PRECIO_UE);
+    void aCountryWithItsOwnRuleChargesItsMargin() {
+        productSheetPriceWith(PricingCountryFilter.HEADER_COUNTRY, "ES", EU_PRICE);
     }
 
     @Test
     @DisplayName("Un país SIN regla propia cae a la global: México al 120 % → 22,00 $")
-    void unPaisSinReglaPropiaCaeALaGlobal() {
-        precioDeLaFichaCon(PricingCountryFilter.HEADER_COUNTRY, "MX", PRECIO_RESTO_DEL_MUNDO);
+    void aCountryWithoutItsOwnRuleFallsBackToGlobal() {
+        productSheetPriceWith(PricingCountryFilter.HEADER_COUNTRY, "MX", REST_OF_WORLD_PRICE);
     }
 
     @Test
     @DisplayName("Sin cabecera de país se aplica la regla global: 22,00 $")
-    void sinCabeceraDePaisSeAplicaLaGlobal() {
+    void withoutCountryHeaderTheGlobalOneApplies() {
         // Es el caso del robot de indexación y del cliente que llega sin proxy geolocalizador: nunca puede
         // quedarse sin precio ni caer en la regla de un país que no es el suyo.
-        client.get().uri(FICHA, producto).exchange().expectStatus().isOk().expectBody().jsonPath("$.displayFormatted")
-                .isEqualTo(PRECIO_RESTO_DEL_MUNDO);
+        client.get().uri(PRODUCT_SHEET, product).exchange().expectStatus().isOk().expectBody().jsonPath("$.displayFormatted")
+                .isEqualTo(REST_OF_WORLD_PRICE);
     }
 
     @Test
     @DisplayName("El código de país en minúsculas se normaliza y aplica igual: 'es' → 20,40 $")
-    void elPaisEnMinusculasSeNormaliza() {
+    void lowercaseCountryIsNormalised() {
         // El front compone la cabecera a partir del país de registro del usuario, y ese dato ha entrado por
         // formularios y por proveedores de identidad distintos: llega en ambas cajas. Si la comparación
         // fuera sensible a mayúsculas, media UE pagaría el margen del resto del mundo sin que nadie lo viera.
-        precioDeLaFichaCon(PricingCountryFilter.HEADER_COUNTRY, "es", PRECIO_UE);
+        productSheetPriceWith(PricingCountryFilter.HEADER_COUNTRY, "es", EU_PRICE);
     }
 
     @Test
     @DisplayName("Una regla de país DESACTIVADA no gana: España vuelve a los 22,00 $ de la global")
-    void unaReglaDePaisDesactivadaNoGanaALaGlobal() {
+    void aDisabledCountryRuleDoesNotBeatTheGlobalOne() {
         jdbcTemplate.update("UPDATE price_rule SET active = FALSE WHERE country_code = 'ES'");
-        refrescarReglas();
+        refreshRules();
 
         // Apagar la regla en el panel tiene que devolver el país a la global, no dejarlo sin margen (el
         // producto se vendería al coste) ni seguir cobrando el 104 % desde la caché.
-        precioDeLaFichaCon(PricingCountryFilter.HEADER_COUNTRY, "ES", PRECIO_RESTO_DEL_MUNDO);
+        productSheetPriceWith(PricingCountryFilter.HEADER_COUNTRY, "ES", REST_OF_WORLD_PRICE);
     }
 
     /* ==================================================================================
@@ -134,22 +134,22 @@ class MarginCountryRuleIT extends BaseIntegration {
 
     @Test
     @DisplayName("El país por IP del CDN también decide el margen del comprador invitado")
-    void elPaisPorIpDelCdnDecideElMargenDelInvitado() {
+    void cdnIpCountryDecidesTheGuestMargin() {
         // Un invitado no tiene país de registro: el único dato es el que pone Cloudflare delante.
-        precioDeLaFichaCon(CABECERA_CDN, "ES", PRECIO_UE);
+        productSheetPriceWith(CDN_HEADER, "ES", EU_PRICE);
     }
 
     @Test
     @DisplayName("Un país desconocido del CDN ('XX') se ignora y cae a la global")
-    void elPaisDesconocidoDelCdnCaeALaGlobal() {
+    void unknownCdnCountryFallsBackToGlobal() {
         // Cloudflare manda "XX" cuando no sabe de dónde viene la petición. Tomarlo por un país haría que la
         // resolución dependiera de que nadie diera de alta una regla con ese código.
-        precioDeLaFichaCon(CABECERA_CDN, "XX", PRECIO_RESTO_DEL_MUNDO);
+        productSheetPriceWith(CDN_HEADER, "XX", REST_OF_WORLD_PRICE);
     }
 
     @Test
     @DisplayName("Sin usuario identificado, el país del CDN gana a la cabecera del navegador: 'MX' del front + 'ES' del CDN → 20,40 $")
-    void sinUsuarioIdentificadoElCdnGanaALaCabeceraDelNavegador() {
+    void withoutIdentifiedUserTheCdnBeatsTheBrowserHeader() {
         // El orden de resolución es: país del usuario en la base → país del CDN → cabecera del navegador.
         //
         // Hasta el 26-ago-2026 la cabecera del navegador iba primero, y con ella cualquiera podía declarar
@@ -159,8 +159,8 @@ class MarginCountryRuleIT extends BaseIntegration {
         // La regla de negocio —manda a dónde se ENVÍA, no desde dónde se navega— NO se pierde: para quien
         // ha entrado, el país sale de `users.country`, que es el de registro y va por delante de las dos
         // cabeceras. Lo que ya no se acepta es la palabra del navegador de un anónimo.
-        client.get().uri(FICHA, producto).header(PricingCountryFilter.HEADER_COUNTRY, "MX").header(CABECERA_CDN, "ES")
-                .exchange().expectStatus().isOk().expectBody().jsonPath("$.displayFormatted").isEqualTo(PRECIO_UE);
+        client.get().uri(PRODUCT_SHEET, product).header(PricingCountryFilter.HEADER_COUNTRY, "MX").header(CDN_HEADER, "ES")
+                .exchange().expectStatus().isOk().expectBody().jsonPath("$.displayFormatted").isEqualTo(EU_PRICE);
     }
 
     /* ==================================================================================
@@ -169,14 +169,14 @@ class MarginCountryRuleIT extends BaseIntegration {
 
     @Test
     @DisplayName("El precio cacheado de un país no se sirve a otro")
-    void elPrecioCacheadoDeUnPaisNoSeSirveAOtro() {
+    void cachedPriceOfOneCountryIsNotServedToAnother() {
         // La ficha se cachea cinco minutos. Si el país no formara parte de la clave, el primero en pedirla
         // fijaría el precio de todos los demás durante ese rato: un fallo silencioso, sin error ni traza, que
         // cobra de menos a media Europa o de más al resto del mundo según quién entre primero.
-        precioDeLaFichaCon(PricingCountryFilter.HEADER_COUNTRY, "ES", PRECIO_UE);
-        precioDeLaFichaCon(PricingCountryFilter.HEADER_COUNTRY, "MX", PRECIO_RESTO_DEL_MUNDO);
+        productSheetPriceWith(PricingCountryFilter.HEADER_COUNTRY, "ES", EU_PRICE);
+        productSheetPriceWith(PricingCountryFilter.HEADER_COUNTRY, "MX", REST_OF_WORLD_PRICE);
         // Y de vuelta: la entrada cacheada de España sigue siendo la suya.
-        precioDeLaFichaCon(PricingCountryFilter.HEADER_COUNTRY, "ES", PRECIO_UE);
+        productSheetPriceWith(PricingCountryFilter.HEADER_COUNTRY, "ES", EU_PRICE);
     }
 
     /* ==================================================================================
@@ -185,17 +185,17 @@ class MarginCountryRuleIT extends BaseIntegration {
 
     @Test
     @DisplayName("Con las 27 reglas de la UE, cada país europeo cobra 20,40 $ y el resto del mundo 22,00 $")
-    void las27ReglasDeLaUeConvivenConLaGlobal() {
-        sembrarUe27();
+    void the27EuRulesCoexistWithTheGlobalOne() {
+        seedEu27();
 
         // Con 28 reglas GLOBAL activas a la vez, la del país tiene que ganar SIEMPRE: si el desempate se
         // decidiera por posición o por orden de la base, el margen de un país saldría del de otro.
-        precioDeLaFichaCon(PricingCountryFilter.HEADER_COUNTRY, "DE", PRECIO_UE);
-        precioDeLaFichaCon(PricingCountryFilter.HEADER_COUNTRY, "PT", PRECIO_UE);
-        precioDeLaFichaCon(PricingCountryFilter.HEADER_COUNTRY, "SE", PRECIO_UE);
+        productSheetPriceWith(PricingCountryFilter.HEADER_COUNTRY, "DE", EU_PRICE);
+        productSheetPriceWith(PricingCountryFilter.HEADER_COUNTRY, "PT", EU_PRICE);
+        productSheetPriceWith(PricingCountryFilter.HEADER_COUNTRY, "SE", EU_PRICE);
         // Fuera de la UE, incluidos los vecinos que se confunden con ella (Reino Unido, Suiza).
-        precioDeLaFichaCon(PricingCountryFilter.HEADER_COUNTRY, "GB", PRECIO_RESTO_DEL_MUNDO);
-        precioDeLaFichaCon(PricingCountryFilter.HEADER_COUNTRY, "US", PRECIO_RESTO_DEL_MUNDO);
+        productSheetPriceWith(PricingCountryFilter.HEADER_COUNTRY, "GB", REST_OF_WORLD_PRICE);
+        productSheetPriceWith(PricingCountryFilter.HEADER_COUNTRY, "US", REST_OF_WORLD_PRICE);
     }
 
     /* ==================================================================================
@@ -204,13 +204,13 @@ class MarginCountryRuleIT extends BaseIntegration {
 
     @Test
     @DisplayName("El listado del escaparate también aplica el margen del país")
-    void elListadoDelEscaparateTambienAplicaElMargenDelPais() {
+    void storefrontListingAlsoAppliesTheCountryMargin() {
         String token = bearer(jwt.userToken("USER"));
 
         // El listado y la ficha se tarifican y se cachean por caminos distintos: si solo uno mirara el país,
         // el cliente vería un precio en la parrilla y otro al abrir el producto.
-        precioDelListado(token, "ES", PRECIO_UE);
-        precioDelListado(token, "MX", PRECIO_RESTO_DEL_MUNDO);
+        listingPrice(token, "ES", EU_PRICE);
+        listingPrice(token, "MX", REST_OF_WORLD_PRICE);
     }
 
     /* ==================================================================================
@@ -218,45 +218,45 @@ class MarginCountryRuleIT extends BaseIntegration {
      * ================================================================================== */
 
     /** Pide la ficha con una cabecera de país y comprueba el precio publicado. */
-    private void precioDeLaFichaCon(String cabecera, String pais, String precioEsperado) {
-        client.get().uri(FICHA, producto).header(cabecera, pais).exchange().expectStatus().isOk().expectBody()
-                .jsonPath("$.displayFormatted").isEqualTo(precioEsperado);
+    private void productSheetPriceWith(String header, String pais, String expectedPrice) {
+        client.get().uri(PRODUCT_SHEET, product).header(header, pais).exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.displayFormatted").isEqualTo(expectedPrice);
     }
 
     /** Ídem sobre el listado del escaparate, que exige usuario autenticado. */
-    private void precioDelListado(String token, String pais, String precioEsperado) {
-        WebTestClient.BodyContentSpec body = client.get().uri(LISTADO).header("Authorization", token)
+    private void listingPrice(String token, String pais, String expectedPrice) {
+        WebTestClient.BodyContentSpec body = client.get().uri(LISTING).header("Authorization", token)
                 .header(PricingCountryFilter.HEADER_COUNTRY, pais).exchange().expectStatus().isOk().expectBody();
         body.jsonPath("$.totalElements").isEqualTo(1);
-        body.jsonPath("$.items[0].displayFormatted").isEqualTo(precioEsperado);
+        body.jsonPath("$.items[0].displayFormatted").isEqualTo(expectedPrice);
     }
 
     /**
      * Un cambio en las reglas solo se ve si se tiran las DOS cachés: la de reglas del margen (TTL 5 min) y
      * la de la ficha/listado. Es exactamente lo que hace el panel de admin al guardar una regla.
      */
-    private void refrescarReglas() {
-        margenes.invalidateCache();
-        vaciarCaches();
+    private void refreshRules() {
+        margins.invalidateCache();
+        clearCaches();
     }
 
     /** Regla GLOBAL del canal del escaparate; {@code pais} nulo = vale para cualquier país. */
-    private void sembrarReglaGlobal(String pais, String porcentaje) {
+    private void seedGlobalRule(String pais, String percentage) {
         jdbcTemplate.update(
                 "INSERT INTO price_rule (id, scope, scope_id, margin_type, margin_value, active, "
                         + "position, channel, country_code, description) VALUES (gen_random_uuid(), 'GLOBAL', NULL, "
                         + "'PERCENTAGE', ?, TRUE, 0, 'STOREFRONT', ?, ?)",
-                new BigDecimal(porcentaje), pais, pais == null ? "margen global" : "margen " + pais);
+                new BigDecimal(percentage), pais, pais == null ? "margen global" : "margen " + pais);
     }
 
     /** Las 26 reglas de la UE que faltan (España ya está sembrada), como en la migración v107. */
-    private void sembrarUe27() {
+    private void seedEu27() {
         for (String pais : UE_27) {
             if (!"ES".equals(pais)) {
-                sembrarReglaGlobal(pais, "104.00");
+                seedGlobalRule(pais, "104.00");
             }
         }
-        refrescarReglas();
+        refreshRules();
     }
 
     /**
@@ -264,7 +264,7 @@ class MarginCountryRuleIT extends BaseIntegration {
      * afirma no arrastra otros sumandos. Lleva imagen espejada porque el listado del escaparate solo enseña
      * productos ACTIVE con {@code cdn_url}.
      */
-    private UUID sembrarProducto(String slug) {
+    private UUID seedProduct(String slug) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update(
                 "INSERT INTO product (id, slug, external_id, source, title_zh, moq, base_price, "
@@ -280,11 +280,11 @@ class MarginCountryRuleIT extends BaseIntegration {
         return id;
     }
 
-    private void sembrarDivisa(String codigo, String nombre, String simbolo, String locale, String tasa) {
+    private void seedCurrency(String codigo, String name, String symbol, String locale, String rate) {
         jdbcTemplate.update(
                 "INSERT INTO currency_rate (id, code, name, symbol, locale, rate_vs_usd, active) "
                         + "VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, TRUE) ON CONFLICT (code) DO UPDATE "
                         + "SET rate_vs_usd = EXCLUDED.rate_vs_usd, active = TRUE",
-                codigo, nombre, simbolo, locale, new BigDecimal(tasa));
+                codigo, name, symbol, locale, new BigDecimal(rate));
     }
 }

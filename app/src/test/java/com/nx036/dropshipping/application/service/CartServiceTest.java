@@ -62,14 +62,14 @@ class CartServiceTest {
         userId = UUID.randomUUID();
         productId = UUID.randomUUID();
         variantId = UUID.randomUUID();
-        catalogoConMoq(1);
+        catalogWithMoq(1);
         when(repo.findByUserIdOrderByCreatedAtAscIdAsc(any())).thenReturn(List.of());
     }
 
     /** El catálogo responde a cualquier id con un producto del MOQ indicado. */
-    private void catalogoConMoq(int moq) {
-        ProductEntity producto = ProductEntity.builder().slug("camisa-roja").moq(moq).build();
-        when(productRepository.findById(any())).thenReturn(Optional.of(producto));
+    private void catalogWithMoq(int moq) {
+        ProductEntity product = ProductEntity.builder().slug("camisa-roja").moq(moq).build();
+        when(productRepository.findById(any())).thenReturn(Optional.of(product));
     }
 
     private CartItemDto dto(UUID product, UUID variant, int qty) {
@@ -77,12 +77,12 @@ class CartServiceTest {
                 "Color: Rojo", new BigDecimal("10.00"), "EUR", qty, 2, new BigDecimal("12.00"), "EUR", "€");
     }
 
-    private CartItemEntity lineaGuardada(int cantidad) {
-        return CartItemEntity.builder().userId(userId).productId(productId).variantId(variantId).quantity(cantidad)
+    private CartItemEntity savedLine(int quantity) {
+        return CartItemEntity.builder().userId(userId).productId(productId).variantId(variantId).quantity(quantity)
                 .title("viejo").build();
     }
 
-    private CartItemEntity capturarGuardado() {
+    private CartItemEntity captureSaved() {
         ArgumentCaptor<CartItemEntity> captor = ArgumentCaptor.forClass(CartItemEntity.class);
         verify(repo).save(captor.capture());
         return captor.getValue();
@@ -90,17 +90,17 @@ class CartServiceTest {
 
     @Test
     @DisplayName("una línea nueva se persiste con su cantidad, su variante y el usuario de la sesión")
-    void guardarUnaLineaNuevaLaPersisteConSuCantidadYUsuario() {
+    void savingANewLinePersistsItWithQuantityAndUser() {
         when(repo.findByUserIdAndProductIdAndVariantId(userId, productId, variantId)).thenReturn(Optional.empty());
 
         service.upsert(userId, dto(productId, variantId, 3));
 
-        CartItemEntity guardada = capturarGuardado();
-        assertThat(guardada.getUserId()).isEqualTo(userId);
-        assertThat(guardada.getProductId()).isEqualTo(productId);
-        assertThat(guardada.getVariantId()).isEqualTo(variantId);
-        assertThat(guardada.getQuantity()).isEqualTo(3);
-        assertThat(guardada.getTitle()).isEqualTo("Camisa roja");
+        CartItemEntity stored = captureSaved();
+        assertThat(stored.getUserId()).isEqualTo(userId);
+        assertThat(stored.getProductId()).isEqualTo(productId);
+        assertThat(stored.getVariantId()).isEqualTo(variantId);
+        assertThat(stored.getQuantity()).isEqualTo(3);
+        assertThat(stored.getTitle()).isEqualTo("Camisa roja");
     }
 
     /**
@@ -109,16 +109,16 @@ class CartServiceTest {
      */
     @Test
     @DisplayName("guardar sobre una línea existente FIJA la cantidad (no la suma) y refresca el snapshot")
-    void guardarSobreUnaLineaExistenteFijaLaCantidad() {
-        CartItemEntity existente = lineaGuardada(5);
+    void savingOverAnExistingLineSetsTheQuantity() {
+        CartItemEntity existing = savedLine(5);
         when(repo.findByUserIdAndProductIdAndVariantId(userId, productId, variantId))
-                .thenReturn(Optional.of(existente));
+                .thenReturn(Optional.of(existing));
 
         service.upsert(userId, dto(productId, variantId, 2));
 
-        verify(repo).save(existente);
-        assertThat(existente.getQuantity()).isEqualTo(2);
-        assertThat(existente.getTitle()).isEqualTo("Camisa roja");
+        verify(repo).save(existing);
+        assertThat(existing.getQuantity()).isEqualTo(2);
+        assertThat(existing.getTitle()).isEqualTo("Camisa roja");
     }
 
     /**
@@ -127,19 +127,19 @@ class CartServiceTest {
      */
     @Test
     @DisplayName("el merge SUMA las cantidades de la misma línea")
-    void elMergeSumaLasCantidades() {
-        CartItemEntity existente = lineaGuardada(3);
+    void theMergeAddsQuantities() {
+        CartItemEntity existing = savedLine(3);
         when(repo.findByUserIdAndProductIdAndVariantId(userId, productId, variantId))
-                .thenReturn(Optional.of(existente));
+                .thenReturn(Optional.of(existing));
 
         service.merge(userId, List.of(dto(productId, variantId, 2)));
 
-        assertThat(existente.getQuantity()).isEqualTo(5);
+        assertThat(existing.getQuantity()).isEqualTo(5);
     }
 
     @Test
     @DisplayName("el merge sube cada línea válida e ignora los nulos de la lista")
-    void elMergeSubeCadaLineaValidaEIgnoraLosNulos() {
+    void theMergeUploadsEachValidLineAndIgnoresNulls() {
         when(repo.findByUserIdAndProductIdAndVariantId(any(), any(), any())).thenReturn(Optional.empty());
 
         service.merge(userId,
@@ -150,7 +150,7 @@ class CartServiceTest {
 
     @Test
     @DisplayName("una lista de merge nula no toca nada")
-    void elMergeNuloNoPersisteNada() {
+    void aNullMergePersistsNothing() {
         service.merge(userId, null);
 
         verify(repo, never()).save(any());
@@ -163,13 +163,13 @@ class CartServiceTest {
      */
     @Test
     @DisplayName("una línea guarda la cantidad pedida aunque quede por debajo del MOQ del producto")
-    void unaLineaPuedeQuedarPorDebajoDelMoq() {
-        catalogoConMoq(10);
+    void aLineMayStayBelowTheMoq() {
+        catalogWithMoq(10);
         when(repo.findByUserIdAndProductIdAndVariantId(userId, productId, variantId)).thenReturn(Optional.empty());
 
         service.upsert(userId, dto(productId, variantId, 4));
 
-        assertThat(capturarGuardado().getQuantity()).isEqualTo(4);
+        assertThat(captureSaved().getQuantity()).isEqualTo(4);
     }
 
     /**
@@ -178,25 +178,25 @@ class CartServiceTest {
      */
     @Test
     @DisplayName("el MOQ devuelto es el del catálogo, no el que manda el cliente")
-    void elMoqDevueltoEsElDelCatalogo() {
-        catalogoConMoq(6);
+    void theReturnedMoqIsTheCatalogs() {
+        catalogWithMoq(6);
         when(repo.findByUserIdAndProductIdAndVariantId(userId, productId, variantId)).thenReturn(Optional.empty());
 
         service.upsert(userId, dto(productId, variantId, 6));
 
-        assertThat(capturarGuardado().getMoq()).isEqualTo(6);
+        assertThat(captureSaved().getMoq()).isEqualTo(6);
     }
 
     /** Un producto sin mínimo declarado (moq 0) no puede dejar una línea de cero unidades. */
     @Test
     @DisplayName("sin MOQ declarado el suelo sigue siendo una unidad")
-    void sinMoqElSueloEsUnaUnidad() {
-        catalogoConMoq(0);
+    void withoutMoqTheFloorIsOneUnit() {
+        catalogWithMoq(0);
         when(repo.findByUserIdAndProductIdAndVariantId(any(), any(), any())).thenReturn(Optional.empty());
 
         service.merge(userId, List.of(dto(productId, variantId, 0)));
 
-        assertThat(capturarGuardado().getQuantity()).isEqualTo(1);
+        assertThat(captureSaved().getQuantity()).isEqualTo(1);
     }
 
     /**
@@ -205,18 +205,18 @@ class CartServiceTest {
      */
     @Test
     @DisplayName("una cantidad desmesurada en el merge se recorta al tope, nunca desborda a negativo")
-    void unaCantidadDesmesuradaSeRecortaAlTope() {
+    void anExcessiveQuantityIsCappedAtTheLimit() {
         when(repo.findByUserIdAndProductIdAndVariantId(userId, productId, variantId))
-                .thenReturn(Optional.of(lineaGuardada(100_000)));
+                .thenReturn(Optional.of(savedLine(100_000)));
 
         service.merge(userId, List.of(dto(productId, variantId, Integer.MAX_VALUE)));
 
-        assertThat(capturarGuardado().getQuantity()).isEqualTo(100_000);
+        assertThat(captureSaved().getQuantity()).isEqualTo(100_000);
     }
 
     @Test
     @DisplayName("un producto que ya no está en el catálogo se rechaza y no persiste nada")
-    void guardarUnProductoInexistenteFallaYNoPersiste() {
+    void savingANonexistentProductFailsAndPersistsNothing() {
         when(productRepository.findById(productId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.upsert(userId, dto(productId, variantId, 1)))
@@ -226,7 +226,7 @@ class CartServiceTest {
 
     @Test
     @DisplayName("quitar una línea borra por usuario, producto y variante")
-    void quitarUnaLineaBorraPorUsuarioProductoYVariante() {
+    void removingALineDeletesByUserProductAndVariant() {
         service.remove(userId, productId, variantId);
 
         verify(repo).deleteByUserIdAndProductIdAndVariantId(userId, productId, variantId);
@@ -234,7 +234,7 @@ class CartServiceTest {
 
     @Test
     @DisplayName("vaciar la cesta borra SOLO la del usuario y devuelve la lista vacía")
-    void vaciarBorraSoloLaDelUsuario() {
+    void clearingDeletesOnlyTheUsersCart() {
         assertThat(service.clear(userId)).isEmpty();
 
         verify(repo).deleteByUserId(userId);
@@ -249,8 +249,8 @@ class CartServiceTest {
         return o;
     }
 
-    private static OrderItem linea(UUID producto, UUID variante) {
-        return OrderItem.builder().productId(producto).variantId(variante).quantity(1).build();
+    private static OrderItem linea(UUID product, UUID variant) {
+        return OrderItem.builder().productId(product).variantId(variant).quantity(1).build();
     }
 
     /**
@@ -260,13 +260,13 @@ class CartServiceTest {
      */
     @Test
     @DisplayName("un pedido pagado saca de la cesta SOLO sus líneas, no la cesta entera")
-    void elPedidoPagadoSacaDeLaCestaSoloSusLineas() {
-        UUID otroProducto = UUID.randomUUID();
+    void aPaidOrderRemovesOnlyItsLinesFromTheCart() {
+        UUID otherProduct = UUID.randomUUID();
 
-        service.removePurchased(pedido(linea(productId, variantId), linea(otroProducto, null)));
+        service.removePurchased(pedido(linea(productId, variantId), linea(otherProduct, null)));
 
         verify(repo).deleteByUserIdAndProductIdAndVariantId(userId, productId, variantId);
-        verify(repo).deleteByUserIdAndProductIdAndVariantId(userId, otroProducto, null);
+        verify(repo).deleteByUserIdAndProductIdAndVariantId(userId, otherProduct, null);
         // La cesta entera NO se borra: el resto de líneas sobrevive al pedido.
         verify(repo, never()).deleteByUserId(any());
     }
@@ -277,7 +277,7 @@ class CartServiceTest {
      */
     @Test
     @DisplayName("se borra por el usuario DEL PEDIDO, no por ningún otro")
-    void seBorraPorElUsuarioDelPedido() {
+    void itIsDeletedByTheOrdersUser() {
         UUID duenoDelPedido = UUID.randomUUID();
         Order o = Order.builder().userId(duenoDelPedido).items(List.of(linea(productId, variantId))).build();
 
@@ -293,7 +293,7 @@ class CartServiceTest {
      */
     @Test
     @DisplayName("repetir el vaciado del mismo pedido no falla (webhook duplicado)")
-    void repetirElVaciadoDelMismoPedidoNoFalla() {
+    void repeatingTheClearingOfTheSameOrderDoesNotFail() {
         Order o = pedido(linea(productId, variantId));
 
         service.removePurchased(o);
@@ -309,7 +309,7 @@ class CartServiceTest {
      */
     @Test
     @DisplayName("sin pedido, sin dueño, sin líneas o con líneas rotas no se toca la cesta")
-    void sinPedidoSinDuenoOSinLineasNoSeTocaLaCesta() {
+    void withoutOrderOwnerOrLinesTheCartIsNotTouched() {
         service.removePurchased(null);
         service.removePurchased(Order.builder().items(List.of(linea(productId, variantId))).build());
         service.removePurchased(Order.builder().userId(userId).items(null).build());
@@ -322,7 +322,7 @@ class CartServiceTest {
 
     @Test
     @DisplayName("listar mapea las entidades a su dto")
-    void listarMapeaLasEntidadesAsuDto() {
+    void listingMapsEntitiesToTheirDto() {
         CartItemEntity entity = CartItemEntity.builder().userId(userId).productId(productId).variantId(variantId)
                 .quantity(4).slug("camisa-roja").title("Camisa roja").unitPriceSource(new BigDecimal("10.00"))
                 .sourceCurrency("EUR").build();
@@ -347,8 +347,8 @@ class CartServiceTest {
      */
     @Test
     @DisplayName("una línea guardada sin foto se sirve con la del producto")
-    void unaLineaGuardadaSinFotoSeSirveConLaDelProducto() {
-        when(repo.findByUserIdOrderByCreatedAtAscIdAsc(userId)).thenReturn(List.of(lineaSinFoto()));
+    void aSavedLineWithoutPhotoIsServedWithTheProductPhoto() {
+        when(repo.findByUserIdOrderByCreatedAtAscIdAsc(userId)).thenReturn(List.of(lineWithoutPhoto()));
         when(productImageRepository.findByProductIdInOrderByPositionAsc(List.of(productId)))
                 .thenReturn(List.of(imagen("GALLERY", 0, "https://img.nx036.com/a.jpg")));
 
@@ -360,8 +360,8 @@ class CartServiceTest {
     /** Con varias fotos manda la marcada como principal, aunque no sea la primera de la galería. */
     @Test
     @DisplayName("entre varias fotos gana la principal, no la primera")
-    void entreVariasFotosGanaLaPrincipalNoLaPrimera() {
-        when(repo.findByUserIdOrderByCreatedAtAscIdAsc(userId)).thenReturn(List.of(lineaSinFoto()));
+    void amongSeveralPhotosTheMainOneWinsNotTheFirst() {
+        when(repo.findByUserIdOrderByCreatedAtAscIdAsc(userId)).thenReturn(List.of(lineWithoutPhoto()));
         when(productImageRepository.findByProductIdInOrderByPositionAsc(List.of(productId)))
                 .thenReturn(List.of(imagen("GALLERY", 0, "https://img.nx036.com/primera.jpg"),
                         imagen("MAIN", 1, "https://img.nx036.com/principal.jpg")));
@@ -375,8 +375,8 @@ class CartServiceTest {
      */
     @Test
     @DisplayName("el vídeo no se usa como foto de la línea")
-    void elVideoNoSeUsaComoFotoDeLaLinea() {
-        when(repo.findByUserIdOrderByCreatedAtAscIdAsc(userId)).thenReturn(List.of(lineaSinFoto()));
+    void theVideoIsNotUsedAsTheLinePhoto() {
+        when(repo.findByUserIdOrderByCreatedAtAscIdAsc(userId)).thenReturn(List.of(lineWithoutPhoto()));
         when(productImageRepository.findByProductIdInOrderByPositionAsc(List.of(productId)))
                 .thenReturn(List.of(imagen("video", 0, "https://img.nx036.com/clip.mp4")));
 
@@ -389,12 +389,12 @@ class CartServiceTest {
      */
     @Test
     @DisplayName("se prefiere la copia espejada a la dirección del proveedor")
-    void sePrefiereLaCopiaEspejadaALaDelProveedor() {
-        ProductImageEntity conLasDos = imagen("MAIN", 0, "https://img.nx036.com/espejada.jpg");
-        conLasDos.setSourceUrl("https://cbu01.alicdn.com/original.jpg");
-        when(repo.findByUserIdOrderByCreatedAtAscIdAsc(userId)).thenReturn(List.of(lineaSinFoto()));
+    void theMirroredCopyIsPreferredOverTheSuppliers() {
+        ProductImageEntity withBoth = imagen("MAIN", 0, "https://img.nx036.com/espejada.jpg");
+        withBoth.setSourceUrl("https://cbu01.alicdn.com/original.jpg");
+        when(repo.findByUserIdOrderByCreatedAtAscIdAsc(userId)).thenReturn(List.of(lineWithoutPhoto()));
         when(productImageRepository.findByProductIdInOrderByPositionAsc(List.of(productId)))
-                .thenReturn(List.of(conLasDos));
+                .thenReturn(List.of(withBoth));
 
         assertThat(service.list(userId).get(0).image()).isEqualTo("https://img.nx036.com/espejada.jpg");
     }
@@ -402,10 +402,10 @@ class CartServiceTest {
     /** Si la línea YA trae su foto no se pregunta por el producto: sería un viaje a la base para nada. */
     @Test
     @DisplayName("con la foto guardada no se consulta la galería")
-    void conLaFotoGuardadaNoSeConsultaLaGaleria() {
-        CartItemEntity conFoto = lineaSinFoto();
-        conFoto.setImageUrl("https://img.nx036.com/guardada.jpg");
-        when(repo.findByUserIdOrderByCreatedAtAscIdAsc(userId)).thenReturn(List.of(conFoto));
+    void withASavedPhotoTheGalleryIsNotQueried() {
+        CartItemEntity withPhoto = lineWithoutPhoto();
+        withPhoto.setImageUrl("https://img.nx036.com/guardada.jpg");
+        when(repo.findByUserIdOrderByCreatedAtAscIdAsc(userId)).thenReturn(List.of(withPhoto));
 
         assertThat(service.list(userId).get(0).image()).isEqualTo("https://img.nx036.com/guardada.jpg");
         verify(productImageRepository, never()).findByProductIdInOrderByPositionAsc(any());
@@ -417,39 +417,39 @@ class CartServiceTest {
      */
     @Test
     @DisplayName("guardar sin imagen no borra la que ya estaba")
-    void guardarSinImagenNoBorraLaQueYaEstaba() {
-        CartItemEntity existente = lineaSinFoto();
-        existente.setImageUrl("https://img.nx036.com/ya-estaba.jpg");
-        catalogoConMoq(1);
+    void savingWithoutImageDoesNotEraseTheExistingOne() {
+        CartItemEntity existing = lineWithoutPhoto();
+        existing.setImageUrl("https://img.nx036.com/ya-estaba.jpg");
+        catalogWithMoq(1);
         when(repo.findByUserIdAndProductIdAndVariantId(userId, productId, variantId))
-                .thenReturn(Optional.of(existente));
+                .thenReturn(Optional.of(existing));
 
-        service.upsert(userId, sinImagen(dto(productId, variantId, 3)));
+        service.upsert(userId, withoutImage(dto(productId, variantId, 3)));
 
-        ArgumentCaptor<CartItemEntity> guardada = ArgumentCaptor.forClass(CartItemEntity.class);
-        verify(repo).save(guardada.capture());
-        assertThat(guardada.getValue().getImageUrl()).isEqualTo("https://img.nx036.com/ya-estaba.jpg");
+        ArgumentCaptor<CartItemEntity> stored = ArgumentCaptor.forClass(CartItemEntity.class);
+        verify(repo).save(stored.capture());
+        assertThat(stored.getValue().getImageUrl()).isEqualTo("https://img.nx036.com/ya-estaba.jpg");
     }
 
-    private CartItemEntity lineaSinFoto() {
+    private CartItemEntity lineWithoutPhoto() {
         return CartItemEntity.builder().userId(userId).productId(productId).variantId(variantId).quantity(2)
                 .slug("camisa-roja").title("Camisa roja").unitPriceSource(new BigDecimal("10.00")).sourceCurrency("EUR")
                 .build();
     }
 
-    private ProductImageEntity imagen(String papel, int posicion, String cdnUrl) {
+    private ProductImageEntity imagen(String role, int position, String cdnUrl) {
         ProductEntity duenyo = ProductEntity.builder().slug("camisa-roja").build();
         duenyo.setId(productId);
-        ProductImageEntity imagen = new ProductImageEntity();
-        imagen.setProduct(duenyo);
-        imagen.setRole(papel);
-        imagen.setPosition(posicion);
-        imagen.setCdnUrl(cdnUrl);
-        return imagen;
+        ProductImageEntity image = new ProductImageEntity();
+        image.setProduct(duenyo);
+        image.setRole(role);
+        image.setPosition(position);
+        image.setCdnUrl(cdnUrl);
+        return image;
     }
 
     /** La misma línea que manda el cliente, pero sin imagen: es el caso de una web o una app viejas. */
-    private CartItemDto sinImagen(CartItemDto original) {
-        return original.conImagen(null);
+    private CartItemDto withoutImage(CartItemDto original) {
+        return original.withImage(null);
     }
 }

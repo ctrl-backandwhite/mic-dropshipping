@@ -30,16 +30,16 @@ import java.util.Set;
 public class LegalDocumentService {
 
     /** Los cinco que el escaparate publica. Cualquier otro tipo se rechaza. */
-    public static final Set<String> TIPOS = Set.of("privacy", "terms", "cookies", "notice", "withdrawal");
+    public static final Set<String> TYPES = Set.of("privacy", "terms", "cookies", "notice", "withdrawal");
 
-    private static final String IDIOMA_RESERVA = "es";
+    private static final String FALLBACK_LANGUAGE = "es";
 
     private final LegalDocumentRepository repository;
     private final LegalUpdateNoticeService noticeService;
 
     /** ¿Es un tipo de documento conocido? Se comprueba antes de tocar la base. */
-    public boolean tipoValido(String docType) {
-        return docType != null && TIPOS.contains(docType.trim().toLowerCase());
+    public boolean isValidType(String docType) {
+        return docType != null && TYPES.contains(docType.trim().toLowerCase());
     }
 
     /**
@@ -49,21 +49,21 @@ public class LegalDocumentService {
      */
     @Transactional(readOnly = true)
     public Optional<LegalDocumentEntity> publicado(String docType, String lang) {
-        String tipo = docType.trim().toLowerCase();
-        String idioma = lang == null || lang.isBlank() ? IDIOMA_RESERVA : lang.trim().toLowerCase();
-        return repository.findByDocTypeAndLangAndPublishedTrue(tipo, idioma)
-                .or(() -> repository.findByDocTypeAndLangAndPublishedTrue(tipo, IDIOMA_RESERVA));
+        String kind = docType.trim().toLowerCase();
+        String language = lang == null || lang.isBlank() ? FALLBACK_LANGUAGE : lang.trim().toLowerCase();
+        return repository.findByDocTypeAndLangAndPublishedTrue(kind, language)
+                .or(() -> repository.findByDocTypeAndLangAndPublishedTrue(kind, FALLBACK_LANGUAGE));
     }
 
     /** Todos los documentos, borradores incluidos: es la vista del admin. */
     @Transactional(readOnly = true)
-    public List<LegalDocumentEntity> todos() {
+    public List<LegalDocumentEntity> all() {
         return repository.findAllByOrderByDocTypeAscLangAsc();
     }
 
     /** Un documento concreto para editarlo, esté publicado o no. */
     @Transactional(readOnly = true)
-    public Optional<LegalDocumentEntity> paraEditar(String docType, String lang) {
+    public Optional<LegalDocumentEntity> forEditing(String docType, String lang) {
         return repository.findByDocTypeAndLang(docType.trim().toLowerCase(), lang.trim().toLowerCase());
     }
 
@@ -73,20 +73,20 @@ public class LegalDocumentService {
      * toda la base de usuarios en cada pulsación.
      */
     @Transactional
-    public LegalDocumentEntity guardar(String docType, String lang, String title, String body, String quien) {
-        String tipo = docType.trim().toLowerCase();
-        String idioma = lang.trim().toLowerCase();
+    public LegalDocumentEntity save(String docType, String lang, String title, String body, String who) {
+        String kind = docType.trim().toLowerCase();
+        String language = lang.trim().toLowerCase();
         // Un idioma que aún no existe nace SIN PUBLICAR: el escaparate solo sirve filas publicadas, así que
         // sigue cayendo al español hasta que alguien pulse Publicar. Lleva ya título y cuerpo porque son
         // NOT NULL en la tabla; sin ellos el panel no podía dar de alta ningún idioma nuevo (DB001).
-        LegalDocumentEntity doc = repository.findByDocTypeAndLang(tipo, idioma)
-                .orElseGet(() -> LegalDocumentEntity.builder().docType(tipo).lang(idioma).version("borrador")
+        LegalDocumentEntity doc = repository.findByDocTypeAndLang(kind, language)
+                .orElseGet(() -> LegalDocumentEntity.builder().docType(kind).lang(language).version("borrador")
                         .title(title).body(body).published(false).build());
         // Se escribe en el BORRADOR, no en lo publicado: el escaparate sigue sirviendo la versión
         // anterior, completa, hasta que alguien pulse Publicar.
         doc.setDraftTitle(title);
         doc.setDraftBody(body);
-        doc.setUpdatedBy(quien);
+        doc.setUpdatedBy(who);
         doc.setUpdatedAt(Instant.now());
         return repository.save(doc);
     }
@@ -102,9 +102,9 @@ public class LegalDocumentService {
      * @return cuántas cuentas han recibido el aviso.
      */
     @Transactional
-    public int publicar(String version, String quien) {
+    public int publish(String version, String who) {
         List<LegalDocumentEntity> docs = repository.findAll();
-        Instant ahora = Instant.now();
+        Instant now = Instant.now();
         for (LegalDocumentEntity doc : docs) {
             // El borrador pasa a ser lo publicado y se limpia. Un documento sin borrador se queda como
             // está: publicar en bloque no puede vaciar los textos que nadie ha tocado.
@@ -118,13 +118,13 @@ public class LegalDocumentService {
             }
             doc.setVersion(version);
             doc.setPublished(true);
-            doc.setUpdatedBy(quien);
-            doc.setUpdatedAt(ahora);
+            doc.setUpdatedBy(who);
+            doc.setUpdatedAt(now);
         }
         repository.saveAll(docs);
-        log.info("::> [LEGAL] {} documentos publicados en la versión {} por {}", docs.size(), version, quien);
+        log.info("::> [LEGAL] {} documentos publicados en la versión {} por {}", docs.size(), version, who);
         // El aviso es parte de publicar, no un paso aparte que alguien pueda olvidar: cambiar las
         // condiciones sin decírselo al usuario lo deja vinculado por un texto que nunca vio.
-        return noticeService.avisarDeVersion(version);
+        return noticeService.notifyVersion(version);
     }
 }

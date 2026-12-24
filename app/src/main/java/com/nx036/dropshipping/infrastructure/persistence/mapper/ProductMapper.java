@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.infrastructure.persistence.mapper;
 
-import com.nx036.dropshipping.api.dto.CatalogDtos.DesgloseView;
+import com.nx036.dropshipping.api.dto.CatalogDtos.BreakdownView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.PriceTierView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductImageView;
@@ -59,12 +59,12 @@ public class ProductMapper {
      * <p>Con {@code precioYaResuelto} a nulo se calcula como siempre, que es lo que necesitan las visitas
      * anteriores a que se empezara a guardar.
      */
-    public ProductSummaryView toSummary(ProductEntity p, String language, PricedAmount precioYaResuelto) {
+    public ProductSummaryView toSummary(ProductEntity p, String language, PricedAmount priceAlreadyResolved) {
         if (p == null)
             return null;
         String title = pickTitle(p, language);
         String image = p.getImages().stream().findFirst().map(this::pickImageUrl).orElse(null);
-        PricedAmount priced = precioYaResuelto != null ? precioYaResuelto : pricingService.priceFor(p);
+        PricedAmount priced = priceAlreadyResolved != null ? priceAlreadyResolved : pricingService.priceFor(p);
         // Unidades sumando las variantes ACTIVAS. Sin ninguna variante activa se devuelve `null`, no
         // cero: son cosas distintas y el escaparate las trata distinto. Cero significa «lo hay y se ha
         // agotado» y pinta la marca de agua «SIN STOCK»; null significa «este producto no lleva el
@@ -72,10 +72,10 @@ public class ProductMapper {
         // los productos sin variantes salían marcados como agotados sin estarlo.
         Integer availableUnits = null;
         try {
-            List<ProductVariantEntity> activas = p.getVariants() == null
+            List<ProductVariantEntity> activeOnes = p.getVariants() == null
                     ? List.of()
                     : p.getVariants().stream().filter(v -> v != null && v.isActive()).toList();
-            availableUnits = activas.isEmpty() ? null : activas.stream().mapToInt(v -> v.getStock()).sum();
+            availableUnits = activeOnes.isEmpty() ? null : activeOnes.stream().mapToInt(v -> v.getStock()).sum();
         } catch (Exception ignored) {
             /* lazy init fuera de tx → fallback a null */ }
 
@@ -103,7 +103,7 @@ public class ProductMapper {
                 // La tienda pone parte del porte de este producto. Se resuelve AQUÍ, dentro del listado,
                 // y no fuera con el arancel: la bolsa de envío se descuenta del porte del pedido vaya a
                 // donde vaya, así que no depende del país ni del carrito y puede viajar en la caché.
-                .withShippingCovered(poneParteDelPorte(p)).withStockCountries(paisesDe(p));
+                .withShippingCovered(putFreightShare(p)).withStockCountries(paisesDe(p));
     }
 
     /**
@@ -114,7 +114,7 @@ public class ProductMapper {
      * {@code ProductSubsidyService} al repartir las bolsas en el cobro, para que el catálogo no prometa
      * algo que luego no se descuenta.
      */
-    private static boolean poneParteDelPorte(ProductEntity p) {
+    private static boolean putFreightShare(ProductEntity p) {
         return p.getShippingUserCny() != null && p.getShippingUserCny().signum() > 0;
     }
 
@@ -138,14 +138,14 @@ public class ProductMapper {
         String currency = admin ? p.getCurrency() : null;
         // Desglose base/IVA/envío/recargo: SOLO admin (el usuario final ve únicamente el total = displayFormatted).
         String baseFormatted = admin ? priced.baseFormatted() : null;
-        String margenInternoFormatted = admin ? priced.margenInternoFormatted() : null;
+        String internalMarginFormatted = admin ? priced.internalMarginFormatted() : null;
         String shippingFormatted = admin ? priced.shippingFormatted() : null;
         // Recargo fijo por producto (30-ago-2026): el valor crudo en CNY (lo que edita el admin) y el
         // formateado. SOLO admin; el cliente solo ve displayFormatted (que ya lo incluye en el total).
         // El IVA crudo en CNY, para poder editarlo desde la ficha (23-sep-2026). Mismo par que el
         // recargo: valor tecleado + valor ya convertido a la moneda de la peticion.
         // El porcentaje crudo es dato interno: solo viaja para quien administra, igual que el recargo.
-        BigDecimal margenInternoPct = admin ? p.getMargenInternoPct() : null;
+        BigDecimal internalMarginPct = admin ? p.getInternalMarginPct() : null;
         BigDecimal surchargePct = admin ? p.getSurchargePct() : null;
         // Las bolsas de subvención son SOLO admin: el cliente ve su efecto en el desglose del checkout,
         // nunca el importe que se les ha asignado.
@@ -153,16 +153,16 @@ public class ProductMapper {
         BigDecimal dutyUserEur = admin ? p.getDutyUserEur() : null;
         String surchargeFormatted = admin ? priced.surchargeFormatted() : null;
         // La ganancia es dato interno: no sale nunca del panel.
-        String gananciaFormatted = admin ? priced.gananciaFormatted() : null;
+        String profitFormatted = admin ? priced.profitFormatted() : null;
         // El margen de ganancia y el precio base son importes internos, como el resto del desglose:
         // el precio base dice hasta dónde puede bajar una campaña y el margen, cuánto se gana.
-        String margenGananciaFormatted = admin ? priced.margenGananciaFormatted() : null;
-        String precioBaseFormatted = admin ? priced.precioBaseFormatted() : null;
+        String profitMarginFormatted = admin ? priced.profitMarginFormatted() : null;
+        String basePriceFormatted = admin ? priced.basePriceFormatted() : null;
         String shippingUserFormatted = admin ? priced.shippingUserFormatted() : null;
         String dutyUserFormatted = admin ? priced.dutyUserFormatted() : null;
         // Servicios de almacén: el valor propio (nulo = hereda) y el importe aplicado. Solo admin.
-        BigDecimal etiquetadoCny = admin ? p.getEtiquetadoCny() : null;
-        BigDecimal reempaquetadoCny = admin ? p.getReempaquetadoCny() : null;
+        BigDecimal etiquetadoCny = admin ? p.getLabelingCny() : null;
+        BigDecimal reempaquetadoCny = admin ? p.getRepackagingCny() : null;
         String etiquetadoFormatted = admin ? priced.etiquetadoFormatted() : null;
         String reempaquetadoFormatted = admin ? priced.reempaquetadoFormatted() : null;
         return new ProductDetailView(p.getId(), p.getSlug(), p.getSource(), p.getExternalId(),
@@ -178,9 +178,9 @@ public class ProductMapper {
                 p.getVariants().stream().map(v -> toVariantView(p, v, language, admin)).toList(),
                 tiers == null ? Collections.emptyList() : tiers.stream().map(x -> toPriceTierView(x, tiers)).toList(),
                 costUsd, retailUsd, priced.displayAmount(), priced.displayCurrency(), priced.displaySymbol(),
-                priced.displayFormatted(), appliedMarginPercent, baseFormatted, margenInternoFormatted,
-                shippingFormatted, margenInternoPct, surchargePct, surchargeFormatted, gananciaFormatted,
-                margenGananciaFormatted, precioBaseFormatted, shippingUserCny, dutyUserEur, shippingUserFormatted,
+                priced.displayFormatted(), appliedMarginPercent, baseFormatted, internalMarginFormatted,
+                shippingFormatted, internalMarginPct, surchargePct, surchargeFormatted, profitFormatted,
+                profitMarginFormatted, basePriceFormatted, shippingUserCny, dutyUserEur, shippingUserFormatted,
                 dutyUserFormatted, tr != null ? tr.getMetaTitle() : null, tr != null ? tr.getMetaDescription() : null,
                 Boolean.TRUE.equals(p.getVerified()), videoUrlOf(p), Boolean.TRUE.equals(p.getHasVideo()),
                 priced.originalFormatted(), priced.discountPercent(), priced.promotionName(),
@@ -196,7 +196,7 @@ public class ProductMapper {
                 // El porte que pone la tienda SÍ se resuelve aquí, igual que en el listado: no depende del
                 // carrito ni del país, así que puede viajar dentro de la caché. Con la misma regla que
                 // toSummary, para que la ficha no desmienta a la tarjeta que ha traído hasta ella.
-                poneParteDelPorte(p), etiquetadoCny, reempaquetadoCny, etiquetadoFormatted, reempaquetadoFormatted,
+                putFreightShare(p), etiquetadoCny, reempaquetadoCny, etiquetadoFormatted, reempaquetadoFormatted,
                 paisesDe(p));
     }
 
@@ -231,12 +231,12 @@ public class ProductMapper {
         // forman. El del producto sale de priceFor(product, null), que cae en la variante
         // representativa —la MÁS BARATA—, así que en cuanto una ficha tiene variantes a precios
         // distintos el desglose y el precio de arriba son de productos distintos y no suman.
-        DesgloseView desglose = admin
-                ? new DesgloseView(priced.baseFormatted(), priced.margenInternoFormatted(),
-                        product.getMargenInternoPct(), priced.shippingFormatted(), priced.surchargeFormatted(),
+        BreakdownView breakdown = admin
+                ? new BreakdownView(priced.baseFormatted(), priced.internalMarginFormatted(),
+                        product.getInternalMarginPct(), priced.shippingFormatted(), priced.surchargeFormatted(),
                         product.getSurchargePct(), priced.shippingUserFormatted(), priced.dutyUserFormatted(),
-                        priced.precioBaseFormatted(), priced.margenGananciaFormatted(), priced.gananciaFormatted(),
-                        product.getEtiquetadoCny(), product.getReempaquetadoCny(), priced.etiquetadoFormatted(),
+                        priced.basePriceFormatted(), priced.profitMarginFormatted(), priced.profitFormatted(),
+                        product.getLabelingCny(), product.getRepackagingCny(), priced.etiquetadoFormatted(),
                         priced.reempaquetadoFormatted())
                 : null;
         // Peso por variante: usa el del paquete (bruto) si existe, si no el neto. Dimensiones tal cual (mm).
@@ -250,7 +250,7 @@ public class ProductMapper {
                 // El envío de ESTA variante, tal cual: no se sustituye por el del producto cuando
                 // falta. Un null dice "no declara envío propio" y quien pinta decide qué enseñar;
                 // rellenarlo aquí con el del producto borraría esa diferencia.
-                v.getShippingCny(), desglose);
+                v.getShippingCny(), breakdown);
     }
 
     /**
@@ -262,8 +262,8 @@ public class ProductMapper {
      * ninguno—, y en cuanto termina la ficha deja de salir de nuestro dominio sin que haya que tocar nada.
      */
     static String videoUrlOf(ProductEntity p) {
-        String propia = p.getVideoCdnUrl();
-        return propia != null && !propia.isBlank() ? propia : p.getVideoUrl();
+        String ownOne = p.getVideoCdnUrl();
+        return ownOne != null && !ownOne.isBlank() ? ownOne : p.getVideoUrl();
     }
 
     /** Back-compat overload (without product); used by ProductMapperTest. */
@@ -291,8 +291,8 @@ public class ProductMapper {
          * buscaba «Size» donde la variante dice «Talla» y todas las combinaciones salían agotadas—.
          * Uno identifica, el otro se enseña.
          */
-        String mostrado = o.getName() != null && !o.getName().isBlank() ? o.getName() : o.getNameZh();
-        return new VariantOptionView(o.getId(), o.getNameZh(), VariantAxisLabel.localize(mostrado, language),
+        String shown = o.getName() != null && !o.getName().isBlank() ? o.getName() : o.getNameZh();
+        return new VariantOptionView(o.getId(), o.getNameZh(), VariantAxisLabel.localize(shown, language),
                 o.getPosition(), vals);
     }
 
@@ -341,7 +341,7 @@ public class ProductMapper {
      * que la primera fila valga exactamente lo mismo que la cifra grande de la ficha —factor 1— y que
      * las demas bajen lo que el proveedor declara, sin regalar el sobreprecio de una variante cara.
      */
-    public PriceTierView toPriceTierView(ProductPriceTierEntity t, List<ProductPriceTierEntity> escalera) {
+    public PriceTierView toPriceTierView(ProductPriceTierEntity t, List<ProductPriceTierEntity> ladder) {
         // El tramo se guarda en la moneda del proveedor (CNY) como COSTE, y se tarifica por la MISMA vía
         // que el precio de la ficha, el de la variante y el del pedido.
         //
@@ -357,7 +357,7 @@ public class ProductMapper {
         // Se tarifica la CANTIDAD MINIMA del tramo por la misma puerta que la cesta y el pedido. Antes
         // esta fila usaba el importe del tramo tal cual: en los 713 productos cuya variante mas barata no
         // coincide con el primer escalon, la tabla contradecia al precio de portada de su propia ficha.
-        PricedAmount priced = pricingService.priceFor(t.getProduct(), null, t.getMinQty(), escalera);
+        PricedAmount priced = pricingService.priceFor(t.getProduct(), null, t.getMinQty(), ladder);
         BigDecimal displayAmount = priced.displayAmount();
         String displayCode = priced.displayCurrency() != null
                 ? priced.displayCurrency()

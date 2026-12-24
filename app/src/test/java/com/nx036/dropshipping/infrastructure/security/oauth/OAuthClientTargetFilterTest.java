@@ -25,17 +25,17 @@ class OAuthClientTargetFilterTest {
         chain = new MockFilterChain();
     }
 
-    private MockHttpServletRequest peticion(String uri, String cliente) {
+    private MockHttpServletRequest peticion(String uri, String client) {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", uri);
         request.setRequestURI(uri);
-        if (cliente != null) {
-            request.setParameter(OAuthClientTargetFilter.CLIENT_PARAMETER, cliente);
+        if (client != null) {
+            request.setParameter(OAuthClientTargetFilter.CLIENT_PARAMETER, client);
         }
         return request;
     }
 
     @Test
-    void anotaLaAplicacionMovilAlArrancarElFlujo() throws ServletException, IOException {
+    void recordsTheMobileAppWhenTheFlowStarts() throws ServletException, IOException {
         MockHttpServletRequest request = peticion("/oauth2/authorization/google", "mobile");
 
         filter.doFilter(request, response, chain);
@@ -59,7 +59,7 @@ class OAuthClientTargetFilterTest {
     }
 
     @Test
-    void sinParametroElClienteEsLaWeb() throws ServletException, IOException {
+    void withoutParameterTheClientIsWeb() throws ServletException, IOException {
         MockHttpServletRequest request = peticion("/oauth2/authorization/google", null);
 
         filter.doFilter(request, response, chain);
@@ -68,7 +68,7 @@ class OAuthClientTargetFilterTest {
     }
 
     @Test
-    void unValorInventadoNoCambiaElDestino() throws ServletException, IOException {
+    void aMadeUpValueDoesNotChangeTheDestination() throws ServletException, IOException {
         MockHttpServletRequest request = peticion("/oauth2/authorization/google", "https://atacante.example");
 
         filter.doFilter(request, response, chain);
@@ -77,31 +77,31 @@ class OAuthClientTargetFilterTest {
     }
 
     @Test
-    void elCallbackDelProveedorNoPuedeCambiarElDestinoDeUnFlujoEnMarcha() throws ServletException, IOException {
+    void providerCallbackCannotChangeTheDestinationOfAnOngoingFlow() throws ServletException, IOException {
         // Un flujo arrancado desde la web debe terminar en la web. Si el parámetro se admitiera también
         // en la vuelta, bastaría con manipular esa URL para desviar los tokens a la aplicación.
-        MockHttpServletRequest arranque = peticion("/oauth2/authorization/google", null);
-        filter.doFilter(arranque, response, chain);
+        MockHttpServletRequest startup = peticion("/oauth2/authorization/google", null);
+        filter.doFilter(startup, response, chain);
 
-        MockHttpServletRequest vuelta = peticion("/login/oauth2/code/google", "mobile");
-        vuelta.setSession(arranque.getSession());
-        filter.doFilter(vuelta, response, new MockFilterChain());
+        MockHttpServletRequest round = peticion("/login/oauth2/code/google", "mobile");
+        round.setSession(startup.getSession());
+        filter.doFilter(round, response, new MockFilterChain());
 
-        assertThat(OAuthClientTargetFilter.resolve(vuelta)).isEqualTo(OAuthClientTarget.WEB);
+        assertThat(OAuthClientTargetFilter.resolve(round)).isEqualTo(OAuthClientTarget.WEB);
     }
 
     @Test
-    void dejaPasarLaPeticionSiempre() throws ServletException, IOException {
+    void alwaysLetsTheRequestThrough() throws ServletException, IOException {
         MockHttpServletRequest request = peticion("/api/me", null);
-        MockFilterChain cadena = new MockFilterChain();
+        MockFilterChain chain = new MockFilterChain();
 
-        filter.doFilter(request, response, cadena);
+        filter.doFilter(request, response, chain);
 
-        assertThat(cadena.getRequest()).isSameAs(request);
+        assertThat(chain.getRequest()).isSameAs(request);
     }
 
     @Test
-    void desdeUnAndroidNoSeDevuelvenTestigosAlEsquemaDeLaApp() throws ServletException, IOException {
+    void fromAndroidNoTokensAreReturnedToTheAppScheme() throws ServletException, IOException {
         // La app de Android usa el selector nativo; cualquier otra app del teléfono puede registrar nx036:// y
         // quedarse con los testigos de un flujo que ella misma abrió en el navegador.
         MockHttpServletRequest request = peticion("/oauth2/authorization/google", "mobile");
@@ -114,7 +114,7 @@ class OAuthClientTargetFilterTest {
     }
 
     @Test
-    void desdeUnIphoneElAccesoWebDeLaAppSigueValiendo() throws ServletException, IOException {
+    void fromIphoneTheAppWebSignInStillWorks() throws ServletException, IOException {
         MockHttpServletRequest request = peticion("/oauth2/authorization/google", "mobile");
         request.addHeader("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Safari/604.1");
 

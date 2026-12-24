@@ -35,77 +35,77 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class Cov09YunExpressClientTest {
 
-    private static final String SECRETO = "app-secret-de-prueba";
-    private static final String RUTA_TOKEN = "/openapi/oauth2/token";
-    private static final String RUTA_NEGOCIO = "/v1/eco";
+    private static final String SECRET = "app-secret-de-prueba";
+    private static final String TOKEN_PATH = "/openapi/oauth2/token";
+    private static final String BUSINESS_PATH = "/v1/eco";
 
     private HttpServer server;
     private YunExpressClient client;
 
     /** Peticiones recibidas por el endpoint de negocio, en orden. */
-    private final List<Peticion> recibidas = new CopyOnWriteArrayList<>();
+    private final List<RequestData> received = new CopyOnWriteArrayList<>();
     /** Respuestas que dará el endpoint de negocio, una por llamada (la última se repite). */
-    private final Deque<Respuesta> guion = new ConcurrentLinkedDeque<>();
-    private final AtomicInteger tokensPedidos = new AtomicInteger();
-    private final Deque<Respuesta> guionToken = new ConcurrentLinkedDeque<>();
+    private final Deque<Reply> dash = new ConcurrentLinkedDeque<>();
+    private final AtomicInteger requestedTokens = new AtomicInteger();
+    private final Deque<Reply> tokenScript = new ConcurrentLinkedDeque<>();
 
-    private record Respuesta(int status, String body) {
+    private record Reply(int status, String body) {
     }
 
-    private record Peticion(String metodo, String uri, Map<String, String> cabeceras, String cuerpo) {
+    private record RequestData(String method, String uri, Map<String, String> headers, String body) {
     }
 
     @BeforeEach
-    void arrancarServidorLocal() {
+    void startLocalServer() {
         try {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         } catch (IOException e) {
             Assumptions.abort("No se pudo abrir un puerto local para el servidor de prueba: " + e.getMessage());
             return;
         }
-        server.createContext(RUTA_TOKEN, ex -> {
-            tokensPedidos.incrementAndGet();
+        server.createContext(TOKEN_PATH, ex -> {
+            requestedTokens.incrementAndGet();
             registrar(ex);
-            Respuesta r = siguiente(guionToken,
-                    new Respuesta(200, "{\"accessToken\":\"tok-" + tokensPedidos.get() + "\",\"expiresIn\":7200}"));
-            responder(ex, r);
+            Reply r = siguiente(tokenScript,
+                    new Reply(200, "{\"accessToken\":\"tok-" + requestedTokens.get() + "\",\"expiresIn\":7200}"));
+            respond(ex, r);
         });
-        server.createContext(RUTA_NEGOCIO, ex -> {
+        server.createContext(BUSINESS_PATH, ex -> {
             registrar(ex);
-            responder(ex, siguiente(guion, new Respuesta(200, "{\"success\":true}")));
+            respond(ex, siguiente(dash, new Reply(200, "{\"success\":true}")));
         });
         server.start();
 
         client = new YunExpressClient();
         set("baseUrl", "http://127.0.0.1:" + server.getAddress().getPort());
         set("appId", "app-1");
-        set("appSecret", SECRETO);
+        set("appSecret", SECRET);
         set("sourceKey", "src-1");
     }
 
     @AfterEach
-    void pararServidorLocal() {
+    void stopLocalServer() {
         if (server != null) {
             server.stop(0);
         }
     }
 
     private void registrar(HttpExchange ex) throws IOException {
-        Map<String, String> cabeceras = new HashMap<>();
-        ex.getRequestHeaders().forEach((k, v) -> cabeceras.put(k.toLowerCase(), v.get(0)));
-        String cuerpo = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-        recibidas.add(new Peticion(ex.getRequestMethod(), ex.getRequestURI().toString(), cabeceras, cuerpo));
+        Map<String, String> headers = new HashMap<>();
+        ex.getRequestHeaders().forEach((k, v) -> headers.put(k.toLowerCase(), v.get(0)));
+        String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        received.add(new RequestData(ex.getRequestMethod(), ex.getRequestURI().toString(), headers, body));
     }
 
-    private static Respuesta siguiente(Deque<Respuesta> cola, Respuesta porDefecto) {
-        return cola.isEmpty() ? porDefecto : (cola.size() == 1 ? cola.peek() : cola.poll());
+    private static Reply siguiente(Deque<Reply> cola, Reply byDefault) {
+        return cola.isEmpty() ? byDefault : (cola.size() == 1 ? cola.peek() : cola.poll());
     }
 
-    private static void responder(HttpExchange ex, Respuesta r) throws IOException {
-        byte[] salida = r.body().getBytes(StandardCharsets.UTF_8);
-        ex.sendResponseHeaders(r.status(), salida.length);
+    private static void respond(HttpExchange ex, Reply r) throws IOException {
+        byte[] output = r.body().getBytes(StandardCharsets.UTF_8);
+        ex.sendResponseHeaders(r.status(), output.length);
         try (OutputStream os = ex.getResponseBody()) {
-            os.write(salida);
+            os.write(output);
         }
     }
 
@@ -119,14 +119,14 @@ class Cov09YunExpressClientTest {
         }
     }
 
-    private Peticion ultimaDeNegocio() {
-        return recibidas.stream().filter(p -> p.uri().startsWith(RUTA_NEGOCIO)).reduce((a, b) -> b).orElseThrow();
+    private RequestData lastBusinessRequest() {
+        return received.stream().filter(p -> p.uri().startsWith(BUSINESS_PATH)).reduce((a, b) -> b).orElseThrow();
     }
 
     // ---------------------------------------------------------------- credenciales
 
     @Test
-    void sinAlgunaDeLasTresCredencialesElClienteSeDaPorNoConfigurado() {
+    void withoutAnyOfTheThreeCredentialsTheClientIsNotConfigured() {
         // hasCredentials es lo que decide si se llama a YunExpress o se usa el cálculo local: si diera true
         // con media credencial, cada envío se iría a un 401 en vez de caer al fallback.
         assertThat(client.hasCredentials()).isTrue();
@@ -136,7 +136,7 @@ class Cov09YunExpressClientTest {
         set("sourceKey", "src-1");
         set("appSecret", null);
         assertThat(client.hasCredentials()).isFalse();
-        set("appSecret", SECRETO);
+        set("appSecret", SECRET);
         set("appId", "");
         assertThat(client.hasCredentials()).isFalse();
     }
@@ -144,115 +144,115 @@ class Cov09YunExpressClientTest {
     // ---------------------------------------------------------------- token
 
     @Test
-    void elTokenSeCacheaYNoSePideUnoNuevoEnCadaLlamada() {
-        client.get(RUTA_NEGOCIO, Map.of());
-        client.get(RUTA_NEGOCIO, Map.of());
+    void theTokenIsCachedAndNotRequestedAgainOnEveryCall() {
+        client.get(BUSINESS_PATH, Map.of());
+        client.get(BUSINESS_PATH, Map.of());
 
-        assertThat(tokensPedidos.get()).isEqualTo(1);
+        assertThat(requestedTokens.get()).isEqualTo(1);
     }
 
     @Test
-    void laPeticionDelTokenNoVaFirmadaPorqueTodaviaNoHayConQueAutenticarse() {
-        client.get(RUTA_NEGOCIO, Map.of());
+    void theTokenRequestIsNotSignedBecauseThereIsNothingToAuthenticateWithYet() {
+        client.get(BUSINESS_PATH, Map.of());
 
-        Peticion token = recibidas.stream().filter(p -> p.uri().startsWith(RUTA_TOKEN)).findFirst().orElseThrow();
-        assertThat(token.cabeceras()).doesNotContainKey("sign").doesNotContainKey("token");
-        assertThat(token.cuerpo()).contains("client_credentials").contains("app-1").contains("src-1");
+        RequestData token = received.stream().filter(p -> p.uri().startsWith(TOKEN_PATH)).findFirst().orElseThrow();
+        assertThat(token.headers()).doesNotContainKey("sign").doesNotContainKey("token");
+        assertThat(token.body()).contains("client_credentials").contains("app-1").contains("src-1");
     }
 
     @Test
-    void unaRespuestaDeTokenSinAccessTokenNoSeDaPorBuena() {
+    void aTokenResponseWithoutAccessTokenIsNotAccepted() {
         // Seguir adelante con un token vacío convierte un problema de credenciales en un 401 indescifrable.
-        guionToken.add(new Respuesta(200, "{\"success\":false,\"msg\":\"credenciales inválidas\"}"));
+        tokenScript.add(new Reply(200, "{\"success\":false,\"msg\":\"credenciales inválidas\"}"));
 
-        assertThatThrownBy(() -> client.get(RUTA_NEGOCIO, Map.of())).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> client.get(BUSINESS_PATH, Map.of())).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("no trae accessToken");
     }
 
     @Test
-    void invalidarElTokenObligaAPedirUnoNuevoEnLaSiguienteLlamada() {
-        client.get(RUTA_NEGOCIO, Map.of());
+    void invalidatingTheTokenForcesANewOneOnTheNextCall() {
+        client.get(BUSINESS_PATH, Map.of());
         client.invalidateToken();
-        client.get(RUTA_NEGOCIO, Map.of());
+        client.get(BUSINESS_PATH, Map.of());
 
-        assertThat(tokensPedidos.get()).isEqualTo(2);
+        assertThat(requestedTokens.get()).isEqualTo(2);
     }
 
     // ---------------------------------------------------------------- firma de cada llamada
 
     @Test
-    void cadaLlamadaViajaConTokenFechaYFirmaDelPathSinQueryString() {
+    void eachCallTravelsWithTokenDateAndPathSignatureWithoutQueryString() {
         // El gateway firma el path SIN query: incluirla hace que rechace todas las peticiones con filtros.
-        client.get(RUTA_NEGOCIO, Map.of("trackingNumber", "YT123", "vacio", ""));
+        client.get(BUSINESS_PATH, Map.of("trackingNumber", "YT123", "vacio", ""));
 
-        Peticion p = ultimaDeNegocio();
-        assertThat(p.uri()).isEqualTo(RUTA_NEGOCIO + "?trackingNumber=YT123");
-        assertThat(p.cabeceras()).containsEntry("token", "tok-1");
-        String date = p.cabeceras().get("date");
+        RequestData p = lastBusinessRequest();
+        assertThat(p.uri()).isEqualTo(BUSINESS_PATH + "?trackingNumber=YT123");
+        assertThat(p.headers()).containsEntry("token", "tok-1");
+        String date = p.headers().get("date");
         assertThat(Long.parseLong(date)).isPositive();
-        assertThat(p.cabeceras()).containsEntry("sign",
-                YunExpressClient.sign(YunExpressClient.signatureContent("GET", RUTA_NEGOCIO, null, date), SECRETO));
+        assertThat(p.headers()).containsEntry("sign",
+                YunExpressClient.sign(YunExpressClient.signatureContent("GET", BUSINESS_PATH, null, date), SECRET));
     }
 
     @Test
-    void elCuerpoDelPostViajaSerializadoYEntraEnLaFirma() {
-        client.post(RUTA_NEGOCIO, Map.of("weight", 1200));
+    void thePostBodyTravelsSerializedAndIsPartOfTheSignature() {
+        client.post(BUSINESS_PATH, Map.of("weight", 1200));
 
-        Peticion p = ultimaDeNegocio();
-        assertThat(p.metodo()).isEqualTo("POST");
-        assertThat(p.cuerpo()).isEqualTo("{\"weight\":1200}");
-        assertThat(p.cabeceras()).containsEntry("sign",
+        RequestData p = lastBusinessRequest();
+        assertThat(p.method()).isEqualTo("POST");
+        assertThat(p.body()).isEqualTo("{\"weight\":1200}");
+        assertThat(p.headers()).containsEntry("sign",
                 YunExpressClient.sign(
-                        YunExpressClient.signatureContent("POST", RUTA_NEGOCIO, p.cuerpo(), p.cabeceras().get("date")),
-                        SECRETO));
+                        YunExpressClient.signatureContent("POST", BUSINESS_PATH, p.body(), p.headers().get("date")),
+                        SECRET));
     }
 
     // ---------------------------------------------------------------- errores y reintento
 
     @Test
-    void unTokenRechazadoSeRenuevaYLaLlamadaSeReintentaUnaSolaVez() {
-        guion.add(new Respuesta(401, "{\"msg\":\"token expired\"}"));
-        guion.add(new Respuesta(200, "{\"success\":true,\"data\":42}"));
+    void aRejectedTokenIsRenewedAndTheCallIsRetriedOnlyOnce() {
+        dash.add(new Reply(401, "{\"msg\":\"token expired\"}"));
+        dash.add(new Reply(200, "{\"success\":true,\"data\":42}"));
 
-        JsonNode res = client.get(RUTA_NEGOCIO, Map.of());
+        JsonNode res = client.get(BUSINESS_PATH, Map.of());
 
         assertThat(res.path("data").asInt()).isEqualTo(42);
-        assertThat(tokensPedidos.get()).isEqualTo(2); // el token se pidió de nuevo tras el 401
+        assertThat(requestedTokens.get()).isEqualTo(2); // el token se pidió de nuevo tras el 401
     }
 
     @Test
-    void siElSegundoIntentoTambienEsRechazadoElErrorSePropaga() {
+    void ifTheSecondAttemptIsAlsoRejectedTheErrorPropagates() {
         // Reintentar en bucle contra un gateway que nos ha revocado las credenciales solo agrava el problema.
-        guion.add(new Respuesta(401, "{\"msg\":\"token expired\"}"));
+        dash.add(new Reply(401, "{\"msg\":\"token expired\"}"));
 
-        assertThatThrownBy(() -> client.get(RUTA_NEGOCIO, Map.of()))
+        assertThatThrownBy(() -> client.get(BUSINESS_PATH, Map.of()))
                 .isInstanceOf(YunExpressClient.YunExpressAuthException.class).hasMessageContaining("401");
     }
 
     @Test
-    void unErrorDeNegocioLlegaAlLlamanteAunqueVengaConHttpCuatrocientos() {
+    void aBusinessErrorReachesTheCallerEvenIfItComesWithHttp400() {
         // "La guía aún no se ha propagado" es un 400 con success:false; tratarlo como caída rompe el sondeo.
-        guion.add(new Respuesta(400, "{\"success\":false,\"code\":\"1001\",\"msg\":\"no existe todavía\"}"));
+        dash.add(new Reply(400, "{\"success\":false,\"code\":\"1001\",\"msg\":\"no existe todavía\"}"));
 
-        JsonNode res = client.get(RUTA_NEGOCIO, Map.of());
+        JsonNode res = client.get(BUSINESS_PATH, Map.of());
 
         assertThat(res.path("success").asBoolean()).isFalse();
         assertThat(res.path("code").asText()).isEqualTo("1001");
     }
 
     @Test
-    void unaCaidaDelGatewayConCuerpoNoInterpretableEsUnError() {
-        guion.add(new Respuesta(500, "<html>Bad Gateway</html>"));
+    void aGatewayOutageWithAnUnparseableBodyIsAnError() {
+        dash.add(new Reply(500, "<html>Bad Gateway</html>"));
 
-        assertThatThrownBy(() -> client.get(RUTA_NEGOCIO, Map.of())).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> client.get(BUSINESS_PATH, Map.of())).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("YunExpress HTTP 500");
     }
 
     @Test
-    void unaRespuestaCorrectaQueNoEsJsonEsUnError() {
-        guion.add(new Respuesta(200, "no soy json"));
+    void aSuccessfulNonJsonResponseIsAnError() {
+        dash.add(new Reply(200, "no soy json"));
 
-        assertThatThrownBy(() -> client.post(RUTA_NEGOCIO, "{}")).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> client.post(BUSINESS_PATH, "{}")).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("no es JSON válido");
     }
 }

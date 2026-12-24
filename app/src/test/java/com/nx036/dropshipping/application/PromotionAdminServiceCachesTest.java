@@ -6,7 +6,7 @@ import com.nx036.dropshipping.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.domain.enums.PromotionKind;
 import com.nx036.dropshipping.domain.enums.PromotionScope;
 import com.nx036.dropshipping.infrastructure.cache.CacheConfig;
-import com.nx036.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
+import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionRepository;
@@ -41,32 +41,32 @@ import static org.mockito.Mockito.when;
 class PromotionAdminServiceCachesTest {
 
     private final PromotionRepository promotionRepository = mock(PromotionRepository.class);
-    private final InvalidacionDePreciosEntreReplicas invalidacion = mock(InvalidacionDePreciosEntreReplicas.class);
+    private final CrossReplicaPriceInvalidation invalidation = mock(CrossReplicaPriceInvalidation.class);
     private PromotionAdminService admin;
-    private PromotionEntity existente;
+    private PromotionEntity existing;
 
     @BeforeEach
-    void preparar() {
+    void prepare() {
         admin = new PromotionAdminService(promotionRepository, mock(PromotionTargetRepository.class),
-                mock(CategoryRepository.class), mock(NotificationUseCase.class), invalidacion);
-        existente = PromotionEntity.builder().id(UUID.randomUUID()).name("X").kind(PromotionKind.SEASONAL)
+                mock(CategoryRepository.class), mock(NotificationUseCase.class), invalidation);
+        existing = PromotionEntity.builder().id(UUID.randomUUID()).name("X").kind(PromotionKind.SEASONAL)
                 .scope(PromotionScope.ALL).percentOff(BigDecimal.TEN).active(true).createdAt(Instant.now()).build();
-        when(promotionRepository.findById(existente.getId())).thenReturn(Optional.of(existente));
+        when(promotionRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
         when(promotionRepository.save(any(PromotionEntity.class))).thenAnswer(i -> i.getArgument(0));
     }
 
-    private static List<String> cachesQueVacia(String metodo) {
+    private static List<String> cachesItClears(String method) {
         Method m = Arrays.stream(PromotionAdminService.class.getDeclaredMethods())
-                .filter(x -> x.getName().equals(metodo)).findFirst().orElseThrow();
+                .filter(x -> x.getName().equals(method)).findFirst().orElseThrow();
         return Arrays.stream(m.getAnnotation(Caching.class).evict()).map(CacheEvict::value).flatMap(Arrays::stream)
                 .toList();
     }
 
     @Test
     @DisplayName("crear, editar, pausar y borrar vacían también la portada")
-    void vacianLaPortada() {
-        for (String metodo : List.of("create", "update", "toggle", "delete")) {
-            assertThat(cachesQueVacia(metodo)).as(metodo).contains(CacheConfig.CACHE_HOME_SECTIONS,
+    void clearTheHomePage() {
+        for (String method : List.of("create", "update", "toggle", "delete")) {
+            assertThat(cachesItClears(method)).as(method).contains(CacheConfig.CACHE_HOME_SECTIONS,
                     CacheConfig.CACHE_PRICING_AMOUNT, CacheConfig.CACHE_PRODUCT_DETAIL,
                     CacheConfig.CACHE_PRODUCT_SUMMARY, CacheConfig.CACHE_PRODUCT_LIST, CacheConfig.CACHE_SEARCH);
         }
@@ -74,15 +74,15 @@ class PromotionAdminServiceCachesTest {
 
     @Test
     @DisplayName("crear, editar, pausar y borrar avisan a las demás réplicas")
-    void avisanALasReplicas() {
+    void notifyTheReplicas() {
         AdminPromotionDtoIn req = AdminPromotionDtoIn.builder().name("N").kind("SEASONAL").scope("ALL")
                 .percentOff(BigDecimal.TEN).build();
 
         admin.create(req);
-        admin.update(existente.getId(), req);
-        admin.toggle(existente.getId());
-        admin.delete(existente.getId());
+        admin.update(existing.getId(), req);
+        admin.toggle(existing.getId());
+        admin.delete(existing.getId());
 
-        verify(invalidacion, times(4)).publicarTrasCommit();
+        verify(invalidation, times(4)).publishAfterCommit();
     }
 }

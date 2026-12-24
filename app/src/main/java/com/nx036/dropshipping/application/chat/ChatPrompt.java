@@ -58,10 +58,10 @@ public final class ChatPrompt {
      *               asistente recibe la orden explícita de no responder sobre política: sin
      *               fuente, la alternativa a callar es inventar.
      */
-    public static String forLanguage(String language, String hechos) {
+    public static String forLanguage(String language, String doneCount) {
         String lang = language == null || language.isBlank() ? "es" : language.trim();
         StringBuilder sb = new StringBuilder(BASE);
-        if (hechos == null || hechos.isBlank()) {
+        if (doneCount == null || doneCount.isBlank()) {
             sb.append("""
 
                     Sobre condiciones de envío, plazos, aduanas, impuestos, devoluciones y pagos NO
@@ -74,7 +74,7 @@ public final class ChatPrompt {
                     Hechos sobre las condiciones de la tienda. Es TODO lo que sabes de esto: si
                     preguntan algo que no esté aquí, dices que no lo sabes y remites a soporte.
 
-                    """).append(hechos).append('\n');
+                    """).append(doneCount).append('\n');
         }
         return sb.append("\nIdioma en el que debes responder (código ISO): ").append(lang).append('\n').toString();
     }

@@ -47,7 +47,7 @@ public class TrendScoreService {
     private final CatalogReindexRunner reindexRunner;
 
     @Value("${nexadrop.trend.recompute-enabled:true}")
-    private boolean habilitado;
+    private boolean enabled;
 
     /**
      * ¿Se reindexa después de recalcular? Sí en cualquier entorno real. En los tests se apaga: el barrido
@@ -76,7 +76,7 @@ public class TrendScoreService {
      * @return cuántos productos han quedado con puntuación mayor que cero, es decir, con ventas reales.
      */
     public int recompute() {
-        if (!habilitado) {
+        if (!enabled) {
             return 0;
         }
         jdbcTemplate.update("""
@@ -99,14 +99,14 @@ public class TrendScoreService {
                  WHERE p.id = act.id
                 """, DIAS, SATURACION);
 
-        Integer conVentas = jdbcTemplate.queryForObject("""
+        Integer withSales = jdbcTemplate.queryForObject("""
                 SELECT count(DISTINCT i.product_id)
                   FROM order_item i
                   JOIN customer_order o ON o.id = i.order_id
                  WHERE o.status NOT IN ('CANCELLED', 'REFUNDED')
                    AND o.created_at >= now() - (? || ' days')::interval
                 """, Integer.class, DIAS);
-        int n = conVentas == null ? 0 : conVentas;
+        int n = withSales == null ? 0 : withSales;
         log.info("::> [TREND] puntuación recalculada sobre ventas reales de {} días — {} productos con ventas", DIAS,
                 n);
         // El índice de búsqueda guarda su propia copia de la puntuación y la usa para desempatar los
@@ -131,7 +131,7 @@ public class TrendScoreService {
      * base.
      */
     @SchedulerLock(name = "recalcular-tendencia", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
-    public void recomputeDiario() {
+    public void recomputeDaily() {
         recompute();
     }
 }

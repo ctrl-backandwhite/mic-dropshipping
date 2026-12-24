@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.integration.pricing;
 
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
-import com.nx036.dropshipping.common.infrastructure.security.GeolocalizacionDelCdn;
+import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
 import jakarta.servlet.FilterChain;
@@ -65,7 +65,7 @@ public class PricingCountryFilter extends OncePerRequestFilter {
     private static final Pattern ISO2 = Pattern.compile("[A-Z]{2}");
 
     private final UserRepository userRepository;
-    private final GeolocalizacionDelCdn cdn;
+    private final CdnGeolocation cdn;
 
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
@@ -79,20 +79,20 @@ public class PricingCountryFilter extends OncePerRequestFilter {
     }
 
     private String resolveCountry(HttpServletRequest req) {
-        String delAdmin = paisElegidoPorElAdmin(req);
-        if (delAdmin != null) {
-            return delAdmin;
+        String fromAdmin = countryChosenByAdmin(req);
+        if (fromAdmin != null) {
+            return fromAdmin;
         }
-        String delUsuario = paisDelUsuarioIdentificado();
-        if (delUsuario != null) {
-            return delUsuario;
+        String ofUser = signedInUserCountry();
+        if (ofUser != null) {
+            return ofUser;
         }
-        String delCdn = cdn.paisDeConfianza(req);
-        if (delCdn != null) {
-            return delCdn;
+        String fromCdn = cdn.trustedCountry(req);
+        if (fromCdn != null) {
+            return fromCdn;
         }
-        String delCliente = req.getHeader(HEADER_COUNTRY);
-        return delCliente != null && !delCliente.isBlank() ? delCliente : null;
+        String fromClient = req.getHeader(HEADER_COUNTRY);
+        return fromClient != null && !fromClient.isBlank() ? fromClient : null;
     }
 
     /**
@@ -101,12 +101,12 @@ public class PricingCountryFilter extends OncePerRequestFilter {
      * el selector del escaparate los precios REALES de otro país, con su margen. Cualquier otro rol, o una
      * cabecera inválida, deja el comportamiento de siempre: manda la ficha del usuario.
      */
-    private String paisElegidoPorElAdmin(HttpServletRequest req) {
-        String cabecera = req.getHeader(HEADER_COUNTRY);
-        if (cabecera == null) {
+    private String countryChosenByAdmin(HttpServletRequest req) {
+        String header = req.getHeader(HEADER_COUNTRY);
+        if (header == null) {
             return null;
         }
-        String iso = cabecera.trim().toUpperCase(Locale.ROOT);
+        String iso = header.trim().toUpperCase(Locale.ROOT);
         if (!ISO2.matcher(iso).matches()) {
             return null;
         }
@@ -125,7 +125,7 @@ public class PricingCountryFilter extends OncePerRequestFilter {
      * <p>Nunca propaga la excepción: un fallo consultando el país no puede tumbar la petición. Se degrada a
      * las cabeceras, que es exactamente el comportamiento anterior a este filtro.
      */
-    private String paisDelUsuarioIdentificado() {
+    private String signedInUserCountry() {
         try {
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
             if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {

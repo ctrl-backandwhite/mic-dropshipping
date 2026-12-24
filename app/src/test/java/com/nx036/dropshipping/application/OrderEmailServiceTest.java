@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.application.service.GuiasDelPedido;
+import com.nx036.dropshipping.application.service.OrderWaybills;
 import com.nx036.dropshipping.application.service.InvoiceService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
 import com.nx036.dropshipping.domain.enums.ShipmentPhase;
@@ -41,16 +41,16 @@ class OrderEmailServiceTest {
     @Mock
     InvoiceService invoiceService;
     @Mock
-    GuiasDelPedido guias;
+    OrderWaybills waybills;
     @InjectMocks
     OrderEmailService service;
 
     /** Sin bultos guardados, las guías del pedido son la que lleve el pedido (como antes del reparto). */
     @BeforeEach
-    void guiasPorDefecto() {
-        lenient().when(guias.de(any(Order.class))).thenAnswer(inv -> {
-            String guia = ((Order) inv.getArgument(0)).getTrackingNumber();
-            return guia == null ? List.of() : List.of(guia);
+    void defaultWaybills() {
+        lenient().when(waybills.de(any(Order.class))).thenAnswer(inv -> {
+            String waybill = ((Order) inv.getArgument(0)).getTrackingNumber();
+            return waybill == null ? List.of() : List.of(waybill);
         });
     }
 
@@ -140,11 +140,11 @@ class OrderEmailServiceTest {
     }
 
     @Test
-    void shipped_conVariosBultosEnseñaLaGuiaDeCadaUno() {
+    void shipped_withSeveralParcelsShowsEachWaybill() {
         // Qué se rompería: el comprador recibe el segundo paquete y el correo solo le dio la guía del
         // primero, así que no puede seguirlo ni sabe de qué pedido es.
         Order o = order("NX-200", "YT1", "YunExpress", "USD");
-        when(guias.de(o)).thenReturn(List.of("YT1", "YT2", "YT3"));
+        when(waybills.de(o)).thenReturn(List.of("YT1", "YT2", "YT3"));
 
         service.shipped(o, "buyer@x.com", "es", false);
 
@@ -167,7 +167,7 @@ class OrderEmailServiceTest {
 
     /** Ya no se avisa en la aduana: si el impuesto se paga al recibir, el comprador lo sabe desde que sale. */
     @Test
-    void shipped_avisaDelImpuestoSoloSiSePagaAlRecibir() {
+    void shipped_warnsOfTaxOnlyIfPaidOnDelivery() {
         service.shipped(order("NX-200", "TRK-1", "YunExpress", "USD"), "buyer@x.com", "en", true);
 
         assertThat(vars().get("bodyHtml").toString()).contains(ShipmentPhaseMessage.ddu("en"));
@@ -183,7 +183,7 @@ class OrderEmailServiceTest {
 
     /** Decisión del titular (18-dic-2026): la cabecera es «NX036», sin descriptor, ni para el socio. */
     @Test
-    void elCorreoDePedidoNoLlevaDescriptorDeMarca() {
+    void orderEmailHasNoBrandDescriptor() {
         Order o = order("NX-200", "TRK-1", "Cainiao", "USD");
         o.setSource("INTEGRATION");
 
@@ -264,7 +264,7 @@ class OrderEmailServiceTest {
     /* ---------------- shipmentPhase ---------------- */
 
     @Test
-    void shipmentPhase_usaElTextoPropioDeLaFaseYNoElDelTransportista() {
+    void shipmentPhase_usesThePhaseOwnTextNotTheCarriers() {
         Order o = order("NX-500", "TRK-9", null, "USD");
 
         service.shipmentPhase(o, "buyer@x.com", "en", ShipmentPhase.EN_REPARTO, "TRK-9", null, false);
@@ -279,7 +279,7 @@ class OrderEmailServiceTest {
 
     /** En DDU quien recibe paga el impuesto en la puerta; si no se le avisa, rechaza el paquete. */
     @Test
-    void shipmentPhase_enDduRecuerdaQueElImpuestoSePagaAlRecibir() {
+    void shipmentPhase_inDduRemindsThatTaxIsPaidOnDelivery() {
         Order o = order("NX-500", "TRK-9", null, "USD");
 
         service.shipmentPhase(o, "buyer@x.com", "en", ShipmentPhase.EN_REPARTO, "TRK-9", "Parcel 1 of 2", true);
@@ -292,7 +292,7 @@ class OrderEmailServiceTest {
     }
 
     @Test
-    void shipmentPhase_unaFaseSinAvisoNoMandaNada() {
+    void shipmentPhase_aPhaseWithoutNoticeSendsNothing() {
         Order o = order("NX-500", "TRK-9", null, "USD");
 
         service.shipmentPhase(o, "buyer@x.com", "es", ShipmentPhase.EN_ALMACEN, "TRK-9", null, false);

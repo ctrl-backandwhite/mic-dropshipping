@@ -43,9 +43,9 @@ class PublicInvoiceVerifyControllerTest {
 
     @Test
     void verify_aCancelledOrderKeepsItsInvoiceButVoided() {
-        Instant cancelada = Instant.parse("2026-11-19T10:00:00Z");
+        Instant cancelled = Instant.parse("2026-11-19T10:00:00Z");
         Order o = Order.builder().orderNumber("NX-101").status(OrderStatus.CANCELLED).placedAt(Instant.now())
-                .cancelledAt(cancelada).build();
+                .cancelledAt(cancelled).build();
         when(orderRepository.findByOrderNumber("NX-101")).thenReturn(Optional.of(o));
 
         InvoiceVerifyDtoOut body = controller.verify("NX-101").getBody();
@@ -53,7 +53,7 @@ class PublicInvoiceVerifyControllerTest {
         assertThat(body.isValid()).isTrue();
         assertThat(body.getStatus()).isEqualTo("CANCELLED");
         assertThat(body.getInvoiceStatus()).isEqualTo("CANCELLED");
-        assertThat(body.getVoidedAt()).isEqualTo(cancelada);
+        assertThat(body.getVoidedAt()).isEqualTo(cancelled);
     }
 
     @Test
@@ -66,10 +66,10 @@ class PublicInvoiceVerifyControllerTest {
 
     @Test
     void verify_anUnpaidOrderIsPendingAndAForwardedOneIsPaid() {
-        Order pendiente = Order.builder().orderNumber("NX-103").status(OrderStatus.AWAITING_PAYMENT).build();
-        Order enviado = Order.builder().orderNumber("NX-104").status(OrderStatus.FORWARDED).build();
-        when(orderRepository.findByOrderNumber("NX-103")).thenReturn(Optional.of(pendiente));
-        when(orderRepository.findByOrderNumber("NX-104")).thenReturn(Optional.of(enviado));
+        Order pending = Order.builder().orderNumber("NX-103").status(OrderStatus.AWAITING_PAYMENT).build();
+        Order sent = Order.builder().orderNumber("NX-104").status(OrderStatus.FORWARDED).build();
+        when(orderRepository.findByOrderNumber("NX-103")).thenReturn(Optional.of(pending));
+        when(orderRepository.findByOrderNumber("NX-104")).thenReturn(Optional.of(sent));
 
         assertThat(controller.verify("NX-103").getBody().getInvoiceStatus()).isEqualTo("PENDING");
         assertThat(controller.verify("NX-104").getBody().getInvoiceStatus()).isEqualTo("PAID");

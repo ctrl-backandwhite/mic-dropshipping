@@ -60,7 +60,7 @@ class Cov04NewProductsCampaignServiceTest {
      * recibido» y el barrido de ese día se lo saltaba.
      */
     private static final String TEMPLATE_TEST = "emails/new-products-test";
-    private static final String TIENDA = "https://tienda.test";
+    private static final String STORE = "https://tienda.test";
     private static final String BACKEND = "https://api.test";
 
     @Mock
@@ -81,14 +81,14 @@ class Cov04NewProductsCampaignServiceTest {
     NotificationUseCase notificationUseCase;
 
     private NewProductsCampaignService service;
-    private UUID categoriaId;
+    private UUID categoryId;
 
     @BeforeEach
     void setUp() {
         service = new NewProductsCampaignService(productRepository, userRepository, outboundEmailRepository,
-                storefrontRead, emailQueue, countryCurrencyService, unsubscribeService, notificationUseCase, TIENDA,
+                storefrontRead, emailQueue, countryCurrencyService, unsubscribeService, notificationUseCase, STORE,
                 BACKEND);
-        categoriaId = UUID.randomUUID();
+        categoryId = UUID.randomUUID();
         when(unsubscribeService.tokenFor(any(UUID.class))).thenReturn("tok en+/=");
     }
 
@@ -98,22 +98,22 @@ class Cov04NewProductsCampaignServiceTest {
                 "10,00 €", 5, 5, true);
     }
 
-    private static CategoryView categoria(UUID id, String nombre) {
-        return new CategoryView(id, "moda", nombre, "时尚", null, 0, null, 3, List.of());
+    private static CategoryView category(UUID id, String name) {
+        return new CategoryView(id, "moda", name, "时尚", null, 0, null, 3, List.of());
     }
 
     /** Deja el catálogo con UNA categoría que sí tiene novedades hoy. */
-    private void catalogoConNovedades() {
+    private void catalogWithNewArrivals() {
         when(productRepository.findCategoryIdsWithProductsIngestedSince(eq(ProductStatus.ACTIVE), any(Instant.class)))
-                .thenReturn(List.of(categoriaId));
-        when(storefrontRead.productsByCategory(eq(categoriaId.toString()), anyInt(), anyInt(), anyString(),
+                .thenReturn(List.of(categoryId));
+        when(storefrontRead.productsByCategory(eq(categoryId.toString()), anyInt(), anyInt(), anyString(),
                 eq("newest"))).thenReturn(new PageResponse<>(List.of(producto("Camiseta")), 0, 3, 1, 1));
-        when(storefrontRead.categoryDetail(eq(categoriaId.toString()), anyString()))
-                .thenReturn(categoria(categoriaId, "Moda"));
+        when(storefrontRead.categoryDetail(eq(categoryId.toString()), anyString()))
+                .thenReturn(category(categoryId, "Moda"));
     }
 
-    private static UserEntity usuario(String email, String pais, String idioma) {
-        UserEntity u = UserEntity.builder().email(email).country(pais).language(idioma).active(true).build();
+    private static UserEntity user(String email, String pais, String language) {
+        UserEntity u = UserEntity.builder().email(email).country(pais).language(language).active(true).build();
         u.setId(UUID.randomUUID());
         return u;
     }
@@ -126,14 +126,14 @@ class Cov04NewProductsCampaignServiceTest {
     // ── Cuándo NO se envía ───────────────────────────────────────────────────────────────────────
 
     @Test
-    void sinPaisesEnHorarioDeEnvioNoSeConsultaSiquieraElCatalogo() {
+    void withNoCountriesInSendingHoursTheCatalogIsNotEvenQueried() {
         assertThat(service.sendForCountries(null)).isZero();
         assertThat(service.sendForCountries(Set.of())).isZero();
         verifyNoInteractions(productRepository, emailQueue);
     }
 
     @Test
-    void siHoyNoSeHaIngeridoNingunProductoNoHayCampana() {
+    void ifNoProductWasIngestedTodayThereIsNoCampaign() {
         when(productRepository.findCategoryIdsWithProductsIngestedSince(eq(ProductStatus.ACTIVE), any(Instant.class)))
                 .thenReturn(List.of());
 
@@ -142,42 +142,42 @@ class Cov04NewProductsCampaignServiceTest {
     }
 
     @Test
-    void soloRecibenLosUsuariosDeLosPaisesCuyaHoraLocalEsLaDelEnvio() {
-        catalogoConNovedades();
+    void onlyUsersInCountriesAtTheSendingLocalHourReceiveIt() {
+        catalogWithNewArrivals();
         when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
-                .thenReturn(List.of(usuario("es@test", "ES", "es"), usuario("mx@test", "MX", "es")));
+                .thenReturn(List.of(user("es@test", "ES", "es"), user("mx@test", "MX", "es")));
 
-        int enviados = service.sendForCountries(Set.of("ES"));
+        int sentCount = service.sendForCountries(Set.of("ES"));
 
-        assertThat(enviados).isEqualTo(1);
+        assertThat(sentCount).isEqualTo(1);
         verify(emailQueue).enqueue(eq("es@test"), anyString(), eq(TEMPLATE), any());
     }
 
     @Test
-    void unUsuarioSinPaisOSinCorreoNoEntraEnLaCampana() {
+    void aUserWithoutCountryOrEmailIsNotInTheCampaign() {
         // Sin país no se sabe si le toca ahora; sin correo no hay a dónde enviarlo.
-        catalogoConNovedades();
+        catalogWithNewArrivals();
         when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
-                .thenReturn(List.of(usuario(null, "ES", "es"), usuario("sinpais@test", null, "es")));
+                .thenReturn(List.of(user(null, "ES", "es"), user("sinpais@test", null, "es")));
 
         assertThat(service.sendForCountries(Set.of("ES"))).isZero();
         verifyNoInteractions(emailQueue);
     }
 
     @Test
-    void elPaisDelUsuarioSeComparaSinEspaciosNiMinusculas() {
-        catalogoConNovedades();
+    void theUserCountryIsComparedIgnoringSpacesAndLowercase() {
+        catalogWithNewArrivals();
         when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
-                .thenReturn(List.of(usuario("es@test", " es ", "es")));
+                .thenReturn(List.of(user("es@test", " es ", "es")));
 
         assertThat(service.sendForCountries(Set.of("ES"))).isEqualTo(1);
     }
 
     @Test
-    void unUsuarioQueYaRecibioLaCampanaHoyNoLaRecibeDosVeces() {
-        catalogoConNovedades();
+    void aUserWhoGotTheCampaignTodayDoesNotGetItTwice() {
+        catalogWithNewArrivals();
         when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
-                .thenReturn(List.of(usuario("es@test", "ES", "es")));
+                .thenReturn(List.of(user("es@test", "ES", "es")));
         when(outboundEmailRepository.existsByToAddressAndTemplateAndCreatedAtGreaterThanEqual(eq("es@test"),
                 eq(TEMPLATE), any(Instant.class))).thenReturn(true);
 
@@ -186,13 +186,13 @@ class Cov04NewProductsCampaignServiceTest {
     }
 
     @Test
-    void siEnSuIdiomaNoHayNadaQueEnsenarNoSeMandaUnCorreoVacio() {
+    void ifThereIsNothingToShowInTheirLanguageNoEmptyEmailIsSent() {
         when(productRepository.findCategoryIdsWithProductsIngestedSince(eq(ProductStatus.ACTIVE), any(Instant.class)))
-                .thenReturn(List.of(categoriaId));
+                .thenReturn(List.of(categoryId));
         when(storefrontRead.productsByCategory(anyString(), anyInt(), anyInt(), anyString(), anyString()))
                 .thenReturn(new PageResponse<>(List.of(), 0, 3, 0, 0));
         when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
-                .thenReturn(List.of(usuario("es@test", "ES", "es")));
+                .thenReturn(List.of(user("es@test", "ES", "es")));
 
         assertThat(service.sendForCountries(Set.of("ES"))).isZero();
         verifyNoInteractions(emailQueue);
@@ -205,9 +205,9 @@ class Cov04NewProductsCampaignServiceTest {
      * novedades. Con un único producto el toque abre esa ficha (target PRODUCT), no la lista.
      */
     @Test
-    void conUnSoloProductoElAvisoDelBuzonLlevaSuSlug() {
-        catalogoConNovedades();
-        UserEntity u = usuario("es@test", "ES", "fr");
+    void withASingleProductTheMailboxNoticeCarriesItsSlug() {
+        catalogWithNewArrivals();
+        UserEntity u = user("es@test", "ES", "fr");
         when(userRepository.findByActiveTrueAndMarketingOptOutFalse()).thenReturn(List.of(u));
 
         assertThat(service.sendForCountries(Set.of("ES"))).isEqualTo(1);
@@ -216,15 +216,15 @@ class Cov04NewProductsCampaignServiceTest {
     }
 
     @Test
-    void conVariosProductosElAvisoAbreLaListaDeNovedades() {
+    void withSeveralProductsTheNoticeOpensTheNewArrivalsList() {
         when(productRepository.findCategoryIdsWithProductsIngestedSince(eq(ProductStatus.ACTIVE), any(Instant.class)))
-                .thenReturn(List.of(categoriaId));
-        when(storefrontRead.productsByCategory(eq(categoriaId.toString()), anyInt(), anyInt(), anyString(),
+                .thenReturn(List.of(categoryId));
+        when(storefrontRead.productsByCategory(eq(categoryId.toString()), anyInt(), anyInt(), anyString(),
                 eq("newest")))
                 .thenReturn(new PageResponse<>(List.of(producto("Camiseta"), producto("Pantalon")), 0, 3, 2, 1));
-        when(storefrontRead.categoryDetail(eq(categoriaId.toString()), anyString()))
-                .thenReturn(categoria(categoriaId, "Moda"));
-        UserEntity u = usuario("es@test", "ES", "es");
+        when(storefrontRead.categoryDetail(eq(categoryId.toString()), anyString()))
+                .thenReturn(category(categoryId, "Moda"));
+        UserEntity u = user("es@test", "ES", "es");
         when(userRepository.findByActiveTrueAndMarketingOptOutFalse()).thenReturn(List.of(u));
 
         service.sendForCountries(Set.of("ES"));
@@ -237,32 +237,32 @@ class Cov04NewProductsCampaignServiceTest {
      * los mismos productos del correo, sin URLs del escaparate y con la categoría para enlazarla.
      */
     @Test
-    void elAvisoLlevaLosMismosProductosQueElCorreoConSuCategoria() {
-        catalogoConNovedades();
-        UserEntity u = usuario("es@test", "ES", "es");
+    void theNoticeHasTheSameProductsAsTheEmailWithTheirCategory() {
+        catalogWithNewArrivals();
+        UserEntity u = user("es@test", "ES", "es");
         when(userRepository.findByActiveTrueAndMarketingOptOutFalse()).thenReturn(List.of(u));
 
         service.sendForCountries(Set.of("ES"));
 
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<Map<String, Object>>> grupos = ArgumentCaptor.forClass(List.class);
-        verify(notificationUseCase).newProducts(eq(u.getId()), eq("es"), eq("slug"), grupos.capture());
-        assertThat(grupos.getValue()).hasSize(1);
-        Map<String, Object> grupo = grupos.getValue().get(0);
-        assertThat(grupo).containsEntry("name", "Moda").containsEntry("categoryId", categoriaId.toString())
+        ArgumentCaptor<List<Map<String, Object>>> groups = ArgumentCaptor.forClass(List.class);
+        verify(notificationUseCase).newProducts(eq(u.getId()), eq("es"), eq("slug"), groups.capture());
+        assertThat(groups.getValue()).hasSize(1);
+        Map<String, Object> group = groups.getValue().get(0);
+        assertThat(group).containsEntry("name", "Moda").containsEntry("categoryId", categoryId.toString())
                 .doesNotContainKey("url");
         @SuppressWarnings("unchecked")
-        List<Map<String, Object>> productos = (List<Map<String, Object>>) grupo.get("products");
-        assertThat(productos).hasSize(1);
-        assertThat(productos.get(0)).containsEntry("slug", "slug").containsEntry("title", "Camiseta")
+        List<Map<String, Object>> products = (List<Map<String, Object>>) group.get("products");
+        assertThat(products).hasSize(1);
+        assertThat(products.get(0)).containsEntry("slug", "slug").containsEntry("title", "Camiseta")
                 .containsEntry("image", "https://img/1.jpg").containsEntry("price", "10,00 €").doesNotContainKey("url");
     }
 
     @Test
-    void siYaRecibioElCorreoHoyTampocoSeLeDejaOtroAviso() {
-        catalogoConNovedades();
+    void ifAlreadyEmailedTodayNoOtherNoticeIsLeftEither() {
+        catalogWithNewArrivals();
         when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
-                .thenReturn(List.of(usuario("es@test", "ES", "es")));
+                .thenReturn(List.of(user("es@test", "ES", "es")));
         when(outboundEmailRepository.existsByToAddressAndTemplateAndCreatedAtGreaterThanEqual(eq("es@test"),
                 eq(TEMPLATE), any(Instant.class))).thenReturn(true);
 
@@ -273,10 +273,10 @@ class Cov04NewProductsCampaignServiceTest {
 
     /** Un fallo del buzón no puede tumbar la campaña: el correo ya está encolado. */
     @Test
-    void siElAvisoFallaElCorreoSeEnviaIgual() {
-        catalogoConNovedades();
+    void ifTheNoticeFailsTheEmailIsStillSent() {
+        catalogWithNewArrivals();
         when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
-                .thenReturn(List.of(usuario("es@test", "ES", "es")));
+                .thenReturn(List.of(user("es@test", "ES", "es")));
         org.mockito.Mockito.doThrow(new IllegalStateException("buzon caido")).when(notificationUseCase)
                 .newProducts(any(), anyString(), any(), any());
 
@@ -288,17 +288,17 @@ class Cov04NewProductsCampaignServiceTest {
     // ── Qué se envía ─────────────────────────────────────────────────────────────────────────────
 
     @Test
-    void elCorreoLlevaLasCategoriasConNovedadesElCtaYElEnlaceDeBajaDelUsuario() {
-        catalogoConNovedades();
+    void theEmailHasNewCategoriesTheCtaAndTheUsersUnsubscribeLink() {
+        catalogWithNewArrivals();
         when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
-                .thenReturn(List.of(usuario("es@test", "ES", "es")));
+                .thenReturn(List.of(user("es@test", "ES", "es")));
 
         service.sendForCountries(Set.of("ES"));
 
         ArgumentCaptor<Map<String, Object>> captor = varsCaptor();
         verify(emailQueue).enqueue(eq("es@test"), anyString(), eq(TEMPLATE), captor.capture());
         Map<String, Object> vars = captor.getValue();
-        assertThat(vars).containsEntry("ctaUrl", TIENDA + "/catalog?sort=newest");
+        assertThat(vars).containsEntry("ctaUrl", STORE + "/catalog?sort=newest");
         assertThat((List<?>) vars.get("categories")).hasSize(1);
         // El token va URL-encoded: sin codificar, un '+' del HMAC llegaría como espacio y la baja fallaría.
         assertThat((String) vars.get("unsubscribeUrl")).startsWith(BACKEND + "/api/campaigns/unsubscribe")
@@ -307,12 +307,12 @@ class Cov04NewProductsCampaignServiceTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void cadaCategoriaYCadaProductoLlevanSuEnlaceAlEscaparate() {
+    void eachCategoryAndProductCarryTheirStorefrontLink() {
         // El correo agrupaba las novedades por categoría pero no dejaba entrar en ninguna: el único enlace
         // era el botón final, que lleva al catálogo entero y obliga a buscar otra vez lo que ya se enseñaba.
-        catalogoConNovedades();
+        catalogWithNewArrivals();
         when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
-                .thenReturn(List.of(usuario("es@test", "ES", "es")));
+                .thenReturn(List.of(user("es@test", "ES", "es")));
 
         service.sendForCountries(Set.of("ES"));
 
@@ -320,17 +320,17 @@ class Cov04NewProductsCampaignServiceTest {
         verify(emailQueue).enqueue(eq("es@test"), anyString(), eq(TEMPLATE), captor.capture());
         List<Map<String, Object>> categorias = (List<Map<String, Object>>) captor.getValue().get("categories");
         assertThat(categorias).hasSize(1);
-        assertThat(categorias.get(0)).containsEntry("url", TIENDA + "/catalog?categoryId=" + categoriaId);
-        List<Map<String, Object>> productos = (List<Map<String, Object>>) categorias.get(0).get("products");
-        assertThat(productos).hasSize(1);
-        assertThat(productos.get(0)).containsEntry("url", TIENDA + "/catalog/slug");
+        assertThat(categorias.get(0)).containsEntry("url", STORE + "/catalog?categoryId=" + categoryId);
+        List<Map<String, Object>> products = (List<Map<String, Object>>) categorias.get(0).get("products");
+        assertThat(products).hasSize(1);
+        assertThat(products.get(0)).containsEntry("url", STORE + "/catalog/slug");
     }
 
     @Test
-    void elCorreoVaEnElIdiomaDelUsuarioYSinIdiomaCaeAEspanol() {
-        catalogoConNovedades();
+    void theEmailUsesTheUserLanguageElseSpanish() {
+        catalogWithNewArrivals();
         when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
-                .thenReturn(List.of(usuario("en@test", "ES", "EN"), usuario("sin@test", "ES", null)));
+                .thenReturn(List.of(user("en@test", "ES", "EN"), user("sin@test", "ES", null)));
 
         service.sendForCountries(Set.of("ES"));
 
@@ -341,12 +341,12 @@ class Cov04NewProductsCampaignServiceTest {
     }
 
     @Test
-    void elModeloDeCategoriasSeConstruyeUnaVezPorIdiomaYNoPorUsuario() {
+    void theCategoryModelIsBuiltOncePerLanguageNotPerUser() {
         // Cada construcción es una consulta de productos por categoría: repetirla por usuario convierte
         // una campaña de 10.000 correos en 10.000 barridos del catálogo.
-        catalogoConNovedades();
+        catalogWithNewArrivals();
         when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
-                .thenReturn(List.of(usuario("a@test", "ES", "es"), usuario("b@test", "ES", "es")));
+                .thenReturn(List.of(user("a@test", "ES", "es"), user("b@test", "ES", "es")));
 
         assertThat(service.sendForCountries(Set.of("ES"))).isEqualTo(2);
         verify(storefrontRead, times(1)).productsByCategory(anyString(), anyInt(), anyInt(), anyString(), anyString());
@@ -355,11 +355,11 @@ class Cov04NewProductsCampaignServiceTest {
     // ── Correo de prueba del panel admin ─────────────────────────────────────────────────────────
 
     @Test
-    void elCorreoDePruebaIgnoraAudienciaYUsaLasPrimerasCategoriasConProductos() {
-        when(storefrontRead.categoriesFlat("fr")).thenReturn(List.of(categoria(categoriaId, "Mode")));
-        when(storefrontRead.productsByCategory(eq(categoriaId.toString()), anyInt(), anyInt(), eq("fr"), eq("newest")))
+    void theTestEmailIgnoresAudienceAndUsesTheFirstNonEmptyCategories() {
+        when(storefrontRead.categoriesFlat("fr")).thenReturn(List.of(category(categoryId, "Mode")));
+        when(storefrontRead.productsByCategory(eq(categoryId.toString()), anyInt(), anyInt(), eq("fr"), eq("newest")))
                 .thenReturn(new PageResponse<>(List.of(producto("T-shirt")), 0, 3, 1, 1));
-        when(storefrontRead.categoryDetail(categoriaId.toString(), "fr")).thenReturn(categoria(categoriaId, "Mode"));
+        when(storefrontRead.categoryDetail(categoryId.toString(), "fr")).thenReturn(category(categoryId, "Mode"));
         when(userRepository.findByEmail("qa@test")).thenReturn(Optional.empty());
 
         assertThat(service.sendTest("qa@test", "FR")).isTrue();
@@ -367,12 +367,12 @@ class Cov04NewProductsCampaignServiceTest {
         ArgumentCaptor<Map<String, Object>> captor = varsCaptor();
         verify(emailQueue).enqueue(eq("qa@test"), anyString(), eq(TEMPLATE_TEST), captor.capture());
         // Sin usuario registrado no hay token de baja: se enlaza la página de preferencias.
-        assertThat(captor.getValue()).containsEntry("unsubscribeUrl", TIENDA + "/account/email-preferences");
+        assertThat(captor.getValue()).containsEntry("unsubscribeUrl", STORE + "/account/email-preferences");
         verifyNoInteractions(productRepository);
     }
 
     @Test
-    void elCorreoDePruebaNoSeEnviaSiNoHayNadaQueEnsenar() {
+    void theTestEmailIsNotSentIfThereIsNothingToShow() {
         when(storefrontRead.categoriesFlat(anyString())).thenReturn(List.of());
 
         assertThat(service.sendTest("qa@test", null)).isFalse();

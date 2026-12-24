@@ -17,7 +17,7 @@ import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
-import com.nx036.dropshipping.common.application.service.EfectosTrasCommit;
+import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
 import com.nx036.dropshipping.domain.model.Payment;
@@ -109,7 +109,7 @@ class RechargeInitiationTest {
                 auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
                 stockService, mock(SupplierPurchaseService.class), opsAlertService, mock(OrderChargeService.class),
-                mock(CartService.class), mock(NotificationUseCase.class), new EfectosTrasCommit(null));
+                mock(CartService.class), mock(NotificationUseCase.class), new AfterCommitEffects(null));
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(mock(UserEntity.class)));
         Wallet w = new Wallet();
@@ -137,7 +137,7 @@ class RechargeInitiationTest {
     // ---------------------------------------------------------------- importe canónico
 
     @Test
-    void elImporteEnDolaresLoCalculaElBackendDesdeLoQueTecleoElUsuario() {
+    void theDollarAmountIsComputedByTheBackendFromWhatTheUserTyped() {
         // 25,00 € × 1,10 = 27,50 $. Aceptar el importe en dólares que manda el cliente permitiría
         // recargar mil pagando uno.
         Payment p = subject.initiateRecharge(userId, PaymentMethod.CARD, 999_999L, "EUR", new BigDecimal("25.00"), "k1",
@@ -147,14 +147,14 @@ class RechargeInitiationTest {
     }
 
     @Test
-    void sinImporteEnDivisaSeAceptaElDeDolaresPorCompatibilidad() {
+    void withoutCurrencyAmountTheDollarOneIsAcceptedForCompatibility() {
         Payment p = subject.initiateRecharge(userId, PaymentMethod.CARD, 5000L, null, null, "k1", null);
 
         assertThat(p.getAmountUsdCents()).isEqualTo(5000L);
     }
 
     @Test
-    void sinNingunImporteLaRecargaSeRechaza() {
+    void withoutAnyAmountTheTopUpIsRejected() {
         assertThatThrownBy(() -> subject.initiateRecharge(userId, PaymentMethod.CARD, null, "EUR", null, "k1", null))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("amount is required");
 
@@ -162,30 +162,30 @@ class RechargeInitiationTest {
     }
 
     @Test
-    void unImporteAceroONegativoNoCuentaComoImporte() {
+    void aZeroOrNegativeAmountDoesNotCountAsAnAmount() {
         // El importe negativo se construye FUERA de la lambda: dentro habría dos llamadas capaces de
         // lanzar y un formato mal escrito daría el test por bueno sin ejercitar la validación.
-        BigDecimal negativo = new BigDecimal("-5");
+        BigDecimal negative = new BigDecimal("-5");
 
         assertThatThrownBy(
                 () -> subject.initiateRecharge(userId, PaymentMethod.CARD, 0L, "EUR", BigDecimal.ZERO, "k1", null))
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(
-                () -> subject.initiateRecharge(userId, PaymentMethod.CARD, -100L, "EUR", negativo, "k1", null))
+                () -> subject.initiateRecharge(userId, PaymentMethod.CARD, -100L, "EUR", negative, "k1", null))
                 .isInstanceOf(BusinessException.class);
     }
 
     // ---------------------------------------------------------------- límites
 
     @Test
-    void noSeRecargaPorDebajoDelMinimoDeLaPasarela() {
+    void noTopUpBelowTheGatewayMinimum() {
         // Por debajo de 1,00 $ la comisión se come el importe; el intento sólo genera ruido.
         assertThatThrownBy(() -> subject.initiateRecharge(userId, PaymentMethod.CARD, 99L, null, null, "k1", null))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("Minimum recharge");
     }
 
     @Test
-    void noSeRecargaPorEncimaDelTope() {
+    void noTopUpAboveTheCap() {
         // Un tope alto pero finito: sin él, un error de tecleo o una petición manipulada abriría un cobro
         // desmesurado en la pasarela.
         assertThatThrownBy(
@@ -194,7 +194,7 @@ class RechargeInitiationTest {
     }
 
     @Test
-    void justoEnElMinimoSiSeAdmite() {
+    void exactlyTheMinimumIsAccepted() {
         assertThat(
                 subject.initiateRecharge(userId, PaymentMethod.CARD, 100L, null, null, "k1", null).getAmountUsdCents())
                 .isEqualTo(100L);
@@ -208,7 +208,7 @@ class RechargeInitiationTest {
             "PAYPAL, EUR, USD", // PayPal liquida siempre en dólares
             "USDT,   EUR, USDT" // cripto liquida en USDT sea cual sea la divisa mostrada
     })
-    void laDivisaDeCobroDependeDelMetodoYDeLaQueUseElComprador(String method, String display, String expected) {
+    void theChargeCurrencyDependsOnTheMethodAndTheBuyersCurrency(String method, String display, String expected) {
         Payment p = subject.initiateRecharge(userId, PaymentMethod.valueOf(method), null, display,
                 new BigDecimal("25.00"), "k1", null);
 
@@ -216,7 +216,7 @@ class RechargeInitiationTest {
     }
 
     @Test
-    void elSaldoSeAcreditaSiempreEnDolaresAunqueSeCobreEnEuros() {
+    void theBalanceIsAlwaysCreditedInDollarsEvenWhenChargedInEuros() {
         // El monedero es canónico en dólares; mezclar divisas en el saldo haría imposible cuadrarlo.
         Payment p = subject.initiateRecharge(userId, PaymentMethod.CARD, null, "EUR", new BigDecimal("25.00"), "k1",
                 null);
@@ -228,23 +228,23 @@ class RechargeInitiationTest {
     // ---------------------------------------------------------------- idempotencia y estado
 
     @Test
-    void reintentarConLaMismaClaveDevuelveLaRecargaYaAbiertaSinLlamarALaPasarela() {
+    void retryingWithTheSameKeyReturnsTheOpenTopUpWithoutCallingTheGateway() {
         // Sin esto, un doble clic en "Recargar" abre dos cobros por el mismo importe.
-        Payment ya = new Payment();
-        ya.setId(UUID.randomUUID());
+        Payment existing = new Payment();
+        existing.setId(UUID.randomUUID());
         // De quién es el cobro importa: la reutilización por clave es solo para quien lo abrió.
-        ya.setUserId(userId);
-        ya.setStatus(PaymentStatus.REQUIRES_ACTION);
-        when(paymentRepository.findByIdempotencyKey("k1")).thenReturn(Optional.of(ya));
+        existing.setUserId(userId);
+        existing.setStatus(PaymentStatus.REQUIRES_ACTION);
+        when(paymentRepository.findByIdempotencyKey("k1")).thenReturn(Optional.of(existing));
 
-        assertThat(subject.initiateRecharge(userId, PaymentMethod.CARD, 5000L, null, null, "k1", null)).isSameAs(ya);
+        assertThat(subject.initiateRecharge(userId, PaymentMethod.CARD, 5000L, null, null, "k1", null)).isSameAs(existing);
 
         verify(gateway, never()).initiate(any());
         verify(paymentRepository, never()).save(any());
     }
 
     @Test
-    void laRecargaQuedaEsperandoAccionDelUsuarioConLaReferenciaDeLaPasarela() {
+    void theTopUpAwaitsUserActionWithTheGatewayReference() {
         Payment p = subject.initiateRecharge(userId, PaymentMethod.CARD, 5000L, null, null, "k1", null);
 
         assertThat(p.getStatus()).isEqualTo(PaymentStatus.REQUIRES_ACTION);
@@ -253,7 +253,7 @@ class RechargeInitiationTest {
     }
 
     @Test
-    void unaRecargaDeUnUsuarioQueNoExisteNoAbreCobro() {
+    void aTopUpFromANonexistentUserOpensNoCharge() {
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> subject.initiateRecharge(userId, PaymentMethod.CARD, 5000L, null, null, "k1", null))
@@ -263,7 +263,7 @@ class RechargeInitiationTest {
     }
 
     @Test
-    void siLaPasarelaFallaSeAvisaAlResponsableYNoSeSilencia() {
+    void ifTheGatewayFailsTheOwnerIsNotifiedAndItIsNotSilenced() {
         when(gateway.initiate(any())).thenThrow(new IllegalStateException("stripe unreachable"));
 
         assertThatThrownBy(() -> subject.initiateRecharge(userId, PaymentMethod.CARD, 5000L, null, null, "k1", null))
@@ -275,7 +275,7 @@ class RechargeInitiationTest {
     // ---------------------------------------------------------------- cripto
 
     @Test
-    void unaRecargaEnCriptoLlevaDireccionCadenaYCaducidad() {
+    void aCryptoTopUpCarriesAddressChainAndExpiry() {
         // Sin caducidad, un pago que llega días después a la misma dirección se acreditaría a destiempo.
         when(gateway.initiate(any())).thenReturn(new PaymentGateway.InitiateResult("charge_1", null, null, "TX1abc...",
                 "TRC20", "https://qr/1", Map.of()));

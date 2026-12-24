@@ -37,7 +37,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class InboundShopWebhookController implements InboundShopWebhookApi {
 
-    private static final int MAX_REFERENCIA = 120;
+    private static final int MAX_REFERENCE = 120;
 
     private final ShopConnectionRepository shopRepo;
     private final ShopProductListingRepository listingRepo;
@@ -112,20 +112,20 @@ public class InboundShopWebhookController implements InboundShopWebhookApi {
      */
     private static String externalOrderId(JsonNode root, byte[] rawBody, String idempotencyKey) {
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            return referenciaQueCabe(idempotencyKey.trim());
+            return fittingReference(idempotencyKey.trim());
         }
         String fromPayload = text(root, "externalOrderId", "id");
-        return fromPayload != null ? referenciaQueCabe(fromPayload) : "shop-" + huella(rawBody);
+        return fromPayload != null ? fittingReference(fromPayload) : "shop-" + fingerprint(rawBody);
     }
 
     /** La columna admite 120 caracteres; recortar sin más haría iguales dos referencias distintas. */
-    private static String referenciaQueCabe(String referencia) {
-        return referencia.length() <= MAX_REFERENCIA ? referencia : huella(referencia.getBytes(StandardCharsets.UTF_8));
+    private static String fittingReference(String reference) {
+        return reference.length() <= MAX_REFERENCE ? reference : fingerprint(reference.getBytes(StandardCharsets.UTF_8));
     }
 
-    private static String huella(byte[] contenido) {
+    private static String fingerprint(byte[] content) {
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(contenido));
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

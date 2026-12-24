@@ -90,12 +90,12 @@ public class CurrencyRateService {
         // el cliente veía 2.776 ¥ la unidad y 11.102 ¥ por cuatro —dos yenes que no cuadran por más que
         // multiplique—. Redondeando aquí a los decimales reales de la moneda, lo que se enseña coincide
         // con lo que suma.
-        int decimales = fractionDigits(targetCode);
+        int decimals = fractionDigits(targetCode);
         if ("USD".equalsIgnoreCase(targetCode)) {
-            return amountUsd.setScale(decimales, RoundingMode.HALF_UP);
+            return amountUsd.setScale(decimals, RoundingMode.HALF_UP);
         }
-        return find(targetCode).map(r -> amountUsd.multiply(r.getRateVsUsd()).setScale(decimales, RoundingMode.HALF_UP))
-                .orElse(amountUsd.setScale(decimales, RoundingMode.HALF_UP));
+        return find(targetCode).map(r -> amountUsd.multiply(r.getRateVsUsd()).setScale(decimals, RoundingMode.HALF_UP))
+                .orElse(amountUsd.setScale(decimals, RoundingMode.HALF_UP));
     }
 
     /**

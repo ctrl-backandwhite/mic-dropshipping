@@ -13,7 +13,7 @@
 
     <groupId>com.nx036.dropshipping</groupId>
     <artifactId>dropshipping-parent</artifactId>
-    <version>0.1.0-alpha.23</version>
+    <version>0.1.0-alpha.24</version>
     <packaging>pom</packaging>
     <name>NexaDrop Backend</name>
     <description>Dropshipping platform backend (1688 + multi-supplier)</description>
@@ -89,7 +89,7 @@
         <thumbnailator.version>0.4.20</thumbnailator.version>
         <webp.imageio.version>0.11.0</webp.imageio.version>
         <liquibase.version>4.31.1</liquibase.version>
-        <!-- ICU: pinyin de los nombres y lugares chinos en la ingesta (RomanizadorChino). -->
+        <!-- ICU: pinyin de los nombres y lugares chinos en la ingesta (ChineseRomanizer). -->
         <icu4j.version>79.1</icu4j.version>
         <!-- XXE de jaxb-core (SNYK-JAVA-ORGGLASSFISHJAXB-20883142): lo cierra 4.0.10. Lo trae Hibernate;
              quitar esta línea cuando Spring Boot fije esa versión o una posterior. -->

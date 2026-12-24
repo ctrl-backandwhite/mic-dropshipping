@@ -27,7 +27,7 @@ import static org.mockito.Mockito.when;
  */
 class Cov08MarketingUnsubscribeServiceTest {
 
-    private static final String SECRETO = "secreto-de-pruebas";
+    private static final String SECRET = "secreto-de-pruebas";
 
     private UserRepository userRepository;
     private MarketingUnsubscribeService service;
@@ -38,91 +38,91 @@ class Cov08MarketingUnsubscribeServiceTest {
     void setUp() {
         userRepository = mock(UserRepository.class);
         // HmacVerifier real: la firma es la garantía que se quiere fijar, no un detalle a simular.
-        service = new MarketingUnsubscribeService(userRepository, new HmacVerifier(), SECRETO);
+        service = new MarketingUnsubscribeService(userRepository, new HmacVerifier(), SECRET);
     }
 
-    private UserEntity usuarioExistente(boolean optOutInicial) {
+    private UserEntity existingUser(boolean initialOptOut) {
         UserEntity u = new UserEntity();
         u.setId(userId);
         u.setEmail("cliente@nx.local");
-        u.setMarketingOptOut(optOutInicial);
+        u.setMarketingOptOut(initialOptOut);
         when(userRepository.findById(userId)).thenReturn(Optional.of(u));
         return u;
     }
 
-    private static String base64(String texto) {
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(texto.getBytes(StandardCharsets.UTF_8));
+    private static String base64(String text) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(text.getBytes(StandardCharsets.UTF_8));
     }
 
     @Test
-    void elEnlaceDelCorreoDaDeBajaAlUsuarioQueFirma() {
-        UserEntity usuario = usuarioExistente(false);
+    void theEmailLinkUnsubscribesTheSigningUser() {
+        UserEntity user = existingUser(false);
 
-        Optional<UserEntity> resultado = service.unsubscribe(service.tokenFor(userId));
+        Optional<UserEntity> result = service.unsubscribe(service.tokenFor(userId));
 
-        assertThat(resultado).containsSame(usuario);
-        assertThat(usuario.isMarketingOptOut()).isTrue();
-        verify(userRepository).save(usuario);
+        assertThat(result).containsSame(user);
+        assertThat(user.isMarketingOptOut()).isTrue();
+        verify(userRepository).save(user);
     }
 
     @Test
-    void elMismoEnlaceSirveParaVolverARecibirCampanas() {
-        UserEntity usuario = usuarioExistente(true);
+    void theSameLinkServesToReceiveCampaignsAgain() {
+        UserEntity user = existingUser(true);
 
         service.resubscribe(service.tokenFor(userId));
 
-        assertThat(usuario.isMarketingOptOut()).isFalse();
-        verify(userRepository).save(usuario);
+        assertThat(user.isMarketingOptOut()).isFalse();
+        verify(userRepository).save(user);
     }
 
     @Test
-    void unTokenConLaFirmaCambiadaNoDaDeBajaANadie() {
+    void aTokenWithAChangedSignatureUnsubscribesNobody() {
         // Es el ataque directo: coger el enlace propio y cambiar el identificador manteniendo la firma.
         String token = service.tokenFor(userId);
-        String firma = token.substring(token.lastIndexOf('.') + 1);
-        String manipulado = base64(UUID.randomUUID().toString()) + "." + firma;
+        String signature = token.substring(token.lastIndexOf('.') + 1);
+        String tampered = base64(UUID.randomUUID().toString()) + "." + signature;
 
-        assertThat(service.unsubscribe(manipulado)).isEmpty();
+        assertThat(service.unsubscribe(tampered)).isEmpty();
         verify(userRepository, never()).save(any());
     }
 
     @Test
-    void unTokenFirmadoConOtroSecretoNoVale() {
-        MarketingUnsubscribeService otroEntorno = new MarketingUnsubscribeService(userRepository, new HmacVerifier(),
+    void aTokenSignedWithAnotherSecretIsNotValid() {
+        MarketingUnsubscribeService otherEnvironment = new MarketingUnsubscribeService(userRepository, new HmacVerifier(),
                 "otro-secreto");
-        String tokenAjeno = otroEntorno.tokenFor(userId);
+        String foreignToken = otherEnvironment.tokenFor(userId);
 
-        assertThat(service.unsubscribe(tokenAjeno)).isEmpty();
+        assertThat(service.unsubscribe(foreignToken)).isEmpty();
         verify(userRepository, never()).findById(any());
     }
 
     @Test
-    void unTokenSinSeparadorSeDescarta() {
+    void aTokenWithoutSeparatorIsDiscarded() {
         assertThat(service.unsubscribe("token-sin-punto")).isEmpty();
     }
 
     @Test
-    void unTokenAusenteSeDescarta() {
+    void aMissingTokenIsDiscarded() {
         assertThat(service.unsubscribe(null)).isEmpty();
     }
 
     @Test
-    void unTokenConBase64InvalidoSeDescartaSinExcepcion() {
+    void aTokenWithInvalidBase64IsDiscardedWithoutException() {
         assertThat(service.unsubscribe("!!no-es-base64!!.deadbeef")).isEmpty();
     }
 
     @Test
-    void unTokenBienFirmadoPeroQueNoContieneUnIdentificadorSeDescarta() {
+    void aWellSignedTokenWithoutAnIdentifierIsDiscarded() {
         // El contenido va firmado, pero un token antiguo (o un secreto filtrado) podría traer basura:
         // convertirla a UUID reventaría con un 500 en un enlace público.
-        String contenido = "no-soy-un-uuid";
-        String firma = new HmacVerifier().sign(SECRETO, contenido.getBytes(StandardCharsets.UTF_8));
+        String content = "no-soy-un-uuid";
+        String signature = new HmacVerifier().sign(SECRET, content.getBytes(StandardCharsets.UTF_8));
 
-        assertThat(service.unsubscribe(base64(contenido) + "." + firma)).isEmpty();
+        assertThat(service.unsubscribe(base64(content) + "." + signature)).isEmpty();
     }
 
     @Test
-    void unTokenValidoDeUnUsuarioBorradoNoRompeElEnlace() {
+    void aValidTokenOfADeletedUserDoesNotBreakTheLink() {
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
 
         assertThat(service.unsubscribe(service.tokenFor(userId))).isEmpty();
@@ -130,7 +130,7 @@ class Cov08MarketingUnsubscribeServiceTest {
     }
 
     @Test
-    void elTokenLlevaElIdentificadorCodificadoYSuFirma() {
+    void theTokenCarriesTheEncodedIdentifierAndItsSignature() {
         String token = service.tokenFor(userId);
 
         assertThat(token).contains(".");

@@ -51,7 +51,7 @@ import static org.mockito.Mockito.when;
  * lo que hay que certificar es el CONTENIDO del mensaje, no el diálogo SMTP. Con el doble se inspecciona
  * el mismo objeto que se entregaría al servidor, sin depender de un contenedor extra ni de esperas.
  *
- * <p>Los mensajes capturados se vuelven a SERIALIZAR y a leer ({@link #reserializar}) antes de
+ * <p>Los mensajes capturados se vuelven a SERIALIZAR y a leer ({@link #reserialize}) antes de
  * examinarlos: así se comprueba el correo tal y como viaja (cabeceras actualizadas, cuerpo codificado
  * en quoted-printable/base64), que es donde se rompen los acentos y el chino, y no el objeto en memoria.
  */
@@ -59,7 +59,7 @@ import static org.mockito.Mockito.when;
 // sustituir el sender por un doble no queda ninguno y el arranque fallaba con "'beans' must not be
 // empty". Aquí no se mide la salud de nada, así que se apaga ese indicador.
 @TestPropertySource(properties = "management.health.mail.enabled=false")
-@Import(EmailITSupport.PlanificadorInerte.class)
+@Import(EmailITSupport.InertScheduler.class)
 abstract class EmailITSupport extends BaseIntegration {
 
     /**
@@ -70,24 +70,24 @@ abstract class EmailITSupport extends BaseIntegration {
      * los provoca el test llamando a {@link EmailQueueService#dispatchPending()} cuando toca.
      */
     @TestConfiguration
-    static class PlanificadorInerte {
+    static class InertScheduler {
 
         @Bean
         TaskScheduler taskScheduler() {
-            ScheduledThreadPoolExecutor inerte = new ScheduledThreadPoolExecutor(1);
+            ScheduledThreadPoolExecutor inert = new ScheduledThreadPoolExecutor(1);
             // Apagado + política de descarte: toda tarea programada se rechaza en silencio (no se ejecuta
             // ni revienta a quien la programa).
-            inerte.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
-            inerte.shutdown();
-            return new ConcurrentTaskScheduler(inerte);
+            inert.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
+            inert.shutdown();
+            return new ConcurrentTaskScheduler(inert);
         }
     }
 
     /** Sesión sin propiedades: solo hace falta para construir/parsear mensajes, nunca para conectar. */
     private static final Session SESION = Session.getInstance(new Properties());
 
-    /** Contador para direcciones IP distintas por petición (ver {@link #ipDeCliente()}). */
-    private static final AtomicInteger CLIENTE = new AtomicInteger();
+    /** Contador para direcciones IP distintas por petición (ver {@link #clientIp()}). */
+    private static final AtomicInteger CLIENT = new AtomicInteger();
 
     @MockitoBean
     protected JavaMailSender mailSender;
@@ -104,7 +104,7 @@ abstract class EmailITSupport extends BaseIntegration {
     protected EmailQueueService emailQueue;
 
     @BeforeEach
-    void prepararBuzon() {
+    void prepareMailbox() {
         // Cada llamada crea un mensaje NUEVO: si se devolviera siempre el mismo, dos correos del mismo
         // test escribirían encima del anterior y las aserciones mirarían un mensaje mezclado.
         when(mailSender.createMimeMessage()).thenAnswer(invocation -> new MimeMessage(SESION));
@@ -113,42 +113,42 @@ abstract class EmailITSupport extends BaseIntegration {
     /* ==================== disparo del envío ==================== */
 
     /** Provoca el barrido de la cola: es lo que convierte las filas PENDING en correos enviados. */
-    protected void despacharCola() {
+    protected void dispatchQueue() {
         emailQueue.dispatchPending();
     }
 
     /* ==================== lectura del buzón ==================== */
 
     /** Todos los mensajes entregados al servidor, tal y como viajarían por el cable. */
-    protected List<MimeMessage> correosEnviados() {
+    protected List<MimeMessage> sentEmails() {
         ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
         // atLeast(0): aquí no se verifica un número de envíos, solo se recogen los que haya habido.
         verify(mailSender, atLeast(0)).send(captor.capture());
-        return captor.getAllValues().stream().map(EmailITSupport::reserializar).toList();
+        return captor.getAllValues().stream().map(EmailITSupport::reserialize).toList();
     }
 
     /** Los correos dirigidos a un destinatario concreto, en orden de envío. */
-    protected List<MimeMessage> correosPara(String destinatario) {
-        List<MimeMessage> suyos = new ArrayList<>();
-        for (MimeMessage msg : correosEnviados()) {
-            if (destinatario.equalsIgnoreCase(destinatarioDe(msg))) {
-                suyos.add(msg);
+    protected List<MimeMessage> emailsFor(String recipient) {
+        List<MimeMessage> itsOwnOnes = new ArrayList<>();
+        for (MimeMessage msg : sentEmails()) {
+            if (recipient.equalsIgnoreCase(recipientOf(msg))) {
+                itsOwnOnes.add(msg);
             }
         }
-        return suyos;
+        return itsOwnOnes;
     }
 
     /** El único correo que debería haber recibido ese destinatario; falla si hay cero o más de uno. */
-    protected MimeMessage unicoCorreoPara(String destinatario) {
-        List<MimeMessage> suyos = correosPara(destinatario);
-        if (suyos.size() != 1) {
-            throw new AssertionError("Se esperaba exactamente 1 correo para " + destinatario + " y hay " + suyos.size()
-                    + " (asuntos: " + suyos.stream().map(EmailITSupport::asuntoDe).toList() + ")");
+    protected MimeMessage onlyEmailFor(String recipient) {
+        List<MimeMessage> itsOwnOnes = emailsFor(recipient);
+        if (itsOwnOnes.size() != 1) {
+            throw new AssertionError("Se esperaba exactamente 1 correo para " + recipient + " y hay " + itsOwnOnes.size()
+                    + " (asuntos: " + itsOwnOnes.stream().map(EmailITSupport::subjectOf).toList() + ")");
         }
-        return suyos.get(0);
+        return itsOwnOnes.get(0);
     }
 
-    protected static String destinatarioDe(MimeMessage msg) {
+    protected static String recipientOf(MimeMessage msg) {
         try {
             return msg.getRecipients(MimeMessage.RecipientType.TO)[0].toString();
         } catch (Exception e) {
@@ -156,7 +156,7 @@ abstract class EmailITSupport extends BaseIntegration {
         }
     }
 
-    protected static String asuntoDe(MimeMessage msg) {
+    protected static String subjectOf(MimeMessage msg) {
         try {
             return msg.getSubject();
         } catch (Exception e) {
@@ -164,7 +164,7 @@ abstract class EmailITSupport extends BaseIntegration {
         }
     }
 
-    protected static String remitenteDe(MimeMessage msg) {
+    protected static String senderOf(MimeMessage msg) {
         try {
             return msg.getFrom()[0].toString();
         } catch (Exception e) {
@@ -173,12 +173,12 @@ abstract class EmailITSupport extends BaseIntegration {
     }
 
     /** Cuerpo HTML del correo (concatenado si viniera troceado), ya decodificado a texto. */
-    protected static String cuerpoHtml(MimeMessage msg) {
+    protected static String htmlBody(MimeMessage msg) {
         StringBuilder html = new StringBuilder();
-        recorrer(msg, parte -> {
+        walk(msg, part -> {
             try {
-                if (parte.isMimeType("text/html")) {
-                    html.append(String.valueOf(parte.getContent()));
+                if (part.isMimeType("text/html")) {
+                    html.append(String.valueOf(part.getContent()));
                 }
             } catch (Exception e) {
                 throw new IllegalStateException("No se pudo leer una parte del correo", e);
@@ -188,27 +188,27 @@ abstract class EmailITSupport extends BaseIntegration {
     }
 
     /** Partes que el mensaje lleva pegadas (imágenes inline y ficheros adjuntos), sin el cuerpo HTML. */
-    protected static List<Part> partesAdjuntas(MimeMessage msg) {
-        List<Part> partes = new ArrayList<>();
-        recorrer(msg, parte -> {
+    protected static List<Part> attachedParts(MimeMessage msg) {
+        List<Part> parts = new ArrayList<>();
+        walk(msg, part -> {
             try {
-                if (!parte.isMimeType("text/html") && !parte.isMimeType("text/plain")) {
-                    partes.add(parte);
+                if (!part.isMimeType("text/html") && !part.isMimeType("text/plain")) {
+                    parts.add(part);
                 }
             } catch (Exception e) {
                 throw new IllegalStateException("No se pudo leer una parte del correo", e);
             }
         });
-        return partes;
+        return parts;
     }
 
     /** La imagen incrustada con ese Content-ID, o null si el correo no la lleva dentro. */
-    protected static Part parteConCid(MimeMessage msg, String cid) {
-        for (Part parte : partesAdjuntas(msg)) {
+    protected static Part partWithCid(MimeMessage msg, String cid) {
+        for (Part part : attachedParts(msg)) {
             try {
-                String[] cabecera = parte.getHeader("Content-ID");
-                if (cabecera != null && cabecera.length > 0 && ("<" + cid + ">").equals(cabecera[0])) {
-                    return parte;
+                String[] header = part.getHeader("Content-ID");
+                if (header != null && header.length > 0 && ("<" + cid + ">").equals(header[0])) {
+                    return part;
                 }
             } catch (Exception e) {
                 throw new IllegalStateException("No se pudo leer el Content-ID de una parte", e);
@@ -218,53 +218,53 @@ abstract class EmailITSupport extends BaseIntegration {
     }
 
     /** Ficheros adjuntos propiamente dichos (disposición ATTACHMENT), p. ej. el PDF de la factura. */
-    protected static List<Part> ficherosAdjuntos(MimeMessage msg) {
-        List<Part> adjuntos = new ArrayList<>();
-        for (Part parte : partesAdjuntas(msg)) {
+    protected static List<Part> attachedFiles(MimeMessage msg) {
+        List<Part> attachments = new ArrayList<>();
+        for (Part part : attachedParts(msg)) {
             try {
-                if (Part.ATTACHMENT.equalsIgnoreCase(parte.getDisposition())) {
-                    adjuntos.add(parte);
+                if (Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition())) {
+                    attachments.add(part);
                 }
             } catch (Exception e) {
                 throw new IllegalStateException("No se pudo leer la disposición de una parte", e);
             }
         }
-        return adjuntos;
+        return attachments;
     }
 
     /** Tipo MIME declarado de una parte ("image/jpeg", "application/pdf"…). */
-    protected static String tipoMimeDe(Part parte) {
+    protected static String mimeTypeOf(Part part) {
         try {
-            return parte.getContentType();
+            return part.getContentType();
         } catch (Exception e) {
             throw new IllegalStateException("No se pudo leer el tipo de una parte", e);
         }
     }
 
     /** Disposición de la parte: {@code inline} (imagen del cuerpo) o {@code attachment} (fichero). */
-    protected static String disposicionDe(Part parte) {
+    protected static String dispositionOf(Part part) {
         try {
-            return parte.getDisposition();
+            return part.getDisposition();
         } catch (Exception e) {
             throw new IllegalStateException("No se pudo leer la disposición de una parte", e);
         }
     }
 
     /** Nombre con el que el cliente de correo enseñará/guardará la parte. */
-    protected static String nombreDe(Part parte) {
+    protected static String nameOf(Part part) {
         try {
-            return parte.getFileName();
+            return part.getFileName();
         } catch (Exception e) {
             throw new IllegalStateException("No se pudo leer el nombre de una parte", e);
         }
     }
 
     /** Bytes de una parte, para comprobar que el adjunto no viaja vacío. */
-    protected static byte[] bytesDe(Part parte) {
+    protected static byte[] bytesDe(Part part) {
         try {
-            ByteArrayOutputStream salida = new ByteArrayOutputStream();
-            parte.getInputStream().transferTo(salida);
-            return salida.toByteArray();
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            part.getInputStream().transferTo(output);
+            return output.toByteArray();
         } catch (Exception e) {
             throw new IllegalStateException("No se pudieron leer los bytes de un adjunto", e);
         }
@@ -276,8 +276,8 @@ abstract class EmailITSupport extends BaseIntegration {
      * Extrae el primer valor que casa con el patrón dentro del cuerpo (enlaces de activación, tokens de
      * baja…). Devuelve null si no aparece, para que el test pueda afirmar también la ausencia.
      */
-    protected static String extraer(String texto, String regex) {
-        Matcher m = Pattern.compile(regex).matcher(texto);
+    protected static String extract(String text, String regex) {
+        Matcher m = Pattern.compile(regex).matcher(text);
         return m.find() ? m.group(1) : null;
     }
 
@@ -286,8 +286,8 @@ abstract class EmailITSupport extends BaseIntegration {
      * literal con "&" ("Ver pedido & factura") aparece en el cuerpo como {@code &amp;}: comparar contra
      * el texto crudo daría un fallo que no lo es.
      */
-    protected static String comoSeVeEnElHtml(String texto) {
-        return texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    protected static String comoSeVeEnElHtml(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     /**
@@ -295,24 +295,24 @@ abstract class EmailITSupport extends BaseIntegration {
      * sin esto, a partir del sexto caso de la suite el servidor respondería 429 y el test estaría
      * midiendo el limitador en vez del correo. Cada caso es, de hecho, un cliente distinto.
      */
-    protected static String ipDeCliente() {
-        return "203.0.113." + (CLIENTE.incrementAndGet() % 250 + 1);
+    protected static String clientIp() {
+        return "203.0.113." + (CLIENT.incrementAndGet() % 250 + 1);
     }
 
     /** PNG real (no unos bytes cualesquiera): la miniatura del correo se genera con ImageIO. */
-    protected static byte[] pngDePrueba(int lado) {
-        BufferedImage imagen = new BufferedImage(lado, lado, BufferedImage.TYPE_INT_RGB);
-        Graphics2D g = imagen.createGraphics();
+    protected static byte[] testPng(int side) {
+        BufferedImage image = new BufferedImage(side, side, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
         try {
             g.setColor(new Color(0x0C4A97));
-            g.fillRect(0, 0, lado, lado);
+            g.fillRect(0, 0, side, side);
         } finally {
             g.dispose();
         }
         try {
-            ByteArrayOutputStream salida = new ByteArrayOutputStream();
-            ImageIO.write(imagen, "png", salida);
-            return salida.toByteArray();
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            ImageIO.write(image, "png", output);
+            return output.toByteArray();
         } catch (Exception e) {
             throw new IllegalStateException("No se pudo generar la imagen de prueba", e);
         }
@@ -325,7 +325,7 @@ abstract class EmailITSupport extends BaseIntegration {
      * examina después es el correo REAL —con sus cabeceras ya calculadas y su cuerpo codificado—, no el
      * objeto a medio construir que quedó en memoria.
      */
-    private static MimeMessage reserializar(MimeMessage original) {
+    private static MimeMessage reserialize(MimeMessage original) {
         try {
             ByteArrayOutputStream cable = new ByteArrayOutputStream();
             original.writeTo(cable);
@@ -336,22 +336,22 @@ abstract class EmailITSupport extends BaseIntegration {
     }
 
     /** Recorre en profundidad todas las partes hoja del mensaje. */
-    private static void recorrer(Part parte, Consumer<Part> visitante) {
+    private static void walk(Part part, Consumer<Part> visitor) {
         try {
-            Object contenido = parte.getContent();
-            if (contenido instanceof Multipart multiparte) {
-                for (int i = 0; i < multiparte.getCount(); i++) {
-                    BodyPart hija = multiparte.getBodyPart(i);
-                    recorrer(hija, visitante);
+            Object content = part.getContent();
+            if (content instanceof Multipart multipart) {
+                for (int i = 0; i < multipart.getCount(); i++) {
+                    BodyPart child = multipart.getBodyPart(i);
+                    walk(child, visitor);
                 }
                 return;
             }
         } catch (Exception e) {
             // Una parte binaria sin DataContentHandler (p. ej. application/pdf) no se puede "abrir":
             // no es multiparte, así que se trata como hoja y se visita igual.
-            visitante.accept(parte);
+            visitor.accept(part);
             return;
         }
-        visitante.accept(parte);
+        visitor.accept(part);
     }
 }

@@ -135,7 +135,7 @@ class Cov05AffiliateLifecycleTest {
     @ParameterizedTest
     @CsvSource({"ADMIN", "OPERATOR"})
     @DisplayName("una cuenta de administración nunca puede darse de alta como afiliado")
-    void lasCuentasDeAdministracionNoPuedenSerAfiliados(String role) {
+    void adminAccountsCannotBeAffiliates(String role) {
         UserEntity staff = customer();
         staff.setRole(UserRole.valueOf(role));
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(staff));
@@ -148,7 +148,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("un usuario que no existe no puede convertirse en afiliado")
-    void unUsuarioInexistenteNoPuedeHacerseAfiliado() {
+    void aMissingUserCannotBecomeAnAffiliate() {
         when(userRepository.findById(USER_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.getOrCreateForUser(USER_ID)).isInstanceOf(NotFoundException.class);
@@ -156,7 +156,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("el alta crea el afiliado PENDIENTE de aprobación y su primer código de referido")
-    void elAltaCreaAfiliadoPendienteConSuPrimerCodigo() {
+    void signupCreatesAPendingAffiliateWithItsFirstCode() {
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(customer()));
         when(affiliateRepo.findByUser_Id(USER_ID)).thenReturn(Optional.empty());
         when(codeRepo.findByAffiliateIdOrderByCreatedAtAsc(any())).thenReturn(List.of());
@@ -176,7 +176,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("un afiliado que ya tiene códigos no recibe otro al releerlo")
-    void obtenerUnAfiliadoExistenteNoDuplicaSuCodigo() {
+    void gettingAnExistingAffiliateDoesNotDuplicateItsCode() {
         UserEntity owner = customer();
         AffiliateEntity existing = existingAffiliate(owner);
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(owner));
@@ -195,7 +195,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("el código se saca del nombre visible, sin acentos ni símbolos y como mucho 8 letras")
-    void elCodigoSeSanitizaYSeAcortaAOchoCaracteres() {
+    void theCodeIsSanitizedAndCutToEightCharacters() {
         UserEntity u = customer();
         u.setDisplayName("María Ñ Pérez-López!!");
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(u));
@@ -210,7 +210,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("sin nombre visible el código se saca del email")
-    void sinNombreVisibleElCodigoSeSacaDelEmail() {
+    void withoutDisplayNameTheCodeComesFromTheEmail() {
         UserEntity u = customer();
         u.setDisplayName(null);
         u.setEmail("juan.perez@example.com");
@@ -225,7 +225,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("un nombre sin letras ni dígitos cae a la semilla genérica 'ref'")
-    void unNombreSinLetrasCaeALaSemillaGenerica() {
+    void aNameWithoutLettersFallsBackToTheGenericSeed() {
         UserEntity u = customer();
         u.setDisplayName("***");
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(u));
@@ -239,7 +239,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("un código ya usado se descarta y se reintenta con otro")
-    void unCodigoYaUsadoSeReintenta() {
+    void anAlreadyUsedCodeIsRetried() {
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(customer()));
         when(affiliateRepo.findByUser_Id(USER_ID)).thenReturn(Optional.empty());
         when(codeRepo.findByAffiliateIdOrderByCreatedAtAsc(any())).thenReturn(List.of());
@@ -256,7 +256,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("unirse al programa sella la aceptación de términos una sola vez")
-    void unirseAlProgramaSellaLosTerminosUnaSolaVez() {
+    void joiningTheProgramStampsTheTermsOnlyOnce() {
         UserEntity owner = customer();
         AffiliateEntity existing = existingAffiliate(owner);
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(owner));
@@ -276,7 +276,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("el aviso al staff identifica al nuevo afiliado (nombre, email, país y empresa)")
-    void elAvisoAlStaffIdentificaAlNuevoAfiliado() {
+    void theStaffNoticeIdentifiesTheNewAffiliate() {
         UserEntity owner = customer();
         owner.setDisplayName(null);
         owner.setFirstName("Ana");
@@ -312,7 +312,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("el aviso de nuevo afiliado NO se envía a los clientes, solo al staff")
-    void elAvisoDeNuevoAfiliadoNoVaALosClientes() {
+    void theNewAffiliateNoticeDoesNotGoToCustomers() {
         UserEntity owner = customer();
         UserEntity otherCustomer = new UserEntity();
         otherCustomer.setId(UUID.fromString("44444444-4444-4444-4444-444444444444"));
@@ -336,7 +336,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("si falla el envío de la notificación, el alta en el programa se completa igual")
-    void unFalloAlNotificarNoTumbaElAlta() {
+    void aNotificationFailureDoesNotBreakSignup() {
         UserEntity owner = customer();
         AffiliateEntity existing = existingAffiliate(owner);
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(owner));
@@ -352,7 +352,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("la notificación del afiliado sale marcada como marketing y con enlace a su panel")
-    void laNotificacionDelAfiliadoLlevaEnlaceASuPanel() {
+    void theAffiliateNotificationLinksToTheirPanel() {
         UserEntity owner = customer();
         owner.setLanguage("pt");
         AffiliateEntity existing = existingAffiliate(owner);
@@ -372,7 +372,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("sin idioma en el perfil, el correo del afiliado sale en español")
-    void sinIdiomaEnElPerfilElCorreoSaleEnEspanol() {
+    void withoutProfileLanguageTheEmailGoesInSpanish() {
         UserEntity owner = customer();
         owner.setLanguage(null);
         AffiliateEntity existing = existingAffiliate(owner);
@@ -390,7 +390,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("no se pueden crear códigos para un afiliado que no existe")
-    void anadirCodigoAUnAfiliadoInexistenteFalla() {
+    void addingACodeToAMissingAffiliateFails() {
         when(affiliateRepo.findById(AFFILIATE_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.addCode(AFFILIATE_ID, "Instagram")).isInstanceOf(NotFoundException.class);
@@ -399,7 +399,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("un código sin etiqueta se guarda como 'Link' y activo")
-    void unCodigoSinEtiquetaSeLlamaLink() {
+    void aCodeWithoutLabelIsCalledLink() {
         when(affiliateRepo.findById(AFFILIATE_ID)).thenReturn(Optional.of(existingAffiliate(customer())));
 
         AffiliateReferralCodeEntity created = service.addCode(AFFILIATE_ID, null);
@@ -411,7 +411,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("desactivar un código que no existe falla en vez de crearlo")
-    void desactivarUnCodigoInexistenteFalla() {
+    void deactivatingAMissingCodeFails() {
         UUID codeId = UUID.randomUUID();
         when(codeRepo.findById(codeId)).thenReturn(Optional.empty());
 
@@ -420,7 +420,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("desactivar un código propio lo deja inactivo y lo persiste")
-    void desactivarUnCodigoPropioLoPersiste() {
+    void deactivatingOwnCodePersistsIt() {
         UUID codeId = UUID.randomUUID();
         AffiliateEntity mine = existingAffiliate(customer());
         AffiliateReferralCodeEntity c = AffiliateReferralCodeEntity.builder().affiliate(mine).code("ref-1").active(true)
@@ -439,7 +439,7 @@ class Cov05AffiliateLifecycleTest {
     @ParameterizedTest
     @ValueSource(strings = {"BORRADO", "", "activo"})
     @DisplayName("un estado de afiliado desconocido se rechaza")
-    void unEstadoDeAfiliadoDesconocidoSeRechaza(String status) {
+    void anUnknownAffiliateStatusIsRejected(String status) {
         assertThatThrownBy(() -> service.setAffiliateStatus(AFFILIATE_ID, status))
                 .isInstanceOf(BusinessException.class);
         verify(affiliateRepo, never()).save(any());
@@ -447,14 +447,14 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("un estado nulo se rechaza igual que uno inválido")
-    void unEstadoNuloSeRechaza() {
+    void aNullStatusIsRejected() {
         assertThatThrownBy(() -> service.setAffiliateStatus(AFFILIATE_ID, null)).isInstanceOf(BusinessException.class);
     }
 
     @ParameterizedTest
     @CsvSource({"ACTIVE,true", "PENDING,false", "SUSPENDED,false"})
     @DisplayName("solo el estado ACTIVE deja al afiliado operativo")
-    void soloElEstadoActivoDejaAlAfiliadoOperativo(String requested, boolean expectedActive) {
+    void onlyTheActiveStatusMakesTheAffiliateOperational(String requested, boolean expectedActive) {
         AffiliateEntity a = existingAffiliate(customer());
         when(affiliateRepo.findById(AFFILIATE_ID)).thenReturn(Optional.of(a));
 
@@ -468,7 +468,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("el estado admite espacios y minúsculas (se normaliza antes de validar)")
-    void elEstadoSeNormalizaAntesDeValidar() {
+    void theStatusIsNormalizedBeforeValidating() {
         AffiliateEntity a = existingAffiliate(customer());
         when(affiliateRepo.findById(AFFILIATE_ID)).thenReturn(Optional.of(a));
 
@@ -480,7 +480,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("no se puede cambiar el estado de un afiliado inexistente")
-    void noSePuedeCambiarElEstadoDeUnAfiliadoInexistente() {
+    void theStatusOfAMissingAffiliateCannotBeChanged() {
         when(affiliateRepo.findById(AFFILIATE_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.setAffiliateStatus(AFFILIATE_ID, "SUSPENDED"))
@@ -491,7 +491,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("sin fila guardada, el programa arranca con los valores por defecto")
-    void sinFilaGuardadaSeUsanLosValoresPorDefecto() {
+    void withoutAStoredRowDefaultsAreUsed() {
         when(configRepo.findFirstByOrderByCreatedAtAsc()).thenReturn(Optional.empty());
 
         AffiliateProgramConfigEntity cfg = service.config();
@@ -505,7 +505,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("actualizar la configuración solo cambia los campos que llegan con valor")
-    void actualizarLaConfiguracionSoloCambiaLoQueLlega() {
+    void updatingSettingsOnlyChangesWhatIsSent() {
         AffiliateProgramConfigEntity stored = storedConfig();
         when(configRepo.findFirstByOrderByCreatedAtAsc()).thenReturn(Optional.of(stored));
 
@@ -523,7 +523,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("una divisa en blanco no borra la divisa de liquidación")
-    void unaDivisaEnBlancoNoBorraLaDivisa() {
+    void aBlankCurrencyDoesNotEraseTheCurrency() {
         AffiliateProgramConfigEntity stored = storedConfig();
         when(configRepo.findFirstByOrderByCreatedAtAsc()).thenReturn(Optional.of(stored));
 
@@ -534,7 +534,7 @@ class Cov05AffiliateLifecycleTest {
 
     @Test
     @DisplayName("el descuento del comprador referido está fijado en el 10 %")
-    void elDescuentoDelCompradorReferidoEsElDiezPorCiento() {
+    void theReferredBuyerDiscountIsTenPercent() {
         assertThat(service.referralDiscountPercent()).isEqualTo(10);
     }
 }

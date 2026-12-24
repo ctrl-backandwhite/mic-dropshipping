@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.infrastructure.persistence.mapper;
 
-import com.nx036.dropshipping.application.service.TextoDelProveedor;
+import com.nx036.dropshipping.application.service.SupplierText;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
@@ -162,14 +162,14 @@ public interface OrderEntityMapper {
 
     List<OrderItem> toItemDomainList(List<OrderItemEntity> items);
 
-    @Mapping(target = "clase", source = "clase")
+    @Mapping(target = "itemClass", source = "itemClass")
     @Mapping(target = "carrier", source = "carrier")
     @Mapping(target = "channelCode", source = "channelCode")
     @Mapping(target = "channelName", source = "channelName")
     @Mapping(target = "amountCents", source = "amountCents")
-    OrderShippingGroup toGroupDomain(OrderShippingGroupEntity grupo);
+    OrderShippingGroup toGroupDomain(OrderShippingGroupEntity group);
 
-    List<OrderShippingGroup> toGroupDomainList(List<OrderShippingGroupEntity> grupos);
+    List<OrderShippingGroup> toGroupDomainList(List<OrderShippingGroupEntity> groups);
 
     /**
      * Nombre legible de la variante para mostrar en carrito/checkout/factura.
@@ -203,12 +203,12 @@ public interface OrderEntityMapper {
         }
         StringBuilder sb = new StringBuilder();
         for (String val : v.getOptions().values()) {
-            String limpio = TextoDelProveedor.limpia(val);
-            if (limpio != null) {
+            String cleaned = SupplierText.clean(val);
+            if (cleaned != null) {
                 if (!sb.isEmpty()) {
                     sb.append(" / ");
                 }
-                sb.append(limpio);
+                sb.append(cleaned);
             }
         }
         return sb.isEmpty() ? null : sb.toString();

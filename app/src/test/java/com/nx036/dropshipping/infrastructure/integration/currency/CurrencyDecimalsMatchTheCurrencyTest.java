@@ -43,7 +43,7 @@ class CurrencyDecimalsMatchTheCurrencyTest {
     }
 
     /** Deja una única tasa en la caché del servicio, que es de donde lee la conversión. */
-    private void tasa(String code, String rate) {
+    private void rate(String code, String rate) {
         CurrencyRateEntity e = new CurrencyRateEntity();
         e.setCode(code);
         e.setRateVsUsd(new BigDecimal(rate));
@@ -56,54 +56,54 @@ class CurrencyDecimalsMatchTheCurrencyTest {
             // moneda, tasa frente al dólar, decimales que admite
             "JPY, 163.508502, 0", "CLP, 934.879702, 0", "KRW, 1445.619838, 0", "EUR, 0.87717, 2", "GBP, 0.751900, 2",
             "MXN, 17.450000, 2",})
-    void cadaMonedaSeRedondeaASusDecimales(String moneda, String tasa, int decimales) {
-        tasa(moneda, tasa);
+    void eachCurrencyIsRoundedToItsDecimals(String currency, String rate, int decimals) {
+        rate(currency, rate);
 
-        BigDecimal importe = service.usdTo(new BigDecimal("16.98"), moneda);
+        BigDecimal amount = service.usdTo(new BigDecimal("16.98"), currency);
 
-        assertThat(importe.scale()).isEqualTo(decimales);
+        assertThat(amount.scale()).isEqualTo(decimals);
     }
 
     @Test
-    void enYenesLaLineaEsUnMultiploExactoDeLaUnidadQueSeEnsena() {
-        tasa("JPY", "163.508502");
+    void inYenTheLineIsAnExactMultipleOfTheUnitShown() {
+        rate("JPY", "163.508502");
 
-        BigDecimal unidad = service.usdTo(new BigDecimal("16.98"), "JPY");
-        BigDecimal linea = unidad.multiply(BigDecimal.valueOf(4));
+        BigDecimal unit = service.usdTo(new BigDecimal("16.98"), "JPY");
+        BigDecimal linea = unit.multiply(BigDecimal.valueOf(4));
 
         // La línea del carrito se calcula multiplicando la unidad YA convertida (así lo hace cartQuote),
         // no convirtiendo el total: por eso lo que se enseña cuadra al multiplicarlo. Lo que fallaba era
         // que la unidad se guardaba con céntimos que el yen no tiene (2775,53) y al pintarla salía 2.776,
         // mientras la línea seguía calculándose con los 2775,53 → 11.102 en vez de 11.104.
-        assertThat(unidad.scale()).isZero();
-        assertThat(unidad).isEqualByComparingTo(new BigDecimal("2776"));
+        assertThat(unit.scale()).isZero();
+        assertThat(unit).isEqualByComparingTo(new BigDecimal("2776"));
         assertThat(linea).isEqualByComparingTo(new BigDecimal("11104"));
     }
 
     @Test
-    void enPesosChilenosTampocoHayCentimos() {
-        tasa("CLP", "934.879702");
+    void chileanPesosHaveNoCentsEither() {
+        rate("CLP", "934.879702");
 
-        BigDecimal unidad = service.usdTo(new BigDecimal("16.98"), "CLP");
+        BigDecimal unit = service.usdTo(new BigDecimal("16.98"), "CLP");
 
-        assertThat(unidad.scale()).isZero();
-        assertThat(unidad.multiply(BigDecimal.valueOf(4)).stripTrailingZeros().scale()).isLessThanOrEqualTo(0);
+        assertThat(unit.scale()).isZero();
+        assertThat(unit.multiply(BigDecimal.valueOf(4)).stripTrailingZeros().scale()).isLessThanOrEqualTo(0);
     }
 
     @Test
-    void enEurosSiguenSiendoDosDecimales() {
-        tasa("EUR", "0.87717");
+    void inEurosItIsStillTwoDecimals() {
+        rate("EUR", "0.87717");
 
         assertThat(service.usdTo(new BigDecimal("16.98"), "EUR")).isEqualByComparingTo(new BigDecimal("14.89"));
     }
 
     @Test
-    void elDolarNoNecesitaTasaYConservaSusDosDecimales() {
+    void theDollarNeedsNoRateAndKeepsItsTwoDecimals() {
         assertThat(service.usdTo(new BigDecimal("16.985"), "USD")).isEqualByComparingTo(new BigDecimal("16.99"));
     }
 
     @Test
-    void unaMonedaDesconocidaSeTrataComoDeDosDecimales() {
+    void anUnknownCurrencyIsTreatedAsTwoDecimals() {
         // Ante un código que la JDK no reconoce se asumen dos decimales, que es lo más común y lo que se
         // aplicaba antes a todas.
         when(repo.findAll()).thenReturn(List.of());

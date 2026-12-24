@@ -51,7 +51,7 @@ producto (nulo = hereda; cero = cero propio). Van como líneas propias, **sin fa
 con el tramo**, dentro del precio base (el suelo) y restados de la ganancia. Contrato:
 `docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md`.
 
-**Un cambio de precio llega a todas las réplicas por Redis pub/sub** (`InvalidacionDePreciosEntreReplicas`,
+**Un cambio de precio llega a todas las réplicas por Redis pub/sub** (`CrossReplicaPriceInvalidation`,
 28-nov-2026): las cachés de precio son locales a cada réplica y un `@CacheEvict` solo limpia la que atendió
 la petición. Quien cambie un precio y evicte `pricing` debe llamar a `publicarTrasCommit()`, o la otra
 réplica sirve el precio viejo hasta 20 minutos sin ningún error. Quien cambie el MARGEN (reglas o ajuste MOQ) usa
@@ -62,7 +62,7 @@ por cada edición o cada foto dejó el filtro de precio en 54-68 s en PRE. Quien
 edición rápida, alta manual) usa `invalidarProductoTrasCommit(id)`; quien cambia una foto, `invalidarFichas()`; los
 **lotes** (bus, carga masiva), `anotaCambioDePrecio(ids)`, que un `@Scheduled` de 15 s vuelca en UN aviso (con más de
 200 productos, `invalidarEnTodas()`). Editar la aduana de un país avisa a todas: su regla vive en memoria de cada
-réplica. **Nada que se lea una vez por producto puede ir a Redis ni a la base.** Y una **rebaja que empieza o acaba sola** no la dispara nadie: `VigilanteDeRebajas`
+réplica. **Nada que se lea una vez por producto puede ir a Redis ni a la base.** Y una **rebaja que empieza o acaba sola** no la dispara nadie: `PromotionWatcher`
 pregunta cada minuto, en cada réplica, si alguna promoción cruzó `starts_at`/`ends_at` y vacía solo las cachés
 de esa réplica (`vaciaSoloLasDeAqui()`). Una escritura de precio nueva sin una de estas tres llamadas deja
 catálogo y favoritos con el precio viejo hasta 20 minutos; el cobro, que no usa caché, ya aplica el nuevo.

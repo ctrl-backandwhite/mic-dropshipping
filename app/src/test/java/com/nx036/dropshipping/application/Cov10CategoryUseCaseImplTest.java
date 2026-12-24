@@ -77,12 +77,12 @@ class Cov10CategoryUseCaseImplTest {
     /* ---------- listados ---------- */
 
     @Test
-    void elListadoSaleDelIndiceYLeAnadeElConteoRealDeProductos() {
-        UUID conProductos = UUID.randomUUID();
-        UUID vacia = UUID.randomUUID();
-        stubConteoAgrupado(conProductos, 7L);
+    void theListComesFromTheIndexAndAddsTheRealProductCount() {
+        UUID withProducts = UUID.randomUUID();
+        UUID empty = UUID.randomUUID();
+        stubGroupedCount(withProducts, 7L);
         when(categorySearchService.listFromIndex(null))
-                .thenReturn(Optional.of(List.of(indexada(conProductos, "moda"), indexada(vacia, "hogar"))));
+                .thenReturn(Optional.of(List.of(indexedCategory(withProducts, "moda"), indexedCategory(empty, "hogar"))));
 
         List<Category> all = useCase.findAll();
 
@@ -94,9 +94,9 @@ class Cov10CategoryUseCaseImplTest {
     }
 
     @Test
-    void siElIndiceNoRespondeElListadoCaeALaBaseDeDatos() {
+    void ifTheIndexDoesNotRespondTheListFallsBackToTheDatabase() {
         UUID id = UUID.randomUUID();
-        stubConteoAgrupado(id, 3L);
+        stubGroupedCount(id, 3L);
         when(categorySearchService.listFromIndex(null)).thenReturn(Optional.empty());
         when(categoryRepository.findAll()).thenReturn(List.of(Category.builder().id(id).slug("moda").build()));
 
@@ -106,23 +106,23 @@ class Cov10CategoryUseCaseImplTest {
     }
 
     @Test
-    void elMenuDelEscaparateSoloListaCategoriasConProductos() {
-        UUID llena = UUID.randomUUID();
-        UUID vacia = UUID.randomUUID();
-        stubConteoAgrupado(llena, 2L);
+    void theStorefrontMenuOnlyListsCategoriesWithProducts() {
+        UUID full = UUID.randomUUID();
+        UUID empty = UUID.randomUUID();
+        stubGroupedCount(full, 2L);
         when(categorySearchService.listFromIndex(null)).thenReturn(Optional.empty());
-        when(categoryRepository.findAll()).thenReturn(List.of(Category.builder().id(llena).slug("moda").build(),
-                Category.builder().id(vacia).slug("hogar").build()));
+        when(categoryRepository.findAll()).thenReturn(List.of(Category.builder().id(full).slug("moda").build(),
+                Category.builder().id(empty).slug("hogar").build()));
 
-        List<Category> conProductos = useCase.findWithProducts();
+        List<Category> withProducts = useCase.findWithProducts();
 
-        assertThat(conProductos).extracting(Category::getId).containsExactly(llena);
+        assertThat(withProducts).extracting(Category::getId).containsExactly(full);
     }
 
     @Test
-    void sinFiltroDeProductosLaPaginacionLaHaceLaBaseDeDatos() {
+    void withoutProductFilterTheDatabaseDoesThePaging() {
         UUID id = UUID.randomUUID();
-        stubConteoAgrupado(id, 4L);
+        stubGroupedCount(id, 4L);
         Pageable pageable = PageRequest.of(0, 10);
         Page<Category> page = new PageImpl<>(List.of(Category.builder().id(id).slug("moda").build()), pageable, 1);
         when(categoryRepository.search("mod", pageable)).thenReturn(page);
@@ -135,41 +135,41 @@ class Cov10CategoryUseCaseImplTest {
     }
 
     @Test
-    void elFiltroConProductosPaginaSobreElResultadoYaFiltrado() {
-        UUID llena1 = UUID.randomUUID();
-        UUID llena2 = UUID.randomUUID();
-        UUID vacia = UUID.randomUUID();
-        stubConteoAgrupado(List.of(new Object[]{llena1, 5L}, new Object[]{llena2, 9L}));
+    void theWithProductsFilterPaginatesOverTheAlreadyFilteredResult() {
+        UUID full1 = UUID.randomUUID();
+        UUID full2 = UUID.randomUUID();
+        UUID empty = UUID.randomUUID();
+        stubGroupedCount(List.of(new Object[]{full1, 5L}, new Object[]{full2, 9L}));
         when(categoryRepository.search(eq(null), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(Category.builder().id(llena1).build(),
-                        Category.builder().id(vacia).build(), Category.builder().id(llena2).build())));
+                .thenReturn(new PageImpl<>(List.of(Category.builder().id(full1).build(),
+                        Category.builder().id(empty).build(), Category.builder().id(full2).build())));
 
         Page<Category> result = useCase.findAllPaged(null, true, PageRequest.of(1, 1));
 
         // Total = las que superan el filtro (2), no las 3 leídas; la página 1 de tamaño 1 es la segunda.
         assertThat(result.getTotalElements()).isEqualTo(2);
-        assertThat(result.getContent()).extracting(Category::getId).containsExactly(llena2);
+        assertThat(result.getContent()).extracting(Category::getId).containsExactly(full2);
     }
 
     @Test
-    void elFiltroDeVaciasDevuelveSoloLasQueNoTienenNingunProducto() {
-        UUID llena = UUID.randomUUID();
-        UUID vacia = UUID.randomUUID();
-        stubConteoAgrupado(llena, 5L);
+    void theEmptyFilterReturnsOnlyThoseWithNoProducts() {
+        UUID full = UUID.randomUUID();
+        UUID empty = UUID.randomUUID();
+        stubGroupedCount(full, 5L);
         when(categoryRepository.search(eq(null), any(Pageable.class))).thenReturn(
-                new PageImpl<>(List.of(Category.builder().id(llena).build(), Category.builder().id(vacia).build())));
+                new PageImpl<>(List.of(Category.builder().id(full).build(), Category.builder().id(empty).build())));
 
         Page<Category> result = useCase.findAllPaged(null, false, PageRequest.of(0, 10));
 
-        assertThat(result.getContent()).extracting(Category::getId).containsExactly(vacia);
+        assertThat(result.getContent()).extracting(Category::getId).containsExactly(empty);
     }
 
     @Test
-    void unaPaginaMasAllaDelFinalDevuelveVacioEnVezDeReventar() {
-        UUID llena = UUID.randomUUID();
-        stubConteoAgrupado(llena, 5L);
+    void aPageBeyondTheEndReturnsEmptyInsteadOfCrashing() {
+        UUID full = UUID.randomUUID();
+        stubGroupedCount(full, 5L);
         when(categoryRepository.search(eq(null), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(Category.builder().id(llena).build())));
+                .thenReturn(new PageImpl<>(List.of(Category.builder().id(full).build())));
 
         Page<Category> result = useCase.findAllPaged(null, true, PageRequest.of(9, 20));
 
@@ -180,70 +180,70 @@ class Cov10CategoryUseCaseImplTest {
     /* ---------- activación en lote ---------- */
 
     @Test
-    void elLoteVacioNoTocaNadaYDevuelveCero() {
+    void anEmptyBatchTouchesNothingAndReturnsZero() {
         assertThat(useCase.setActiveBulk(null, true)).isZero();
         assertThat(useCase.setActiveBulk(List.of(), true)).isZero();
         verify(categoryRepository, never()).update(any());
     }
 
     @Test
-    void elLoteSoloCuentaYReindexaLasCategoriasQueDeVerdadCambian() {
-        UUID yaActiva = UUID.randomUUID();
-        UUID inactiva = UUID.randomUUID();
-        Category activa = Category.builder().id(yaActiva).active(true).build();
-        Category apagada = Category.builder().id(inactiva).active(false).build();
-        when(categoryRepository.getById(yaActiva)).thenReturn(activa);
-        when(categoryRepository.getById(inactiva)).thenReturn(apagada);
-        when(categoryRepository.update(apagada)).thenReturn(apagada);
+    void theBulkOnlyCountsAndReindexesCategoriesThatReallyChange() {
+        UUID alreadyActive = UUID.randomUUID();
+        UUID inactive = UUID.randomUUID();
+        Category active = Category.builder().id(alreadyActive).active(true).build();
+        Category disabled = Category.builder().id(inactive).active(false).build();
+        when(categoryRepository.getById(alreadyActive)).thenReturn(active);
+        when(categoryRepository.getById(inactive)).thenReturn(disabled);
+        when(categoryRepository.update(disabled)).thenReturn(disabled);
 
-        int updated = useCase.setActiveBulk(List.of(yaActiva, inactiva), true);
+        int updated = useCase.setActiveBulk(List.of(alreadyActive, inactive), true);
 
         assertThat(updated).isEqualTo(1);
-        assertThat(apagada.getActive()).isTrue();
-        verify(categoryRepository, never()).update(activa);
-        verify(categoryIndexer).indexCategory(inactiva);
-        verify(categoryIndexer, never()).indexCategory(yaActiva);
+        assertThat(disabled.getActive()).isTrue();
+        verify(categoryRepository, never()).update(active);
+        verify(categoryIndexer).indexCategory(inactive);
+        verify(categoryIndexer, never()).indexCategory(alreadyActive);
     }
 
     @Test
-    void unaCategoriaSinEstadoSeConsideraDistintaDeActivaYSeEnciende() {
+    void aCategoryWithoutStatusIsConsideredNotActiveAndGetsTurnedOn() {
         // active == null (fila antigua) no puede confundirse con "ya está activa" y quedarse sin encender.
         UUID id = UUID.randomUUID();
-        Category sinEstado = Category.builder().id(id).active(null).build();
-        when(categoryRepository.getById(id)).thenReturn(sinEstado);
-        when(categoryRepository.update(sinEstado)).thenReturn(sinEstado);
+        Category withoutStatus = Category.builder().id(id).active(null).build();
+        when(categoryRepository.getById(id)).thenReturn(withoutStatus);
+        when(categoryRepository.update(withoutStatus)).thenReturn(withoutStatus);
 
         assertThat(useCase.setActiveBulk(List.of(id), true)).isEqualTo(1);
-        assertThat(sinEstado.getActive()).isTrue();
+        assertThat(withoutStatus.getActive()).isTrue();
     }
 
     /* ---------- borrado protegido ---------- */
 
     @Test
-    void noSeBorraUnaCategoriaQueTodaviaTieneProductos() {
+    void aCategoryThatStillHasProductsIsNotDeleted() {
         UUID id = UUID.randomUUID();
         when(categoryRepository.getById(id)).thenReturn(Category.builder().id(id).slug("moda").build());
-        stubConteoSimple(id, 12L);
+        stubSimpleCount(id, 12L);
 
         assertThatThrownBy(() -> useCase.delete(id)).isInstanceOf(BusinessException.class).hasMessageContaining("12");
         verify(categoryRepository, never()).delete(id);
     }
 
     @Test
-    void noSeBorraUnaCategoriaDeLaQueCuelganSubcategorias() {
+    void aCategoryWithSubcategoriesIsNotDeleted() {
         UUID id = UUID.randomUUID();
         when(categoryRepository.getById(id)).thenReturn(Category.builder().id(id).slug("moda").build());
-        stubConteoSimple(id, 0L, 3L);
+        stubSimpleCount(id, 0L, 3L);
 
         assertThatThrownBy(() -> useCase.delete(id)).isInstanceOf(BusinessException.class).hasMessageContaining("3");
         verify(categoryRepository, never()).delete(id);
     }
 
     @Test
-    void unaCategoriaLibreSeBorraYDesaparaceDelIndice() {
+    void aFreeCategoryIsDeletedAndDisappearsFromTheIndex() {
         UUID id = UUID.randomUUID();
         when(categoryRepository.getById(id)).thenReturn(Category.builder().id(id).slug("moda").build());
-        stubConteoSimple(id, 0L, 0L);
+        stubSimpleCount(id, 0L, 0L);
 
         useCase.delete(id);
 
@@ -255,7 +255,7 @@ class Cov10CategoryUseCaseImplTest {
     /* ---------- actualización ---------- */
 
     @Test
-    void unaCategoriaNoPuedeSerPadreDeSiMisma() {
+    void aCategoryCannotBeItsOwnParent() {
         UUID id = UUID.randomUUID();
         when(categoryRepository.getById(id)).thenReturn(Category.builder().id(id).slug("moda").build());
         Category patch = Category.builder().slug("moda").parentId(id).build();
@@ -265,7 +265,7 @@ class Cov10CategoryUseCaseImplTest {
     }
 
     @Test
-    void noSePuedeColgarUnaCategoriaDeUnPadreInexistente() {
+    void aCategoryCannotBeHungFromAnUnknownParent() {
         UUID id = UUID.randomUUID();
         UUID padre = UUID.randomUUID();
         when(categoryRepository.getById(id)).thenReturn(Category.builder().id(id).slug("moda").build());
@@ -277,12 +277,12 @@ class Cov10CategoryUseCaseImplTest {
     }
 
     @Test
-    void guardarSinPadreDevuelveLaCategoriaALaRaiz() {
+    void savingWithoutParentReturnsTheCategoryToTheRoot() {
         UUID id = UUID.randomUUID();
         Category existing = Category.builder().id(id).slug("moda").parentId(UUID.randomUUID()).build();
         when(categoryRepository.getById(id)).thenReturn(existing);
         when(categoryRepository.update(existing)).thenReturn(existing);
-        stubConteoSimple(id, 6L);
+        stubSimpleCount(id, 6L);
 
         Category saved = useCase.update(Category.builder().slug("moda").build(), id);
 
@@ -292,13 +292,13 @@ class Cov10CategoryUseCaseImplTest {
     }
 
     @Test
-    void cambiarElSlugAUnoLibreLoAplicaYReindexa() {
+    void changingTheSlugToAFreeOneAppliesItAndReindexes() {
         UUID id = UUID.randomUUID();
         Category existing = Category.builder().id(id).slug("moda").build();
         when(categoryRepository.getById(id)).thenReturn(existing);
         when(categoryRepository.findBySlug("moda-mujer")).thenReturn(Optional.empty());
         when(categoryRepository.update(existing)).thenReturn(existing);
-        stubConteoSimple(id, 0L);
+        stubSimpleCount(id, 0L);
         Category patch = Category.builder().slug("moda-mujer").build();
 
         useCase.update(patch, id);
@@ -309,12 +309,12 @@ class Cov10CategoryUseCaseImplTest {
     }
 
     @Test
-    void reusarElPropioSlugNoSeConsideraColision() {
+    void reusingItsOwnSlugIsNotACollision() {
         UUID id = UUID.randomUUID();
         Category existing = Category.builder().id(id).slug("moda").build();
         when(categoryRepository.getById(id)).thenReturn(existing);
         when(categoryRepository.update(existing)).thenReturn(existing);
-        stubConteoSimple(id, 0L);
+        stubSimpleCount(id, 0L);
 
         useCase.update(Category.builder().slug("moda").build(), id);
 
@@ -324,16 +324,16 @@ class Cov10CategoryUseCaseImplTest {
 
     /* ---------- utilidades ---------- */
 
-    private static IndexedCategory indexada(UUID id, String slug) {
+    private static IndexedCategory indexedCategory(UUID id, String slug) {
         return new IndexedCategory(id, slug, "时尚", "Moda", "Fashion", "Moda pt", "shirt", 1, true, null);
     }
 
     /** Stub del GROUP BY que resuelve el número de productos por categoría. */
-    private void stubConteoAgrupado(UUID id, long count) {
-        stubConteoAgrupado(List.<Object[]>of(new Object[]{id, count}));
+    private void stubGroupedCount(UUID id, long count) {
+        stubGroupedCount(List.<Object[]>of(new Object[]{id, count}));
     }
 
-    private void stubConteoAgrupado(List<Object[]> rows) {
+    private void stubGroupedCount(List<Object[]> rows) {
         Query query = mock(Query.class);
         when(em.createQuery(contains("GROUP BY"))).thenReturn(query);
         doReturn(rows).when(query).getResultList();
@@ -341,7 +341,7 @@ class Cov10CategoryUseCaseImplTest {
 
     /** Stub del COUNT por categoría; se pueden encadenar varios resultados (productos, hijas). */
     @SuppressWarnings("unchecked")
-    private void stubConteoSimple(UUID id, Long first, Long... rest) {
+    private void stubSimpleCount(UUID id, Long first, Long... rest) {
         TypedQuery<Long> typed = mock(TypedQuery.class);
         when(em.createQuery(anyString(), eq(Long.class))).thenReturn(typed);
         when(typed.setParameter("id", id)).thenReturn(typed);

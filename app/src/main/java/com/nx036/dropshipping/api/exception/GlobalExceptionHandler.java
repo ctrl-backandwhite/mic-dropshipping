@@ -9,7 +9,7 @@ import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.ErrorMessages;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.api.exception.RateLimitExceededException;
-import com.nx036.dropshipping.common.api.exception.SesionRequeridaException;
+import com.nx036.dropshipping.common.api.exception.SessionRequiredException;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -242,17 +242,17 @@ public class GlobalExceptionHandler {
     /**
      * Acceso con Google desde la app: aquí el motivo SÍ se dice (segundo factor, cuenta por vincular…),
      * porque solo se llega con un token que Google firmó para esa persona. Ver
-     * {@link AccesoConGoogleRechazadoException}.
+     * {@link GoogleSignInRejectedException}.
      */
     /** Contraseña buena, cuenta sin activar: 403 con su código para que la web y la app pidan el de 6 cifras. */
-    @ExceptionHandler(CuentaSinActivarException.class)
-    public ResponseEntity<ApiResponseDtoOut<?>> handleCuentaSinActivar(CuentaSinActivarException ex) {
+    @ExceptionHandler(AccountNotActivatedException.class)
+    public ResponseEntity<ApiResponseDtoOut<?>> handleAccountNotActivated(AccountNotActivatedException ex) {
         String code = ErrorCode.ACCOUNT_NOT_ACTIVATED.name();
         return new ResponseEntity<>(body(code, code, List.of()), HttpStatus.FORBIDDEN);
     }
 
-    @ExceptionHandler(AccesoConGoogleRechazadoException.class)
-    public ResponseEntity<ApiResponseDtoOut<?>> handleAccesoConGoogleRechazado(AccesoConGoogleRechazadoException ex) {
+    @ExceptionHandler(GoogleSignInRejectedException.class)
+    public ResponseEntity<ApiResponseDtoOut<?>> handleGoogleSignInRejected(GoogleSignInRejectedException ex) {
         String code = ex.getCodigo().name();
         // Se registra (sin el token): un fallo de configuración en Google o un ataque solo se ven aquí, porque la
         // app enseña el aviso al usuario y nadie más se entera.
@@ -261,8 +261,8 @@ public class GlobalExceptionHandler {
     }
 
     /** Un invitado ha pedido más allá de la primera página del catálogo. */
-    @ExceptionHandler(SesionRequeridaException.class)
-    public ResponseEntity<ApiResponseDtoOut<?>> handleSesionRequerida(SesionRequeridaException ex) {
+    @ExceptionHandler(SessionRequiredException.class)
+    public ResponseEntity<ApiResponseDtoOut<?>> handleSesionRequerida(SessionRequiredException ex) {
         return new ResponseEntity<>(body(ex), HttpStatus.UNAUTHORIZED);
     }
 

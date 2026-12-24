@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.domain.enums;
 
-import com.nx036.dropshipping.common.domain.enums.Idiomas;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 
 /**
  * Textos del correo recordatorio «lo que has estado mirando» en los ocho idiomas soportados. Mismo patrón
@@ -58,7 +58,7 @@ public enum ViewedProductsEmailLabel {
             String nl) {
 
         String of(String lang) {
-            return switch (Idiomas.corto(lang)) {
+            return switch (Languages.shortened(lang)) {
                 case "en" -> en;
                 case "pt" -> pt;
                 case "zh" -> zh;

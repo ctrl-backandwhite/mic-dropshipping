@@ -349,7 +349,7 @@ class PayPalGatewayTest {
 
     /** Una orden COMPLETED puede llevar la captura retenida (PENDING): el dinero todavía no ha llegado. */
     @Test
-    void elEstadoQueCuentaEsElDeLaCapturaNoElDeLaOrden() {
+    void theStatusThatCountsIsTheCapturesNotTheOrders() {
         Map<String, Object> resp = Map.of("status", "COMPLETED", "purchase_units",
                 List.of(Map.of("payments", Map.of("captures", List.of(Map.of("id", "CAP-1", "status", "PENDING"))))));
 
@@ -359,53 +359,53 @@ class PayPalGatewayTest {
 
     /** El aviso de captura trae SU identificador en `id`; la orden, que es lo que guardamos, va aparte. */
     @Test
-    void laOrdenDelAvisoDeCapturaSaleDeLosDatosRelacionados() {
-        assertThat(PayPalGateway.ordenDelEvento(
+    void captureNotificationOrderComesFromRelatedData() {
+        assertThat(PayPalGateway.eventOrder(
                 Map.of("id", "CAP-1", "supplementary_data", Map.of("related_ids", Map.of("order_id", "ORDER-1")))))
                 .isEqualTo("ORDER-1");
-        assertThat(PayPalGateway.ordenDelEvento(Map.of("id", "ORDER-2"))).isEqualTo("ORDER-2");
+        assertThat(PayPalGateway.eventOrder(Map.of("id", "ORDER-2"))).isEqualTo("ORDER-2");
     }
 
-    private static Map<String, String> cabecerasDePayPal() {
+    private static Map<String, String> payPalHeaders() {
         return Map.of("transmission_sig", "firma", "auth_algo", "SHA256withRSA", "cert_url", "https://c",
                 "transmission_id", "id-1", "transmission_time", "hoy");
     }
 
     @Test
     @SuppressWarnings("unchecked")
-    void elAvisoSeDaPorBuenoSoloSiPayPalLoConfirma() {
+    void notificationIsAcceptedOnlyIfPayPalConfirmsIt() {
         enable();
         ReflectionTestUtils.setField(gateway, "webhookId", "WH-1");
         enqueueResponses(Map.of("access_token", "tok_abc"), Map.of("verification_status", "SUCCESS"));
 
-        assertThat(gateway.avisoAutentico("{\"id\":\"EV-1\"}", cabecerasDePayPal())).isTrue();
+        assertThat(gateway.isGenuineNotice("{\"id\":\"EV-1\"}", payPalHeaders())).isTrue();
 
-        ArgumentCaptor<Object> cuerpo = ArgumentCaptor.forClass(Object.class);
-        verify(bodySpec, Mockito.atLeastOnce()).bodyValue(cuerpo.capture());
-        assertThat((Map<String, Object>) cuerpo.getValue()).containsEntry("webhook_id", "WH-1")
+        ArgumentCaptor<Object> body = ArgumentCaptor.forClass(Object.class);
+        verify(bodySpec, Mockito.atLeastOnce()).bodyValue(body.capture());
+        assertThat((Map<String, Object>) body.getValue()).containsEntry("webhook_id", "WH-1")
                 .containsEntry("transmission_sig", "firma").containsEntry("webhook_event", Map.of("id", "EV-1"));
     }
 
     @Test
-    void elAvisoQuePayPalNoReconoceSeRechaza() {
+    void aNotificationPayPalDoesNotRecogniseIsRejected() {
         enable();
         ReflectionTestUtils.setField(gateway, "webhookId", "WH-1");
         enqueueResponses(Map.of("access_token", "tok_abc"), Map.of("verification_status", "FAILURE"));
 
-        assertThat(gateway.avisoAutentico("{}", cabecerasDePayPal())).isFalse();
+        assertThat(gateway.isGenuineNotice("{}", payPalHeaders())).isFalse();
     }
 
     /** Sin identificador del webhook, sin alguna cabecera o con un cuerpo ilegible, no se acepta nada. */
     @Test
-    void sinConQueVerificarElAvisoSeRechaza() {
+    void withoutMeansToVerifyTheNotificationIsRejected() {
         enable();
-        assertThat(gateway.avisoAutentico("{}", cabecerasDePayPal())).isFalse();
+        assertThat(gateway.isGenuineNotice("{}", payPalHeaders())).isFalse();
 
         ReflectionTestUtils.setField(gateway, "webhookId", "WH-1");
-        Map<String, String> sinFirma = new HashMap<>(cabecerasDePayPal());
-        sinFirma.put("transmission_sig", null);
-        assertThat(gateway.avisoAutentico("{}", sinFirma)).isFalse();
-        assertThat(gateway.avisoAutentico("esto no es json", cabecerasDePayPal())).isFalse();
+        Map<String, String> unsigned = new HashMap<>(payPalHeaders());
+        unsigned.put("transmission_sig", null);
+        assertThat(gateway.isGenuineNotice("{}", unsigned)).isFalse();
+        assertThat(gateway.isGenuineNotice("esto no es json", payPalHeaders())).isFalse();
     }
 
     // ------------------------------------------------------- vuelta según quién paga

@@ -41,16 +41,16 @@ class Cov07CountryCurrencyServiceTest {
     @InjectMocks
     private CountryCurrencyService service;
 
-    private static CurrencyRateEntity divisa(String code, boolean activa) {
+    private static CurrencyRateEntity divisa(String code, boolean active) {
         CurrencyRateEntity e = new CurrencyRateEntity();
         e.setCode(code);
-        e.setActive(activa);
+        e.setActive(active);
         return e;
     }
 
     @Test
     @DisplayName("un país de la zona euro con la divisa activa devuelve EUR")
-    void paisConDivisaActiva() {
+    void countryWithActiveCurrency() {
         when(currencyRateService.find("EUR")).thenReturn(Optional.of(divisa("EUR", true)));
 
         assertThat(service.forCountry("ES")).isEqualTo("EUR");
@@ -58,7 +58,7 @@ class Cov07CountryCurrencyServiceTest {
 
     @Test
     @DisplayName("si la divisa del país no está activa en la plataforma, cae en dólares")
-    void divisaNoActiva() {
+    void inactiveCurrency() {
         // El país existe y su divisa también (COP), pero si no está activa no se puede cobrar en ella:
         // mostrar un precio en una divisa que no se acepta sería peor que mostrarlo en dólares.
         when(currencyRateService.find("COP")).thenReturn(Optional.of(divisa("COP", false)));
@@ -68,7 +68,7 @@ class Cov07CountryCurrencyServiceTest {
 
     @Test
     @DisplayName("un país que no existe cae en dólares sin lanzar")
-    void paisInexistente() {
+    void unknownCountry() {
         // "ZZ" es sintácticamente válido pero no tiene divisa: Currency.getInstance lanza y aquí se
         // absorbe. Si no, una excepción tumbaría el envío de toda la tanda de correos.
         assertThat(service.forCountry("ZZ")).isEqualTo("USD");
@@ -76,7 +76,7 @@ class Cov07CountryCurrencyServiceTest {
 
     @Test
     @DisplayName("nulo, vacío o en blanco caen en dólares")
-    void sinPais() {
+    void withoutCountry() {
         assertThat(service.forCountry(null)).isEqualTo("USD");
         assertThat(service.forCountry("")).isEqualTo("USD");
         assertThat(service.forCountry("   ")).isEqualTo("USD");
@@ -84,7 +84,7 @@ class Cov07CountryCurrencyServiceTest {
 
     @Test
     @DisplayName("tolera minúsculas y espacios alrededor")
-    void toleraFormato() {
+    void toleratesFormatting() {
         when(currencyRateService.find("EUR")).thenReturn(Optional.of(divisa("EUR", true)));
 
         assertThat(service.forCountry(" es ")).isEqualTo("EUR");
@@ -93,7 +93,7 @@ class Cov07CountryCurrencyServiceTest {
 
     @Test
     @DisplayName("un valor que no es ISO-2 ni se consulta")
-    void valorArbitrarioNiSeConsulta() {
+    void arbitraryValueIsNotEvenLookedUp() {
         // Se corta ANTES de tocar la base: así un país inventado que llegue de una cabecera o de un perfil
         // mal rellenado no acaba lanzando consultas por divisas que no existen.
         assertThat(service.forCountry("ESPAÑA")).isEqualTo("USD");
@@ -105,7 +105,7 @@ class Cov07CountryCurrencyServiceTest {
 
     @Test
     @DisplayName("un país sin tasa registrada cae en dólares")
-    void sinTasaRegistrada() {
+    void withoutRecordedRate() {
         when(currencyRateService.find("JPY")).thenReturn(Optional.empty());
 
         assertThat(service.forCountry("JP")).isEqualTo("USD");

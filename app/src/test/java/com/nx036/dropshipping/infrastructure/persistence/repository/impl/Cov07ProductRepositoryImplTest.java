@@ -92,7 +92,7 @@ class Cov07ProductRepositoryImplTest {
     /* ==================== save: resolución de relaciones ==================== */
 
     @Test
-    void guardarUnProductoConIdInexistenteNoCreaUnoNuevo() {
+    void savingAProductWithUnknownIdDoesNotCreateANewOne() {
         UUID id = UUID.randomUUID();
         model.setId(id);
         when(productJpaRepositoryAdapter.findById(id)).thenReturn(Optional.empty());
@@ -103,7 +103,7 @@ class Cov07ProductRepositoryImplTest {
     }
 
     @Test
-    void unProductoSinProveedorNiCategoriaSeGuardaSinConsultarEsasTablas() {
+    void aProductWithoutSupplierOrCategoryIsSavedWithoutQueryingThem() {
         repository.save(model);
 
         ArgumentCaptor<ProductEntity> captor = ArgumentCaptor.forClass(ProductEntity.class);
@@ -114,7 +114,7 @@ class Cov07ProductRepositoryImplTest {
     }
 
     @Test
-    void elProveedorYLaCategoriaSeResuelvenALaEntidadGestionada() {
+    void supplierAndCategoryResolveToTheManagedEntity() {
         UUID supplierId = UUID.randomUUID();
         UUID categoryId = UUID.randomUUID();
         SupplierEntity supplier = new SupplierEntity();
@@ -133,7 +133,7 @@ class Cov07ProductRepositoryImplTest {
     }
 
     @Test
-    void unProveedorInexistenteNoSeGuardaComoProductoSinProveedor() {
+    void anUnknownSupplierIsNotSavedAsAProductWithoutSupplier() {
         // Antes se resolvía con orElse(null): el producto se guardaba sin proveedor y nadie se enteraba
         // de que la referencia estaba mal. Un id que no existe es un error de datos, no «sin relación».
         UUID supplierId = UUID.randomUUID();
@@ -148,7 +148,7 @@ class Cov07ProductRepositoryImplTest {
     /* ==================== save: colecciones anidadas ==================== */
 
     @Test
-    void unaImagenSinRolNiEstadoDeEspejoRecibeLosValoresPorDefecto() {
+    void anImageWithoutRoleOrMirrorStatusGetsDefaultValues() {
         model.setImages(
                 new ArrayList<>(List.of(ProductImage.builder().position(3).sourceUrl("http://o/1.jpg").build())));
 
@@ -163,7 +163,7 @@ class Cov07ProductRepositoryImplTest {
     }
 
     @Test
-    void elRolYElEstadoDeEspejoExplicitosSeRespetan() {
+    void explicitRoleAndMirrorStatusAreRespected() {
         model.setImages(new ArrayList<>(List.of(ProductImage.builder().role("MAIN").sourceUrl("http://o/1.jpg")
                 .cdnUrl("http://cdn/1.jpg").mirrorStatus(MirrorStatus.MIRRORED).build())));
 
@@ -175,7 +175,7 @@ class Cov07ProductRepositoryImplTest {
     }
 
     @Test
-    void guardarConColeccionesNulasVaciaLasDeLaEntidadEnVezDeConservarlas() {
+    void savingWithNullCollectionsEmptiesTheEntityOnesInsteadOfKeeping() {
         UUID id = UUID.randomUUID();
         model.setId(id);
         model.setImages(null);
@@ -197,11 +197,11 @@ class Cov07ProductRepositoryImplTest {
     }
 
     @Test
-    void lasOpcionesDeVarianteSeReconstruyenConSusValoresAnidados() {
-        VariantValue rojo = VariantValue.builder().valueZh("红").value("Rojo").position(0)
+    void variantOptionsAreRebuiltWithTheirNestedValues() {
+        VariantValue red = VariantValue.builder().valueZh("红").value("Rojo").position(0)
                 .imageSourceUrl("http://o/rojo.jpg").build();
         model.setVariantOptions(new ArrayList<>(List.of(VariantOption.builder().nameZh("颜色").name("Color").position(1)
-                .values(new ArrayList<>(List.of(rojo))).build())));
+                .values(new ArrayList<>(List.of(red))).build())));
 
         ProductEntity saved = saveAndCapture();
 
@@ -215,7 +215,7 @@ class Cov07ProductRepositoryImplTest {
     }
 
     @Test
-    void unaOpcionSinValoresSeGuardaVaciaSinFallar() {
+    void anOptionWithoutValuesIsSavedEmptyWithoutFailing() {
         model.setVariantOptions(new ArrayList<>(List.of(VariantOption.builder().name("Talla").values(null).build())));
 
         ProductEntity saved = saveAndCapture();
@@ -224,7 +224,7 @@ class Cov07ProductRepositoryImplTest {
     }
 
     @Test
-    void lasVariantesConservanPrecioStockYEjesDeOpcion() {
+    void variantsKeepPriceStockAndOptionAxes() {
         model.setVariants(new ArrayList<>(List.of(ProductVariant.builder().externalId("SKU-1").sku("SKU-1")
                 .title("Rojo / M").price(new BigDecimal("12.50")).stock(7).active(true).options(Map.of("Color", "Rojo"))
                 .imageCdnUrl("http://cdn/v.jpg").build())));
@@ -240,7 +240,7 @@ class Cov07ProductRepositoryImplTest {
     }
 
     @Test
-    void lasTraduccionesSeReconstruyenPorIdioma() {
+    void translationsAreRebuiltByLanguage() {
         model.setTranslations(new ArrayList<>(List.of(
                 ProductTranslation.builder().language("es").title("Camisa").description("desc").provider("ai").build(),
                 ProductTranslation.builder().language("en").title("Shirt").build())));
@@ -256,7 +256,7 @@ class Cov07ProductRepositoryImplTest {
     /* ==================== escalera de precios ==================== */
 
     @Test
-    void sinTramosDeclaradosLaEscaleraDePreciosNoSeToca() {
+    void withoutDeclaredTiersThePriceLadderIsNotTouched() {
         model.setPriceTiers(null);
 
         repository.save(model);
@@ -267,16 +267,16 @@ class Cov07ProductRepositoryImplTest {
     }
 
     @Test
-    void guardarTramosReemplazaLosAnterioresYLaMonedaPorDefectoEsCny() {
+    void savingTiersReplacesThePreviousOnesAndDefaultCurrencyIsCny() {
         model.setPriceTiers(new ArrayList<>(
                 List.of(ProductPriceTier.builder().minQty(1).maxQty(9).unitPrice(new BigDecimal("10")).build(),
                         ProductPriceTier.builder().minQty(10).unitPrice(new BigDecimal("8")).currency("USD").build())));
-        ProductPriceTierEntity antiguo = ProductPriceTierEntity.builder().minQty(1).build();
-        when(priceTierRepository.findByProductIdOrderByMinQtyAsc(any())).thenReturn(List.of(antiguo));
+        ProductPriceTierEntity old = ProductPriceTierEntity.builder().minQty(1).build();
+        when(priceTierRepository.findByProductIdOrderByMinQtyAsc(any())).thenReturn(List.of(old));
 
         repository.save(model);
 
-        verify(priceTierRepository).delete(antiguo);
+        verify(priceTierRepository).delete(old);
         ArgumentCaptor<ProductPriceTierEntity> captor = ArgumentCaptor.forClass(ProductPriceTierEntity.class);
         verify(priceTierRepository, times(2)).save(captor.capture());
         assertThat(captor.getAllValues().get(0).getCurrency()).isEqualTo("CNY");
@@ -286,7 +286,7 @@ class Cov07ProductRepositoryImplTest {
     }
 
     @Test
-    void alLeerUnProductoSeLeAdjuntaSuEscaleraDePrecios() {
+    void readingAProductAttachesItsPriceLadder() {
         UUID id = UUID.randomUUID();
         ProductEntity entity = new ProductEntity();
         entity.setId(id);
@@ -302,7 +302,7 @@ class Cov07ProductRepositoryImplTest {
     }
 
     @Test
-    void unProductoInexistenteSeLeeComoNulo() {
+    void anUnknownProductIsReadAsNull() {
         UUID id = UUID.randomUUID();
         when(productJpaRepositoryAdapter.findById(id)).thenReturn(Optional.empty());
 
@@ -313,7 +313,7 @@ class Cov07ProductRepositoryImplTest {
     /* ==================== lecturas y delegaciones ==================== */
 
     @Test
-    void actualizarEsElMismoCaminoQueGuardar() {
+    void updatingIsTheSamePathAsSaving() {
         UUID id = UUID.randomUUID();
         model.setId(id);
         ProductEntity existing = new ProductEntity();
@@ -327,7 +327,7 @@ class Cov07ProductRepositoryImplTest {
     }
 
     @Test
-    void existirYBorrarDeleganEnElAdaptadorJpa() {
+    void existsAndDeleteDelegateToTheJpaAdapter() {
         UUID id = UUID.randomUUID();
         when(productJpaRepositoryAdapter.existsById(id)).thenReturn(true);
 
@@ -337,7 +337,7 @@ class Cov07ProductRepositoryImplTest {
     }
 
     @Test
-    void losBuscadoresPorClaveNaturalDevuelvenVacioSiNoHayCoincidencia() {
+    void naturalKeyFindersReturnEmptyWhenThereIsNoMatch() {
         when(productJpaRepositoryAdapter.findBySlug("x")).thenReturn(Optional.empty());
         when(productJpaRepositoryAdapter.findBySourceAndExternalId("1688", "x")).thenReturn(Optional.empty());
         when(productJpaRepositoryAdapter.findFirstByExternalId("x")).thenReturn(Optional.empty());
@@ -350,7 +350,7 @@ class Cov07ProductRepositoryImplTest {
     }
 
     @Test
-    void laFichaCompletaPorSlugTambienTraeLosTramosDePrecio() {
+    void theFullSheetBySlugAlsoBringsThePriceTiers() {
         UUID id = UUID.randomUUID();
         ProductEntity entity = new ProductEntity();
         entity.setId(id);
@@ -367,7 +367,7 @@ class Cov07ProductRepositoryImplTest {
     }
 
     @Test
-    void lasBusquedasPaginadasMapeanCadaEntidadDeLaPagina() {
+    void pagedSearchesMapEveryEntityOfThePage() {
         Pageable pageable = PageRequest.of(0, 10);
         Page<ProductEntity> page = new PageImpl<>(List.of(new ProductEntity()), pageable, 1);
         when(productJpaRepositoryAdapter.findByStatus(ProductStatus.ACTIVE, pageable)).thenReturn(page);
@@ -385,7 +385,7 @@ class Cov07ProductRepositoryImplTest {
     }
 
     @Test
-    void losListadosCompletosPasanPorElMapeoEnBloque() {
+    void fullListsGoThroughBulkMapping() {
         List<ProductEntity> entities = List.of(new ProductEntity());
         List<Product> domain = List.of(Product.builder().build());
         List<UUID> ids = List.of(UUID.randomUUID());

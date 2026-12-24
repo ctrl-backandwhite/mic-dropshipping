@@ -36,198 +36,198 @@ import static org.mockito.Mockito.mock;
  */
 class CarrierContractServiceTest {
 
-    private final CarrierChannelRuleRepository reglas = mock(CarrierChannelRuleRepository.class);
-    private final CarrierDestinationTermsRepository condiciones = mock(CarrierDestinationTermsRepository.class);
-    private final CurrencyRateService divisas = mock(CurrencyRateService.class);
-    private final CarrierContractService contrato = new CarrierContractService(reglas, condiciones, divisas);
+    private final CarrierChannelRuleRepository rules = mock(CarrierChannelRuleRepository.class);
+    private final CarrierDestinationTermsRepository conditions = mock(CarrierDestinationTermsRepository.class);
+    private final CurrencyRateService currencies = mock(CurrencyRateService.class);
+    private final CarrierContractService contract = new CarrierContractService(rules, conditions, currencies);
 
     @BeforeEach
-    void unEuroSonUnDolarConDiez() {
-        lenient().when(divisas.find("EUR")).thenReturn(Optional.of(new CurrencyRateEntity()));
-        lenient().when(divisas.toUsd(any(BigDecimal.class), anyString()))
+    void oneEuroIsOneDollarTen() {
+        lenient().when(currencies.find("EUR")).thenReturn(Optional.of(new CurrencyRateEntity()));
+        lenient().when(currencies.toUsd(any(BigDecimal.class), anyString()))
                 .thenAnswer(l -> ((BigDecimal) l.getArgument(0)).multiply(new BigDecimal("1.10")));
     }
 
-    private void condicion(String canal, String pais, String minimo, String maximo, String divisa, boolean estricto) {
+    private void condition(String canal, String pais, String minimum, String maximo, String currency, boolean strict) {
         lenient()
-                .when(condiciones.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("FOURPX",
+                .when(conditions.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("FOURPX",
                         canal, pais))
                 .thenReturn(Optional.of(CarrierDestinationTermsEntity.builder().carrier("FOURPX").channelCode(canal)
-                        .countryCode(pais).valorMinimo(minimo == null ? null : new BigDecimal(minimo))
-                        .valorMaximo(maximo == null ? null : new BigDecimal(maximo)).divisaValor(divisa)
-                        .topeEstricto(estricto).active(true).build()));
+                        .countryCode(pais).minValue(minimum == null ? null : new BigDecimal(minimum))
+                        .maxValue(maximo == null ? null : new BigDecimal(maximo)).valueCurrency(currency)
+                        .strictLimit(strict).active(true).build()));
     }
 
     @Test
     @DisplayName("Serbia por 4PX: 50 EUR entran, 50,01 no, y el límite se enseña en SU divisa")
-    void elTopeSeAplicaEnLaDivisaDelContrato() {
-        condicion("*", "RS", null, "50.00", "EUR", false);
+    void theCapAppliesInTheContractCurrency() {
+        condition("*", "RS", null, "50.00", "EUR", false);
 
         // 50 EUR = 55,00 USD al cambio de la prueba.
-        assertThat(contrato.rechazoPorValor("FOURPX", "QC", "RS", 55_00)).as("el tope exacto se admite").isEmpty();
-        assertThat(contrato.rechazoPorValor("FOURPX", "QC", "RS", 55_01)).contains("50 EUR");
+        assertThat(contract.rejectionByValue("FOURPX", "QC", "RS", 55_00)).as("el tope exacto se admite").isEmpty();
+        assertThat(contract.rejectionByValue("FOURPX", "QC", "RS", 55_01)).contains("50 EUR");
     }
 
     @Test
     @DisplayName("un tope «menos de X» rechaza también el importe exacto")
-    void elTopeEstrictoNoAdmiteElImporteExacto() {
+    void theStrictCapRejectsTheExactAmount() {
         // Noruega: «不接受申报价值等于或超过3000NOK». No es un matiz: 3000 exactos se rechazan.
-        condicion("*", "NO", null, "100.00", "USD", true);
+        condition("*", "NO", null, "100.00", "USD", true);
 
-        assertThat(contrato.rechazoPorValor("FOURPX", "QC", "NO", 99_99)).isEmpty();
-        assertThat(contrato.rechazoPorValor("FOURPX", "QC", "NO", 100_00)).contains("100 USD");
+        assertThat(contract.rejectionByValue("FOURPX", "QC", "NO", 99_99)).isEmpty();
+        assertThat(contract.rejectionByValue("FOURPX", "QC", "NO", 100_00)).contains("100 USD");
     }
 
     @Test
     @DisplayName("por debajo del mínimo tampoco se acepta")
-    void elMinimoTambienCuenta() {
+    void theMinimumAlsoCounts() {
         // Sudáfrica: «申报价格>5USD/票».
-        condicion("*", "ZA", "5.00", null, "USD", false);
+        condition("*", "ZA", "5.00", null, "USD", false);
 
-        assertThat(contrato.rechazoPorValor("FOURPX", "QC", "ZA", 4_99)).contains("mín. 5 USD");
-        assertThat(contrato.rechazoPorValor("FOURPX", "QC", "ZA", 5_00)).isEmpty();
-        assertThat(contrato.rechazoPorValor("FOURPX", "QC", "ZA", 900_00)).as("sin máximo no hay tope").isEmpty();
+        assertThat(contract.rejectionByValue("FOURPX", "QC", "ZA", 4_99)).contains("mín. 5 USD");
+        assertThat(contract.rejectionByValue("FOURPX", "QC", "ZA", 5_00)).isEmpty();
+        assertThat(contract.rejectionByValue("FOURPX", "QC", "ZA", 900_00)).as("sin máximo no hay tope").isEmpty();
     }
 
     @Test
     @DisplayName("la condición del canal concreto manda sobre la general del transportista")
-    void elCanalConcretoMandaSobreElComodin() {
-        condicion("*", "US", null, "248.00", "USD", false);
-        condicion("S5554", "US", null, "100.00", "USD", false);
+    void theSpecificChannelOverridesTheWildcard() {
+        condition("*", "US", null, "248.00", "USD", false);
+        condition("S5554", "US", null, "100.00", "USD", false);
 
-        assertThat(contrato.rechazoPorValor("FOURPX", "S5554", "US", 150_00)).contains("100 USD");
-        assertThat(contrato.rechazoPorValor("FOURPX", "QC", "US", 150_00)).isEmpty();
+        assertThat(contract.rejectionByValue("FOURPX", "S5554", "US", 150_00)).contains("100 USD");
+        assertThat(contract.rejectionByValue("FOURPX", "QC", "US", 150_00)).isEmpty();
     }
 
     @Test
     @DisplayName("lo que el contrato no limita, pasa")
-    void sinCondicionNoHayTope() {
-        assertThat(contrato.rechazoPorValor("FOURPX", "QC", "UA", 5_000_00)).isEmpty();
-        assertThat(contrato.rechazoPorValor("YUNEXPRESS", "THPHR", "RS", 5_000_00))
+    void withoutConditionThereIsNoCap() {
+        assertThat(contract.rejectionByValue("FOURPX", "QC", "UA", 5_000_00)).isEmpty();
+        assertThat(contract.rejectionByValue("YUNEXPRESS", "THPHR", "RS", 5_000_00))
                 .as("el tope de 4PX no es el de YunExpress").isEmpty();
-        assertThat(contrato.rechazoPorValor(null, "QC", "RS", 5_000_00)).isEmpty();
+        assertThat(contract.rejectionByValue(null, "QC", "RS", 5_000_00)).isEmpty();
     }
 
     @Test
     @DisplayName("una divisa sin cotización NO se lee como dólares")
-    void unaDivisaDesconocidaNoSeInterpretaComoDolares() {
+    void anUnknownCurrencyIsNotTreatedAsDollars() {
         // Leer «40.000 THB» como 40.000 USD dejaría pasar cualquier importe sin que nada lo delate.
-        condicion("*", "TH", null, "40000.00", "THB", false);
-        lenient().when(divisas.find("THB")).thenReturn(Optional.empty());
+        condition("*", "TH", null, "40000.00", "THB", false);
+        lenient().when(currencies.find("THB")).thenReturn(Optional.empty());
 
-        assertThat(contrato.rechazoPorValor("FOURPX", "QC", "TH", 50_000_00))
+        assertThat(contract.rejectionByValue("FOURPX", "QC", "TH", 50_000_00))
                 .as("sin cambio no se puede evaluar: no se inventa un tope").isEmpty();
     }
 
     @Test
     @DisplayName("una condición desactivada no se aplica")
-    void laCondicionDesactivadaNoCuenta() {
+    void theDisabledConditionDoesNotCount() {
         lenient()
-                .when(condiciones.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("FOURPX", "*",
+                .when(conditions.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("FOURPX", "*",
                         "RS"))
                 .thenReturn(Optional.of(CarrierDestinationTermsEntity.builder().carrier("FOURPX").channelCode("*")
-                        .countryCode("RS").valorMaximo(new BigDecimal("50")).divisaValor("EUR").active(false).build()));
+                        .countryCode("RS").maxValue(new BigDecimal("50")).valueCurrency("EUR").active(false).build()));
 
-        assertThat(contrato.rechazoPorValor("FOURPX", "QC", "RS", 900_00)).isEmpty();
+        assertThat(contract.rejectionByValue("FOURPX", "QC", "RS", 900_00)).isEmpty();
     }
 
     @Test
     @DisplayName("de una cotización con dos transportistas se señala solo la opción cuyo contrato no llega")
-    void seSenalanSoloLasOpcionesQueNoLlegan() {
-        condicion("*", "RS", null, "50.00", "EUR", false);
-        ShippingOption deCuatroPx = new ShippingOption("QC", "Standard", 400, 15, 17, "FOURPX");
+    void onlyOptionsThatDoNotReachAreFlagged() {
+        condition("*", "RS", null, "50.00", "EUR", false);
+        ShippingOption fromFourPx = new ShippingOption("QC", "Standard", 400, 15, 17, "FOURPX");
         ShippingOption deYunExpress = new ShippingOption("THPHR", "Global", 700, 5, 25, "YUNEXPRESS");
         ShippingQuote cotizacion = new ShippingQuote(true, "RS", 400, "4PX", "4PX", 15, 17, "EU",
-                List.of(deCuatroPx, deYunExpress));
+                List.of(fromFourPx, deYunExpress));
 
-        assertThat(contrato.queNoAdmitenElValor(cotizacion, "RS", 116_00)).containsExactly(deCuatroPx);
-        assertThat(contrato.queNoAdmitenElValor(cotizacion, "RS", 30_00)).isEmpty();
+        assertThat(contract.thatRejectValue(cotizacion, "RS", 116_00)).containsExactly(fromFourPx);
+        assertThat(contract.thatRejectValue(cotizacion, "RS", 30_00)).isEmpty();
     }
 
     // ------------------------------------------------------------------ la regla de mercancía
 
-    private void fila(String carrier, String canal, String capitulos, boolean bateria, boolean activa) {
-        lenient().when(reglas.findByCarrierIgnoreCaseAndChannelCodeIgnoreCase(carrier, canal))
+    private void fila(String carrier, String canal, String chapters, boolean bateria, boolean active) {
+        lenient().when(rules.findByCarrierIgnoreCaseAndChannelCodeIgnoreCase(carrier, canal))
                 .thenReturn(Optional.of(CarrierChannelRuleEntity.builder().carrier(carrier).channelCode(canal)
-                        .capitulosAdmitidos(capitulos).admiteBateria(bateria).active(activa).build()));
+                        .allowedChapters(chapters).allowsBattery(bateria).active(active).build()));
     }
 
     @Test
     @DisplayName("un canal sin fila en la tabla de reglas NO es «admite todo»: es desconocido")
-    void unCanalSinFilaEsDesconocido() {
+    void aChannelWithoutRowIsUnknown() {
         // Lo que se rompía: sin fila, la regla era SIN_RESTRICCION —cualquier mercancía, con batería— y un
         // canal nuevo que alguien olvidó sembrar se ofrecía para todo. No daba ningún error: el
         // transportista rechazaba el bulto en su almacén, con el pedido ya cobrado.
-        assertThat(contrato.reglaDe("FOURPX", "NUEVO").conocida()).isFalse();
+        assertThat(contract.ruleOf("FOURPX", "NUEVO").knownOne()).isFalse();
     }
 
     @Test
     @DisplayName("un canal con la fila desactivada también es desconocido")
-    void unCanalConLaFilaInactivaEsDesconocido() {
+    void aChannelWithInactiveRowIsUnknown() {
         fila("FOURPX", "QC", null, false, false);
 
-        assertThat(contrato.reglaDe("FOURPX", "QC").conocida())
+        assertThat(contract.ruleOf("FOURPX", "QC").knownOne())
                 .as("desactivar la fila retira el canal; no lo convierte en uno sin restricciones").isFalse();
     }
 
     @Test
     @DisplayName("sin transportista o sin canal tampoco se sabe qué admite")
-    void sinTransportistaOSinCanalEsDesconocido() {
-        assertThat(contrato.reglaDe(null, "QC").conocida()).isFalse();
-        assertThat(contrato.reglaDe("FOURPX", null).conocida()).isFalse();
-        assertThat(contrato.reglaDe("FOURPX", "  ").conocida()).isFalse();
+    void withoutCarrierOrChannelItIsUnknown() {
+        assertThat(contract.ruleOf(null, "QC").knownOne()).isFalse();
+        assertThat(contract.ruleOf("FOURPX", null).knownOne()).isFalse();
+        assertThat(contract.ruleOf("FOURPX", "  ").knownOne()).isFalse();
     }
 
     @Test
     @DisplayName("un canal con fila activa es conocido y trae su regla")
-    void unCanalConFilaActivaEsConocido() {
+    void aChannelWithActiveRowIsKnown() {
         fila("FOURPX", "S1427", "61,62,65,6302", false, true);
 
-        CarrierContractService.ReglaDeCanal regla = contrato.reglaDe("FOURPX", "S1427");
+        CarrierContractService.ChannelRule rule = contract.ruleOf("FOURPX", "S1427");
 
-        assertThat(regla.conocida()).isTrue();
-        assertThat(regla.esMercanciaGeneral()).isFalse();
-        assertThat(regla.admiteBateria()).isFalse();
-        assertThat(regla.prefijosAdmitidos()).containsExactly("61", "62", "65", "6302");
+        assertThat(rule.knownOne()).isTrue();
+        assertThat(rule.esMercanciaGeneral()).isFalse();
+        assertThat(rule.admiteBateria()).isFalse();
+        assertThat(rule.allowedPrefixes()).containsExactly("61", "62", "65", "6302");
     }
 
     @Test
     @DisplayName("la variante XXX-YYY hereda la regla de XXX cuando XXX está activa")
-    void laVarianteHeredaDeSuLinea() {
+    void theVariantInheritsFromItsLine() {
         fila("YUNEXPRESS", "FZZXR", "61,62,64,65", false, true);
 
-        CarrierContractService.ReglaDeCanal regla = contrato.reglaDe("YUNEXPRESS", "FZZXR-AMZ");
+        CarrierContractService.ChannelRule rule = contract.ruleOf("YUNEXPRESS", "FZZXR-AMZ");
 
-        assertThat(regla.conocida()).isTrue();
-        assertThat(regla.prefijosAdmitidos()).containsExactly("61", "62", "64", "65");
+        assertThat(rule.knownOne()).isTrue();
+        assertThat(rule.allowedPrefixes()).containsExactly("61", "62", "64", "65");
     }
 
     @Test
     @DisplayName("la variante de una línea sin fila o desactivada es desconocida")
-    void laVarianteDeUnaLineaDesconocidaEsDesconocida() {
+    void theVariantOfAnUnknownLineIsUnknown() {
         fila("YUNEXPRESS", "FZZXR", "61,62,64,65", false, false);
 
-        assertThat(contrato.reglaDe("YUNEXPRESS", "FZZXR-AMZ").conocida()).isFalse();
-        assertThat(contrato.reglaDe("YUNEXPRESS", "OTRA-AMZ").conocida()).isFalse();
+        assertThat(contract.ruleOf("YUNEXPRESS", "FZZXR-AMZ").knownOne()).isFalse();
+        assertThat(contract.ruleOf("YUNEXPRESS", "OTRA-AMZ").knownOne()).isFalse();
     }
 
     @Test
     @DisplayName("el aviso de canal sin regla sale UNA vez por canal, no en cada cotización")
-    void elAvisoDeCanalSinReglaSaleUnaVezPorCanal() {
+    void theNoRuleChannelWarningFiresOncePerChannel() {
         Logger logger = (Logger) LoggerFactory.getLogger(CarrierContractService.class);
-        ListAppender<ILoggingEvent> registro = new ListAppender<>();
-        registro.start();
-        logger.addAppender(registro);
+        ListAppender<ILoggingEvent> record = new ListAppender<>();
+        record.start();
+        logger.addAppender(record);
         try {
-            contrato.reglaDe("FOURPX", "SINFILA");
-            contrato.reglaDe("FOURPX", "SINFILA");
-            contrato.reglaDe("fourpx", "sinfila");
-            contrato.reglaDe("FOURPX", "OTROSIN");
+            contract.ruleOf("FOURPX", "SINFILA");
+            contract.ruleOf("FOURPX", "SINFILA");
+            contract.ruleOf("fourpx", "sinfila");
+            contract.ruleOf("FOURPX", "OTROSIN");
 
-            assertThat(registro.list).filteredOn(e -> e.getLevel() == Level.WARN)
+            assertThat(record.list).filteredOn(e -> e.getLevel() == Level.WARN)
                     .as("dos canales distintos, dos avisos; las repeticiones del primero no suman").hasSize(2);
         } finally {
-            logger.detachAppender(registro);
+            logger.detachAppender(record);
         }
     }
 }

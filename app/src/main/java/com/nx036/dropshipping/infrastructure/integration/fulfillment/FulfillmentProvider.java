@@ -125,7 +125,7 @@ public interface FulfillmentProvider {
      *
      * @param phase fase del bulto según el último hito (o la última incidencia), {@code null} si no se sabe
      */
-    record TrackingSnapshot(OrderStatus currentStatus, List<TrackingStep> steps, boolean sinDatos, ShipmentPhase phase,
+    record TrackingSnapshot(OrderStatus currentStatus, List<TrackingStep> steps, boolean withoutData, ShipmentPhase phase,
             List<TrackingIncident> incidents) {
 
         /** Instantánea con datos y sin fase ni incidencias (lo que devolvían los transportistas antes). */
@@ -134,7 +134,7 @@ public interface FulfillmentProvider {
         }
 
         /** «No sé nada»: el sondeo no toca el bulto. */
-        public static TrackingSnapshot sinRespuesta() {
+        public static TrackingSnapshot withoutReply() {
             return new TrackingSnapshot(OrderStatus.FORWARDED, List.of(), true, null, List.of());
         }
     }
@@ -175,7 +175,7 @@ public interface FulfillmentProvider {
      * <p>Tiene valor por defecto para no obligar a tocar las implementaciones antiguas, pero quien tenga
      * que aparecer en un pedido debe devolver el suyo.
      */
-    default String nombre() {
+    default String name() {
         return "DESCONOCIDO";
     }
 
@@ -192,7 +192,7 @@ public interface FulfillmentProvider {
      * Lo que hace falta saber de un canal para poder ofrecerlo sin volver a preguntar: cuánto cobra en
      * RMB, cómo se llama y cuánto tarda.
      */
-    record Sondeo(BigDecimal importeRmb, String nombre, int diasMin, int diasMax) {
+    record Poll(BigDecimal amountRmb, String name, int diasMin, int diasMax) {
     }
 
     /** ¿El proveedor envía a este país? */
@@ -239,7 +239,7 @@ public interface FulfillmentProvider {
      *
      * @param yaEmitidos números de bulto (empezando en 1) que ya tienen guía guardada
      */
-    default List<FulfillmentResult> createShipments(Order order, java.util.Set<Integer> yaEmitidos) {
+    default List<FulfillmentResult> createShipments(Order order, java.util.Set<Integer> alreadyIssued) {
         return createShipments(order);
     }
 
@@ -278,11 +278,11 @@ public interface FulfillmentProvider {
      *
      * @see com.nx036.dropshipping.application.service.CarrierRateSyncService
      */
-    default Map<String, Sondeo> sondeaTarifaRmb(String countryCode, int gramos) {
+    default Map<String, Poll> probeRateRmb(String countryCode, int grams) {
         return Map.of();
     }
 
-    /** Consulta el tracking del envío (estado actual + pasos). Sin respuesta útil devuelve {@link TrackingSnapshot#sinRespuesta()}. */
+    /** Consulta el tracking del envío (estado actual + pasos). Sin respuesta útil devuelve {@link TrackingSnapshot#withoutReply()}. */
     TrackingSnapshot track(String trackingNumber, Instant forwardedAt, String countryCode);
 
     /** Enlace público de seguimiento de ESTE transportista para una guía; {@code null} si no tiene. */
@@ -297,22 +297,22 @@ public interface FulfillmentProvider {
      * @param refNo la referencia con la que se dio de alta el envío
      * @param sinFreno la pide un administrador: se salta el freno de ritmo
      */
-    default Optional<String> numeroDeSeguimientoDefinitivo(String refNo, boolean sinFreno) {
+    default Optional<String> definitiveTrackingNumber(String refNo, boolean unthrottled) {
         return Optional.empty();
     }
 
     /** URL de descarga de la etiqueta de la guía; vacío si este transportista no la ofrece. */
-    default Optional<String> etiquetaDelEnvio(String refNo) {
+    default Optional<String> shippingLabel(String refNo) {
         return Optional.empty();
     }
 
     /** Anula la guía. {@code false} si no se pudo o este transportista no lo soporta. */
-    default boolean anulaElEnvio(String refNo, String motivo) {
+    default boolean anulaElEnvio(String refNo, String reason) {
         return false;
     }
 
     /** Consulta el seguimiento SIN el freno de ritmo: lo pide un administrador y no puede quedarse sin respuesta. */
-    default TrackingSnapshot trackSinFreno(String trackingNumber, Instant forwardedAt, String countryCode) {
+    default TrackingSnapshot trackUnthrottled(String trackingNumber, Instant forwardedAt, String countryCode) {
         return track(trackingNumber, forwardedAt, countryCode);
     }
 

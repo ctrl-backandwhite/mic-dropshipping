@@ -45,7 +45,7 @@ class Cov06TrendScoreServiceTest {
 
     @BeforeEach
     void setUp() {
-        ReflectionTestUtils.setField(service, "habilitado", true);
+        ReflectionTestUtils.setField(service, "enabled", true);
         when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(7);
         // El recálculo encadena un reindexado para que el índice no se quede con la puntuación vieja.
         when(reindexRunner.tryAcquire()).thenReturn(true);
@@ -53,14 +53,14 @@ class Cov06TrendScoreServiceTest {
 
     @Test
     @DisplayName("recalcula y devuelve cuántos productos tienen ventas reales")
-    void recalculaYCuentaLosQueVenden() {
+    void recalculatesAndCountsTheOnesThatSell() {
         assertThat(service.recompute()).isEqualTo(7);
         verify(jdbcTemplate).update(anyString(), anyInt(), anyInt());
     }
 
     @Test
     @DisplayName("lo cancelado y lo reembolsado NO cuenta como venta")
-    void noCuentaCanceladoNiReembolsado() {
+    void doesNotCountCancelledOrRefunded() {
         service.recompute();
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
@@ -72,7 +72,7 @@ class Cov06TrendScoreServiceTest {
 
     @Test
     @DisplayName("solo mira los productos activos")
-    void soloProductosActivos() {
+    void onlyActiveProducts() {
         service.recompute();
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
@@ -82,7 +82,7 @@ class Cov06TrendScoreServiceTest {
 
     @Test
     @DisplayName("las ventas pesan más que la valoración")
-    void lasVentasMandan() {
+    void salesRule() {
         service.recompute();
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
@@ -95,7 +95,7 @@ class Cov06TrendScoreServiceTest {
 
     @Test
     @DisplayName("se hace en UNA sentencia, no producto a producto")
-    void unaSolaSentencia() {
+    void aSingleStatement() {
         service.recompute();
 
         // Con 5.500 productos, un bucle en Java serían 5.500 lecturas más 5.500 escrituras y varios
@@ -105,8 +105,8 @@ class Cov06TrendScoreServiceTest {
 
     @Test
     @DisplayName("con el recálculo apagado no toca la base")
-    void apagadoNoTocaNada() {
-        ReflectionTestUtils.setField(service, "habilitado", false);
+    void disabledTouchesNothing() {
+        ReflectionTestUtils.setField(service, "enabled", false);
 
         assertThat(service.recompute()).isZero();
         verify(jdbcTemplate, never()).update(anyString(), anyInt(), anyInt());
@@ -114,8 +114,8 @@ class Cov06TrendScoreServiceTest {
 
     @Test
     @DisplayName("el barrido diario delega en el mismo recálculo")
-    void elDiarioUsaElMismoCamino() {
-        service.recomputeDiario();
+    void theDailyRunUsesTheSamePath() {
+        service.recomputeDaily();
 
         verify(jdbcTemplate).update(anyString(), anyInt(), anyInt());
     }

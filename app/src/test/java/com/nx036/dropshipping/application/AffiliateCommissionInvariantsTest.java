@@ -140,7 +140,7 @@ class AffiliateCommissionInvariantsTest {
     // ---------------------------------------------------------------- cuándo NO hay comisión
 
     @Test
-    void sinAtribucionVivaNoSeDevengaComision() {
+    void withoutLiveAttributionNoCommissionAccrues() {
         defaults();
         noAttribution();
 
@@ -151,7 +151,7 @@ class AffiliateCommissionInvariantsTest {
     }
 
     @Test
-    void nadieCobraComisionPorUsarSuPropioCodigo() {
+    void nobodyEarnsCommissionForUsingTheirOwnCode() {
         // El auto-referido es el fraude más barato: comprar con tu propio código y cobrarte la comisión.
         defaults();
         AffiliateAttributionEntity attr = new AffiliateAttributionEntity();
@@ -169,14 +169,14 @@ class AffiliateCommissionInvariantsTest {
         when(affiliateRepo.findById(affiliateId)).thenReturn(Optional.of(a));
 
         service().onOrderPlaced(orderId, buyerId, 10_000L, "EUR");
-        long descuento = service().referralDiscountCents(buyerId, 10_000L);
+        long discount = service().referralDiscountCents(buyerId, 10_000L);
 
         verify(commissionRepo, never()).save(any());
-        assertThat(descuento).isZero(); // tampoco se lleva el descuento de comprador
+        assertThat(discount).isZero(); // tampoco se lleva el descuento de comprador
     }
 
     @Test
-    void unAfiliadoDadoDeBajaNoDevengaNiDaDescuento() {
+    void aDeactivatedAffiliateNeitherAccruesNorGivesDiscount() {
         defaults();
         liveAttribution();
         affiliate("SUSPENDED");
@@ -188,7 +188,7 @@ class AffiliateCommissionInvariantsTest {
     }
 
     @Test
-    void elMismoPedidoNoGeneraComisionDosVeces() {
+    void theSameOrderDoesNotGenerateCommissionTwice() {
         // El pedido puede reprocesarse (reintento, webhook duplicado); la comisión se paga una sola vez.
         defaults();
         liveAttribution();
@@ -201,7 +201,7 @@ class AffiliateCommissionInvariantsTest {
     }
 
     @Test
-    void unPedidoSinImporteNoDevengaNada() {
+    void anOrderWithoutAmountAccruesNothing() {
         defaults();
         liveAttribution();
         affiliate("ACTIVE");
@@ -215,7 +215,7 @@ class AffiliateCommissionInvariantsTest {
     // ---------------------------------------------------------------- cuánto
 
     @Test
-    void laComisionEsElPorcentajeConfiguradoSobreElImporteDeProducto() {
+    void theCommissionIsTheConfiguredPercentageOfTheProductAmount() {
         defaults();
         liveAttribution();
         AffiliateEntity a = affiliate("ACTIVE");
@@ -229,7 +229,7 @@ class AffiliateCommissionInvariantsTest {
     }
 
     @Test
-    void elPorcentajePropioDelAfiliadoMandaSobreElGeneral() {
+    void theAffiliatesOwnPercentageOverridesTheGeneralOne() {
         defaults();
         liveAttribution();
         AffiliateEntity a = affiliate("ACTIVE");
@@ -241,7 +241,7 @@ class AffiliateCommissionInvariantsTest {
     }
 
     @Test
-    void elDescuentoDelCompradorReferidoEsElDiezPorCientoDelImporteDeProducto() {
+    void theReferredBuyerDiscountIsTenPercentOfTheProductAmount() {
         defaults();
         liveAttribution();
         affiliate("ACTIVE");
@@ -255,7 +255,7 @@ class AffiliateCommissionInvariantsTest {
     // ---------------------------------------------------------------- deshacer
 
     @Test
-    void cancelarElPedidoDeshaceLaComisionYLoDevengado() {
+    void cancellingTheOrderReversesTheCommissionAndAccrual() {
         AffiliateEntity a = affiliate("ACTIVE");
         a.setEarningsUsdCents(1_000L);
         AffiliateConversionEntity conv = new AffiliateConversionEntity();
@@ -280,7 +280,7 @@ class AffiliateCommissionInvariantsTest {
     }
 
     @Test
-    void cancelarElPedidoNoDeshaceUnaComisionQueYaSePago() {
+    void cancellingTheOrderDoesNotReverseAnAlreadyPaidCommission() {
         // El dinero ya salió: revertirlo aquí descuadraría el libro sin recuperar nada.
         AffiliateEntity a = affiliate("ACTIVE");
         a.setEarningsUsdCents(1_000L);
@@ -303,7 +303,7 @@ class AffiliateCommissionInvariantsTest {
     }
 
     @Test
-    void loDevengadoNuncaQuedaEnNegativoAlDeshacer() {
+    void theAccruedAmountNeverGoesNegativeOnReversal() {
         AffiliateEntity a = affiliate("ACTIVE");
         a.setEarningsUsdCents(500L); // menos de lo que vale la comisión que se deshace
         AffiliateConversionEntity conv = new AffiliateConversionEntity();
@@ -324,7 +324,7 @@ class AffiliateCommissionInvariantsTest {
     }
 
     @Test
-    void cancelarUnPedidoSinConversionNoRompeNada() {
+    void cancellingAnOrderWithoutConversionBreaksNothing() {
         when(conversionRepo.findByOrderId(orderId)).thenReturn(Optional.empty());
 
         service().rejectForOrder(orderId);
@@ -335,7 +335,7 @@ class AffiliateCommissionInvariantsTest {
     // ---------------------------------------------------------------- tope antifraude
 
     @Test
-    void superarElTopeDelPeriodoDejaLaComisionEnRevisionEnVezDeAprobarla() {
+    void exceedingThePeriodCapPutsCommissionUnderReviewNotApproved() {
         // DROP-652: un pico de comisiones en poco tiempo huele a fraude; se marca para revisión manual
         // en vez de devengarse sin más.
         liveAttribution();

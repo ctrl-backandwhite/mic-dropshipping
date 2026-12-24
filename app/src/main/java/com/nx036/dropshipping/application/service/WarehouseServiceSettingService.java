@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
+import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
 import com.nx036.dropshipping.infrastructure.persistence.entity.WarehouseServiceSettingEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.WarehouseServiceSettingRepository;
 import lombok.RequiredArgsConstructor;
@@ -25,9 +25,9 @@ import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PROD
  * unidad vendida. Contrato: {@code docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md}.
  *
  * <p>El precio de CADA producto lo consulta, así que se guarda en memoria y se relee de la base como
- * mucho cada {@link #VIGENCIA_NANOS} ns: sin eso, tarificar un listado serían veinticuatro lecturas de
+ * mucho cada {@link #VALIDITY_NANOS} ns: sin eso, tarificar un listado serían veinticuatro lecturas de
  * una tabla de una fila. Es una copia local a la réplica: al fijar el importe, la que recibe el PUT la
- * actualiza al instante y AVISA a las demás por Redis ({@link InvalidacionDePreciosEntreReplicas}), que
+ * actualiza al instante y AVISA a las demás por Redis ({@link CrossReplicaPriceInvalidation}), que
  * descartan su copia y vacían sus cachés de precio en segundos. Si el aviso falla, la copia caduca sola a
  * los 30 s y el precio ya calculado, con la caducidad de su caché {@code pricing}.
  */
@@ -37,38 +37,38 @@ import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PROD
 public class WarehouseServiceSettingService {
 
     /** Cuánto se fía una réplica de lo que leyó: 30 s. */
-    static final long VIGENCIA_NANOS = TimeUnit.SECONDS.toNanos(30);
+    static final long VALIDITY_NANOS = TimeUnit.SECONDS.toNanos(30);
 
     private final WarehouseServiceSettingRepository repository;
     /** Avisa a las demás réplicas, que tienen su propia copia del importe y su propia caché de precio. */
-    private final InvalidacionDePreciosEntreReplicas invalidacion;
+    private final CrossReplicaPriceInvalidation invalidation;
 
-    private volatile Leido leido;
+    private volatile Leido readNotice;
 
     /** Los dos importes globales, en CNY por unidad. */
-    public record Importes(BigDecimal etiquetadoCny, BigDecimal reempaquetadoCny) {
+    public record Amounts(BigDecimal etiquetadoCny, BigDecimal reempaquetadoCny) {
     }
 
-    private record Leido(Importes importes, long nanos) {
+    private record Leido(Amounts amounts, long nanos) {
     }
 
     /** Los importes globales vigentes. Sin fila (no debería pasar: la migración la siembra) valen cero. */
-    public Importes importesCny() {
-        Leido actual = leido;
-        long ahora = System.nanoTime();
-        if (actual != null && ahora - actual.nanos() < VIGENCIA_NANOS) {
-            return actual.importes();
+    public Amounts amountsCny() {
+        Leido actual = readNotice;
+        long now = System.nanoTime();
+        if (actual != null && now - actual.nanos() < VALIDITY_NANOS) {
+            return actual.amounts();
         }
-        Importes frescos = repository.findById(WarehouseServiceSettingEntity.ID_UNICO)
-                .map(e -> new Importes(e.getEtiquetadoCny(), e.getReempaquetadoCny()))
-                .orElseGet(() -> new Importes(BigDecimal.ZERO, BigDecimal.ZERO));
-        leido = new Leido(frescos, ahora);
+        Amounts frescos = repository.findById(WarehouseServiceSettingEntity.ID_UNICO)
+                .map(e -> new Amounts(e.getLabelingCny(), e.getRepackagingCny()))
+                .orElseGet(() -> new Amounts(BigDecimal.ZERO, BigDecimal.ZERO));
+        readNotice = new Leido(frescos, now);
         return frescos;
     }
 
     /** Descarta la copia en memoria: la próxima lectura va a la base. Lo llama el aviso de otra réplica. */
-    public void olvidarLoLeido() {
-        leido = null;
+    public void forgetRead() {
+        readNotice = null;
     }
 
     /**
@@ -81,18 +81,18 @@ public class WarehouseServiceSettingService {
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
             @CacheEvict(value = CACHE_HOME_SECTIONS, allEntries = true)})
-    public Importes actualizar(BigDecimal etiquetadoCny, BigDecimal reempaquetadoCny) {
+    public Amounts update(BigDecimal etiquetadoCny, BigDecimal reempaquetadoCny) {
         WarehouseServiceSettingEntity fila = repository.findById(WarehouseServiceSettingEntity.ID_UNICO)
                 .orElseGet(WarehouseServiceSettingEntity::new);
-        fila.setEtiquetadoCny(etiquetadoCny);
-        fila.setReempaquetadoCny(reempaquetadoCny);
+        fila.setLabelingCny(etiquetadoCny);
+        fila.setRepackagingCny(reempaquetadoCny);
         fila.setUpdatedAt(Instant.now());
         repository.save(fila);
-        Importes nuevos = new Importes(etiquetadoCny, reempaquetadoCny);
-        leido = new Leido(nuevos, System.nanoTime());
-        invalidacion.publicarTrasCommit();
+        Amounts newOnes = new Amounts(etiquetadoCny, reempaquetadoCny);
+        readNotice = new Leido(newOnes, System.nanoTime());
+        invalidation.publishAfterCommit();
         log.info("::> [PRICING] Servicios de almacén globales: etiquetado={} CNY, reempaquetado={} CNY", etiquetadoCny,
                 reempaquetadoCny);
-        return nuevos;
+        return newOnes;
     }
 }

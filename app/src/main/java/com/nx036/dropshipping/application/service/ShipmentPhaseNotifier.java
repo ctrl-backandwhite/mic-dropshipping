@@ -48,7 +48,7 @@ public class ShipmentPhaseNotifier {
         }
         // Una incidencia de NUESTROS datos (marca ajena, partida incompleta) la ve el equipo, no el
         // comprador: «la aduana ha retenido tu pedido por infracción de marca» no es un aviso de envío.
-        if (phase == ShipmentPhase.INCIDENCIA && !incidents.hayIncidenciaDelViaje(shipment.getId())) {
+        if (phase == ShipmentPhase.INCIDENCIA && !incidents.hasTransitIncident(shipment.getId())) {
             return false;
         }
         if (notices.reserve(shipment.getId(), phase.name()) == 0) {
@@ -89,7 +89,7 @@ public class ShipmentPhaseNotifier {
      * @return {@code true} si se acaba de reservar el aviso y se ha intentado enviarlo
      */
     @Transactional
-    public boolean avisaBultoEntregado(Order order, OrderShipmentEntity shipment, int totalParcels) {
+    public boolean notifyParcelDelivered(Order order, OrderShipmentEntity shipment, int totalParcels) {
         if (totalParcels <= 1 || order.getUserId() == null) {
             return false;
         }

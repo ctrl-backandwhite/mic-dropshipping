@@ -21,22 +21,22 @@ class HttpCacheFilterTest {
     private final HttpCacheFilter filter = new HttpCacheFilter();
 
     @Test
-    void elCatalogoVariaPorMonedaYPorPais() throws Exception {
-        MockHttpServletResponse res = respuestaDe("GET", "/api/catalog/products");
+    void theCatalogVariesByCurrencyAndCountry() throws Exception {
+        MockHttpServletResponse res = responseOf("GET", "/api/catalog/products");
 
         assertThat(res.getHeader("Vary")).contains("X-Currency").contains("X-Country");
     }
 
     @Test
-    void loQueNoEsPublicoNoSeGuarda() throws Exception {
-        MockHttpServletResponse res = respuestaDe("GET", "/api/me/orders");
+    void nonPublicContentIsNotStored() throws Exception {
+        MockHttpServletResponse res = responseOf("GET", "/api/me/orders");
 
         assertThat(res.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(res.getHeader("Vary")).isNull();
     }
 
-    private MockHttpServletResponse respuestaDe(String metodo, String ruta) throws Exception {
-        MockHttpServletRequest req = new MockHttpServletRequest(metodo, ruta);
+    private MockHttpServletResponse responseOf(String method, String path) throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest(method, path);
         MockHttpServletResponse res = new MockHttpServletResponse();
         filter.doFilter(req, res, mock(FilterChain.class));
         return res;

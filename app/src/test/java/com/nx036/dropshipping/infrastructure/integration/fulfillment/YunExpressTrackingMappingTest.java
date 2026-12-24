@@ -2,7 +2,7 @@ package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
-import com.nx036.dropshipping.application.service.DeclaracionDelPedido;
+import com.nx036.dropshipping.application.service.OrderDeclaration;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingSnapshot;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,7 +27,7 @@ class YunExpressTrackingMappingTest {
     @BeforeEach
     void setUp() {
         service = new YunExpressFulfillmentService(null, null, null, new CustomsDutyLinesService(null), null, null,
-                null, null, null, new DeclaracionDelPedido(null, new CustomsDutyLinesService(null)), null);
+                null, null, null, new OrderDeclaration(null, new CustomsDutyLinesService(null)), null);
         mapper = new ObjectMapper();
     }
 
@@ -36,7 +36,7 @@ class YunExpressTrackingMappingTest {
     }
 
     @Test
-    void mapeaLosNodosAlEstadoDelPedido() throws IOException {
+    void mapsNodesToTheOrderStatus() throws IOException {
         String events = """
                 [
                   {"track_node_code":"ORDER_CREATION","process_content":"Order created",
@@ -58,7 +58,7 @@ class YunExpressTrackingMappingTest {
     }
 
     @Test
-    void ordenaPorFechaYTomaElUltimoEventoComoEstadoActual() throws IOException {
+    void sortsByDateAndTakesTheLastEventAsCurrentStatus() throws IOException {
         // Llegan desordenados y la devolución es POSTERIOR a la entrega fallida: el pedido no está entregado.
         String events = """
                 [
@@ -76,7 +76,7 @@ class YunExpressTrackingMappingTest {
     }
 
     @Test
-    void unNodoDesconocidoNoRompeElTimeline() throws IOException {
+    void anUnknownNodeDoesNotBreakTheTimeline() throws IOException {
         String events = """
                 [{"track_node_code":"NODO_QUE_NO_EXISTE","process_content":"Algo nuevo",
                   "process_utc_time":"2026-07-05T10:00:00Z"}]""";
@@ -88,7 +88,7 @@ class YunExpressTrackingMappingTest {
     }
 
     @Test
-    void sinEventosElEnvioSigueRegistrado() throws IOException {
+    void withoutEventsTheShipmentStaysRegistered() throws IOException {
         TrackingSnapshot snap = snapshot("[]");
 
         assertThat(snap.steps()).isEmpty();
@@ -96,7 +96,7 @@ class YunExpressTrackingMappingTest {
     }
 
     @Test
-    void cuandoFaltaLaDescripcionSeUsaLaDelNodoOficial() throws IOException {
+    void whenTheDescriptionIsMissingTheOfficialNodeOneIsUsed() throws IOException {
         String events = """
                 [{"track_node_code":"CUSTOMS_RELEASE","process_content":"",
                   "process_utc_time":"2026-07-05T10:00:00Z"}]""";
@@ -105,7 +105,7 @@ class YunExpressTrackingMappingTest {
     }
 
     @Test
-    void laTablaDeNodosCubreLosEstadosClave() {
+    void theNodeTableCoversTheKeyStatuses() {
         assertThat(YunExpressTrackNode.from("delivered")).isEqualTo(YunExpressTrackNode.DELIVERED);
         assertThat(YunExpressTrackNode.DELIVERED.status()).isEqualTo(OrderStatus.DELIVERED);
         assertThat(YunExpressTrackNode.ORDER_CREATION.status()).isEqualTo(OrderStatus.FORWARDED);

@@ -2,7 +2,7 @@ package com.nx036.dropshipping.infrastructure.integration.shop;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nx036.dropshipping.common.infrastructure.integration.http.CuerpoAcotado;
+import com.nx036.dropshipping.common.infrastructure.integration.http.BoundedBody;
 import com.nx036.dropshipping.domain.model.ShopConnection;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,10 +28,10 @@ import java.util.Map;
 public class ShopifyConnector implements ShopConnector {
 
     private static final String API_VERSION = "2024-10";
-    private static final Duration PLAZO = Duration.ofSeconds(15);
-    private static final String SIN_TOKEN = "Falta el token de acceso de Shopify (Admin API access token).";
+    private static final Duration TIMEOUT = Duration.ofSeconds(15);
+    private static final String NO_TOKEN = "Falta el token de acceso de Shopify (Admin API access token).";
     private static final String HANDLE_INVALIDO = "Handle de tienda inválido: se esperaba algo como mi-tienda.myshopify.com";
-    private static final String SIN_CONEXION = "No se pudo conectar con Shopify.";
+    private static final String NO_CONNECTION = "No se pudo conectar con Shopify.";
     private final ObjectMapper objectMapper;
     // Anti-SSRF: NUNCA seguir redirecciones automáticamente (solo se valida el host inicial; un 3xx a un
     // host interno se seguiría sin re-validar). La API de Shopify (*.myshopify.com) no redirige a red interna.
@@ -51,7 +51,7 @@ public class ShopifyConnector implements ShopConnector {
     @Override
     public CurrencyResult shopCurrency(ShopConnection shop, String decryptedToken) {
         if (decryptedToken == null || decryptedToken.isBlank()) {
-            return CurrencyResult.fail(SIN_TOKEN);
+            return CurrencyResult.fail(NO_TOKEN);
         }
         String host = normalizeHost(shop.getShopHandle());
         if (host == null) {
@@ -63,17 +63,17 @@ public class ShopifyConnector implements ShopConnector {
                 return CurrencyResult.fail("Shopify respondió " + res.statusCode());
             }
             String code = objectMapper.readTree(res.body()).path("shop").path("currency").asText(null);
-            return code == null ? CurrencyResult.fail(SIN_CONEXION) : CurrencyResult.of(code);
+            return code == null ? CurrencyResult.fail(NO_CONNECTION) : CurrencyResult.of(code);
         } catch (Exception ex) {
-            anotaFallo(shop, ex);
-            return CurrencyResult.fail(SIN_CONEXION);
+            recordFailure(shop, ex);
+            return CurrencyResult.fail(NO_CONNECTION);
         }
     }
 
     @Override
     public PushResult push(ShopConnection shop, String decryptedToken, ShopProductData product) {
         if (decryptedToken == null || decryptedToken.isBlank()) {
-            return PushResult.fail(SIN_TOKEN);
+            return PushResult.fail(NO_TOKEN);
         }
         String host = normalizeHost(shop.getShopHandle());
         if (host == null) {
@@ -97,21 +97,21 @@ public class ShopifyConnector implements ShopConnector {
             log.warn("Shopify push failed for shop {}: {}", shop.getId(), res.statusCode());
             return PushResult.fail("Shopify respondió " + res.statusCode());
         } catch (Exception ex) {
-            anotaFallo(shop, ex);
-            return PushResult.fail(SIN_CONEXION);
+            recordFailure(shop, ex);
+            return PushResult.fail(NO_CONNECTION);
         }
     }
 
-    private static HttpRequest.Builder peticion(String host, String ruta, String token) {
-        URI uri = URI.create("https://" + host + "/admin/api/" + API_VERSION + ruta);
-        return HttpRequest.newBuilder(uri).timeout(PLAZO).header("X-Shopify-Access-Token", token);
+    private static HttpRequest.Builder peticion(String host, String path, String token) {
+        URI uri = URI.create("https://" + host + "/admin/api/" + API_VERSION + path);
+        return HttpRequest.newBuilder(uri).timeout(TIMEOUT).header("X-Shopify-Access-Token", token);
     }
 
     private HttpResponse<String> send(HttpRequest req) throws IOException, InterruptedException {
-        return httpClient.send(req, CuerpoAcotado.texto(CuerpoAcotado.CONFIRMACION, PLAZO));
+        return httpClient.send(req, BoundedBody.text(BoundedBody.CONFIRMACION, TIMEOUT));
     }
 
-    private void anotaFallo(ShopConnection shop, Exception ex) {
+    private void recordFailure(ShopConnection shop, Exception ex) {
         // Un fallo de red y una interrupción del hilo llegan por el mismo catch. Tragarse la
         // interrupción deja al pool sin enterarse de que le han pedido parar.
         if (ex instanceof InterruptedException) {

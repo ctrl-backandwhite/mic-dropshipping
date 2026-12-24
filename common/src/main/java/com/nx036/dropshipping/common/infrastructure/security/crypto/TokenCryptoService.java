@@ -179,7 +179,7 @@ public class TokenCryptoService {
      * Como {@link #decrypt} pero SIN tolerar valores antiguos en claro o {@code enc:}: para las columnas que siempre se
      * han escrito cifradas, donde un valor sin cifrar solo puede haberlo puesto quien escribe en la base por su cuenta.
      */
-    public String decryptCifrado(String stored) {
+    public String decryptCiphertext(String stored) {
         if (!isModern(stored)) {
             throw new CryptoException("Stored value is not encrypted", null);
         }

@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.CountryTaxService;
-import com.nx036.dropshipping.application.service.EtiquetaDeVariante;
+import com.nx036.dropshipping.application.service.VariantLabel;
 import com.nx036.dropshipping.application.service.EuComplianceService;
 import com.nx036.dropshipping.application.service.InvoiceService;
 import com.nx036.dropshipping.application.service.InvoiceService.PlanInvoiceData;
@@ -63,7 +63,7 @@ class PlanInvoiceRenderTest {
         service = new InvoiceService(engine, currency, mock(EuComplianceService.class), new OrderAmounts(currency),
                 mock(PaymentJpaRepositoryAdapter.class), mock(ProductRepository.class),
                 mock(ProductVariantRepository.class), mock(ObjectStorageService.class), mock(OrderChargeService.class),
-                mock(EtiquetaDeVariante.class), mock(CountryTaxService.class));
+                mock(VariantLabel.class), mock(CountryTaxService.class));
         ReflectionTestUtils.setField(service, "issuerLegalName", "NX036 Dropshipping S.L.");
         ReflectionTestUtils.setField(service, "issuerTaxId", "B12345678");
         ReflectionTestUtils.setField(service, "issuerEmail", "facturacion@example.com");
@@ -83,7 +83,7 @@ class PlanInvoiceRenderTest {
     }
 
     @Test
-    void laFacturaDelPlanSeGeneraYNoSaleVacia() {
+    void thePlanInvoiceIsGeneratedAndIsNotEmpty() {
         byte[] pdf = service.renderPlanInvoicePdf(data("EUR", 2900, 609, 3509), "es");
 
         assertThat(pdf).isNotEmpty();
@@ -97,7 +97,7 @@ class PlanInvoiceRenderTest {
             "2900,   0,   0", // exento
             "   0,   0,   0" // importe cero: no se divide por cero
     })
-    void elTipoDeIvaSeDeduceDelImporteYNuncaDivideEntreCero(long subtotal, long tax, int expectedRate) {
+    void theVatRateIsDerivedFromTheAmountAndNeverDividesByZero(long subtotal, long tax, int expectedRate) {
         // El tipo no viaja en el dato: se deduce del impuesto sobre la base. Con base 0 la división
         // reventaría, y una factura que no se emite deja un cargo sin justificante.
         byte[] pdf = service.renderPlanInvoicePdf(data("EUR", subtotal, tax, subtotal + tax), "es");
@@ -107,37 +107,37 @@ class PlanInvoiceRenderTest {
     }
 
     @Test
-    void unaFacturaSinPeriodoNiFechaSeEmiteIgual() {
+    void anInvoiceWithoutPeriodOrDateIsStillIssued() {
         // Stripe no siempre manda periodo; la factura tiene que salir de todas formas.
-        PlanInvoiceData sinDatos = new PlanInvoiceData("F-2026-0002", null, 1000, 0, 1000, null, null, null, null, null,
+        PlanInvoiceData withoutData = new PlanInvoiceData("F-2026-0002", null, 1000, 0, 1000, null, null, null, null, null,
                 null, false, null);
 
-        assertThat(service.renderPlanInvoicePdf(sinDatos, null)).isNotEmpty();
+        assertThat(service.renderPlanInvoicePdf(withoutData, null)).isNotEmpty();
     }
 
     @Test
-    void sinDivisaSeFacturaEnDolares() {
-        PlanInvoiceData sinDivisa = new PlanInvoiceData("F-2026-0003", "  ", 1000, 0, 1000, "Plan", null, null, null,
+    void withoutCurrencyItIsInvoicedInDollars() {
+        PlanInvoiceData withoutCurrency = new PlanInvoiceData("F-2026-0003", "  ", 1000, 0, 1000, "Plan", null, null, null,
                 "Cliente", "c@example.com", true, null);
 
-        assertThat(htmlOf(sinDivisa, "en")).isNotEmpty();
+        assertThat(htmlOf(withoutCurrency, "en")).isNotEmpty();
     }
 
     @ParameterizedTest
     @CsvSource({"es", "en", "pt", "zh", "fr", "de", "it", "nl"})
-    void laFacturaSeEmiteEnLosOchoIdiomasSoportados(String locale) {
+    void theInvoiceIsIssuedInTheEightSupportedLanguages(String locale) {
         // Un idioma sin traducir dejaría etiquetas en blanco o la clave cruda dentro de un documento
         // fiscal que el cliente descarga.
         assertThat(service.renderPlanInvoicePdf(data("EUR", 2900, 609, 3509), locale)).isNotEmpty();
     }
 
     @Test
-    void unLocaleDesconocidoNoRompeLaEmision() {
+    void anUnknownLocaleDoesNotBreakIssuing() {
         assertThat(service.renderPlanInvoicePdf(data("EUR", 2900, 609, 3509), "xx-YY")).isNotEmpty();
     }
 
     @Test
-    void unaFacturaSinEmisorConfiguradoSigueSaliendo() {
+    void anInvoiceWithoutConfiguredIssuerIsStillProduced() {
         // En un entorno recién levantado los datos del emisor pueden no estar puestos todavía.
         ReflectionTestUtils.setField(service, "issuerLegalName", null);
         ReflectionTestUtils.setField(service, "issuerTaxId", null);
@@ -147,21 +147,21 @@ class PlanInvoiceRenderTest {
     }
 
     @Test
-    void laFacturaSinEnlaceDeVerificacionNoLlevaCodigoQr() {
-        PlanInvoiceData sinEnlace = new PlanInvoiceData("F-2026-0004", "EUR", 1000, 0, 1000, "Plan", null, null, null,
+    void theInvoiceWithoutVerificationLinkHasNoQrCode() {
+        PlanInvoiceData withoutLink = new PlanInvoiceData("F-2026-0004", "EUR", 1000, 0, 1000, "Plan", null, null, null,
                 "Cliente", "c@example.com", true, null);
 
-        assertThat(service.renderPlanInvoicePdf(sinEnlace, "es")).isNotEmpty();
+        assertThat(service.renderPlanInvoicePdf(withoutLink, "es")).isNotEmpty();
     }
 
     @Test
-    void formatearUnaFechaDevuelveDiaMesAnoYHora() {
+    void formattingADateReturnsDayMonthYearAndTime() {
         assertThat(service.formatDate(Instant.parse("2026-07-15T10:30:00Z")))
                 .matches("\\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2}");
     }
 
     @Test
-    void formatearUnaFechaAusenteNoRevienta() {
+    void formattingAMissingDateDoesNotBlowUp() {
         assertThat(service.formatDate(null)).isNotNull();
     }
 }

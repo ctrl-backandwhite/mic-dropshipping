@@ -57,11 +57,11 @@ public class CategoryEntity extends BaseEntity {
 
     /**
      * La app móvil no enseña esta categoría ni sus descendientes (políticas de Google Play; decisión del titular
-     * del 14-dic-2026). La web no cambia. Nadie lee esto directamente: pasa por {@code CategoriasOcultasEnLaApp}.
+     * del 14-dic-2026). La web no cambia. Nadie lee esto directamente: pasa por {@code AppHiddenCategories}.
      */
     @Column(name = "oculta_en_app", nullable = false)
     @Builder.Default
-    private boolean ocultaEnApp = false;
+    private boolean hiddenInApp = false;
 
     @Builder.Default
     @OneToMany(mappedBy = "category", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)

@@ -60,61 +60,61 @@ public enum ShipmentPhase {
      * abrir en cualquier punto (y se cierra en cuanto el viaje sigue), y una devolución cierra el viaje
      * salvo que ya esté entregado.
      */
-    public static ShipmentPhase avanza(ShipmentPhase actual, ShipmentPhase candidata) {
-        if (candidata == null) {
+    public static ShipmentPhase avanza(ShipmentPhase actual, ShipmentPhase candidate) {
+        if (candidate == null) {
             return actual;
         }
         if (actual == null) {
-            return candidata;
+            return candidate;
         }
         if (actual == ENTREGADO || actual == DEVUELTO) {
             return actual;
         }
-        if (candidata == INCIDENCIA || candidata == DEVUELTO || actual == INCIDENCIA) {
-            return candidata;
+        if (candidate == INCIDENCIA || candidate == DEVUELTO || actual == INCIDENCIA) {
+            return candidate;
         }
-        return candidata.rank > actual.rank ? candidata : actual;
+        return candidate.rank > actual.rank ? candidate : actual;
     }
 
     /**
      * La fase del pedido a partir de la de sus bultos: la del <b>menos avanzado</b>, salvo que haya uno
      * devuelto o con incidencia, que es lo que hay que ver primero.
      */
-    public static ShipmentPhase delPedido(Collection<ShipmentPhase> fases) {
-        ShipmentPhase menor = null;
-        boolean incidencia = false;
-        for (ShipmentPhase fase : fases) {
-            if (fase == null) {
+    public static ShipmentPhase fromOrder(Collection<ShipmentPhase> phases) {
+        ShipmentPhase lowest = null;
+        boolean incident = false;
+        for (ShipmentPhase phase : phases) {
+            if (phase == null) {
                 continue;
             }
-            if (fase == DEVUELTO) {
+            if (phase == DEVUELTO) {
                 return DEVUELTO;
             }
-            incidencia |= fase == INCIDENCIA;
-            if (fase != INCIDENCIA && (menor == null || fase.rank < menor.rank)) {
-                menor = fase;
+            incident |= phase == INCIDENCIA;
+            if (phase != INCIDENCIA && (lowest == null || phase.rank < lowest.rank)) {
+                lowest = phase;
             }
         }
-        return incidencia ? INCIDENCIA : menor;
+        return incident ? INCIDENCIA : lowest;
     }
 
     /** La fase que avisa con este {@code eventType} del buzón, o {@code null} si no es de ninguna. */
-    public static ShipmentPhase deEvento(String eventType) {
-        for (ShipmentPhase fase : values()) {
-            if (fase.eventType != null && fase.eventType.equals(eventType)) {
-                return fase;
+    public static ShipmentPhase fromEvent(String eventType) {
+        for (ShipmentPhase phase : values()) {
+            if (phase.eventType != null && phase.eventType.equals(eventType)) {
+                return phase;
             }
         }
         return null;
     }
 
     /** La fase guardada por nombre, o {@code null} si está vacía o es un valor que ya no existe. */
-    public static ShipmentPhase deNombre(String nombre) {
-        if (nombre == null || nombre.isBlank()) {
+    public static ShipmentPhase fromName(String name) {
+        if (name == null || name.isBlank()) {
             return null;
         }
         try {
-            return valueOf(nombre.trim());
+            return valueOf(name.trim());
         } catch (IllegalArgumentException e) {
             return null;
         }

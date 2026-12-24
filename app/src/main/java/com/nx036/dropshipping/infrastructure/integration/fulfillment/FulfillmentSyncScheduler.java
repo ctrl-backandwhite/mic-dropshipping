@@ -40,17 +40,17 @@ public class FulfillmentSyncScheduler {
 
     /** Crear solas las guías de los pedidos despachados. Cada guía es real y se cobra. */
     @Value("${nexadrop.fulfillment.sync-enabled:true}")
-    private boolean crearGuias;
+    private boolean createWaybills;
 
     /** Seguir las guías que ya existen: solo lee del transportista y avanza el pedido. */
     @Value("${nexadrop.fulfillment.track-enabled:true}")
-    private boolean seguirGuias;
+    private boolean trackWaybills;
 
     /** Una línea al arrancar con lo que está encendido: apagado no deja otro rastro. */
     @EventListener(ApplicationReadyEvent.class)
-    public void anunciaLoQueEstaEncendido() {
-        log.info("Envíos: crear guías solas: {} · seguir guías: {}", crearGuias ? "sí" : "no",
-                seguirGuias ? "sí" : "no");
+    public void announceEnabledFeatures() {
+        log.info("Envíos: crear guías solas: {} · seguir guías: {}", createWaybills ? "sí" : "no",
+                trackWaybills ? "sí" : "no");
     }
 
     @Scheduled(fixedDelayString = "${nexadrop.fulfillment.sync-interval-ms:60000}")
@@ -61,16 +61,16 @@ public class FulfillmentSyncScheduler {
      */
     @SchedulerLock(name = "sincronizar-envios", lockAtMostFor = "PT5M", lockAtLeastFor = "PT5S")
     public void run() {
-        if (!crearGuias && !seguirGuias) {
+        if (!createWaybills && !trackWaybills) {
             return;
         }
         for (UUID id : fulfillmentService.activeOrderIds()) {
             try {
-                if (crearGuias) {
+                if (createWaybills) {
                     fulfillmentService.createShipment(id); // no-op si ya tiene envío o no está despachado
                 }
-                if (seguirGuias) {
-                    avanzaSegunElTransportista(id, false);
+                if (trackWaybills) {
+                    advanceFromCarrier(id, false);
                 }
             } catch (RuntimeException e) {
                 log.warn("Fulfillment sync falló para pedido {}: {}", id, e.getMessage());
@@ -91,17 +91,17 @@ public class FulfillmentSyncScheduler {
      * Lo mismo, y con {@code sinFreno} un administrador salta el freno de ritmo del transportista: el
      * botón «sincronizar» no puede contestar «sin novedad» por una consulta de hace dos minutos.
      */
-    public void syncOrderById(UUID orderId, boolean sinFreno) {
+    public void syncOrderById(UUID orderId, boolean unthrottled) {
         fulfillmentService.createShipment(orderId); // no-op si ya tiene envío o no está despachado
-        avanzaSegunElTransportista(orderId, sinFreno);
+        advanceFromCarrier(orderId, unthrottled);
     }
 
     /**
      * Sondea la guía que ya existe y avanza el pedido por las transiciones del use case. No crea nada:
      * un pedido sin guía devuelve su estado tal cual y no se mueve.
      */
-    private void avanzaSegunElTransportista(UUID orderId, boolean sinFreno) {
-        FulfillmentService.TrackingProgress p = sinFreno
+    private void advanceFromCarrier(UUID orderId, boolean unthrottled) {
+        FulfillmentService.TrackingProgress p = unthrottled
                 ? fulfillmentService.pollEvents(orderId, true)
                 : fulfillmentService.pollEvents(orderId);
         OrderStatus cur = p.current();
@@ -117,8 +117,8 @@ public class FulfillmentSyncScheduler {
         } finally {
             // Los avisos de fase de un pedido que acaba de salir van DESPUÉS del «va en camino» que manda
             // shipOrder. Y salen aunque shipOrder falle: el bulto ya está en esa fase y no se volverían a decidir.
-            if (!p.avisos().isEmpty()) {
-                fulfillmentService.avisaPendientes(orderId, p.avisos());
+            if (!p.notices().isEmpty()) {
+                fulfillmentService.notifyPending(orderId, p.notices());
             }
         }
     }

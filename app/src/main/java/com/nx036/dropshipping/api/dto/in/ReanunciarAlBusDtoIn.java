@@ -23,17 +23,17 @@ import java.util.List;
 public class ReanunciarAlBusDtoIn {
 
     /** Tope de una llamada: lo que no quepa se manda en otra, para no encolar el catálogo entero de golpe. */
-    public static final int MAX_POR_LLAMADA = 2000;
+    public static final int MAX_PER_CALL = 2000;
 
     /** Identificadores de origen ({@code external_id}) de los productos a re-anunciar. */
-    @Size(max = MAX_POR_LLAMADA)
+    @Size(max = MAX_PER_CALL)
     private List<String> externalIds;
 
     /** Re-anunciar los verificados cuya ficha cambió después de su último anuncio. */
     private boolean cambiadosDesdeElAnuncio;
 
-    /** Cuántos como máximo de los «cambiados» (por defecto y como techo, {@link #MAX_POR_LLAMADA}). */
+    /** Cuántos como máximo de los «cambiados» (por defecto y como techo, {@link #MAX_PER_CALL}). */
     @Min(1)
-    @Max(MAX_POR_LLAMADA)
+    @Max(MAX_PER_CALL)
     private Integer limite;
 }

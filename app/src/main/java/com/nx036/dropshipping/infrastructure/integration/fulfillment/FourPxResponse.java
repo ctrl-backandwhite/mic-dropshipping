@@ -42,16 +42,16 @@ public record FourPxResponse(boolean ok, String result, String msg, List<FourPxR
      * {@code data} ausente queda como nodo ausente y nunca como {@code null}, para que quien lo recorra no
      * tenga que comprobarlo.
      */
-    static FourPxResponse of(JsonNode sobre, ObjectMapper json) {
-        String result = sobre.path("result").asText("");
+    static FourPxResponse of(JsonNode envelope, ObjectMapper json) {
+        String result = envelope.path("result").asText("");
         boolean ok = "1".equals(result);
-        String msg = sobre.path("msg").asText("");
+        String msg = envelope.path("msg").asText("");
         List<Error> errores = new ArrayList<>();
-        for (JsonNode nodo : sobre.path("errors")) {
-            errores.add(new Error(nodo.path("error_code").asText(""), nodo.path("error_msg").asText(""),
-                    nodo.path("reference_code").asText("")));
+        for (JsonNode node : envelope.path("errors")) {
+            errores.add(new Error(node.path("error_code").asText(""), node.path("error_msg").asText(""),
+                    node.path("reference_code").asText("")));
         }
-        return new FourPxResponse(ok, result, msg, List.copyOf(errores), normalizeData(sobre.get("data"), json));
+        return new FourPxResponse(ok, result, msg, List.copyOf(errores), normalizeData(envelope.get("data"), json));
     }
 
     private static JsonNode normalizeData(JsonNode data, ObjectMapper json) {
@@ -61,12 +61,12 @@ public record FourPxResponse(boolean ok, String result, String msg, List<FourPxR
         if (!data.isTextual()) {
             return data;
         }
-        String texto = data.asText();
-        if (texto.isBlank()) {
+        String text = data.asText();
+        if (text.isBlank()) {
             return MissingNode.getInstance();
         }
         try {
-            return json.readTree(texto);
+            return json.readTree(text);
         } catch (IOException e) {
             return data;
         }

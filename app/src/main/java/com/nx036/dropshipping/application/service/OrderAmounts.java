@@ -82,19 +82,19 @@ public class OrderAmounts {
         // anteriores se deduce), no `customs_duty_cents`, que es el íntegro: con la subvención cubriéndolo y el
         // envío gratis, restar el íntegro enseñaba «Envío −5,34 $» (19-dic-2026).
         BigDecimal shippingWithDuty = convert(order.getShippingCents(), currency);
-        BigDecimal customsDuty = convert(arancelCobradoCents(order), currency);
+        BigDecimal customsDuty = convert(chargedDutyCents(order), currency);
         BigDecimal shipping = shippingWithDuty.subtract(customsDuty);
         BigDecimal tax = convert(order.getTaxCents(), currency);
         BigDecimal total = subtotal.subtract(discount).add(shippingWithDuty).add(tax);
-        int compraCents = order.getDescuentoCompraCents() == null ? 0 : order.getDescuentoCompraCents();
-        BigDecimal purchaseDiscount = convert(Math.min(compraCents, order.getDiscountCents()), currency);
+        int purchaseCents = order.getPurchaseDiscountCents() == null ? 0 : order.getPurchaseDiscountCents();
+        BigDecimal purchaseDiscount = convert(Math.min(purchaseCents, order.getDiscountCents()), currency);
         return new Breakdown(subtotal, discount, shipping, customsDuty, tax, total, currency, purchaseDiscount);
     }
 
     /** El arancel que de verdad pagó el comprador: el guardado (v210) o, en pedidos anteriores, el deducido. */
-    static int arancelCobradoCents(Order order) {
-        return ValorDeclaradoDelPedido.cobrados(order.getPorteCobradoCents(), order.getArancelCobradoCents(),
-                order.getShippingCents(), order.getCustomsDutyCents()).arancelCents();
+    static int chargedDutyCents(Order order) {
+        return OrderDeclaredValue.charged(order.getChargedFreightCents(), order.getChargedDutyCents(),
+                order.getShippingCents(), order.getCustomsDutyCents()).dutyCents();
     }
 
     /** Sólo el total, para quien no necesita el desglose (el importe a cobrar, el listado del panel). */
@@ -112,7 +112,7 @@ public class OrderAmounts {
         for (OrderItem item : items) {
             sum = sum.add(lineSubtotal(item.getUnitPriceCents(), item.getQuantity(), currency));
         }
-        return redondear(sum, currency);
+        return round(sum, currency);
     }
 
     /**
@@ -150,10 +150,10 @@ public class OrderAmounts {
      * comportamiento de la conversión, y ningún componente arrastra decimales que la moneda no tiene.
      */
     private BigDecimal convert(long cents, String currency) {
-        return redondear(currencyRateService.usdTo(BigDecimal.valueOf(cents).movePointLeft(2), currency), currency);
+        return round(currencyRateService.usdTo(BigDecimal.valueOf(cents).movePointLeft(2), currency), currency);
     }
 
-    private BigDecimal redondear(BigDecimal amount, String currency) {
+    private BigDecimal round(BigDecimal amount, String currency) {
         return amount.setScale(currencyRateService.decimalsOf(currency), RoundingMode.HALF_UP);
     }
 }

@@ -3,12 +3,12 @@ package com.nx036.dropshipping.application.service;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nx036.dropshipping.api.mapper.ProductListFilters;
-import com.nx036.dropshipping.application.service.CartSuggestionService.EfectoEnElEnvio;
+import com.nx036.dropshipping.application.service.CartSuggestionService.ShippingEffect;
 import com.nx036.dropshipping.application.service.CartSuggestionService.Linea;
-import com.nx036.dropshipping.application.service.CartSuggestionService.Sugerencia;
-import com.nx036.dropshipping.application.service.CartSuggestionService.Sugerencias;
+import com.nx036.dropshipping.application.service.CartSuggestionService.Suggestion;
+import com.nx036.dropshipping.application.service.CartSuggestionService.Suggestions;
 import com.nx036.dropshipping.application.service.CatalogDutyBadgeService.DutyBadge;
-import com.nx036.dropshipping.application.service.CatalogDutyBadgeService.LineaDeclarada;
+import com.nx036.dropshipping.application.service.CatalogDutyBadgeService.DeclaredLine;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.domain.model.ShippingOption;
@@ -50,7 +50,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class CartSuggestionServiceTest {
 
-    private static final int REGISTRO = 300;
+    private static final int REGISTRATION = 300;
     private static final int TOPE = 2000;
 
     private CatalogDutyBadgeService dutyBadges;
@@ -58,24 +58,24 @@ class CartSuggestionServiceTest {
     private CustomsValuationService customsValuation;
     private ShippingQuoteService shippingQuotes;
     private CheckoutPreviewService checkoutPreview;
-    private CarrierRateService tarifas;
-    private CarrierEligibilityService elegibilidad;
+    private CarrierRateService rates;
+    private CarrierEligibilityService eligibility;
     private FulfillmentRouter router;
     private ProductRepository productRepository;
-    private PlatformTransactionManager transacciones;
-    private final SimpleTransactionStatus estado = new SimpleTransactionStatus();
+    private PlatformTransactionManager transactions;
+    private final SimpleTransactionStatus status = new SimpleTransactionStatus();
     private CartSuggestionService service;
 
-    private final UUID enCarrito = UUID.randomUUID();
-    private final UUID grupo = UUID.randomUUID();
+    private final UUID inCart = UUID.randomUUID();
+    private final UUID group = UUID.randomUUID();
 
     /** El catálogo de la prueba, en el orden en que lo devolvería la base (más vendidos primero). */
-    private final Map<UUID, ProductEntity> catalogo = new LinkedHashMap<>();
-    private final Map<UUID, Integer> bolsas = new HashMap<>();
-    private final Map<UUID, Integer> precios = new HashMap<>();
-    private final Map<UUID, Integer> arancelNeto = new HashMap<>();
-    private final Set<UUID> mismaLineaDeAduana = new HashSet<>();
-    private final Set<UUID> elPagoLoRechaza = new HashSet<>();
+    private final Map<UUID, ProductEntity> catalog = new LinkedHashMap<>();
+    private final Map<UUID, Integer> bags = new HashMap<>();
+    private final Map<UUID, Integer> prices = new HashMap<>();
+    private final Map<UUID, Integer> netDuty = new HashMap<>();
+    private final Set<UUID> sameCustomsLine = new HashSet<>();
+    private final Set<UUID> thePaymentRejectsIt = new HashSet<>();
 
     @BeforeEach
     void setUp() {
@@ -85,401 +85,401 @@ class CartSuggestionServiceTest {
         customsValuation = Mockito.mock(CustomsValuationService.class);
         shippingQuotes = Mockito.mock(ShippingQuoteService.class);
         checkoutPreview = Mockito.mock(CheckoutPreviewService.class);
-        tarifas = Mockito.mock(CarrierRateService.class);
-        elegibilidad = Mockito.mock(CarrierEligibilityService.class);
+        rates = Mockito.mock(CarrierRateService.class);
+        eligibility = Mockito.mock(CarrierEligibilityService.class);
         router = Mockito.mock(FulfillmentRouter.class);
         productRepository = Mockito.mock(ProductRepository.class);
         CurrencyRateService currencyService = Mockito.mock(CurrencyRateService.class);
-        transacciones = Mockito.mock(PlatformTransactionManager.class);
-        Mockito.when(transacciones.getTransaction(Mockito.any())).thenReturn(estado);
+        transactions = Mockito.mock(PlatformTransactionManager.class);
+        Mockito.when(transactions.getTransaction(Mockito.any())).thenReturn(status);
         service = new CartSuggestionService(dutyBadges, storefrontRead, customsValuation, shippingQuotes,
-                currencyService, checkoutPreview, tarifas, elegibilidad, router, productRepository, transacciones);
+                currencyService, checkoutPreview, rates, eligibility, router, productRepository, transactions);
 
         Mockito.when(currencyService.usdToDisplay(Mockito.any())).thenAnswer(i -> i.getArgument(0));
         Mockito.when(currencyService.formatDisplay(Mockito.any(), Mockito.any()))
                 .thenAnswer(i -> i.getArgument(0).toString() + " €");
         Mockito.when(customsValuation.perArticleFeeUsdCents(Mockito.any())).thenReturn(330);
         Mockito.when(customsValuation.deMinimisUsdCentsFor(Mockito.any())).thenReturn(15_000);
-        Mockito.when(elegibilidad.admiteCanal(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.anyBoolean()))
+        Mockito.when(eligibility.admiteCanal(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.anyBoolean()))
                 .thenReturn(true);
-        Mockito.when(shippingQuotes.topes()).thenReturn(new ParcelAggregator.Topes(TOPE, 0, 8000));
-        Mockito.when(shippingQuotes.bultosDe(Mockito.any(), Mockito.anyBoolean()))
-                .thenAnswer(i -> bultos(i.<List<ShippingQuoteService.Line>>getArgument(0).stream()
+        Mockito.when(shippingQuotes.caps()).thenReturn(new ParcelAggregator.Limits(TOPE, 0, 8000));
+        Mockito.when(shippingQuotes.parcelsOf(Mockito.any(), Mockito.anyBoolean()))
+                .thenAnswer(i -> parcels(i.<List<ShippingQuoteService.Line>>getArgument(0).stream()
                         .mapToInt(l -> peso(l.productId(), l.variantId()) * l.quantity()).sum()));
         Mockito.when(shippingQuotes.quote(Mockito.any(), Mockito.any())).thenAnswer(i -> {
-            int gramos = i.<List<ShippingQuoteService.Line>>getArgument(1).stream()
+            int grams = i.<List<ShippingQuoteService.Line>>getArgument(1).stream()
                     .mapToInt(l -> peso(l.productId(), l.variantId()) * l.quantity()).sum();
-            return new ShippingQuote(true, "ES", REGISTRO + gramos, "YUNEXPRESS", "Ropa", 5, 9, "EU", List.of());
+            return new ShippingQuote(true, "ES", REGISTRATION + grams, "YUNEXPRESS", "Ropa", 5, 9, "EU", List.of());
         });
         Mockito.when(router.pesoFacturable(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any()))
                 .thenAnswer(i -> i.<ParcelSpec>getArgument(3).weightGrams());
         Mockito.when(checkoutPreview.compute(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any()))
                 .thenAnswer(i -> cobra(i.getArgument(2)));
 
-        Mockito.when(dutyBadges.lineasDe(Mockito.any())).thenReturn(List.of(new LineaDeclarada(grupo, "CN")));
+        Mockito.when(dutyBadges.lineasDe(Mockito.any())).thenReturn(List.of(new DeclaredLine(group, "CN")));
         Mockito.when(dutyBadges.badgesFor(Mockito.any(), Mockito.any(), Mockito.any())).thenAnswer(i -> {
-            Map<UUID, DutyBadge> salida = new HashMap<>();
+            Map<UUID, DutyBadge> output = new HashMap<>();
             for (UUID id : i.<List<UUID>>getArgument(1)) {
-                salida.put(id, new DutyBadge(mismaLineaDeAduana.contains(id) ? 0 : 330, "", grupo, false));
+                output.put(id, new DutyBadge(sameCustomsLine.contains(id) ? 0 : 330, "", group, false));
             }
-            return salida;
+            return output;
         });
         Mockito.when(storefrontRead.productListFull(Mockito.anyInt(), Mockito.anyInt(), Mockito.any(),
                 Mockito.any(ProductListFilters.class), Mockito.any())).thenAnswer(i -> {
-                    List<ProductSummaryView> vistas = catalogo.keySet().stream().filter(mismaLineaDeAduana::contains)
+                    List<ProductSummaryView> vistas = catalog.keySet().stream().filter(sameCustomsLine::contains)
                             .map(this::vista).toList();
                     return new PageResponse<>(vistas, 0, 12, vistas.size(), 1);
                 });
         Mockito.when(storefrontRead.summaryFor(Mockito.any(), Mockito.any()))
                 .thenAnswer(i -> vista(i.<ProductEntity>getArgument(0).getId()));
         Mockito.when(productRepository.findAllById(Mockito.any())).thenAnswer(i -> {
-            List<ProductEntity> salida = new ArrayList<>();
-            i.<Iterable<UUID>>getArgument(0).forEach(id -> salida.add(catalogo.get(id)));
-            return salida;
+            List<ProductEntity> output = new ArrayList<>();
+            i.<Iterable<UUID>>getArgument(0).forEach(id -> output.add(catalog.get(id)));
+            return output;
         });
-        Mockito.when(productRepository.findQueCabenEnElPaquete(Mockito.any(), Mockito.anyInt(), Mockito.anyBoolean(),
+        Mockito.when(productRepository.findFittingInPackage(Mockito.any(), Mockito.anyInt(), Mockito.anyBoolean(),
                 Mockito.any(), Mockito.anyBoolean(), Mockito.any())).thenAnswer(i -> {
-                    int gramos = i.getArgument(1);
-                    Collection<UUID> fuera = i.getArgument(3);
-                    return catalogo.values().stream()
-                            .filter(p -> p.getWeightGrams() <= gramos && !fuera.contains(p.getId())).toList();
+                    int grams = i.getArgument(1);
+                    Collection<UUID> outside = i.getArgument(3);
+                    return catalog.values().stream()
+                            .filter(p -> p.getWeightGrams() <= grams && !outside.contains(p.getId())).toList();
                 });
     }
 
     @AfterEach
-    void limpia() {
+    void clean() {
         PricingCountryHolder.clear();
     }
 
-    private static List<ParcelSpec> bultos(int gramos) {
-        List<ParcelSpec> salida = new ArrayList<>();
-        for (int resto = gramos; resto > 0; resto -= TOPE) {
-            salida.add(ParcelSpec.ofWeight(Math.min(resto, TOPE)));
+    private static List<ParcelSpec> parcels(int grams) {
+        List<ParcelSpec> output = new ArrayList<>();
+        for (int rest = grams; rest > 0; rest -= TOPE) {
+            output.add(ParcelSpec.ofWeight(Math.min(rest, TOPE)));
         }
-        return salida;
+        return output;
     }
 
-    private int peso(UUID id, UUID variante) {
-        ProductEntity p = catalogo.get(id);
-        ProductVariantEntity v = p.getVariants().stream().filter(x -> x.getId().equals(variante)).findFirst()
+    private int peso(UUID id, UUID variant) {
+        ProductEntity p = catalog.get(id);
+        ProductVariantEntity v = p.getVariants().stream().filter(x -> x.getId().equals(variant)).findFirst()
                 .orElse(null);
         return ParcelAggregator.unitWeightGrams(p, v);
     }
 
     /** El pago simulado: registro por bulto + 1 céntimo por gramo, menos las bolsas. */
     private CheckoutPreviewService.Preview cobra(List<CheckoutPreviewService.Line> lineas) {
-        if (lineas.stream().anyMatch(l -> elPagoLoRechaza.contains(l.productId()))) {
+        if (lineas.stream().anyMatch(l -> thePaymentRejectsIt.contains(l.productId()))) {
             throw new IllegalStateException("el pago no admite este carrito");
         }
-        int gramos = lineas.stream().mapToInt(l -> peso(l.productId(), l.variantId()) * l.quantity()).sum();
-        int tarifa = REGISTRO * bultos(gramos).size() + gramos;
-        int bolsa = lineas.stream().mapToInt(l -> bolsas.getOrDefault(l.productId(), 0) * l.quantity()).sum();
-        int cubierto = Math.min(bolsa, tarifa);
-        int arancel = lineas.stream().mapToInt(l -> arancelNeto.getOrDefault(l.productId(), 0)).sum();
-        int subtotal = lineas.stream().mapToInt(l -> precios.get(l.productId()) * l.quantity()).sum();
-        CustomsValuationService.CustomsValuation aduana = Mockito.mock(CustomsValuationService.CustomsValuation.class);
-        CheckoutTotalsService.CheckoutTotals totales = new CheckoutTotalsService.CheckoutTotals(tarifa, arancel,
-                tarifa - cubierto + arancel, 0, 0, aduana, cubierto, 0);
-        ShippingOption opcion = new ShippingOption("FZZXR", "Ropa", tarifa, 5, 9, "YUNEXPRESS");
+        int grams = lineas.stream().mapToInt(l -> peso(l.productId(), l.variantId()) * l.quantity()).sum();
+        int rate = REGISTRATION * parcels(grams).size() + grams;
+        int bag = lineas.stream().mapToInt(l -> bags.getOrDefault(l.productId(), 0) * l.quantity()).sum();
+        int covered = Math.min(bag, rate);
+        int duty = lineas.stream().mapToInt(l -> netDuty.getOrDefault(l.productId(), 0)).sum();
+        int subtotal = lineas.stream().mapToInt(l -> prices.get(l.productId()) * l.quantity()).sum();
+        CustomsValuationService.CustomsValuation customs = Mockito.mock(CustomsValuationService.CustomsValuation.class);
+        CheckoutTotalsService.CheckoutTotals totales = new CheckoutTotalsService.CheckoutTotals(rate, duty,
+                rate - covered + duty, 0, 0, customs, covered, 0);
+        ShippingOption opcion = new ShippingOption("FZZXR", "Ropa", rate, 5, 9, "YUNEXPRESS");
         return new CheckoutPreviewService.Preview(
-                new ShippingQuote(true, "ES", tarifa, "YUNEXPRESS", "Ropa", 5, 9, "EU", List.of(opcion)), subtotal, 0,
-                0, 0, 0, null, null, null, null, null, totales, null, null, null, List.of(), opcion, bolsa);
+                new ShippingQuote(true, "ES", rate, "YUNEXPRESS", "Ropa", 5, 9, "EU", List.of(opcion)), subtotal, 0,
+                0, 0, 0, null, null, null, null, null, totales, null, null, null, List.of(), opcion, bag);
     }
 
-    private UUID producto(UUID id, int gramos, int bolsa) {
+    private UUID producto(UUID id, int grams, int bag) {
         ProductEntity p = new ProductEntity();
         p.setId(id);
-        p.setWeightGrams(gramos);
+        p.setWeightGrams(grams);
         p.setMoq(1);
         p.setBatteryType("NONE");
         p.setHsCode("611595");
         p.setVariants(new ArrayList<>());
-        catalogo.put(id, p);
-        bolsas.put(id, bolsa);
-        precios.put(id, 1_000);
+        catalog.put(id, p);
+        bags.put(id, bag);
+        prices.put(id, 1_000);
         return id;
     }
 
-    private UUID producto(int gramos, int bolsa) {
-        return producto(UUID.randomUUID(), gramos, bolsa);
+    private UUID producto(int grams, int bag) {
+        return producto(UUID.randomUUID(), grams, bag);
     }
 
-    private UUID variante(UUID producto, int gramos) {
+    private UUID variant(UUID product, int grams) {
         ProductVariantEntity v = new ProductVariantEntity();
         v.setId(UUID.randomUUID());
-        v.setWeightGrams(gramos);
+        v.setWeightGrams(grams);
         v.setActive(true);
-        catalogo.get(producto).getVariants().add(v);
+        catalog.get(product).getVariants().add(v);
         return v.getId();
     }
 
     private ProductSummaryView vista(UUID id) {
         return new ProductSummaryView(id, id.toString(), "Producto", "http://img", null, null, null, 0, 0, null, null,
-                null, BigDecimal.valueOf(precios.get(id)).movePointLeft(2), null, null, null, null, null, false, null,
+                null, BigDecimal.valueOf(prices.get(id)).movePointLeft(2), null, null, null, null, null, false, null,
                 null, null, null, null, null, false, false);
     }
 
-    private Sugerencias consulta() {
-        return service.para(List.of(new Linea(enCarrito, null, 1)), "es");
+    private Suggestions query() {
+        return service.forTarget(List.of(new Linea(inCart, null, 1)), "es");
     }
 
-    private static List<UUID> ids(Sugerencias s) {
-        return s.items().stream().map(Sugerencia::id).toList();
+    private static List<UUID> ids(Suggestions s) {
+        return s.items().stream().map(Suggestion::id).toList();
     }
 
     @Test
     @DisplayName("Con el carrito vacío no hay paquete ni sugerencias")
-    void carritoVacio() {
-        assertTrue(service.para(List.of(), "es").items().isEmpty());
-        assertNull(service.para(null, "es").paquete());
+    void emptyCart() {
+        assertTrue(service.forTarget(List.of(), "es").items().isEmpty());
+        assertNull(service.forTarget(null, "es").packageBox());
     }
 
     @Test
     @DisplayName("Pagando el envío: 70 g cuestan 3,70 y añadir 30 g suma exactamente 0,30")
-    void pagandoElEnvio() {
-        producto(enCarrito, 70, 0);
-        UUID ligero = producto(30, 0);
+    void payingShipping() {
+        producto(inCart, 70, 0);
+        UUID light = producto(30, 0);
 
-        Sugerencias salida = consulta();
+        Suggestions output = query();
 
-        assertEquals(70, salida.paquete().pesoGramos());
-        assertEquals(1_930, salida.paquete().gramosLibres());
-        assertEquals(1, salida.paquete().bultos());
-        assertFalse(salida.paquete().envioGratis());
-        assertEquals("3.70 €", salida.paquete().envioFormatted());
+        assertEquals(70, output.packageBox().weightGrams());
+        assertEquals(1_930, output.packageBox().freeGrams());
+        assertEquals(1, output.packageBox().parcels());
+        assertFalse(output.packageBox().envioGratis());
+        assertEquals("3.70 €", output.packageBox().envioFormatted());
         // En España cada gramo cuenta: prometer «sin pagar más» sería falso.
-        assertNull(salida.paquete().gramosSinPagarMas());
-        Sugerencia s = salida.items().getFirst();
-        assertEquals(ligero, s.id());
-        assertEquals(30, s.pesoGramos());
-        assertEquals(EfectoEnElEnvio.SUBE, s.efecto());
-        assertEquals("0.30 €", s.diferenciaFormatted());
+        assertNull(output.packageBox().gramsWithoutPayingMore());
+        Suggestion s = output.items().getFirst();
+        assertEquals(light, s.id());
+        assertEquals(30, s.weightGrams());
+        assertEquals(ShippingEffect.SUBE, s.effect());
+        assertEquals("0.30 €", s.differenceFormatted());
         // Por separado pagaría otra vez el cargo fijo.
         assertEquals("3.30 €", s.shippingAloneFormatted());
     }
 
     @Test
     @DisplayName("Con el envío cubierto, lo sugerido sigue gratis y no enseña ningún importe")
-    void envioCubierto() {
-        producto(enCarrito, 70, 400);
+    void coveredShipping() {
+        producto(inCart, 70, 400);
         producto(30, 330);
 
-        Sugerencias salida = consulta();
+        Suggestions output = query();
 
-        assertTrue(salida.paquete().envioGratis());
-        assertEquals("0.00 €", salida.paquete().envioFormatted());
-        assertEquals(EfectoEnElEnvio.SIGUE_GRATIS, salida.items().getFirst().efecto());
-        assertNull(salida.items().getFirst().diferenciaFormatted());
+        assertTrue(output.packageBox().envioGratis());
+        assertEquals("0.00 €", output.packageBox().envioFormatted());
+        assertEquals(ShippingEffect.SIGUE_GRATIS, output.items().getFirst().effect());
+        assertNull(output.items().getFirst().differenceFormatted());
     }
 
     @Test
     @DisplayName("Con el envío gratis, lo que lo quitaría no se sugiere")
-    void noQuitaElEnvioGratis() {
-        producto(enCarrito, 70, 400);
+    void doesNotRemoveFreeShipping() {
+        producto(inCart, 70, 400);
         // Pesa 900 g y no trae bolsa: el pedido pasaría a pagar envío.
         producto(900, 0);
 
-        assertTrue(consulta().items().isEmpty());
+        assertTrue(query().items().isEmpty());
     }
 
     @Test
     @DisplayName("Un producto con su propia bolsa puede bajar el envío, o dejarlo gratis")
-    void bajaOQuedaGratis() {
-        producto(enCarrito, 70, 0);
-        UUID baja = producto(30, 100);
+    void dropsOrBecomesFree() {
+        producto(inCart, 70, 0);
+        UUID unsubscribed = producto(30, 100);
         UUID gratis = producto(40, 900);
 
-        Sugerencias salida = consulta();
+        Suggestions output = query();
 
-        assertEquals(List.of(gratis, baja), ids(salida));
-        assertEquals(EfectoEnElEnvio.QUEDA_GRATIS, salida.items().get(0).efecto());
-        assertEquals(EfectoEnElEnvio.BAJA, salida.items().get(1).efecto());
-        assertEquals("0.70 €", salida.items().get(1).diferenciaFormatted());
+        assertEquals(List.of(gratis, unsubscribed), ids(output));
+        assertEquals(ShippingEffect.QUEDA_GRATIS, output.items().get(0).effect());
+        assertEquals(ShippingEffect.BAJA, output.items().get(1).effect());
+        assertEquals("0.70 €", output.items().get(1).differenceFormatted());
     }
 
     @Test
     @DisplayName("Donde hay escalones dice cuánto cabe sin pagar más y busca primero lo que cabe ahí")
-    void destinoConEscalones() {
-        producto(enCarrito, 170, 0);
-        UUID pesado = producto(500, 0);
-        UUID cabe = producto(25, 0);
-        Mockito.when(tarifas.gramosAlMismoPrecio("YUNEXPRESS", "FZZXR", "ES", 170)).thenReturn(30);
+    void destinationWithSteps() {
+        producto(inCart, 170, 0);
+        UUID heavy = producto(500, 0);
+        UUID fits = producto(25, 0);
+        Mockito.when(rates.gramsAtSamePrice("YUNEXPRESS", "FZZXR", "ES", 170)).thenReturn(30);
 
-        Sugerencias salida = consulta();
+        Suggestions output = query();
 
-        assertEquals(30, salida.paquete().gramosSinPagarMas());
-        assertEquals(List.of(cabe, pesado), ids(salida));
+        assertEquals(30, output.packageBox().gramsWithoutPayingMore());
+        assertEquals(List.of(fits, heavy), ids(output));
     }
 
     @Test
     @DisplayName("Un escalón de diez gramos no se anuncia: no hay nada que quepa ahí")
-    void escalonInutil() {
-        producto(enCarrito, 105, 0);
-        Mockito.when(tarifas.gramosAlMismoPrecio(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.anyInt()))
+    void uselessStep() {
+        producto(inCart, 105, 0);
+        Mockito.when(rates.gramsAtSamePrice(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.anyInt()))
                 .thenReturn(5);
 
-        assertNull(consulta().paquete().gramosSinPagarMas());
+        assertNull(query().packageBox().gramsWithoutPayingMore());
     }
 
     @Test
     @DisplayName("Cuenta la variante MÁS pesada: una talla grande no puede abrir otro paquete")
-    void mandaLaVarianteMasPesada() {
-        producto(enCarrito, 1_800, 0);
-        UUID abrigo = producto(150, 0);
-        variante(abrigo, 150);
-        variante(abrigo, 350);
-        UUID calcetin = producto(100, 0);
-        variante(calcetin, 90);
-        variante(calcetin, 100);
+    void theHeaviestVariantRules() {
+        producto(inCart, 1_800, 0);
+        UUID coat = producto(150, 0);
+        variant(coat, 150);
+        variant(coat, 350);
+        UUID sock = producto(100, 0);
+        variant(sock, 90);
+        variant(sock, 100);
 
-        Sugerencias salida = consulta();
+        Suggestions output = query();
 
-        assertEquals(200, salida.paquete().gramosLibres());
-        assertEquals(List.of(calcetin), ids(salida));
-        assertTrue(salida.items().getFirst().conVariantes());
-        assertEquals(100, salida.items().getFirst().pesoGramos());
+        assertEquals(200, output.packageBox().freeGrams());
+        assertEquals(List.of(sock), ids(output));
+        assertTrue(output.items().getFirst().withVariants());
+        assertEquals(100, output.items().getFirst().weightGrams());
     }
 
     @Test
     @DisplayName("Más de un bulto: dice cuántos y el hueco del que tiene más sitio")
-    void variosBultos() {
-        producto(enCarrito, 1_500, 0);
+    void severalParcels() {
+        producto(inCart, 1_500, 0);
 
-        Sugerencias salida = service.para(List.of(new Linea(enCarrito, null, 2)), "es");
+        Suggestions output = service.forTarget(List.of(new Linea(inCart, null, 2)), "es");
 
-        assertEquals(2, salida.paquete().bultos());
-        assertEquals(3_000, salida.paquete().pesoGramos());
-        assertEquals(1_000, salida.paquete().gramosLibres());
+        assertEquals(2, output.packageBox().parcels());
+        assertEquals(3_000, output.packageBox().weightGrams());
+        assertEquals(1_000, output.packageBox().freeGrams());
     }
 
     @Test
     @DisplayName("El hueco cuenta el volumen: un bulto grande y ligero no está medio vacío")
-    void elVolumenOcupa() {
-        producto(enCarrito, 500, 0);
+    void volumeTakesUpSpace() {
+        producto(inCart, 500, 0);
         Mockito.doReturn(List.of(new ParcelSpec(500, 280, 200, 200, false))).when(shippingQuotes)
-                .bultosDe(Mockito.any(), Mockito.anyBoolean());
+                .parcelsOf(Mockito.any(), Mockito.anyBoolean());
 
         // 280 x 200 x 200 / 8000 = 1.400 g ocupados, aunque pese 500.
-        assertEquals(600, consulta().paquete().gramosLibres());
-        assertEquals(500, consulta().paquete().pesoGramos());
+        assertEquals(600, query().packageBox().freeGrams());
+        assertEquals(500, query().packageBox().weightGrams());
     }
 
     /** Una chaqueta de 300 g en un paquete ya abultado abre otro: seis así seguidas dejaban la cesta sin sugerencias. */
     @Test
     @DisplayName("Lo que no cabe por volumen no gasta comprobaciones: se llega a lo que sí cabe")
-    void loVoluminosoNoGastaComprobaciones() {
-        producto(enCarrito, 500, 0);
+    void bulkyItemsDoNotWasteChecks() {
+        producto(inCart, 500, 0);
         Mockito.doReturn(List.of(new ParcelSpec(500, 280, 200, 200, false))).when(shippingQuotes)
-                .bultosDe(Mockito.any(), Mockito.anyBoolean());
+                .parcelsOf(Mockito.any(), Mockito.anyBoolean());
         for (int i = 0; i < 8; i++) {
-            ProductEntity abulta = catalogo.get(producto(300 - i, 0));
-            abulta.setLengthMm(300);
-            abulta.setWidthMm(250);
-            abulta.setHeightMm(100);
+            ProductEntity bulksUp = catalog.get(producto(300 - i, 0));
+            bulksUp.setLengthMm(300);
+            bulksUp.setWidthMm(250);
+            bulksUp.setHeightMm(100);
         }
-        ProductEntity fino = catalogo.get(producto(20, 0));
+        ProductEntity fino = catalog.get(producto(20, 0));
         fino.setLengthMm(200);
         fino.setWidthMm(150);
         fino.setHeightMm(20);
 
-        assertEquals(List.of(fino.getId()), ids(consulta()));
+        assertEquals(List.of(fino.getId()), ids(query()));
         Mockito.verify(checkoutPreview, Mockito.times(2)).compute(Mockito.any(), Mockito.any(), Mockito.any(),
                 Mockito.any());
     }
 
     @Test
     @DisplayName("Lo que no suma arancel va delante, y se dice lo que suma el que sí")
-    void primeroLoQueNoSumaArancel() {
-        producto(enCarrito, 70, 0);
-        UUID otraPartida = producto(20, 0);
-        arancelNeto.put(otraPartida, 500);
-        UUID misma = producto(60, 0);
-        mismaLineaDeAduana.add(misma);
+    void itemsAddingNoDutyFirst() {
+        producto(inCart, 70, 0);
+        UUID otherHsCode = producto(20, 0);
+        netDuty.put(otherHsCode, 500);
+        UUID same = producto(60, 0);
+        sameCustomsLine.add(same);
 
-        Sugerencias salida = consulta();
+        Suggestions output = query();
 
-        assertEquals(List.of(misma, otraPartida), ids(salida));
-        assertEquals(CartSuggestionService.POR_ARANCEL, salida.items().get(0).motivo());
-        assertEquals("0.00 €", salida.items().get(0).dutyExtraFormatted());
-        assertNull(salida.items().get(0).arancelExtraFormatted());
-        assertEquals(CartSuggestionService.POR_ENVIO, salida.items().get(1).motivo());
-        assertEquals("5.00 €", salida.items().get(1).arancelExtraFormatted());
+        assertEquals(List.of(same, otherHsCode), ids(output));
+        assertEquals(CartSuggestionService.BY_DUTY, output.items().get(0).reason());
+        assertEquals("0.00 €", output.items().get(0).dutyExtraFormatted());
+        assertNull(output.items().get(0).extraDutyFormatted());
+        assertEquals(CartSuggestionService.BY_SHIPPING, output.items().get(1).reason());
+        assertEquals("5.00 €", output.items().get(1).extraDutyFormatted());
     }
 
     @Test
     @DisplayName("Sin arancel por partida o sin grupo aprobado, también dice el peso y sugiere")
-    void fueraDeLaUnion() {
-        producto(enCarrito, 70, 0);
+    void outsideTheUnion() {
+        producto(inCart, 70, 0);
         producto(30, 0);
         Mockito.when(customsValuation.perArticleFeeUsdCents(Mockito.any())).thenReturn(0);
 
-        Sugerencias salida = consulta();
+        Suggestions output = query();
 
-        assertEquals(1, salida.items().size());
-        assertNotNull(salida.paquete());
+        assertEquals(1, output.items().size());
+        assertNotNull(output.packageBox());
         // El dato del globo del asistente habla de aduana: ahí no se rellena.
-        assertNull(salida.gramosLibres());
-        assertNull(salida.otroBultoFormatted());
+        assertNull(output.freeGrams());
+        assertNull(output.extraParcelFormatted());
     }
 
     @Test
     @DisplayName("No propone batería, ni pedido mínimo, ni lo que no admite la línea del carrito")
-    void noProponeLoQueCambiaElEnvio() {
-        producto(enCarrito, 70, 0);
-        catalogo.get(producto(20, 0)).setBatteryType("BUILT_IN");
-        catalogo.get(producto(21, 0)).setMoq(3);
-        ProductEntity taza = catalogo.get(producto(22, 0));
+    void doesNotSuggestWhatChangesShipping() {
+        producto(inCart, 70, 0);
+        catalog.get(producto(20, 0)).setBatteryType("BUILT_IN");
+        catalog.get(producto(21, 0)).setMoq(3);
+        ProductEntity mug = catalog.get(producto(22, 0));
         Mockito.when(
-                elegibilidad.admiteCanal(Mockito.any(), Mockito.any(), Mockito.eq(List.of(taza)), Mockito.anyBoolean()))
+                eligibility.admiteCanal(Mockito.any(), Mockito.any(), Mockito.eq(List.of(mug)), Mockito.anyBoolean()))
                 .thenReturn(false);
 
-        assertTrue(consulta().items().isEmpty());
+        assertTrue(query().items().isEmpty());
     }
 
     @Test
     @DisplayName("Nunca sugiere algo que acerque el pedido a los 150 EUR, contando lo que se paga de verdad")
-    void nuncaCruzaElUmbral() {
-        producto(enCarrito, 70, 0);
-        precios.put(enCarrito, 14_000);
-        UUID cabe = producto(30, 0);
-        precios.put(cabe, 400);
-        UUID cruza = producto(30, 0);
-        precios.put(cruza, 1_000);
+    void neverCrossesTheThreshold() {
+        producto(inCart, 70, 0);
+        prices.put(inCart, 14_000);
+        UUID fits = producto(30, 0);
+        prices.put(fits, 400);
+        UUID crosses = producto(30, 0);
+        prices.put(crosses, 1_000);
 
-        assertEquals(List.of(cabe), ids(consulta()));
+        assertEquals(List.of(fits), ids(query()));
     }
 
     @Test
     @DisplayName("Si el pago rechaza a un candidato, cae ese y no los demás")
-    void unCandidatoRechazadoNoTumbaElResto() {
-        producto(enCarrito, 70, 0);
-        elPagoLoRechaza.add(producto(20, 0));
+    void aRejectedCandidateDoesNotBreakTheRest() {
+        producto(inCart, 70, 0);
+        thePaymentRejectsIt.add(producto(20, 0));
         UUID bueno = producto(30, 0);
 
-        assertEquals(List.of(bueno), ids(consulta()));
+        assertEquals(List.of(bueno), ids(query()));
     }
 
     @Test
     @DisplayName("Si el carrito no se puede cotizar no se enseña nada: sin cuenta no hay promesa")
-    void carritoSinCotizacion() {
-        producto(enCarrito, 70, 0);
-        elPagoLoRechaza.add(enCarrito);
+    void cartWithoutQuote() {
+        producto(inCart, 70, 0);
+        thePaymentRejectsIt.add(inCart);
 
-        Sugerencias salida = consulta();
+        Suggestions output = query();
 
-        assertNull(salida.paquete());
-        assertTrue(salida.items().isEmpty());
+        assertNull(output.packageBox());
+        assertTrue(output.items().isEmpty());
     }
 
     @Test
     @DisplayName("Para en cuanto tiene tres que no suman arancel: cada comprobación hace esperar a quien compra")
-    void paraConTresBuenos() {
-        producto(enCarrito, 70, 0);
+    void stopsAtThreeGoodOnes() {
+        producto(inCart, 70, 0);
         for (int i = 0; i < 20; i++) {
             producto(10 + i, 0);
         }
 
-        assertEquals(3, consulta().items().size());
+        assertEquals(3, query().items().size());
         // El carrito y los tres elegidos.
         Mockito.verify(checkoutPreview, Mockito.times(4)).compute(Mockito.any(), Mockito.any(), Mockito.any(),
                 Mockito.any());
@@ -488,65 +488,65 @@ class CartSuggestionServiceTest {
     /** En PRO, con el cambio del 24-dic, 5 EUR de arancel y 5 de subvención no casaban por un céntimo. */
     @Test
     @DisplayName("Un céntimo de redondeo no es arancel: ni se anuncia ni hace seguir buscando")
-    void unCentimoNoEsArancel() {
-        producto(enCarrito, 70, 0);
+    void oneCentIsNotDuty() {
+        producto(inCart, 70, 0);
         for (int i = 0; i < 6; i++) {
-            arancelNeto.put(producto(10 + i, 0), 1);
+            netDuty.put(producto(10 + i, 0), 1);
         }
 
-        Sugerencias salida = consulta();
+        Suggestions output = query();
 
-        assertEquals(3, salida.items().size());
-        salida.items().forEach(s -> assertNull(s.arancelExtraFormatted()));
+        assertEquals(3, output.items().size());
+        output.items().forEach(s -> assertNull(s.extraDutyFormatted()));
         Mockito.verify(checkoutPreview, Mockito.times(4)).compute(Mockito.any(), Mockito.any(), Mockito.any(),
                 Mockito.any());
     }
 
     @Test
     @DisplayName("Si todos suman arancel busca algo mejor, pero nunca con más de seis comprobaciones")
-    void nuncaMasDeSeis() {
-        producto(enCarrito, 70, 0);
+    void neverMoreThanSix() {
+        producto(inCart, 70, 0);
         for (int i = 0; i < 20; i++) {
-            arancelNeto.put(producto(10 + i, 0), 500);
+            netDuty.put(producto(10 + i, 0), 500);
         }
 
-        assertEquals(3, consulta().items().size());
+        assertEquals(3, query().items().size());
         Mockito.verify(checkoutPreview, Mockito.times(7)).compute(Mockito.any(), Mockito.any(), Mockito.any(),
                 Mockito.any());
     }
 
     @Test
     @DisplayName("Donde se cobra arancel por partida pide antes lo que lo lleva cubierto; donde no, los más vendidos")
-    void primeroLoQueLlevaElArancelCubierto() {
-        producto(enCarrito, 70, 0);
+    void itemsWithCoveredDutyFirst() {
+        producto(inCart, 70, 0);
 
-        consulta();
+        query();
         Mockito.when(customsValuation.perArticleFeeUsdCents(Mockito.any())).thenReturn(0);
-        consulta();
+        query();
 
-        InOrder orden = Mockito.inOrder(productRepository);
-        orden.verify(productRepository).findQueCabenEnElPaquete(Mockito.any(), Mockito.anyInt(), Mockito.anyBoolean(),
+        InOrder order = Mockito.inOrder(productRepository);
+        order.verify(productRepository).findFittingInPackage(Mockito.any(), Mockito.anyInt(), Mockito.anyBoolean(),
                 Mockito.any(), Mockito.eq(true), Mockito.any());
-        orden.verify(productRepository).findQueCabenEnElPaquete(Mockito.any(), Mockito.anyInt(), Mockito.anyBoolean(),
+        order.verify(productRepository).findFittingInPackage(Mockito.any(), Mockito.anyInt(), Mockito.anyBoolean(),
                 Mockito.any(), Mockito.eq(false), Mockito.any());
     }
 
     @Test
     @DisplayName("Solo lee: la transacción se deshace siempre, y así un candidato rechazado no la hace fallar al cerrar")
-    void nuncaConfirma() {
-        producto(enCarrito, 70, 0);
+    void neverConfirms() {
+        producto(inCart, 70, 0);
 
-        consulta();
+        query();
 
-        assertTrue(estado.isRollbackOnly());
+        assertTrue(status.isRollbackOnly());
     }
 
     @Test
     @DisplayName("Lo que ya está en el carrito no se sugiere, ni por aduana ni por peso")
-    void noRepiteLoQueYaLleva() {
-        producto(enCarrito, 70, 0);
-        mismaLineaDeAduana.add(enCarrito);
+    void doesNotRepeatWhatIsAlreadyInCart() {
+        producto(inCart, 70, 0);
+        sameCustomsLine.add(inCart);
 
-        assertTrue(consulta().items().isEmpty());
+        assertTrue(query().items().isEmpty());
     }
 }

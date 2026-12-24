@@ -184,7 +184,7 @@ class NewsletterServiceTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void subscribe_laConfirmacionSaleEnElIdiomaDeQuienSeSuscribe() {
+    void subscribe_confirmationIsSentInTheSubscribersLanguage() {
         // El suscriptor del boletín no tiene cuenta ni idioma guardado: el único dato es el idioma de la
         // petición con la que se apunta. Antes la confirmación (asunto, título, texto y botón) salía en
         // español para todo el mundo, y un alemán recibía «Confirma tu suscripción» (PRE, 18-dic-2026).
@@ -197,43 +197,43 @@ class NewsletterServiceTest {
             LocaleHolder.clear();
         }
 
-        ArgumentCaptor<String> asunto = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> subject = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Map<String, Object>> variables = ArgumentCaptor.forClass(Map.class);
-        verify(emailQueueService).enqueue(eq("a@b.com"), asunto.capture(), anyString(), variables.capture());
-        assertThat(asunto.getValue()).isEqualTo("Bestätige dein Abo · NX036");
+        verify(emailQueueService).enqueue(eq("a@b.com"), subject.capture(), anyString(), variables.capture());
+        assertThat(subject.getValue()).isEqualTo("Bestätige dein Abo · NX036");
         assertThat(variables.getValue()).containsEntry("lang", "de").containsEntry("ctaLabel", "Abo bestätigen");
     }
 
     @Test
-    void subscribe_yaConfirmadoNoReenviaNiDegradaElEstado() {
+    void subscribe_alreadyConfirmedNeitherResendsNorDowngradesTheStatus() {
         // Quien ya confirmó no puede volver a PENDING porque otro escriba su correo en el formulario:
         // sería una forma trivial de darle de baja a traición.
-        NewsletterSubscriberEntity ya = NewsletterSubscriberEntity.builder().email("a@b.com").status("SUBSCRIBED")
+        NewsletterSubscriberEntity existing = NewsletterSubscriberEntity.builder().email("a@b.com").status("SUBSCRIBED")
                 .token("tok").build();
-        when(subscriberRepo.findByEmailIgnoreCase("a@b.com")).thenReturn(Optional.of(ya));
+        when(subscriberRepo.findByEmailIgnoreCase("a@b.com")).thenReturn(Optional.of(existing));
 
         NewsletterService.SubscribeResult r = service.subscribe("a@b.com", null, null);
 
         assertThat(r.alreadySubscribed()).isTrue();
-        assertThat(ya.getStatus()).isEqualTo("SUBSCRIBED");
+        assertThat(existing.getStatus()).isEqualTo("SUBSCRIBED");
         verifyNoInteractions(emailQueueService);
     }
 
     @Test
-    void confirm_activaLaSuscripcionYDejaConstanciaDeCuando() {
-        NewsletterSubscriberEntity pendiente = NewsletterSubscriberEntity.builder().email("a@b.com").status("PENDING")
+    void confirm_activatesTheSubscriptionAndRecordsWhen() {
+        NewsletterSubscriberEntity pending = NewsletterSubscriberEntity.builder().email("a@b.com").status("PENDING")
                 .token("tok").build();
-        when(subscriberRepo.findByToken("tok")).thenReturn(Optional.of(pendiente));
+        when(subscriberRepo.findByToken("tok")).thenReturn(Optional.of(pending));
 
         assertThat(service.confirm("tok")).isTrue();
 
-        assertThat(pendiente.getStatus()).isEqualTo("SUBSCRIBED");
+        assertThat(pending.getStatus()).isEqualTo("SUBSCRIBED");
         // La fecha es la prueba de cuándo se prestó el consentimiento.
-        assertThat(pendiente.getConfirmedAt()).isNotNull();
+        assertThat(pending.getConfirmedAt()).isNotNull();
     }
 
     @Test
-    void confirm_conUnTestigoDesconocidoNoSuscribeANadie() {
+    void confirm_anUnknownTokenSubscribesNobody() {
         when(subscriberRepo.findByToken("inventado")).thenReturn(Optional.empty());
 
         assertThat(service.confirm("inventado")).isFalse();

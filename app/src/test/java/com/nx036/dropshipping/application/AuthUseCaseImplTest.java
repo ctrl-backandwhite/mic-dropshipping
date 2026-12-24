@@ -11,7 +11,7 @@ import com.nx036.dropshipping.api.exception.TwoFactorInvalidException;
 import com.nx036.dropshipping.api.exception.TwoFactorRequiredException;
 import com.nx036.dropshipping.api.mapper.UserDtoMapper;
 import com.nx036.dropshipping.application.service.DeviceSessionService;
-import com.nx036.dropshipping.application.service.SesionWebService;
+import com.nx036.dropshipping.application.service.WebSessionService;
 import com.nx036.dropshipping.application.service.TotpService;
 import com.nx036.dropshipping.application.usecase.UserUseCase;
 import com.nx036.dropshipping.application.usecase.impl.AuthUseCaseImpl;
@@ -73,13 +73,13 @@ class AuthUseCaseImplTest {
     @Mock
     DeviceSessionService deviceSessionService;
     @Mock
-    com.nx036.dropshipping.application.service.Reautenticacion reautenticacion;
+    com.nx036.dropshipping.application.service.Reauthentication reauthentication;
     @Mock
     UserTokenService userTokenService;
     @Mock
     TotpService totpService;
     @Mock
-    SesionWebService sesionWebService;
+    WebSessionService sesionWebService;
     @Mock
     com.nx036.dropshipping.application.service.CountryCurrencyService countryCurrencyService;
 
@@ -350,7 +350,7 @@ class AuthUseCaseImplTest {
         UUID id = UUID.randomUUID();
         RefreshTokenDtoIn req = new RefreshTokenDtoIn("the-refresh-jwt");
         when(userTokenService.validateAndRotate("the-refresh-jwt"))
-                .thenReturn(new UserTokenService.Refresco(id, UUID.randomUUID()));
+                .thenReturn(new UserTokenService.Refresh(id, UUID.randomUUID()));
         when(userUseCase.findById(id)).thenReturn(user(id, "user@example.com"));
         when(userTokenService.issue(eq(id), eq("user@example.com"), eq("USER"), anySet(), any())).thenReturn(tokens());
         when(mapper.toMeDtoOut(any(User.class), anySet())).thenReturn(MeDtoOut.builder().build());
@@ -386,14 +386,14 @@ class AuthUseCaseImplTest {
      */
     @Test
     @DisplayName("refresh: una cuenta desactivada no renueva la sesión")
-    void refresh_cuentaDesactivada_noRenueva() {
+    void refresh_deactivatedAccount_doesNotRenew() {
         UUID id = UUID.randomUUID();
         RefreshTokenDtoIn req = new RefreshTokenDtoIn("the-refresh-jwt");
         when(userTokenService.validateAndRotate("the-refresh-jwt"))
-                .thenReturn(new UserTokenService.Refresco(id, UUID.randomUUID()));
-        User desactivado = user(id, "user@example.com");
-        desactivado.setActive(false);
-        when(userUseCase.findById(id)).thenReturn(desactivado);
+                .thenReturn(new UserTokenService.Refresh(id, UUID.randomUUID()));
+        User deactivated = user(id, "user@example.com");
+        deactivated.setActive(false);
+        when(userUseCase.findById(id)).thenReturn(deactivated);
 
         assertThatThrownBy(() -> useCase.refresh(req, mock(HttpServletRequest.class), mock(HttpServletResponse.class)))
                 .isInstanceOf(BadCredentialsException.class);
@@ -403,14 +403,14 @@ class AuthUseCaseImplTest {
 
     @Test
     @DisplayName("refresh: una cuenta bloqueada no renueva la sesión mientras dure el bloqueo")
-    void refresh_cuentaBloqueada_noRenueva() {
+    void refresh_lockedAccount_doesNotRenew() {
         UUID id = UUID.randomUUID();
         RefreshTokenDtoIn req = new RefreshTokenDtoIn("the-refresh-jwt");
         when(userTokenService.validateAndRotate("the-refresh-jwt"))
-                .thenReturn(new UserTokenService.Refresco(id, UUID.randomUUID()));
-        User bloqueado = user(id, "user@example.com");
-        bloqueado.setLockedUntil(java.time.Instant.now().plusSeconds(900));
-        when(userUseCase.findById(id)).thenReturn(bloqueado);
+                .thenReturn(new UserTokenService.Refresh(id, UUID.randomUUID()));
+        User lockedUser = user(id, "user@example.com");
+        lockedUser.setLockedUntil(java.time.Instant.now().plusSeconds(900));
+        when(userUseCase.findById(id)).thenReturn(lockedUser);
 
         assertThatThrownBy(() -> useCase.refresh(req, mock(HttpServletRequest.class), mock(HttpServletResponse.class)))
                 .isInstanceOf(BadCredentialsException.class);
@@ -424,14 +424,14 @@ class AuthUseCaseImplTest {
      */
     @Test
     @DisplayName("refresh: un bloqueo vencido ya no impide renovar")
-    void refresh_bloqueoVencido_renuevaConNormalidad() {
+    void refresh_expiredLockout_renewsNormally() {
         UUID id = UUID.randomUUID();
         RefreshTokenDtoIn req = new RefreshTokenDtoIn("the-refresh-jwt");
         when(userTokenService.validateAndRotate("the-refresh-jwt"))
-                .thenReturn(new UserTokenService.Refresco(id, UUID.randomUUID()));
-        User yaLibre = user(id, "user@example.com");
-        yaLibre.setLockedUntil(java.time.Instant.now().minusSeconds(60));
-        when(userUseCase.findById(id)).thenReturn(yaLibre);
+                .thenReturn(new UserTokenService.Refresh(id, UUID.randomUUID()));
+        User alreadyFree = user(id, "user@example.com");
+        alreadyFree.setLockedUntil(java.time.Instant.now().minusSeconds(60));
+        when(userUseCase.findById(id)).thenReturn(alreadyFree);
         when(userTokenService.issue(eq(id), eq("user@example.com"), eq("USER"), anySet(), any())).thenReturn(tokens());
         when(mapper.toMeDtoOut(any(User.class), anySet())).thenReturn(MeDtoOut.builder().build());
 
@@ -454,33 +454,33 @@ class AuthUseCaseImplTest {
 
     @Test
     @DisplayName("logout: con el dispositivo en el testigo se cierra solo ese, no los demás")
-    void logout_cierraSoloEsteDispositivo() {
-        UUID usuario = UUID.randomUUID();
-        UUID dispositivo = UUID.randomUUID();
-        Jwt jwt = Jwt.withTokenValue("t").header("alg", "RS256").subject(usuario.toString())
-                .claim(UserTokenService.DISPOSITIVO, dispositivo.toString()).build();
+    void logout_closesOnlyThisDevice() {
+        UUID user = UUID.randomUUID();
+        UUID device = UUID.randomUUID();
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "RS256").subject(user.toString())
+                .claim(UserTokenService.DEVICE, device.toString()).build();
 
         useCase.logout(new JwtAuthenticationToken(jwt));
 
-        verify(deviceSessionService).revoke(usuario, dispositivo);
+        verify(deviceSessionService).revoke(user, device);
         // Revocarlo todo era lo que echaba del teléfono a quien salía en el ordenador.
         verify(userTokenService, never()).revokeAll(any());
     }
 
     @Test
     @DisplayName("refresh: el dispositivo que su dueño cerró no renueva, aunque su testigo sea impecable")
-    void refresh_dispositivoCerrado_noRenueva() {
+    void refresh_closedDevice_doesNotRenew() {
         UUID id = UUID.randomUUID();
-        UUID dispositivo = UUID.randomUUID();
+        UUID device = UUID.randomUUID();
         when(userTokenService.validateAndRotate("the-refresh-jwt"))
-                .thenReturn(new UserTokenService.Refresco(id, dispositivo));
+                .thenReturn(new UserTokenService.Refresh(id, device));
         when(userUseCase.findById(id)).thenReturn(user(id, "user@example.com"));
-        when(deviceSessionService.estaCerrado(dispositivo)).thenReturn(true);
+        when(deviceSessionService.isClosed(device)).thenReturn(true);
         RefreshTokenDtoIn req = new RefreshTokenDtoIn("the-refresh-jwt");
-        HttpServletRequest peticion = mock(HttpServletRequest.class);
-        HttpServletResponse respuesta = mock(HttpServletResponse.class);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse reply = mock(HttpServletResponse.class);
 
-        assertThatThrownBy(() -> useCase.refresh(req, peticion, respuesta)).isInstanceOf(BadCredentialsException.class);
+        assertThatThrownBy(() -> useCase.refresh(req, request, reply)).isInstanceOf(BadCredentialsException.class);
         verify(userTokenService, never()).issue(any(), any(), any(), anySet(), any());
     }
 
@@ -504,7 +504,7 @@ class AuthUseCaseImplTest {
         when(userUseCase.findById(id)).thenReturn(user);
         useCase.changePassword(auth, req);
 
-        verify(reautenticacion).exigeContrasena(id, "oldPw");
+        verify(reauthentication).exigeContrasena(id, "oldPw");
         verify(userUseCase).changePassword(user, "Str0ngN3wP@ssw0rd!");
     }
 
@@ -515,10 +515,10 @@ class AuthUseCaseImplTest {
         Authentication auth = new UsernamePasswordAuthenticationToken(id.toString(), null, List.of());
         ChangePasswordDtoIn req = ChangePasswordDtoIn.builder().currentPassword("wrong")
                 .newPassword("Str0ngN3wP@ssw0rd!").build();
-        BusinessException mala = new BusinessException("INVALID_PASSWORD", "mala");
-        doThrow(mala).when(reautenticacion).exigeContrasena(id, "wrong");
+        BusinessException badOne = new BusinessException("INVALID_PASSWORD", "mala");
+        doThrow(badOne).when(reauthentication).exigeContrasena(id, "wrong");
 
-        assertThatThrownBy(() -> useCase.changePassword(auth, req)).isSameAs(mala);
+        assertThatThrownBy(() -> useCase.changePassword(auth, req)).isSameAs(badOne);
         verify(userUseCase, never()).changePassword(any(), any());
     }
 

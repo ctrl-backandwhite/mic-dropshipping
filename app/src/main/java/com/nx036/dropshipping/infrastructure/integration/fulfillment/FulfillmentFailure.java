@@ -60,10 +60,10 @@ public class FulfillmentFailure extends RuntimeException {
      * porque es lo único que llega al pedido ({@code fulfillment_error}) y al panel: ahí el equipo debe
      * poder distinguir de un vistazo un canal inadmisible de un fallo de red.
      */
-    public static final String CANAL_NO_ADMISIBLE = "CANAL_NO_ADMISIBLE";
+    public static final String INADMISSIBLE_CHANNEL = "CANAL_NO_ADMISIBLE";
 
     /** Prefijo del motivo «a la guía le falta un dato obligatorio del remitente»: es configuración, no el pedido. */
-    public static final String REMITENTE_INCOMPLETO = "REMITENTE_INCOMPLETO";
+    public static final String INCOMPLETE_SENDER = "REMITENTE_INCOMPLETO";
 
     private final transient Kind kind;
 
@@ -84,18 +84,18 @@ public class FulfillmentFailure extends RuntimeException {
      * El canal del pedido no puede llevar lo que se va a emitir. PERMANENTE: ni la espera ni los reintentos
      * cambian lo que el contrato admite, y un reintento automático solo gastaría intentos en silencio.
      */
-    public static FulfillmentFailure canalNoAdmisible(String numeroDePedido, String detalle) {
-        return new FulfillmentFailure(Kind.PERMANENT, CANAL_NO_ADMISIBLE + ": el pedido " + numeroDePedido
-                + " no se emite. " + detalle + ". Corrige el pedido o el contrato del canal y relanza el envío.");
+    public static FulfillmentFailure inadmissibleChannel(String orderNumber, String detail) {
+        return new FulfillmentFailure(Kind.PERMANENT, INADMISSIBLE_CHANNEL + ": el pedido " + orderNumber
+                + " no se emite. " + detail + ". Corrige el pedido o el contrato del canal y relanza el envío.");
     }
 
     /**
      * Falta un dato obligatorio del remitente. PERMANENTE: lo arregla quien configura el servidor, y hasta
      * entonces TODAS las guías se rechazarían igual.
      */
-    public static FulfillmentFailure remitenteIncompleto(String numeroDePedido, List<String> faltan) {
+    public static FulfillmentFailure senderIncomplete(String orderNumber, List<String> faltan) {
         return new FulfillmentFailure(Kind.PERMANENT,
-                REMITENTE_INCOMPLETO + ": el pedido " + numeroDePedido + " no se emite porque falta "
+                INCOMPLETE_SENDER + ": el pedido " + orderNumber + " no se emite porque falta "
                         + String.join(", ", faltan) + ". Configúralo en el servidor y relanza el envío.");
     }
 

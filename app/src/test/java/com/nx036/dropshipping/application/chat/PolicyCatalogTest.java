@@ -16,39 +16,39 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class PolicyCatalogTest {
 
-    private final PolicyCatalog catalogo = new PolicyCatalog();
+    private final PolicyCatalog catalog = new PolicyCatalog();
 
     @Test
     @DisplayName("Hay hechos publicados: el asistente puede responder sobre condiciones")
-    void hayHechos() {
-        assertFalse(catalogo.vacio());
+    void thereAreFacts() {
+        assertFalse(catalog.vacio());
     }
 
     @Test
     @DisplayName("Están las condiciones que más se preguntan")
-    void lasQueMasSePreguntan() {
-        String hechos = catalogo.hechos();
+    void theMostAskedOnes() {
+        String doneCount = catalog.done();
 
         // Desistimiento: el plazo legal, con su cifra exacta.
-        assertTrue(hechos.contains("catorce (14) días naturales"));
+        assertTrue(doneCount.contains("catorce (14) días naturales"));
         // Aduanas: la promesa central del DDP, que es la que evita la sorpresa en la entrega.
-        assertTrue(hechos.contains("no recibe ningún cargo adicional del transportista"));
-        assertTrue(hechos.contains("150 EUR"));
+        assertTrue(doneCount.contains("no recibe ningún cargo adicional del transportista"));
+        assertTrue(doneCount.contains("150 EUR"));
         // Y lo que el asistente debe decir de sí mismo.
-        assertTrue(hechos.contains("proveedor externo de inteligencia artificial"));
-        assertTrue(hechos.contains("pueden contener errores"));
+        assertTrue(doneCount.contains("proveedor externo de inteligencia artificial"));
+        assertTrue(doneCount.contains("pueden contener errores"));
     }
 
     @Test
     @DisplayName("Las notas para quien edita el fichero no llegan al cliente")
-    void sinNotasInternas() {
-        String hechos = catalogo.hechos();
+    void withoutInternalNotes() {
+        String doneCount = catalog.done();
 
         // Los comentarios son instrucciones para quien mantiene el fichero, no hechos que contar a
         // nadie: si se colaran, el asistente hablaría de «pendiente de completar» a un cliente.
-        assertFalse(hechos.contains("PENDIENTE"));
-        assertFalse(hechos.contains("<!--"));
+        assertFalse(doneCount.contains("PENDIENTE"));
+        assertFalse(doneCount.contains("<!--"));
         // Y la cabecera de instrucciones tampoco: los hechos empiezan en la primera sección.
-        assertFalse(hechos.contains("Se inyecta entero"));
+        assertFalse(doneCount.contains("Se inyecta entero"));
     }
 }

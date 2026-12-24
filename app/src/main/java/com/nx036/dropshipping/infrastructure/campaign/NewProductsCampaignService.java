@@ -143,9 +143,9 @@ public class NewProductsCampaignService {
                 .toList();
         // La prueba tiene que salir EXACTAMENTE como el envío real, divisa incluida: si aquí se vieran
         // euros y en el envío real dólares, la prueba dejaría de servir para lo único que sirve.
-        String divisa = userRepository.findByEmail(email).map(u -> countryCurrencyService.forCountry(u.getCountry()))
+        String currency = userRepository.findByEmail(email).map(u -> countryCurrencyService.forCountry(u.getCountry()))
                 .orElse("USD");
-        List<Map<String, Object>> categories = conDivisa(divisa, () -> buildCategories(categoryIds, language)).stream()
+        List<Map<String, Object>> categories = withCurrency(currency, () -> buildCategories(categoryIds, language)).stream()
                 .limit(4).toList();
         if (categories.isEmpty()) {
             return false;
@@ -185,12 +185,12 @@ public class NewProductsCampaignService {
         // cualquier petición HTTP, CurrencyHolder está vacío y los precios salen en dólares para todo el
         // mundo: un usuario español recibía la campaña con importes que no puede comparar con lo que verá
         // en la tienda.
-        String divisa = countryCurrencyService.forCountry(user.getCountry());
+        String currency = countryCurrencyService.forCountry(user.getCountry());
         // La caché es por idioma Y DIVISA: el modelo lleva los precios ya formateados dentro, así que dos
         // usuarios del mismo idioma en países con distinta divisa no pueden compartirlo.
-        String claveCache = lang + "|" + divisa;
+        String claveCache = lang + "|" + currency;
         List<Map<String, Object>> categories = categoriesByLang.computeIfAbsent(claveCache,
-                c -> conDivisa(divisa, () -> buildCategories(categoryIds, lang)));
+                c -> withCurrency(currency, () -> buildCategories(categoryIds, lang)));
         if (categories.isEmpty()) {
             return false;
         }
@@ -204,7 +204,7 @@ public class NewProductsCampaignService {
         vars.put("unsubscribeUrl", unsubscribeUrl(user.getId(), lang));
         vars.put("unsubscribeLabel", NewProductsEmailLabel.UNSUBSCRIBE.of(lang));
         emailQueue.enqueue(user.getEmail(), NewProductsEmailLabel.SUBJECT.of(lang), TEMPLATE, vars);
-        dejaElAviso(user.getId(), lang, categories);
+        leaveNotice(user.getId(), lang, categories);
         return true;
     }
 
@@ -213,10 +213,10 @@ public class NewProductsCampaignService {
      * correo ya está encolado y un buzón caído no puede deshacerlo. Con un único producto el toque abre su
      * ficha; con varios, la lista de novedades.
      */
-    private void dejaElAviso(UUID userId, String lang, List<Map<String, Object>> categories) {
+    private void leaveNotice(UUID userId, String lang, List<Map<String, Object>> categories) {
         try {
-            notificationUseCase.newProducts(userId, lang, unicoProducto(categories),
-                    ProductosDelAviso.deNovedades(categories));
+            notificationUseCase.newProducts(userId, lang, onlyProduct(categories),
+                    NoticeProducts.deNovedades(categories));
         } catch (RuntimeException e) {
             log.warn("No se pudo dejar el aviso de novedades de {}: {}", userId, e.getMessage());
         }
@@ -224,13 +224,13 @@ public class NewProductsCampaignService {
 
     /** El slug del producto si la campaña lleva exactamente uno; si no, {@code null}. */
     @SuppressWarnings("unchecked")
-    private static String unicoProducto(List<Map<String, Object>> categories) {
+    private static String onlyProduct(List<Map<String, Object>> categories) {
         String slug = null;
         int total = 0;
-        for (Map<String, Object> grupo : categories) {
-            for (Map<String, Object> producto : (List<Map<String, Object>>) grupo.get("products")) {
+        for (Map<String, Object> group : categories) {
+            for (Map<String, Object> product : (List<Map<String, Object>>) group.get("products")) {
                 total++;
-                slug = (String) producto.get("slug");
+                slug = (String) product.get("slug");
             }
         }
         return total == 1 ? slug : null;
@@ -243,11 +243,11 @@ public class NewProductsCampaignService {
      * no hay petición, así que se fija a mano — y se restaura en un {@code finally} porque el hilo se
      * reutiliza: dejarlo apuntando a la divisa del último usuario contaminaría lo siguiente que corriera.
      */
-    private <T> T conDivisa(String divisa, java.util.function.Supplier<T> accion) {
+    private <T> T withCurrency(String currency, java.util.function.Supplier<T> action) {
         String anterior = CurrencyHolder.get();
         try {
-            CurrencyHolder.set(divisa);
-            return accion.get();
+            CurrencyHolder.set(currency);
+            return action.get();
         } finally {
             CurrencyHolder.set(anterior);
         }

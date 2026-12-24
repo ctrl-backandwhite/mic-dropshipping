@@ -49,23 +49,23 @@ class AdminDeclarationGroupControllerTest {
     AdminDeclarationGroupController controller;
 
     @Test
-    void aprobarDejaConstanciaDeQuienFirma() {
+    void approvingRecordsWhoSigns() {
         // La aprobación es la firma de lo que se declara en 27 aduanas: sin saber quién firmó no hay a
         // quién preguntar cuando una aduana discrepe.
-        CustomsDeclarationGroupEntity g = grupo("Men's woven cotton trousers", null);
+        CustomsDeclarationGroupEntity g = group("Men's woven cotton trousers", null);
         when(groupRepository.findById(ID)).thenReturn(Optional.of(g));
         when(groupRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        controller.approve(ID, autenticacionDe("admin@nexadrop.com"));
+        controller.approve(ID, authenticationOf("admin@nexadrop.com"));
 
         assertThat(g.getApprovedAt()).isNotNull();
         assertThat(g.getApprovedBy()).isEqualTo("admin@nexadrop.com");
     }
 
     @Test
-    void editarLaDescripcionDeUnGrupoAprobadoLoDESAPRUEBA() {
+    void editingAnApprovedGroupDescriptionUNAPPROVESIt() {
         // Cambiar el texto es cambiar lo que se declara: tiene que volver a firmarse.
-        CustomsDeclarationGroupEntity g = grupo("Men's woven cotton trousers", Instant.now());
+        CustomsDeclarationGroupEntity g = group("Men's woven cotton trousers", Instant.now());
         when(groupRepository.findById(ID)).thenReturn(Optional.of(g));
         when(groupRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -78,13 +78,13 @@ class AdminDeclarationGroupControllerTest {
     }
 
     @Test
-    void noSeFirmaUnTextoEnBlanco() {
+    void aBlankTextIsNotSigned() {
         // Un EName vacío no es una descripción: el transportista rechaza la guía y, si la aceptara, se
         // estaría declarando «nada» para toda una terna del catálogo.
-        CustomsDeclarationGroupEntity g = grupo("   ", null);
+        CustomsDeclarationGroupEntity g = group("   ", null);
         when(groupRepository.findById(ID)).thenReturn(Optional.of(g));
 
-        assertThatThrownBy(() -> controller.approve(ID, autenticacionDe("admin@nexadrop.com")))
+        assertThatThrownBy(() -> controller.approve(ID, authenticationOf("admin@nexadrop.com")))
                 .isInstanceOf(ArgumentException.class);
         verify(groupRepository, never()).save(any());
     }
@@ -96,12 +96,12 @@ class AdminDeclarationGroupControllerTest {
      * Poner aquí un freno sería decidir por quien tiene esa responsabilidad.
      */
     @Test
-    void elRellenoSeMarcaPeroNoImpideFirmar() {
-        CustomsDeclarationGroupEntity g = grupo("Goods of HS heading 620443 · Cotton · Casual wear", null);
+    void thePlaceholderIsFlaggedButDoesNotPreventSigning() {
+        CustomsDeclarationGroupEntity g = group("Goods of HS heading 620443 · Cotton · Casual wear", null);
         when(groupRepository.findById(ID)).thenReturn(Optional.of(g));
         when(groupRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        controller.approve(ID, autenticacionDe("admin@nexadrop.com"));
+        controller.approve(ID, authenticationOf("admin@nexadrop.com"));
 
         assertThat(g.getApprovedAt()).isNotNull();
         assertThat(g.getApprovedBy()).isEqualTo("admin@nexadrop.com");
@@ -109,10 +109,10 @@ class AdminDeclarationGroupControllerTest {
 
     /** El panel tiene que poder distinguir «por redactar» de «redactado y pendiente de firma». */
     @Test
-    void laVistaDiceSiLaDescripcionSigueSiendoElRelleno() {
-        CustomsDeclarationGroupEntity relleno = grupo("Goods of HS heading 620443 · Cotton", null);
-        CustomsDeclarationGroupEntity redactado = grupo("Women's or girls' dresses, of synthetic fibres", null);
-        when(groupRepository.findAllByOrderByProductCountDesc()).thenReturn(List.of(relleno, redactado));
+    void theViewSaysWhetherTheDescriptionIsStillThePlaceholder() {
+        CustomsDeclarationGroupEntity relleno = group("Goods of HS heading 620443 · Cotton", null);
+        CustomsDeclarationGroupEntity drafted = group("Women's or girls' dresses, of synthetic fibres", null);
+        when(groupRepository.findAllByOrderByProductCountDesc()).thenReturn(List.of(relleno, drafted));
 
         List<AdminDeclarationGroupDtoOut> vistas = controller.list().getBody();
 
@@ -122,10 +122,10 @@ class AdminDeclarationGroupControllerTest {
     }
 
     @Test
-    void retirarLaAprobacionDevuelveCadaProductoASuPropiaLinea() {
+    void revokingApprovalReturnsEachProductToItsOwnLine() {
         // Es el freno de mano: si una aduana discrepa del texto, se retira la firma y esa terna vuelve a
         // declararse producto a producto. Se cobra de más, que es el lado seguro.
-        CustomsDeclarationGroupEntity g = grupo("Men's woven cotton trousers", Instant.now());
+        CustomsDeclarationGroupEntity g = group("Men's woven cotton trousers", Instant.now());
         g.setApprovedBy("admin@nexadrop.com");
         when(groupRepository.findById(ID)).thenReturn(Optional.of(g));
         when(groupRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -138,11 +138,11 @@ class AdminDeclarationGroupControllerTest {
     }
 
     @Test
-    void elListadoPoneDelanteLasPartidasMasGrandes() {
+    void theListPutsTheLargestTariffLinesFirst() {
         // Aprobar 185 descripciones de golpe no es realista: empezar por las partidas grandes cubre la
         // mayor parte del catálogo con las primeras.
         when(groupRepository.findAllByOrderByProductCountDesc())
-                .thenReturn(List.of(grupo("Dresses", Instant.now()), grupo("Gloves", null)));
+                .thenReturn(List.of(group("Dresses", Instant.now()), group("Gloves", null)));
 
         List<AdminDeclarationGroupDtoOut> vista = controller.list().getBody();
 
@@ -151,26 +151,26 @@ class AdminDeclarationGroupControllerTest {
     }
 
     @Test
-    void unGrupoQueNoExisteEs404() {
+    void aMissingGroupIs404() {
         when(groupRepository.findById(ID)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> controller.approve(ID, autenticacionDe("admin@nexadrop.com")))
+        assertThatThrownBy(() -> controller.approve(ID, authenticationOf("admin@nexadrop.com")))
                 .isInstanceOf(NotFoundException.class);
     }
 
     @Test
-    void sembrarDevuelveCuantosGruposSeHanCreado() {
+    void seedingReturnsHowManyGroupsWereCreated() {
         when(sync.sync()).thenReturn(185);
 
         assertThat(controller.sync().getBody()).containsEntry("created", 185);
     }
 
-    private static CustomsDeclarationGroupEntity grupo(String ename, Instant aprobado) {
+    private static CustomsDeclarationGroupEntity group(String ename, Instant approved) {
         return CustomsDeclarationGroupEntity.builder().id(ID).hs6("620443").material("COTTON").usageCode("CASUAL WEAR")
-                .ename(ename).cname("男式棉制机织长裤").productCount(728).approvedAt(aprobado).build();
+                .ename(ename).cname("男式棉制机织长裤").productCount(728).approvedAt(approved).build();
     }
 
-    private static Authentication autenticacionDe(String email) {
+    private static Authentication authenticationOf(String email) {
         return new UsernamePasswordAuthenticationToken(email, "n/a", List.of());
     }
 }

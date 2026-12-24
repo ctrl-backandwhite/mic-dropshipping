@@ -30,7 +30,7 @@ import static org.mockito.Mockito.when;
 class BaseRepositoryUpdateContractTest {
 
     @Test
-    void actualizarUnAlmacenEscribeDeVerdadYDevuelveLoPersistido() {
+    void updatingAWarehouseReallyWritesAndReturnsThePersisted() {
         WarehouseEntityMapper mapper = mock(WarehouseEntityMapper.class);
         WarehouseJpaRepositoryAdapter jpa = mock(WarehouseJpaRepositoryAdapter.class);
         WarehouseRepositoryImpl repo = new WarehouseRepositoryImpl(mapper, jpa);
@@ -50,25 +50,25 @@ class BaseRepositoryUpdateContractTest {
     }
 
     @Test
-    void losAdaptadoresQueEscribenImplementanUpdate() {
+    void writingAdaptersImplementUpdate() {
         // Los dos que estaban sin implementar. Si alguien los borra, este test lo dice antes de que la
         // escritura se pierda en producción.
-        assertThat(declaraUpdate(WarehouseRepositoryImpl.class, Warehouse.class)).isTrue();
-        assertThat(declaraUpdate(
+        assertThat(declaresUpdate(WarehouseRepositoryImpl.class, Warehouse.class)).isTrue();
+        assertThat(declaresUpdate(
                 com.nx036.dropshipping.infrastructure.persistence.repository.impl.PodDesignRepositoryImpl.class,
                 PodDesign.class)).isTrue();
     }
 
     @Test
-    void elDefaultDelPuertoFallaEnLugarDeTragarseLaEscritura() {
+    void thePortDefaultFailsInsteadOfSwallowingTheWrite() {
         // Un adaptador que no implemente update ya no devuelve null en silencio.
-        BaseRepository<String, String, UUID> sinImplementar = new BaseRepository<>() {
+        BaseRepository<String, String, UUID> notImplemented = new BaseRepository<>() {
         };
-        assertThatThrownBy(() -> sinImplementar.update("algo")).isInstanceOf(UnsupportedOperationException.class)
+        assertThatThrownBy(() -> notImplemented.update("algo")).isInstanceOf(UnsupportedOperationException.class)
                 .hasMessageContaining("update()");
     }
 
-    private static boolean declaraUpdate(Class<?> type, Class<?> modelType) {
+    private static boolean declaresUpdate(Class<?> type, Class<?> modelType) {
         for (Method m : type.getDeclaredMethods()) {
             if ("update".equals(m.getName()) && m.getParameterCount() == 1
                     && m.getParameterTypes()[0].equals(modelType)) {

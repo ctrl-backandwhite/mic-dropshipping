@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.domain.enums;
 
-import com.nx036.dropshipping.common.domain.enums.Idiomas;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 
 /**
  * Descripciones de los movimientos del wallet, traducidas a los 8 idiomas soportados. Las descripciones se
@@ -35,7 +35,7 @@ public enum WalletTxMessage {
 
         /** Plantilla traducida para el idioma (2 letras); si no se reconoce, devuelve el español. */
         public String of(String lang) {
-            return switch (Idiomas.corto(lang)) {
+            return switch (Languages.shortened(lang)) {
                 case "en" -> en;
                 case "pt" -> pt;
                 case "zh" -> zh;

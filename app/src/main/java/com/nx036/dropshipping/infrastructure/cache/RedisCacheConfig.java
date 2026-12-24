@@ -90,12 +90,12 @@ public class RedisCacheConfig {
     @Bean
     @Primary
     CacheManager cacheManager(RedisConnectionFactory cf) {
-        CompositeCacheManager compuesto = new CompositeCacheManager(redisCacheManager(cf), cacheDeBusquedaEnMemoria());
+        CompositeCacheManager composite = new CompositeCacheManager(redisCacheManager(cf), inMemorySearchCache());
         // Sin red de seguridad: si aparece una caché que nadie declaró, queremos el fallo, no un
         // NoOpCache que la deja sin cachear en silencio.
-        compuesto.setFallbackToNoOpCache(false);
-        compuesto.afterPropertiesSet();
-        return compuesto;
+        composite.setFallbackToNoOpCache(false);
+        composite.afterPropertiesSet();
+        return composite;
     }
 
     /**
@@ -111,7 +111,7 @@ public class RedisCacheConfig {
      * <p>El tamaño sigue al catálogo: 12.000 referencias en preproducción, y la clave lleva divisa,
      * país y canal, así que 20.000 entradas cubren el catálogo entero en un par de contextos.
      */
-    CacheManager cacheDeBusquedaEnMemoria() {
+    CacheManager inMemorySearchCache() {
         // Los nombres VAN en el constructor: sin ellos el gestor queda en modo dinámico y se inventa
         // cualquier caché que nadie haya declarado, que es exactamente la red de seguridad que este
         // proyecto decidió quitar (ver `setFallbackToNoOpCache(false)` arriba). `registerCustomCache`
@@ -174,7 +174,7 @@ public class RedisCacheConfig {
                 // el guardado de un precio, que es justo lo que esas invalidaciones protegen.
                 //
                 // El tipo da igual mientras nadie escriba; si alguien les pone un `@Cacheable`,
-                // `LoCacheadoSabeVolverDeRedisTest` le pedirá que declare el tipo de verdad.
+                // `CachedValuesComeBackFromRedisTest` le pedirá que declare el tipo de verdad.
                 Map.entry(CACHE_SUPPLIERS_FLAT, config(Duration.ofMinutes(30), simple(String.class))),
                 // `pricing` y `customs-rule` NO estan aqui: van en memoria. El motivo, en el javadoc de `cacheManager`.
                 // Y el orden importa — el gestor compuesto pregunta a Redis PRIMERO, asi que dejarla
@@ -223,29 +223,29 @@ public class RedisCacheConfig {
      *
      * <p><b>Cada caché guarda UN tipo.</b> Por eso `home-sections`, `eu-responsible` y `eu-warnings`
      * se separaron de los buckets donde vivían. Quien añada un {@code @Cacheable} tiene que darle su
-     * entrada aquí, y {@code LoCacheadoSabeVolverDeRedisTest} falla si no lo hace.
+     * entrada aquí, y {@code CachedValuesComeBackFromRedisTest} falla si no lo hace.
      */
-    private RedisCacheConfiguration config(Duration ttl, JavaType tipo) {
-        JacksonJsonRedisSerializer<Object> valores = new JacksonJsonRedisSerializer<>(redisObjectMapper(), tipo);
+    private RedisCacheConfiguration config(Duration ttl, JavaType kind) {
+        JacksonJsonRedisSerializer<Object> values = new JacksonJsonRedisSerializer<>(redisObjectMapper(), kind);
         return RedisCacheConfiguration.defaultCacheConfig().entryTtl(ttl).disableCachingNullValues()
                 .computePrefixWith(name -> "nx036:cache:" + name + ":")
                 .serializeKeysWith(
                         RedisSerializationContext.SerializationPair.fromSerializer(new StringRedisSerializer()))
-                .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(valores));
+                .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(values));
     }
 
-    private static final TypeFactory TIPOS = TypeFactory.createDefaultInstance();
+    private static final TypeFactory TYPES = TypeFactory.createDefaultInstance();
 
-    private static JavaType simple(Class<?> clase) {
-        return TIPOS.constructType(clase);
+    private static JavaType simple(Class<?> itemClass) {
+        return TYPES.constructType(itemClass);
     }
 
-    private static JavaType lista(Class<?> elemento) {
-        return TIPOS.constructCollectionType(List.class, elemento);
+    private static JavaType lista(Class<?> element) {
+        return TYPES.constructCollectionType(List.class, element);
     }
 
-    private static JavaType generico(Class<?> contenedor, Class<?>... parametros) {
-        return TIPOS.constructParametricType(contenedor, parametros);
+    private static JavaType generico(Class<?> container, Class<?>... parametros) {
+        return TYPES.constructParametricType(container, parametros);
     }
 
     /**

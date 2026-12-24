@@ -58,19 +58,19 @@ public class DistributedBucketFactory {
      * abierta en cada reinicio, y con los despliegues de este proyecto eso se acumula.
      */
     @Bean(destroyMethod = "shutdown")
-    RedisClient clienteDeLettuceParaElCupo(DataRedisConnectionDetails conexion) {
-        DataRedisConnectionDetails.Standalone servidor = conexion.getStandalone();
-        RedisURI.Builder uri = RedisURI.builder().withHost(servidor.getHost()).withPort(servidor.getPort())
-                .withDatabase(servidor.getDatabase()).withSsl(conexion.getSslBundle() != null);
+    RedisClient lettuceClientForQuota(DataRedisConnectionDetails conexion) {
+        DataRedisConnectionDetails.Standalone server = conexion.getStandalone();
+        RedisURI.Builder uri = RedisURI.builder().withHost(server.getHost()).withPort(server.getPort())
+                .withDatabase(server.getDatabase()).withSsl(conexion.getSslBundle() != null);
 
         // La contraseña puede venir vacía —en local Redis no la pide— y Lettuce rechaza una cadena
         // vacía como credencial, así que solo se pone cuando hay algo que poner.
         String clave = conexion.getPassword();
         if (clave != null && !clave.isBlank()) {
-            String usuario = conexion.getUsername();
-            uri = usuario == null || usuario.isBlank()
+            String user = conexion.getUsername();
+            uri = user == null || user.isBlank()
                     ? uri.withPassword(clave.toCharArray())
-                    : uri.withAuthentication(usuario, clave.toCharArray());
+                    : uri.withAuthentication(user, clave.toCharArray());
         }
         return RedisClient.create(uri.build());
     }
@@ -86,7 +86,7 @@ public class DistributedBucketFactory {
      */
     @Bean
     BucketFactory bucketFactoryEnRedis(RedisClient redisClient) {
-        Supplier<ProxyManager<String>> conexionPerezosa = SingletonSupplier.of(() -> {
+        Supplier<ProxyManager<String>> lazyConnection = SingletonSupplier.of(() -> {
             StatefulRedisConnection<String, byte[]> conexion = redisClient
                     .connect(RedisCodec.of(StringCodec.UTF8, ByteArrayCodec.INSTANCE));
             return LettuceBasedProxyManager.builderFor(conexion)
@@ -99,7 +99,7 @@ public class DistributedBucketFactory {
             BucketConfiguration cfg = BucketConfiguration.builder()
                     .addLimit(Bandwidth.builder().capacity(capacity).refillIntervally(capacity, period).build())
                     .build();
-            return conexionPerezosa.get().builder().build("nx036:rl:" + key, () -> cfg);
+            return lazyConnection.get().builder().build("nx036:rl:" + key, () -> cfg);
         };
     }
 }

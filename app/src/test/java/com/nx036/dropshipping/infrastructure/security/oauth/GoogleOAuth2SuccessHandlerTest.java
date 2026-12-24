@@ -3,7 +3,7 @@ package com.nx036.dropshipping.infrastructure.security.oauth;
 import com.nx036.dropshipping.application.service.DeviceSessionService;
 import com.nx036.dropshipping.application.usecase.GoogleLoginOutcome;
 import com.nx036.dropshipping.application.usecase.UserUseCase;
-import com.nx036.dropshipping.common.infrastructure.security.GeolocalizacionDelCdn;
+import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
 import com.nx036.dropshipping.domain.enums.UserRole;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.infrastructure.security.jwt.UserTokenService;
@@ -53,7 +53,7 @@ class GoogleOAuth2SuccessHandlerTest {
     private com.nx036.dropshipping.application.service.TotpService totpService;
 
     @Mock
-    private com.nx036.dropshipping.application.service.SesionWebService sesionWebService;
+    private com.nx036.dropshipping.application.service.WebSessionService sesionWebService;
 
     private GoogleOAuth2SuccessHandler handler;
 
@@ -65,9 +65,9 @@ class GoogleOAuth2SuccessHandlerTest {
         // Trailing slash must be trimmed by the handler.
         // La barra final debe recortarla el resolutor.
         // Geolocalización REAL y sin secreto: se comporta como siempre —confía en la cabecera—, que es lo
-        // que estos casos dan por hecho. Su propio comportamiento se prueba en GeolocalizacionDelCdnTest.
+        // que estos casos dan por hecho. Su propio comportamiento se prueba en CdnGeolocationTest.
         handler = new GoogleOAuth2SuccessHandler(userUseCase, userTokenService, deviceSessionService, totpService,
-                sesionWebService, new OAuthRedirectResolver(FRONT + "/", MOBILE), new GeolocalizacionDelCdn());
+                sesionWebService, new OAuthRedirectResolver(FRONT + "/", MOBILE), new CdnGeolocation());
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
     }
@@ -94,7 +94,7 @@ class GoogleOAuth2SuccessHandlerTest {
     }
 
     @Test
-    void una_cuenta_nueva_o_vinculada_vuelve_a_la_web_con_la_sesion_en_cookie() throws Exception {
+    void a_new_or_linked_account_returns_to_web_with_the_session_in_a_cookie() throws Exception {
         UUID userId = UUID.randomUUID();
         User user = user(userId, "jane@gmail.com");
         when(userUseCase.resolveGoogleLogin(eq("jane@gmail.com"), eq("Jane"), eq("Doe"), isNull()))
@@ -120,12 +120,12 @@ class GoogleOAuth2SuccessHandlerTest {
      * abusivo al que un administrador bloqueaba le bastaba con entrar por Google para seguir operando.
      */
     @Test
-    void una_cuenta_desactivada_no_entra_por_google() throws Exception {
-        User dadoDeBaja = user(UUID.randomUUID(), "jane@gmail.com");
-        dadoDeBaja.setActive(false);
-        dadoDeBaja.setDeletedAt(java.time.Instant.now());
+    void a_deactivated_account_cannot_sign_in_with_google() throws Exception {
+        User unsubscribed = user(UUID.randomUUID(), "jane@gmail.com");
+        unsubscribed.setActive(false);
+        unsubscribed.setDeletedAt(java.time.Instant.now());
         when(userUseCase.resolveGoogleLogin(eq("jane@gmail.com"), anyString(), anyString(), isNull()))
-                .thenReturn(new GoogleLoginOutcome(dadoDeBaja, false, "jane@gmail.com"));
+                .thenReturn(new GoogleLoginOutcome(unsubscribed, false, "jane@gmail.com"));
         // Con tokens de verdad, el rojo enseña lo que pasa: la cuenta entra y se le emite la sesión.
         org.mockito.Mockito.lenient().when(userTokenService.issue(any(), anyString(), anyString(), any(), any()))
                 .thenReturn(new UserTokenService.Tokens("ACCESS-T", "REFRESH-T", 3600L));
@@ -137,11 +137,11 @@ class GoogleOAuth2SuccessHandlerTest {
     }
 
     @Test
-    void una_cuenta_bloqueada_no_entra_por_google_mientras_dure_el_bloqueo() throws Exception {
-        User bloqueado = user(UUID.randomUUID(), "jane@gmail.com");
-        bloqueado.setLockedUntil(java.time.Instant.now().plusSeconds(900));
+    void a_locked_account_cannot_sign_in_with_google_while_locked() throws Exception {
+        User lockedUser = user(UUID.randomUUID(), "jane@gmail.com");
+        lockedUser.setLockedUntil(java.time.Instant.now().plusSeconds(900));
         when(userUseCase.resolveGoogleLogin(eq("jane@gmail.com"), anyString(), anyString(), isNull()))
-                .thenReturn(new GoogleLoginOutcome(bloqueado, false, "jane@gmail.com"));
+                .thenReturn(new GoogleLoginOutcome(lockedUser, false, "jane@gmail.com"));
         // Con tokens de verdad, el rojo enseña lo que pasa: la cuenta entra y se le emite la sesión.
         org.mockito.Mockito.lenient().when(userTokenService.issue(any(), anyString(), anyString(), any(), any()))
                 .thenReturn(new UserTokenService.Tokens("ACCESS-T", "REFRESH-T", 3600L));
@@ -204,7 +204,7 @@ class GoogleOAuth2SuccessHandlerTest {
     }
 
     @Test
-    void aplicacion_movil_recibe_los_tokens_en_su_enlace_profundo() throws Exception {
+    void mobile_app_receives_tokens_in_its_deep_link() throws Exception {
         // El destino se anotó en la sesión al arrancar el flujo; el manejador debe honrarlo en lugar de
         // devolver siempre a la web, que es lo que hacía antes de existir la aplicación.
         UUID userId = UUID.randomUUID();
@@ -222,7 +222,7 @@ class GoogleOAuth2SuccessHandlerTest {
     }
 
     @Test
-    void aplicacion_movil_tambien_recibe_los_fallos() throws Exception {
+    void mobile_app_also_receives_failures() throws Exception {
         // Sin esto la aplicación se quedaría esperando en el navegador del sistema, sin recuperar el foco
         // ni poder explicar qué ha pasado.
         Map<String, Object> attrs = new HashMap<>();
@@ -238,7 +238,7 @@ class GoogleOAuth2SuccessHandlerTest {
     }
 
     @Test
-    void un_flujo_sin_cliente_anotado_sigue_yendo_a_la_web() throws Exception {
+    void a_flow_without_recorded_client_still_goes_to_the_web() throws Exception {
         UUID userId = UUID.randomUUID();
         User user = user(userId, "jane@gmail.com");
         when(userUseCase.resolveGoogleLogin(eq("jane@gmail.com"), eq("Jane"), eq("Doe"), isNull()))
@@ -254,7 +254,7 @@ class GoogleOAuth2SuccessHandlerTest {
 
     /** Los testigos no pasan por el navegador: ni en la dirección ni en ninguna cabecera legible. */
     @Test
-    void la_web_vuelve_sin_testigos_en_la_direccion() throws Exception {
+    void web_returns_without_tokens_in_the_url() throws Exception {
         UUID userId = UUID.randomUUID();
         when(userUseCase.resolveGoogleLogin(eq("jane@gmail.com"), eq("Jane"), eq("Doe"), isNull()))
                 .thenReturn(new GoogleLoginOutcome(user(userId, "jane@gmail.com"), false, "jane@gmail.com"));

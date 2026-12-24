@@ -127,24 +127,24 @@ class CategoryRepositoryIT extends PersistenceITBase {
      * cuando lo está hay más de diez categorías con «mov» o «electronica» dentro. La fila de la prueba
      * quedaba fuera de la primera página de diez y la búsqueda, que funcionaba, salía acusada.
      */
-    private static final int CABEN_TODAS = 2_500;
+    private static final int ALL_FIT = 2_500;
 
     @Test
     void search_bySlugFragment_isPaginatedAndCaseInsensitive() {
-        Page<CategoryEntity> page = adapter.search("MOV", PageRequest.of(0, CABEN_TODAS));
+        Page<CategoryEntity> page = adapter.search("MOV", PageRequest.of(0, ALL_FIT));
 
         // «MOV» en mayúsculas encuentra el slug en minúsculas: eso es lo que se está probando.
         assertThat(page.getContent()).extracting(CategoryEntity::getSlug).contains("moviles");
 
         // Y la página se respeta: pidiendo una fila llega una, aunque coincidan más.
-        Page<CategoryEntity> deUna = adapter.search("MOV", PageRequest.of(0, 1));
-        assertThat(deUna.getContent()).hasSize(1);
-        assertThat(deUna.getTotalElements()).isEqualTo(page.getTotalElements());
+        Page<CategoryEntity> ofOne = adapter.search("MOV", PageRequest.of(0, 1));
+        assertThat(ofOne.getContent()).hasSize(1);
+        assertThat(ofOne.getTotalElements()).isEqualTo(page.getTotalElements());
     }
 
     @Test
     void search_byTranslatedName_matchesViaExistsSubquery() {
-        Page<CategoryEntity> page = adapter.search("electronica", PageRequest.of(0, CABEN_TODAS));
+        Page<CategoryEntity> page = adapter.search("electronica", PageRequest.of(0, ALL_FIT));
 
         assertThat(page.getContent()).extracting(CategoryEntity::getSlug).contains("electronica");
     }

@@ -37,20 +37,20 @@ public class MePushPreferencesController {
     @GetMapping
     @Transactional(readOnly = true)
     public ResponseEntity<PushPreferencesDto> get(Authentication auth) {
-        return ResponseEntity.ok(vista(usuario(auth)));
+        return ResponseEntity.ok(vista(user(auth)));
     }
 
     @Operation(summary = "Guarda los interruptores de push (los dos campos son obligatorios)")
     @PutMapping
     @Transactional
     public ResponseEntity<PushPreferencesDto> update(Authentication auth, @Valid @RequestBody PushPreferencesDto body) {
-        UserEntity u = usuario(auth);
+        UserEntity u = user(auth);
         u.setPushMarketing(body.marketing());
         u.setPushOrders(body.orders());
         return ResponseEntity.ok(vista(userRepository.save(u)));
     }
 
-    private UserEntity usuario(Authentication auth) {
+    private UserEntity user(Authentication auth) {
         return userRepository.findById(UUID.fromString(auth.getName()))
                 .orElseThrow(() -> new NotFoundException("User"));
     }

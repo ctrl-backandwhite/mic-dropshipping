@@ -113,7 +113,7 @@ class CustomerSubscriptionRepositoryIT extends PersistenceITBase {
     }
 
     @Test
-    void findAdminPage_sinEstado_paginaTodo() {
+    void findAdminPage_withoutStatus_pagesEverything() {
         subscriptions.save(sub(userA, SubscriptionStatus.ACTIVE, "s1", null));
         subscriptions.save(sub(userA, SubscriptionStatus.CANCELED, "s2", null));
         subscriptions.save(sub(userB, SubscriptionStatus.PAST_DUE, "s3", null));
@@ -128,7 +128,7 @@ class CustomerSubscriptionRepositoryIT extends PersistenceITBase {
     }
 
     @Test
-    void findAdminPage_filtroActive_incluyeElGratuitoEnPruebaYExcluyeElDePagoEnPrueba() {
+    void findAdminPage_activeFilter_includesFreeTrialAndExcludesPaidTrial() {
         SubscriptionPlanEntity free = freePlan();
         subscriptions.save(sub(userA, plan, SubscriptionStatus.ACTIVE, "s_active"));
         subscriptions.save(sub(userA, plan, SubscriptionStatus.TRIALING, "s_paid_trial")); // de pago → NO es ACTIVE
@@ -143,7 +143,7 @@ class CustomerSubscriptionRepositoryIT extends PersistenceITBase {
     }
 
     @Test
-    void findAdminPage_filtroTrialing_excluyeElGratuito() {
+    void findAdminPage_trialingFilter_excludesTheFreeOne() {
         SubscriptionPlanEntity free = freePlan();
         subscriptions.save(sub(userA, plan, SubscriptionStatus.TRIALING, "s_paid_trial"));
         subscriptions.save(sub(userB, free, SubscriptionStatus.TRIALING, "s_free_trial")); // gratis → ya no es TRIALING

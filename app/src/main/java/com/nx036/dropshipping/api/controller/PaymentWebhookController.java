@@ -79,13 +79,13 @@ public class PaymentWebhookController implements PaymentWebhookApi {
     @Override
     public ResponseEntity<String> paypal(String payload, String firma, String algoritmo, String certificado, String id,
             String hora) {
-        Map<String, String> cabeceras = new HashMap<>();
-        cabeceras.put("transmission_sig", firma);
-        cabeceras.put("auth_algo", algoritmo);
-        cabeceras.put("cert_url", certificado);
-        cabeceras.put("transmission_id", id);
-        cabeceras.put("transmission_time", hora);
-        if (!payPalGateway.avisoAutentico(payload, cabeceras)) {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("transmission_sig", firma);
+        headers.put("auth_algo", algoritmo);
+        headers.put("cert_url", certificado);
+        headers.put("transmission_id", id);
+        headers.put("transmission_time", hora);
+        if (!payPalGateway.isGenuineNotice(payload, headers)) {
             return ResponseEntity.status(400).body(BAD_SIGNATURE);
         }
         return ResponseEntity.ok(paymentUseCase.handlePayPalEvent(payload));

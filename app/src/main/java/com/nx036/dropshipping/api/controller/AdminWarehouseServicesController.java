@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.application.service.WarehouseServiceSettingService;
-import com.nx036.dropshipping.application.service.WarehouseServiceSettingService.Importes;
+import com.nx036.dropshipping.application.service.WarehouseServiceSettingService.Amounts;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -39,13 +39,13 @@ public class AdminWarehouseServicesController {
 
     @Operation(summary = "Get the global warehouse service amounts (labeling and repacking, CNY per unit)")
     @GetMapping
-    public ResponseEntity<Importes> get() {
-        return ResponseEntity.ok(service.importesCny());
+    public ResponseEntity<Amounts> get() {
+        return ResponseEntity.ok(service.amountsCny());
     }
 
     @Operation(summary = "Set the global warehouse service amounts (labeling and repacking, CNY per unit)")
     @PutMapping
-    public ResponseEntity<Importes> update(@Valid @RequestBody WarehouseServicesDtoIn req) {
-        return ResponseEntity.ok(service.actualizar(req.etiquetadoCny(), req.reempaquetadoCny()));
+    public ResponseEntity<Amounts> update(@Valid @RequestBody WarehouseServicesDtoIn req) {
+        return ResponseEntity.ok(service.update(req.etiquetadoCny(), req.reempaquetadoCny()));
     }
 }

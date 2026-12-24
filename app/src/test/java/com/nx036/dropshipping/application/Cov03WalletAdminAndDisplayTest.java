@@ -67,7 +67,7 @@ class Cov03WalletAdminAndDisplayTest {
     private final UUID userId = UUID.randomUUID();
 
     @org.junit.jupiter.api.BeforeEach
-    void delegaBloqueoAlFindNormal() {
+    void delegateLockToPlainFind() {
         // Los movimientos de saldo cargan la wallet con bloqueo (findByUserIdForUpdate); se delega al mismo
         // stub que findByUserId para no duplicar cada `when(...)`.
         when(walletRepository.findByUserIdForUpdate(any()))
@@ -83,11 +83,11 @@ class Cov03WalletAdminAndDisplayTest {
                     if (actual.isEmpty()) {
                         return false;
                     }
-                    long nuevo = actual.get().getBalanceUsdCents() + (long) inv.getArgument(1);
-                    if (nuevo < 0) {
+                    long newOne = actual.get().getBalanceUsdCents() + (long) inv.getArgument(1);
+                    if (newOne < 0) {
                         return false;
                     }
-                    actual.get().setBalanceUsdCents(nuevo);
+                    actual.get().setBalanceUsdCents(newOne);
                     return true;
                 });
         org.mockito.Mockito.lenient().when(walletRepository.currentBalanceCents(any())).thenAnswer(
@@ -95,24 +95,24 @@ class Cov03WalletAdminAndDisplayTest {
     }
 
     @AfterEach
-    void limpiaDivisa() {
+    void clearCurrency() {
         CurrencyHolder.clear();
     }
 
-    private Wallet wallet(long saldo, long retenido) {
-        Wallet w = Wallet.builder().userId(userId).balanceUsdCents(saldo).holdUsdCents(retenido).currencyDefault("USD")
+    private Wallet wallet(long balance, long held) {
+        Wallet w = Wallet.builder().userId(userId).balanceUsdCents(balance).holdUsdCents(held).currencyDefault("USD")
                 .status("ACTIVE").build();
         w.setId(UUID.randomUUID());
         return w;
     }
 
     /** Simula el identificador que asigna la base de datos al guardar el apunte (la auditoría lo exige). */
-    private static WalletTransaction conId(WalletTransaction tx) {
+    private static WalletTransaction withId(WalletTransaction tx) {
         tx.setId(UUID.randomUUID());
         return tx;
     }
 
-    private void divisaIdentidad() {
+    private void identityCurrency() {
         when(currencyService.usdTo(any(), anyString())).thenAnswer(inv -> inv.getArgument(0));
         when(currencyService.symbolOf(anyString())).thenReturn("$");
         when(currencyService.localeOf(anyString())).thenReturn("es-ES");
@@ -123,11 +123,11 @@ class Cov03WalletAdminAndDisplayTest {
     /* ==================== saldo mostrado al usuario ==================== */
 
     @Test
-    void elSaldoDisponibleDescuentaLoRetenido() {
+    void theAvailableBalanceSubtractsHeldFunds() {
         // Disponible es lo que se puede gastar: si mostrara el saldo bruto, el usuario intentaría pagar
         // un pedido que el monedero va a rechazar.
         when(walletRepository.findByUserId(userId)).thenReturn(Optional.of(wallet(10_000L, 2_500L)));
-        divisaIdentidad();
+        identityCurrency();
 
         Wallet w = useCase.getMyWallet(userId);
 
@@ -135,15 +135,15 @@ class Cov03WalletAdminAndDisplayTest {
     }
 
     @Test
-    void unaRetencionMayorQueElSaldoNoDejaElDisponibleEnNegativo() {
+    void aHoldLargerThanTheBalanceDoesNotMakeAvailableNegative() {
         when(walletRepository.findByUserId(userId)).thenReturn(Optional.of(wallet(1_000L, 5_000L)));
-        divisaIdentidad();
+        identityCurrency();
 
         assertThat(useCase.getMyWallet(userId).getAvailableUsdCents()).isZero();
     }
 
     @Test
-    void elSaldoSeConvierteYSeFormateaEnElBackendConLaDivisaActiva() {
+    void theBalanceIsConvertedAndFormattedInTheBackendInActiveCurrency() {
         // El front solo pinta: si el importe llegara sin formatear, cada navegador lo mostraría con sus
         // propios separadores y dejaría de coincidir con lo que cobra la pasarela.
         CurrencyHolder.set("eur");
@@ -165,7 +165,7 @@ class Cov03WalletAdminAndDisplayTest {
     }
 
     @Test
-    void abrirElMonederoPorPrimeraVezLoCreaYLoDaDeAltaEnElBuscador() {
+    void openingTheWalletFirstTimeCreatesItAndIndexesItInSearch() {
         when(walletRepository.findByUserId(userId)).thenReturn(Optional.empty());
         when(walletRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -180,16 +180,16 @@ class Cov03WalletAdminAndDisplayTest {
     /* ==================== movimientos del usuario ==================== */
 
     @Test
-    void cadaMovimientoSePresentaConSuSignoYElSaldoResultante() {
+    void eachTransactionIsShownWithItsSignAndResultingBalance() {
         // Un cargo sin el signo delante se lee como un ingreso: el usuario no entendería su extracto.
         Wallet w = wallet(5_000L, 0L);
-        WalletTransaction ingreso = WalletTransaction.builder().amountUsdCents(2_500L).balanceAfterCents(7_500L)
+        WalletTransaction deposit = WalletTransaction.builder().amountUsdCents(2_500L).balanceAfterCents(7_500L)
                 .kind("DEPOSIT").build();
         WalletTransaction cargo = WalletTransaction.builder().amountUsdCents(-1_000L).balanceAfterCents(6_500L)
                 .kind("PAYMENT").build();
         when(walletRepository.findByUserId(userId)).thenReturn(Optional.of(w));
         when(txRepository.findByWalletIdOrderByCreatedAtDesc(eq(w.getId()), anyInt(), anyInt()))
-                .thenReturn(List.of(ingreso, cargo));
+                .thenReturn(List.of(deposit, cargo));
         when(currencyService.localeOf(anyString())).thenReturn("es-ES");
         // Sin cambio de divisa: el importe convertido es el mismo, que es lo que mira esta prueba.
         when(currencyService.usdTo(any(), anyString())).thenAnswer(inv -> inv.getArgument(0));
@@ -210,13 +210,13 @@ class Cov03WalletAdminAndDisplayTest {
      * último movimiento. Dos cifras que son la misma y que no se parecen.
      */
     @Test
-    void elExtractoSeConvierteALaDivisaActivaIgualQueElSaldo() {
+    void theStatementIsConvertedToTheActiveCurrencyLikeTheBalance() {
         Wallet w = wallet(5_000L, 0L);
-        WalletTransaction ingreso = WalletTransaction.builder().amountUsdCents(2_000L).balanceAfterCents(7_000L)
+        WalletTransaction deposit = WalletTransaction.builder().amountUsdCents(2_000L).balanceAfterCents(7_000L)
                 .kind("DEPOSIT").build();
         when(walletRepository.findByUserId(userId)).thenReturn(Optional.of(w));
         when(txRepository.findByWalletIdOrderByCreatedAtDesc(eq(w.getId()), anyInt(), anyInt()))
-                .thenReturn(List.of(ingreso));
+                .thenReturn(List.of(deposit));
         when(currencyService.localeOf(anyString())).thenReturn("en-GB");
         // La libra vale la mitad que el dólar en este doble: lo que importa es que la conversión se aplique.
         when(currencyService.usdTo(any(), anyString()))
@@ -235,7 +235,7 @@ class Cov03WalletAdminAndDisplayTest {
     }
 
     @Test
-    void elExtractoNuncaPideMasDeCienMovimientosPorPagina() {
+    void theStatementNeverAsksForMoreThanOneHundredPerPage() {
         Wallet w = wallet(0L, 0L);
         when(walletRepository.findByUserId(userId)).thenReturn(Optional.of(w));
         when(txRepository.findByWalletIdOrderByCreatedAtDesc(eq(w.getId()), anyInt(), anyInt())).thenReturn(List.of());
@@ -247,7 +247,7 @@ class Cov03WalletAdminAndDisplayTest {
     }
 
     @Test
-    void contarMisMovimientosAbreElMonederoSiTodaviaNoExiste() {
+    void countingMyTransactionsOpensTheWalletIfItDoesNotExistYet() {
         // Un usuario recién registrado abre "Mi monedero" antes de tener ninguna operación: si contar
         // exigiera monedero previo, la pantalla reventaría en la primera visita.
         when(walletRepository.findByUserId(userId)).thenReturn(Optional.empty());
@@ -260,12 +260,12 @@ class Cov03WalletAdminAndDisplayTest {
     /* ==================== retenciones ==================== */
 
     @Test
-    void retenerReservaImporteSinTocarElSaldoContable() {
+    void holdingReservesAnAmountWithoutTouchingTheLedgerBalance() {
         // El saldo no se mueve hasta el cobro: la retención solo bloquea disponible.
         Wallet w = wallet(10_000L, 0L);
         when(walletRepository.findByUserId(userId)).thenReturn(Optional.of(w));
         when(walletRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(txRepository.save(any())).thenAnswer(inv -> conId(inv.getArgument(0)));
+        when(txRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0)));
 
         WalletTransaction tx = useCase.hold(userId, 3_000L, UUID.randomUUID(), "hold-1");
 
@@ -275,7 +275,7 @@ class Cov03WalletAdminAndDisplayTest {
     }
 
     @Test
-    void noSePuedeRetenerMasDeLoDisponible() {
+    void moreThanAvailableCannotBeHeld() {
         Wallet w = wallet(10_000L, 9_000L);
         when(walletRepository.findByUserId(userId)).thenReturn(Optional.of(w));
         UUID orderId = UUID.randomUUID();
@@ -285,12 +285,12 @@ class Cov03WalletAdminAndDisplayTest {
     }
 
     @Test
-    void liberarMasDeLoRetenidoDejaLaRetencionACeroYNoEnNegativo() {
+    void releasingMoreThanHeldLeavesTheHoldAtZeroNotNegative() {
         // Una retención negativa daría saldo disponible fantasma (más de lo que hay).
         Wallet w = wallet(10_000L, 1_000L);
         when(walletRepository.findByUserId(userId)).thenReturn(Optional.of(w));
         when(walletRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(txRepository.save(any())).thenAnswer(inv -> conId(inv.getArgument(0)));
+        when(txRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0)));
 
         useCase.release(userId, 5_000L, UUID.randomUUID(), "rel-1");
 
@@ -299,7 +299,7 @@ class Cov03WalletAdminAndDisplayTest {
     }
 
     @Test
-    void operarSobreUnMonederoInexistenteFallaComoNoEncontrado() {
+    void operatingOnAMissingWalletFailsAsNotFound() {
         when(walletRepository.findByUserId(userId)).thenReturn(Optional.empty());
         UUID orderId = UUID.randomUUID();
 
@@ -309,11 +309,11 @@ class Cov03WalletAdminAndDisplayTest {
     /* ==================== devoluciones ==================== */
 
     @Test
-    void laDevolucionAbonaSaldoYQuedaLigadaAlPedido() {
+    void theRefundCreditsBalanceAndStaysLinkedToTheOrder() {
         Wallet w = wallet(1_000L, 0L);
         when(walletRepository.findByUserId(userId)).thenReturn(Optional.of(w));
         when(walletRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(txRepository.save(any())).thenAnswer(inv -> conId(inv.getArgument(0)));
+        when(txRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0)));
         UUID orderId = UUID.randomUUID();
 
         WalletTransaction tx = useCase.refund(userId, 400L, orderId, "ref-1", "Pedido cancelado");
@@ -325,35 +325,35 @@ class Cov03WalletAdminAndDisplayTest {
 
     /* ==================== listado de administración ==================== */
 
-    private Wallet conDatos(String email, String nombre, String estado, String divisa, long saldo) {
-        Wallet w = Wallet.builder().userId(UUID.randomUUID()).balanceUsdCents(saldo).holdUsdCents(0L)
-                .currencyDefault(divisa).status(estado).userEmail(email).userName(nombre).build();
+    private Wallet conDatos(String email, String name, String status, String currency, long balance) {
+        Wallet w = Wallet.builder().userId(UUID.randomUUID()).balanceUsdCents(balance).holdUsdCents(0L)
+                .currencyDefault(currency).status(status).userEmail(email).userName(name).build();
         w.setId(UUID.randomUUID());
         return w;
     }
 
     @Test
-    void elListadoDeAdministracionOrdenaPorSaldoDeMayorAMenor() {
-        Wallet pobre = conDatos("a@x.com", "Ana", "ACTIVE", "USD", 100L);
+    void theAdminListingSortsByBalanceDescending() {
+        Wallet poor = conDatos("a@x.com", "Ana", "ACTIVE", "USD", 100L);
         Wallet rico = conDatos("b@x.com", "Bea", "ACTIVE", "USD", 900L);
-        when(walletRepository.findAll()).thenReturn(List.of(pobre, rico));
+        when(walletRepository.findAll()).thenReturn(List.of(poor, rico));
 
-        assertThat(useCase.adminListWallets(null, null, null)).containsExactly(rico, pobre);
+        assertThat(useCase.adminListWallets(null, null, null)).containsExactly(rico, poor);
     }
 
     @Test
-    void losFiltrosDeEstadoYDivisaSonIndependientesDeMayusculas() {
-        Wallet activa = conDatos("a@x.com", "Ana", "ACTIVE", "EUR", 100L);
+    void statusAndCurrencyFiltersAreCaseInsensitive() {
+        Wallet active = conDatos("a@x.com", "Ana", "ACTIVE", "EUR", 100L);
         Wallet bloqueada = conDatos("b@x.com", "Bea", "BLOCKED", "USD", 900L);
-        when(walletRepository.findAll()).thenReturn(List.of(activa, bloqueada));
+        when(walletRepository.findAll()).thenReturn(List.of(active, bloqueada));
 
-        assertThat(useCase.adminListWallets(null, "active", null)).containsExactly(activa);
-        assertThat(useCase.adminListWallets(null, null, "eur")).containsExactly(activa);
+        assertThat(useCase.adminListWallets(null, "active", null)).containsExactly(active);
+        assertThat(useCase.adminListWallets(null, null, "eur")).containsExactly(active);
         assertThat(useCase.adminListWallets(null, "  ", "  ")).hasSize(2); // filtro en blanco = sin filtro
     }
 
     @Test
-    void laBusquedaLibreMiraCorreoYNombreDelTitular() {
+    void freeTextSearchLooksAtHolderEmailAndName() {
         Wallet ana = conDatos("ana@example.com", "Ana Pérez", "ACTIVE", "USD", 100L);
         Wallet bea = conDatos("bea@example.com", "Bea López", "ACTIVE", "USD", 900L);
         when(walletRepository.findAll()).thenReturn(List.of(ana, bea));
@@ -364,7 +364,7 @@ class Cov03WalletAdminAndDisplayTest {
     }
 
     @Test
-    void elSaldoDeLaPaginaSeLeeSiempreDeLaBaseDeDatosAunqueOrdeneElBuscador() {
+    void pageBalanceIsAlwaysReadFromTheDbEvenIfSearchSorts() {
         // El índice solo pagina, ordena y filtra: el dinero exige consistencia estricta, así que el saldo
         // que se muestra nunca puede venir del índice.
         Wallet a = conDatos("a@x.com", "Ana", "ACTIVE", "USD", 100L);
@@ -380,7 +380,7 @@ class Cov03WalletAdminAndDisplayTest {
     }
 
     @Test
-    void unIdentificadorDelIndiceQueYaNoExisteNoDejaHuecosNulosEnLaPagina() {
+    void aStaleIndexIdLeavesNoNullGapsInThePage() {
         // El índice puede ir por detrás de la base de datos; un monedero borrado no debe colarse como
         // fila vacía en el panel.
         Wallet a = conDatos("a@x.com", "Ana", "ACTIVE", "USD", 100L);
@@ -392,7 +392,7 @@ class Cov03WalletAdminAndDisplayTest {
     }
 
     @Test
-    void sinBuscadorDisponibleLaPaginacionSeHaceEnMemoriaSinSalirseDeLaLista() {
+    void withoutSearchPagingIsInMemoryWithoutOverrunningTheList() {
         Wallet a = conDatos("a@x.com", "Ana", "ACTIVE", "USD", 100L);
         Wallet b = conDatos("b@x.com", "Bea", "ACTIVE", "USD", 900L);
         when(walletSearchService.pageIds(any(), any(), any(), anyInt(), anyInt())).thenReturn(Optional.empty());
@@ -406,14 +406,14 @@ class Cov03WalletAdminAndDisplayTest {
     }
 
     @Test
-    void elDetalleDeAdministracionTambienTraeElDisponible() {
+    void theAdminDetailAlsoBringsTheAvailableAmount() {
         when(walletRepository.findByUserId(userId)).thenReturn(Optional.of(wallet(8_000L, 3_000L)));
 
         assertThat(useCase.adminGetWalletDetail(userId).getAvailableUsdCents()).isEqualTo(5_000L);
     }
 
     @Test
-    void losMovimientosVistosPorElAdminTambienSeTopanACienPorPagina() {
+    void transactionsSeenByAdminAreAlsoCappedAtOneHundredPerPage() {
         UUID walletId = UUID.randomUUID();
         when(txRepository.findByWalletIdOrderByCreatedAtDesc(eq(walletId), anyInt(), anyInt())).thenReturn(List.of());
 
@@ -423,12 +423,12 @@ class Cov03WalletAdminAndDisplayTest {
     }
 
     @Test
-    void elIngresoManualSinClaveDeIdempotenciaGeneraUnaParaNoDuplicarse() {
+    void aManualDepositWithoutIdempotencyKeyGeneratesOne() {
         // Sin clave, dos clics del administrador abonarían dos veces.
         Wallet w = wallet(0L, 0L);
         when(walletRepository.findByUserId(userId)).thenReturn(Optional.of(w));
         when(walletRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(txRepository.save(any())).thenAnswer(inv -> conId(inv.getArgument(0)));
+        when(txRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0)));
         when(txRepository.findByIdempotencyKey(anyString())).thenReturn(Optional.empty());
 
         WalletTransaction tx = useCase.adminTopup(userId, 500L, "  ", null);

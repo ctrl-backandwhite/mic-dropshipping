@@ -22,7 +22,7 @@ import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.enums.MirrorStatus;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.domain.enums.ReviewSource;
-import com.nx036.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
+import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
 import com.nx036.dropshipping.infrastructure.integration.bus.CatalogoBusService;
 import com.nx036.dropshipping.infrastructure.integration.search.CategoryIndexer;
 import com.nx036.dropshipping.infrastructure.integration.search.ProductIndexer;
@@ -164,7 +164,7 @@ class Cov01CatalogBulkImportTest {
     private ObjectProvider<CatalogoBusService> busCatalogo;
 
     @Mock
-    private InvalidacionDePreciosEntreReplicas invalidacionDePrecios;
+    private CrossReplicaPriceInvalidation priceInvalidation;
 
     @InjectMocks
     CatalogUseCaseImpl useCase;
@@ -254,7 +254,7 @@ class Cov01CatalogBulkImportTest {
     /* ============ proveedores (ingesta) ============ */
 
     @Test
-    void elProveedorSeReutilizaPorOrigenEIdExternoEnVezDeDuplicarse() {
+    void supplierIsReusedBySourceAndExternalIdInsteadOfDuplicated() {
         SupplierEntity existing = SupplierEntity.builder().source("1688").externalId("S1").name("Viejo").build();
         existing.setId(SUPPLIER_ID);
         when(supplierRepository.findBySourceAndExternalId("1688", "S1")).thenReturn(Optional.of(existing));
@@ -267,7 +267,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unProveedorSinPaisDeclaradoSeGuardaComoChino() {
+    void aSupplierWithoutDeclaredCountryIsStoredAsChinese() {
         // Todo el catálogo viene de 1688: sin país no se puede declarar el origen en aduana.
         when(supplierRepository.findBySourceAndExternalId("1688", "S2")).thenReturn(Optional.empty());
 
@@ -280,7 +280,7 @@ class Cov01CatalogBulkImportTest {
     /* ============ categorías (ingesta) ============ */
 
     @Test
-    void crearUnaCategoriaConSlugYaExistenteSeRechaza() {
+    void creatingACategoryWithAnExistingSlugIsRejected() {
         IngestCategoryRequest req = new IngestCategoryRequest(CATEGORY_SLUG, null, "1688", null, "女装", 1, "tag", null);
 
         assertThatThrownBy(() -> useCase.createCategoryRejectingDuplicateSlug(req))
@@ -288,7 +288,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unaCategoriaNuevaNaceActivaYConOrigen1688PorDefecto() {
+    void aNewCategoryIsBornActiveWithSource1688ByDefault() {
         when(categoryRepository.findBySlug("zapatos")).thenReturn(Optional.empty());
         when(categoryRepository.save(any(CategoryEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -301,7 +301,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void laTraduccionDeUnaCategoriaExistenteSeActualizaEnSitioSinDuplicarla() {
+    void translationOfExistingCategoryIsUpdatedInPlaceWithoutDuplicating() {
         // Reimportar la taxonomía es habitual: acumular filas rompería la unique (categoría, idioma).
         CategoryEntity existing = CategoryEntity.builder().slug("zapatos").build();
         existing.setId(UUID.randomUUID());
@@ -318,7 +318,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unaTraduccionEnBlancoDeLaCategoriaNoSeGuarda() {
+    void aBlankCategoryTranslationIsNotStored() {
         // Guardarla dejaría el nombre vacío en ese idioma y el menú saldría con un hueco.
         when(categoryRepository.findBySlug("zapatos")).thenReturn(Optional.empty());
         when(categoryRepository.save(any(CategoryEntity.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -334,7 +334,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void laCategoriaConTraduccionesSeGuardaDosVecesParaQueLaCascadaLasPersista() {
+    void categoryWithTranslationsIsSavedTwiceSoTheCascadePersistsThem() {
         // Las filas de traducción se añaden DESPUÉS del primer save; sin el segundo se perdían en silencio.
         when(categoryRepository.findBySlug("zapatos")).thenReturn(Optional.empty());
         when(categoryRepository.save(any(CategoryEntity.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -355,7 +355,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void lasColeccionesHijasSeReemplazanEnteradasParaQueReimportarSeaIdempotente() {
+    void childCollectionsAreReplacedWholeSoReimportIsIdempotent() {
         ProductEntity existing = ProductEntity.builder().source("1688").externalId("OFFER-1").slug("s").build();
         existing.setId(PRODUCT_ID);
         existing.getImages().add(ProductImageEntity.builder().product(existing).sourceUrl("vieja-1.jpg").build());
@@ -371,7 +371,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unaImagenSinRolDeclaradoEntraEnLaGaleria() {
+    void anImageWithoutDeclaredRoleGoesToTheGallery() {
         when(productJpaRepository.findBySourceAndExternalId("1688", "OFFER-1")).thenReturn(Optional.empty());
 
         ProductEntity saved = useCase
@@ -381,7 +381,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void laImagenPrincipalEsLaDeRolMainAunqueNoSeaLaPrimeraPosicion() {
+    void mainImageIsTheOneWithRoleMainEvenIfNotFirstPosition() {
         // De ella cuelgan las variantes sin foto propia: elegir mal deja al comprador viendo otro color.
         when(productJpaRepository.findBySourceAndExternalId("1688", "OFFER-1")).thenReturn(Optional.empty());
         List<IngestImage> images = List.of(new IngestImage("galeria.jpg", 0, "GALLERY"),
@@ -394,7 +394,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unaVarianteConFotoPropiaConservaLaSuya() {
+    void aVariantWithOwnPhotoKeepsIt() {
         when(productJpaRepository.findBySourceAndExternalId("1688", "OFFER-1")).thenReturn(Optional.empty());
 
         ProductEntity saved = useCase.upsertProduct(ingestRequest(List.of(new IngestImage("principal.jpg", 0, "MAIN")),
@@ -404,7 +404,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unValorDeVariacionSinFotoPropiaHeredaLaPrincipalDelProducto() {
+    void aVariationValueWithoutOwnPhotoInheritsProductMainPhoto() {
         when(productJpaRepository.findBySourceAndExternalId("1688", "OFFER-1")).thenReturn(Optional.empty());
         List<IngestVariantOption> options = List.of(new IngestVariantOption("颜色", 0,
                 List.of(new IngestVariantValue("红色", 0, null), new IngestVariantValue("蓝色", 1, "azul.jpg"))));
@@ -417,7 +417,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unaVarianteSinStockDeclaradoSeGuardaACeroYNoSeInventa() {
+    void aVariantWithoutDeclaredStockIsStoredAsZeroAndNotInvented() {
         when(productJpaRepository.findBySourceAndExternalId("1688", "OFFER-1")).thenReturn(Optional.empty());
 
         ProductEntity saved = useCase.upsertProduct(ingestRequest(List.of(), null,
@@ -428,7 +428,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void losTramosDePrecioSeBorranYSeRecreanEnCadaIngesta() {
+    void priceTiersAreDeletedAndRecreatedOnEachIngestion() {
         // Viven en su propia tabla (sin cascada): acumularlos dejaría tramos viejos cobrando precios viejos.
         when(productJpaRepository.findBySourceAndExternalId("1688", "OFFER-1")).thenReturn(Optional.empty());
         ProductPriceTierEntity old = ProductPriceTierEntity.builder().minQty(1).build();
@@ -445,7 +445,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void losValoresQueNoTraeLaIngestaCaenASusPorDefecto() {
+    void valuesMissingFromIngestionFallBackToDefaults() {
         when(productJpaRepository.findBySourceAndExternalId("1688", "OFFER-1")).thenReturn(Optional.empty());
 
         ProductEntity saved = useCase.upsertProduct(ingestRequest(List.of(), null, null, null));
@@ -458,7 +458,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void sinIdentificadorAsignadoNoSePublicaElEventoDeIndexacion() {
+    void withoutAssignedIdTheIndexingEventIsNotPublished() {
         // El id lo pone JPA al volcar; publicar sin él dejaría un evento que nadie puede resolver.
         when(productJpaRepository.findBySourceAndExternalId("1688", "OFFER-1")).thenReturn(Optional.empty());
 
@@ -468,7 +468,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void conIdentificadorAsignadoSePublicaElEventoDeProductoIngestado() {
+    void withAssignedIdTheProductIngestedEventIsPublished() {
         ProductEntity existing = ProductEntity.builder().source("1688").externalId("OFFER-1").slug("s").build();
         existing.setId(PRODUCT_ID);
         when(productJpaRepository.findBySourceAndExternalId("1688", "OFFER-1")).thenReturn(Optional.of(existing));
@@ -481,12 +481,12 @@ class Cov01CatalogBulkImportTest {
     /* ============ carga masiva de productos ============ */
 
     @Test
-    void unaFilaMalaNoAbortaLaCargaYSeReportaConSuNumeroDeFila() {
+    void aBadRowDoesNotAbortTheLoadAndIsReportedWithItsRowNumber() {
         // Un lote son cientos de filas: cortar en la primera mala obligaría a repetirlo entero.
-        BulkProductDtoIn sinPrecio = validRow();
-        sinPrecio.setPrice(null);
+        BulkProductDtoIn withoutPrice = validRow();
+        withoutPrice.setPrice(null);
 
-        BulkResultDtoOut result = useCase.bulkCreateProducts(List.of(validRow(), sinPrecio, validRow()));
+        BulkResultDtoOut result = useCase.bulkCreateProducts(List.of(validRow(), withoutPrice, validRow()));
 
         assertThat(result.getCreated()).isEqualTo(2);
         assertThat(result.getFailed()).isEqualTo(1);
@@ -495,25 +495,25 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unaFilaSinImagenNoEntraEnElCatalogo() {
-        BulkProductDtoIn sinImagen = validRow();
-        sinImagen.setImageUrls(List.of());
+    void aRowWithoutImageDoesNotEnterTheCatalog() {
+        BulkProductDtoIn withoutImage = validRow();
+        withoutImage.setImageUrls(List.of());
 
-        BulkResultDtoOut result = useCase.bulkCreateProducts(List.of(sinImagen));
+        BulkResultDtoOut result = useCase.bulkCreateProducts(List.of(withoutImage));
 
         assertThat(result.getFailed()).isEqualTo(1);
         assertThat(result.getErrors().get(0)).contains("no tiene imágenes");
     }
 
     @Test
-    void unaFilaSinEnvioOSinMargenNoEntraEnElCatalogo() {
+    void aRowWithoutShippingOrMarginDoesNotEnterTheCatalog() {
         // El total es base×margen + IVA + envío: sin ellos el producto se vendería por debajo de coste.
-        BulkProductDtoIn sinEnvio = validRow();
-        sinEnvio.setShippingCny(null);
-        BulkProductDtoIn sinIva = validRow();
-        sinIva.setIvaCny(null);
+        BulkProductDtoIn withoutShipping = validRow();
+        withoutShipping.setShippingCny(null);
+        BulkProductDtoIn withoutVat = validRow();
+        withoutVat.setIvaCny(null);
 
-        BulkResultDtoOut result = useCase.bulkCreateProducts(List.of(sinEnvio, sinIva));
+        BulkResultDtoOut result = useCase.bulkCreateProducts(List.of(withoutShipping, withoutVat));
 
         assertThat(result.getFailed()).isEqualTo(2);
         assertThat(result.getErrors().get(0)).contains("envío");
@@ -525,7 +525,7 @@ class Cov01CatalogBulkImportTest {
      * 3,67 EUR sin ningún envío posible.
      */
     @Test
-    void sinPartidaYSinPerfilQueLaDeNoEntraNiSeTocaLoQueHabia() {
+    void withoutHsCodeNorProfileProvidingItNothingEntersOrChanges() {
         BulkProductDtoIn sinPartida = validRow();
         sinPartida.setHsCode(" ");
 
@@ -538,7 +538,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void sinPartidaEntraSiLaDaElPerfilDeLaCategoria() {
+    void withoutHsCodeItGetsInIfCategoryProfileProvidesIt() {
         when(customsProfileService.resolve(CATEGORY_SLUG)).thenReturn(Optional
                 .of(CategoryCustomsProfileEntity.builder().categorySlug(CATEGORY_SLUG).hsCode("611241").build()));
         BulkProductDtoIn sinPartida = validRow();
@@ -548,7 +548,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void reimportarSinPartidaValeSiElProductoYaLaTiene() {
+    void reimportWithoutHsCodeIsFineIfProductAlreadyHasIt() {
         // En la carga manual lo ausente se conserva: rechazarla impediría reimportar un producto completo.
         managed.setHsCode("910211");
         when(productJpaRepository.findFirstByExternalId("OFFER-1")).thenReturn(Optional.of(managed));
@@ -559,40 +559,40 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void sinPesoEnElProductoNiEnTodasSusVariantesNoEntra() {
-        BulkProductDtoIn sinPeso = validRow();
-        sinPeso.setWeightGrams(0);
+    void withoutWeightOnProductOrOnAllVariantsItDoesNotGetIn() {
+        BulkProductDtoIn withoutWeight = validRow();
+        withoutWeight.setWeightGrams(0);
 
-        assertThat(useCase.bulkCreateProducts(List.of(sinPeso)).getErrors()).singleElement().asString()
+        assertThat(useCase.bulkCreateProducts(List.of(withoutWeight)).getErrors()).singleElement().asString()
                 .contains("UnitWeight");
-        assertThatThrownBy(() -> useCase.createProductManual(sinPeso)).isInstanceOf(BusinessException.class)
+        assertThatThrownBy(() -> useCase.createProductManual(withoutWeight)).isInstanceOf(BusinessException.class)
                 .hasMessageContaining("UnitWeight");
     }
 
     @Test
-    void losHuecosDePesoSeCompletanConElDelPropioProducto() {
-        ProductVariantEntity ligera = ProductVariantEntity.builder().sku("A").weightGrams(180).build();
-        ProductVariantEntity pesada = ProductVariantEntity.builder().sku("B").weightGrams(250).build();
-        ProductVariantEntity sinPeso = ProductVariantEntity.builder().sku("C").build();
-        managed.setVariants(new ArrayList<>(List.of(ligera, pesada, sinPeso)));
+    void weightGapsAreFilledWithTheProductsOwnWeight() {
+        ProductVariantEntity light = ProductVariantEntity.builder().sku("A").weightGrams(180).build();
+        ProductVariantEntity heavy = ProductVariantEntity.builder().sku("B").weightGrams(250).build();
+        ProductVariantEntity withoutWeight = ProductVariantEntity.builder().sku("C").build();
+        managed.setVariants(new ArrayList<>(List.of(light, heavy, withoutWeight)));
         managed.setWeightGrams(null);
 
         useCase.createProductManual(validRow());
 
         assertThat(managed.getWeightGrams()).isEqualTo(180);
-        assertThat(sinPeso.getWeightGrams()).isEqualTo(250);
-        assertThat(pesada.getWeightGrams()).isEqualTo(250);
+        assertThat(withoutWeight.getWeightGrams()).isEqualTo(250);
+        assertThat(heavy.getWeightGrams()).isEqualTo(250);
     }
 
     @Test
-    void elPaisDeOrigenAusenteEsChina() {
+    void missingOriginCountryIsChina() {
         useCase.createProductManual(validRow());
 
         assertThat(managed.getCountryOfOrigin()).isEqualTo("CN");
     }
 
     @Test
-    void unaVarianteCreadaEnElPanelHeredaElPesoDeSusHermanas() {
+    void aVariantCreatedInThePanelInheritsItsSiblingsWeight() {
         // El formulario del panel no pide el peso: sin esto la variante nacía sin él y no se podía declarar.
         managed.setWeightGrams(180);
         managed.setVariants(new ArrayList<>(List.of(ProductVariantEntity.builder().weightGrams(250).build())));
@@ -603,13 +603,13 @@ class Cov01CatalogBulkImportTest {
 
         useCase.createVariant(PRODUCT_ID, req);
 
-        ArgumentCaptor<ProductVariantEntity> guardada = ArgumentCaptor.forClass(ProductVariantEntity.class);
-        verify(variantRepository).save(guardada.capture());
-        assertThat(guardada.getValue().getWeightGrams()).isEqualTo(250);
+        ArgumentCaptor<ProductVariantEntity> stored = ArgumentCaptor.forClass(ProductVariantEntity.class);
+        verify(variantRepository).save(stored.capture());
+        assertThat(stored.getValue().getWeightGrams()).isEqualTo(250);
     }
 
     @Test
-    void losProveedoresSeLeenUnaSolaVezParaTodoElLote() {
+    void suppliersAreReadOnceForTheWholeBatch() {
         // Leerlos por fila convertía una carga de 500 productos en 500 consultas idénticas.
         useCase.bulkCreateProducts(List.of(validRow(), validRow(), validRow()));
 
@@ -617,44 +617,44 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void soloSeIndexanYEspejanLosProductosReciencreados() {
-        BulkProductDtoIn mala = validRow();
-        mala.setTitleEs(null);
+    void onlyNewlyCreatedProductsAreIndexedAndMirrored() {
+        BulkProductDtoIn badOne = validRow();
+        badOne.setTitleEs(null);
 
-        useCase.bulkCreateProducts(List.of(validRow(), mala));
+        useCase.bulkCreateProducts(List.of(validRow(), badOne));
 
         verify(productIndexer, times(1)).indexProduct(PRODUCT_ID);
         verify(imageMirrorService).mirrorProductsAsync(List.of(PRODUCT_ID));
     }
 
     @Test
-    void unLoteSinAltasNoDisparaElEspejadoDeImagenes() {
-        BulkProductDtoIn mala = validRow();
-        mala.setTitleEs(null);
+    void aBatchWithoutCreationsDoesNotTriggerImageMirroring() {
+        BulkProductDtoIn badOne = validRow();
+        badOne.setTitleEs(null);
 
-        useCase.bulkCreateProducts(List.of(mala));
+        useCase.bulkCreateProducts(List.of(badOne));
 
         verifyNoInteractions(imageMirrorService);
         verify(productIndexer, never()).indexProduct(any());
     }
 
     @Test
-    void unaCargaMasivaAnotaElCambioDePrecioParaLasDemasReplicas() {
+    void aBulkLoadRecordsThePriceChangeForTheOtherReplicas() {
         // Sin la nota, los costes nuevos del lote no llegaban a la otra réplica hasta 20 min después.
         useCase.bulkCreateProducts(List.of(validRow()));
 
-        verify(invalidacionDePrecios).anotaCambioDePrecio(any());
+        verify(priceInvalidation).recordPriceChange(any());
     }
 
     @Test
-    void elAltaIndividualAvisaATodasLasReplicasTrasElCommit() {
+    void singleCreationNotifiesAllReplicasAfterCommit() {
         useCase.createProductManual(validRow());
 
-        verify(invalidacionDePrecios).invalidarProductoTrasCommit(any());
+        verify(priceInvalidation).invalidateProductAfterCommit(any());
     }
 
     @Test
-    void elAltaIndividualTambienIndexaYEspejaSuImagen() {
+    void singleCreationAlsoIndexesAndMirrorsItsImage() {
         UUID id = useCase.createProductManual(validRow());
 
         assertThat(id).isEqualTo(PRODUCT_ID);
@@ -665,7 +665,7 @@ class Cov01CatalogBulkImportTest {
     /* ============ resolución de categoría de la fila ============ */
 
     @Test
-    void elSlugInternoTienePrioridadSobreElMapeoDe1688() {
+    void internalSlugTakesPriorityOverThe1688Mapping() {
         BulkProductDtoIn r = validRow();
         r.setCategory1688Id("999");
 
@@ -676,7 +676,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unSlugDeCategoriaDesconocidoRechazaLaFilaSinInventarla() {
+    void anUnknownCategorySlugRejectsTheRowWithoutInventingIt() {
         BulkProductDtoIn r = validRow();
         r.setCategorySlug("no-existe");
         when(categoryRepository.findBySlug("no-existe")).thenReturn(Optional.empty());
@@ -686,7 +686,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void sinSlugInternoLaCategoriaSeResuelvePorElIdDe1688() {
+    void withoutInternalSlugCategoryIsResolvedByThe1688Id() {
         BulkProductDtoIn r = validRow();
         r.setCategorySlug(null);
         r.setCategory1688Id(" 555 ");
@@ -699,7 +699,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void sinIdMapeadoLaCategoriaSeResuelvePorElNombreDe1688() {
+    void withoutMappedIdCategoryIsResolvedByThe1688Name() {
         BulkProductDtoIn r = validRow();
         r.setCategorySlug(null);
         r.setCategory1688Id("555");
@@ -714,7 +714,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void sinNingunaPistaDeCategoriaLaFilaSeRechaza() {
+    void withoutAnyCategoryHintTheRowIsRejected() {
         BulkProductDtoIn r = validRow();
         r.setCategorySlug(null);
 
@@ -723,7 +723,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unaCategoriaConAtributosObligatoriosRechazaLaFilaQueNoLosTrae() {
+    void aCategoryWithRequiredAttributesRejectsARowLackingThem() {
         // DROP-670: importar sin ellos deja fichas incompletas que hay que repasar producto a producto.
         CategoryAttributeSchemaEntity required = CategoryAttributeSchemaEntity.builder().attrKey("material")
                 .required(true).build();
@@ -738,7 +738,7 @@ class Cov01CatalogBulkImportTest {
     /* ============ resolución de proveedor de la fila ============ */
 
     @Test
-    void unProveedorDe1688YaConocidoSeReutilizaPorSuIdExterno() {
+    void aKnown1688SupplierIsReusedByItsExternalId() {
         BulkProductDtoIn r = validRow();
         r.setSupplierExternalId(" SUP-9 ");
         SupplierEntity existing = SupplierEntity.builder().source("1688").externalId("SUP-9").build();
@@ -752,7 +752,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unProveedorDe1688DesconocidoSeCreaEnVezDeRechazarLaFila() {
+    void anUnknown1688SupplierIsCreatedInsteadOfRejectingTheRow() {
         BulkProductDtoIn r = validRow();
         r.setSupplierExternalId("SUP-NUEVO");
         r.setSupplierName("Fábrica Textil");
@@ -768,7 +768,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unProveedorNuevoSinNombreSeBautizaConSuIdExterno() {
+    void aNewSupplierWithoutNameIsNamedAfterItsExternalId() {
         BulkProductDtoIn r = validRow();
         r.setSupplierExternalId("SUP-XYZ");
         when(supplierRepository.findBySourceAndExternalId("1688", "SUP-XYZ")).thenReturn(Optional.empty());
@@ -781,7 +781,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unIdExternoDeProveedorDemasiadoLargoSeRecortaALoQueAdmiteLaColumna() {
+    void aTooLongSupplierExternalIdIsTrimmedToColumnSize() {
         BulkProductDtoIn r = validRow();
         r.setSupplierExternalId("X".repeat(150));
         when(supplierRepository.findBySourceAndExternalId(eq("1688"), anyString())).thenReturn(Optional.empty());
@@ -794,7 +794,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unProveedorPorNombreSeCreaEnVezDeReutilizarElPrimeroDeLaLista() {
+    void aSupplierByNameIsCreatedInsteadOfReusingTheFirstInList() {
         // Reutilizar el primero hacía que una camiseta apuntase a la fábrica de zapatos.
         BulkProductDtoIn r = validRow();
         r.setSupplierName("Zapatos Wenzhou");
@@ -811,7 +811,7 @@ class Cov01CatalogBulkImportTest {
 
     /** La carga masiva y el bus crean el proveedor aquí, sin pasar por upsertSupplier. */
     @Test
-    void unProveedorEnChinoSeCreaRomanizadoConElOriginalAparte() {
+    void aChineseSupplierIsCreatedRomanizedWithOriginalKeptApart() {
         BulkProductDtoIn r = validRow();
         r.setSupplierName("义乌市丽羽鞋业商行");
 
@@ -825,7 +825,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unProveedorEnChinoConIdentificadorDe1688TambienSeRomaniza() {
+    void aChineseSupplierWithA1688IdIsAlsoRomanized() {
         BulkProductDtoIn r = validRow();
         r.setSupplierExternalId("b2b-1");
         r.setSupplierName("义乌市丽羽鞋业商行");
@@ -841,7 +841,7 @@ class Cov01CatalogBulkImportTest {
 
     /** Ya romanizado en una carga anterior: se reconoce por el nombre chino y no se duplica. */
     @Test
-    void unProveedorYaRomanizadoSeReconocePorSuNombreChino() {
+    void anAlreadyRomanizedSupplierIsRecognizedByItsChineseName() {
         BulkProductDtoIn r = validRow();
         r.setSupplierName("义乌市丽羽鞋业商行");
         SupplierEntity existing = SupplierEntity.builder().name("Yiwu Liyu Footwear Trading").nameZh("义乌市丽羽鞋业商行")
@@ -856,7 +856,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unProveedorDadoDeAltaSoloEnLatinoSeReutiliza() {
+    void aSupplierRegisteredOnlyInLatinScriptIsReused() {
         BulkProductDtoIn r = validRow();
         r.setSupplierName("义乌市丽羽鞋业商行");
         SupplierEntity existing = SupplierEntity.builder().name("Yiwu Liyu Footwear Trading").build();
@@ -871,13 +871,13 @@ class Cov01CatalogBulkImportTest {
 
     /** Dos fábricas homófonas romanizan igual: la segunda no puede chocar con la clave de la primera. */
     @Test
-    void dosFabricasHomofonasNoCompartenIdentificador() {
+    void twoHomophoneFactoriesDoNotShareAnId() {
         BulkProductDtoIn r = validRow();
         r.setSupplierName("义乌市丽羽鞋业商行");
-        SupplierEntity otra = SupplierEntity.builder().name("Yiwu Liyu Footwear Trading").nameZh("义乌市丽雨鞋业商行").build();
-        when(supplierRepository.findFirstByNameIgnoreCase("Yiwu Liyu Footwear Trading")).thenReturn(Optional.of(otra));
+        SupplierEntity other = SupplierEntity.builder().name("Yiwu Liyu Footwear Trading").nameZh("义乌市丽雨鞋业商行").build();
+        when(supplierRepository.findFirstByNameIgnoreCase("Yiwu Liyu Footwear Trading")).thenReturn(Optional.of(other));
         when(supplierRepository.findBySourceAndExternalId("1688", "NAME-yiwu-liyu-footwear-trading"))
-                .thenReturn(Optional.of(otra));
+                .thenReturn(Optional.of(other));
 
         useCase.createProductManual(r);
 
@@ -887,7 +887,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void elFabricanteSirveDeProveedorCuandoNoSeDeclaraElNombreDelProveedor() {
+    void manufacturerServesAsSupplierWhenSupplierNameIsNotDeclared() {
         BulkProductDtoIn r = validRow();
         r.setManufacturer("Guangzhou Textiles");
         SupplierEntity existing = SupplierEntity.builder().name("Guangzhou Textiles").build();
@@ -900,14 +900,14 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void sinPistasDeProveedorSeUsaElPrimeroDisponible() {
+    void withoutSupplierHintsTheFirstAvailableIsUsed() {
         useCase.createProductManual(validRow());
 
         assertThat(capturedIngest().supplierId()).isEqualTo(SUPPLIER_ID);
     }
 
     @Test
-    void sinPistasYSinNingunProveedorDadoDeAltaLaFilaSeRechaza() {
+    void withoutHintsNorAnyRegisteredSupplierTheRowIsRejected() {
         when(supplierRepository.findAll()).thenReturn(List.of());
         BulkProductDtoIn r = validRow();
 
@@ -918,7 +918,7 @@ class Cov01CatalogBulkImportTest {
     /* ============ contenido canónico y traducciones ============ */
 
     @Test
-    void unaFilaSinTituloEnNingunIdiomaSeRechaza() {
+    void aRowWithoutTitleInAnyLanguageIsRejected() {
         BulkProductDtoIn r = validRow();
         r.setTitleEs(null);
 
@@ -927,7 +927,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void elTituloEspanolSeRellenaDesdeElMapaDeTraduccionesSiSoloVieneAlli() {
+    void spanishTitleIsFilledFromTranslationMapIfOnlyThere() {
         BulkProductDtoIn r = validRow();
         r.setTitleEs(null);
         r.setTranslations(Map.of("es", new BulkProductDtoIn.BulkTranslation("Camisa de lino", null, "Descripción")));
@@ -938,7 +938,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void sinEspanolElPrimerIdiomaConTituloSirveDeCanonico() {
+    void withoutSpanishTheFirstLanguageWithTitleServesAsCanonical() {
         // El alta exige titleEs; sin este respaldo una fila perfectamente válida en francés se rechazaría.
         BulkProductDtoIn r = validRow();
         r.setTitleEs(null);
@@ -950,7 +950,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unaFilaQueSoloVieneEnChinoSeAceptaYEsElChinoElQueHaceDeCanonico() {
+    void aChineseOnlyRowIsAcceptedAndChineseActsAsCanonical() {
         // Un volcado de 1688 con translations {"zh": {...}} y nada más tiene que ENTRAR: rechazarlo por
         // «falta el título» dejaría fuera un producto perfectamente vendible. El chino sigue siendo el
         // título de trabajo del importador —de él salen el identificador externo, el nombre de las
@@ -967,7 +967,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void elTituloExplicitoDeLaFilaGanaAlDelMapaDeTraducciones() {
+    void explicitRowTitleWinsOverTheTranslationMapOne() {
         BulkProductDtoIn r = validRow();
         r.setTranslations(Map.of("es", new BulkProductDtoIn.BulkTranslation("Otro título", null, null)));
 
@@ -979,7 +979,7 @@ class Cov01CatalogBulkImportTest {
     /* ============ campos derivados de la fila ============ */
 
     @Test
-    void laUrlDeOrigenSeDerivaDelIdExternoCuandoLaFilaNoLaTrae() {
+    void sourceUrlIsDerivedFromExternalIdWhenTheRowLacksIt() {
         // El operador la usa para ir a comprar el producto al proveedor: sin ella no puede tramitar.
         useCase.createProductManual(validRow());
 
@@ -987,7 +987,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void laUrlDeOrigenDeclaradaEnLaFilaSeRespeta() {
+    void sourceUrlDeclaredInTheRowIsRespected() {
         BulkProductDtoIn r = validRow();
         r.setSourceUrl("  https://detail.1688.com/offer/otra.html  ");
 
@@ -997,7 +997,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void elPrecioSeTomaDelTramoMasBaratoCuandoNoVieneExplicito() {
+    void priceIsTakenFromTheCheapestTierWhenNotExplicit() {
         BulkProductDtoIn r = validRow();
         r.setPrice(null);
         r.setTieredPricing(List.of(new BulkProductDtoIn.BulkTier(1, 9, new BigDecimal("15.00"), null, null),
@@ -1009,7 +1009,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void laPrimeraImagenDeLaFilaEsLaPrincipalYElRestoGaleria() {
+    void firstImageOfTheRowIsMainAndTheRestGallery() {
         BulkProductDtoIn r = validRow();
         r.setImageUrls(List.of("a.jpg", "b.jpg", "c.jpg"));
 
@@ -1026,7 +1026,7 @@ class Cov01CatalogBulkImportTest {
     /* ============ upsert idempotente ============ */
 
     @Test
-    void reimportarConIdExternoLimpiaLasFilasHijasSinBorrarElProducto() {
+    void reimportWithExternalIdCleansChildRowsWithoutDeletingProduct() {
         // Es lo que hace que el id no cambie y se conserven favoritos y pedidos (a diferencia de un
         // borrado + alta).
         ProductEntity existing = ProductEntity.builder().externalId("OFFER-1").build();
@@ -1041,7 +1041,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void sinIdExternoDeclaradoNoSeBorranFilasHijasDeNadie() {
+    void withoutDeclaredExternalIdNoOnesChildRowsAreDeleted() {
         // El identificador se genera con la marca de tiempo: no puede coincidir con ningún producto.
         BulkProductDtoIn r = validRow();
         r.setExternalId(null);
@@ -1054,7 +1054,7 @@ class Cov01CatalogBulkImportTest {
     /* ============ estado, reseñas, atributos y ficha técnica ============ */
 
     @Test
-    void soloElEstadoDraftDegradaElProductoQueElEscritorYaPublico() {
+    void onlyDraftStatusDowngradesTheProductTheWriterAlreadyPublished() {
         BulkProductDtoIn r = validRow();
         r.setStatus(" draft ");
 
@@ -1064,7 +1064,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unEstadoDistintoDeDraftDejaElProductoPublicado() {
+    void aStatusOtherThanDraftLeavesTheProductPublished() {
         BulkProductDtoIn r = validRow();
         r.setStatus("ACTIVE");
         managed.setStatus(ProductStatus.ACTIVE);
@@ -1075,7 +1075,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unaResenaSinCuerpoNiTituloSeDescarta() {
+    void aReviewWithoutBodyOrTitleIsDiscarded() {
         // Una reseña vacía no le dice nada al comprador y ensucia la media.
         BulkProductDtoIn r = validRow();
         r.setReviews(List.of(new BulkProductDtoIn.BulkReview("Ana", "ES", 5, null, null, null, null, null),
@@ -1087,7 +1087,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void laPuntuacionDeLaResenaSeAcotaEntreUnoYCinco() {
+    void reviewRatingIsClampedBetweenOneAndFive() {
         BulkProductDtoIn r = validRow();
         r.setReviews(List.of(new BulkProductDtoIn.BulkReview("Ana", "ES", 9, "T", "Cuerpo", "en", true,
                 List.of("calidad", "envío"))));
@@ -1107,7 +1107,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unaResenaSinAutorNiIdiomaSeFirmaComoAnonimaEnEspanol() {
+    void aReviewWithoutAuthorOrLanguageIsSignedAsAnonymousInSpanish() {
         BulkProductDtoIn r = validRow();
         r.setReviews(List.of(new BulkProductDtoIn.BulkReview(null, null, null, null, "Cuerpo", null, null, null)));
 
@@ -1122,7 +1122,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void losAtributosSeReemplazanEnterosYSeIgnoranLosIncompletos() {
+    void attributesAreReplacedWholeAndIncompleteOnesIgnored() {
         // Acumularlos dejaría el valor viejo y el nuevo conviviendo, y la faceta devolvería el producto
         // por los dos.
         ProductAttributeEntity old = ProductAttributeEntity.builder().attrKey("material").build();
@@ -1142,7 +1142,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unaFichaTecnicaCuyoValorNoDiceNadaNoEntra() {
+    void aSpecSheetWhoseValueSaysNothingDoesNotGetIn() {
         // 1688 devuelve valores que son un signo suelto: «Elementos populares: .». Entraban tal cual y
         // el cliente veía una fila que no informa de nada. Y algo peor: el traductor devuelve vacío
         // para un punto, así que la fila se guardaba en seis idiomas y se caía en el séptimo — eso es
@@ -1162,7 +1162,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unaFichaTecnicaConCifrasSiEntra() {
+    void aSpecSheetWithFiguresDoesGetIn() {
         // EL control. «100%», «2» o «40» son datos, no ruido: si la guarda pidiera letras se perderían
         // la talla, la tasa de calidad y el plazo de envío, que es medio catálogo.
         BulkProductDtoIn r = validRow();
@@ -1175,7 +1175,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void laPosicionDeLaFichaTecnicaAvanzaTambienConLasFilasDescartadas() {
+    void specSheetPositionAlsoAdvancesWithDiscardedRows() {
         // Así una fila incompleta descartada no reordena las siguientes respecto al fichero original.
         BulkProductDtoIn r = validRow();
         r.setSpecifications(List.of(new BulkProductDtoIn.BulkSpec(null, "Material", "Algodón", null),
@@ -1196,14 +1196,14 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void elEnvioElIvaYElRecargoDeLaFilaSeGuardanEnElProducto() {
+    void rowShippingVatAndSurchargeAreStoredOnTheProduct() {
         useCase.createProductManual(validRow());
 
         assertThat(managed.getShippingCny()).isEqualByComparingTo("10");
         // La ficha trae el campo VIEJO (2 CNY sobre un precio de 12,50) y el importador lo convierte
         // a porcentaje: 16 %. Es la compatibilidad que sostiene los JSON ya guardados y los eventos
         // que siguen en el bus.
-        assertThat(managed.getMargenInternoPct()).isEqualByComparingTo("16.000");
+        assertThat(managed.getInternalMarginPct()).isEqualByComparingTo("16.000");
         // DROP-158: el recargo fijo también se aplica al importar (viaja en el export del bus).
         assertThat(managed.getSurchargePct()).isEqualByComparingTo("3");
         verify(customsProfileService).applyDefaults(managed, CATEGORY_SLUG);
@@ -1212,11 +1212,11 @@ class Cov01CatalogBulkImportTest {
     /* ============ carga masiva de categorías ============ */
 
     @Test
-    void unaCategoriaSinNombreEnEspanolSeRechazaSinCortarElLote() {
-        BulkCategoryDtoIn mala = new BulkCategoryDtoIn("x", null, null, null, null, null, null, null);
-        BulkCategoryDtoIn buena = new BulkCategoryDtoIn("y", "Buena", null, null, null, null, 1, null);
+    void aCategoryWithoutSpanishNameIsRejectedWithoutStoppingBatch() {
+        BulkCategoryDtoIn badOne = new BulkCategoryDtoIn("x", null, null, null, null, null, null, null);
+        BulkCategoryDtoIn good = new BulkCategoryDtoIn("y", "Buena", null, null, null, null, 1, null);
 
-        BulkResultDtoOut result = useCase.bulkCreateCategories(List.of(mala, buena));
+        BulkResultDtoOut result = useCase.bulkCreateCategories(List.of(badOne, good));
 
         assertThat(result.getCreated()).isEqualTo(1);
         assertThat(result.getFailed()).isEqualTo(1);
@@ -1224,7 +1224,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unPadreDesconocidoTumbaSoloSuFila() {
+    void anUnknownParentFailsOnlyItsRow() {
         BulkCategoryDtoIn r = new BulkCategoryDtoIn("hijo", "Hijo", null, null, null, null, 1, "padre-inexistente");
         when(categoryRepository.findBySlug("padre-inexistente")).thenReturn(Optional.empty());
 
@@ -1235,7 +1235,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void losNombresQueFaltanCaenAlEspanolYLaCategoriaSeCreaPorElProxy() {
+    void missingNamesFallBackToSpanishAndCategoryIsCreatedViaProxy() {
         // Ir por el proxy es lo que da a cada categoría su propia transacción: con `this` el lote entero
         // correría sin ninguna.
         BulkCategoryDtoIn r = new BulkCategoryDtoIn("bolsos", "Bolsos", null, null, null, null, 7, null);
@@ -1253,7 +1253,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void sinPosicionDeclaradaLaCategoriaSeColocaAlFinal() {
+    void withoutDeclaredPositionTheCategoryIsPlacedLast() {
         when(categoryRepository.count()).thenReturn(12L);
         BulkCategoryDtoIn r = new BulkCategoryDtoIn("bolsos", "Bolsos", null, null, null, null, null, null);
 
@@ -1267,7 +1267,7 @@ class Cov01CatalogBulkImportTest {
     /* ============ lotes de borrado / cambio de estado ============ */
 
     @Test
-    void elBorradoEnLoteVaPorElProxyParaQueCadaProductoTengaSuTransaccion() {
+    void bulkDeletionGoesThroughProxySoEachProductHasItsTransaction() {
         UUID a = UUID.randomUUID();
         UUID b = UUID.randomUUID();
 
@@ -1280,19 +1280,19 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void unProductoQueFallaNoCortaElLoteYSuErrorSaleConSuId() {
-        UUID malo = UUID.randomUUID();
+    void aFailingProductDoesNotStopTheBatchAndItsErrorCarriesItsId() {
+        UUID bad = UUID.randomUUID();
         UUID bueno = UUID.randomUUID();
-        doThrow(new BusinessException("Tiene pedidos")).when(self).deleteProduct(malo);
+        doThrow(new BusinessException("Tiene pedidos")).when(self).deleteProduct(bad);
 
-        CatalogUseCase.BulkOutcome outcome = useCase.bulkDeleteProducts(List.of(malo, bueno));
+        CatalogUseCase.BulkOutcome outcome = useCase.bulkDeleteProducts(List.of(bad, bueno));
 
         assertThat(outcome.succeeded()).isEqualTo(1);
-        assertThat(outcome.errors()).containsExactly(malo + ": Tiene pedidos");
+        assertThat(outcome.errors()).containsExactly(bad + ": Tiene pedidos");
     }
 
     @Test
-    void unaListaNulaDeIdentificadoresNoRompeElLote() {
+    void aNullIdListDoesNotBreakTheBatch() {
         CatalogUseCase.BulkOutcome outcome = useCase.bulkDeleteProducts(null);
 
         assertThat(outcome.succeeded()).isZero();
@@ -1300,7 +1300,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void elCambioDeEstadoEnLoteAplicaElMismoEstadoATodos() {
+    void bulkStatusChangeAppliesTheSameStatusToAll() {
         UUID a = UUID.randomUUID();
         UUID b = UUID.randomUUID();
 
@@ -1311,7 +1311,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void noSePuedeBorrarUnProductoConPedidos() {
+    void aProductWithOrdersCannotBeDeleted() {
         // Borrarlo dejaría líneas de pedido apuntando a la nada y las facturas antiguas sin producto.
         when(productJpaRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(managed));
         when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), any(UUID.class))).thenReturn(3L);
@@ -1322,7 +1322,7 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void borrarUnProductoSinPedidosLimpiaSusTablasHijasYLoSacaDelIndice() {
+    void deletingAProductWithoutOrdersCleansChildTablesAndRemovesItFromIndex() {
         when(productJpaRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(managed));
         when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), any(UUID.class))).thenReturn(0L);
 
@@ -1334,32 +1334,32 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void borrarUnProductoInexistenteDevuelveNoEncontrado() {
-        UUID desconocido = UUID.randomUUID();
-        when(productJpaRepository.findById(desconocido)).thenReturn(Optional.empty());
+    void deletingANonexistentProductReturnsNotFound() {
+        UUID unknownOne = UUID.randomUUID();
+        when(productJpaRepository.findById(unknownOne)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> useCase.deleteProduct(desconocido)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> useCase.deleteProduct(unknownOne)).isInstanceOf(NotFoundException.class);
     }
 
     /* ============ mapeos de 1688 y esquema de atributos ============ */
 
     @Test
-    void elMapeoDeCategoriaDe1688ExigeElIdExterno() {
+    void category1688MappingRequiresTheExternalId() {
         assertThatThrownBy(() -> useCase.upsertCategory1688Mapping("  ", "女装", CATEGORY_ID))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("external1688Id");
     }
 
     @Test
-    void elMapeoDeCategoriaApuntaAUnaCategoriaQueDebeExistir() {
-        UUID desconocida = UUID.randomUUID();
-        when(categoryRepository.findById(desconocida)).thenReturn(Optional.empty());
+    void categoryMappingPointsToACategoryThatMustExist() {
+        UUID unknown = UUID.randomUUID();
+        when(categoryRepository.findById(unknown)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> useCase.upsertCategory1688Mapping("555", "女装", desconocida))
+        assertThatThrownBy(() -> useCase.upsertCategory1688Mapping("555", "女装", unknown))
                 .isInstanceOf(NotFoundException.class);
     }
 
     @Test
-    void elMapeoExistenteSeActualizaEnSitioYElNombreEnBlancoSeGuardaNulo() {
+    void existingMappingIsUpdatedInPlaceAndBlankNameIsStoredAsNull() {
         Category1688MappingEntity existing = Category1688MappingEntity.builder().external1688Id("555").build();
         existing.setId(UUID.randomUUID());
         when(categoryRepository.findById(CATEGORY_ID)).thenReturn(Optional.of(category));
@@ -1374,29 +1374,29 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void elEsquemaDeAtributosExigeLaClave() {
+    void attributeSchemaRequiresTheKey() {
         assertThatThrownBy(() -> useCase.upsertCategoryAttributeSchema(CATEGORY_ID, "  ", "Material", true, 0))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("attrKey");
     }
 
     @Test
-    void elEsquemaDeAtributosApuntaAUnaCategoriaQueDebeExistir() {
-        UUID desconocida = UUID.randomUUID();
-        when(categoryRepository.findById(desconocida)).thenReturn(Optional.empty());
+    void attributeSchemaPointsToACategoryThatMustExist() {
+        UUID unknown = UUID.randomUUID();
+        when(categoryRepository.findById(unknown)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> useCase.upsertCategoryAttributeSchema(desconocida, "material", null, true, 0))
+        assertThatThrownBy(() -> useCase.upsertCategoryAttributeSchema(unknown, "material", null, true, 0))
                 .isInstanceOf(NotFoundException.class);
     }
 
     @Test
-    void elNombreVisibleDelMapeoPrefiereLaTraduccionEspanolaYLuegoElChino() {
-        CategoryEntity conEs = CategoryEntity.builder().slug("a").nameZh("女装").build();
-        conEs.getTranslations()
-                .add(CategoryTranslationEntity.builder().category(conEs).language("es").name("Mujer").build());
+    void mappingDisplayNamePrefersSpanishTranslationThenChinese() {
+        CategoryEntity withEs = CategoryEntity.builder().slug("a").nameZh("女装").build();
+        withEs.getTranslations()
+                .add(CategoryTranslationEntity.builder().category(withEs).language("es").name("Mujer").build());
         CategoryEntity soloZh = CategoryEntity.builder().slug("b").nameZh("鞋").build();
         CategoryEntity soloSlug = CategoryEntity.builder().slug("c").build();
         when(category1688MappingRepository.findAll())
-                .thenReturn(List.of(Category1688MappingEntity.builder().category(conEs).build(),
+                .thenReturn(List.of(Category1688MappingEntity.builder().category(withEs).build(),
                         Category1688MappingEntity.builder().category(soloZh).build(),
                         Category1688MappingEntity.builder().category(soloSlug).build(),
                         Category1688MappingEntity.builder().build()));
@@ -1409,11 +1409,11 @@ class Cov01CatalogBulkImportTest {
     /* ============ exportación ============ */
 
     /** El tramo con el que la exportación acaba consultando el catálogo. */
-    private Pageable tramoDeExportacion(int desde, int hasta) {
+    private Pageable exportSlice(int from, int until) {
         when(productJpaRepository.searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(), any(),
                 any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(Page.empty());
 
-        useCase.exportProducts(desde, hasta, null);
+        useCase.exportProducts(from, until, null);
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(productJpaRepository).searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(), any(),
@@ -1422,21 +1422,21 @@ class Cov01CatalogBulkImportTest {
     }
 
     @Test
-    void exportarDesdeCeroNoPideUnDesplazamientoNegativo() {
+    void exportingFromZeroDoesNotRequestANegativeOffset() {
         // Un desplazamiento negativo revienta la consulta: el rango del operador empieza en la fila 1, no en la 0.
-        Pageable tramo = tramoDeExportacion(0, 10);
+        Pageable tier = exportSlice(0, 10);
 
-        assertThat(tramo.getOffset()).isZero();
-        assertThat(tramo.getPageSize()).isEqualTo(10);
+        assertThat(tier.getOffset()).isZero();
+        assertThat(tier.getPageSize()).isEqualTo(10);
     }
 
     @Test
-    void unRangoInvertidoDeExportacionDevuelveUnaSolaFilaEnVezDeUnLimiteNegativo() {
+    void anInvertedExportRangeReturnsOneRowInsteadOfANegativeLimit() {
         // "de la 50 a la 10" no puede traducirse en un tamaño negativo, que la consulta rechaza.
-        Pageable tramo = tramoDeExportacion(50, 10);
+        Pageable tier = exportSlice(50, 10);
 
-        assertThat(tramo.getOffset()).isEqualTo(49);
-        assertThat(tramo.getPageSize()).isEqualTo(1);
+        assertThat(tier.getOffset()).isEqualTo(49);
+        assertThat(tier.getPageSize()).isEqualTo(1);
     }
 
     /**
@@ -1447,10 +1447,10 @@ class Cov01CatalogBulkImportTest {
      * prueba fija que el desplazamiento es el que se pide, no el que salga de dividir.
      */
     @Test
-    void elTramoRespetaElDesplazamientoAunqueNoSeaMultiploDelTamano() {
-        Pageable tramo = tramoDeExportacion(1500, 1600);
+    void sliceRespectsTheOffsetEvenIfNotAMultipleOfTheSize() {
+        Pageable tier = exportSlice(1500, 1600);
 
-        assertThat(tramo.getOffset()).isEqualTo(1499);
-        assertThat(tramo.getPageSize()).isEqualTo(101);
+        assertThat(tier.getOffset()).isEqualTo(1499);
+        assertThat(tier.getPageSize()).isEqualTo(101);
     }
 }

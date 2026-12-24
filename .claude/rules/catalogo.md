@@ -37,17 +37,17 @@ De ahí salen dos trampas que no son evidentes:
   convierte una foto de detalle en principal sin que nadie lo pida.
 - **Quien cambie la dirección de una imagen tiene que avisar a la tienda**, o la ficha se queda en caché con
   la del proveedor (403) o con un objeto ya borrado (404): `anotaCambios` en `ImageMirrorService`, y
-  `EspejadoProgramado` vacía las cachés, como mucho cada 15 s.
+  `ScheduledMirroring` vacía las cachés, como mucho cada 15 s.
 - **La tienda no espeja** (`mirror-enabled=false`): al importar se lo encarga a `backend-espejado` por Redis
-  (`EspejadoPorEncargo`). Un barrido nuevo va en `EspejadoProgramado`, que solo existe en quien espeja: en
+  (`OnDemandMirroring`). Un barrido nuevo va en `ScheduledMirroring`, que solo existe en quien espeja: en
   `ImageMirrorService` las réplicas de la tienda le quitarían el cerrojo para no hacer nada.
 - **`backend-espejado` no consume el bus** (`BUS_CONSUMIR=false`): con otro grupo importaba cada producto por
   segunda vez y borraba las fotos de color ya copiadas (PRO, 28-ago a 10-dic-2026).
-- **Al público no se le da NADA del proveedor**: ni la dirección de alicdn de una foto (`ImagenDelProveedor`),
+- **Al público no se le da NADA del proveedor**: ni la dirección de alicdn de una foto (`SupplierImage`),
   ni su identificador, ni el precio del tramo, que guardado es el COSTE en yuanes (`/price-tiers` lo entregaba
   sin sesión hasta el 10-dic-2026). Un acceso nuevo de `StorefrontCatalogController` pasa por `paraQuienPregunta`.
   En las fotos `sourceUrl` lleva la nuestra y no un nulo: la app móvil exige el campo.
-- **La dirección de un producto no lleva su identificador de 1688** (`SlugDeProducto`: título + sufijo al azar,
+- **La dirección de un producto no lleva su identificador de 1688** (`ProductSlug`: título + sufijo al azar,
   v196): `/catalog/product-857520402373` era `detail.1688.com/offer/857520402373`. La «marca» es la fábrica y
   tampoco se publica, SALVO como fabricante en el bloque legal, que lo exige el art. 19 del Reglamento 2023/988.
 - Lo mismo con los vídeos: **el mismo vídeo en decenas de fichas lo reparte la carga**, porque 1688
@@ -63,11 +63,11 @@ De ahí salen dos trampas que no son evidentes:
   sirve de reserva. En la mayoría de las referencias activas lleva español.
 
 - **La ingesta no guarda chino en lo que ve el comprador** (22-dic-2026). Marca y proveedor: el latino ya guardado
-  gana; si no lo hay, `RomanizadorChino.empresa` (el chino queda en `supplier.name_zh`). Hay DOS caminos que crean
-  proveedor: `upsertSupplier` y `proveedorPorNombre` (carga masiva y bus). `ship_from`: `RomanizadorChino.lugar`.
-  Ficha `zh`: solo entra lo que pasa `TextoDeFichaChina.esUtil`; de reserva, el título chino. La meta no viaja por el
+  gana; si no lo hay, `ChineseRomanizer.empresa` (el chino queda en `supplier.name_zh`). Hay DOS caminos que crean
+  proveedor: `upsertSupplier` y `proveedorPorNombre` (carga masiva y bus). `ship_from`: `ChineseRomanizer.lugar`.
+  Ficha `zh`: solo entra lo que pasa `ChineseProductSheetText.esUtil`; de reserva, el título chino. La meta no viaja por el
   bus: `ProductSeoMetadata` rehace la china que no valga.
-- **`RomanizadorChino` es el port de `scripts/romaniza_empresas_zh.py`**: una tabla que se cambie en uno se cambia en
+- **`ChineseRomanizer` es el port de `scripts/romaniza_empresas_zh.py`**: una tabla que se cambie en uno se cambia en
   el otro. Las lecturas con dos pronunciaciones están en su enum `Lectura`.
 
 ## Convenciones que sorprenden

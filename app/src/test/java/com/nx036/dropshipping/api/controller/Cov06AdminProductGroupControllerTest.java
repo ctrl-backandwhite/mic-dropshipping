@@ -3,7 +3,7 @@ package com.nx036.dropshipping.api.controller;
 import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
+import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductGroupEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductGroupMemberEntity;
@@ -48,7 +48,7 @@ class Cov06AdminProductGroupControllerTest {
     @Mock
     MarginService marginService;
     @Mock
-    InvalidacionDePreciosEntreReplicas invalidacion;
+    CrossReplicaPriceInvalidation invalidation;
 
     @InjectMocks
     AdminProductGroupController controller;
@@ -56,7 +56,7 @@ class Cov06AdminProductGroupControllerTest {
     /* ------------------------------ alta ------------------------------ */
 
     @Test
-    void noSeCreaUnGrupoSinNombre() {
+    void aGroupWithoutNameIsNotCreated() {
         Map<String, Object> body = new HashMap<>();
         body.put("description", "sin nombre");
 
@@ -66,7 +66,7 @@ class Cov06AdminProductGroupControllerTest {
 
     /** Un nombre en blanco es lo mismo que no tener nombre: no puede colarse por el hueco del trim. */
     @Test
-    void noSeCreaUnGrupoConNombreEnBlanco() {
+    void aGroupWithABlankNameIsNotCreated() {
         Map<String, Object> body = new HashMap<>();
         body.put("name", "   ");
 
@@ -74,7 +74,7 @@ class Cov06AdminProductGroupControllerTest {
     }
 
     @Test
-    void alCrearSeGuardaElGrupoYSeInvalidaLaCacheDeMargenes() {
+    void creatingSavesTheGroupAndInvalidatesTheMarginCache() {
         when(groupRepository.save(any(ProductGroupEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         when(memberRepository.countByIdGroupId(any())).thenReturn(0L);
         Map<String, Object> body = new HashMap<>();
@@ -94,7 +94,7 @@ class Cov06AdminProductGroupControllerTest {
     /* ------------------------------ edición ------------------------------ */
 
     @Test
-    void editarUnGrupoInexistenteEs404() {
+    void editingAMissingGroupIs404() {
         UUID id = UUID.randomUUID();
         when(groupRepository.findById(id)).thenReturn(Optional.empty());
         Map<String, Object> body = Map.of("name", "X");
@@ -105,19 +105,19 @@ class Cov06AdminProductGroupControllerTest {
 
     /** Lo que no viene en el cuerpo no se toca: una edición parcial no puede borrar campos por omisión. */
     @Test
-    void laEdicionParcialNoPisaLosCamposAusentes() {
+    void aPartialEditDoesNotOverwriteAbsentFields() {
         UUID id = UUID.randomUUID();
-        ProductGroupEntity existente = ProductGroupEntity.builder().name("Verano").description("del año pasado")
+        ProductGroupEntity existing = ProductGroupEntity.builder().name("Verano").description("del año pasado")
                 .active(true).build();
-        existente.setId(id);
-        when(groupRepository.findById(id)).thenReturn(Optional.of(existente));
+        existing.setId(id);
+        when(groupRepository.findById(id)).thenReturn(Optional.of(existing));
         when(groupRepository.save(any(ProductGroupEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
         controller.update(id, Map.of("name", "Invierno"));
 
-        assertThat(existente.getName()).isEqualTo("Invierno");
-        assertThat(existente.getDescription()).isEqualTo("del año pasado");
-        assertThat(existente.isActive()).isTrue();
+        assertThat(existing.getName()).isEqualTo("Invierno");
+        assertThat(existing.getDescription()).isEqualTo("del año pasado");
+        assertThat(existing.isActive()).isTrue();
     }
 
     /* ------------------------------ baja ------------------------------ */
@@ -127,22 +127,22 @@ class Cov06AdminProductGroupControllerTest {
      * {@code product_group_member} impediría el borrado.
      */
     @Test
-    void alBorrarUnGrupoSeQuitanAntesSusPertenencias() {
+    void deletingAGroupRemovesItsMembershipsFirst() {
         UUID id = UUID.randomUUID();
 
         ResponseEntity<Void> resp = controller.delete(id);
 
         assertThat(resp.getStatusCode().value()).isEqualTo(204);
-        InOrder orden = inOrder(memberRepository, groupRepository, marginService);
-        orden.verify(memberRepository).deleteByIdGroupId(id);
-        orden.verify(groupRepository).deleteById(id);
-        orden.verify(marginService).invalidateCache();
+        InOrder order = inOrder(memberRepository, groupRepository, marginService);
+        order.verify(memberRepository).deleteByIdGroupId(id);
+        order.verify(groupRepository).deleteById(id);
+        order.verify(marginService).invalidateCache();
     }
 
     /* ------------------------------ miembros ------------------------------ */
 
     @Test
-    void anadirMiembrosAUnGrupoInexistenteEs404() {
+    void addingMembersToAMissingGroupIs404() {
         UUID id = UUID.randomUUID();
         when(groupRepository.findById(id)).thenReturn(Optional.empty());
         Map<String, Object> body = Map.of("productIds", List.of(UUID.randomUUID().toString()));
@@ -156,20 +156,20 @@ class Cov06AdminProductGroupControllerTest {
      * clave primaria compuesta y los inexistentes dejarían filas huérfanas que el pricing no sabe resolver.
      */
     @Test
-    void alAnadirMiembrosSeIgnoranLosRepetidosYLosProductosInexistentes() {
+    void addingMembersIgnoresDuplicatesAndMissingProducts() {
         UUID id = UUID.randomUUID();
-        UUID nuevo = UUID.randomUUID();
-        UUID yaEstaba = UUID.randomUUID();
-        UUID inexistente = UUID.randomUUID();
+        UUID newOne = UUID.randomUUID();
+        UUID alreadyThere = UUID.randomUUID();
+        UUID missing = UUID.randomUUID();
         when(groupRepository.findById(id)).thenReturn(Optional.of(new ProductGroupEntity()));
-        when(memberRepository.existsByIdGroupIdAndIdProductId(id, nuevo)).thenReturn(false);
-        when(memberRepository.existsByIdGroupIdAndIdProductId(id, yaEstaba)).thenReturn(true);
-        when(memberRepository.existsByIdGroupIdAndIdProductId(id, inexistente)).thenReturn(false);
-        when(productRepository.existsById(nuevo)).thenReturn(true);
-        when(productRepository.existsById(inexistente)).thenReturn(false);
+        when(memberRepository.existsByIdGroupIdAndIdProductId(id, newOne)).thenReturn(false);
+        when(memberRepository.existsByIdGroupIdAndIdProductId(id, alreadyThere)).thenReturn(true);
+        when(memberRepository.existsByIdGroupIdAndIdProductId(id, missing)).thenReturn(false);
+        when(productRepository.existsById(newOne)).thenReturn(true);
+        when(productRepository.existsById(missing)).thenReturn(false);
 
         ResponseEntity<Map<String, Object>> resp = controller.addMembers(id,
-                Map.of("productIds", List.of(nuevo.toString(), yaEstaba.toString(), inexistente.toString())));
+                Map.of("productIds", List.of(newOne.toString(), alreadyThere.toString(), missing.toString())));
 
         assertThat(resp.getBody()).containsEntry("added", 1);
         verify(memberRepository).save(any(ProductGroupMemberEntity.class));
@@ -178,7 +178,7 @@ class Cov06AdminProductGroupControllerTest {
 
     /** Cuerpo sin lista de productos: no es un error, simplemente no se añade nada. */
     @Test
-    void anadirMiembrosSinListaNoAnadeNada() {
+    void addingMembersWithoutAListAddsNothing() {
         UUID id = UUID.randomUUID();
         when(groupRepository.findById(id)).thenReturn(Optional.of(new ProductGroupEntity()));
 
@@ -189,7 +189,7 @@ class Cov06AdminProductGroupControllerTest {
     }
 
     @Test
-    void quitarUnMiembroInvalidaLaCacheDeMargenes() {
+    void removingAMemberInvalidatesTheMarginCache() {
         UUID id = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
 
@@ -199,32 +199,32 @@ class Cov06AdminProductGroupControllerTest {
         verify(memberRepository).deleteByIdGroupIdAndIdProductId(id, productId);
         verify(marginService).invalidateCache();
         // Sin el aviso entre réplicas, el cambio de grupo tardaba hasta 20 min en verse en la otra réplica.
-        verify(invalidacion).invalidarEnTodasTrasCommit();
+        verify(invalidation).invalidateEverywhereAfterCommit();
     }
 
     /** En la lista de miembros el producto se identifica por su título chino; sin él, por el slug. */
     @Test
-    void elMiembroSinTituloChinoSeIdentificaPorElSlug() {
+    void aMemberWithoutChineseTitleIsIdentifiedBySlug() {
         UUID id = UUID.randomUUID();
-        UUID conTitulo = UUID.randomUUID();
-        UUID sinTitulo = UUID.randomUUID();
+        UUID withTitle = UUID.randomUUID();
+        UUID withoutTitle = UUID.randomUUID();
         ProductEntity a = ProductEntity.builder().titleZh("春季外套").slug("chaqueta-primavera").build();
-        a.setId(conTitulo);
+        a.setId(withTitle);
         ProductEntity b = ProductEntity.builder().slug("solo-slug").build();
-        b.setId(sinTitulo);
-        List<UUID> ids = List.of(conTitulo, sinTitulo);
+        b.setId(withoutTitle);
+        List<UUID> ids = List.of(withTitle, withoutTitle);
         when(memberRepository.findProductIdsByGroupId(id)).thenReturn(ids);
         when(productRepository.findAllById(ids)).thenReturn(List.of(a, b));
 
-        List<Map<String, Object>> miembros = controller.members(id);
+        List<Map<String, Object>> members = controller.members(id);
 
-        assertThat(miembros).hasSize(2);
-        assertThat(miembros.get(0)).containsEntry("title", "春季外套");
-        assertThat(miembros.get(1)).containsEntry("title", "solo-slug");
+        assertThat(members).hasSize(2);
+        assertThat(members.get(0)).containsEntry("title", "春季外套");
+        assertThat(members.get(1)).containsEntry("title", "solo-slug");
     }
 
     @Test
-    void elListadoDeGruposLlevaElNumeroDeProductosDeCadaUno() {
+    void theGroupListCarriesEachProductCount() {
         UUID id = UUID.randomUUID();
         ProductGroupEntity g = ProductGroupEntity.builder().name("Verano").active(true).build();
         g.setId(id);

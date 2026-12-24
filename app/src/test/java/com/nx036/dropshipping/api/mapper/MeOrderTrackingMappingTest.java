@@ -42,7 +42,7 @@ class MeOrderTrackingMappingTest {
         mapper = new MeOrderDtoMapper(currency, new OrderAmounts(currency), payments);
     }
 
-    private static Order despachado() {
+    private static Order dispatched() {
         Order order = new Order();
         order.setId(UUID.randomUUID());
         order.setOrderNumber("NX-1784936692-7159");
@@ -54,21 +54,21 @@ class MeOrderTrackingMappingTest {
     }
 
     @Test
-    void elCompradorVeTransportistaYNumeroDeSeguimiento() {
-        MeOrderDetailDtoOut detail = mapper.toDetailDtoOut(despachado());
+    void theBuyerSeesCarrierAndTrackingNumber() {
+        MeOrderDetailDtoOut detail = mapper.toDetailDtoOut(dispatched());
 
         assertThat(detail.getTrackingNumber()).isEqualTo("YT2621101299000012");
         assertThat(detail.getTrackingCarrier()).isEqualTo("Standard Shipping");
     }
 
     @Test
-    void sinEnvioTodaviaNoHayNadaQueMostrar() {
-        Order sinDespachar = despachado();
-        sinDespachar.setCarrier(null);
-        sinDespachar.setTrackingNumber(null);
-        sinDespachar.setStatus(OrderStatus.PAID);
+    void withoutShipmentYetThereIsNothingToShow() {
+        Order notDispatched = dispatched();
+        notDispatched.setCarrier(null);
+        notDispatched.setTrackingNumber(null);
+        notDispatched.setStatus(OrderStatus.PAID);
 
-        MeOrderDetailDtoOut detail = mapper.toDetailDtoOut(sinDespachar);
+        MeOrderDetailDtoOut detail = mapper.toDetailDtoOut(notDispatched);
 
         assertThat(detail.getTrackingNumber()).isNull();
         assertThat(detail.getTrackingCarrier()).isNull();

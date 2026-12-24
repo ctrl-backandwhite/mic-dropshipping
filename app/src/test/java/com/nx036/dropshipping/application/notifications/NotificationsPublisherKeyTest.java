@@ -26,7 +26,7 @@ class NotificationsPublisherKeyTest {
     private final NotificationsPublisher publisher = new NotificationsPublisher(events);
 
     @Test
-    void sinIdentificadorDeUsuarioLaClaveEsElCorreoYNoRevienta() {
+    void withoutUserIdTheKeyIsTheEmailAndDoesNotBlowUp() {
         publisher.orderPlaced(null, "invitado@example.com", "NX-1", "12,00 €", "EUR", "es");
 
         ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
@@ -35,7 +35,7 @@ class NotificationsPublisherKeyTest {
     }
 
     @Test
-    void conIdentificadorDeUsuarioLaClaveSigueSiendoEseIdentificador() {
+    void withUserIdTheKeyIsStillThatId() {
         UUID userId = UUID.fromString("11111111-2222-3333-4444-555555555555");
         publisher.orderPlaced(userId, "cliente@example.com", "NX-2", "30,00 €", "EUR", "es");
 
@@ -45,7 +45,7 @@ class NotificationsPublisherKeyTest {
     }
 
     @Test
-    void elMonederoTampocoSeCaeSinIdentificadorDeUsuario() {
+    void theWalletDoesNotFailWithoutUserIdEither() {
         publisher.walletRecharged(null, "sistema@example.com", 2500L, "STRIPE", "es");
 
         ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);

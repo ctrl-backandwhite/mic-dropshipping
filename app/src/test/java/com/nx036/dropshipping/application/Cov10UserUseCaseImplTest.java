@@ -82,7 +82,7 @@ class Cov10UserUseCaseImplTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        when(userRepository.reservaIntentoDeBorrado(any(), anyInt(), anyInt())).thenReturn(true);
+        when(userRepository.reserveDeletionAttempt(any(), anyInt(), anyInt())).thenReturn(true);
         jwtRevocationService = mock(JwtRevocationService.class);
         useCase = new UserUseCaseImpl(userRepository, resetTokenRepository, userJpaRepository, encoder, policy,
                 emailQueueService, auditLogger, userUpdateMapper,
@@ -104,18 +104,18 @@ class Cov10UserUseCaseImplTest {
     /* ---------- alta ---------- */
 
     @Test
-    void elNombreVisibleSeComponeConNombreYApellidosCuandoNoVieneDado() {
-        User candidato = User.builder().email("ana@x.com").firstName(" Ana ").lastName1("Pérez ").lastName2(" Gil")
+    void theVisibleNameIsBuiltFromFirstAndLastNameWhenNotProvided() {
+        User candidate = User.builder().email("ana@x.com").firstName(" Ana ").lastName1("Pérez ").lastName2(" Gil")
                 .language("es").build();
 
-        User creado = useCase.register(candidato, "Str0ngP@ssword!");
+        User creado = useCase.register(candidate, "Str0ngP@ssword!");
 
         // Sin esto la barra de navegación y los emails saludarían a un usuario sin nombre.
         assertThat(creado.getDisplayName()).isEqualTo("Ana Pérez Gil");
     }
 
     @Test
-    void unAltaSinNingunNombreDejaElNombreVisibleVacioSinReventar() {
+    void aSignUpWithNoNameLeavesTheVisibleNameEmptyWithoutCrashing() {
         User creado = useCase.register(User.builder().email("ana@x.com").build(), "Str0ngP@ssword!");
 
         assertThat(creado.getDisplayName()).isNull();
@@ -124,11 +124,11 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void elCorreoDeActivacionLlevaUnCodigoDeSeisCifrasYNingunEnlace() {
+    void theActivationEmailCarriesASixDigitCodeAndNoLink() {
         useCase.register(User.builder().email("ana@x.com").displayName("Ana").build(), "Str0ngP@ssword!");
 
         // Un enlace llevaba a la web también a quien se daba de alta en la app (17-dic-2026).
-        Map<String, Object> vars = varsDelUltimoCorreo();
+        Map<String, Object> vars = lastEmailVars();
         assertThat(vars).doesNotContainKey("ctaUrl");
         assertThat((String) vars.get("bodyHtml")).containsPattern(">\\d{6}</p>");
     }
@@ -136,19 +136,19 @@ class Cov10UserUseCaseImplTest {
     /* ---------- aviso de acceso ---------- */
 
     @Test
-    void elAvisoDeAccesoLlevaLaFechaResueltaNoElMarcador() {
+    void theSignInNoticeCarriesTheResolvedDateNotThePlaceholder() {
         when(userRepository.findByEmail("ana@x.com")).thenReturn(Optional
                 .of(User.builder().id(UUID.randomUUID()).email("ana@x.com").displayName("Ana").language("es").build()));
 
         useCase.notifyLoginDetected(" Ana@X.com ");
 
-        Map<String, Object> vars = varsDelUltimoCorreo();
+        Map<String, Object> vars = lastEmailVars();
         assertThat((String) vars.get("bodyHtml")).doesNotContain("{date}").contains("UTC");
         assertThat(vars).containsEntry("ctaUrl", "https://tienda.example/password-reset");
     }
 
     @Test
-    void unAvisoDeAccesoDeUnCorreoDesconocidoNoEnviaNadaPeroSeAudita() {
+    void aLoginNoticeForAnUnknownEmailSendsNothingButIsAudited() {
         when(userRepository.findByEmail("nadie@x.com")).thenReturn(Optional.empty());
 
         useCase.notifyLoginDetected("nadie@x.com");
@@ -160,25 +160,25 @@ class Cov10UserUseCaseImplTest {
     /* ---------- baja de cuenta ---------- */
 
     @Test
-    void pedirLaBajaGeneraUnCodigoDeSeisDigitosConCaducidad() {
+    void requestingDeletionGeneratesASixDigitCodeWithExpiry() {
         UUID id = UUID.randomUUID();
         User u = User.builder().id(id).email("ana@x.com").displayName("Ana").language("es").build();
         when(userRepository.getById(id)).thenReturn(u);
 
         useCase.requestAccountDeletion(id);
 
-        ArgumentCaptor<Map<String, Object>> datos = ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<Map<String, Object>> data = ArgumentCaptor.forClass(Map.class);
         verify(emailQueueService).enqueue(eq("ana@x.com"), anyString(), eq("emails/account-deletion-code"),
-                datos.capture());
-        String codigo = (String) datos.getValue().get("code");
+                data.capture());
+        String codigo = (String) data.getValue().get("code");
         assertThat(codigo).matches("\\d{6}");
         // En la base, solo su huella: leer la tabla no sirve para dar de baja a nadie.
         assertThat(u.getDeletionCode()).hasSize(64).doesNotContain(codigo);
         assertThat(u.getDeletionCodeExpiresAt()).isAfter(Instant.now());
-        verify(userRepository).reiniciaIntentosDeBorrado(id);
+        verify(userRepository).resetDeletionAttempts(id);
     }
 
-    private static String huella(UUID id, String codigo) {
+    private static String fingerprint(UUID id, String codigo) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(("baja:" + id + ":" + codigo).getBytes(StandardCharsets.UTF_8)));
@@ -188,29 +188,29 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void cadaIntentoDeBajaSeReservaAntesDeCompararYSinReservaNiElBuenoVale() {
+    void eachDeletionAttemptIsReservedBeforeComparingAndWithoutItEvenTheRightOneFails() {
         UUID id = UUID.randomUUID();
-        User u = User.builder().id(id).email("ana@x.com").deletionCode(huella(id, "123456"))
+        User u = User.builder().id(id).email("ana@x.com").deletionCode(fingerprint(id, "123456"))
                 .deletionCodeExpiresAt(Instant.now().plusSeconds(600)).active(true).build();
         when(userRepository.getById(id)).thenReturn(u);
-        when(userRepository.reservaIntentoDeBorrado(id, 5, 10)).thenReturn(false);
+        when(userRepository.reserveDeletionAttempt(id, 5, 10)).thenReturn(false);
 
         assertThatThrownBy(() -> useCase.confirmAccountDeletion(id, "123456")).isInstanceOf(BusinessException.class);
         assertThat(u.isActive()).isTrue();
     }
 
     @Test
-    void unFalloNoBorraElCodigoPeroQuedaContado() {
+    void aFailureDoesNotEraseTheCodeButIsCounted() {
         UUID id = UUID.randomUUID();
-        User u = User.builder().id(id).email("ana@x.com").deletionCode(huella(id, "123456"))
+        User u = User.builder().id(id).email("ana@x.com").deletionCode(fingerprint(id, "123456"))
                 .deletionCodeExpiresAt(Instant.now().plusSeconds(600)).active(true).build();
         when(userRepository.getById(id)).thenReturn(u);
-        when(userRepository.reservaIntentoDeBorrado(id, 5, 10)).thenReturn(true);
+        when(userRepository.reserveDeletionAttempt(id, 5, 10)).thenReturn(true);
 
         assertThatThrownBy(() -> useCase.confirmAccountDeletion(id, "999999")).isInstanceOf(BusinessException.class);
 
-        verify(userRepository).reservaIntentoDeBorrado(id, 5, 10);
-        assertThat(u.getDeletionCode()).isEqualTo(huella(id, "123456"));
+        verify(userRepository).reserveDeletionAttempt(id, 5, 10);
+        assertThat(u.getDeletionCode()).isEqualTo(fingerprint(id, "123456"));
     }
 
     /**
@@ -218,26 +218,26 @@ class Cov10UserUseCaseImplTest {
      * registró en inglés recibía en un idioma que no entiende justo el correo que le pide un código.
      */
     @Test
-    void elCorreoDeBajaVaEnElIdiomaDeLaCuenta() {
+    void theDeletionEmailGoesInTheAccountLanguage() {
         UUID id = UUID.randomUUID();
         User u = User.builder().id(id).email("ann@x.com").displayName("Ann").language("en").build();
         when(userRepository.getById(id)).thenReturn(u);
 
         useCase.requestAccountDeletion(id);
 
-        ArgumentCaptor<String> asunto = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Map<String, Object>> datos = ArgumentCaptor.forClass(Map.class);
-        verify(emailQueueService).enqueue(eq("ann@x.com"), asunto.capture(), eq("emails/account-deletion-code"),
-                datos.capture());
-        assertThat(asunto.getValue()).isEqualTo("Confirm your account deletion — NX036");
-        assertThat(datos.getValue()).containsEntry("title", "Confirm your account deletion");
-        assertThat(datos.getValue().get("intro").toString()).startsWith("You asked to delete");
+        ArgumentCaptor<String> subject = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Map<String, Object>> data = ArgumentCaptor.forClass(Map.class);
+        verify(emailQueueService).enqueue(eq("ann@x.com"), subject.capture(), eq("emails/account-deletion-code"),
+                data.capture());
+        assertThat(subject.getValue()).isEqualTo("Confirm your account deletion — NX036");
+        assertThat(data.getValue()).containsEntry("title", "Confirm your account deletion");
+        assertThat(data.getValue().get("intro").toString()).startsWith("You asked to delete");
     }
 
     @Test
-    void confirmarLaBajaConUnCodigoQueNoCoincideSeRechaza() {
+    void confirmingDeletionWithANonMatchingCodeIsRejected() {
         UUID id = UUID.randomUUID();
-        User u = User.builder().id(id).email("ana@x.com").deletionCode(huella(id, "123456"))
+        User u = User.builder().id(id).email("ana@x.com").deletionCode(fingerprint(id, "123456"))
                 .deletionCodeExpiresAt(Instant.now().plusSeconds(600)).active(true).build();
         when(userRepository.getById(id)).thenReturn(u);
 
@@ -247,9 +247,9 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void confirmarLaBajaConUnCodigoCaducadoSeRechaza() {
+    void confirmingDeletionWithAnExpiredCodeIsRejected() {
         UUID id = UUID.randomUUID();
-        User u = User.builder().id(id).email("ana@x.com").deletionCode(huella(id, "123456"))
+        User u = User.builder().id(id).email("ana@x.com").deletionCode(fingerprint(id, "123456"))
                 .deletionCodeExpiresAt(Instant.now().minusSeconds(1)).active(true).build();
         when(userRepository.getById(id)).thenReturn(u);
 
@@ -258,7 +258,7 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void confirmarLaBajaSinHaberlaPedidoSeRechaza() {
+    void confirmingDeletionWithoutHavingRequestedItIsRejected() {
         UUID id = UUID.randomUUID();
         User u = User.builder().id(id).email("ana@x.com").active(true).build();
         when(userRepository.getById(id)).thenReturn(u);
@@ -267,9 +267,9 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void laBajaEsLogicaLaFilaNoSeBorraSoloSeMarcaYDesactiva() {
+    void deletionIsLogicalTheRowIsKeptOnlyFlaggedAndDisabled() {
         UUID id = UUID.randomUUID();
-        User u = User.builder().id(id).email("ana@x.com").deletionCode(huella(id, "123456"))
+        User u = User.builder().id(id).email("ana@x.com").deletionCode(fingerprint(id, "123456"))
                 .deletionCodeExpiresAt(Instant.now().plusSeconds(600)).active(true).build();
         when(userRepository.getById(id)).thenReturn(u);
 
@@ -293,9 +293,9 @@ class Cov10UserUseCaseImplTest {
      * ({@code anonymise()} desvincula); era la baja del propio usuario la que no.
      */
     @Test
-    void laBajaDesvinculaLaCuentaDeGoogleParaQueNoSePuedaVolverAEntrar() {
+    void deletingTheAccountUnlinksGoogleSoNobodyCanSignInAgain() {
         UUID id = UUID.randomUUID();
-        User u = User.builder().id(id).email("ana@x.com").deletionCode(huella(id, "123456"))
+        User u = User.builder().id(id).email("ana@x.com").deletionCode(fingerprint(id, "123456"))
                 .deletionCodeExpiresAt(Instant.now().plusSeconds(600)).active(true).googleLinked(true).build();
         when(userRepository.getById(id)).thenReturn(u);
 
@@ -312,7 +312,7 @@ class Cov10UserUseCaseImplTest {
      * se enteraba: su token seguía sirviendo hasta caducar.
      */
     @Test
-    void bloquearAUnUsuarioLeCierraLaSesionAbierta() {
+    void blockingAUserClosesTheirOpenSession() {
         UUID id = UUID.randomUUID();
         User u = User.builder().id(id).email("ana@x.com").active(true).build();
         when(userRepository.getById(id)).thenReturn(u);
@@ -324,7 +324,7 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void desactivarAUnUsuarioDesdeElPanelLeCierraLaSesionAbierta() {
+    void deactivatingAUserFromThePanelClosesTheirOpenSession() {
         UUID id = UUID.randomUUID();
         User u = User.builder().id(id).email("ana@x.com").active(true).build();
         when(userRepository.getById(id)).thenReturn(u);
@@ -337,7 +337,7 @@ class Cov10UserUseCaseImplTest {
 
     /** Reactivar no revoca nada: no hay sesión que cortar y cortarla sería gratuito. */
     @Test
-    void reactivarAUnUsuarioNoTocaSusSesiones() {
+    void reactivatingAUserDoesNotTouchTheirSessions() {
         UUID id = UUID.randomUUID();
         User u = User.builder().id(id).email("ana@x.com").active(false).build();
         when(userRepository.getById(id)).thenReturn(u);
@@ -351,7 +351,7 @@ class Cov10UserUseCaseImplTest {
     /* ---------- contraseñas ---------- */
 
     @Test
-    void unTokenDeRestablecimientoYaConsumidoNoSirveDosVeces() {
+    void anAlreadyConsumedResetTokenCannotBeUsedTwice() {
         PasswordResetTokenEntity prt = PasswordResetTokenEntity.builder()
                 .user(UserEntity.builder().email("ana@x.com").build()).expiresAt(Instant.now().plusSeconds(600))
                 .consumedAt(Instant.now()).build();
@@ -363,7 +363,7 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void unTokenCaducadoNoRestableceLaContrasena() {
+    void anExpiredTokenDoesNotResetThePassword() {
         PasswordResetTokenEntity prt = PasswordResetTokenEntity.builder()
                 .user(UserEntity.builder().email("ana@x.com").build()).expiresAt(Instant.now().minusSeconds(1)).build();
         when(resetTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(prt));
@@ -373,7 +373,7 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void restablecerLaContrasenaTambienDesbloqueaLaCuentaYQuemaElToken() {
+    void resettingThePasswordAlsoUnlocksTheAccountAndBurnsTheToken() {
         UUID id = UUID.randomUUID();
         UserEntity managed = UserEntity.builder().email("ana@x.com").build();
         managed.setId(id);
@@ -395,7 +395,7 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void cambiarLaContrasenaExigeLaPoliticaAntesDeTocarNada() {
+    void changingThePasswordRequiresThePolicyBeforeTouchingAnything() {
         User u = User.builder().id(UUID.randomUUID()).email("ana@x.com").passwordHash("previo").build();
 
         assertThatThrownBy(() -> useCase.changePassword(u, "1234")).isInstanceOf(BusinessException.class);
@@ -404,7 +404,7 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void elAdminPuedeLanzarElRestablecimientoDeUnUsuario() {
+    void theAdminCanTriggerAUsersPasswordReset() {
         UUID id = UUID.randomUUID();
         User u = User.builder().id(id).email("ana@x.com").displayName("Ana").language("es").build();
         when(userRepository.getById(id)).thenReturn(u);
@@ -420,7 +420,7 @@ class Cov10UserUseCaseImplTest {
     /* ---------- gestión administrativa ---------- */
 
     @Test
-    void cambiarElRolSinIndicarloSeRechaza() {
+    void changingTheRoleWithoutSpecifyingItIsRejected() {
         UUID id = UUID.randomUUID();
 
         assertThatThrownBy(() -> useCase.changeRole(id, null)).isInstanceOf(BusinessException.class);
@@ -428,7 +428,7 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void degradarAUnAdministradorInvalidaSusTokensEnCaliente() {
+    void demotingAnAdminInvalidatesTheirTokensImmediately() {
         UUID id = UUID.randomUUID();
         User u = User.builder().id(id).email("admin@x.com").role(UserRole.ADMIN).build();
         when(userRepository.getById(id)).thenReturn(u);
@@ -441,7 +441,7 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void bloquearYDesbloquearAjustanElCandadoYElContadorDeFallos() {
+    void blockingAndUnblockingAdjustTheLockAndTheFailureCounter() {
         UUID id = UUID.randomUUID();
         User u = User.builder().id(id).email("ana@x.com").failedLoginCount(5).build();
         when(userRepository.getById(id)).thenReturn(u);
@@ -455,7 +455,7 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void activarAManoLimpiaElCodigoDeActivacionPendiente() {
+    void manualActivationClearsThePendingActivationCode() {
         UUID id = UUID.randomUUID();
         User u = User.builder().id(id).email("ana@x.com").active(false).activationCode("CODE")
                 .activationCodeExpiresAt(Instant.now().plusSeconds(60)).build();
@@ -470,7 +470,7 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void unaCuentaDeAdministradorNoSePuedeBorrar() {
+    void anAdminAccountCannotBeDeleted() {
         UUID id = UUID.randomUUID();
         when(userRepository.getById(id))
                 .thenReturn(User.builder().id(id).email("admin@x.com").role(UserRole.ADMIN).build());
@@ -480,7 +480,7 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void unaCuentaNormalSeBorraDeFormaSuave() {
+    void aNormalAccountIsSoftDeleted() {
         UUID id = UUID.randomUUID();
         when(userRepository.getById(id))
                 .thenReturn(User.builder().id(id).email("ana@x.com").role(UserRole.USER).build());
@@ -500,7 +500,7 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void buscarUnUsuarioQueNoExisteDaNoEncontrado() {
+    void searchingAnUnknownUserGivesNotFound() {
         UUID id = UUID.randomUUID();
         when(userRepository.getById(id)).thenReturn(null);
         when(userRepository.findByEmail("nadie@x.com")).thenReturn(Optional.empty());
@@ -512,7 +512,7 @@ class Cov10UserUseCaseImplTest {
     /* ---------- invitaciones ---------- */
 
     @Test
-    void noSePuedeInvitarAUnCorreoYaRegistrado() {
+    void anAlreadyRegisteredEmailCannotBeInvited() {
         when(userRepository.existsByEmail("ana@x.com")).thenReturn(true);
 
         assertThatThrownBy(() -> useCase.inviteUser(" Ana@X.com ", "USER")).isInstanceOf(ConflictException.class);
@@ -520,7 +520,7 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void unRolInventadoEnLaInvitacionSeRechaza() {
+    void aMadeUpRoleInTheInvitationIsRejected() {
         when(userRepository.existsByEmail("ana@x.com")).thenReturn(false);
 
         assertThatThrownBy(() -> useCase.inviteUser("ana@x.com", "SUPERJEFE")).isInstanceOf(BusinessException.class);
@@ -528,25 +528,25 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void laInvitacionCreaUnaCuentaInactivaYEnviaElCodigo() {
+    void theInvitationCreatesAnInactiveAccountAndSendsTheCode() {
         when(userRepository.existsByEmail("ana@x.com")).thenReturn(false);
 
-        User invitado = useCase.inviteUser(" Ana@X.com ", " operator ");
+        User guest = useCase.inviteUser(" Ana@X.com ", " operator ");
 
-        assertThat(invitado.getEmail()).isEqualTo("ana@x.com");
-        assertThat(invitado.getRole()).isEqualTo(UserRole.OPERATOR);
-        assertThat(invitado.isActive()).isFalse();
-        assertThat(invitado.getActivationCode()).isNotBlank();
-        assertThat(invitado.getActivationCodeExpiresAt()).isAfter(Instant.now());
+        assertThat(guest.getEmail()).isEqualTo("ana@x.com");
+        assertThat(guest.getRole()).isEqualTo(UserRole.OPERATOR);
+        assertThat(guest.isActive()).isFalse();
+        assertThat(guest.getActivationCode()).isNotBlank();
+        assertThat(guest.getActivationCodeExpiresAt()).isAfter(Instant.now());
         // La contraseña se siembra aleatoria: nadie (ni el admin) puede entrar con la cuenta invitada.
-        assertThat(invitado.getPasswordHash()).isNotBlank();
-        Map<String, Object> vars = varsDelUltimoCorreo();
+        assertThat(guest.getPasswordHash()).isNotBlank();
+        Map<String, Object> vars = lastEmailVars();
         assertThat(vars).doesNotContainKey("ctaUrl");
         assertThat((String) vars.get("bodyHtml")).containsPattern(">\\d{6}</p>");
     }
 
     @Test
-    void unaInvitacionSinRolCreaUnUsuarioNormal() {
+    void anInvitationWithoutRoleCreatesANormalUser() {
         when(userRepository.existsByEmail("ana@x.com")).thenReturn(false);
 
         assertThat(useCase.inviteUser("ana@x.com", "  ").getRole()).isEqualTo(UserRole.USER);
@@ -555,39 +555,39 @@ class Cov10UserUseCaseImplTest {
     /* ---------- listado del panel ---------- */
 
     @Test
-    void elBuscadorDelPanelMiraCorreoNombreYEmpresa() {
-        User porCorreo = User.builder().email("ana@x.com").role(UserRole.USER).build();
-        User porNombre = User.builder().email("b@x.com").displayName("Ana Pérez").role(UserRole.USER).build();
-        User porEmpresa = User.builder().email("c@x.com").companyName("ANA S.L.").role(UserRole.USER).build();
-        User ajeno = User.builder().email("z@x.com").role(UserRole.USER).build();
-        when(userRepository.findAll()).thenReturn(List.of(porCorreo, porNombre, porEmpresa, ajeno));
+    void thePanelSearchLooksAtEmailNameAndCompany() {
+        User byEmail = User.builder().email("ana@x.com").role(UserRole.USER).build();
+        User byName = User.builder().email("b@x.com").displayName("Ana Pérez").role(UserRole.USER).build();
+        User byCompany = User.builder().email("c@x.com").companyName("ANA S.L.").role(UserRole.USER).build();
+        User someoneElses = User.builder().email("z@x.com").role(UserRole.USER).build();
+        when(userRepository.findAll()).thenReturn(List.of(byEmail, byName, byCompany, someoneElses));
 
-        assertThat(useCase.listUsers(null, " AnA ", null, 0, 25)).containsExactlyInAnyOrder(porCorreo, porNombre,
-                porEmpresa);
+        assertThat(useCase.listUsers(null, " AnA ", null, 0, 25)).containsExactlyInAnyOrder(byEmail, byName,
+                byCompany);
     }
 
     @Test
-    void elFiltroDePaisNoDistingueMayusculasYDescartaLosQueNoLoTienen() {
-        User espana = User.builder().email("a@x.com").country("es").role(UserRole.USER).build();
-        User sinPais = User.builder().email("b@x.com").role(UserRole.USER).build();
-        when(userRepository.findAll()).thenReturn(List.of(espana, sinPais));
+    void theCountryFilterIsCaseInsensitiveAndDiscardsThoseWithoutOne() {
+        User spain = User.builder().email("a@x.com").country("es").role(UserRole.USER).build();
+        User noCountry = User.builder().email("b@x.com").role(UserRole.USER).build();
+        when(userRepository.findAll()).thenReturn(List.of(spain, noCountry));
 
-        assertThat(useCase.listUsers(null, null, "ES", 0, 25)).containsExactly(espana);
+        assertThat(useCase.listUsers(null, null, "ES", 0, 25)).containsExactly(spain);
     }
 
     @Test
-    void elListadoSaleDelMasNuevoAlMasViejoYLosSinFechaAlFinal() {
-        User viejo = User.builder().email("v@x.com").role(UserRole.USER)
+    void theListGoesNewestToOldestWithUndatedOnesLast() {
+        User oldOne = User.builder().email("v@x.com").role(UserRole.USER)
                 .createdAt(Instant.now().minus(10, ChronoUnit.DAYS)).build();
-        User nuevo = User.builder().email("n@x.com").role(UserRole.USER).createdAt(Instant.now()).build();
-        User sinFecha = User.builder().email("s@x.com").role(UserRole.USER).build();
-        when(userRepository.findAll()).thenReturn(List.of(viejo, sinFecha, nuevo));
+        User newOne = User.builder().email("n@x.com").role(UserRole.USER).createdAt(Instant.now()).build();
+        User noDate = User.builder().email("s@x.com").role(UserRole.USER).build();
+        when(userRepository.findAll()).thenReturn(List.of(oldOne, noDate, newOne));
 
-        assertThat(useCase.listUsers(null, null, null, 0, 25)).containsExactly(nuevo, viejo, sinFecha);
+        assertThat(useCase.listUsers(null, null, null, 0, 25)).containsExactly(newOne, oldOne, noDate);
     }
 
     @Test
-    void unaPaginaMasAllaDelFinalDevuelveVacioEnVezDeReventar() {
+    void aPageBeyondTheEndReturnsEmptyInsteadOfCrashing() {
         when(userRepository.findAll()).thenReturn(List.of(User.builder().email("a@x.com").role(UserRole.USER).build()));
 
         assertThat(useCase.listUsers(null, null, null, 9, 25)).isEmpty();
@@ -597,7 +597,7 @@ class Cov10UserUseCaseImplTest {
     /* ---------- acceso con Google ---------- */
 
     @Test
-    void googleSinCorreoNoPuedeCrearNiIdentificarUnaCuenta() {
+    void googleWithoutEmailCannotCreateOrIdentifyAnAccount() {
         // Sin correo, más abajo se hace normalized.split("@") para el nombre visible: era una cuenta
         // sin identidad o un NullPointerException.
         assertThatThrownBy(() -> useCase.resolveGoogleLogin(null, "Ada", "Lovelace", null))
@@ -608,7 +608,7 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void googleSinNombreUsaLaParteLocalDelCorreoComoNombreVisible() {
+    void googleWithoutNameUsesTheEmailLocalPartAsVisibleName() {
         when(userRepository.findByEmail("ada.lovelace@gmail.com")).thenReturn(Optional.empty());
 
         GoogleLoginOutcome outcome = useCase.resolveGoogleLogin("Ada.Lovelace@Gmail.com", null, null, null);
@@ -617,7 +617,7 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void vincularUnaCuentaYaVinculadaNoRepiteNiGuardaNiAudita() {
+    void linkingAnAlreadyLinkedAccountDoesNotRepeatSaveOrAudit() {
         UUID id = UUID.randomUUID();
         when(userRepository.getById(id))
                 .thenReturn(User.builder().id(id).email("ana@gmail.com").googleLinked(true).build());
@@ -629,7 +629,7 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void actualizarUnUsuarioDelegaEnElRepositorio() {
+    void updatingAUserDelegatesToTheRepository() {
         User u = User.builder().id(UUID.randomUUID()).email("ana@x.com").build();
 
         assertThat(useCase.updateUser(u)).isSameAs(u);
@@ -638,7 +638,7 @@ class Cov10UserUseCaseImplTest {
 
     /* ---------- utilidades ---------- */
 
-    private Map<String, Object> varsDelUltimoCorreo() {
+    private Map<String, Object> lastEmailVars() {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
         verify(emailQueueService).enqueue(anyString(), anyString(), anyString(), captor.capture());

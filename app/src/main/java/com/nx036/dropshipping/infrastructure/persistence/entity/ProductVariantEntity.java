@@ -100,8 +100,8 @@ public class ProductVariantEntity extends BaseEntity {
         if (unidades <= 0) {
             return BigDecimal.ZERO;
         }
-        BigDecimal siguiente = supplierShipExtraCny == null ? BigDecimal.ZERO : supplierShipExtraCny;
-        return supplierShipFirstCny.add(siguiente.multiply(BigDecimal.valueOf(unidades - 1L)));
+        BigDecimal next = supplierShipExtraCny == null ? BigDecimal.ZERO : supplierShipExtraCny;
+        return supplierShipFirstCny.add(next.multiply(BigDecimal.valueOf(unidades - 1L)));
     }
 
     @Column(name = "length_mm")

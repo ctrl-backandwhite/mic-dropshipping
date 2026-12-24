@@ -5,7 +5,7 @@
     CERT_EMAIL=… CERT_PASS=… python3 sec_sesion.py https://pre.nx036.com
 
 Entra cinco veces con una cuenta DE PRUEBAS y cierra lo que abre. No crea pedidos ni toca saldo. Lo que
-necesita mover el reloj (24 h sin uso, 7 días en total) lo cubre `SesionWebIT`.
+necesita mover el reloj (24 h sin uso, 7 días en total) lo cubre `WebSessionIT`.
 """
 import http.client
 import json

@@ -63,7 +63,7 @@ class SavedPaymentMethodsServiceTest {
     }
 
     @Test
-    void guardarPaypalCifraElCorreoYSiEsElUnicoLoDejaPorDefecto() throws StripeException {
+    void savingPaypalEncryptsTheEmailAndIfItIsTheOnlyOneMakesItDefault() throws StripeException {
         noCards();
         when(crypto.encrypt("john@example.com")).thenReturn("gcm:ENC");
         when(paypalRepository.countByUserId(userId)).thenReturn(1L);
@@ -80,7 +80,7 @@ class SavedPaymentMethodsServiceTest {
     }
 
     @Test
-    void listarDevuelveElCorreoEnmascaradoYMarcaElUnicoComoPorDefecto() throws StripeException {
+    void listingReturnsTheMaskedEmailAndMarksTheOnlyOneAsDefault() throws StripeException {
         noCards();
         UUID ppId = UUID.randomUUID();
         PayPalPaymentMethodEntity pp = PayPalPaymentMethodEntity.builder().id(ppId).userId(userId)
@@ -102,7 +102,7 @@ class SavedPaymentMethodsServiceTest {
     }
 
     @Test
-    void borrarElMetodoPredeterminadoConCodigoValidoLimpiaElPuntero() throws StripeException {
+    void deletingTheDefaultMethodWithValidCodeClearsThePointer() throws StripeException {
         UUID ppId = UUID.randomUUID();
         String ref = "paypal:" + ppId;
         // El usuario tiene un código de borrado VÁLIDO para esa referencia (paso 1 ya hecho).
@@ -123,7 +123,7 @@ class SavedPaymentMethodsServiceTest {
     }
 
     @Test
-    void borrarConCodigoInvalidoFalla() throws StripeException {
+    void deletingWithInvalidCodeFails() throws StripeException {
         UUID ppId = UUID.randomUUID();
         String ref = "paypal:" + ppId;
         UserEntity u = new UserEntity(); // sin código pendiente
@@ -137,7 +137,7 @@ class SavedPaymentMethodsServiceTest {
     }
 
     @Test
-    void noSePuedeBorrarUnPaypalDeOtroUsuario() throws StripeException {
+    void anotherUsersPaypalCannotBeDeleted() throws StripeException {
         noCards();
         UUID ppId = UUID.randomUUID();
         when(paypalRepository.findById(ppId)).thenReturn(

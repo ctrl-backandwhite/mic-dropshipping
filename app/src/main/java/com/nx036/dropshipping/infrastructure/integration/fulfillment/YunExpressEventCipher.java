@@ -127,9 +127,9 @@ public class YunExpressEventCipher {
      */
     public String ackOf(String rawBody) {
         try {
-            JsonNode sobre = JSON.readTree(rawBody);
-            String contenido = sobre.hasNonNull("encrypt") ? decrypt(sobre.get("encrypt").asText()) : rawBody;
-            String ack = JSON.readTree(contenido).path("ack").asText("");
+            JsonNode envelope = JSON.readTree(rawBody);
+            String content = envelope.hasNonNull("encrypt") ? decrypt(envelope.get("encrypt").asText()) : rawBody;
+            String ack = JSON.readTree(content).path("ack").asText("");
             return ack.isBlank() ? null : ack;
         } catch (JsonProcessingException | RuntimeException e) {
             // Lo que no se puede leer como sobre no es un saludo: que siga su camino.

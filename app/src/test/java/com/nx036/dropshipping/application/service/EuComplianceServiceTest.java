@@ -55,39 +55,39 @@ class EuComplianceServiceTest {
     @InjectMocks
     private EuComplianceService service;
 
-    private EuResponsiblePersonEntity completo;
+    private EuResponsiblePersonEntity complete;
 
     @BeforeEach
     void setUp() {
-        completo = new EuResponsiblePersonEntity();
-        completo.setId((short) 1);
-        completo.setEnabled(true);
-        completo.setName("Jesus Enrique Finol Finol");
-        completo.setAddressLine("Calle Catelvi 7, 1D");
-        completo.setPostalCode("50001");
-        completo.setCity("Zaragoza");
-        completo.setCountry("ES");
-        completo.setEmail("jfinol02@gmail.com");
-        completo.setRole("IMPORTER");
+        complete = new EuResponsiblePersonEntity();
+        complete.setId((short) 1);
+        complete.setEnabled(true);
+        complete.setName("Jesus Enrique Finol Finol");
+        complete.setAddressLine("Calle Catelvi 7, 1D");
+        complete.setPostalCode("50001");
+        complete.setCity("Zaragoza");
+        complete.setCountry("ES");
+        complete.setEmail("jfinol02@gmail.com");
+        complete.setRole("IMPORTER");
     }
 
     @Test
     @DisplayName("con todos los datos del art. 16.3, el operador es completo y se publica")
-    void publicaCuandoEstaCompleto() {
-        when(lookup.responsible("es")).thenReturn(Optional.of(EuComplianceLookup.toView(completo, "es")));
+    void publishesWhenComplete() {
+        when(lookup.responsible("es")).thenReturn(Optional.of(EuComplianceLookup.toView(complete, "es")));
 
-        Optional<ResponsiblePersonView> publicado = service.publishedResponsible("es");
+        Optional<ResponsiblePersonView> published = service.publishedResponsible("es");
 
-        assertThat(publicado).isPresent();
-        assertThat(publicado.get().complete()).isTrue();
-        assertThat(publicado.get().roleLabel()).isEqualTo("Importador");
+        assertThat(published).isPresent();
+        assertThat(published.get().complete()).isTrue();
+        assertThat(published.get().roleLabel()).isEqualTo("Importador");
     }
 
     @Test
     @DisplayName("sin código postal NO se publica: una dirección incompleta no cumple el art. 16.3")
-    void noPublicaSinCodigoPostal() {
-        completo.setPostalCode(null);
-        when(lookup.responsible("es")).thenReturn(Optional.of(EuComplianceLookup.toView(completo, "es")));
+    void doesNotPublishWithoutPostalCode() {
+        complete.setPostalCode(null);
+        when(lookup.responsible("es")).thenReturn(Optional.of(EuComplianceLookup.toView(complete, "es")));
 
         // Sigue siendo visible para el panel —su trabajo es enseñar lo que falta—, pero no para el público.
         assertThat(service.responsible("es")).isPresent();
@@ -97,9 +97,9 @@ class EuComplianceServiceTest {
 
     @Test
     @DisplayName("deshabilitado no se publica aunque esté completo")
-    void noPublicaSiEstaDeshabilitado() {
-        completo.setEnabled(false);
-        when(lookup.responsible("es")).thenReturn(Optional.of(EuComplianceLookup.toView(completo, "es")));
+    void doesNotPublishIfDisabled() {
+        complete.setEnabled(false);
+        when(lookup.responsible("es")).thenReturn(Optional.of(EuComplianceLookup.toView(complete, "es")));
 
         assertThat(service.responsible("es").get().complete()).isTrue();
         assertThat(service.publishedResponsible("es")).isEmpty();
@@ -107,7 +107,7 @@ class EuComplianceServiceTest {
 
     @Test
     @DisplayName("sin fila configurada devuelve vacío en vez de reventar")
-    void sinFilaNoRompe() {
+    void withoutRowDoesNotBreak() {
         when(lookup.responsible("es")).thenReturn(Optional.empty());
 
         assertThat(service.responsible("es")).isEmpty();
@@ -116,18 +116,18 @@ class EuComplianceServiceTest {
 
     @Test
     @DisplayName("la dirección de una línea junta calle, código postal, ciudad y país")
-    void formateaLaDireccion() {
-        ResponsiblePersonView v = EuComplianceLookup.toView(completo, "es");
+    void formatsTheAddress() {
+        ResponsiblePersonView v = EuComplianceLookup.toView(complete, "es");
 
         assertThat(v.formattedAddress()).isEqualTo("Calle Catelvi 7, 1D, 50001 Zaragoza (ES)");
     }
 
     @Test
     @DisplayName("sin código postal la dirección no deja una coma suelta")
-    void formateaSinCodigoPostal() {
-        completo.setPostalCode(null);
+    void formatsWithoutPostalCode() {
+        complete.setPostalCode(null);
 
-        assertThat(EuComplianceLookup.toView(completo, "es").formattedAddress())
+        assertThat(EuComplianceLookup.toView(complete, "es").formattedAddress())
                 .isEqualTo("Calle Catelvi 7, 1D, Zaragoza (ES)");
     }
 
@@ -135,21 +135,21 @@ class EuComplianceServiceTest {
     @CsvSource({"es,Importador", "en,Importer", "pt,Importador", "fr,Importateur", "de,Importeur", "it,Importatore",
             "nl,Importeur"})
     @DisplayName("la figura del art. 4.2 viaja traducida: el front no la traduce")
-    void traduceLaFigura(String lang, String esperado) {
-        assertThat(EuComplianceLookup.toView(completo, lang).roleLabel()).isEqualTo(esperado);
+    void translatesTheRole(String lang, String expected) {
+        assertThat(EuComplianceLookup.toView(complete, lang).roleLabel()).isEqualTo(expected);
     }
 
     @Test
     @DisplayName("un idioma no soportado cae a español en vez de romper el índice")
-    void idiomaDesconocidoCaeAEspanol() {
-        assertThat(EuComplianceLookup.toView(completo, "ja").roleLabel()).isEqualTo("Importador");
-        assertThat(EuComplianceLookup.toView(completo, null).roleLabel()).isEqualTo("Importador");
+    void unknownLanguageFallsBackToSpanish() {
+        assertThat(EuComplianceLookup.toView(complete, "ja").roleLabel()).isEqualTo("Importador");
+        assertThat(EuComplianceLookup.toView(complete, null).roleLabel()).isEqualTo("Importador");
     }
 
     @Test
     @DisplayName("el idioma se normaliza antes de consultar: 'ES' y ' es ' son el mismo")
-    void normalizaElIdioma() {
-        when(lookup.responsible("es")).thenReturn(Optional.of(EuComplianceLookup.toView(completo, "es")));
+    void normalizesTheLanguage() {
+        when(lookup.responsible("es")).thenReturn(Optional.of(EuComplianceLookup.toView(complete, "es")));
 
         assertThat(service.responsible("ES")).isPresent();
         assertThat(service.responsible("  es  ")).isPresent();
@@ -159,7 +159,7 @@ class EuComplianceServiceTest {
 
     @Test
     @DisplayName("el fabricante solo está completo con nombre, dirección y correo (art. 19.a)")
-    void fabricanteCompletoExigeLosTres() {
+    void completeManufacturerRequiresAllThree() {
         UUID cat = UUID.randomUUID();
         when(lookup.safetyWarnings(eq(cat), anyString())).thenReturn(List.of());
         when(lookup.responsible(anyString())).thenReturn(Optional.empty());
@@ -172,7 +172,7 @@ class EuComplianceServiceTest {
 
     @Test
     @DisplayName("sin categoría no se consultan advertencias ni se rompe la ficha")
-    void categoriaNulaDevuelveListaVacia() {
+    void nullCategoryReturnsEmptyList() {
         when(lookup.safetyWarnings(null, "es")).thenReturn(List.of());
         when(lookup.responsible("es")).thenReturn(Optional.empty());
 
@@ -185,7 +185,7 @@ class EuComplianceServiceTest {
 
     @Test
     @DisplayName("al guardar, el correo se pasa a minúsculas y el país a mayúsculas")
-    void normalizaAlGuardar() {
+    void normalizesOnSave() {
         when(responsibleRepository.findById((short) 1)).thenReturn(Optional.empty());
         when(responsibleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -194,18 +194,18 @@ class EuComplianceServiceTest {
 
         ArgumentCaptor<EuResponsiblePersonEntity> captor = ArgumentCaptor.forClass(EuResponsiblePersonEntity.class);
         verify(responsibleRepository).save(captor.capture());
-        EuResponsiblePersonEntity guardado = captor.getValue();
-        assertThat(guardado.getEmail()).isEqualTo("mayus@ejemplo.com");
-        assertThat(guardado.getCountry()).isEqualTo("ES");
-        assertThat(guardado.getName()).isEqualTo("Nombre");
-        assertThat(guardado.getPostalCode()).isEqualTo("50001");
-        assertThat(guardado.getRole()).isEqualTo("IMPORTER");
-        assertThat(guardado.getUpdatedBy()).isEqualTo("admin@x");
+        EuResponsiblePersonEntity stored = captor.getValue();
+        assertThat(stored.getEmail()).isEqualTo("mayus@ejemplo.com");
+        assertThat(stored.getCountry()).isEqualTo("ES");
+        assertThat(stored.getName()).isEqualTo("Nombre");
+        assertThat(stored.getPostalCode()).isEqualTo("50001");
+        assertThat(stored.getRole()).isEqualTo("IMPORTER");
+        assertThat(stored.getUpdatedBy()).isEqualTo("admin@x");
     }
 
     @Test
     @DisplayName("una figura desconocida cae a IMPORTER en vez de guardar basura")
-    void figuraDesconocidaCaeAImporter() {
+    void unknownRoleFallsBackToImporter() {
         when(responsibleRepository.findById((short) 1)).thenReturn(Optional.empty());
         when(responsibleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -219,7 +219,7 @@ class EuComplianceServiceTest {
 
     @Test
     @DisplayName("los campos opcionales vacíos se guardan como null, no como cadena vacía")
-    void opcionalesVaciosVanANull() {
+    void emptyOptionalsBecomeNull() {
         when(responsibleRepository.findById((short) 1)).thenReturn(Optional.empty());
         when(responsibleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -237,7 +237,7 @@ class EuComplianceServiceTest {
 
     @Test
     @DisplayName("upsert de advertencia: crea si no existe y normaliza el código a mayúsculas")
-    void upsertCreaAdvertencia() {
+    void upsertCreatesWarning() {
         UUID cat = UUID.randomUUID();
         when(warningRepository.findByCategoryIdOrderByPositionAsc(cat)).thenReturn(List.of());
         when(warningRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -254,16 +254,16 @@ class EuComplianceServiceTest {
 
     @Test
     @DisplayName("upsert sobre una existente conserva los idiomas que no se mandan")
-    void upsertConservaTraduccionesNoEnviadas() {
+    void upsertKeepsTranslationsNotSent() {
         UUID cat = UUID.randomUUID();
-        CategorySafetyWarningEntity existente = new CategorySafetyWarningEntity();
-        existente.setId(UUID.randomUUID());
-        existente.setCategoryId(cat);
-        existente.setCode("BUTTON_BATTERY");
-        existente.setActive(true);
-        existente.getTranslations().add(traduccion(existente.getId(), "es", "Texto ES"));
-        existente.getTranslations().add(traduccion(existente.getId(), "fr", "Texte FR"));
-        when(warningRepository.findByCategoryIdOrderByPositionAsc(cat)).thenReturn(List.of(existente));
+        CategorySafetyWarningEntity existing = new CategorySafetyWarningEntity();
+        existing.setId(UUID.randomUUID());
+        existing.setCategoryId(cat);
+        existing.setCode("BUTTON_BATTERY");
+        existing.setActive(true);
+        existing.getTranslations().add(traduccion(existing.getId(), "es", "Texto ES"));
+        existing.getTranslations().add(traduccion(existing.getId(), "fr", "Texte FR"));
+        when(warningRepository.findByCategoryIdOrderByPositionAsc(cat)).thenReturn(List.of(existing));
         when(warningRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         // Solo se manda inglés: español y francés tienen que seguir ahí. Traducir un idioma no puede
@@ -277,32 +277,32 @@ class EuComplianceServiceTest {
 
     @Test
     @DisplayName("los textos en blanco se ignoran: no se guarda una advertencia vacía")
-    void ignoraTextosEnBlanco() {
+    void ignoresBlankTexts() {
         UUID cat = UUID.randomUUID();
         when(warningRepository.findByCategoryIdOrderByPositionAsc(cat)).thenReturn(List.of());
         when(warningRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        Map<String, String> textos = new java.util.HashMap<>();
-        textos.put("es", "Texto válido");
-        textos.put("en", "   ");
-        textos.put("fr", null);
-        SafetyWarningView v = service.upsertWarning(cat, "X_CODE", 0, true, textos, "admin@x");
+        Map<String, String> texts = new java.util.HashMap<>();
+        texts.put("es", "Texto válido");
+        texts.put("en", "   ");
+        texts.put("fr", null);
+        SafetyWarningView v = service.upsertWarning(cat, "X_CODE", 0, true, texts, "admin@x");
 
         assertThat(v.texts()).containsOnlyKeys("es");
     }
 
-    private static CategorySafetyWarningTranslationEntity traduccion(UUID warningId, String lang, String texto) {
+    private static CategorySafetyWarningTranslationEntity traduccion(UUID warningId, String lang, String text) {
         CategorySafetyWarningTranslationEntity t = new CategorySafetyWarningTranslationEntity();
         t.setId(UUID.randomUUID());
         t.setWarningId(warningId);
         t.setLanguage(lang);
-        t.setText(texto);
+        t.setText(text);
         return t;
     }
 
     @Test
     @DisplayName("borrar una advertencia delega en el repositorio")
-    void borraAdvertencia() {
+    void deletesWarning() {
         UUID id = UUID.randomUUID();
 
         service.deleteWarning(id);

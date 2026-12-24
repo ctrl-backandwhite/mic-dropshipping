@@ -60,52 +60,52 @@ class ReindexTransactionBoundariesIT extends BaseIntegration {
     private OpenSearchClient openSearchClient;
 
     /** Una anotación por llamada a OpenSearch: ¿había transacción abierta? */
-    private final List<Boolean> transaccionVivaAlIndexar = new CopyOnWriteArrayList<>();
+    private final List<Boolean> liveTransactionWhileIndexing = new CopyOnWriteArrayList<>();
 
     @BeforeEach
-    void prepara() throws Exception {
-        transaccionVivaAlIndexar.clear();
-        when(openSearchClient.index(any(IndexRequest.class))).thenAnswer(invocacion -> {
-            transaccionVivaAlIndexar.add(TransactionSynchronizationManager.isActualTransactionActive());
+    void setUp() throws Exception {
+        liveTransactionWhileIndexing.clear();
+        when(openSearchClient.index(any(IndexRequest.class))).thenAnswer(invocation -> {
+            liveTransactionWhileIndexing.add(TransactionSynchronizationManager.isActualTransactionActive());
             return null;
         });
-        siembraProductos(3);
+        seedsProducts(3);
     }
 
     @Test
     @DisplayName("no hay ninguna transacción abierta cuando se llama a OpenSearch")
-    void noSostieneLaTransaccionMientrasHablaConOpenSearch() {
+    void doesNotHoldTheTransactionWhileTalkingToOpenSearch() {
         productIndexer.reindexAll();
 
-        assertThat(transaccionVivaAlIndexar).as("se esperaban tres llamadas a OpenSearch, una por producto sembrado")
+        assertThat(liveTransactionWhileIndexing).as("se esperaban tres llamadas a OpenSearch, una por producto sembrado")
                 .hasSize(3);
-        assertThat(transaccionVivaAlIndexar)
+        assertThat(liveTransactionWhileIndexing)
                 .as("cada llamada a OpenSearch bloquea la conexión de Postgres mientras dura; si ocurre "
                         + "dentro de una transacción, esa transacción retiene sus cerrojos durante toda "
                         + "la red y el barrido entero acaba siendo UNA transacción de minutos")
                 .containsOnly(false);
     }
 
-    private void siembraProductos(int cuantos) {
-        UUID proveedor = UUID.randomUUID();
-        jdbcTemplate.update("INSERT INTO supplier (id, external_id, source, name) VALUES (?, ?, '1688', ?)", proveedor,
+    private void seedsProducts(int howMany) {
+        UUID supplier = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO supplier (id, external_id, source, name) VALUES (?, ?, '1688', ?)", supplier,
                 "SUP-TX", "Proveedor de prueba");
-        UUID categoria = UUID.randomUUID();
-        jdbcTemplate.update("INSERT INTO category (id, slug, name_zh, active) VALUES (?, ?, ?, true)", categoria,
+        UUID category = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO category (id, slug, name_zh, active) VALUES (?, ?, ?, true)", category,
                 "tx-pruebas", "测试分类");
 
         List<UUID> ids = new ArrayList<>();
-        for (int i = 0; i < cuantos; i++) {
+        for (int i = 0; i < howMany; i++) {
             UUID id = UUID.randomUUID();
-            Instant ahora = Instant.now();
+            Instant now = Instant.now();
             jdbcTemplate.update("INSERT INTO product (id, slug, external_id, source, supplier_id, category_id, "
                     + "title_zh, status, base_price, currency, rating, review_count, monthly_sales, trend_score, "
                     + "ship_from, free_shipping, self_pickup, has_video, inventory_count, moq, shipping_cny, "
                     + "iva_cny, created_at, updated_at, ingested_at) "
                     + "VALUES (?, ?, ?, '1688', ?, ?, ?, 'ACTIVE', ?, 'CNY', 4.5, 0, 10, 1, 'CN', false, false, "
-                    + "false, 1, 1, 5, 1, ?, ?, ?)", id, "tx-producto-" + i, "EXT-TX-" + i, proveedor, categoria,
-                    "产品 " + i, new BigDecimal("10.00"), Timestamp.from(ahora), Timestamp.from(ahora),
-                    Timestamp.from(ahora));
+                    + "false, 1, 1, 5, 1, ?, ?, ?)", id, "tx-producto-" + i, "EXT-TX-" + i, supplier, category,
+                    "产品 " + i, new BigDecimal("10.00"), Timestamp.from(now), Timestamp.from(now),
+                    Timestamp.from(now));
             // Colección perezosa: es justo lo que obligaba a mantener la sesión abierta durante el barrido.
             jdbcTemplate.update("INSERT INTO product_translation (id, product_id, language, title, description) "
                     + "VALUES (gen_random_uuid(), ?, 'es', ?, ?)", id, "Producto " + i, "Descripción " + i);
@@ -117,6 +117,6 @@ class ReindexTransactionBoundariesIT extends BaseIntegration {
                     + "VALUES (gen_random_uuid(), ?, ?, ?)", id, "material", "algodón");
             ids.add(id);
         }
-        assertThat(ids).hasSize(cuantos);
+        assertThat(ids).hasSize(howMany);
     }
 }

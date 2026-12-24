@@ -3,7 +3,7 @@ package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nx036.dropshipping.domain.enums.EstadoDelAlmacen;
+import com.nx036.dropshipping.domain.enums.WarehouseStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -171,41 +171,41 @@ public class YunFulfillmentClient {
     /**
      * Lo que el almacén dice hoy de una orden ({@code getConsolidationOrderByCode}), solo lectura. Yunfulfillment
      * no tiene webhook: hay que preguntar. Cualquier cosa que impida leer el estado (SOAP Fault, HTTP 5xx, corte,
-     * tiempo agotado o un {@code Failure}) sale como {@link AlmacenNoResponde}, que el seguimiento tolera.
+     * tiempo agotado o un {@code Failure}) sale como {@link WarehouseUnreachableException}, que el seguimiento tolera.
      */
-    public EstadoDeOrdenDelAlmacen consultarOrden(String orderCode) {
+    public WarehouseOrderStatus queryOrder(String orderCode) {
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("order_code", orderCode);
         JsonNode response;
         try {
             response = call("getConsolidationOrderByCode", params);
         } catch (YunFulfillmentException e) {
-            throw new AlmacenNoResponde(e.getMessage(), e);
+            throw new WarehouseUnreachableException(e.getMessage(), e);
         }
         Outcome outcome = parseOutcome(response);
         if (!outcome.success()) {
-            throw new AlmacenNoResponde("getConsolidationOrderByCode respondió Failure: " + outcome.reason(), null);
+            throw new WarehouseUnreachableException("getConsolidationOrderByCode respondió Failure: " + outcome.reason(), null);
         }
-        return parseEstado(response.path("data"));
+        return parseStatus(response.path("data"));
     }
 
     /** Interpreta el {@code data} de getConsolidationOrderByCode. */
-    static EstadoDeOrdenDelAlmacen parseEstado(JsonNode data) {
+    static WarehouseOrderStatus parseStatus(JsonNode data) {
         String code = data.path("order_status").asText(null);
-        Map<String, Instant> llegadas = new LinkedHashMap<>();
+        Map<String, Instant> arrivals = new LinkedHashMap<>();
         for (JsonNode a : data.path("arrival_details")) {
             String domestic = a.path("domestic_number").asText("").trim();
             if (!domestic.isEmpty()) {
-                llegadas.put(domestic, parseOmsDate(a.path("arrival_time").asText(null)));
+                arrivals.put(domestic, parseOmsDate(a.path("arrival_time").asText(null)));
             }
         }
-        List<String> incidencias = new ArrayList<>();
+        List<String> incidents = new ArrayList<>();
         for (JsonNode x : data.path("exceptions")) {
             String type = x.path("exception_type").asText("").trim();
             String info = x.path("exception_info").asText("").trim();
             String text = type.isEmpty() ? info : info.isEmpty() ? type : type + ": " + info;
             if (!text.isEmpty()) {
-                incidencias.add(text);
+                incidents.add(text);
             }
         }
         long cents = 0;
@@ -222,9 +222,9 @@ public class YunFulfillmentClient {
                 }
             }
         }
-        return new EstadoDeOrdenDelAlmacen(EstadoDelAlmacen.deCodigo(code).orElse(null), code, llegadas,
+        return new WarehouseOrderStatus(WarehouseStatus.deCodigo(code).orElse(null), code, arrivals,
                 parseOmsDate(data.path("date_packed").asText(null)),
-                parseOmsDate(data.path("date_outbound").asText(null)), incidencias, cents);
+                parseOmsDate(data.path("date_outbound").asText(null)), incidents, cents);
     }
 
     /** Fecha del OMS (hora de China); vacía, nula o «0000-00-00 00:00:00» = todavía no ha pasado. */

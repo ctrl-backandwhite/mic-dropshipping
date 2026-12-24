@@ -3,7 +3,7 @@ package com.nx036.dropshipping.application;
 import com.nx036.dropshipping.application.service.CustomsDeclarationGroupSync;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomsDeclarationGroupEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CustomsDeclarationGroupRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CustomsTernaRow;
+import com.nx036.dropshipping.infrastructure.persistence.repository.CustomsTripleRow;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,30 +42,30 @@ class CustomsDeclarationGroupSyncTest {
     CustomsDeclarationGroupSync sync;
 
     @Test
-    void creaLosGruposQueFaltanYNoTocaLosAprobados() {
+    void createsMissingGroupsAndLeavesApprovedOnesAlone() {
         // Reaprobar o reescribir un grupo ya firmado cambiaría en silencio lo que se declara en aduana.
-        CustomsDeclarationGroupEntity aprobado = CustomsDeclarationGroupEntity.builder().hs6("620443")
+        CustomsDeclarationGroupEntity approved = CustomsDeclarationGroupEntity.builder().hs6("620443")
                 .material("COTTON").usageCode("CASUAL WEAR").ename("Men's woven cotton trousers").cname("男式棉制机织长裤")
                 .approvedAt(Instant.now()).approvedBy("admin@nexadrop.com").productCount(1).build();
-        when(productRepository.customsTernas())
-                .thenReturn(List.of(new CustomsTernaRow("620443", "Cotton", "Casual wear", 728L),
-                        new CustomsTernaRow("610990", "Cotton", "Casual wear", 622L)));
+        when(productRepository.customsTriples())
+                .thenReturn(List.of(new CustomsTripleRow("620443", "Cotton", "Casual wear", 728L),
+                        new CustomsTripleRow("610990", "Cotton", "Casual wear", 622L)));
         when(groupRepository.findByHs6AndMaterialAndUsageCode("620443", "COTTON", "CASUAL WEAR"))
-                .thenReturn(Optional.of(aprobado));
+                .thenReturn(Optional.of(approved));
         when(groupRepository.findByHs6AndMaterialAndUsageCode("610990", "COTTON", "CASUAL WEAR"))
                 .thenReturn(Optional.empty());
 
         assertThat(sync.sync()).isEqualTo(1);
-        assertThat(aprobado.getEname()).isEqualTo("Men's woven cotton trousers");
-        assertThat(aprobado.getCname()).isEqualTo("男式棉制机织长裤");
-        assertThat(aprobado.getApprovedBy()).isEqualTo("admin@nexadrop.com");
+        assertThat(approved.getEname()).isEqualTo("Men's woven cotton trousers");
+        assertThat(approved.getCname()).isEqualTo("男式棉制机织长裤");
+        assertThat(approved.getApprovedBy()).isEqualTo("admin@nexadrop.com");
     }
 
     @Test
-    void elBorradorSaleDelTextoOficialDeLaPartidaYLlegaSinAprobar() {
+    void theDraftComesFromTheOfficialHsCodeTextAndArrivesUnapproved() {
         // El borrador es una propuesta, no una declaración: nace sin firma y por tanto sin agrupar.
-        when(productRepository.customsTernas())
-                .thenReturn(List.of(new CustomsTernaRow("620443", "Polyester", "Casual wear", 728L)));
+        when(productRepository.customsTriples())
+                .thenReturn(List.of(new CustomsTripleRow("620443", "Polyester", "Casual wear", 728L)));
         when(groupRepository.findByHs6AndMaterialAndUsageCode(any(), any(), any())).thenReturn(Optional.empty());
 
         sync.sync();
@@ -79,40 +79,40 @@ class CustomsDeclarationGroupSyncTest {
     }
 
     @Test
-    void refrescaElNumeroDeProductosTambienEnLosAprobados() {
+    void refreshesTheProductCountOnApprovedOnesToo() {
         // El panel ordena por tamaño para empezar por las partidas grandes: con la cuenta congelada en el
         // día de la siembra, quien aprueba elige mal por dónde empezar.
-        CustomsDeclarationGroupEntity aprobado = CustomsDeclarationGroupEntity.builder().hs6("620443")
+        CustomsDeclarationGroupEntity approved = CustomsDeclarationGroupEntity.builder().hs6("620443")
                 .material("COTTON").usageCode("CASUAL WEAR").ename("Dresses").approvedAt(Instant.now()).productCount(12)
                 .build();
-        when(productRepository.customsTernas())
-                .thenReturn(List.of(new CustomsTernaRow("620443", "Cotton", "Casual wear", 728L)));
+        when(productRepository.customsTriples())
+                .thenReturn(List.of(new CustomsTripleRow("620443", "Cotton", "Casual wear", 728L)));
         when(groupRepository.findByHs6AndMaterialAndUsageCode("620443", "COTTON", "CASUAL WEAR"))
-                .thenReturn(Optional.of(aprobado));
+                .thenReturn(Optional.of(approved));
 
         assertThat(sync.sync()).isZero();
-        assertThat(aprobado.getProductCount()).isEqualTo(728);
+        assertThat(approved.getProductCount()).isEqualTo(728);
     }
 
     @Test
-    void sinPartidaUtilizableNoHayGrupo() {
+    void withoutAUsableTariffLineThereIsNoGroup() {
         // Sin código HS nadie ha verificado la clasificación, y de ella responde el declarante ante la
         // aduana. Ese producto sigue siendo su propia línea: se cobra de más, nunca de menos.
-        when(productRepository.customsTernas())
-                .thenReturn(List.of(new CustomsTernaRow(null, "Cotton", "Casual wear", 40L),
-                        new CustomsTernaRow("6204", "Cotton", "Casual wear", 20L)));
+        when(productRepository.customsTriples())
+                .thenReturn(List.of(new CustomsTripleRow(null, "Cotton", "Casual wear", 40L),
+                        new CustomsTripleRow("6204", "Cotton", "Casual wear", 20L)));
 
         assertThat(sync.sync()).isZero();
         verify(groupRepository, never()).save(any());
     }
 
     @Test
-    void dosGrafiasDelMismoMaterialSonUnSoloGrupo() {
+    void twoSpellingsOfTheSameMaterialAreASingleGroup() {
         // «Cotton» y «  cotton » son el mismo material tecleado por dos personas. Tratarlos como grupos
         // distintos partiría en dos un grupo que la aduana cuenta como uno, y se cobrarían 3 EUR de más.
-        when(productRepository.customsTernas())
-                .thenReturn(List.of(new CustomsTernaRow("620443", "Cotton", "Casual wear", 700L),
-                        new CustomsTernaRow("6204.43", "  cotton ", "CASUAL  WEAR", 28L)));
+        when(productRepository.customsTriples())
+                .thenReturn(List.of(new CustomsTripleRow("620443", "Cotton", "Casual wear", 700L),
+                        new CustomsTripleRow("6204.43", "  cotton ", "CASUAL  WEAR", 28L)));
         when(groupRepository.findByHs6AndMaterialAndUsageCode("620443", "COTTON", "CASUAL WEAR"))
                 .thenReturn(Optional.empty());
 
@@ -121,13 +121,13 @@ class CustomsDeclarationGroupSyncTest {
     }
 
     @Test
-    void noPisaElBorradorQueAlguienYaEstabaEditando() {
+    void doesNotOverwriteADraftSomeoneWasAlreadyEditing() {
         // Un grupo sin aprobar puede estar a medio redactar. La siembra no es quién para deshacerlo: solo
         // rellena huecos y refresca la cuenta.
         CustomsDeclarationGroupEntity aMedias = CustomsDeclarationGroupEntity.builder().hs6("620443").material("COTTON")
                 .usageCode("CASUAL WEAR").ename("Ladies dresses, woven").cname("女式连衣裙").productCount(1).build();
-        when(productRepository.customsTernas())
-                .thenReturn(List.of(new CustomsTernaRow("620443", "Cotton", "Casual wear", 728L)));
+        when(productRepository.customsTriples())
+                .thenReturn(List.of(new CustomsTripleRow("620443", "Cotton", "Casual wear", 728L)));
         when(groupRepository.findByHs6AndMaterialAndUsageCode("620443", "COTTON", "CASUAL WEAR"))
                 .thenReturn(Optional.of(aMedias));
 
@@ -137,11 +137,11 @@ class CustomsDeclarationGroupSyncTest {
     }
 
     @Test
-    void unaPartidaDesconocidaCaeEnUnBorradorGenerico() {
+    void anUnknownTariffLineFallsIntoAGenericDraft() {
         // El catálogo crece: una partida nueva no puede dejar el grupo sin texto ni reventar la siembra.
         // Nace igual de pendiente de aprobación, así que tampoco puede agrupar nada por accidente.
-        when(productRepository.customsTernas())
-                .thenReturn(List.of(new CustomsTernaRow("847130", "Aluminium", "Office", 3L)));
+        when(productRepository.customsTriples())
+                .thenReturn(List.of(new CustomsTripleRow("847130", "Aluminium", "Office", 3L)));
         when(groupRepository.findByHs6AndMaterialAndUsageCode(any(), any(), any())).thenReturn(Optional.empty());
 
         sync.sync();

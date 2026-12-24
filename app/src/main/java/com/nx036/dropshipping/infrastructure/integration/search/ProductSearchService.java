@@ -2,7 +2,7 @@ package com.nx036.dropshipping.infrastructure.integration.search;
 
 import com.nx036.dropshipping.api.dto.out.SearchHitDtoOut;
 import com.nx036.dropshipping.api.dto.out.SearchResultDtoOut;
-import com.nx036.dropshipping.application.service.CategoriasOcultasEnLaApp;
+import com.nx036.dropshipping.application.service.AppHiddenCategories;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.opensearch.client.opensearch.OpenSearchClient;
@@ -67,10 +67,10 @@ public class ProductSearchService {
      * <p>Con menos, «za» traería medio catálogo y el buscador diría cualquier cosa mientras se teclea.
      * Con tres ya acota: «zap» son zapatos y zapatillas, no un vestido.
      */
-    private static final int LETRAS_MINIMAS_DE_PREFIJO = 3;
+    private static final int MIN_PREFIX_LETTERS = 3;
 
     /**
-     * Idiomas con campo propio en el índice; para cualquier otro se usa el genérico multilingüe.
+     * Languages con campo propio en el índice; para cualquier otro se usa el genérico multilingüe.
      *
      * <p>El chino ESTÁ en la lista: {@code titleZh} existe y se analiza con {@code cjk}. Al faltar,
      * {@code normalizeLang} lo degradaba a español y una búsqueda escrita en chino se lanzaba contra
@@ -102,7 +102,7 @@ public class ProductSearchService {
 
     private final OpenSearchClient client;
     private final ProductIndexer indexer;
-    private final CategoriasOcultasEnLaApp categoriasOcultas;
+    private final AppHiddenCategories hiddenCategories;
 
     /**
      * Identificadores de producto que casan con el término, del más relevante al menos.
@@ -156,15 +156,15 @@ public class ProductSearchService {
         return Query.of(q -> q.bool(b -> b.must(matching(needle, lang, wide))
                 .filter(f -> f.term(t -> t.field("status").value(FieldValue.of("ACTIVE"))))
                 .filter(f -> f.term(t -> t.field("hasImage").value(FieldValue.of(true))))
-                .mustNot(sinCategoriasOcultas())));
+                .mustNot(withoutHiddenCategories())));
     }
 
     /**
      * Fuera las categorías que la app móvil no enseña (nada si la petición es de la web). El buscador solo
      * entrega ids, pero {@code /api/search} devuelve el documento ENTERO: sin esto la app vería esos productos.
      */
-    private List<Query> sinCategoriasOcultas() {
-        List<FieldValue> ids = categoriasOcultas.ocultas().stream().map(id -> FieldValue.of(id.toString())).toList();
+    private List<Query> withoutHiddenCategories() {
+        List<FieldValue> ids = hiddenCategories.hiddenOnes().stream().map(id -> FieldValue.of(id.toString())).toList();
         return ids.isEmpty()
                 ? List.of()
                 : List.of(Query.of(q -> q.terms(t -> t.field("categoryId").terms(v -> v.value(ids)))));
@@ -205,7 +205,7 @@ public class ProductSearchService {
             //
             // Puntúa POR DEBAJO de la palabra completa a propósito: cuando el término ya está escrito,
             // quien lo tiene entero manda sobre quien solo lo tiene empezado.
-            if (esPrefijoUtil(needle)) {
+            if (isUsefulPrefix(needle)) {
                 b.should(s -> s.matchPhrasePrefix(m -> m.field(titleField).query(needle).boost(4f)));
                 b.should(s -> s.matchPhrasePrefix(m -> m.field("titleAll").query(needle).boost(1.5f)));
             }
@@ -229,7 +229,7 @@ public class ProductSearchService {
             // término tiene que aparecer en algún título — el del idioma, el común o el chino—. Con eso
             // «vaqueros azul» sigue funcionando (el «vaquero» está en el título y el «azul» lo aporta la
             // variante), y el vestido de antes desaparece.
-            b.must(anclaEnTitulo(needle, titleField));
+            b.must(anchorInTitle(needle, titleField));
             return b.minimumShouldMatch("1");
         }));
     }
@@ -241,7 +241,7 @@ public class ProductSearchService {
      * «vaqueros» aunque el color viva en la variante), pero sin ninguno el producto no es un resultado,
      * por muchos atributos que casen.
      */
-    private static Query anclaEnTitulo(String needle, String titleField) {
+    private static Query anchorInTitle(String needle, String titleField) {
         return Query.of(q -> q.bool(b -> {
             b.should(s -> s.match(m -> m.field(titleField).query(FieldValue.of(needle))));
             b.should(s -> s.match(m -> m.field("titleAll").query(FieldValue.of(needle))));
@@ -252,7 +252,7 @@ public class ProductSearchService {
             // El prefijo va AQUÍ además de en la puntuación. El ancla decide quién ENTRA: sin esto,
             // «zapatil» puntuaba por la cláusula de prefijo y se quedaba fuera igual, porque ningún
             // título casaba por palabra completa — que es el fallo que se vino a arreglar.
-            if (esPrefijoUtil(needle)) {
+            if (isUsefulPrefix(needle)) {
                 b.should(s -> s.matchPhrasePrefix(m -> m.field(titleField).query(needle)));
                 b.should(s -> s.matchPhrasePrefix(m -> m.field("titleAll").query(needle)));
             }
@@ -267,12 +267,12 @@ public class ProductSearchService {
      * letras el prefijo casa con casi todo y el resultado deja de significar nada: «za» traía medio
      * catálogo. Con tres ya acota.
      */
-    private static boolean esPrefijoUtil(String needle) {
+    private static boolean isUsefulPrefix(String needle) {
         if (needle == null || needle.isBlank()) {
             return false;
         }
-        String[] palabras = needle.trim().split("\\s+");
-        return palabras[palabras.length - 1].length() >= LETRAS_MINIMAS_DE_PREFIJO;
+        String[] words = needle.trim().split("\\s+");
+        return words[words.length - 1].length() >= MIN_PREFIX_LETTERS;
     }
 
     /**
@@ -286,7 +286,7 @@ public class ProductSearchService {
     // y las consultas populares se repiten. Clave = keyword+idioma+page+size+cliente (app/web: la app no ve las
     // categorías ocultas). NO depende de la moneda (los hits devuelven el documento indexado, sin precio
     // convertido). Solo se cachean keywords no vacías.
-    @Cacheable(value = CACHE_SEARCH, key = "#keyword + ':' + #language + ':' + #page + ':' + #size + ':' + T(com.nx036.dropshipping.application.service.CategoriasOcultasEnLaApp).claveDeCacheActual()", condition = "#keyword != null && !#keyword.isBlank()")
+    @Cacheable(value = CACHE_SEARCH, key = "#keyword + ':' + #language + ':' + #page + ':' + #size + ':' + T(com.nx036.dropshipping.application.service.AppHiddenCategories).claveDeCacheActual()", condition = "#keyword != null && !#keyword.isBlank()")
     public SearchResultDtoOut searchTyped(String keyword, String language, int page, int size) {
         // Se acota el tamaño por arriba para proteger al motor de búsqueda y también POR ABAJO: un
         // `size` o `page` negativos llegaban tal cual a OpenSearch, que respondía con un error y salía
@@ -304,7 +304,7 @@ public class ProductSearchService {
                             .sort(srt -> srt.field(f -> f.field("trendScore").order(SortOrder.Desc)))), Map.class);
 
             List<SearchHitDtoOut> hits = response.hits().hits().stream().map(h -> {
-                Map<String, Object> doc = soloCamposPublicos(h.source());
+                Map<String, Object> doc = publicFieldsOnly(h.source());
                 doc.put("_id", h.id());
                 doc.put("_score", h.score());
                 return SearchHitDtoOut.builder().source(doc).build();
@@ -319,12 +319,12 @@ public class ProductSearchService {
     }
 
     /** Copia del documento indexado con solo los campos de {@link #CAMPOS_PUBLICOS}. */
-    private static Map<String, Object> soloCamposPublicos(Map<?, ?> fuente) {
+    private static Map<String, Object> publicFieldsOnly(Map<?, ?> source) {
         Map<String, Object> publico = new HashMap<>();
-        if (fuente == null) {
+        if (source == null) {
             return publico;
         }
-        for (Map.Entry<?, ?> campo : fuente.entrySet()) {
+        for (Map.Entry<?, ?> campo : source.entrySet()) {
             String clave = String.valueOf(campo.getKey());
             if (CAMPOS_PUBLICOS.contains(clave)) {
                 publico.put(clave, campo.getValue());
@@ -338,7 +338,7 @@ public class ProductSearchService {
         return Query.of(q -> q.bool(b -> b.must(m -> m.matchAll(a -> a))
                 .filter(f -> f.term(t -> t.field("status").value(FieldValue.of("ACTIVE"))))
                 .filter(f -> f.term(t -> t.field("hasImage").value(FieldValue.of(true))))
-                .mustNot(sinCategoriasOcultas())));
+                .mustNot(withoutHiddenCategories())));
     }
 
     /**

@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.api.dto.out;
 
-import com.nx036.dropshipping.domain.enums.MotivoCanalNoAdmisible;
+import com.nx036.dropshipping.domain.enums.InadmissibleChannelReason;
 import lombok.Builder;
 import lombok.Value;
 
@@ -54,5 +54,5 @@ public class AdminOrderRowDtoOut {
      */
     Boolean canalAdmisible;
     /** Por qué no es admisible; nulo si lo es o no se calculó. */
-    MotivoCanalNoAdmisible canalMotivo;
+    InadmissibleChannelReason canalMotivo;
 }

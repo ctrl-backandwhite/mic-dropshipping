@@ -24,25 +24,25 @@ public interface WebSessionRepository extends JpaRepository<WebSessionEntity, St
     @Modifying
     @Transactional
     @Query("update WebSessionEntity s set s.lastUsedAt = :ahora where s.idHash = :hash and s.closedAt is null")
-    int anotaUso(@Param("hash") String hash, @Param("ahora") Instant ahora);
+    int anotaUso(@Param("hash") String hash, @Param("ahora") Instant now);
 
     @Modifying
     @Transactional
     @Query("update WebSessionEntity s set s.closedAt = :ahora where s.idHash = :hash and s.closedAt is null")
-    int cierra(@Param("hash") String hash, @Param("ahora") Instant ahora);
+    int cierra(@Param("hash") String hash, @Param("ahora") Instant now);
 
     @Modifying
     @Transactional
     @Query("update WebSessionEntity s set s.closedAt = :ahora where s.userId = :userId and s.closedAt is null")
-    int cierraLasDelUsuario(@Param("userId") UUID userId, @Param("ahora") Instant ahora);
+    int closeThoseOfUser(@Param("userId") UUID userId, @Param("ahora") Instant now);
 
     @Modifying
     @Transactional
     @Query("update WebSessionEntity s set s.closedAt = :ahora where s.deviceSessionId = :dispositivo and s.closedAt is null")
-    int cierraLasDelDispositivo(@Param("dispositivo") UUID dispositivo, @Param("ahora") Instant ahora);
+    int closeThoseOfDevice(@Param("dispositivo") UUID device, @Param("ahora") Instant now);
 
     @Modifying
     @Transactional
     @Query("delete from WebSessionEntity s where s.expiresAt < :ahora or s.closedAt is not null or s.lastUsedAt < :sinUsoDesde")
-    int borraLasMuertas(@Param("ahora") Instant ahora, @Param("sinUsoDesde") Instant sinUsoDesde);
+    int deleteDeadOnes(@Param("ahora") Instant now, @Param("sinUsoDesde") Instant unusedSince);
 }

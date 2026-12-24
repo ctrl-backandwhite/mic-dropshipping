@@ -35,13 +35,13 @@ class BffEndpointAuthorizationIT extends BaseIntegration {
     private static final String ORDER_SHIP = "/api/admin/orders/%s/ship";
     private static final String OPERATOR_EARNINGS = "/api/admin/operator/earnings";
     private static final String DASHBOARD_METRICS = "/api/admin/dashboard/metrics";
-    private static final String IMAGEN = "/api/admin/catalog/products/images/%s";
-    private static final String IMAGENES = "/api/admin/catalog/products/%s/images";
-    private static final String ORDEN_IMAGENES = "/api/admin/catalog/products/%s/images/order";
+    private static final String IMAGE = "/api/admin/catalog/products/images/%s";
+    private static final String IMAGES = "/api/admin/catalog/products/%s/images";
+    private static final String IMAGE_ORDER = "/api/admin/catalog/products/%s/images/order";
     private static final String VIDEO = "/api/admin/catalog/products/%s/video";
     private static final String URL_DE_ORIGEN = "/api/admin/catalog/products/%s/source-url";
-    private static final String PRODUCTO = "/api/admin/catalog/products/%s";
-    private static final String VALOR_DE_VARIANTE = "/api/admin/catalog/variant-values/%s";
+    private static final String PRODUCT = "/api/admin/catalog/products/%s";
+    private static final String VARIANT_VALUE = "/api/admin/catalog/variant-values/%s";
     private static final String REVIEWER = "REVIEWER";
 
     /**
@@ -176,16 +176,16 @@ class BffEndpointAuthorizationIT extends BaseIntegration {
 
     /** PERMITIDO: borrar una foto de la galería es el caso central del rol. */
     @Test
-    void borrarImagen_revisor_isAllowed() {
-        client.delete().uri(String.format(IMAGEN, UUID.randomUUID()))
+    void deleteImage_reviewer_isAllowed() {
+        client.delete().uri(String.format(IMAGE, UUID.randomUUID()))
                 .header("Authorization", bearer(jwt.userToken(REVIEWER))).exchange().expectStatus()
                 .value(s -> assertThat(s).isNotIn(401, 403));
     }
 
     /** PERMITIDO: añadir a la galería una foto que venía en una variante. */
     @Test
-    void anadirImagen_revisor_isAllowed() {
-        client.post().uri(String.format(IMAGENES, UUID.randomUUID()))
+    void addImage_reviewer_isAllowed() {
+        client.post().uri(String.format(IMAGES, UUID.randomUUID()))
                 .header("Authorization", bearer(jwt.userToken(REVIEWER))).header("Content-Type", "application/json")
                 .bodyValue("{\"sourceUrl\":\"https://cbu01.alicdn.com/img/ibank/x.jpg\"}").exchange().expectStatus()
                 .value(s -> assertThat(s).isNotIn(401, 403));
@@ -193,15 +193,15 @@ class BffEndpointAuthorizationIT extends BaseIntegration {
 
     /** PERMITIDO: reordenar la galería (la primera pasa a ser la principal). */
     @Test
-    void reordenarImagenes_revisor_isAllowed() {
-        client.put().uri(String.format(ORDEN_IMAGENES, UUID.randomUUID()))
+    void reorderImages_reviewer_isAllowed() {
+        client.put().uri(String.format(IMAGE_ORDER, UUID.randomUUID()))
                 .header("Authorization", bearer(jwt.userToken(REVIEWER))).header("Content-Type", "application/json")
                 .bodyValue("{\"imageIds\":[]}").exchange().expectStatus().value(s -> assertThat(s).isNotIn(401, 403));
     }
 
     /** PERMITIDO: quitar el vídeo de explicación. */
     @Test
-    void borrarVideo_revisor_isAllowed() {
+    void deleteVideo_reviewer_isAllowed() {
         client.delete().uri(String.format(VIDEO, UUID.randomUUID()))
                 .header("Authorization", bearer(jwt.userToken(REVIEWER))).exchange().expectStatus()
                 .value(s -> assertThat(s).isNotIn(401, 403));
@@ -209,7 +209,7 @@ class BffEndpointAuthorizationIT extends BaseIntegration {
 
     /** PERMITIDO: corregir el enlace a la oferta de origen, que es contra lo que coteja las fotos. */
     @Test
-    void editarUrlDeOrigen_revisor_isAllowed() {
+    void editSourceUrl_reviewer_isAllowed() {
         client.put().uri(String.format(URL_DE_ORIGEN, UUID.randomUUID()))
                 .header("Authorization", bearer(jwt.userToken(REVIEWER))).header("Content-Type", "application/json")
                 .bodyValue("{\"sourceUrl\":\"https://detail.1688.com/offer/1.html\"}").exchange().expectStatus()
@@ -218,8 +218,8 @@ class BffEndpointAuthorizationIT extends BaseIntegration {
 
     /** PERMITIDO: retirar un color sin foto válida (regla color=imagen). */
     @Test
-    void borrarValorDeVariante_revisor_isAllowed() {
-        client.delete().uri(String.format(VALOR_DE_VARIANTE, UUID.randomUUID()))
+    void deleteVariantValue_reviewer_isAllowed() {
+        client.delete().uri(String.format(VARIANT_VALUE, UUID.randomUUID()))
                 .header("Authorization", bearer(jwt.userToken(REVIEWER))).exchange().expectStatus()
                 .value(s -> assertThat(s).isNotIn(401, 403));
     }
@@ -230,8 +230,8 @@ class BffEndpointAuthorizationIT extends BaseIntegration {
      * ahí entran «Verificado» —que decide el dueño y nadie más— y los importes en yuanes.
      */
     @Test
-    void edicionRapida_revisor_isForbidden() {
-        client.put().uri(String.format(PRODUCTO, UUID.randomUUID()))
+    void quickEdit_reviewer_isForbidden() {
+        client.put().uri(String.format(PRODUCT, UUID.randomUUID()))
                 .header("Authorization", bearer(jwt.userToken(REVIEWER))).header("Content-Type", "application/json")
                 .bodyValue("{\"verified\":true}").exchange().expectStatus().isEqualTo(403);
     }
@@ -241,29 +241,29 @@ class BffEndpointAuthorizationIT extends BaseIntegration {
      * una imagen, y si el comodín de aquella regla cruzara, el revisor podría vaciar el catálogo.
      */
     @Test
-    void borrarProducto_revisor_isForbidden() {
-        client.delete().uri(String.format(PRODUCTO, UUID.randomUUID()))
+    void deleteProduct_reviewer_isForbidden() {
+        client.delete().uri(String.format(PRODUCT, UUID.randomUUID()))
                 .header("Authorization", bearer(jwt.userToken(REVIEWER))).exchange().expectStatus().isEqualTo(403);
     }
 
     /** PROHIBIDO: el revisor no entra al panel. */
     @Test
-    void dashboardMetrics_revisor_isForbidden() {
+    void dashboardMetrics_reviewer_isForbidden() {
         client.get().uri(DASHBOARD_METRICS).header("Authorization", bearer(jwt.userToken(REVIEWER))).exchange()
                 .expectStatus().isEqualTo(403);
     }
 
     /** PROHIBIDO: ni el margen, que es exclusivo de ADMIN. */
     @Test
-    void marginEstimate_revisor_isForbidden() {
+    void marginEstimate_reviewer_isForbidden() {
         client.get().uri(String.format(MARGIN_ESTIMATE, UUID.randomUUID()))
                 .header("Authorization", bearer(jwt.userToken(REVIEWER))).exchange().expectStatus().isEqualTo(403);
     }
 
     /** PROHIBIDO: y un USER corriente no toca las fotos de nadie. */
     @Test
-    void borrarImagen_user_isForbidden() {
-        client.delete().uri(String.format(IMAGEN, UUID.randomUUID()))
+    void deleteImage_user_isForbidden() {
+        client.delete().uri(String.format(IMAGE, UUID.randomUUID()))
                 .header("Authorization", bearer(jwt.userToken("USER"))).exchange().expectStatus().isEqualTo(403);
     }
 

@@ -37,15 +37,15 @@ public final class CustomsDataCheck {
                 "partida arancelaria (HSCode)"), UNIT_WEIGHT("peso unitario (UnitWeight)"), DECLARED_VALUE(
                         "valor declarado (UnitPrice)"), ORIGIN_COUNTRY("país de origen (CountryOfOrigin)");
 
-        private final String etiqueta;
+        private final String label;
 
-        CustomsField(String etiqueta) {
-            this.etiqueta = etiqueta;
+        CustomsField(String label) {
+            this.label = label;
         }
 
         /** Cómo se nombra el dato en los mensajes que ve el administrador. */
-        public String etiqueta() {
-            return etiqueta;
+        public String label() {
+            return label;
         }
     }
 
@@ -59,11 +59,11 @@ public final class CustomsDataCheck {
      * <p>No basta con mirar si el campo viene relleno: en el catálogo actual {@code product.title_zh}
      * quedó poblado con el título en español, así que el dato «está» y aun así la guía se rechaza.
      */
-    public static boolean tieneIdeogramas(String texto) {
-        if (texto == null || texto.isBlank()) {
+    public static boolean hasIdeograms(String text) {
+        if (text == null || text.isBlank()) {
             return false;
         }
-        return texto.codePoints().anyMatch(cp -> Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN);
+        return text.codePoints().anyMatch(cp -> Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN);
     }
 
     /**
@@ -72,25 +72,25 @@ public final class CustomsDataCheck {
      * <p>Es la comprobación de último momento: aquí los nombres y el peso ya se han buscado en el pedido,
      * en el producto y en la variante comprada, así que lo que falte aquí falta de verdad.
      */
-    public static List<CustomsField> faltantesEnLinea(String nombreIngles, String nombreChino, String hsCode,
-            double pesoUnitarioKg, double valorUnitario) {
-        List<CustomsField> faltantes = new ArrayList<>();
-        if (estaVacio(nombreIngles)) {
-            faltantes.add(CustomsField.ENGLISH_NAME);
+    public static List<CustomsField> missingInLine(String englishName, String chineseName, String hsCode,
+            double unitWeightKg, double unitValue) {
+        List<CustomsField> missingOnes = new ArrayList<>();
+        if (isBlankValue(englishName)) {
+            missingOnes.add(CustomsField.ENGLISH_NAME);
         }
-        if (!tieneIdeogramas(nombreChino)) {
-            faltantes.add(CustomsField.CHINESE_NAME);
+        if (!hasIdeograms(chineseName)) {
+            missingOnes.add(CustomsField.CHINESE_NAME);
         }
-        if (estaVacio(hsCode)) {
-            faltantes.add(CustomsField.HS_CODE);
+        if (isBlankValue(hsCode)) {
+            missingOnes.add(CustomsField.HS_CODE);
         }
-        if (pesoUnitarioKg <= 0) {
-            faltantes.add(CustomsField.UNIT_WEIGHT);
+        if (unitWeightKg <= 0) {
+            missingOnes.add(CustomsField.UNIT_WEIGHT);
         }
-        if (valorUnitario <= 0) {
-            faltantes.add(CustomsField.DECLARED_VALUE);
+        if (unitValue <= 0) {
+            missingOnes.add(CustomsField.DECLARED_VALUE);
         }
-        return faltantes;
+        return missingOnes;
     }
 
     /**
@@ -101,59 +101,59 @@ public final class CustomsDataCheck {
      * que la incluya salga con la declaración coja. Mirar solo la primera variante daría por bueno un
      * producto que falla en cuanto el cliente elige otra talla.
      */
-    public static List<CustomsField> faltantesDe(ProductEntity producto) {
-        List<CustomsField> faltantes = new ArrayList<>();
-        if (estaVacio(nombreIngles(producto))) {
-            faltantes.add(CustomsField.ENGLISH_NAME);
+    public static List<CustomsField> missingOf(ProductEntity product) {
+        List<CustomsField> missingOnes = new ArrayList<>();
+        if (isBlankValue(englishName(product))) {
+            missingOnes.add(CustomsField.ENGLISH_NAME);
         }
-        if (!tieneIdeogramas(nombreChino(producto))) {
-            faltantes.add(CustomsField.CHINESE_NAME);
+        if (!hasIdeograms(chineseName(product))) {
+            missingOnes.add(CustomsField.CHINESE_NAME);
         }
-        if (estaVacio(producto.getHsCode())) {
-            faltantes.add(CustomsField.HS_CODE);
+        if (isBlankValue(product.getHsCode())) {
+            missingOnes.add(CustomsField.HS_CODE);
         }
-        if (!tienePesoDeclarable(producto)) {
-            faltantes.add(CustomsField.UNIT_WEIGHT);
+        if (!hasDeclarableWeight(product)) {
+            missingOnes.add(CustomsField.UNIT_WEIGHT);
         }
-        if (!tienePrecioDeclarable(producto)) {
-            faltantes.add(CustomsField.DECLARED_VALUE);
+        if (!hasDeclarablePrice(product)) {
+            missingOnes.add(CustomsField.DECLARED_VALUE);
         }
-        return faltantes;
+        return missingOnes;
     }
 
     /**
      * Lo que el DESTINO exige de una ficha que llega por el bus para darla de alta ACTIVE: partida, país
      * de origen y un peso declarable. Es lo que, faltando, convierte un pedido cobrado en una guía
-     * rechazada; el resto de datos ({@link #faltantesDe(ProductEntity)}) se exige al anunciar, en origen.
+     * rechazada; el resto de datos ({@link #missingOf(ProductEntity)}) se exige al anunciar, en origen.
      *
      * <p>Se mira la ficha y no la entidad porque la decisión hay que tomarla ANTES de escribir nada: una
      * vez reconstruidas las variantes ya no hay vuelta atrás limpia.
      */
-    public static List<CustomsField> faltantesDeFicha(BulkProductDtoIn ficha) {
-        List<CustomsField> faltantes = new ArrayList<>();
-        if (estaVacio(ficha.getHsCode())) {
-            faltantes.add(CustomsField.HS_CODE);
+    public static List<CustomsField> missingInProductSheet(BulkProductDtoIn sheet) {
+        List<CustomsField> missingOnes = new ArrayList<>();
+        if (isBlankValue(sheet.getHsCode())) {
+            missingOnes.add(CustomsField.HS_CODE);
         }
-        if (estaVacio(ficha.getCountryOfOrigin())) {
-            faltantes.add(CustomsField.ORIGIN_COUNTRY);
+        if (isBlankValue(sheet.getCountryOfOrigin())) {
+            missingOnes.add(CustomsField.ORIGIN_COUNTRY);
         }
-        if (!tienePesoDeclarable(ficha)) {
-            faltantes.add(CustomsField.UNIT_WEIGHT);
+        if (!hasDeclarableWeight(sheet)) {
+            missingOnes.add(CustomsField.UNIT_WEIGHT);
         }
-        return faltantes;
+        return missingOnes;
     }
 
     /** Mismo criterio de peso que para la entidad: el del producto sirve a todas; si no, cada variante el suyo. */
-    private static boolean tienePesoDeclarable(BulkProductDtoIn ficha) {
-        if (esPositivo(ficha.getPackageWeightGrams()) || esPositivo(ficha.getWeightGrams())) {
+    private static boolean hasDeclarableWeight(BulkProductDtoIn sheet) {
+        if (isPositive(sheet.getPackageWeightGrams()) || isPositive(sheet.getWeightGrams())) {
             return true;
         }
-        List<BulkProductDtoIn.BulkVariant> variantes = ficha.getVariants();
-        if (variantes == null || variantes.isEmpty()) {
+        List<BulkProductDtoIn.BulkVariant> variants = sheet.getVariants();
+        if (variants == null || variants.isEmpty()) {
             return false;
         }
-        return variantes.stream()
-                .allMatch(v -> esPositivo(v.getPackageWeightGrams()) || esPositivo(v.getWeightGrams()));
+        return variants.stream()
+                .allMatch(v -> isPositive(v.getPackageWeightGrams()) || isPositive(v.getWeightGrams()));
     }
 
     /**
@@ -162,37 +162,37 @@ public final class CustomsDataCheck {
      * <p>Se enumeran TODOS de golpe, no el primero: corregirlos de uno en uno obliga a guardar, reintentar
      * y descubrir el siguiente, y con miles de referencias eso es inasumible.
      */
-    public static String describe(String queProducto, List<CustomsField> faltantes) {
-        List<String> etiquetas = new ArrayList<>();
-        for (CustomsField campo : faltantes) {
-            etiquetas.add(campo.etiqueta());
+    public static String describe(String whichProduct, List<CustomsField> missingOnes) {
+        List<String> labels = new ArrayList<>();
+        for (CustomsField campo : missingOnes) {
+            labels.add(campo.label());
         }
-        return queProducto + ": falta " + String.join(", ", etiquetas);
+        return whichProduct + ": falta " + String.join(", ", labels);
     }
 
     /** Título en inglés declarado: la traducción {@code en} del catálogo. */
-    private static String nombreIngles(ProductEntity producto) {
-        return tituloTraducido(producto, "en");
+    private static String englishName(ProductEntity product) {
+        return tituloTraducido(product, "en");
     }
 
     /**
      * Nombre chino declarable: la traducción {@code zh} del catálogo y, si no la hay, la columna
      * {@code title_zh}. En ambos casos tiene que llevar ideogramas de verdad.
      */
-    private static String nombreChino(ProductEntity producto) {
-        String traducido = tituloTraducido(producto, "zh");
-        if (tieneIdeogramas(traducido)) {
+    private static String chineseName(ProductEntity product) {
+        String traducido = tituloTraducido(product, "zh");
+        if (hasIdeograms(traducido)) {
             return traducido;
         }
-        return producto.getTitleZh();
+        return product.getTitleZh();
     }
 
-    private static String tituloTraducido(ProductEntity producto, String idioma) {
-        if (producto.getTranslations() == null) {
+    private static String tituloTraducido(ProductEntity product, String language) {
+        if (product.getTranslations() == null) {
             return null;
         }
-        for (ProductTranslationEntity traduccion : producto.getTranslations()) {
-            if (idioma.equalsIgnoreCase(traduccion.getLanguage()) && !estaVacio(traduccion.getTitle())) {
+        for (ProductTranslationEntity traduccion : product.getTranslations()) {
+            if (language.equalsIgnoreCase(traduccion.getLanguage()) && !isBlankValue(traduccion.getTitle())) {
                 return traduccion.getTitle();
             }
         }
@@ -205,39 +205,39 @@ public final class CustomsDataCheck {
      * <p>El peso del producto vale para todas; si no lo tiene, cada variante debe traer el suyo. Un
      * producto sin peso propio y sin variantes no tiene de dónde sacarlo.
      */
-    private static boolean tienePesoDeclarable(ProductEntity producto) {
-        if (esPositivo(producto.getPackageWeightGrams()) || esPositivo(producto.getWeightGrams())) {
+    private static boolean hasDeclarableWeight(ProductEntity product) {
+        if (isPositive(product.getPackageWeightGrams()) || isPositive(product.getWeightGrams())) {
             return true;
         }
-        List<ProductVariantEntity> variantes = producto.getVariants();
-        if (variantes == null || variantes.isEmpty()) {
+        List<ProductVariantEntity> variants = product.getVariants();
+        if (variants == null || variants.isEmpty()) {
             return false;
         }
-        return variantes.stream()
-                .allMatch(v -> esPositivo(v.getPackageWeightGrams()) || esPositivo(v.getWeightGrams()));
+        return variants.stream()
+                .allMatch(v -> isPositive(v.getPackageWeightGrams()) || isPositive(v.getWeightGrams()));
     }
 
     /** Mismo criterio para el valor declarado: el precio base sirve para todas, si no lo trae cada variante. */
-    private static boolean tienePrecioDeclarable(ProductEntity producto) {
-        if (esPositivo(producto.getBasePrice())) {
+    private static boolean hasDeclarablePrice(ProductEntity product) {
+        if (isPositive(product.getBasePrice())) {
             return true;
         }
-        List<ProductVariantEntity> variantes = producto.getVariants();
-        if (variantes == null || variantes.isEmpty()) {
+        List<ProductVariantEntity> variants = product.getVariants();
+        if (variants == null || variants.isEmpty()) {
             return false;
         }
-        return variantes.stream().allMatch(v -> esPositivo(v.getPrice()));
+        return variants.stream().allMatch(v -> isPositive(v.getPrice()));
     }
 
-    private static boolean esPositivo(Integer valor) {
+    private static boolean isPositive(Integer valor) {
         return valor != null && valor > 0;
     }
 
-    private static boolean esPositivo(BigDecimal valor) {
+    private static boolean isPositive(BigDecimal valor) {
         return valor != null && valor.signum() > 0;
     }
 
-    private static boolean estaVacio(String texto) {
-        return texto == null || texto.isBlank();
+    private static boolean isBlankValue(String text) {
+        return text == null || text.isBlank();
     }
 }

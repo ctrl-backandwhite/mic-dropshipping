@@ -13,7 +13,7 @@ import static org.mockito.Mockito.when;
 class PackOrderAlertSchedulerTest {
 
     @Test
-    void cadaDiaDelegaEnElServicioDeAvisos() {
+    void delegatesDailyToTheAlertService() {
         PackOrderAlertService alerts = mock(PackOrderAlertService.class);
 
         new PackOrderAlertScheduler(alerts).run();
@@ -22,7 +22,7 @@ class PackOrderAlertSchedulerTest {
     }
 
     @Test
-    void unFalloNoMataElCron() {
+    void aFailureDoesNotKillTheCron() {
         PackOrderAlertService alerts = mock(PackOrderAlertService.class);
         when(alerts.sendDailySummary()).thenThrow(new IllegalStateException("smtp"));
 
@@ -30,7 +30,7 @@ class PackOrderAlertSchedulerTest {
     }
 
     @Test
-    void correUnaVezAlDiaALasNueveDeMadridYElCronEsConfigurable() throws NoSuchMethodException {
+    void runsOnceADayAtNineMadridAndTheCronIsConfigurable() throws NoSuchMethodException {
         // Qué se rompería: sin zona, en un contenedor en UTC el aviso saldría a las 10:00/11:00 de Madrid.
         Scheduled scheduled = PackOrderAlertScheduler.class.getMethod("run").getAnnotation(Scheduled.class);
 

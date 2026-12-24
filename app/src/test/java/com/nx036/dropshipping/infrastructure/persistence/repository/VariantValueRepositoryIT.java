@@ -126,31 +126,31 @@ class VariantValueRepositoryIT extends PersistenceITBase {
      * responde 403 al enlazarlas desde otra web, y en la ficha salían rotas.
      */
     @Test
-    void requeueFailed_limpiaSoloLoQueFalloHaceYaUnRato() {
-        Instant hace1h = Instant.parse("2026-09-18T11:00:00Z");
-        Instant haceNada = Instant.parse("2026-09-18T11:59:00Z");
-        Instant corte = Instant.parse("2026-09-18T11:55:00Z");
-        VariantValueEntity vieja = values.save(value("roja", "https://src/r.jpg", null, hace1h));
-        VariantValueEntity reciente = values.save(value("azul", "https://src/a.jpg", null, haceNada));
+    void requeueFailed_clearsOnlyWhatFailedAWhileAgo() {
+        Instant oneHourAgo = Instant.parse("2026-09-18T11:00:00Z");
+        Instant justNow = Instant.parse("2026-09-18T11:59:00Z");
+        Instant cutoff = Instant.parse("2026-09-18T11:55:00Z");
+        VariantValueEntity oldOne = values.save(value("roja", "https://src/r.jpg", null, oneHourAgo));
+        VariantValueEntity recent = values.save(value("azul", "https://src/a.jpg", null, justNow));
         VariantValueEntity sana = values.save(value("verde", "https://src/v.jpg", null, null));
 
-        int tocadas = values.requeueFailed(corte, 100);
+        int touched = values.requeueFailed(cutoff, 100);
 
-        assertThat(tocadas).isEqualTo(1);
+        assertThat(touched).isEqualTo(1);
         em.clear();
-        assertThat(values.findById(vieja.getId()).orElseThrow().getImageMirrorFailedAt()).isNull();
-        assertThat(values.findById(reciente.getId()).orElseThrow().getImageMirrorFailedAt())
+        assertThat(values.findById(oldOne.getId()).orElseThrow().getImageMirrorFailedAt()).isNull();
+        assertThat(values.findById(recent.getId()).orElseThrow().getImageMirrorFailedAt())
                 .as("lo que acaba de fallar espera su turno: reintentarlo ya repetiría la avalancha")
-                .isEqualTo(haceNada);
+                .isEqualTo(justNow);
         assertThat(values.findById(sana.getId()).orElseThrow().getImageMirrorFailedAt()).isNull();
     }
 
     /** El tope existe para no reencolar decenas de miles de golpe, que es lo que tumbó el espejado. */
     @Test
-    void requeueFailed_respetaElTope() {
-        Instant hace1h = Instant.parse("2026-09-18T11:00:00Z");
+    void requeueFailed_respectsTheCap() {
+        Instant oneHourAgo = Instant.parse("2026-09-18T11:00:00Z");
         for (int i = 0; i < 5; i++) {
-            values.save(value("c" + i, "https://src/" + i + ".jpg", null, hace1h));
+            values.save(value("c" + i, "https://src/" + i + ".jpg", null, oneHourAgo));
         }
 
         assertThat(values.requeueFailed(Instant.parse("2026-09-18T11:55:00Z"), 2)).isEqualTo(2);
@@ -158,15 +158,15 @@ class VariantValueRepositoryIT extends PersistenceITBase {
 
     /** Y tras limpiarla, el barrido vuelve a verlas: es la mitad que faltaba del arreglo. */
     @Test
-    void trasElReintentoElBarridoVuelveAVerlas() {
-        Instant hace1h = Instant.parse("2026-09-18T11:00:00Z");
-        VariantValueEntity fallida = values.save(value("roja", "https://src/r.jpg", null, hace1h));
+    void afterTheRetryTheSweepSeesThemAgain() {
+        Instant oneHourAgo = Instant.parse("2026-09-18T11:00:00Z");
+        VariantValueEntity failed = values.save(value("roja", "https://src/r.jpg", null, oneHourAgo));
         assertThat(values.findNeedingImageMirror(PUBLIC_PREFIX, PageRequest.of(0, 50))).isEmpty();
 
         values.requeueFailed(Instant.parse("2026-09-18T11:55:00Z"), 100);
         em.clear();
 
         assertThat(values.findNeedingImageMirror(PUBLIC_PREFIX, PageRequest.of(0, 50)))
-                .extracting(VariantValueEntity::getId).containsExactly(fallida.getId());
+                .extracting(VariantValueEntity::getId).containsExactly(failed.getId());
     }
 }

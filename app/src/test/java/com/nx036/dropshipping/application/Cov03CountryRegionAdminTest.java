@@ -44,15 +44,15 @@ class Cov03CountryRegionAdminTest {
     @InjectMocks
     CountryTaxService service;
 
-    private static CountryRegionEntity region(String pais, String codigo, Integer bps, boolean activa) {
+    private static CountryRegionEntity region(String pais, String codigo, Integer bps, boolean active) {
         return CountryRegionEntity.builder().countryCode(pais).regionCode(codigo).regionName(codigo).rateBps(bps)
-                .active(activa).build();
+                .active(active).build();
     }
 
     /* ==================== regiones para el checkout ==================== */
 
     @Test
-    void elDesplegableDelCheckoutSoloPideLasRegionesActivas() {
+    void theCheckoutDropdownOnlyAsksForActiveRegions() {
         CountryRegionEntity ca = region("US", "CA", 725, true);
         when(regionRepository.findByCountryCodeIgnoreCaseAndActiveTrueOrderByPositionAscRegionNameAsc("US"))
                 .thenReturn(List.of(ca));
@@ -61,7 +61,7 @@ class Cov03CountryRegionAdminTest {
     }
 
     @Test
-    void sinPaisNoHayRegionesQueOfrecerYNoSeConsultaLaBaseDeDatos() {
+    void withoutACountryThereAreNoRegionsAndTheDbIsNotQueried() {
         assertThat(service.regionsFor(null)).isEmpty();
         assertThat(service.regionsFor("   ")).isEmpty();
         verify(regionRepository, never())
@@ -71,35 +71,35 @@ class Cov03CountryRegionAdminTest {
     /* ==================== administración de regiones ==================== */
 
     @Test
-    void elAdminVeTambienLasRegionesDesactivadasParaPoderReactivarlas() {
-        CountryRegionEntity inactiva = region("US", "NY", 400, false);
+    void theAdminAlsoSeesDisabledRegionsToReactivateThem() {
+        CountryRegionEntity inactive = region("US", "NY", 400, false);
         when(regionRepository.findByCountryCodeIgnoreCaseOrderByPositionAscRegionNameAsc("US"))
-                .thenReturn(List.of(inactiva));
+                .thenReturn(List.of(inactive));
 
-        assertThat(service.listRegionsAdmin("US")).containsExactly(inactiva);
+        assertThat(service.listRegionsAdmin("US")).containsExactly(inactive);
         assertThat(service.listRegionsAdmin(null)).isEmpty();
         assertThat(service.listRegionsAdmin("  ")).isEmpty();
     }
 
     @Test
-    void unaRegionNuevaSeGuardaConLosCodigosNormalizadosAMayusculas() {
+    void aNewRegionIsSavedWithUppercaseCodes() {
         // Si el código se guardara como lo escribe el administrador, la dirección "us/ca" no encontraría
         // su tasa y se cobraría el IVA nacional.
         when(regionRepository.findByCountryCodeIgnoreCaseAndRegionCodeIgnoreCase("US", "CA"))
                 .thenReturn(Optional.empty());
         when(regionRepository.save(any(CountryRegionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        CountryRegionEntity guardada = service.regionUpsert(" us ", " ca ", "California", 725, true, 3);
+        CountryRegionEntity stored = service.regionUpsert(" us ", " ca ", "California", 725, true, 3);
 
-        assertThat(guardada.getCountryCode()).isEqualTo("US");
-        assertThat(guardada.getRegionCode()).isEqualTo("CA");
-        assertThat(guardada.getRegionName()).isEqualTo("California");
-        assertThat(guardada.getRateBps()).isEqualTo(725);
-        assertThat(guardada.getPosition()).isEqualTo(3);
+        assertThat(stored.getCountryCode()).isEqualTo("US");
+        assertThat(stored.getRegionCode()).isEqualTo("CA");
+        assertThat(stored.getRegionName()).isEqualTo("California");
+        assertThat(stored.getRateBps()).isEqualTo(725);
+        assertThat(stored.getPosition()).isEqualTo(3);
     }
 
     @Test
-    void unaRegionSinTasaPropiaSeGuardaConTasaNulaParaHeredarLaNacional() {
+    void aRegionWithoutOwnRateIsSavedAsNullToInheritTheNationalOne() {
         // Nulo y cero NO son lo mismo: cero significa "aquí no se cobra impuesto" y nulo "usa el del país".
         when(regionRepository.findByCountryCodeIgnoreCaseAndRegionCodeIgnoreCase("ES", "MD"))
                 .thenReturn(Optional.empty());
@@ -109,7 +109,7 @@ class Cov03CountryRegionAdminTest {
     }
 
     @Test
-    void unaTasaDeRegionNegativaSeCorrigeACeroYNoDevuelveDinero() {
+    void aNegativeRegionRateIsFixedToZeroAndGivesNoMoneyBack() {
         when(regionRepository.findByCountryCodeIgnoreCaseAndRegionCodeIgnoreCase("US", "OR"))
                 .thenReturn(Optional.empty());
         when(regionRepository.save(any(CountryRegionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -118,23 +118,23 @@ class Cov03CountryRegionAdminTest {
     }
 
     @Test
-    void editarUnaRegionExistenteNoCreaOtraNiPierdeSuPosicion() {
-        CountryRegionEntity existente = region("US", "CA", 725, true);
-        existente.setPosition(7);
+    void editingARegionNeitherCreatesAnotherNorLosesItsPosition() {
+        CountryRegionEntity existing = region("US", "CA", 725, true);
+        existing.setPosition(7);
         when(regionRepository.findByCountryCodeIgnoreCaseAndRegionCodeIgnoreCase("US", "CA"))
-                .thenReturn(Optional.of(existente));
+                .thenReturn(Optional.of(existing));
         when(regionRepository.save(any(CountryRegionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        CountryRegionEntity guardada = service.regionUpsert("US", "CA", "California", 800, false, null);
+        CountryRegionEntity stored = service.regionUpsert("US", "CA", "California", 800, false, null);
 
-        assertThat(guardada).isSameAs(existente);
-        assertThat(guardada.getRateBps()).isEqualTo(800);
-        assertThat(guardada.isActive()).isFalse();
-        assertThat(guardada.getPosition()).isEqualTo(7); // sin posición indicada se conserva la que tenía
+        assertThat(stored).isSameAs(existing);
+        assertThat(stored.getRateBps()).isEqualTo(800);
+        assertThat(stored.isActive()).isFalse();
+        assertThat(stored.getPosition()).isEqualTo(7); // sin posición indicada se conserva la que tenía
     }
 
     @Test
-    void borrarUnaRegionQueNoExisteDaNoEncontradoEnLugarDeNoHacerNada() {
+    void deletingAMissingRegionReturnsNotFoundInsteadOfDoingNothing() {
         when(regionRepository.findByCountryCodeIgnoreCaseAndRegionCodeIgnoreCase("US", "ZZ"))
                 .thenReturn(Optional.empty());
 
@@ -142,7 +142,7 @@ class Cov03CountryRegionAdminTest {
     }
 
     @Test
-    void borrarUnaRegionExistenteLaEliminaDeVerdad() {
+    void deletingAnExistingRegionReallyRemovesIt() {
         CountryRegionEntity ca = region("US", "CA", 725, true);
         when(regionRepository.findByCountryCodeIgnoreCaseAndRegionCodeIgnoreCase("US", "CA"))
                 .thenReturn(Optional.of(ca));
@@ -155,7 +155,7 @@ class Cov03CountryRegionAdminTest {
     /* ==================== administración de tasas nacionales ==================== */
 
     @Test
-    void elListadoDeTasasSaleOrdenadoPorCodigoDePais() {
+    void theRateListIsSortedByCountryCode() {
         CountryTaxRateEntity es = CountryTaxRateEntity.builder().countryCode("ES").rateBps(2100).active(true).build();
         when(repository.findAllByOrderByCountryCodeAsc()).thenReturn(List.of(es));
 
@@ -163,22 +163,22 @@ class Cov03CountryRegionAdminTest {
     }
 
     @Test
-    void editarLaTasaDeUnPaisReutilizaSuFilaYNoDuplicaElPais() {
+    void editingACountryRateReusesItsRowAndDoesNotDuplicateTheCountry() {
         // Dos filas para el mismo país harían que el IVA aplicado dependiera de cuál se leyera primero.
-        CountryTaxRateEntity existente = CountryTaxRateEntity.builder().countryCode("ES").rateBps(2100).active(true)
+        CountryTaxRateEntity existing = CountryTaxRateEntity.builder().countryCode("ES").rateBps(2100).active(true)
                 .build();
-        when(repository.findByCountryCodeIgnoreCase("ES")).thenReturn(Optional.of(existente));
+        when(repository.findByCountryCodeIgnoreCase("ES")).thenReturn(Optional.of(existing));
         when(repository.save(any(CountryTaxRateEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        CountryTaxRateEntity guardada = service.upsert("es", "IVA reducido", 1000, false);
+        CountryTaxRateEntity stored = service.upsert("es", "IVA reducido", 1000, false);
 
-        assertThat(guardada).isSameAs(existente);
-        assertThat(guardada.getRateBps()).isEqualTo(1000);
-        assertThat(guardada.isActive()).isFalse();
+        assertThat(stored).isSameAs(existing);
+        assertThat(stored.getRateBps()).isEqualTo(1000);
+        assertThat(stored.isActive()).isFalse();
     }
 
     @Test
-    void borrarLaTasaDeUnPaisExistenteLaEliminaDeVerdad() {
+    void deletingTheRateOfAnExistingCountryReallyRemovesIt() {
         CountryTaxRateEntity es = CountryTaxRateEntity.builder().countryCode("ES").rateBps(2100).active(true).build();
         when(repository.findByCountryCodeIgnoreCase("ES")).thenReturn(Optional.of(es));
 

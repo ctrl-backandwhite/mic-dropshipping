@@ -56,14 +56,14 @@ class Cov02ObjectStorageServiceTest {
         ReflectionTestUtils.setField(service, "publicUrl", PUBLIC_URL);
     }
 
-    private void conCliente() {
+    private void withClient() {
         ReflectionTestUtils.setField(service, "client", client);
     }
 
     /* ============ arranque ============ */
 
     @Test
-    void sinConfiguracionElAlmacenQuedaDesactivadoPeroLaAplicacionArranca() {
+    void withoutConfigurationStorageIsDisabledButTheAppStarts() {
         ReflectionTestUtils.setField(service, "enabled", false);
 
         service.init();
@@ -72,7 +72,7 @@ class Cov02ObjectStorageServiceTest {
     }
 
     @Test
-    void faltaElSecretoYNoSeConstruyeCliente() {
+    void theSecretIsMissingAndNoClientIsBuilt() {
         // Con endpoint pero sin credencial no se puede firmar nada: mejor desactivado que a medias.
         ReflectionTestUtils.setField(service, "endpoint", "http://minio:9000");
         ReflectionTestUtils.setField(service, "secretKey", "  ");
@@ -83,7 +83,7 @@ class Cov02ObjectStorageServiceTest {
     }
 
     @Test
-    void unEndpointInvalidoNoTumbaElArranqueSoloDejaElAlmacenApagado() {
+    void anInvalidEndpointDoesNotBreakStartupOnlyDisablesStorage() {
         // Puerto fuera de rango: el SDK lo rechaza al construir, sin llegar a intentar conexión alguna.
         ReflectionTestUtils.setField(service, "endpoint", "http://minio:99999");
         ReflectionTestUtils.setField(service, "secretKey", "secreto");
@@ -96,17 +96,17 @@ class Cov02ObjectStorageServiceTest {
     }
 
     @Test
-    void publicUrlDevuelveLaConfiguradaTalCual() {
+    void publicUrlReturnsTheConfiguredOneAsIs() {
         assertThat(service.publicUrl()).isEqualTo(PUBLIC_URL);
     }
 
     /* ============ subida ============ */
 
     @Test
-    void subirDevuelveLaUrlPublicaSinDuplicarLaBarraSeparadora() {
+    void uploadingReturnsThePublicUrlWithoutADoubleSlash() {
         // La URL pública puede venir con barra final de la configuración; el resultado no puede llevar "//".
         ReflectionTestUtils.setField(service, "publicUrl", PUBLIC_URL + "///");
-        conCliente();
+        withClient();
 
         String url = service.upload("a/b.jpg", new byte[]{1, 2, 3}, "image/jpeg");
 
@@ -114,8 +114,8 @@ class Cov02ObjectStorageServiceTest {
     }
 
     @Test
-    void subirConservaElTipoDeContenidoIndicado() throws Exception {
-        conCliente();
+    void uploadingKeepsTheGivenContentType() throws Exception {
+        withClient();
         ArgumentCaptor<PutObjectArgs> captor = ArgumentCaptor.forClass(PutObjectArgs.class);
 
         service.upload("fotos/a.jpg", new byte[]{1, 2, 3}, "image/jpeg");
@@ -127,9 +127,9 @@ class Cov02ObjectStorageServiceTest {
     }
 
     @Test
-    void subirSinTipoDeContenidoNoRompeLaSubida() throws Exception {
+    void uploadingWithoutContentTypeDoesNotBreakTheUpload() throws Exception {
         // El SDK rechaza un content-type en blanco: el servicio debe sustituirlo antes de llegar a él.
-        conCliente();
+        withClient();
         ArgumentCaptor<PutObjectArgs> captor = ArgumentCaptor.forClass(PutObjectArgs.class);
 
         String url = service.upload("c.bin", new byte[]{9}, "  ");
@@ -140,30 +140,30 @@ class Cov02ObjectStorageServiceTest {
     }
 
     @Test
-    void subirTraduceLosNueveFallosDelSdkAUnaSolaExcepcionDeAlmacen() throws Exception {
-        conCliente();
+    void uploadingTranslatesTheNineSdkFailuresIntoOneStorageException() throws Exception {
+        withClient();
         when(client.putObject(any(PutObjectArgs.class))).thenThrow(new IOException("red caída"));
-        byte[] datos = new byte[]{1};
+        byte[] data = new byte[]{1};
 
-        assertThatThrownBy(() -> service.upload("x.jpg", datos, "image/jpeg"))
+        assertThatThrownBy(() -> service.upload("x.jpg", data, "image/jpeg"))
                 .isInstanceOf(ObjectStorageException.class).hasMessageContaining("x.jpg");
     }
 
     /* ============ descarga ============ */
 
     @Test
-    void descargarDevuelveLosBytesDelObjeto() throws Exception {
-        conCliente();
-        GetObjectResponse respuesta = mock(GetObjectResponse.class);
-        when(respuesta.readAllBytes()).thenReturn(new byte[]{7, 7});
-        when(client.getObject(any(GetObjectArgs.class))).thenReturn(respuesta);
+    void downloadingReturnsTheObjectBytes() throws Exception {
+        withClient();
+        GetObjectResponse reply = mock(GetObjectResponse.class);
+        when(reply.readAllBytes()).thenReturn(new byte[]{7, 7});
+        when(client.getObject(any(GetObjectArgs.class))).thenReturn(reply);
 
         assertThat(service.download("foto.jpg")).containsExactly(7, 7);
     }
 
     @Test
-    void descargarUnObjetoQueNoExisteLanzaExcepcionDeAlmacen() throws Exception {
-        conCliente();
+    void downloadingAMissingObjectThrowsAStorageException() throws Exception {
+        withClient();
         when(client.getObject(any(GetObjectArgs.class))).thenThrow(new IOException("404"));
 
         assertThatThrownBy(() -> service.download("no-existe.jpg")).isInstanceOf(ObjectStorageException.class);
@@ -172,14 +172,14 @@ class Cov02ObjectStorageServiceTest {
     /* ============ bytes desde la URL pública ============ */
 
     @Test
-    void sinClienteNoHayBytesPeroTampocoNulo() {
+    void withoutClientThereAreNoBytesButNoNullEither() {
         // Quien incrusta la imagen en el email no debe defenderse de un nulo: vacío significa "no hay foto".
         assertThat(service.bytesFromPublicUrl("http://cdn.local/product-images/a.jpg")).isEmpty();
     }
 
     @Test
-    void urlNulaVaciaOSinUrlPublicaConfiguradaDevuelvenVacio() {
-        conCliente();
+    void nullOrEmptyUrlOrNoConfiguredPublicUrlReturnEmpty() {
+        withClient();
 
         assertThat(service.bytesFromPublicUrl(null)).isEmpty();
         assertThat(service.bytesFromPublicUrl("   ")).isEmpty();
@@ -189,20 +189,20 @@ class Cov02ObjectStorageServiceTest {
     }
 
     @Test
-    void unaUrlExternaNoSeIntentaLeerDeNuestroBucket() throws Exception {
+    void anExternalUrlIsNotReadFromOurBucket() throws Exception {
         // Las imágenes que aún apuntan a alicdn no están espejadas: pedirlas al bucket sería un 404 inútil.
-        conCliente();
+        withClient();
 
         assertThat(service.bytesFromPublicUrl("https://cbu01.alicdn.com/img/a.jpg")).isEmpty();
         verify(client, never()).getObject(any(GetObjectArgs.class));
     }
 
     @Test
-    void deLaUrlPublicaSeDerivaLaClaveYSeLeePorElEndpointInterno() throws Exception {
-        conCliente();
-        GetObjectResponse respuesta = mock(GetObjectResponse.class);
-        when(respuesta.readAllBytes()).thenReturn(new byte[]{5});
-        when(client.getObject(any(GetObjectArgs.class))).thenReturn(respuesta);
+    void theKeyIsDerivedFromThePublicUrlAndReadViaTheInternalEndpoint() throws Exception {
+        withClient();
+        GetObjectResponse reply = mock(GetObjectResponse.class);
+        when(reply.readAllBytes()).thenReturn(new byte[]{5});
+        when(client.getObject(any(GetObjectArgs.class))).thenReturn(reply);
         ArgumentCaptor<GetObjectArgs> captor = ArgumentCaptor.forClass(GetObjectArgs.class);
 
         byte[] bytes = service.bytesFromPublicUrl(PUBLIC_URL + "/1688/abc/0.jpg");
@@ -213,8 +213,8 @@ class Cov02ObjectStorageServiceTest {
     }
 
     @Test
-    void siElObjetoNoSePuedeLeerSeDevuelveVacioEnVezDePropagarElFallo() throws Exception {
-        conCliente();
+    void ifTheObjectCannotBeReadEmptyIsReturnedInsteadOfPropagating() throws Exception {
+        withClient();
         when(client.getObject(any(GetObjectArgs.class))).thenThrow(new IOException("roto"));
 
         assertThat(service.bytesFromPublicUrl(PUBLIC_URL + "/roto.jpg")).isEmpty();
@@ -223,26 +223,26 @@ class Cov02ObjectStorageServiceTest {
     /* ============ listado de claves ============ */
 
     @Test
-    void listarClavesSinClienteDevuelveConjuntoVacio() {
+    void listingKeysWithoutClientReturnsAnEmptySet() {
         assertThat(service.listKeys()).isEmpty();
     }
 
     @Test
-    void listarClavesDevuelveLosNombresDeObjetoDelBucket() {
-        conCliente();
+    void listingKeysReturnsTheBucketObjectNames() {
+        withClient();
         Item item = mock(Item.class);
         when(item.objectName()).thenReturn("1688/abc/0.jpg");
         when(client.listObjects(any(ListObjectsArgs.class))).thenReturn(List.of(new Result<>(item)));
 
-        Set<String> claves = service.listKeys();
+        Set<String> keys = service.listKeys();
 
-        assertThat(claves).containsExactly("1688/abc/0.jpg");
+        assertThat(keys).containsExactly("1688/abc/0.jpg");
     }
 
     @Test
-    void siElListadoFallaAMitadSeDevuelveLoLeidoHastaEseMomento() {
+    void ifListingFailsMidwayWhatWasReadSoFarIsReturned() {
         // Verificar qué imágenes existen no puede abortar por un objeto ilegible del bucket.
-        conCliente();
+        withClient();
         Item ok = mock(Item.class);
         when(ok.objectName()).thenReturn("bien.jpg");
         when(client.listObjects(any(ListObjectsArgs.class)))
@@ -252,11 +252,11 @@ class Cov02ObjectStorageServiceTest {
     }
 
     @Test
-    void soloEsDeNuestroAlmacenLoQueCuelgaDeSuDireccionPublica() {
-        assertThat(service.esDeNuestroAlmacen(PUBLIC_URL + "/media/ab/c.webp")).isTrue();
-        assertThat(service.esDeNuestroAlmacen("https://cbu01.alicdn.com/img/c.jpg")).isFalse();
-        assertThat(service.esDeNuestroAlmacen(PUBLIC_URL + ".ejemplo.com/c.webp")).isFalse();
-        assertThat(service.esDeNuestroAlmacen("javascript:alert(1)")).isFalse();
-        assertThat(service.esDeNuestroAlmacen(null)).isFalse();
+    void onlyWhatHangsFromItsPublicAddressBelongsToOurStorage() {
+        assertThat(service.isFromOurWarehouse(PUBLIC_URL + "/media/ab/c.webp")).isTrue();
+        assertThat(service.isFromOurWarehouse("https://cbu01.alicdn.com/img/c.jpg")).isFalse();
+        assertThat(service.isFromOurWarehouse(PUBLIC_URL + ".ejemplo.com/c.webp")).isFalse();
+        assertThat(service.isFromOurWarehouse("javascript:alert(1)")).isFalse();
+        assertThat(service.isFromOurWarehouse(null)).isFalse();
     }
 }

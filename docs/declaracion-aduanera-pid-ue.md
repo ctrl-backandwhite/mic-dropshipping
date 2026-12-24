@@ -8,7 +8,7 @@ como obligatorios, pero sin ellos la aduana retiene el paquete. Guía: `docs/yun
 
 ## Qué se manda
 
-Lo calcula `application/service/IdentificadoresDeProducto` (puro) a partir del producto y la variante:
+Lo calcula `application/service/ProductIdentifiers` (puro) a partir del producto y la variante:
 
 | Campo | Valor | Fuente |
 |---|---|---|
@@ -23,7 +23,7 @@ omite; si lo que es de relleno es el `externalId` del producto, el PID queda vac
 
 ## Fusión de líneas
 
-`DeclaracionDelPedido` fusiona artículos por partida + descripción + origen (la misma clave del derecho de
+`OrderDeclaration` fusiona artículos por partida + descripción + origen (la misma clave del derecho de
 3 EUR). Al fusionar, `mpid`/`nspid`/`spid` concatenan los valores **distintos**, en orden, separados por
 coma. Si un campo pasara de **2350 caracteres**, la línea fusionada se parte en tantas como haga falta;
 cada trozo conserva su cantidad y su valor (el total declarado no cambia).
@@ -33,7 +33,7 @@ cada trozo conserva su cantidad y su valor (el total declarado no cambia).
 
 ## Declaración por bulto
 
-Cada guía declara **lo que lleva ese bulto**: `DeclaracionDelPedido.lineasDeBulto(order, bin)` construye las
+Cada guía declara **lo que lleva ese bulto**: `OrderDeclaration.lineasDeBulto(order, bin)` construye las
 líneas desde las unidades del bulto (cantidad = unidades del artículo en él, valor = su precio × unidades,
 PID = los de esos artículos), fusionadas con la misma clave que `lineasDe`. Antes se recortaban las líneas
 fusionadas del pedido indexándolas con el índice de artículo de las unidades; si una fusión (o la partida
@@ -45,7 +45,7 @@ con las líneas declaradas (solo una partición por 2350, caso extremo, añadir�
 ## Bloqueo antes de emitir
 
 `YunExpressFulfillmentService.requireCompleteCustoms` corta con **fallo PERMANENTE** un envío a un país de
-la UE (`UnionEuropea`) cuyas líneas no lleven `mpid` o `nspid`, con el motivo «sin identificador M-PID
+la UE (`EuropeanUnion`) cuyas líneas no lleven `mpid` o `nspid`, con el motivo «sin identificador M-PID
 (mpid), obligatorio en la UE: <sku>». Es la red de seguridad: con `externalId` obligatorio no debería
 ocurrir.
 
@@ -69,5 +69,5 @@ Variante sin `supplierSkuId`: `"nspid":"1688-1000019252366"`. Sin GTIN válido n
 
 ## Pruebas
 
-`IdentificadoresDeProductoTest`, `YunExpressRequestsTest`, `YunExpressDeclarationSourcesTest`,
-`YunExpressDeclaracionAgrupadaTest`, `YunExpressCustomsBloqueoTest`, `ShipmentDeclarationPersistenceIT`.
+`ProductIdentifiersTest`, `YunExpressRequestsTest`, `YunExpressDeclarationSourcesTest`,
+`YunExpressGroupedDeclarationTest`, `YunExpressCustomsBlockTest`, `ShipmentDeclarationPersistenceIT`.

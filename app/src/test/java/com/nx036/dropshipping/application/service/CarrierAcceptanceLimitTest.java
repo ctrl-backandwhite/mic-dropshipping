@@ -57,7 +57,7 @@ class CarrierAcceptanceLimitTest {
                 .thenAnswer(inv -> inv.getArgument(0, BigDecimal.class).multiply(EUR_USD));
     }
 
-    private void reglaEspanola(String maxAmount, String maxCurrency, String altAmount, String altCurrency) {
+    private void spanishRule(String maxAmount, String maxCurrency, String altAmount, String altCurrency) {
         CountryCustomsRuleEntity r = new CountryCustomsRuleEntity();
         r.setCountryCode("ES");
         r.setTaxMode("DDP");
@@ -74,75 +74,75 @@ class CarrierAcceptanceLimitTest {
         when(repository.findByCountryCodeIgnoreCase("ES")).thenReturn(Optional.of(r));
     }
 
-    private CustomsValuation valorar(int intrinsicCents) {
+    private CustomsValuation evaluate(int intrinsicCents) {
         return service.valuate("ES", intrinsicCents, 0, List.of());
     }
 
     @Test
     @DisplayName("el borde exacto del transportista se bloquea aunque siga dentro del régimen fiscal")
-    void bloqueaEnElBordeExactoDelTransportista() {
-        reglaEspanola("150.00", "EUR", "0", "USD");
+    void blocksAtTheCarriersExactEdge() {
+        spanishRule("150.00", "EUR", "0", "USD");
 
         // 150 EUR × 1,10 = 165,00 USD. El transportista rechaza a partir de ahí, inclusive.
-        CustomsValuation enElBorde = valorar(16_500);
+        CustomsValuation atTheEdge = evaluate(16_500);
 
-        assertThat(enElBorde.blocked()).isTrue();
+        assertThat(atTheEdge.blocked()).isTrue();
         // Y sin embargo NO excede la franquicia fiscal: sigue siendo un envío de bajo valor.
-        assertThat(enElBorde.deMinimisExceeded()).isFalse();
+        assertThat(atTheEdge.deMinimisExceeded()).isFalse();
     }
 
     @Test
     @DisplayName("un céntimo por debajo del tope del transportista sí se acepta")
-    void aceptaJustoPorDebajoDelTope() {
-        reglaEspanola("150.00", "EUR", "0", "USD");
+    void acceptsJustBelowTheCap() {
+        spanishRule("150.00", "EUR", "0", "USD");
 
-        assertThat(valorar(16_499).blocked()).isFalse();
+        assertThat(evaluate(16_499).blocked()).isFalse();
     }
 
     @Test
     @DisplayName("cuando hay dos topes gana el más restrictivo")
-    void ganaElTopeMasRestrictivo() {
+    void theMostRestrictiveCapWins() {
         // 150 EUR = 165 USD, pero el contrato impone además 155 USD: manda el segundo.
-        reglaEspanola("150.00", "EUR", "155.00", "USD");
+        spanishRule("150.00", "EUR", "155.00", "USD");
 
-        assertThat(valorar(15_500).blocked()).isTrue();
-        assertThat(valorar(15_499).blocked()).isFalse();
+        assertThat(evaluate(15_500).blocked()).isTrue();
+        assertThat(evaluate(15_499).blocked()).isFalse();
     }
 
     @Test
     @DisplayName("el mensaje enseña el tope que de verdad bloqueó, no el fiscal")
-    void elMensajeEnsenaElTopeQueBloqueo() {
-        reglaEspanola("150.00", "EUR", "155.00", "USD");
+    void theMessageShowsTheCapThatBlocked() {
+        spanishRule("150.00", "EUR", "155.00", "USD");
 
         // Bloquea el tope del transportista en dólares: decir «supera 150 EUR» sobre un pedido de
         // 155 USD (=140,90 EUR) sería contradictorio para quien lo lee.
-        assertThat(valorar(15_500).deMinimisLabel()).isEqualTo("155 USD");
+        assertThat(evaluate(15_500).deMinimisLabel()).isEqualTo("155 USD");
 
         // Y cuando el bloqueo es fiscal, se sigue enseñando la franquicia del país.
-        reglaEspanola("0", "USD", "0", "USD");
-        assertThat(valorar(16_502).deMinimisLabel()).isEqualTo("150 EUR");
+        spanishRule("0", "USD", "0", "USD");
+        assertThat(evaluate(16_502).deMinimisLabel()).isEqualTo("150 EUR");
     }
 
     @Test
     @DisplayName("sin límite configurado el transportista no bloquea nada")
-    void sinLimiteNoBloquea() {
+    void withoutLimitItDoesNotBlock() {
         // 0 = no configurado, igual que en el resto de la tabla: no se inventa un tope que nadie ha dado.
-        reglaEspanola("0", "USD", "0", "USD");
+        spanishRule("0", "USD", "0", "USD");
 
         // 160 USD: por debajo de la franquicia (150 EUR = 165 USD), así que tampoco entra el bloqueo
         // fiscal y se ve el efecto de no tener límite de transportista.
-        assertThat(valorar(16_000).blocked()).isFalse();
+        assertThat(evaluate(16_000).blocked()).isFalse();
     }
 
     @Test
     @DisplayName("el bloqueo por umbral fiscal sigue funcionando por su cuenta")
-    void elBloqueoFiscalSigueVivo() {
-        reglaEspanola("0", "USD", "0", "USD");
+    void theTaxBlockIsStillInForce() {
+        spanishRule("0", "USD", "0", "USD");
 
         // 150,01 EUR = 165,011 USD → excede la franquicia y la política del país es BLOCK.
-        CustomsValuation excedido = valorar(16_502);
+        CustomsValuation exceeded = evaluate(16_502);
 
-        assertThat(excedido.deMinimisExceeded()).isTrue();
-        assertThat(excedido.blocked()).isTrue();
+        assertThat(exceeded.deMinimisExceeded()).isTrue();
+        assertThat(exceeded.blocked()).isTrue();
     }
 }

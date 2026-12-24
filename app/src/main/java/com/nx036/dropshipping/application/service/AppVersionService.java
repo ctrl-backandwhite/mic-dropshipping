@@ -22,7 +22,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class AppVersionService {
 
-    private static final Set<String> PLATAFORMAS = Set.of("android", "ios");
+    private static final Set<String> PLATFORMS = Set.of("android", "ios");
 
     private final AppReleaseRepository releases;
 
@@ -45,7 +45,7 @@ public class AppVersionService {
     @Transactional
     public AppVersion update(String platform, Integer latest, Integer min, String storeUrl, String updatedBy) {
         String clave = normaliza(platform);
-        if (clave == null || !PLATAFORMAS.contains(clave)) {
+        if (clave == null || !PLATFORMS.contains(clave)) {
             throw new ArgumentException("La plataforma debe ser android o ios");
         }
         if (latest == null || min == null || latest < 0 || min < 0) {

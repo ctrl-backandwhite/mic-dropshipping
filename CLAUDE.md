@@ -125,6 +125,10 @@ que no existe en el código, y cualquiera que integrara siguiéndolo no encontra
 
 - **Imports, no nombres completos en línea.** Se importa la clase; no se escribe el paquete entero
   dentro del código.
+- **Nombres en inglés**: clases, métodos, variables, módulos y pruebas, con el vocabulario de `docs/GLOSARIO.md`. Comentarios,
+  documentación y `@DisplayName`, en español. No se tocan los nombres que salen del código: JSON, columnas, enums guardados.
+- **Al renombrar un campo, mira los avisos de MapStruct** («Unmapped target property»): si solo cambia un lado, el dato se pierde
+  sin error.
 - **Tipos explícitos, nada de `var`.**
 - **Constantes en `enum`, no en `Map`.**
 - **Los mensajes de error se traducen a los 8 idiomas** desde `ErrorCode`, que es la única fuente de
@@ -140,7 +144,7 @@ levanta su Postgres y repite las 178 migraciones de Liquibase—, pero convertir
 - **Se pierden los datos de referencia.** `BaseIntegration` vacía las tablas antes de cada prueba, y
   eso se lleva también las filas que siembran las migraciones. Con un contenedor por contexto no se
   notaba, porque el contexto siguiente volvía a migrar; con la base compartida, Liquibase encuentra su
-  tabla de cambios poblada y no repone nada. Síntoma: `CoberturaFiscalDestinosIT` con
+  tabla de cambios poblada y no repone nada. Síntoma: `DestinationTaxCoverageIT` con
   `expected: 90 but was: 0`.
 - **Los datos cifrados dejan de leerse.** Los JWK guardados en la base se cifran con la clave maestra
   del contexto que los escribió, y otro contexto no puede descifrarlos. Síntoma:

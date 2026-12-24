@@ -102,7 +102,7 @@ class SubscriptionLifecycleTest {
     // ---------------------------------------------------------------- prueba de 15 días
 
     @Test
-    void laPruebaDeQuinceDiasSeConcedeUnaVezYMarcaLaCuentaParaQueNoSeRepita() {
+    void theFifteenDayTrialIsGrantedOnceAndFlagsTheAccountToNotRepeat() {
         plan("FREE", 0, 0);
         UserEntity u = user(false);
 
@@ -116,7 +116,7 @@ class SubscriptionLifecycleTest {
     }
 
     @Test
-    void unSegundoMesDePruebaSeRechazaConUnMensajeQueDiceQueHacer() {
+    void aSecondTrialMonthIsRejectedWithAMessageSayingWhatToDo() {
         // Sin esto, cualquiera encadena pruebas gratis y no paga nunca.
         plan("FREE", 0, 0);
         user(true);
@@ -128,7 +128,7 @@ class SubscriptionLifecycleTest {
     }
 
     @Test
-    void unPlanSinPrecioCuentaComoPruebaAunqueNoSeLlameFree() {
+    void aPlanWithoutPriceCountsAsTrialEvenIfNotCalledFree() {
         // Lo que decide es el precio, no el nombre: un plan a 0 puesto a mano en el admin no puede
         // convertirse en barra libre de meses gratis.
         plan("BASICO", 0, 0);
@@ -143,7 +143,7 @@ class SubscriptionLifecycleTest {
 
     @ParameterizedTest
     @CsvSource({"MONTHLY, 29", "YEARLY, 364"})
-    void unPlanDePagoNaceActivoConSuPeriodoYSinConsumirLaPrueba(String period, int minDays) {
+    void aPaidPlanStartsActiveWithItsPeriodAndWithoutUsingTheTrial(String period, int minDays) {
         plan("PRO", 2900, 29000);
         UserEntity u = user(false);
 
@@ -157,7 +157,7 @@ class SubscriptionLifecycleTest {
     }
 
     @Test
-    void sinPeriodoIndicadoSeFacturaMensualmente() {
+    void withoutSpecifiedPeriodItIsBilledMonthly() {
         plan("PRO", 2900, 29000);
         user(false);
 
@@ -174,10 +174,10 @@ class SubscriptionLifecycleTest {
     }
 
     @Test
-    void elMesDePruebaVencidoSeCancelaParaQueElUsuarioTengaQueContratar() {
-        CustomerSubscription vencida = subscription("FREE", 0, SubscriptionStatus.ACTIVE,
+    void theExpiredTrialMonthIsCancelledSoTheUserHasToSubscribe() {
+        CustomerSubscription expired = subscription("FREE", 0, SubscriptionStatus.ACTIVE,
                 Instant.now().minus(1, ChronoUnit.DAYS), null);
-        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(vencida));
+        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(expired));
         when(customerSubscriptionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         useCase.expireFreeTrials();
@@ -187,11 +187,11 @@ class SubscriptionLifecycleTest {
     }
 
     @Test
-    void unPlanDePagoVencidoNoSeToca() {
+    void anExpiredPaidPlanIsNotTouched() {
         // Su ciclo lo gobierna Stripe. Cancelarlo aquí cortaría el servicio a alguien que está pagando.
-        CustomerSubscription dePago = subscription("PRO", 2900, SubscriptionStatus.ACTIVE,
+        CustomerSubscription paidPlan = subscription("PRO", 2900, SubscriptionStatus.ACTIVE,
                 Instant.now().minus(1, ChronoUnit.DAYS), null);
-        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(dePago));
+        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(paidPlan));
 
         useCase.expireFreeTrials();
 
@@ -199,11 +199,11 @@ class SubscriptionLifecycleTest {
     }
 
     @Test
-    void unPlanGratuitoGobernadoPorStripeTampocoSeToca() {
+    void aFreePlanGovernedByStripeIsNotTouchedEither() {
         // Lleva identificador de Stripe: aunque su precio sea 0, el ciclo no es nuestro.
-        CustomerSubscription conStripe = subscription("FREE", 0, SubscriptionStatus.ACTIVE,
+        CustomerSubscription withStripe = subscription("FREE", 0, SubscriptionStatus.ACTIVE,
                 Instant.now().minus(1, ChronoUnit.DAYS), "sub_123");
-        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(conStripe));
+        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(withStripe));
 
         useCase.expireFreeTrials();
 
@@ -211,7 +211,7 @@ class SubscriptionLifecycleTest {
     }
 
     @Test
-    void unMesDePruebaQueTodaviaCorreNoSeCancela() {
+    void aStillRunningTrialMonthIsNotCancelled() {
         CustomerSubscription viva = subscription("FREE", 0, SubscriptionStatus.ACTIVE,
                 Instant.now().plus(10, ChronoUnit.DAYS), null);
         when(customerSubscriptionRepository.findAll()).thenReturn(List.of(viva));
@@ -222,10 +222,10 @@ class SubscriptionLifecycleTest {
     }
 
     @Test
-    void unaSuscripcionYaCanceladaNoSeVuelveACancelar() {
-        CustomerSubscription cancelada = subscription("FREE", 0, SubscriptionStatus.CANCELED,
+    void anAlreadyCancelledSubscriptionIsNotCancelledAgain() {
+        CustomerSubscription cancelled = subscription("FREE", 0, SubscriptionStatus.CANCELED,
                 Instant.now().minus(30, ChronoUnit.DAYS), null);
-        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(cancelada));
+        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(cancelled));
 
         useCase.expireFreeTrials();
 
@@ -235,30 +235,30 @@ class SubscriptionLifecycleTest {
     // ---------------------------------------------------------------- plan activo del usuario
 
     @Test
-    void elPlanActivoIgnoraLasSuscripcionesCanceladas() {
+    void theActivePlanIgnoresCancelledSubscriptions() {
         // Tras vencer la prueba, el usuario tiene que quedarse SIN plan para que contrate uno de pago.
-        CustomerSubscription cancelada = CustomerSubscription.builder().id(UUID.randomUUID()).userId(userId)
+        CustomerSubscription cancelled = CustomerSubscription.builder().id(UUID.randomUUID()).userId(userId)
                 .status(SubscriptionStatus.CANCELED).createdAt(Instant.now().minus(2, ChronoUnit.DAYS)).build();
-        when(customerSubscriptionRepository.findByUserId(userId)).thenReturn(List.of(cancelada));
+        when(customerSubscriptionRepository.findByUserId(userId)).thenReturn(List.of(cancelled));
 
         assertThat(useCase.currentSubscription(userId)).isNull();
     }
 
     @Test
-    void conVariasSuscripcionesVivasManadaLaMasReciente() {
+    void withSeveralLiveSubscriptionsTheMostRecentPrevails() {
         CustomerSubscription antigua = CustomerSubscription.builder().id(UUID.randomUUID()).userId(userId)
                 .planCode("FREE").status(SubscriptionStatus.ACTIVE).createdAt(Instant.now().minus(60, ChronoUnit.DAYS))
                 .build();
-        CustomerSubscription reciente = CustomerSubscription.builder().id(UUID.randomUUID()).userId(userId)
+        CustomerSubscription recent = CustomerSubscription.builder().id(UUID.randomUUID()).userId(userId)
                 .planCode("PRO").status(SubscriptionStatus.ACTIVE).createdAt(Instant.now().minus(1, ChronoUnit.DAYS))
                 .build();
-        when(customerSubscriptionRepository.findByUserId(userId)).thenReturn(List.of(antigua, reciente));
+        when(customerSubscriptionRepository.findByUserId(userId)).thenReturn(List.of(antigua, recent));
 
         assertThat(useCase.currentSubscription(userId).getPlanCode()).isEqualTo("PRO");
     }
 
     @Test
-    void sinNingunaSuscripcionElUsuarioNoTienePlan() {
+    void withoutAnySubscriptionTheUserHasNoPlan() {
         when(customerSubscriptionRepository.findByUserId(userId)).thenReturn(List.of());
 
         assertThat(useCase.currentSubscription(userId)).isNull();
@@ -272,7 +272,7 @@ class SubscriptionLifecycleTest {
             // Estados de Stripe que no tienen equivalente propio caen en INCOMPLETE, que es la opción
             // segura: deja al usuario SIN plan activo en vez de darle acceso a algo que no está pagando.
             "unpaid,       INCOMPLETE", "incomplete,   INCOMPLETE", "algo_nuevo,   INCOMPLETE"})
-    void elEstadoDeStripeSeTraduceAlEstadoLocal(String stripeStatus, String expected) {
+    void theStripeStatusMapsToTheLocalStatus(String stripeStatus, String expected) {
         CustomerSubscription sub = subscription("PRO", 2900, SubscriptionStatus.ACTIVE, null, "sub_123");
         when(customerSubscriptionRepository.findByStripeSubscriptionId("sub_123")).thenReturn(Optional.of(sub));
         when(customerSubscriptionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -284,7 +284,7 @@ class SubscriptionLifecycleTest {
     }
 
     @Test
-    void unaCancelacionDesdeStripeDejaConstanciaDeCuandoOcurrio() {
+    void aCancellationFromStripeRecordsWhenItHappened() {
         CustomerSubscription sub = subscription("PRO", 2900, SubscriptionStatus.ACTIVE, null, "sub_123");
         when(customerSubscriptionRepository.findByStripeSubscriptionId("sub_123")).thenReturn(Optional.of(sub));
         when(customerSubscriptionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -296,14 +296,14 @@ class SubscriptionLifecycleTest {
     }
 
     @Test
-    void elFinDePeriodoDeStripeActualizaElLocal() {
+    void theStripePeriodEndUpdatesTheLocalOne() {
         // Si no se actualizara, el barrido podría dar por vencida una suscripción que Stripe renovó.
         CustomerSubscription sub = subscription("PRO", 2900, SubscriptionStatus.ACTIVE, null, "sub_123");
         when(customerSubscriptionRepository.findByStripeSubscriptionId("sub_123")).thenReturn(Optional.of(sub));
         when(customerSubscriptionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
-        long renovadoHasta = Instant.now().plus(30, ChronoUnit.DAYS).getEpochSecond();
+        long renewedUntil = Instant.now().plus(30, ChronoUnit.DAYS).getEpochSecond();
 
-        useCase.syncFromStripe("sub_123", "active", renovadoHasta, null);
+        useCase.syncFromStripe("sub_123", "active", renewedUntil, null);
 
         verify(customerSubscriptionRepository).save(org.mockito.ArgumentMatchers
                 .argThat(s -> s.getCurrentPeriodEnd() != null && s.getCurrentPeriodEnd().isAfter(Instant.now())));
@@ -311,7 +311,7 @@ class SubscriptionLifecycleTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "   "})
-    void unEventoSinIdentificadorDeSuscripcionNoBuscaNada(String id) {
+    void anEventWithoutSubscriptionIdLooksUpNothing(String id) {
         useCase.syncFromStripe(id, "active", null, null);
         useCase.syncFromStripe(null, "active", null, null);
 
@@ -319,7 +319,7 @@ class SubscriptionLifecycleTest {
     }
 
     @Test
-    void unEventoDeUnaSuscripcionDesconocidaNoCreaNadaNiRevienta() {
+    void anEventForAnUnknownSubscriptionCreatesNothingAndDoesNotBlowUp() {
         when(customerSubscriptionRepository.findByStripeSubscriptionId("sub_desconocida")).thenReturn(Optional.empty());
 
         useCase.syncFromStripe("sub_desconocida", "active", null, null);

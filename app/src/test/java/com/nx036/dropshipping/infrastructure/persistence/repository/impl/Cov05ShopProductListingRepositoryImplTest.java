@@ -89,7 +89,7 @@ class Cov05ShopProductListingRepositoryImplTest {
 
     @Test
     @DisplayName("el alta resuelve la tienda y el producto desde sus ids planos")
-    void elAltaResuelveTiendaYProducto() {
+    void creationResolvesShopAndProduct() {
         when(shopConnectionJpaRepositoryAdapter.findById(SHOP_ID)).thenReturn(Optional.of(shop()));
         when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product()));
 
@@ -102,7 +102,7 @@ class Cov05ShopProductListingRepositoryImplTest {
 
     @Test
     @DisplayName("no se puede publicar en una tienda que no existe")
-    void noSePuedePublicarEnUnaTiendaInexistente() {
+    void cannotPublishOnAMissingShop() {
         when(shopConnectionJpaRepositoryAdapter.findById(SHOP_ID)).thenReturn(Optional.empty());
         ShopProductListing model = model(null);
 
@@ -113,7 +113,7 @@ class Cov05ShopProductListingRepositoryImplTest {
 
     @Test
     @DisplayName("no se puede publicar un producto que no existe")
-    void noSePuedePublicarUnProductoInexistente() {
+    void cannotPublishAMissingProduct() {
         when(shopConnectionJpaRepositoryAdapter.findById(SHOP_ID)).thenReturn(Optional.of(shop()));
         when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.empty());
         ShopProductListing model = model(null);
@@ -125,7 +125,7 @@ class Cov05ShopProductListingRepositoryImplTest {
 
     @Test
     @DisplayName("sin ids de tienda o producto la relación queda vacía en vez de consultarse")
-    void sinIdsLaRelacionQuedaVacia() {
+    void withoutIdsTheRelationStaysEmpty() {
         repository.save(ShopProductListing.builder().status("DRAFT").build());
 
         ShopProductListingEntity saved = captureSaved();
@@ -139,7 +139,7 @@ class Cov05ShopProductListingRepositoryImplTest {
 
     @Test
     @DisplayName("actualizar sobre una entidad ya enlazada no vuelve a consultar tienda ni producto")
-    void actualizarNoVuelveAResolverLasRelaciones() {
+    void updatingDoesNotResolveRelationsAgain() {
         ShopProductListingEntity managed = new ShopProductListingEntity();
         managed.setId(LISTING_ID);
         managed.setShopConnection(shop());
@@ -156,7 +156,7 @@ class Cov05ShopProductListingRepositoryImplTest {
 
     @Test
     @DisplayName("actualizar una publicación que ya no existe falla en vez de crear otra")
-    void actualizarUnaPublicacionInexistenteFalla() {
+    void updatingAMissingListingFails() {
         when(shopProductListingJpaRepositoryAdapter.findById(LISTING_ID)).thenReturn(Optional.empty());
         ShopProductListing model = model(LISTING_ID);
 
@@ -169,7 +169,7 @@ class Cov05ShopProductListingRepositoryImplTest {
 
     @Test
     @DisplayName("el listado de una tienda se traduce al modelo de dominio")
-    void elListadoDeUnaTiendaSeTraduceAlDominio() {
+    void aShopListIsMappedToTheDomain() {
         List<ShopProductListingEntity> entities = List.of(new ShopProductListingEntity());
         when(shopProductListingJpaRepositoryAdapter.findByShopConnection_Id(SHOP_ID)).thenReturn(entities);
         when(shopProductListingEntityMapper.toDomainList(entities))
@@ -180,7 +180,7 @@ class Cov05ShopProductListingRepositoryImplTest {
 
     @Test
     @DisplayName("el contador de publicaciones cuenta las de esa tienda")
-    void elContadorCuentaLasPublicacionesDeLaTienda() {
+    void theCounterCountsTheShopListings() {
         when(shopProductListingJpaRepositoryAdapter.findByShopConnection_Id(SHOP_ID))
                 .thenReturn(List.of(new ShopProductListingEntity(), new ShopProductListingEntity()));
 
@@ -189,7 +189,7 @@ class Cov05ShopProductListingRepositoryImplTest {
 
     @Test
     @DisplayName("buscar por tienda y producto devuelve vacío si esa pareja no está publicada")
-    void buscarPorTiendaYProductoDevuelveVacioSiNoExiste() {
+    void findByShopAndProductReturnsEmptyIfMissing() {
         when(shopProductListingJpaRepositoryAdapter.findByShopConnection_IdAndProduct_Id(SHOP_ID, PRODUCT_ID))
                 .thenReturn(Optional.empty());
 
@@ -198,7 +198,7 @@ class Cov05ShopProductListingRepositoryImplTest {
 
     @Test
     @DisplayName("buscar por tienda y producto traduce la entidad encontrada")
-    void buscarPorTiendaYProductoTraduceLaEntidad() {
+    void findByShopAndProductMapsTheEntity() {
         when(shopProductListingJpaRepositoryAdapter.findByShopConnection_IdAndProduct_Id(SHOP_ID, PRODUCT_ID))
                 .thenReturn(Optional.of(new ShopProductListingEntity()));
 
@@ -207,7 +207,7 @@ class Cov05ShopProductListingRepositoryImplTest {
 
     @Test
     @DisplayName("pedir una publicación inexistente devuelve nulo, no una excepción")
-    void pedirUnaPublicacionInexistenteDevuelveNulo() {
+    void requestingAMissingListingReturnsNull() {
         when(shopProductListingJpaRepositoryAdapter.findById(LISTING_ID)).thenReturn(Optional.empty());
 
         assertThat(repository.getById(LISTING_ID)).isNull();
@@ -215,7 +215,7 @@ class Cov05ShopProductListingRepositoryImplTest {
 
     @Test
     @DisplayName("borrar y comprobar existencia delegan en el adaptador de JPA")
-    void borrarYComprobarExistenciaDelegan() {
+    void deleteAndExistenceChecksDelegate() {
         when(shopProductListingJpaRepositoryAdapter.existsById(LISTING_ID)).thenReturn(true);
 
         repository.delete(LISTING_ID);

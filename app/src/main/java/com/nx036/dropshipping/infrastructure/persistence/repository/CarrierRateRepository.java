@@ -17,12 +17,12 @@ import java.util.UUID;
  */
 public interface CarrierRateRepository extends JpaRepository<CarrierRateEntity, UUID> {
 
-    List<CarrierRateEntity> findByActivoTrue();
+    List<CarrierRateEntity> findByActiveTrue();
 
-    Optional<CarrierRateEntity> findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos(
-            String carrier, String channelCode, String countryCode, int hastaGramos);
+    Optional<CarrierRateEntity> findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndUpToGrams(
+            String carrier, String channelCode, String countryCode, int upToGrams);
 
-    List<CarrierRateEntity> findAllByOrderByCarrierAscCountryCodeAscChannelCodeAscHastaGramosAsc();
+    List<CarrierRateEntity> findAllByOrderByCarrierAscCountryCodeAscChannelCodeAscUpToGramsAsc();
 
     /** Todos los tramos de un canal de un transportista en un destino, para reemplazar el juego entero. */
     List<CarrierRateEntity> findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(String carrier,

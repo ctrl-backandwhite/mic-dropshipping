@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.infrastructure.security.oauth;
 
 import com.nx036.dropshipping.application.service.DeviceSessionService;
-import com.nx036.dropshipping.application.service.SesionWebService;
+import com.nx036.dropshipping.application.service.WebSessionService;
 import com.nx036.dropshipping.application.usecase.UserUseCase;
-import com.nx036.dropshipping.common.infrastructure.security.GeolocalizacionDelCdn;
+import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
 import com.nx036.dropshipping.infrastructure.security.jwt.UserTokenService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -95,11 +95,11 @@ public class DefaultSecurityConfig {
      * MISMO cliente web que usa el flujo OAuth: es el {@code serverClientId} que la app le pasa a Android.
      */
     @Bean
-    public VerificadorIdTokenGoogle verificadorIdTokenGoogle(
+    public GoogleIdTokenVerifier googleIdTokenVerifier(
             @Value("${spring.security.oauth2.client.registration.google.client-id}") String clientId,
-            IdTokensDeGoogleConsumidos consumidos) {
-        return VerificadorIdTokenGoogle.contraGoogle(clientId, Duration.ofSeconds(3), Duration.ofSeconds(5),
-                consumidos);
+            ConsumedGoogleIdTokens consumed) {
+        return GoogleIdTokenVerifier.contraGoogle(clientId, Duration.ofSeconds(3), Duration.ofSeconds(5),
+                consumed);
     }
 
     @Bean
@@ -111,10 +111,10 @@ public class DefaultSecurityConfig {
     public GoogleOAuth2SuccessHandler googleOAuth2SuccessHandler(UserUseCase userUseCase,
             UserTokenService userTokenService, DeviceSessionService deviceSessionService,
             com.nx036.dropshipping.application.service.TotpService totpService,
-            SesionWebService sesionWebService, OAuthRedirectResolver oauthRedirectResolver,
-            GeolocalizacionDelCdn geolocalizacionDelCdn) {
+            WebSessionService sesionWebService, OAuthRedirectResolver oauthRedirectResolver,
+            CdnGeolocation cdnGeolocation) {
         return new GoogleOAuth2SuccessHandler(userUseCase, userTokenService, deviceSessionService, totpService,
-                sesionWebService, oauthRedirectResolver, geolocalizacionDelCdn);
+                sesionWebService, oauthRedirectResolver, cdnGeolocation);
     }
 
     /** Puerto de gestión, si está separado del de la aplicación. Vacío o 0 = no está separado. */
@@ -141,13 +141,13 @@ public class DefaultSecurityConfig {
      * <p>EL GUARDIÁN DE ABAJO ES LO IMPORTANTE. Si el puerto de gestión no está configurado, es el
      * MISMO que el de la aplicación, y esta regla abriría la aplicación entera a cualquiera. Por
      * eso la cadena solo se registra cuando hay un puerto distinto de verdad, y
-     * {@link com.nx036.dropshipping.infrastructure.security.PuertoDeGestionAisladoTest} lo
+     * {@link com.nx036.dropshipping.infrastructure.security.IsolatedManagementPortTest} lo
      * comprueba: con la propiedad vacía, en 0, o igual al de la aplicación, no se registra.
      */
     @Bean
     @Order(0)
-    public SecurityFilterChain cadenaDelPuertoDeGestion(HttpSecurity http) throws Exception {
-        int gestion = puertoDeGestionAislado();
+    public SecurityFilterChain managementPortChain(HttpSecurity http) throws Exception {
+        int gestion = managementPortIsolated();
         if (gestion == 0) {
             // No hay puerto aparte: esta cadena no debe interceptar NADA. Un matcher que nunca
             // encaja es más seguro que no declarar el bean, porque deja el fallo visible si alguien
@@ -165,7 +165,7 @@ public class DefaultSecurityConfig {
      * El puerto de gestión SOLO si está de verdad separado. Devuelve 0 en cualquier otro caso:
      * vacío, no numérico, cero, negativo, o igual al puerto de la aplicación.
      */
-    int puertoDeGestionAislado() {
+    int managementPortIsolated() {
         if (puertoDeGestion == null || puertoDeGestion.isBlank()) {
             return 0;
         }

@@ -136,8 +136,8 @@ class WarehouseUseCaseImplTest {
         UUID id = UUID.randomUUID();
         when(warehouseRepository.getById(id)).thenReturn(null);
 
-        Warehouse cambios = Warehouse.builder().build();
-        assertThatThrownBy(() -> useCase.update(id, cambios)).isInstanceOf(NotFoundException.class);
+        Warehouse changes = Warehouse.builder().build();
+        assertThatThrownBy(() -> useCase.update(id, changes)).isInstanceOf(NotFoundException.class);
         verify(warehouseRepository, never()).update(any());
     }
 

@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.persistence.entity;
 
 import com.nx036.dropshipping.common.infrastructure.persistence.entity.BaseEntity;
-import com.nx036.dropshipping.domain.enums.BusAnuncioEstado;
+import com.nx036.dropshipping.domain.enums.BusAnnouncementStatus;
 import com.nx036.dropshipping.domain.enums.MirrorStatus;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import jakarta.persistence.CascadeType;
@@ -110,7 +110,7 @@ public class ProductEntity extends BaseEntity {
      * NOT NULL con DEFAULT no protege del nulo explícito que manda la carga masiva.
      */
     @Column(name = "margen_interno_pct", precision = 6, scale = 3)
-    private BigDecimal margenInternoPct;
+    private BigDecimal internalMarginPct;
 
     /**
      * Recargo del producto en PORCENTAJE sobre el coste del proveedor (25-sep-2026).
@@ -183,11 +183,11 @@ public class ProductEntity extends BaseEntity {
      * cero propio que anula el global. Por eso es nulable y sin DEFAULT (v190).
      */
     @Column(name = "etiquetado_cny", precision = 12, scale = 4)
-    private BigDecimal etiquetadoCny;
+    private BigDecimal labelingCny;
 
     /** Reempaquetado (almacén), igual que {@link #etiquetadoCny}: nulo = hereda el global. */
     @Column(name = "reempaquetado_cny", precision = 12, scale = 4)
-    private BigDecimal reempaquetadoCny;
+    private BigDecimal repackagingCny;
 
     @Column(length = 8)
     private String currency;
@@ -285,17 +285,17 @@ public class ProductEntity extends BaseEntity {
     // anunciar si el proceso se cae justo después de guardar.
     @Enumerated(EnumType.STRING)
     @Column(name = "bus_estado", length = 20)
-    private BusAnuncioEstado busEstado;
+    private BusAnnouncementStatus busStatus;
 
     @Column(name = "bus_intentos")
-    private Integer busIntentos;
+    private Integer busAttempts;
 
     /** Motivo del último fallo. Se guarda para poder ENSEÑARLO: un producto que no llega, se ve. */
     @Column(name = "bus_error", columnDefinition = "text")
     private String busError;
 
     @Column(name = "bus_anunciado_at")
-    private Instant busAnunciadoAt;
+    private Instant busAnnouncedAt;
 
     /**
      * Deja constancia de que hay algo que contarle al bus sobre este producto.
@@ -305,9 +305,9 @@ public class ProductEntity extends BaseEntity {
      * producto, así que si se marca y desmarca varias veces seguidas se anuncia el estado final, que
      * es justo lo que tiene que llegar al destino.
      */
-    public void marcarParaAnunciarAlBus() {
-        this.busEstado = BusAnuncioEstado.PENDIENTE;
-        this.busIntentos = 0;
+    public void markForBusAnnouncement() {
+        this.busStatus = BusAnnouncementStatus.PENDIENTE;
+        this.busAttempts = 0;
         this.busError = null;
     }
 
@@ -320,10 +320,10 @@ public class ProductEntity extends BaseEntity {
      * porque pertenece a OTRO vídeo, y el contador de intentos vuelve a cero: la dirección nueva merece
      * sus oportunidades aunque la vieja las hubiera agotado.
      */
-    public void cambiarVideoUrl(String nueva) {
+    public void changeVideoUrl(String newOne) {
         String anterior = this.videoUrl;
-        this.videoUrl = nueva;
-        if (Objects.equals(anterior, nueva)) {
+        this.videoUrl = newOne;
+        if (Objects.equals(anterior, newOne)) {
             return;
         }
         this.videoCdnUrl = null;
@@ -331,7 +331,7 @@ public class ProductEntity extends BaseEntity {
         this.videoBytes = null;
         this.videoMirroredAt = null;
         this.videoMirrorAttempts = 0;
-        this.videoMirrorStatus = nueva != null && !nueva.isBlank() ? MirrorStatus.PENDING : null;
+        this.videoMirrorStatus = newOne != null && !newOne.isBlank() ? MirrorStatus.PENDING : null;
     }
 
     // ── v44: campos internacionales/1688 que faltaban ──

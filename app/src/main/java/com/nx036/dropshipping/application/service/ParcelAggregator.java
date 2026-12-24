@@ -54,13 +54,13 @@ public final class ParcelAggregator {
             withBattery = true;
         }
         int peso = unitWeightGrams(product, variant);
-        String grupo = CustomsDutyLinesService.grupoDe(product);
+        String group = CustomsDutyLinesService.groupOf(product);
         String clave = CustomsDutyLinesService.claveDeLineaDeDeclaracion(product.getHsCode(),
                 CustomsDutyLinesService.declaredDescriptionOf(product), product.getCountryOfOrigin(), product.getId());
         boolean bateria = hasBattery(product);
         for (int q = 0; q < Math.min(qty, MAX_UNIDADES - unidades.size()); q++) {
             unidades.add(new ParcelSplitter.Unit(0, peso, Math.max(0, unitValueCents), length, width, height, bateria,
-                    grupo, clave));
+                    group, clave));
         }
     }
 
@@ -80,13 +80,13 @@ public final class ParcelAggregator {
      * y se cotiza por separado. Es el MISMO reparto que hace la aduana y la emisión de guías (ParcelSplitter,
      * respetando el proveedor y juntando partidas). Sin tope, un solo bulto, como {@link #build()}.
      */
-    public java.util.List<ParcelSpec> bultos(int maxPesoGramos) {
-        return bultos(maxPesoGramos, 0);
+    public java.util.List<ParcelSpec> parcels(int maxWeightGrams) {
+        return parcels(maxWeightGrams, 0);
     }
 
     /** Igual, partiendo también por el valor declarado máximo por bulto (0 = sin tope de valor). */
-    public java.util.List<ParcelSpec> bultos(int maxPesoGramos, int maxValorCentimos) {
-        return bultos(new Topes(maxPesoGramos, maxValorCentimos, 0));
+    public java.util.List<ParcelSpec> parcels(int maxWeightGrams, int maxValorCentimos) {
+        return parcels(new Limits(maxWeightGrams, maxValorCentimos, 0));
     }
 
     /**
@@ -98,31 +98,31 @@ public final class ParcelAggregator {
      *                            cotización usa el MÁS restrictivo de las líneas contratadas
      *                            ({@code nexadrop.envio.divisor-volumetrico-por-bulto}, 8000)
      */
-    public record Topes(int maxPesoGramos, int maxValorCentimos, int divisorVolumetrico) {
+    public record Limits(int maxWeightGrams, int maxValorCentimos, int divisorVolumetrico) {
 
         ParcelSplitter.Limits limites() {
-            return new ParcelSplitter.Limits(maxPesoGramos, maxValorCentimos, 0).conDivisor(divisorVolumetrico);
+            return new ParcelSplitter.Limits(maxWeightGrams, maxValorCentimos, 0).withDivisor(divisorVolumetrico);
         }
     }
 
     /** Los bultos de la cotización con esos topes: el reparto JUNTO, sin separar por clase. */
-    public java.util.List<ParcelSpec> bultos(Topes topes) {
-        int maxPesoGramos = topes.maxPesoGramos();
-        if (unidades.isEmpty() || maxPesoGramos <= 0) {
+    public java.util.List<ParcelSpec> parcels(Limits caps) {
+        int maxWeightGrams = caps.maxWeightGrams();
+        if (unidades.isEmpty() || maxWeightGrams <= 0) {
             return java.util.List.of(build());
         }
-        java.util.List<ParcelSpec> bultos = new java.util.ArrayList<>(
-                ParcelSplitter.split(unidades, topes.limites()).stream().map(ParcelSplitter.Bin::spec).toList());
+        java.util.List<ParcelSpec> parcels = new java.util.ArrayList<>(
+                ParcelSplitter.split(unidades, caps.limites()).stream().map(ParcelSplitter.Bin::spec).toList());
         // Pasado el tope de artículos expandidos, el peso que queda va en bultos llenos: los bultos tienen que
         // sumar SIEMPRE el peso del carrito, o se cotizaría (y cobraría) menos envío del que se paga.
         int expandido = unidades.stream().mapToInt(ParcelSplitter.Unit::weightGrams).sum();
         // Se para en cuanto se pasa del tope de bultos: por encima la cotización ya no se hace, y un peso
         // disparatado no puede convertirse en cientos de miles de bultos en memoria.
-        for (int resto = weightGrams - expandido; resto > 0
-                && bultos.size() <= FulfillmentRouter.MAX_BULTOS_POR_PEDIDO; resto -= maxPesoGramos) {
-            bultos.add(new ParcelSpec(Math.min(resto, maxPesoGramos), 0, 0, 0, withBattery));
+        for (int rest = weightGrams - expandido; rest > 0
+                && parcels.size() <= FulfillmentRouter.MAX_PARCELS_PER_ORDER; rest -= maxWeightGrams) {
+            parcels.add(new ParcelSpec(Math.min(rest, maxWeightGrams), 0, 0, 0, withBattery));
         }
-        return bultos;
+        return parcels;
     }
 
     /**
@@ -130,50 +130,50 @@ public final class ParcelAggregator {
      * artículos de los que se expanden no se ofrece: el reparto por clase trabaja sobre las unidades
      * expandidas y el resto sin expandir no tiene clase conocida.
      */
-    public boolean hayMezcla() {
-        return unidades.size() < MAX_UNIDADES && RepartoPorClase.hayMezcla(unidades);
+    public boolean hasMix() {
+        return unidades.size() < MAX_UNIDADES && SplitByClass.hasMix(unidades);
     }
 
     /**
      * ¿Se puede ofrecer el envío DIVIDIDO por clase? Hace falta que el carrito mezcle las dos clases y que el reparto no
-     * deje un pedido de almacén {@code mixto} ({@link RepartoPorClase#dejaPedidoMixto}): decisión del titular, 19-dic-2026.
+     * deje un pedido de almacén {@code mixto} ({@link SplitByClass#leaveOrderMixed}): decisión del titular, 19-dic-2026.
      */
-    public boolean admiteDivision(Topes topes) {
-        return hayMezcla() && !RepartoPorClase.dejaPedidoMixto(unidades, topes.limites(), topes.limites());
+    public boolean admiteDivision(Limits caps) {
+        return hasMix() && !SplitByClass.leaveOrderMixed(unidades, caps.limites(), caps.limites());
     }
 
     /** Los bultos del plan dividido, ya separados por clase (la general, primero). */
-    public record PorClase(java.util.List<ParcelSpec> generales, java.util.List<ParcelSpec> baterias) {
+    public record ByClass(java.util.List<ParcelSpec> generales, java.util.List<ParcelSpec> baterias) {
 
         /** Reparte una lista de bultos ya formados por clase: con batería o sin ella, conservando el orden. */
-        public static PorClase de(java.util.List<ParcelSpec> bultos) {
+        public static ByClass de(java.util.List<ParcelSpec> parcels) {
             java.util.List<ParcelSpec> generales = new java.util.ArrayList<>();
             java.util.List<ParcelSpec> baterias = new java.util.ArrayList<>();
-            for (ParcelSpec b : bultos) {
+            for (ParcelSpec b : parcels) {
                 (b.withBattery() ? baterias : generales).add(b);
             }
-            return new PorClase(generales, baterias);
+            return new ByClass(generales, baterias);
         }
 
         /** Todos los bultos, en el orden en que se emiten: primero los generales. */
-        public java.util.List<ParcelSpec> todos() {
-            java.util.List<ParcelSpec> todos = new java.util.ArrayList<>(generales);
-            todos.addAll(baterias);
-            return todos;
+        public java.util.List<ParcelSpec> all() {
+            java.util.List<ParcelSpec> allOnes = new java.util.ArrayList<>(generales);
+            allOnes.addAll(baterias);
+            return allOnes;
         }
     }
 
     /**
      * Los bultos del plan DIVIDIDO: cada clase repartida por separado con los mismos topes. Es el reparto
-     * ({@link RepartoPorClase}) que usan también la aduana y la emisión.
+     * ({@link SplitByClass}) que usan también la aduana y la emisión.
      */
-    public PorClase bultosPorClase(Topes topes) {
+    public ByClass parcelsByClass(Limits caps) {
         java.util.List<ParcelSpec> generales = new java.util.ArrayList<>();
         java.util.List<ParcelSpec> baterias = new java.util.ArrayList<>();
-        for (ParcelSplitter.Bin bin : RepartoPorClase.reparte(unidades, topes.limites(), topes.limites())) {
+        for (ParcelSplitter.Bin bin : SplitByClass.reparte(unidades, caps.limites(), caps.limites())) {
             (bin.spec().withBattery() ? baterias : generales).add(bin.spec());
         }
-        return new PorClase(generales, baterias);
+        return new ByClass(generales, baterias);
     }
 
     /** El bulto agregado, listo para {@code FulfillmentProvider.quote}. */

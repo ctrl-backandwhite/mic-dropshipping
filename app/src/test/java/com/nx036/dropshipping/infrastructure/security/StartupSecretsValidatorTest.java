@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class StartupSecretsValidatorTest {
 
     /** Clave de juguete: el validador sólo mira que no esté vacía, no descifra nada con ella. */
-    private static final String KEK_VALIDA = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    private static final String VALID_KEK = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
     /**
      * La prueba que faltaba. {@code crypto.token-keks} no existía —la propiedad cuelga de {@code nexadrop:}—
@@ -35,58 +35,58 @@ class StartupSecretsValidatorTest {
      */
     @Test
     @DisplayName("cada @Value del validador apunta a una clave que existe en application.yml")
-    void lasPropiedadesDelValidadorExistenEnLaConfiguracion() throws Exception {
-        Properties configuracion = cargarApplicationYml();
-        List<String> claves = clavesLeidasPor(StartupSecretsValidator.class);
+    void theValidatorPropertiesExistInTheConfiguration() throws Exception {
+        Properties configuration = loadApplicationYml();
+        List<String> keys = keysReadBy(StartupSecretsValidator.class);
 
-        assertThat(claves).isNotEmpty();
-        assertThat(claves).allSatisfy(clave -> assertThat(configuracion)
+        assertThat(keys).isNotEmpty();
+        assertThat(keys).allSatisfy(clave -> assertThat(configuration)
                 .as("el validador lee '%s', que no está definida en application.yml", clave).containsKey(clave));
     }
 
     @Test
     @DisplayName("en dev no se exige nada: el arranque local sigue siendo cómodo")
-    void enDevNoSeValida() {
-        StartupSecretsValidator validador = validador("dev", "", "", "", "");
+    void isNotValidatedInDev() {
+        StartupSecretsValidator validator = validator("dev", "", "", "", "");
 
-        assertThatCode(validador::validate).doesNotThrowAnyException();
+        assertThatCode(validator::validate).doesNotThrowAnyException();
     }
 
     @Test
     @DisplayName("en pre, con los cuatro secretos bien puestos, el arranque continúa")
-    void enPreConSecretosBuenosArranca() {
-        StartupSecretsValidator validador = validador("pre", KEK_VALIDA, "hmac-propio-de-produccion",
+    void startsInPreWithGoodSecrets() {
+        StartupSecretsValidator validator = validator("pre", VALID_KEK, "hmac-propio-de-produccion",
                 "nxpre9169321edbf4963d", "clave-de-almacenamiento-propia");
 
-        assertThatCode(validador::validate).doesNotThrowAnyException();
+        assertThatCode(validator::validate).doesNotThrowAnyException();
     }
 
     @Test
     @DisplayName("en pre, una KEK vacía aborta el arranque antes de servir tráfico")
-    void enPreSinKekAborta() {
-        StartupSecretsValidator validador = validador("pre", "", "hmac-propio", "acceso-propio", "secreta");
+    void abortsInPreWithoutKek() {
+        StartupSecretsValidator validator = validator("pre", "", "hmac-propio", "acceso-propio", "secreta");
 
-        assertThatThrownBy(validador::validate).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(validator::validate).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("NX_TOKEN_KEKS");
     }
 
     @Test
     @DisplayName("en pro, el secreto de baja por defecto aborta el arranque")
-    void enProConUnsubscribePorDefectoAborta() {
-        StartupSecretsValidator validador = validador("pro", KEK_VALIDA, "dev-unsubscribe-secret-change-me",
+    void abortsInProWithDefaultUnsubscribe() {
+        StartupSecretsValidator validator = validator("pro", VALID_KEK, "dev-unsubscribe-secret-change-me",
                 "acceso-propio", "secreta");
 
-        assertThatThrownBy(validador::validate).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(validator::validate).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("EMAIL_UNSUBSCRIBE_SECRET");
     }
 
     /** El access key trivial es tan inseguro como uno vacío: es el que trae el fichero de ejemplo. */
     @Test
     @DisplayName("en pre, el access key de almacenamiento por defecto aborta el arranque")
-    void enPreConAccessKeyPorDefectoAborta() {
-        StartupSecretsValidator validador = validador("pre", KEK_VALIDA, "hmac-propio", "nexadrop", "secreta");
+    void abortsInPreWithDefaultAccessKey() {
+        StartupSecretsValidator validator = validator("pre", VALID_KEK, "hmac-propio", "nexadrop", "secreta");
 
-        assertThatThrownBy(validador::validate).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(validator::validate).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("STORAGE_ACCESS_KEY");
     }
 
@@ -100,18 +100,18 @@ class StartupSecretsValidatorTest {
      */
     @Test
     @DisplayName("en pro, la clave del captcha vacía aborta el arranque")
-    void enProSinClaveDeCaptchaAborta() {
-        StartupSecretsValidator validador = validador("pro", KEK_VALIDA, "hmac-propio", "acceso-propio", "secreta");
-        ReflectionTestUtils.setField(validador, "captchaHmacKey", "");
+    void abortsInProWithoutCaptchaKey() {
+        StartupSecretsValidator validator = validator("pro", VALID_KEK, "hmac-propio", "acceso-propio", "secreta");
+        ReflectionTestUtils.setField(validator, "captchaHmacKey", "");
 
-        assertThatThrownBy(validador::validate).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(validator::validate).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("CAPTCHA_HMAC_KEY");
     }
 
     /**
      * Sin secreto de borde, la geolocalización se cree cualquier cabecera.
      *
-     * <p>{@code GeolocalizacionDelCdn} exige {@code X-Nexadrop-Edge} para creerse {@code CF-IPCountry}…
+     * <p>{@code CdnGeolocation} exige {@code X-Nexadrop-Edge} para creerse {@code CF-IPCountry}…
      * salvo que el secreto esté en blanco, en cuyo caso vuelve a confiar en todo. Y el origen se alcanza
      * sin pasar por el CDN. Quien lo haga elige su país: margen, IVA y arancel de otro destino, con el
      * pedido enviándose igualmente a la dirección real. El {@code application.yml} ya dice que en pre y
@@ -119,53 +119,53 @@ class StartupSecretsValidatorTest {
      */
     @Test
     @DisplayName("en pre, el secreto compartido con el CDN vacío aborta el arranque")
-    void enPreSinSecretoDeCdnAborta() {
-        StartupSecretsValidator validador = validador("pre", KEK_VALIDA, "hmac-propio", "acceso-propio", "secreta");
-        ReflectionTestUtils.setField(validador, "cdnSharedSecret", "");
+    void abortsInPreWithoutCdnSecret() {
+        StartupSecretsValidator validator = validator("pre", VALID_KEK, "hmac-propio", "acceso-propio", "secreta");
+        ReflectionTestUtils.setField(validator, "cdnSharedSecret", "");
 
-        assertThatThrownBy(validador::validate).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(validator::validate).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("CDN_SHARED_SECRET");
     }
 
-    private static StartupSecretsValidator validador(String perfil, String kek, String unsubscribe, String accessKey,
+    private static StartupSecretsValidator validator(String profile, String kek, String unsubscribe, String accessKey,
             String secretKey) {
-        MockEnvironment entorno = new MockEnvironment();
-        entorno.setActiveProfiles(perfil);
-        StartupSecretsValidator validador = new StartupSecretsValidator(entorno);
-        ReflectionTestUtils.setField(validador, "tokenKeks", kek);
-        ReflectionTestUtils.setField(validador, "unsubscribeSecret", unsubscribe);
-        ReflectionTestUtils.setField(validador, "storageAccessKey", accessKey);
-        ReflectionTestUtils.setField(validador, "storageSecretKey", secretKey);
-        ReflectionTestUtils.setField(validador, "captchaHmacKey", "hmac-captcha-propio");
-        ReflectionTestUtils.setField(validador, "cdnSharedSecret", "secreto-de-borde-propio");
-        return validador;
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles(profile);
+        StartupSecretsValidator validator = new StartupSecretsValidator(environment);
+        ReflectionTestUtils.setField(validator, "tokenKeks", kek);
+        ReflectionTestUtils.setField(validator, "unsubscribeSecret", unsubscribe);
+        ReflectionTestUtils.setField(validator, "storageAccessKey", accessKey);
+        ReflectionTestUtils.setField(validator, "storageSecretKey", secretKey);
+        ReflectionTestUtils.setField(validator, "captchaHmacKey", "hmac-captcha-propio");
+        ReflectionTestUtils.setField(validator, "cdnSharedSecret", "secreto-de-borde-propio");
+        return validator;
     }
 
-    private static Properties cargarApplicationYml() {
+    private static Properties loadApplicationYml() {
         YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
         yaml.setResources(new ClassPathResource("application.yml"));
         yaml.afterPropertiesSet();
-        Properties propiedades = yaml.getObject();
-        assertThat(propiedades).as("no se pudo leer application.yml").isNotNull();
-        return propiedades;
+        Properties properties = yaml.getObject();
+        assertThat(properties).as("no se pudo leer application.yml").isNotNull();
+        return properties;
     }
 
     /** Las claves de los {@code @Value} de la clase, ya sin el {@code ${...}} ni el valor por defecto. */
-    private static List<String> clavesLeidasPor(Class<?> tipo) {
-        List<String> claves = new ArrayList<>();
-        for (Field campo : tipo.getDeclaredFields()) {
-            Value anotacion = campo.getAnnotation(Value.class);
-            if (anotacion == null) {
+    private static List<String> keysReadBy(Class<?> kind) {
+        List<String> keys = new ArrayList<>();
+        for (Field campo : kind.getDeclaredFields()) {
+            Value annotation = campo.getAnnotation(Value.class);
+            if (annotation == null) {
                 continue;
             }
-            claves.add(claveDe(anotacion.value()));
+            keys.add(claveDe(annotation.value()));
         }
-        return claves;
+        return keys;
     }
 
-    private static String claveDe(String expresion) {
-        String interior = expresion.substring(2, expresion.length() - 1);
-        int separador = interior.indexOf(':');
-        return separador >= 0 ? interior.substring(0, separador) : interior;
+    private static String claveDe(String expression) {
+        String interior = expression.substring(2, expression.length() - 1);
+        int separator = interior.indexOf(':');
+        return separator >= 0 ? interior.substring(0, separator) : interior;
     }
 }

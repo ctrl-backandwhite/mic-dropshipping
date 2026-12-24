@@ -30,13 +30,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class Cov06EmailImageThumbnailerTest {
 
     /** Lado de la miniatura cuadrada: 2× los 180 px de la tarjeta más grande, para pantallas HiDPI. */
-    private static final int LADO = 360;
+    private static final int SIDE = 360;
 
     @Test
-    void sinBytesDevuelveLoQueLeDieron() {
+    void withoutBytesItReturnsWhatItWasGiven() {
         assertThat(EmailImageThumbnailer.thumbnail(null)).isNull();
-        byte[] vacio = new byte[0];
-        assertThat(EmailImageThumbnailer.thumbnail(vacio)).isSameAs(vacio);
+        byte[] empty = new byte[0];
+        assertThat(EmailImageThumbnailer.thumbnail(empty)).isSameAs(empty);
     }
 
     /**
@@ -44,10 +44,10 @@ class Cov06EmailImageThumbnailerTest {
      * en lugar de dejar la línea de la factura sin foto.
      */
     @Test
-    void formatoIlegibleDevuelveElOriginal() {
-        byte[] noEsImagen = "esto no es una imagen".getBytes(StandardCharsets.UTF_8);
+    void anUnreadableFormatReturnsTheOriginal() {
+        byte[] notAnImage = "esto no es una imagen".getBytes(StandardCharsets.UTF_8);
 
-        assertThat(EmailImageThumbnailer.thumbnail(noEsImagen)).isSameAs(noEsImagen);
+        assertThat(EmailImageThumbnailer.thumbnail(notAnImage)).isSameAs(notAnImage);
     }
 
     /**
@@ -55,15 +55,15 @@ class Cov06EmailImageThumbnailerTest {
      * pintarla con alto y ancho fijos sin deformarla, sin depender de object-fit.
      */
     @Test
-    void unaFotoGrandeSaleCuadradaYComoJpeg() throws IOException {
-        byte[] grande = png(800, 800, Color.BLUE);
+    void aLargePhotoComesOutSquareAndAsJpeg() throws IOException {
+        byte[] large = png(800, 800, Color.BLUE);
 
-        byte[] mini = EmailImageThumbnailer.thumbnail(grande);
+        byte[] mini = EmailImageThumbnailer.thumbnail(large);
 
-        BufferedImage leida = ImageIO.read(new ByteArrayInputStream(mini));
-        assertThat(leida.getWidth()).isEqualTo(LADO);
-        assertThat(leida.getHeight()).isEqualTo(LADO);
-        assertThat(mini).isNotSameAs(grande);
+        BufferedImage read = ImageIO.read(new ByteArrayInputStream(mini));
+        assertThat(read.getWidth()).isEqualTo(SIDE);
+        assertThat(read.getHeight()).isEqualTo(SIDE);
+        assertThat(mini).isNotSameAs(large);
         // Cabecera SOI de JPEG: confirma que se recodificó y no es el PNG original.
         assertThat(mini[0]).isEqualTo((byte) 0xFF);
         assertThat(mini[1]).isEqualTo((byte) 0xD8);
@@ -71,20 +71,20 @@ class Cov06EmailImageThumbnailerTest {
 
     /** Una foto apaisada se recorta por los lados, no se encoge: el resultado sigue siendo cuadrado. */
     @Test
-    void unaFotoApaisadaSeRecortaACuadrado() throws IOException {
-        BufferedImage leida = ImageIO
+    void aLandscapePhotoIsCroppedToSquare() throws IOException {
+        BufferedImage read = ImageIO
                 .read(new ByteArrayInputStream(EmailImageThumbnailer.thumbnail(png(1200, 400, Color.BLUE))));
 
-        assertThat(leida.getWidth()).isEqualTo(leida.getHeight());
+        assertThat(read.getWidth()).isEqualTo(read.getHeight());
     }
 
     /** Y una vertical, por arriba y por abajo. Es el caso de la ropa de 694x925. */
     @Test
-    void unaFotoVerticalTambienSaleCuadrada() throws IOException {
-        BufferedImage leida = ImageIO
+    void aPortraitPhotoAlsoComesOutSquare() throws IOException {
+        BufferedImage read = ImageIO
                 .read(new ByteArrayInputStream(EmailImageThumbnailer.thumbnail(png(694, 925, Color.GREEN))));
 
-        assertThat(leida.getWidth()).isEqualTo(leida.getHeight());
+        assertThat(read.getWidth()).isEqualTo(read.getHeight());
     }
 
     /**
@@ -92,12 +92,12 @@ class Cov06EmailImageThumbnailerTest {
      * Ampliar de 104 a 180 es justo lo que se veía borroso en el correo.
      */
     @Test
-    void unaFotoPequenaNoSeAmplia() throws IOException {
-        BufferedImage leida = ImageIO
+    void aSmallPhotoIsNotEnlarged() throws IOException {
+        BufferedImage read = ImageIO
                 .read(new ByteArrayInputStream(EmailImageThumbnailer.thumbnail(png(120, 90, Color.RED))));
 
-        assertThat(leida.getWidth()).isEqualTo(90);
-        assertThat(leida.getHeight()).isEqualTo(90);
+        assertThat(read.getWidth()).isEqualTo(90);
+        assertThat(read.getHeight()).isEqualTo(90);
     }
 
     /**
@@ -105,26 +105,26 @@ class Cov06EmailImageThumbnailerTest {
      * transparentes salían NEGRAS en el correo. El fondo tiene que quedar blanco.
      */
     @Test
-    void laTransparenciaSeRellenaEnBlancoYNoEnNegro() throws IOException {
-        BufferedImage conAlfa = new BufferedImage(300, 300, BufferedImage.TYPE_INT_ARGB);
+    void transparencyIsFilledWithWhiteNotBlack() throws IOException {
+        BufferedImage withAlpha = new BufferedImage(300, 300, BufferedImage.TYPE_INT_ARGB);
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
-        ImageIO.write(conAlfa, "png", buf);
+        ImageIO.write(withAlpha, "png", buf);
 
         BufferedImage mini = ImageIO.read(new ByteArrayInputStream(EmailImageThumbnailer.thumbnail(buf.toByteArray())));
 
-        Color esquina = new Color(mini.getRGB(0, 0));
-        assertThat(esquina.getRed()).isGreaterThan(240);
-        assertThat(esquina.getGreen()).isGreaterThan(240);
-        assertThat(esquina.getBlue()).isGreaterThan(240);
+        Color corner = new Color(mini.getRGB(0, 0));
+        assertThat(corner.getRed()).isGreaterThan(240);
+        assertThat(corner.getGreen()).isGreaterThan(240);
+        assertThat(corner.getBlue()).isGreaterThan(240);
     }
 
     /** PNG opaco de un color plano, del tamaño pedido. */
-    private static byte[] png(int ancho, int alto, Color color) throws IOException {
-        BufferedImage img = new BufferedImage(ancho, alto, BufferedImage.TYPE_INT_RGB);
+    private static byte[] png(int width, int alto, Color color) throws IOException {
+        BufferedImage img = new BufferedImage(width, alto, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = img.createGraphics();
         try {
             g.setColor(color);
-            g.fillRect(0, 0, ancho, alto);
+            g.fillRect(0, 0, width, alto);
         } finally {
             g.dispose();
         }

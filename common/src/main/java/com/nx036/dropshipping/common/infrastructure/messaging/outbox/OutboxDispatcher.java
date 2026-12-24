@@ -36,9 +36,9 @@ public class OutboxDispatcher {
      * nombres cambian y un prefijo compartido por accidente mandaría un evento interno al bus de
      * los clientes, que es justo lo que no puede pasar.
      */
-    public static final String CABECERA_DESTINO = "destino";
-    /** Valor de {@link #CABECERA_DESTINO} para el bus de integración. */
-    public static final String DESTINO_BUS = "bus";
+    public static final String DESTINATION_HEADER = "destino";
+    /** Valor de {@link #DESTINATION_HEADER} para el bus de integración. */
+    public static final String BUS_DESTINATION = "bus";
 
     private final EventOutboxRepository repo;
     private final KafkaTemplate<String, Object> kafka;
@@ -71,7 +71,7 @@ public class OutboxDispatcher {
         List<UUID> sentIds = new ArrayList<>(batch.size());
         for (EventOutboxEntity e : batch) {
             try {
-                CompletableFuture<SendResult<String, Object>> future = plantillaPara(e).send(e.getTopic(),
+                CompletableFuture<SendResult<String, Object>> future = templateFor(e).send(e.getTopic(),
                         e.getPartitionKey(), e.getPayload());
                 future.get(); // bloquea hasta ack; el ack y el commit van juntos
                 sentIds.add(e.getId());
@@ -106,17 +106,17 @@ public class OutboxDispatcher {
      * se LANZA, para que el evento se reintente: descartarlo en silencio dejaría un producto
      * certificado que nunca llega a la tienda y nadie se enteraría hasta echarlo en falta.
      */
-    private KafkaTemplate<String, Object> plantillaPara(EventOutboxEntity e) {
-        Map<String, String> cabeceras = e.getHeaders();
-        boolean alBus = cabeceras != null && DESTINO_BUS.equals(cabeceras.get(CABECERA_DESTINO));
+    private KafkaTemplate<String, Object> templateFor(EventOutboxEntity e) {
+        Map<String, String> headers = e.getHeaders();
+        boolean alBus = headers != null && BUS_DESTINATION.equals(headers.get(DESTINATION_HEADER));
         if (!alBus) {
             return kafka;
         }
-        KafkaTemplate<String, Object> plantilla = busKafka.getIfAvailable();
-        if (plantilla == null) {
+        KafkaTemplate<String, Object> template = busKafka.getIfAvailable();
+        if (template == null) {
             throw new IllegalStateException(
                     "El evento va al bus de integración pero el bus está apagado (nexadrop.bus.enabled)");
         }
-        return plantilla;
+        return template;
     }
 }

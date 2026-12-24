@@ -211,33 +211,33 @@ public class PayPalGateway implements PaymentGateway {
      * ({@code purchase_units[0].payments.captures[0].id}). Returns null if absent.
      */
     public static String extractCaptureId(Map<String, Object> captureResponse) {
-        return campoDeLaCaptura(captureResponse, "id");
+        return captureField(captureResponse, "id");
     }
 
     /** Estado de la CAPTURA, que es donde consta si el dinero llegó. Null si la respuesta no la trae. */
     public static String extractCaptureStatus(Map<String, Object> captureResponse) {
-        return campoDeLaCaptura(captureResponse, STATUS);
+        return captureField(captureResponse, STATUS);
     }
 
-    private static String campoDeLaCaptura(Map<String, Object> captureResponse, String campo) {
+    private static String captureField(Map<String, Object> captureResponse, String campo) {
         // El aviso de captura (webhook) trae la captura suelta; la respuesta de la API, dentro de la orden.
-        Object cap = hijo(hijo(hijo(hijo(hijo(captureResponse, "purchase_units"), 0), "payments"), "captures"), 0);
+        Object cap = child(child(child(child(child(captureResponse, "purchase_units"), 0), "payments"), "captures"), 0);
         if (cap == null) {
-            cap = hijo(captureResponse, "webhook_capture");
+            cap = child(captureResponse, "webhook_capture");
         }
-        Object valor = hijo(cap, campo);
+        Object valor = child(cap, campo);
         return valor == null ? null : String.valueOf(valor);
     }
 
     /** Orden a la que pertenece un aviso: la suya en los de captura, el propio recurso en los demás. */
-    public static String ordenDelEvento(Map<String, Object> recurso) {
-        Object orden = hijo(hijo(hijo(recurso, "supplementary_data"), "related_ids"), "order_id");
-        return String.valueOf(orden != null ? orden : hijo(recurso, "id"));
+    public static String eventOrder(Map<String, Object> resource) {
+        Object order = child(child(child(resource, "supplementary_data"), "related_ids"), "order_id");
+        return String.valueOf(order != null ? order : child(resource, "id"));
     }
 
-    private static Object hijo(Object padre, Object clave) {
-        if (padre instanceof Map<?, ?> mapa) {
-            return mapa.get(clave);
+    private static Object child(Object padre, Object clave) {
+        if (padre instanceof Map<?, ?> map) {
+            return map.get(clave);
         }
         if (padre instanceof List<?> lista && clave instanceof Integer i && i < lista.size()) {
             return lista.get(i);
@@ -250,19 +250,19 @@ public class PayPalGateway implements PaymentGateway {
      * certificado, no con un secreto compartido. Sin el identificador del webhook, sin cabeceras o sin
      * respuesta, el aviso se rechaza.
      */
-    public boolean avisoAutentico(String payload, Map<String, String> cabeceras) {
+    public boolean isGenuineNotice(String payload, Map<String, String> headers) {
         if (!isActive() || webhookId == null || webhookId.isBlank()
-                || cabeceras.values().stream().anyMatch(v -> v == null || v.isBlank())) {
+                || headers.values().stream().anyMatch(v -> v == null || v.isBlank())) {
             return false;
         }
         try {
-            Map<String, Object> cuerpo = new HashMap<>(cabeceras);
-            cuerpo.put("webhook_id", webhookId);
-            cuerpo.put("webhook_event", new ObjectMapper().readValue(payload, Map.class));
+            Map<String, Object> body = new HashMap<>(headers);
+            body.put("webhook_id", webhookId);
+            body.put("webhook_event", new ObjectMapper().readValue(payload, Map.class));
             Map<String, Object> resp = webClientBuilder.build().post()
                     .uri(baseUrl + "/v1/notifications/verify-webhook-signature")
                     .header(AUTHORIZATION, BEARER + fetchAccessToken()).header(CONTENT_TYPE, APPLICATION_JSON)
-                    .bodyValue(cuerpo).retrieve().bodyToMono(MAP_TYPE).timeout(Duration.ofSeconds(15)).block();
+                    .bodyValue(body).retrieve().bodyToMono(MAP_TYPE).timeout(Duration.ofSeconds(15)).block();
             return resp != null && "SUCCESS".equals(resp.get("verification_status"));
         } catch (RuntimeException | JsonProcessingException e) {
             log.warn("PayPal no ha podido verificar el aviso: {}", e.getMessage());

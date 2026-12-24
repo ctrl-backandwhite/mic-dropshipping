@@ -106,7 +106,7 @@ class Cov07CustomerSubscriptionBillingTest {
     /* ==================== Vista de admin ==================== */
 
     @Test
-    void unPlanGratisEnPruebaSePresentaComoActivoEnElListadoDeAdmin() {
+    void aFreePlanOnTrialShowsAsActiveInTheAdminList() {
         CustomerSubscription free = CustomerSubscription.builder().planCode("FREE").status(SubscriptionStatus.TRIALING)
                 .trialEndsAt(Instant.now()).billingPeriod("MONTH").build();
         when(customerSubscriptionRepository.findAdminPage(any(), any())).thenReturn(new PageImpl<>(List.of(free)));
@@ -121,7 +121,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void unPlanSinPrecioTambienCuentaComoGratisAunqueSuCodigoNoSeaFree() {
+    void aPlanWithoutPriceAlsoCountsAsFreeEvenIfItsCodeIsNotFree() {
         CustomerSubscription free = CustomerSubscription.builder().planCode("STARTER").priceMonthly(0).priceYearly(0)
                 .status(SubscriptionStatus.TRIALING).build();
         when(customerSubscriptionRepository.findAdminPage(any(), any())).thenReturn(new PageImpl<>(List.of(free)));
@@ -131,7 +131,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void unPlanDePagoEnPruebaConservaSuEstadoTrialing() {
+    void aPaidPlanOnTrialKeepsItsTrialingStatus() {
         CustomerSubscription paid = CustomerSubscription.builder().planCode("PRO").priceMonthly(999)
                 .status(SubscriptionStatus.TRIALING).build();
         when(customerSubscriptionRepository.findAdminPage(any(), any())).thenReturn(new PageImpl<>(List.of(paid)));
@@ -141,7 +141,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void elPeriodoLegacySeCanonicalizaAMonthlyYYearly() {
+    void theLegacyPeriodIsCanonicalizedToMonthlyAndYearly() {
         CustomerSubscription month = CustomerSubscription.builder().planCode("PRO").priceMonthly(1)
                 .status(SubscriptionStatus.ACTIVE).billingPeriod("month").build();
         CustomerSubscription year = month.withBillingPeriod("YEAR");
@@ -160,7 +160,7 @@ class Cov07CustomerSubscriptionBillingTest {
     /* ==================== Prueba gratis ==================== */
 
     @Test
-    void elPlanGratisArrancaUnaPruebaDeQuinceDiasYMarcaLaCuenta() {
+    void theFreePlanStartsAFifteenDayTrialAndMarksTheAccount() {
         SubscriptionPlanEntity plan = plan("FREE", 0, 0);
         UserEntity user = user(false);
         when(planRepository.findByCode("FREE")).thenReturn(Optional.of(plan));
@@ -180,7 +180,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void laSegundaPruebaGratisDeLaMismaCuentaSeRechaza() {
+    void aSecondFreeTrialOnTheSameAccountIsRejected() {
         when(planRepository.findByCode("FREE")).thenReturn(Optional.of(plan("FREE", 0, 0)));
         when(userRepository.findById(userId)).thenReturn(Optional.of(user(true)));
 
@@ -190,7 +190,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void unPlanSinCosteMensualNiAnualSeTrataComoPruebaGratisAunqueNoSeLlameFree() {
+    void aPlanWithoutMonthlyOrAnnualCostIsAFreeTrialEvenIfNotCalledFree() {
         SubscriptionPlanEntity plan = plan("STARTER", 0, 0);
         when(planRepository.findByCode("STARTER")).thenReturn(Optional.of(plan));
         when(userRepository.findById(userId)).thenReturn(Optional.of(user(true)));
@@ -200,7 +200,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void elPlanDePagoSinPeriodoSeContrataMensualPorTreintaDias() {
+    void aPaidPlanWithoutPeriodIsSubscribedMonthlyFor30Days() {
         when(planRepository.findByCode("PRO")).thenReturn(Optional.of(plan("PRO", 999, 9999)));
         when(customerSubscriptionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -214,7 +214,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void elPlanAnualDePagoDuraTrescientosSesentaYCincoDias() {
+    void thePaidAnnualPlanLasts365Days() {
         when(planRepository.findByCode("PRO")).thenReturn(Optional.of(plan("PRO", 999, 9999)));
         when(customerSubscriptionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -225,36 +225,36 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void elBarridoCancelaSoloLasPruebasGratisVencidasYNoGestionadasPorStripe() {
+    void theSweepCancelsOnlyExpiredFreeTrialsNotManagedByStripe() {
         Instant past = Instant.now().minus(2, ChronoUnit.DAYS);
         Instant future = Instant.now().plus(2, ChronoUnit.DAYS);
-        CustomerSubscription vencida = CustomerSubscription.builder().id(UUID.randomUUID()).planCode("FREE")
+        CustomerSubscription expired = CustomerSubscription.builder().id(UUID.randomUUID()).planCode("FREE")
                 .status(SubscriptionStatus.ACTIVE).currentPeriodEnd(past).build();
-        CustomerSubscription vigente = CustomerSubscription.builder().id(UUID.randomUUID()).planCode("FREE")
+        CustomerSubscription inForce = CustomerSubscription.builder().id(UUID.randomUUID()).planCode("FREE")
                 .status(SubscriptionStatus.ACTIVE).currentPeriodEnd(future).build();
-        CustomerSubscription dePago = CustomerSubscription.builder().id(UUID.randomUUID()).planCode("PRO")
+        CustomerSubscription paidPlan = CustomerSubscription.builder().id(UUID.randomUUID()).planCode("PRO")
                 .priceMonthly(999).status(SubscriptionStatus.ACTIVE).currentPeriodEnd(past).build();
         CustomerSubscription enStripe = CustomerSubscription.builder().id(UUID.randomUUID()).planCode("FREE")
                 .status(SubscriptionStatus.ACTIVE).currentPeriodEnd(past).stripeSubscriptionId("sub_1").build();
-        CustomerSubscription yaCancelada = CustomerSubscription.builder().id(UUID.randomUUID()).planCode("FREE")
+        CustomerSubscription alreadyCancelled = CustomerSubscription.builder().id(UUID.randomUUID()).planCode("FREE")
                 .status(SubscriptionStatus.CANCELED).currentPeriodEnd(past).build();
         when(customerSubscriptionRepository.findAll())
-                .thenReturn(List.of(vencida, vigente, dePago, enStripe, yaCancelada));
+                .thenReturn(List.of(expired, inForce, paidPlan, enStripe, alreadyCancelled));
 
         useCase.expireFreeTrials();
 
         ArgumentCaptor<CustomerSubscription> captor = ArgumentCaptor.forClass(CustomerSubscription.class);
         verify(customerSubscriptionRepository, times(1)).save(captor.capture());
-        assertThat(captor.getValue().getId()).isEqualTo(vencida.getId());
+        assertThat(captor.getValue().getId()).isEqualTo(expired.getId());
         assertThat(captor.getValue().getStatus()).isEqualTo(SubscriptionStatus.CANCELED);
         assertThat(captor.getValue().getCanceledAt()).isNotNull();
     }
 
     @Test
-    void elBarridoNoTocaLasPruebasSinFechaDeFin() {
-        CustomerSubscription sinFin = CustomerSubscription.builder().id(UUID.randomUUID()).planCode("FREE")
+    void theSweepDoesNotTouchTrialsWithoutEndDate() {
+        CustomerSubscription withoutEnd = CustomerSubscription.builder().id(UUID.randomUUID()).planCode("FREE")
                 .status(SubscriptionStatus.TRIALING).build();
-        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(sinFin));
+        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(withoutEnd));
 
         useCase.expireFreeTrials();
 
@@ -264,35 +264,35 @@ class Cov07CustomerSubscriptionBillingTest {
     /* ==================== Suscripción vigente y cancelación ==================== */
 
     @Test
-    void laSuscripcionVigenteIgnoraLasCanceladasYSeQuedaConLaMasReciente() {
+    void theCurrentSubscriptionIgnoresCancelledOnesAndKeepsTheLatest() {
         Instant t0 = Instant.parse("2026-01-01T00:00:00Z");
-        CustomerSubscription vieja = CustomerSubscription.builder().id(UUID.randomUUID())
+        CustomerSubscription oldOne = CustomerSubscription.builder().id(UUID.randomUUID())
                 .status(SubscriptionStatus.ACTIVE).createdAt(t0).build();
-        CustomerSubscription nueva = CustomerSubscription.builder().id(UUID.randomUUID())
+        CustomerSubscription newOne = CustomerSubscription.builder().id(UUID.randomUUID())
                 .status(SubscriptionStatus.PAST_DUE).createdAt(t0.plusSeconds(60)).build();
-        CustomerSubscription cancelada = CustomerSubscription.builder().id(UUID.randomUUID())
+        CustomerSubscription cancelled = CustomerSubscription.builder().id(UUID.randomUUID())
                 .status(SubscriptionStatus.CANCELED).createdAt(t0.plusSeconds(120)).build();
-        when(customerSubscriptionRepository.findByUserId(userId)).thenReturn(List.of(vieja, nueva, cancelada));
+        when(customerSubscriptionRepository.findByUserId(userId)).thenReturn(List.of(oldOne, newOne, cancelled));
 
-        assertThat(useCase.currentSubscription(userId).getId()).isEqualTo(nueva.getId());
+        assertThat(useCase.currentSubscription(userId).getId()).isEqualTo(newOne.getId());
     }
 
     @Test
-    void sinSuscripcionesLaVigenteEsNula() {
+    void withoutSubscriptionsTheCurrentOneIsNull() {
         when(customerSubscriptionRepository.findByUserId(userId)).thenReturn(List.of());
 
         assertThat(useCase.currentSubscription(userId)).isNull();
     }
 
     @Test
-    void cancelarSinSuscripcionActivaLanzaNotFound() {
+    void cancellingWithoutActiveSubscriptionThrowsNotFound() {
         when(customerSubscriptionRepository.findByUserId(userId)).thenReturn(List.of());
 
         assertThatThrownBy(() -> useCase.cancelMySubscription(userId)).isInstanceOf(NotFoundException.class);
     }
 
     @Test
-    void cancelarUnaSuscripcionDeStripeLaProgramaAlFinalDelPeriodo() throws Exception {
+    void cancellingAStripeSubscriptionSchedulesItForPeriodEnd() throws Exception {
         CustomerSubscription sub = CustomerSubscription.builder().id(UUID.randomUUID())
                 .status(SubscriptionStatus.ACTIVE).stripeSubscriptionId("sub_1").build();
         when(customerSubscriptionRepository.findByUserId(userId)).thenReturn(List.of(sub));
@@ -309,7 +309,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void cancelarUnaSuscripcionLocalNoLlamaAStripe() throws Exception {
+    void cancellingALocalSubscriptionDoesNotCallStripe() throws Exception {
         CustomerSubscription sub = CustomerSubscription.builder().id(UUID.randomUUID())
                 .status(SubscriptionStatus.ACTIVE).stripeSubscriptionId("  ").build();
         when(customerSubscriptionRepository.findByUserId(userId)).thenReturn(List.of(sub));
@@ -326,7 +326,7 @@ class Cov07CustomerSubscriptionBillingTest {
     /* ==================== Sincronización desde Stripe ==================== */
 
     @Test
-    void elWebhookSinIdDeSuscripcionNoTocaLaBaseDeDatos() {
+    void theWebhookWithoutSubscriptionIdDoesNotTouchTheDatabase() {
         useCase.syncFromStripe("  ", "active", 1L, null);
         useCase.syncFromStripe(null, "active", 1L, null);
 
@@ -334,7 +334,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void unEstadoDesconocidoDeStripeSeGuardaComoIncomplete() {
+    void anUnknownStripeStatusIsStoredAsIncomplete() {
         CustomerSubscription sub = CustomerSubscription.builder().id(UUID.randomUUID()).build();
         when(customerSubscriptionRepository.findByStripeSubscriptionId("sub_1")).thenReturn(Optional.of(sub));
 
@@ -346,7 +346,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void unEstadoNuloDeStripeTambienSeGuardaComoIncomplete() {
+    void aNullStripeStatusIsAlsoStoredAsIncomplete() {
         CustomerSubscription sub = CustomerSubscription.builder().id(UUID.randomUUID()).build();
         when(customerSubscriptionRepository.findByStripeSubscriptionId("sub_1")).thenReturn(Optional.of(sub));
 
@@ -358,7 +358,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void elWebhookDeCancelacionSellaLaFechaDeBajaYElFinDePeriodo() {
+    void theCancellationWebhookStampsTheCancelDateAndPeriodEnd() {
         CustomerSubscription sub = CustomerSubscription.builder().id(UUID.randomUUID()).build();
         when(customerSubscriptionRepository.findByStripeSubscriptionId("sub_1")).thenReturn(Optional.of(sub));
 
@@ -375,7 +375,7 @@ class Cov07CustomerSubscriptionBillingTest {
 
     @ParameterizedTest
     @CsvSource({"active,ACTIVE", "trialing,TRIALING", "past_due,PAST_DUE", "paused,PAUSED", "canceled,CANCELED"})
-    void losEstadosConocidosDeStripeSeTraducenAlEnumDelDominio(String stripeStatus, SubscriptionStatus expected) {
+    void knownStripeStatusesAreTranslatedToTheDomainEnum(String stripeStatus, SubscriptionStatus expected) {
         CustomerSubscription sub = CustomerSubscription.builder().id(UUID.randomUUID()).build();
         when(customerSubscriptionRepository.findByStripeSubscriptionId("sub_1")).thenReturn(Optional.of(sub));
 
@@ -389,7 +389,7 @@ class Cov07CustomerSubscriptionBillingTest {
     /* ==================== Tarjetas guardadas ==================== */
 
     @Test
-    void sinStripeActivoLasOperacionesDeTarjetaSeRechazan() {
+    void withoutActiveStripeCardOperationsAreRejected() {
         when(stripeService.isEnabled()).thenReturn(false);
 
         assertThatThrownBy(() -> useCase.createSetupIntentSecret(userId)).isInstanceOf(BusinessException.class);
@@ -399,7 +399,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void unUsuarioSinCustomerDeStripeNoTieneTarjetas() throws Exception {
+    void aUserWithoutStripeCustomerHasNoCards() throws Exception {
         when(stripeService.isEnabled()).thenReturn(true);
         when(userRepository.findById(userId)).thenReturn(Optional.of(user(false)));
 
@@ -409,7 +409,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void elListadoDeTarjetasMarcaCualEsLaPredeterminada() throws Exception {
+    void theCardListMarksWhichOneIsTheDefault() throws Exception {
         UserEntity user = user(false);
         user.setStripeCustomerId("cus_1");
         when(stripeService.isEnabled()).thenReturn(true);
@@ -431,7 +431,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void noSePuedeMarcarComoPredeterminadaUnaTarjetaDeOtroCliente() throws Exception {
+    void anotherCustomersCardCannotBeSetAsDefault() throws Exception {
         UserEntity user = user(false);
         user.setStripeCustomerId("cus_1");
         when(stripeService.isEnabled()).thenReturn(true);
@@ -444,7 +444,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void noSePuedeBorrarUnaTarjetaDeOtroCliente() throws Exception {
+    void anotherCustomersCardCannotBeDeleted() throws Exception {
         UserEntity user = user(false);
         user.setStripeCustomerId("cus_1");
         when(stripeService.isEnabled()).thenReturn(true);
@@ -457,7 +457,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void borrarLaPropiaTarjetaLaDesvinculaEnStripe() throws Exception {
+    void deletingYourOwnCardDetachesItInStripe() throws Exception {
         UserEntity user = user(false);
         user.setStripeCustomerId("cus_1");
         when(stripeService.isEnabled()).thenReturn(true);
@@ -471,7 +471,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void elCustomerDeStripeSeCreaYSePersisteLaPrimeraVezQueHaceFalta() throws Exception {
+    void theStripeCustomerIsCreatedAndStoredTheFirstTimeItIsNeeded() throws Exception {
         UserEntity user = user(false);
         user.setEmail("cliente@example.com");
         Customer customer = mock(Customer.class);
@@ -490,7 +490,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void elUsuarioInexistenteNoTieneCustomerDeStripe() {
+    void anUnknownUserHasNoStripeCustomer() {
         when(stripeService.isEnabled()).thenReturn(true);
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
 
@@ -500,7 +500,7 @@ class Cov07CustomerSubscriptionBillingTest {
     /* ==================== Facturas ==================== */
 
     @Test
-    void sinStripeNoHayHistorialDeFacturas() throws Exception {
+    void withoutStripeThereIsNoInvoiceHistory() throws Exception {
         when(stripeService.isEnabled()).thenReturn(false);
 
         assertThat(useCase.listInvoices(userId)).isEmpty();
@@ -508,7 +508,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void unUsuarioSinCustomerNoTieneFacturas() throws Exception {
+    void aUserWithoutCustomerHasNoInvoices() throws Exception {
         when(stripeService.isEnabled()).thenReturn(true);
         when(userRepository.findById(userId)).thenReturn(Optional.of(user(false)));
 
@@ -516,7 +516,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void elPdfDeUnaFacturaQueNoEsDelUsuarioNoSeGenera() throws Exception {
+    void thePdfOfAnInvoiceNotOwnedByTheUserIsNotGenerated() throws Exception {
         UserEntity user = user(false);
         user.setStripeCustomerId("cus_1");
         when(stripeService.isEnabled()).thenReturn(true);
@@ -529,7 +529,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void sinCustomerNoSePuedeDescargarNingunPdf() {
+    void withoutCustomerNoPdfCanBeDownloaded() {
         when(stripeService.isEnabled()).thenReturn(true);
         when(userRepository.findById(userId)).thenReturn(Optional.of(user(false)));
 
@@ -537,7 +537,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void elPdfDeLaPropiaFacturaSeRenderizaConSusImportes() throws Exception {
+    void thePdfOfOwnInvoiceIsRenderedWithItsAmounts() throws Exception {
         UserEntity user = user(false);
         user.setStripeCustomerId("cus_1");
         when(stripeService.isEnabled()).thenReturn(true);
@@ -559,7 +559,7 @@ class Cov07CustomerSubscriptionBillingTest {
     /* ==================== Contratación con tarjeta guardada ==================== */
 
     @Test
-    void elPlanGratisSeContrataSinPasarPorStripe() throws Exception {
+    void theFreePlanIsSubscribedWithoutGoingThroughStripe() throws Exception {
         UUID subId = UUID.randomUUID();
         when(stripeService.isEnabled()).thenReturn(true);
         when(planRepository.findByCode("FREE")).thenReturn(Optional.of(plan("FREE", 0, 0)));
@@ -576,7 +576,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void contratarUnPlanDePagoExigePaisEnElPerfil() {
+    void subscribingToAPaidPlanRequiresACountryInTheProfile() {
         when(stripeService.isEnabled()).thenReturn(true);
         when(planRepository.findByCode("PRO")).thenReturn(Optional.of(plan("PRO", 5000, 50000)));
         when(userRepository.findById(userId)).thenReturn(Optional.of(user(false)));
@@ -587,7 +587,7 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void contratarUnPlanDePagoExigeTarjetaGuardada() throws Exception {
+    void subscribingToAPaidPlanRequiresASavedCard() throws Exception {
         UserEntity user = user(false);
         user.setCountry("ES");
         user.setStripeCustomerId("cus_1");
@@ -601,10 +601,10 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void enEurosElPlanSeCobraEnEurosYLaFilaLocalNaceIncompleta() throws Exception {
+    void inEurosThePlanIsChargedInEurosAndTheLocalRowStartsIncomplete() throws Exception {
         CurrencyHolder.set("EUR");
         UUID localId = UUID.randomUUID();
-        prepararContratacionDePago();
+        preparePaidSubscription();
         when(currencyService.toUsd(new BigDecimal("50.00"), "CNY")).thenReturn(new BigDecimal("7"));
         when(currencyService.usdTo(new BigDecimal("7"), "EUR")).thenReturn(new BigDecimal("6.40"));
         when(customerSubscriptionRepository.save(any()))
@@ -629,9 +629,9 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void enUsdElPlanSeCobraEnUsdRedondeadoAEntero() throws Exception {
+    void inUsdThePlanIsChargedInUsdRoundedToAnInteger() throws Exception {
         CurrencyHolder.set("USD");
-        prepararContratacionDePago();
+        preparePaidSubscription();
         when(currencyService.toUsd(new BigDecimal("50.00"), "CNY")).thenReturn(new BigDecimal("7.60"));
         when(customerSubscriptionRepository.save(any()))
                 .thenAnswer(inv -> withIdIfMissing(inv.getArgument(0), UUID.randomUUID()));
@@ -643,9 +643,9 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void conOtraDivisaSeMuestraEnEllaPeroSeCobraSuEquivalenteEnUsd() throws Exception {
+    void withAnotherCurrencyItIsShownInItButChargedAsItsUsdEquivalent() throws Exception {
         CurrencyHolder.set("MXN");
-        prepararContratacionDePago();
+        preparePaidSubscription();
         when(currencyService.toUsd(new BigDecimal("50.00"), "CNY")).thenReturn(new BigDecimal("7"));
         when(currencyService.usdTo(new BigDecimal("7"), "MXN")).thenReturn(new BigDecimal("128.40"));
         when(currencyService.toUsd(new BigDecimal("128"), "MXN")).thenReturn(new BigDecimal("6.98"));
@@ -659,9 +659,9 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void unImporteQueRedondeaACeroSeCobraAlMinimoDeUnCentimo() throws Exception {
+    void anAmountRoundingToZeroIsChargedTheOneCentMinimum() throws Exception {
         CurrencyHolder.set("USD");
-        prepararContratacionDePago();
+        preparePaidSubscription();
         when(currencyService.toUsd(new BigDecimal("50.00"), "CNY")).thenReturn(new BigDecimal("0.004"));
         when(customerSubscriptionRepository.save(any()))
                 .thenAnswer(inv -> withIdIfMissing(inv.getArgument(0), UUID.randomUUID()));
@@ -673,9 +673,9 @@ class Cov07CustomerSubscriptionBillingTest {
     }
 
     @Test
-    void elPlanAnualCobraElPrecioAnualDelPlan() throws Exception {
+    void theAnnualPlanChargesTheAnnualPriceOfThePlan() throws Exception {
         CurrencyHolder.set("USD");
-        prepararContratacionDePago();
+        preparePaidSubscription();
         when(currencyService.toUsd(new BigDecimal("500.00"), "CNY")).thenReturn(new BigDecimal("70"));
         when(customerSubscriptionRepository.save(any()))
                 .thenAnswer(inv -> withIdIfMissing(inv.getArgument(0), UUID.randomUUID()));
@@ -688,7 +688,7 @@ class Cov07CustomerSubscriptionBillingTest {
     /* ==================== helpers ==================== */
 
     /** Escenario común: Stripe activo, plan PRO de pago, usuario con país, customer y tarjeta. */
-    private void prepararContratacionDePago() throws Exception {
+    private void preparePaidSubscription() throws Exception {
         UserEntity user = user(false);
         user.setCountry("ES");
         user.setStripeCustomerId("cus_1");

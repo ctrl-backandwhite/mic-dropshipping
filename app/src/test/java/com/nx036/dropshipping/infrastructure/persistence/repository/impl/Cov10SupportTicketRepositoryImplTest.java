@@ -51,7 +51,7 @@ class Cov10SupportTicketRepositoryImplTest {
     SupportTicketRepositoryImpl repository;
 
     @Test
-    void unTicketNuevoSeEngranchaAlUsuarioQueLoAbre() {
+    void aNewTicketIsAttachedToTheUserWhoOpensIt() {
         UUID userId = UUID.randomUUID();
         UserEntity user = UserEntity.builder().email("a@b.com").build();
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
@@ -63,7 +63,7 @@ class Cov10SupportTicketRepositoryImplTest {
     }
 
     @Test
-    void unTicketDeUnUsuarioInexistenteNoSeGuarda() {
+    void aTicketOfAnUnknownUserIsNotSaved() {
         UUID userId = UUID.randomUUID();
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
         SupportTicket model = SupportTicket.builder().userId(userId).build();
@@ -73,22 +73,22 @@ class Cov10SupportTicketRepositoryImplTest {
     }
 
     @Test
-    void elDuenoDeUnTicketYaAbiertoNoSePuedeCambiarConUnParche() {
+    void theOwnerOfAnOpenTicketCannotBeChangedWithAPatch() {
         UUID id = UUID.randomUUID();
-        UserEntity dueno = UserEntity.builder().email("dueno@b.com").build();
-        SupportTicketEntity gestionado = SupportTicketEntity.builder().user(dueno).build();
-        when(supportTicketJpaRepositoryAdapter.findById(id)).thenReturn(Optional.of(gestionado));
+        UserEntity owner = UserEntity.builder().email("dueno@b.com").build();
+        SupportTicketEntity managed = SupportTicketEntity.builder().user(owner).build();
+        when(supportTicketJpaRepositoryAdapter.findById(id)).thenReturn(Optional.of(managed));
         when(supportTicketJpaRepositoryAdapter.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         repository.update(SupportTicket.builder().id(id).userId(UUID.randomUUID()).build());
 
         // Si se reasignara, cualquiera podría llevarse el ticket (y su historial) de otro usuario.
-        assertThat(guardado().getUser()).isSameAs(dueno);
+        assertThat(guardado().getUser()).isSameAs(owner);
         verify(userRepository, never()).findById(any());
     }
 
     @Test
-    void modificarUnTicketQueYaNoExisteFallaEnVezDeCrearOtro() {
+    void modifyingATicketThatNoLongerExistsFailsInsteadOfCreatingAnother() {
         UUID id = UUID.randomUUID();
         when(supportTicketJpaRepositoryAdapter.findById(id)).thenReturn(Optional.empty());
         SupportTicket model = SupportTicket.builder().id(id).build();
@@ -97,7 +97,7 @@ class Cov10SupportTicketRepositoryImplTest {
     }
 
     @Test
-    void elPedidoAsociadoSeResuelveCuandoElParcheTraeSuIdentificador() {
+    void theLinkedOrderIsResolvedWhenThePatchCarriesItsId() {
         UUID userId = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();
         CustomerOrderEntity order = new CustomerOrderEntity();
@@ -111,7 +111,7 @@ class Cov10SupportTicketRepositoryImplTest {
     }
 
     @Test
-    void unPedidoQueYaNoExisteDejaElTicketSinPedidoEnVezDeFallar() {
+    void anOrderThatNoLongerExistsLeavesTheTicketWithoutOrderInsteadOfFailing() {
         UUID userId = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();
         when(userRepository.findById(userId)).thenReturn(Optional.of(UserEntity.builder().build()));
@@ -125,7 +125,7 @@ class Cov10SupportTicketRepositoryImplTest {
     }
 
     @Test
-    void sinIdentificadorDePedidoNiSeConsultaLaTablaDePedidos() {
+    void withoutOrderIdentifierTheOrdersTableIsNotEvenQueried() {
         UUID userId = UUID.randomUUID();
         when(userRepository.findById(userId)).thenReturn(Optional.of(UserEntity.builder().build()));
         when(supportTicketJpaRepositoryAdapter.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -137,11 +137,11 @@ class Cov10SupportTicketRepositoryImplTest {
     }
 
     @Test
-    void unParcheSinEstadoNiPrioridadConservaLosQueYaTeniaElTicket() {
+    void aPatchWithoutStatusOrPriorityKeepsTheOnesTheTicketHad() {
         UUID id = UUID.randomUUID();
-        SupportTicketEntity gestionado = SupportTicketEntity.builder().user(UserEntity.builder().build())
+        SupportTicketEntity managed = SupportTicketEntity.builder().user(UserEntity.builder().build())
                 .status("IN_PROGRESS").priority("HIGH").build();
-        when(supportTicketJpaRepositoryAdapter.findById(id)).thenReturn(Optional.of(gestionado));
+        when(supportTicketJpaRepositoryAdapter.findById(id)).thenReturn(Optional.of(managed));
         when(supportTicketJpaRepositoryAdapter.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         repository.update(SupportTicket.builder().id(id).build());
@@ -152,11 +152,11 @@ class Cov10SupportTicketRepositoryImplTest {
     }
 
     @Test
-    void unParcheConEstadoYPrioridadLosAplica() {
+    void aPatchWithStatusAndPriorityAppliesThem() {
         UUID id = UUID.randomUUID();
-        SupportTicketEntity gestionado = SupportTicketEntity.builder().user(UserEntity.builder().build()).status("OPEN")
+        SupportTicketEntity managed = SupportTicketEntity.builder().user(UserEntity.builder().build()).status("OPEN")
                 .priority("NORMAL").build();
-        when(supportTicketJpaRepositoryAdapter.findById(id)).thenReturn(Optional.of(gestionado));
+        when(supportTicketJpaRepositoryAdapter.findById(id)).thenReturn(Optional.of(managed));
         when(supportTicketJpaRepositoryAdapter.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         repository.update(SupportTicket.builder().id(id).status("CLOSED").priority("LOW").build());
@@ -166,7 +166,7 @@ class Cov10SupportTicketRepositoryImplTest {
     }
 
     @Test
-    void buscarPorIdDevuelveNuloCuandoNoExisteEnVezDeReventar() {
+    void findByIdReturnsNullWhenMissingInsteadOfCrashing() {
         UUID id = UUID.randomUUID();
         when(supportTicketJpaRepositoryAdapter.findById(id)).thenReturn(Optional.empty());
 
@@ -174,7 +174,7 @@ class Cov10SupportTicketRepositoryImplTest {
     }
 
     @Test
-    void losListadosUsanLasConsultasOrdenadasDelMasNuevoAlMasViejo() {
+    void listsUseTheQueriesSortedNewestFirst() {
         UUID userId = UUID.randomUUID();
         when(supportTicketJpaRepositoryAdapter.findAll()).thenReturn(List.of());
         when(supportTicketJpaRepositoryAdapter.findByUser_IdOrderByCreatedAtDesc(userId)).thenReturn(List.of());
@@ -190,7 +190,7 @@ class Cov10SupportTicketRepositoryImplTest {
     }
 
     @Test
-    void borrarYComprobarExistenciaDeleganEnElAdaptador() {
+    void deleteAndExistenceCheckDelegateToTheAdapter() {
         UUID id = UUID.randomUUID();
         when(supportTicketJpaRepositoryAdapter.existsById(id)).thenReturn(false);
 

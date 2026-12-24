@@ -70,7 +70,7 @@ class Cov05AdminPricingControllerTest {
 
     @Test
     @DisplayName("crear una regla responde 201 con la regla creada")
-    void crearUnaReglaResponde201() {
+    void creatingARuleReturns201() {
         PriceRuleDtoIn req = new PriceRuleDtoIn();
         PriceRule model = new PriceRule();
         PriceRuleDtoOut out = rule("GLOBAL", null);
@@ -86,7 +86,7 @@ class Cov05AdminPricingControllerTest {
 
     @Test
     @DisplayName("actualizar una regla responde 200 y pasa el id al caso de uso")
-    void actualizarUnaReglaResponde200() {
+    void updatingARuleReturns200() {
         UUID id = UUID.randomUUID();
         PriceRuleDtoIn req = new PriceRuleDtoIn();
         PriceRule model = new PriceRule();
@@ -102,7 +102,7 @@ class Cov05AdminPricingControllerTest {
 
     @Test
     @DisplayName("borrar una regla responde 204 sin cuerpo")
-    void borrarUnaReglaResponde204() {
+    void deletingARuleReturns204() {
         UUID id = UUID.randomUUID();
 
         ResponseEntity<Void> response = controller.delete(id);
@@ -114,7 +114,7 @@ class Cov05AdminPricingControllerTest {
 
     @Test
     @DisplayName("alternar una regla devuelve la regla actualizada")
-    void alternarUnaReglaDevuelveLaReglaActualizada() {
+    void togglingARuleReturnsTheUpdatedRule() {
         UUID id = UUID.randomUUID();
         PriceRule model = new PriceRule();
         PriceRuleDtoOut out = rule("GLOBAL", null);
@@ -131,7 +131,7 @@ class Cov05AdminPricingControllerTest {
 
     @Test
     @DisplayName("si todas las reglas son globales no se consulta ningún nombre de alcance")
-    void siTodasSonGlobalesNoSeConsultaNingunNombre() {
+    void ifAllAreGlobalNoNameIsQueried() {
         when(useCase.findAll()).thenReturn(List.of());
         when(mapper.toDtoOutList(any())).thenReturn(List.of(rule("GLOBAL", null), rule("GLOBAL", null)));
 
@@ -143,7 +143,7 @@ class Cov05AdminPricingControllerTest {
 
     @Test
     @DisplayName("una regla con alcance concreto resuelve el nombre legible de su entidad")
-    void unaReglaConAlcanceConcretoResuelveSuNombre() throws Exception {
+    void aRuleWithASpecificScopeResolvesItsName() throws Exception {
         PriceRuleDtoOut scoped = rule("CATEGORY", CATEGORY_ID);
         when(useCase.findAll()).thenReturn(List.of());
         when(mapper.toDtoOutList(any())).thenReturn(List.of(scoped));
@@ -164,7 +164,7 @@ class Cov05AdminPricingControllerTest {
 
     @Test
     @DisplayName("un alcance que ya no apunta a nada deja el nombre vacío en vez de romper el listado")
-    void unAlcanceHuerfanoDejaElNombreVacio() {
+    void anOrphanScopeLeavesTheNameEmpty() {
         PriceRuleDtoOut scoped = rule("SUPPLIER", UUID.randomUUID());
         when(useCase.findAll()).thenReturn(List.of());
         when(mapper.toDtoOutList(any())).thenReturn(List.of(scoped));
@@ -179,7 +179,7 @@ class Cov05AdminPricingControllerTest {
 
     @Test
     @DisplayName("un id que falla no aborta el lote: se cuentan los que sí salieron")
-    void unIdQueFallaNoAbortaElLote() {
+    void aFailingIdDoesNotAbortTheBatch() {
         UUID ok1 = UUID.randomUUID();
         UUID bad = UUID.randomUUID();
         UUID ok2 = UUID.randomUUID();
@@ -199,7 +199,7 @@ class Cov05AdminPricingControllerTest {
 
     @Test
     @DisplayName("el error de cada id sale humanizado, nunca como excepción cruda")
-    void elErrorDeCadaIdSaleHumanizado() {
+    void theErrorForEachIdIsHumanized() {
         UUID bad = UUID.randomUUID();
         doThrow(new BusinessException("La regla está en uso")).when(useCase).delete(bad);
 
@@ -213,7 +213,7 @@ class Cov05AdminPricingControllerTest {
 
     @Test
     @DisplayName("el lote de activación aplica el MISMO valor a todos los ids (no los alterna)")
-    void elLoteDeActivacionAplicaElMismoValorATodos() {
+    void theActivationBatchAppliesTheSameValueToAll() {
         UUID a = UUID.randomUUID();
         UUID b = UUID.randomUUID();
 
@@ -228,19 +228,19 @@ class Cov05AdminPricingControllerTest {
 
     @Test
     @DisplayName("un lote vacío responde sin errores y sin tocar el caso de uso")
-    void unLoteVacioSeRechazaComoPeticionInvalida() {
+    void anEmptyBatchIsRejectedAsBadRequest() {
         // Un cuerpo sin ids es una petición mal formada, no un lote de cero: antes se recorría la lista
         // sin comprobar nulo y un bulk-delete con el cuerpo vacío salía como 500 sin explicación.
-        BulkToggleRequest sinIds = new BulkToggleRequest(List.of(), true);
+        BulkToggleRequest withoutIds = new BulkToggleRequest(List.of(), true);
 
-        assertThatThrownBy(() -> controller.bulkToggle(sinIds)).isInstanceOf(ArgumentException.class);
+        assertThatThrownBy(() -> controller.bulkToggle(withoutIds)).isInstanceOf(ArgumentException.class);
 
         verify(useCase, never()).setActive(any(), anyBoolean());
     }
 
     @Test
     @DisplayName("el lote de activación puede activar tantas reglas como desactivarlas")
-    void elLoteDeActivacionTambienActiva() {
+    void theActivationBatchAlsoActivates() {
         UUID a = UUID.randomUUID();
 
         controller.bulkToggle(new BulkToggleRequest(List.of(a), true));

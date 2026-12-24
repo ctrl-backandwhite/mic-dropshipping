@@ -39,10 +39,10 @@ class ShipmentPhaseNotifierTest {
     private NotificationUseCase inApp;
     private ShipmentPhaseNotifier notifier;
     private Order order;
-    private OrderShipmentEntity bulto;
+    private OrderShipmentEntity parcel;
 
     @BeforeEach
-    void preparar() {
+    void prepare() {
         notices = mock(ShipmentPhaseNoticeRepository.class);
         incidents = mock(ShipmentIncidentService.class);
         email = mock(OrderEmailService.class);
@@ -54,18 +54,18 @@ class ShipmentPhaseNotifierTest {
         order.setId(UUID.randomUUID());
         order.setOrderNumber("NX-1");
         order.setUserId(UUID.randomUUID());
-        bulto = OrderShipmentEntity.builder().orderId(order.getId()).sequenceNo(2).trackingNumber("TRK-2").build();
-        bulto.setId(UUID.randomUUID());
+        parcel = OrderShipmentEntity.builder().orderId(order.getId()).sequenceNo(2).trackingNumber("TRK-2").build();
+        parcel.setId(UUID.randomUUID());
         when(users.getById(order.getUserId()))
                 .thenReturn(User.builder().id(order.getUserId()).email("a@b.c").language("fr").build());
         when(notices.reserve(any(), anyString())).thenReturn(1);
     }
 
     @Test
-    void laPrimeraVezQueUnBultoLlegaAUnaFaseSeAvisaPorLosTresCanales() {
-        boolean avisado = notifier.avisa(order, bulto, ShipmentPhase.EN_REPARTO, 3, true);
+    void theFirstTimeAParcelReachesAPhaseItNotifiesThroughAllThreeChannels() {
+        boolean notified = notifier.avisa(order, parcel, ShipmentPhase.EN_REPARTO, 3, true);
 
-        assertThat(avisado).isTrue();
+        assertThat(notified).isTrue();
         verify(email).shipmentPhase(order, "a@b.c", "fr", ShipmentPhase.EN_REPARTO, "TRK-2", "Colis 2 sur 3", true);
         verify(inApp).orderShipmentPhase(order.getUserId(), order.getId(), "NX-1", ShipmentPhase.EN_REPARTO, "fr",
                 true);
@@ -73,62 +73,62 @@ class ShipmentPhaseNotifierTest {
 
     /** La segunda réplica (o el botón del panel) llega con la fase ya reservada: no puede avisar otra vez. */
     @Test
-    void siLaFaseYaEstabaReservadaNoSeAvisaOtraVez() {
-        when(notices.reserve(bulto.getId(), "EN_REPARTO")).thenReturn(0);
+    void ifThePhaseWasAlreadyReservedItIsNotNotifiedAgain() {
+        when(notices.reserve(parcel.getId(), "EN_REPARTO")).thenReturn(0);
 
-        assertThat(notifier.avisa(order, bulto, ShipmentPhase.EN_REPARTO, 1, false)).isFalse();
+        assertThat(notifier.avisa(order, parcel, ShipmentPhase.EN_REPARTO, 1, false)).isFalse();
 
         verifyNoInteractions(email, inApp);
     }
 
     @Test
-    void unPaqueteEntregadoDeVariosAvisaPorCorreoYEnElBuzonConSuNumero() {
-        assertThat(notifier.avisaBultoEntregado(order, bulto, 3)).isTrue();
+    void aDeliveredPackageAmongSeveralNotifiesByEmailAndInboxWithItsNumber() {
+        assertThat(notifier.notifyParcelDelivered(order, parcel, 3)).isTrue();
 
-        verify(notices).reserve(bulto.getId(), "ENTREGADO");
+        verify(notices).reserve(parcel.getId(), "ENTREGADO");
         verify(email).parcelDelivered(order, "a@b.c", "fr", "Colis 2 sur 3", "TRK-2");
         verify(inApp).orderParcelDelivered(order.getUserId(), order.getId(), "NX-1", 2, 3, "fr");
     }
 
     /** Dos réplicas o el botón del panel: el registro de la base impide el segundo correo del mismo paquete. */
     @Test
-    void unPaqueteEntregadoYaAvisadoNoSeAvisaOtraVez() {
-        when(notices.reserve(bulto.getId(), "ENTREGADO")).thenReturn(0);
+    void anAlreadyNotifiedDeliveredPackageIsNotNotifiedAgain() {
+        when(notices.reserve(parcel.getId(), "ENTREGADO")).thenReturn(0);
 
-        assertThat(notifier.avisaBultoEntregado(order, bulto, 3)).isFalse();
+        assertThat(notifier.notifyParcelDelivered(order, parcel, 3)).isFalse();
 
         verifyNoInteractions(email, inApp);
     }
 
     @Test
-    void conUnSoloPaqueteNoHayAvisoPorPaquete() {
-        assertThat(notifier.avisaBultoEntregado(order, bulto, 1)).isFalse();
+    void withASinglePackageThereIsNoPerPackageNotice() {
+        assertThat(notifier.notifyParcelDelivered(order, parcel, 1)).isFalse();
 
         verifyNoInteractions(notices, email, inApp);
     }
 
     @Test
-    void conUnSoloBultoElAvisoNoDiceElNumeroDePaquete() {
-        notifier.avisa(order, bulto, ShipmentPhase.EN_REPARTO, 1, false);
+    void withASingleParcelTheNoticeDoesNotSayThePackageNumber() {
+        notifier.avisa(order, parcel, ShipmentPhase.EN_REPARTO, 1, false);
 
         verify(email).shipmentPhase(order, "a@b.c", "fr", ShipmentPhase.EN_REPARTO, "TRK-2", null, false);
     }
 
     @Test
-    void lasFasesQueNoSonEsencialesNoSeAvisan() {
-        for (ShipmentPhase fase : new ShipmentPhase[]{ShipmentPhase.EN_ALMACEN, ShipmentPhase.EN_TRANSITO,
+    void nonEssentialPhasesAreNotNotified() {
+        for (ShipmentPhase phase : new ShipmentPhase[]{ShipmentPhase.EN_ALMACEN, ShipmentPhase.EN_TRANSITO,
                 ShipmentPhase.EN_ADUANA, ShipmentPhase.EN_DESTINO, ShipmentPhase.ENTREGADO}) {
-            assertThat(notifier.avisa(order, bulto, fase, 1, false)).isFalse();
+            assertThat(notifier.avisa(order, parcel, phase, 1, false)).isFalse();
         }
-        assertThat(notifier.avisa(order, bulto, null, 1, false)).isFalse();
+        assertThat(notifier.avisa(order, parcel, null, 1, false)).isFalse();
         verifyNoInteractions(notices, email, inApp);
     }
 
     @Test
-    void unPedidoSinCompradorNoAvisa() {
+    void anOrderWithoutBuyerDoesNotNotify() {
         order.setUserId(null);
 
-        assertThat(notifier.avisa(order, bulto, ShipmentPhase.EN_REPARTO, 1, false)).isFalse();
+        assertThat(notifier.avisa(order, parcel, ShipmentPhase.EN_REPARTO, 1, false)).isFalse();
 
         verifyNoInteractions(notices, email, inApp);
     }
@@ -138,20 +138,20 @@ class ShipmentPhaseNotifierTest {
      * solo es de NUESTROS datos la ve el equipo, no el comprador.
      */
     @Test
-    void unaIncidenciaSoloDeNuestrosDatosNoSeLeCuentaAlComprador() {
-        when(incidents.hayIncidenciaDelViaje(bulto.getId())).thenReturn(false);
+    void anIncidentOnlyInOurDataIsNotToldToTheBuyer() {
+        when(incidents.hasTransitIncident(parcel.getId())).thenReturn(false);
 
-        assertThat(notifier.avisa(order, bulto, ShipmentPhase.INCIDENCIA, 1, false)).isFalse();
+        assertThat(notifier.avisa(order, parcel, ShipmentPhase.INCIDENCIA, 1, false)).isFalse();
 
         verify(notices, never()).reserve(any(), anyString());
         verifyNoInteractions(email, inApp);
     }
 
     @Test
-    void unaIncidenciaDelViajeSiSeAvisa() {
-        when(incidents.hayIncidenciaDelViaje(bulto.getId())).thenReturn(true);
+    void aJourneyIncidentIsNotified() {
+        when(incidents.hasTransitIncident(parcel.getId())).thenReturn(true);
 
-        assertThat(notifier.avisa(order, bulto, ShipmentPhase.INCIDENCIA, 1, false)).isTrue();
+        assertThat(notifier.avisa(order, parcel, ShipmentPhase.INCIDENCIA, 1, false)).isTrue();
 
         verify(inApp).orderShipmentPhase(eq(order.getUserId()), eq(order.getId()), eq("NX-1"),
                 eq(ShipmentPhase.INCIDENCIA), eq("fr"), anyBoolean());
@@ -159,21 +159,21 @@ class ShipmentPhaseNotifierTest {
 
     /** Un fallo del correo no puede dejar sin buzón ni tumbar el sondeo: cada canal va por su lado. */
     @Test
-    void siUnCanalFallaLosDemasSiSalen() {
+    void ifOneChannelFailsTheOthersStillGoOut() {
         doThrow(new RuntimeException("cola caída")).when(email).shipmentPhase(any(), any(), any(), any(), any(), any(),
                 anyBoolean());
 
-        assertThat(notifier.avisa(order, bulto, ShipmentPhase.EN_REPARTO, 1, false)).isTrue();
+        assertThat(notifier.avisa(order, parcel, ShipmentPhase.EN_REPARTO, 1, false)).isTrue();
 
         verify(inApp).orderShipmentPhase(any(), any(), any(), eq(ShipmentPhase.EN_REPARTO), any(), anyBoolean());
     }
 
     @Test
-    void siFallaElBuzonElCorreoYaSalio() {
+    void ifTheInboxFailsTheEmailHasAlreadyGone() {
         doThrow(new RuntimeException("bd")).when(inApp).orderShipmentPhase(any(), any(), any(), any(), any(),
                 anyBoolean());
 
-        assertThat(notifier.avisa(order, bulto, ShipmentPhase.EN_REPARTO, 1, false)).isTrue();
+        assertThat(notifier.avisa(order, parcel, ShipmentPhase.EN_REPARTO, 1, false)).isTrue();
 
         verify(email).shipmentPhase(any(), any(), any(), eq(ShipmentPhase.EN_REPARTO), any(), any(), anyBoolean());
         verify(email, org.mockito.Mockito.times(1)).shipmentPhase(any(), any(), any(), any(), any(), any(),

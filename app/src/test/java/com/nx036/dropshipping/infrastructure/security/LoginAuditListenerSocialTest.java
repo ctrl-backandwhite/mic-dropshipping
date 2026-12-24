@@ -29,17 +29,17 @@ import static org.mockito.Mockito.verify;
 class LoginAuditListenerSocialTest {
 
     private final UserUseCase userUseCase = mock(UserUseCase.class);
-    private final LoginAuditListener oyente = new LoginAuditListener(userUseCase);
+    private final LoginAuditListener listener = new LoginAuditListener(userUseCase);
 
     @Test
     @DisplayName("acceso con Google: registra la entrada pero NO avisa desde aquí")
-    void social_no_avisa() {
+    void social_does_not_notify() {
         OAuth2User principal = new DefaultOAuth2User(AuthorityUtils.createAuthorityList("ROLE_USER"),
                 Map.of("email", "cliente@nx036.com", "sub", "123"), "sub");
         Authentication auth = new OAuth2AuthenticationToken(principal, AuthorityUtils.createAuthorityList("ROLE_USER"),
                 "google");
 
-        oyente.onInteractiveSuccess(new InteractiveAuthenticationSuccessEvent(auth, getClass()));
+        listener.onInteractiveSuccess(new InteractiveAuthenticationSuccessEvent(auth, getClass()));
 
         verify(userUseCase).recordSuccessfulLogin("cliente@nx036.com");
         // Lo emite GoogleOAuth2SuccessHandler, cuando el usuario ya existe.

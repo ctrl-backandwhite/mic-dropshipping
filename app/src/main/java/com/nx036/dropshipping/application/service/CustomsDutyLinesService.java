@@ -87,7 +87,7 @@ public class CustomsDutyLinesService {
      */
     public record Line(UUID productId, String hsCode, String description, String originCountry, int quantity,
             int unitPriceCents, int unitWeightGrams, int lengthMm, int widthMm, int heightMm, boolean withBattery,
-            String grupo) {
+            String group) {
 
         /** Sin grupo: para quien solo valora un producto suelto (la insignia del catálogo, las pruebas). */
         public Line(UUID productId, String hsCode, String description, String originCountry, int quantity,
@@ -101,7 +101,7 @@ public class CustomsDutyLinesService {
      * El grupo de un producto en el reparto: su PROVEEDOR, que es el paquete con el que la mercancía entra al
      * almacén. El almacén sabe dividir un paquete en varias guías o juntar varios enteros, no mezclarlos.
      */
-    public static String grupoDe(ProductEntity product) {
+    public static String groupOf(ProductEntity product) {
         return product == null || product.getSupplier() == null || product.getSupplier().getId() == null
                 ? null
                 : product.getSupplier().getId().toString();
@@ -148,23 +148,23 @@ public class CustomsDutyLinesService {
     /**
      * Igual, aplicando {@code ajusteDeBultos} al reparto por límites físicos antes de contar las partidas.
      *
-     * <p>Es el gancho del tope de valor declarado ({@link RepartoPorTopeDeclarado}): el bulto que con el
+     * <p>Es el gancho del tope de valor declarado ({@link SplitByDeclaredCap}): el bulto que con el
      * porte y los derechos añadidos llegaría al tope del transportista se parte, y los derechos por partida
      * se cuentan sobre ESE reparto, que es el que emitirá la guía.
      */
     public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, String countryCode,
-            UnaryOperator<List<ParcelSplitter.Bin>> ajusteDeBultos) {
-        return parcelsOf(lines, carrier, channelCode, null, countryCode, ajusteDeBultos);
+            UnaryOperator<List<ParcelSplitter.Bin>> parcelAdjustment) {
+        return parcelsOf(lines, carrier, channelCode, null, countryCode, parcelAdjustment);
     }
 
     /**
      * Igual, con el plan de envío del pedido: si es DIVIDIDO, los bultos se reparten por clase
-     * ({@link RepartoPorClase}) y cada clase con el peso máximo y el divisor volumétrico de SU canal. Es el
+     * ({@link SplitByClass}) y cada clase con el peso máximo y el divisor volumétrico de SU canal. Es el
      * mismo reparto que la emisión de guías; con plan nulo, el de siempre por {@code channelCode}.
      */
-    public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, PlanDeEnvio plan,
-            String countryCode, UnaryOperator<List<ParcelSplitter.Bin>> ajusteDeBultos) {
-        return parcelsOf(lines, carrier, channelCode, plan, countryCode, 0, ajusteDeBultos);
+    public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, ShippingPlan plan,
+            String countryCode, UnaryOperator<List<ParcelSplitter.Bin>> parcelAdjustment) {
+        return parcelsOf(lines, carrier, channelCode, plan, countryCode, 0, parcelAdjustment);
     }
 
     /**
@@ -172,8 +172,8 @@ public class CustomsDutyLinesService {
      * valor NETO, que es el que mide la franquicia de 150 EUR por bulto del derecho fijo.
      */
     public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, String countryCode,
-            int descuentoCents) {
-        return parcelsOf(lines, carrier, channelCode, null, countryCode, descuentoCents, UnaryOperator.identity());
+            int discountCents) {
+        return parcelsOf(lines, carrier, channelCode, null, countryCode, discountCents, UnaryOperator.identity());
     }
 
     /**
@@ -182,52 +182,52 @@ public class CustomsDutyLinesService {
      * <p><b>Los valores son NETOS.</b> El derecho fijo de la UE no se aplica a un bulto que supera la franquicia, y esa
      * franquicia se mide sobre lo que el comprador paga por la mercancía: con diez relojes de 15,50 y 5 de subvención
      * cada uno, el bruto (155) pasaba de 150 y la partida no se contaba, cuando el neto (110) no pasa. El descuento se
-     * prorratea entre las unidades ({@link ValorDeclaradoDelPedido#unidadesNetas}) ANTES de repartir, así los límites de
-     * valor del canal y los topes de {@code RepartoPorTopeDeclarado} también miran el neto. Lo que no se expande por el
+     * prorratea entre las unidades ({@link OrderDeclaredValue#netUnits}) ANTES de repartir, así los límites de
+     * valor del canal y los topes de {@code SplitByDeclaredCap} también miran el neto. Lo que no se expande por el
      * tope de unidades recibe su parte proporcional del descuento.
      *
      * @param descuentoCents descuento total a prorratear; 0 = precios de lista
      */
-    public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, PlanDeEnvio plan,
-            String countryCode, int descuentoCents, UnaryOperator<List<ParcelSplitter.Bin>> ajusteDeBultos) {
+    public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, ShippingPlan plan,
+            String countryCode, int discountCents, UnaryOperator<List<ParcelSplitter.Bin>> parcelAdjustment) {
         if (lines == null || lines.isEmpty()) {
             return List.of();
         }
         List<ParcelSplitter.Unit> units = new ArrayList<>();
-        int[] sinExpandir = new int[lines.size()];
-        int restantes = MAX_UNITS;
-        for (int i = 0; i < lines.size() && restantes > 0; i++) {
+        int[] unexpanded = new int[lines.size()];
+        int remainingOnes = MAX_UNITS;
+        for (int i = 0; i < lines.size() && remainingOnes > 0; i++) {
             Line l = lines.get(i);
             int weight = l.unitWeightGrams() > 0 ? l.unitWeightGrams() : 500;
             // La cantidad se acota ANTES de expandirla: repartir en bultos exige una unidad en memoria por
             // artículo, así que un "quantity" disparatado (el carrito ya lo rechaza, pero este cálculo no
             // puede ser quien reviente) se convertía en un OutOfMemoryError, es decir, en tirar el checkout
             // entero con una sola petición.
-            int cantidad = Math.min(Math.max(1, l.quantity()), restantes);
-            sinExpandir[i] = Math.max(1, l.quantity()) - cantidad;
-            restantes -= cantidad;
-            for (int q = 0; q < cantidad; q++) {
+            int quantity = Math.min(Math.max(1, l.quantity()), remainingOnes);
+            unexpanded[i] = Math.max(1, l.quantity()) - quantity;
+            remainingOnes -= quantity;
+            for (int q = 0; q < quantity; q++) {
                 units.add(new ParcelSplitter.Unit(i, weight, l.unitPriceCents(), l.lengthMm(), l.widthMm(),
-                        l.heightMm(), l.withBattery(), l.grupo(), classificationKey(l)));
+                        l.heightMm(), l.withBattery(), l.group(), classificationKey(l)));
             }
         }
         // El descuento se reparte entre lo expandido y lo que no se expande en proporción a su valor de lista.
-        long brutoExpandido = units.stream().mapToLong(ParcelSplitter.Unit::valueCents).sum();
-        long brutoRestante = 0;
+        long expandedGross = units.stream().mapToLong(ParcelSplitter.Unit::valueCents).sum();
+        long remainingGross = 0;
         for (int i = 0; i < lines.size(); i++) {
-            brutoRestante += (long) sinExpandir[i] * Math.max(0, lines.get(i).unitPriceCents());
+            remainingGross += (long) unexpanded[i] * Math.max(0, lines.get(i).unitPriceCents());
         }
-        long brutoTotal = brutoExpandido + brutoRestante;
-        long descuentoTotal = Math.min(Math.max(0, descuentoCents), brutoTotal);
-        long descuentoExpandido = brutoTotal == 0 ? 0 : descuentoTotal * brutoExpandido / brutoTotal;
-        long descuentoRestante = descuentoTotal - descuentoExpandido;
-        units = ValorDeclaradoDelPedido.unidadesNetas(units, (int) descuentoExpandido);
-        ParcelSplitter.Limits limites = limitesDe(carrier, plan != null ? plan.canalGeneral() : channelCode,
+        long totalGross = expandedGross + remainingGross;
+        long totalDiscount = Math.min(Math.max(0, discountCents), totalGross);
+        long expandedDiscount = totalGross == 0 ? 0 : totalDiscount * expandedGross / totalGross;
+        long remainingDiscount = totalDiscount - expandedDiscount;
+        units = OrderDeclaredValue.netUnits(units, (int) expandedDiscount);
+        ParcelSplitter.Limits limits = limitesDe(carrier, plan != null ? plan.canalGeneral() : channelCode,
                 countryCode);
-        int maxPeso = limites.maxWeightGrams();
-        List<ParcelSplitter.Bin> bins = ajusteDeBultos.apply(plan == null
-                ? ParcelSplitter.split(units, limites)
-                : RepartoPorClase.reparte(units, limites, limitesDe(carrier, plan.canalBateria(), countryCode)));
+        int maxPeso = limits.maxWeightGrams();
+        List<ParcelSplitter.Bin> bins = parcelAdjustment.apply(plan == null
+                ? ParcelSplitter.split(units, limits)
+                : SplitByClass.reparte(units, limits, limitesDe(carrier, plan.canalBateria(), countryCode)));
 
         List<DutyParcel> parcels = new ArrayList<>(bins.size());
         for (ParcelSplitter.Bin bin : bins) {
@@ -238,30 +238,30 @@ public class CustomsDutyLinesService {
         // el derecho cobrado se quedaba corto (la cotización ya los cuenta).
         // Se para al pasar el tope de bultos por pedido: por encima la cotización ya no se hace y el pedido no se
         // puede comprar, así que contar más bultos solo serviría para llenar la memoria.
-        int tope = FulfillmentRouter.MAX_BULTOS_POR_PEDIDO + 1;
+        int tope = FulfillmentRouter.MAX_PARCELS_PER_ORDER + 1;
         for (int i = 0; i < lines.size() && maxPeso > 0 && parcels.size() < tope; i++) {
             Line l = lines.get(i);
             int peso = l.unitWeightGrams() > 0 ? l.unitWeightGrams() : 500;
-            int porBulto = Math.max(1, maxPeso / peso);
-            for (int quedan = sinExpandir[i]; quedan > 0 && parcels.size() < tope; quedan -= porBulto) {
-                int enEste = Math.min(quedan, porBulto);
-                long bruto = (long) enEste * Math.max(0, l.unitPriceCents());
-                long descontado = brutoRestante == 0 ? 0 : descuentoRestante * bruto / brutoRestante;
-                parcels.add(new DutyParcel((int) (bruto - descontado), 1));
+            int byParcel = Math.max(1, maxPeso / peso);
+            for (int quedan = unexpanded[i]; quedan > 0 && parcels.size() < tope; quedan -= byParcel) {
+                int enEste = Math.min(quedan, byParcel);
+                long gross = (long) enEste * Math.max(0, l.unitPriceCents());
+                long discounted = remainingGross == 0 ? 0 : remainingDiscount * gross / remainingGross;
+                parcels.add(new DutyParcel((int) (gross - discounted), 1));
             }
         }
         if (log.isDebugEnabled()) {
             // Por qué un pedido paga las líneas que paga: es la cuenta que acaba en la factura del
             // cliente, y sin verla desglosada solo se puede especular sobre ella.
             for (int b = 0; b < bins.size(); b++) {
-                Set<String> claves = new LinkedHashSet<>();
+                Set<String> keys = new LinkedHashSet<>();
                 for (int i = 0; i < lines.size(); i++) {
                     if (bins.get(b).quantityOfLine(i) > 0) {
-                        claves.add(classificationKey(lines.get(i)));
+                        keys.add(classificationKey(lines.get(i)));
                     }
                 }
                 log.debug("Bulto {}/{}: {} unidades, {} línea(s) de declaración -> {}", b + 1, bins.size(),
-                        bins.get(b).units().size(), claves.size(), claves);
+                        bins.get(b).units().size(), keys.size(), keys);
             }
         }
         return parcels;
@@ -281,19 +281,19 @@ public class CustomsDutyLinesService {
         }
         ChannelLimit limite = channelLimits.resolve(carrier, channelCode, countryCode);
         return new ParcelSplitter.Limits(limite.maxWeightGrams(), maxParcelValueCents, maxParcelUnits)
-                .conDivisor(limite.divisorDeReparto());
+                .withDivisor(limite.splitDivisor());
     }
 
     /** Partidas distintas dentro de un bulto: las clasificaciones que de verdad viajan en ÉL, no en el pedido. */
     private static int tariffLinesIn(ParcelSplitter.Bin bin, List<Line> lines) {
-        Set<String> claves = new LinkedHashSet<>();
+        Set<String> keys = new LinkedHashSet<>();
         for (int i = 0; i < lines.size(); i++) {
             if (bin.quantityOfLine(i) <= 0) {
                 continue;
             }
-            claves.add(classificationKey(lines.get(i)));
+            keys.add(classificationKey(lines.get(i)));
         }
-        return claves.size();
+        return keys.size();
     }
 
     /**

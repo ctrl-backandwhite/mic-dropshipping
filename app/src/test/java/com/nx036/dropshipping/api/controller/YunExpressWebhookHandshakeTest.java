@@ -58,7 +58,7 @@ class YunExpressWebhookHandshakeTest {
 
     @Test
     @DisplayName("al saludo firmado se le devuelve su ack, y no se procesa como trazabilidad")
-    void alSaludoSeLeDevuelveElAck() throws Exception {
+    void theHandshakeGetsTheAckBack() throws Exception {
         String ack = "f416227dac0a42989e17a6d8b22c93d2";
         String body = sobre("{\"ack\":\"" + ack + "\"}");
         String ts = "1786999735518";
@@ -72,7 +72,7 @@ class YunExpressWebhookHandshakeTest {
 
     @Test
     @DisplayName("un saludo SIN firma se rechaza igual que cualquier otra cosa sin firmar")
-    void unSaludoSinFirmaSeRechaza() throws Exception {
+    void anUnsignedHandshakeIsRejected() throws Exception {
         String body = sobre("{\"ack\":\"f416227dac0a42989e17a6d8b22c93d2\"}");
 
         ResponseEntity<String> res = controller.receive("1786999735518", null, body);
@@ -83,7 +83,7 @@ class YunExpressWebhookHandshakeTest {
 
     @Test
     @DisplayName("un aviso de trazabilidad normal se sigue procesando")
-    void unAvisoNormalSeProcesa() throws Exception {
+    void aNormalNotificationIsProcessed() throws Exception {
         String body = sobre("{\"data_code\":\"tisPushData\",\"data\":{\"waybill_number\":\"YT240TEST103\"}}");
         String ts = "1786999735518";
 
@@ -95,7 +95,7 @@ class YunExpressWebhookHandshakeTest {
 
     @Test
     @DisplayName("al aviso procesado se le contesta «success», que es lo que ellos esperan leer")
-    void alAvisoSeLeContestaSuccess() throws Exception {
+    void theNotificationIsAnsweredWithSuccess() throws Exception {
         // Su documentación: «After receiving the data, the docking party returns the string "success".
         // OpenApi receives this message and considers the push successful.» Contestar otra cosa deja el
         // aviso por fallido y lo reintentan.

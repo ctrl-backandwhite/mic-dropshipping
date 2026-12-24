@@ -40,7 +40,7 @@ public class DeepSeekTranslationProvider implements TranslationProvider {
      * Nombre del idioma en la instrucción. Un código ISO suelto ("pt") el modelo lo interpreta a su
      * manera; el nombre escrito no deja lugar a dudas, y en portugués importa cuál de los dos es.
      */
-    private static final Map<String, String> IDIOMAS = Map.of("es", "español de España", "en", "inglés", "pt",
+    private static final Map<String, String> LANGUAGES = Map.of("es", "español de España", "en", "inglés", "pt",
             "portugués de Portugal", "fr", "francés", "de", "alemán", "it", "italiano", "nl", "neerlandés", "zh",
             "chino simplificado");
 
@@ -79,13 +79,13 @@ public class DeepSeekTranslationProvider implements TranslationProvider {
             throw new IllegalStateException("Falta nexadrop.chat.api-key: no se puede traducir con DeepSeek");
         }
         try {
-            HttpResponse<String> respuesta = http.send(peticion(text, sourceLang, targetLang),
+            HttpResponse<String> reply = http.send(peticion(text, sourceLang, targetLang),
                     HttpResponse.BodyHandlers.ofString());
-            if (respuesta.statusCode() / 100 != 2) {
+            if (reply.statusCode() / 100 != 2) {
                 throw new IllegalStateException(
-                        "DeepSeek respondió " + respuesta.statusCode() + ": " + abreviar(respuesta.body()));
+                        "DeepSeek respondió " + reply.statusCode() + ": " + abbreviate(reply.body()));
             }
-            return extraer(respuesta.body(), text);
+            return extract(reply.body(), text);
         } catch (IOException e) {
             throw new IllegalStateException("No se pudo traducir con DeepSeek", e);
         } catch (InterruptedException e) {
@@ -95,23 +95,23 @@ public class DeepSeekTranslationProvider implements TranslationProvider {
         }
     }
 
-    private HttpRequest peticion(String texto, String origen, String destino) {
-        ObjectNode cuerpo = MAPPER.createObjectNode();
-        cuerpo.put("model", model);
+    private HttpRequest peticion(String text, String origen, String destination) {
+        ObjectNode body = MAPPER.createObjectNode();
+        body.put("model", model);
         // Temperatura 0: el mismo título tiene que traducirse igual en cada entorno y en cada pasada.
         // Con temperatura alta, dos ejecuciones darían textos distintos para el mismo producto.
-        cuerpo.put("temperature", 0);
-        ArrayNode mensajes = cuerpo.putArray("messages");
-        ObjectNode sistema = mensajes.addObject();
-        sistema.put("role", "system");
-        sistema.put("content", instruccion(origen, destino));
-        ObjectNode usuario = mensajes.addObject();
-        usuario.put("role", "user");
-        usuario.put("content", texto);
+        body.put("temperature", 0);
+        ArrayNode messages = body.putArray("messages");
+        ObjectNode system = messages.addObject();
+        system.put("role", "system");
+        system.put("content", instruccion(origen, destination));
+        ObjectNode user = messages.addObject();
+        user.put("role", "user");
+        user.put("content", text);
         return HttpRequest.newBuilder().uri(URI.create(baseUrl + "/chat/completions"))
                 .timeout(Duration.ofSeconds(timeoutSeconds)).header("Content-Type", "application/json")
                 .header("Authorization", "Bearer " + apiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(cuerpo.toString())).build();
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
     }
 
     /**
@@ -119,9 +119,9 @@ public class DeepSeekTranslationProvider implements TranslationProvider {
      * saludar, a explicar sus decisiones o a envolver la respuesta en comillas, y todo eso acabaría
      * pintado tal cual en la ficha del producto.
      */
-    private String instruccion(String origen, String destino) {
-        String nombreOrigen = IDIOMAS.getOrDefault(origen, origen);
-        String nombreDestino = IDIOMAS.getOrDefault(destino, destino);
+    private String instruccion(String origen, String destination) {
+        String originName = LANGUAGES.getOrDefault(origen, origen);
+        String destinationName = LANGUAGES.getOrDefault(destination, destination);
         return """
                 Traduce del %s al %s. Es el texto de una tienda de ropa y complementos: puede ser el \
                 título de un producto, su descripción o la reseña que ha escrito un cliente.
@@ -131,21 +131,21 @@ public class DeepSeekTranslationProvider implements TranslationProvider {
                 - Conserva las cifras, las unidades, las tallas y los nombres de marca tal cual.
                 - Mantén el registro del original: una reseña de un cliente suena a persona, no a folleto.
                 - Si el texto ya está en %s, devuélvelo sin cambios.
-                - No inventes ni añadas información que no esté en el original.""".formatted(nombreOrigen,
-                nombreDestino, nombreDestino);
+                - No inventes ni añadas información que no esté en el original.""".formatted(originName,
+                destinationName, destinationName);
     }
 
     /** Visible para la prueba, igual que el parseo del asistente. */
-    String extraer(String cuerpo, String original) {
+    String extract(String body, String original) {
         try {
-            JsonNode raiz = MAPPER.readTree(cuerpo);
-            JsonNode contenido = raiz.path("choices").path(0).path("message").path("content");
-            if (contenido.isMissingNode() || contenido.asText("").isBlank()) {
+            JsonNode raiz = MAPPER.readTree(body);
+            JsonNode content = raiz.path("choices").path(0).path("message").path("content");
+            if (content.isMissingNode() || content.asText("").isBlank()) {
                 throw new IllegalStateException("DeepSeek devolvió una traducción vacía");
             }
-            return limpiar(contenido.asText());
+            return clear(content.asText());
         } catch (IOException e) {
-            log.warn("Respuesta de DeepSeek ilegible al traducir «{}»", abreviar(original));
+            log.warn("Respuesta de DeepSeek ilegible al traducir «{}»", abbreviate(original));
             throw new IllegalStateException("Respuesta de DeepSeek ilegible", e);
         }
     }
@@ -154,16 +154,16 @@ public class DeepSeekTranslationProvider implements TranslationProvider {
      * Aun con la instrucción, de vez en cuando envuelve la respuesta en comillas. Se quitan solo si
      * abren Y cierran: un título que legítimamente acaba en comillas no se toca.
      */
-    String limpiar(String s) {
-        String limpio = s.strip();
-        if (limpio.length() > 1 && (limpio.startsWith("\"") && limpio.endsWith("\"")
-                || limpio.startsWith("«") && limpio.endsWith("»"))) {
-            return limpio.substring(1, limpio.length() - 1).strip();
+    String clear(String s) {
+        String cleaned = s.strip();
+        if (cleaned.length() > 1 && (cleaned.startsWith("\"") && cleaned.endsWith("\"")
+                || cleaned.startsWith("«") && cleaned.endsWith("»"))) {
+            return cleaned.substring(1, cleaned.length() - 1).strip();
         }
-        return limpio;
+        return cleaned;
     }
 
-    private static String abreviar(String s) {
+    private static String abbreviate(String s) {
         if (s == null) {
             return "";
         }

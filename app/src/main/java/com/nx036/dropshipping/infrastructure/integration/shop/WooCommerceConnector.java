@@ -3,7 +3,7 @@ package com.nx036.dropshipping.infrastructure.integration.shop;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.common.application.service.Texts;
-import com.nx036.dropshipping.common.infrastructure.integration.http.CuerpoAcotado;
+import com.nx036.dropshipping.common.infrastructure.integration.http.BoundedBody;
 import com.nx036.dropshipping.domain.model.ShopConnection;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,10 +29,10 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class WooCommerceConnector implements ShopConnector {
 
-    private static final Duration PLAZO = Duration.ofSeconds(15);
-    private static final String SIN_CREDENCIALES = "Credenciales WooCommerce inválidas: usa 'consumerKey:consumerSecret' como token.";
+    private static final Duration TIMEOUT = Duration.ofSeconds(15);
+    private static final String NO_CREDENTIALS = "Credenciales WooCommerce inválidas: usa 'consumerKey:consumerSecret' como token.";
     private static final String URL_INVALIDA = "URL de tienda inválida: se esperaba la URL base de WordPress (https://mi-tienda.com).";
-    private static final String SIN_CONEXION = "No se pudo conectar con WooCommerce.";
+    private static final String NO_CONNECTION = "No se pudo conectar con WooCommerce.";
     private final ObjectMapper objectMapper;
     // Anti-SSRF: NUNCA seguir redirecciones automáticamente. Solo se valida el host INICIAL (ShopHostGuard);
     // un 3xx a un host interno (169.254.169.254, 10.x…) se seguiría sin re-validar y su cuerpo se reflejaría
@@ -53,7 +53,7 @@ public class WooCommerceConnector implements ShopConnector {
     @Override
     public CurrencyResult shopCurrency(ShopConnection shop, String decryptedToken) {
         if (decryptedToken == null || !decryptedToken.contains(":")) {
-            return CurrencyResult.fail(SIN_CREDENCIALES);
+            return CurrencyResult.fail(NO_CREDENTIALS);
         }
         String base = normalizeBase(shop.getShopHandle());
         if (base == null) {
@@ -66,17 +66,17 @@ public class WooCommerceConnector implements ShopConnector {
                 return CurrencyResult.fail("WooCommerce respondió " + res.statusCode());
             }
             String code = objectMapper.readTree(res.body()).path("code").asText(null);
-            return code == null ? CurrencyResult.fail(SIN_CONEXION) : CurrencyResult.of(code);
+            return code == null ? CurrencyResult.fail(NO_CONNECTION) : CurrencyResult.of(code);
         } catch (Exception ex) {
-            anotaFallo(shop, ex);
-            return CurrencyResult.fail(SIN_CONEXION);
+            recordFailure(shop, ex);
+            return CurrencyResult.fail(NO_CONNECTION);
         }
     }
 
     @Override
     public PushResult push(ShopConnection shop, String decryptedToken, ShopProductData product) {
         if (decryptedToken == null || !decryptedToken.contains(":")) {
-            return PushResult.fail(SIN_CREDENCIALES);
+            return PushResult.fail(NO_CREDENTIALS);
         }
         String base = normalizeBase(shop.getShopHandle());
         if (base == null) {
@@ -99,21 +99,21 @@ public class WooCommerceConnector implements ShopConnector {
             log.warn("WooCommerce push failed for shop {}: {}", shop.getId(), res.statusCode());
             return PushResult.fail("WooCommerce respondió " + res.statusCode());
         } catch (Exception ex) {
-            anotaFallo(shop, ex);
-            return PushResult.fail(SIN_CONEXION);
+            recordFailure(shop, ex);
+            return PushResult.fail(NO_CONNECTION);
         }
     }
 
-    private static HttpRequest.Builder peticion(String base, String ruta, String token) {
+    private static HttpRequest.Builder peticion(String base, String path, String token) {
         String basic = Base64.getEncoder().encodeToString(token.getBytes(StandardCharsets.UTF_8));
-        return HttpRequest.newBuilder(URI.create(base + ruta)).timeout(PLAZO).header("Authorization", "Basic " + basic);
+        return HttpRequest.newBuilder(URI.create(base + path)).timeout(TIMEOUT).header("Authorization", "Basic " + basic);
     }
 
     private HttpResponse<String> send(HttpRequest req) throws IOException, InterruptedException {
-        return httpClient.send(req, CuerpoAcotado.texto(CuerpoAcotado.CONFIRMACION, PLAZO));
+        return httpClient.send(req, BoundedBody.text(BoundedBody.CONFIRMACION, TIMEOUT));
     }
 
-    private void anotaFallo(ShopConnection shop, Exception ex) {
+    private void recordFailure(ShopConnection shop, Exception ex) {
         // Un fallo de red y una interrupción del hilo llegan por el mismo catch. Tragarse la
         // interrupción deja al pool sin enterarse de que le han pedido parar.
         if (ex instanceof InterruptedException) {

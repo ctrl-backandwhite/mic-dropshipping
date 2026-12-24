@@ -55,23 +55,23 @@ class ImageMirrorRetryTest {
     ProductIndexer productIndexer;
 
     @Mock
-    com.nx036.dropshipping.infrastructure.persistence.repository.ImagenOrigenEspejadaRepository origenesEspejados;
+    com.nx036.dropshipping.infrastructure.persistence.repository.MirroredSourceImageRepository mirroredSources;
     /**
      * El limitador va de verdad, no simulado: es una clase sin dependencias y lo que hace —dar turno y
      * devolverlo— tiene que ocurrir para que la descarga se intente. Un simulacro devolvería nulo y la
      * prueba mediría otra cosa.
      */
     @org.mockito.Spy
-    LimitadorDeDescargasPorOrigen limitador = new LimitadorDeDescargasPorOrigen(6, 120);
+    PerOriginDownloadLimiter limiter = new PerOriginDownloadLimiter(6, 120);
     @Mock
-    private EspejadoPorEncargo encargos;
+    private OnDemandMirroring requests;
     @InjectMocks
     ImageMirrorService service;
 
-    private static final Instant AHORA = Instant.parse("2026-08-26T12:00:00Z");
+    private static final Instant NOW = Instant.parse("2026-08-26T12:00:00Z");
 
     @BeforeEach
-    void habilitarElEspejado() throws Exception {
+    void enableMirroring() throws Exception {
         set("mirrorEnabled", true);
         set("retryBaseMinutes", 5);
         set("retryMaxAttempts", 6);
@@ -80,36 +80,36 @@ class ImageMirrorRetryTest {
     }
 
     @Test
-    void reencolaSoloLasQueYaCumplieronSuEspera() {
+    void requeuesOnlyThoseThatCompletedTheirWait() {
         // base 5 min: el primer intento espera 5, el segundo 10, el tercero 20...
-        ProductImageEntity lista = failed(1, AHORA.minus(Duration.ofMinutes(30)));
-        ProductImageEntity aunNo = failed(1, AHORA.minus(Duration.ofMinutes(2)));
-        when(imageRepository.findFailedForRetry(anyInt(), anyInt())).thenReturn(List.of(lista, aunNo));
+        ProductImageEntity lista = failed(1, NOW.minus(Duration.ofMinutes(30)));
+        ProductImageEntity notYet = failed(1, NOW.minus(Duration.ofMinutes(2)));
+        when(imageRepository.findFailedForRetry(anyInt(), anyInt())).thenReturn(List.of(lista, notYet));
 
-        service.requeueFailedForRetry(AHORA);
+        service.requeueFailedForRetry(NOW);
 
         verify(imageRepository).requeueToPending(List.of(lista.getId()));
     }
 
     @Test
-    void laEsperaSeDuplicaConCadaIntentoFallido() {
+    void theWaitDoublesWithEachFailedAttempt() {
         // Con 3 intentos a la espalda toca esperar 5 x 2^3 = 40 minutos. A los 30 todavía no le toca.
-        ProductImageEntity tresIntentos = failed(3, AHORA.minus(Duration.ofMinutes(30)));
-        when(imageRepository.findFailedForRetry(anyInt(), anyInt())).thenReturn(List.of(tresIntentos));
+        ProductImageEntity threeAttempts = failed(3, NOW.minus(Duration.ofMinutes(30)));
+        when(imageRepository.findFailedForRetry(anyInt(), anyInt())).thenReturn(List.of(threeAttempts));
 
-        service.requeueFailedForRetry(AHORA);
+        service.requeueFailedForRetry(NOW);
 
         verify(imageRepository, never()).requeueToPending(anyList());
     }
 
     @Test
-    void alPasarLaEsperaLargaSiSeReencola() {
-        ProductImageEntity tresIntentos = failed(3, AHORA.minus(Duration.ofMinutes(41)));
-        when(imageRepository.findFailedForRetry(anyInt(), anyInt())).thenReturn(List.of(tresIntentos));
+    void afterTheLongWaitItIsRequeued() {
+        ProductImageEntity threeAttempts = failed(3, NOW.minus(Duration.ofMinutes(41)));
+        when(imageRepository.findFailedForRetry(anyInt(), anyInt())).thenReturn(List.of(threeAttempts));
 
-        service.requeueFailedForRetry(AHORA);
+        service.requeueFailedForRetry(NOW);
 
-        verify(imageRepository).requeueToPending(List.of(tresIntentos.getId()));
+        verify(imageRepository).requeueToPending(List.of(threeAttempts.getId()));
     }
 
     /**
@@ -117,10 +117,10 @@ class ImageMirrorRetryTest {
      * recuperables. El tope lo aplica la consulta, así que aquí se fija que se le pasa.
      */
     @Test
-    void noPideLasQueYaAgotaronSusIntentos() {
+    void doesNotRequestThoseThatExhaustedTheirAttempts() {
         when(imageRepository.findFailedForRetry(anyInt(), anyInt())).thenReturn(List.of());
 
-        service.requeueFailedForRetry(AHORA);
+        service.requeueFailedForRetry(NOW);
 
         verify(imageRepository).findFailedForRetry(6, 100);
     }
@@ -138,39 +138,39 @@ class ImageMirrorRetryTest {
      * referer y 403 con {@code Referer: https://pre.nx036.com/}. Sin espejar, la muestra sale rota.
      */
     @Test
-    void reencolaTambienLasImagenesDeVarianteYDeMuestraDeColor() {
-        service.requeueFailedForRetry(AHORA);
+    void alsoRequeuesVariantAndColorSwatchImages() {
+        service.requeueFailedForRetry(NOW);
 
-        verify(variantValueRepository).requeueFailed(AHORA.minus(Duration.ofMinutes(5)), 100);
-        verify(variantRepository).requeueFailed(AHORA.minus(Duration.ofMinutes(5)), 100);
+        verify(variantValueRepository).requeueFailed(NOW.minus(Duration.ofMinutes(5)), 100);
+        verify(variantRepository).requeueFailed(NOW.minus(Duration.ofMinutes(5)), 100);
     }
 
     /** Con el espejado apagado no se toca la base: el interruptor manda sobre todo lo demás. */
     @Test
-    void conElEspejadoApagadoNoHaceNada() throws Exception {
+    void withMirroringOffDoesNothing() throws Exception {
         set("mirrorEnabled", false);
 
-        service.requeueFailedForRetry(AHORA);
+        service.requeueFailedForRetry(NOW);
 
         verify(imageRepository, never()).findFailedForRetry(anyInt(), anyInt());
     }
 
     /** Nada que reintentar no puede acabar en una llamada de reencolado con la lista vacía. */
     @Test
-    void sinCandidatosNoLlamaAlReencolado() {
+    void withoutCandidatesRequeueIsNotCalled() {
         when(imageRepository.findFailedForRetry(anyInt(), anyInt())).thenReturn(List.of());
 
-        service.requeueFailedForRetry(AHORA);
+        service.requeueFailedForRetry(NOW);
 
         verify(imageRepository, never()).requeueToPending(anyList());
     }
 
-    private static ProductImageEntity failed(int intentos, Instant ultimoIntento) {
+    private static ProductImageEntity failed(int attempts, Instant lastAttempt) {
         ProductImageEntity img = new ProductImageEntity();
         img.setId(UUID.randomUUID());
         img.setMirrorStatus(MirrorStatus.FAILED);
-        img.setMirrorAttempts(intentos);
-        img.setUpdatedAt(ultimoIntento);
+        img.setMirrorAttempts(attempts);
+        img.setUpdatedAt(lastAttempt);
         return img;
     }
 

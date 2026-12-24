@@ -69,4 +69,4 @@ Siguen vigilados en `/actuator/health` y en sus métricas: lo que ya no hacen es
 
 **El error se comete al revés de como se piensa.** Añadir una dependencia a `readiness` PARECE más
 riguroso —«si Redis no está, no estamos listos»— y es precisamente lo que convierte una degradación
-en una caída total. `SondaDeDisponibilidadTest` obliga a justificar la próxima.
+en una caída total. `ReadinessProbeTest` obliga a justificar la próxima.

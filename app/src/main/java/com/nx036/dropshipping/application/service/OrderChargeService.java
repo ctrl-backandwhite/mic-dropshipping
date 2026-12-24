@@ -22,7 +22,7 @@ import java.util.UUID;
  *
  * <p>La señal es el DINERO, no el estado: un pago de pedido en {@code SUCCEEDED} o {@code REFUNDED}
  * (tarjeta/PayPal, y también el pago con saldo desde «pagar un pedido existente»), o el apunte de cargo
- * en el libro de la billetera con la clave {@link WalletUseCase#claveDeCargoDePedido}. Esta segunda hace
+ * en el libro de la billetera con la clave {@link WalletUseCase#orderChargeKey}. Esta segunda hace
  * falta porque el checkout con método WALLET cobra el saldo en el acto SIN crear ninguna fila en
  * {@code payment}.
  *
@@ -58,15 +58,15 @@ public class OrderChargeService {
             Instant refundedAt = p.getStatus() == PaymentStatus.REFUNDED ? p.getUpdatedAt() : null;
             return Optional.of(new Charge(destinationOf(p), refundedAt));
         }
-        if (cobradoConSaldo(orderId)) {
+        if (paidWithBalance(orderId)) {
             return Optional.of(new Charge("WALLET", null));
         }
         return Optional.empty();
     }
 
     /** ¿Salió de la billetera el dinero de este pedido? Lo dice el libro, no el estado del pedido. */
-    public boolean cobradoConSaldo(UUID orderId) {
-        return walletTransactionRepository.findByIdempotencyKey(WalletUseCase.claveDeCargoDePedido(orderId))
+    public boolean paidWithBalance(UUID orderId) {
+        return walletTransactionRepository.findByIdempotencyKey(WalletUseCase.orderChargeKey(orderId))
                 .isPresent();
     }
 

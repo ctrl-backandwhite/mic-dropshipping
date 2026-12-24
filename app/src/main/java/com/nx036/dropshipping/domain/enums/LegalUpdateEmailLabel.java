@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.domain.enums;
 
-import com.nx036.dropshipping.common.domain.enums.Idiomas;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 
 /**
  * Textos del aviso de actualización de los términos y la política de privacidad, en los 8 idiomas.
@@ -92,7 +92,7 @@ public enum LegalUpdateEmailLabel {
             String nl) {
 
         String of(String lang) {
-            return switch (Idiomas.corto(lang)) {
+            return switch (Languages.shortened(lang)) {
                 case "en" -> en;
                 case "pt" -> pt;
                 case "zh" -> zh;

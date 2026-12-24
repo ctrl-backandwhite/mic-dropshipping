@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository;
 
-import com.nx036.dropshipping.domain.enums.BusAnuncioEstado;
+import com.nx036.dropshipping.domain.enums.BusAnnouncementStatus;
 import com.nx036.dropshipping.domain.enums.MirrorStatus;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
@@ -93,7 +93,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             SELECT p FROM ProductEntity p
             WHERE p.status = :status
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
-              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@appHiddenCategories.idsForQuery()})
             """)
     Page<ProductEntity> findVisibleByStatus(@Param("status") ProductStatus status, Pageable pageable);
 
@@ -102,7 +102,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             SELECT p FROM ProductEntity p
             WHERE p.status = :status
               AND EXISTS (SELECT 1 FROM ProductTagEntity t WHERE t.product = p AND LOWER(t.tag) = LOWER(:tag))
-              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@appHiddenCategories.idsForQuery()})
             ORDER BY p.monthlySales DESC NULLS LAST, p.id ASC
             """)
     List<ProductEntity> findVisibleByTag(@Param("status") ProductStatus status, @Param("tag") String tag,
@@ -120,7 +120,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             SELECT count(p) FROM ProductEntity p
             WHERE p.status = :status
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
-              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@appHiddenCategories.idsForQuery()})
             """)
     long countVisibleByStatus(@Param("status") ProductStatus status);
 
@@ -140,12 +140,12 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
               AND (:admiteBateria = true OR UPPER(p.batteryType) = 'NONE')
               AND p.id NOT IN :excluidos
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
-              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@appHiddenCategories.idsForQuery()})
             ORDER BY CASE WHEN :conArancel = true AND p.dutyUserEur > 0 THEN 0 ELSE 1 END, p.monthlySales DESC, p.id ASC
             """)
-    List<ProductEntity> findQueCabenEnElPaquete(@Param("status") ProductStatus status, @Param("gramos") int gramos,
+    List<ProductEntity> findFittingInPackage(@Param("status") ProductStatus status, @Param("gramos") int grams,
             @Param("admiteBateria") boolean admiteBateria, @Param("excluidos") Collection<UUID> excluidos,
-            @Param("conArancel") boolean conArancel, Pageable pageable);
+            @Param("conArancel") boolean withDuty, Pageable pageable);
 
     /**
      * Candidatos para los ejemplos de la guía de bienvenida: productos que el cliente puede comprar de
@@ -180,7 +180,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             WHERE p.status = :status
               AND p.hasVideo = TRUE
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
-              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@appHiddenCategories.idsForQuery()})
             ORDER BY p.trendScore DESC NULLS LAST, p.id ASC
             """)
     Page<ProductEntity> findVisibleWithVideo(@Param("status") ProductStatus status, Pageable pageable);
@@ -197,7 +197,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             SELECT p FROM ProductEntity p
             WHERE p.status = :status
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
-              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@appHiddenCategories.idsForQuery()})
             ORDER BY p.trendScore DESC NULLS LAST, p.id ASC
             """)
     Page<ProductEntity> findTopByTrendScore(@Param("status") ProductStatus status, Pageable pageable);
@@ -206,7 +206,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             SELECT p FROM ProductEntity p
             WHERE p.status = :status AND p.category.id = :categoryId
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
-              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@appHiddenCategories.idsForQuery()})
             ORDER BY p.trendScore DESC NULLS LAST, p.id ASC
             """)
     Page<ProductEntity> findByCategoryOrderByTrend(@Param("categoryId") UUID categoryId,
@@ -244,7 +244,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             SELECT p FROM ProductEntity p
             WHERE p.status = :status
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
-              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@appHiddenCategories.idsForQuery()})
               AND (:categoryId IS NULL OR p.category.id = :categoryId)
               AND (:supplierId IS NULL OR p.supplier.id = :supplierId)
               AND (:minPrice   IS NULL OR p.basePrice >= :minPrice)
@@ -305,7 +305,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
     Page<ProductEntity> searchStorefront(@Param("status") ProductStatus status, @Param("needle") String needle,
             @Param("categoryId") UUID categoryId, @Param("supplierId") UUID supplierId,
             @Param("minPrice") BigDecimal minPrice, @Param("maxPrice") BigDecimal maxPrice,
-            @Param("shipFrom") String shipFrom, @Param("conSubsidioDeEnvio") Boolean conSubsidioDeEnvio,
+            @Param("shipFrom") String shipFrom, @Param("conSubsidioDeEnvio") Boolean withShippingSubsidy,
             @Param("selfPickup") Boolean selfPickup, @Param("hasVideo") Boolean hasVideo,
             @Param("minRating") BigDecimal minRating, @Param("minInv") Integer minInv,
             @Param("verified") Boolean verified, @Param("stockCountry") String stockCountry, @Param("lang") String lang,
@@ -323,7 +323,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             SELECT sc, COUNT(DISTINCT p.id) FROM ProductEntity p JOIN p.stockCountries sc
             WHERE p.status = :status
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
-              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@appHiddenCategories.idsForQuery()})
             GROUP BY sc
             ORDER BY COUNT(DISTINCT p.id) DESC, sc ASC
             """)
@@ -346,7 +346,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             WHERE p.status = :status
               AND p.id IN :ids
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
-              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@appHiddenCategories.idsForQuery()})
               AND (:categoryId IS NULL OR p.category.id = :categoryId)
               AND (:supplierId IS NULL OR p.supplier.id = :supplierId)
               AND (CAST(:shipFrom AS string) IS NULL OR p.shipFrom = CAST(:shipFrom AS string))
@@ -365,7 +365,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
     @SuppressWarnings("java:S107")
     List<ProductEntity> searchStorefrontByIds(@Param("status") ProductStatus status, @Param("ids") List<UUID> ids,
             @Param("categoryId") UUID categoryId, @Param("supplierId") UUID supplierId,
-            @Param("shipFrom") String shipFrom, @Param("conSubsidioDeEnvio") Boolean conSubsidioDeEnvio,
+            @Param("shipFrom") String shipFrom, @Param("conSubsidioDeEnvio") Boolean withShippingSubsidy,
             @Param("selfPickup") Boolean selfPickup, @Param("hasVideo") Boolean hasVideo,
             @Param("minRating") BigDecimal minRating, @Param("minInv") Integer minInv,
             @Param("verified") Boolean verified, @Param("stockCountry") String stockCountry);
@@ -421,7 +421,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
                                           OR nx_norm(t2.description)   LIKE CONCAT('%', nx_norm(:needle), '%')))))
             """)
     @SuppressWarnings("java:S107")
-    Page<ProductEntity> searchAdminEnRango(@Param("status") ProductStatus status, @Param("categoryId") UUID categoryId,
+    Page<ProductEntity> searchAdminInRange(@Param("status") ProductStatus status, @Param("categoryId") UUID categoryId,
             @Param("needle") String needle, @Param("verified") Boolean verified, @Param("lang") String lang,
             @Param("wide") boolean wide,
             // Filtros de la tabla del panel. El COSTE va en CNY, que es como está guardado: la columna del
@@ -429,8 +429,8 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             // antes de mandarlo. Filtrar aquí y no en memoria mantiene exacto el total y la paginación.
             @Param("minCost") BigDecimal minCost, @Param("maxCost") BigDecimal maxCost,
             @Param("minSales") Integer minSales, @Param("minTrend") BigDecimal minTrend,
-            @Param("conDesde") boolean conDesde, @Param("createdFrom") Instant createdFrom,
-            @Param("conHasta") boolean conHasta, @Param("createdTo") Instant createdTo,
+            @Param("conDesde") boolean withFrom, @Param("createdFrom") Instant createdFrom,
+            @Param("conHasta") boolean withUntil, @Param("createdTo") Instant createdTo,
             // País donde está el producto (ISO alfa-2 en mayúsculas); nulo = sin filtro.
             @Param("stockCountry") String stockCountry, Pageable pageable);
 
@@ -451,7 +451,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
     default Page<ProductEntity> searchAdmin(ProductStatus status, UUID categoryId, String needle, Boolean verified,
             String lang, boolean wide, BigDecimal minCost, BigDecimal maxCost, Integer minSales, BigDecimal minTrend,
             Instant createdFrom, Instant createdTo, String stockCountry, Pageable pageable) {
-        return searchAdminEnRango(status, categoryId, needle, verified, lang, wide, minCost, maxCost, minSales,
+        return searchAdminInRange(status, categoryId, needle, verified, lang, wide, minCost, maxCost, minSales,
                 minTrend, createdFrom != null, createdFrom == null ? Instant.EPOCH : createdFrom, createdTo != null,
                 createdTo == null ? Instant.EPOCH : createdTo, stockCountry, pageable);
     }
@@ -469,18 +469,18 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
      *
      * <p>Es la entrada de la siembra de {@code customs_declaration_group}: una fila aquí es un grupo de
      * declaración candidato. Se agrupa por los valores <b>en crudo</b> y se normaliza después en Java
-     * (ver {@link CustomsTernaRow}), así que la misma terna puede venir en varias filas con distinta
+     * (ver {@link CustomsTripleRow}), así que la misma terna puede venir en varias filas con distinta
      * grafía; el orden por cuenta descendente hace que la grafía mayoritaria sea la que dé el borrador.
      */
     @Query("""
-            SELECT new com.nx036.dropshipping.infrastructure.persistence.repository.CustomsTernaRow(
+            SELECT new com.nx036.dropshipping.infrastructure.persistence.repository.CustomsTripleRow(
                        p.hsCode, p.customsMaterial, p.customsUsage, COUNT(p))
             FROM ProductEntity p
             WHERE p.hsCode IS NOT NULL AND p.hsCode <> ''
             GROUP BY p.hsCode, p.customsMaterial, p.customsUsage
             ORDER BY COUNT(p) DESC
             """)
-    List<CustomsTernaRow> customsTernas();
+    List<CustomsTripleRow> customsTriples();
 
     /**
      * Los productos que comparten terna aduanera con un grupo de declaración: los que se declaran con su
@@ -510,7 +510,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
                    OR UPPER(TRIM(COALESCE(p.countryOfOrigin, ''))) = CAST(:origin AS string))
             ORDER BY p.trendScore DESC, p.monthlySales DESC, p.id ASC
             """)
-    List<UUID> idsForCustomsTerna(@Param("status") ProductStatus status, @Param("hs6") String hs6,
+    List<UUID> idsForCustomsTriple(@Param("status") ProductStatus status, @Param("hs6") String hs6,
             @Param("material") String material, @Param("usageCode") String usageCode, @Param("origin") String origin);
 
     // ── v164: espejado del vídeo. Mismos métodos que ProductImageRepository usa para las imágenes, para
@@ -533,7 +533,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
      */
     @Query("SELECT count(p) FROM ProductEntity p WHERE p.id <> :id "
             + "AND (p.videoUrl = :url OR p.videoCdnUrl = :url)")
-    long contarOtrasFichasConEseVideo(@Param("url") String url, @Param("id") UUID id);
+    long countOtherProductsWithVideo(@Param("url") String url, @Param("id") UUID id);
 
     /** Marca el vídeo como espejado: fija la dirección en nuestro almacenamiento y sus metadatos. */
     @Modifying
@@ -564,9 +564,9 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
     // ── v165: anuncio al bus, diferido. La petición marca; el barrido construye y publica. ──
 
     /** Los que esperan a ser anunciados, del más antiguo al más nuevo: nadie se queda atrás. */
-    List<ProductEntity> findTop50ByBusEstadoOrderByUpdatedAtAsc(BusAnuncioEstado estado);
+    List<ProductEntity> findTop50ByBusStatusOrderByUpdatedAtAsc(BusAnnouncementStatus status);
 
-    long countByBusEstado(BusAnuncioEstado estado);
+    long countByBusStatus(BusAnnouncementStatus status);
 
     /**
      * Marca UN producto certificado como pendiente de anunciar. Si no está certificado no toca nada:
@@ -574,10 +574,10 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
      */
     @Modifying(flushAutomatically = true)
     @Transactional
-    @Query("UPDATE ProductEntity p SET p.busEstado = "
-            + "com.nx036.dropshipping.domain.enums.BusAnuncioEstado.PENDIENTE, "
-            + "p.busIntentos = 0, p.busError = null WHERE p.id = :id AND p.verified = true")
-    int marcarParaAnunciar(@Param("id") UUID id);
+    @Query("UPDATE ProductEntity p SET p.busStatus = "
+            + "com.nx036.dropshipping.domain.enums.BusAnnouncementStatus.PENDIENTE, "
+            + "p.busAttempts = 0, p.busError = null WHERE p.id = :id AND p.verified = true")
+    int markForAnnouncement(@Param("id") UUID id);
 
     /** Los identificadores de origen, de entre los pedidos, que están verificados (los únicos que se anuncian). */
     @Query("SELECT p.externalId FROM ProductEntity p WHERE p.externalId IN :externalIds AND p.verified = true")
@@ -586,35 +586,35 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
     /** Marca en cola, por identificador de origen, los certificados de la lista. Devuelve cuántos marcó. */
     @Modifying(flushAutomatically = true)
     @Transactional
-    @Query("UPDATE ProductEntity p SET p.busEstado = "
-            + "com.nx036.dropshipping.domain.enums.BusAnuncioEstado.PENDIENTE, "
-            + "p.busIntentos = 0, p.busError = null WHERE p.externalId IN :externalIds AND p.verified = true")
-    int marcarParaAnunciarPorExternalId(@Param("externalIds") List<String> externalIds);
+    @Query("UPDATE ProductEntity p SET p.busStatus = "
+            + "com.nx036.dropshipping.domain.enums.BusAnnouncementStatus.PENDIENTE, "
+            + "p.busAttempts = 0, p.busError = null WHERE p.externalId IN :externalIds AND p.verified = true")
+    int markForAnnouncementByExternalId(@Param("externalIds") List<String> externalIds);
 
     /**
      * Verificados cuya ficha cambió DESPUÉS de su último anuncio, del más antiguo al más nuevo. Los que
      * ya están en cola o fallidos se dejan: están a la vista, y re-marcarlos les borraría el motivo.
      */
-    @Query("SELECT p.id FROM ProductEntity p WHERE p.verified = true AND p.busAnunciadoAt IS NOT NULL "
-            + "AND p.updatedAt > p.busAnunciadoAt AND p.busEstado = "
-            + "com.nx036.dropshipping.domain.enums.BusAnuncioEstado.ANUNCIADO ORDER BY p.updatedAt ASC")
-    List<UUID> idsVerificadosCambiadosDesdeElAnuncio(Pageable limite);
+    @Query("SELECT p.id FROM ProductEntity p WHERE p.verified = true AND p.busAnnouncedAt IS NOT NULL "
+            + "AND p.updatedAt > p.busAnnouncedAt AND p.busStatus = "
+            + "com.nx036.dropshipping.domain.enums.BusAnnouncementStatus.ANUNCIADO ORDER BY p.updatedAt ASC")
+    List<UUID> verifiedIdsChangedSinceAnnouncement(Pageable limite);
 
     /** Marca en cola los certificados de la lista de identificadores internos. */
     @Modifying(flushAutomatically = true)
     @Transactional
-    @Query("UPDATE ProductEntity p SET p.busEstado = "
-            + "com.nx036.dropshipping.domain.enums.BusAnuncioEstado.PENDIENTE, "
-            + "p.busIntentos = 0, p.busError = null WHERE p.id IN :ids AND p.verified = true")
-    int marcarParaAnunciarPorIds(@Param("ids") List<UUID> ids);
+    @Query("UPDATE ProductEntity p SET p.busStatus = "
+            + "com.nx036.dropshipping.domain.enums.BusAnnouncementStatus.PENDIENTE, "
+            + "p.busAttempts = 0, p.busError = null WHERE p.id IN :ids AND p.verified = true")
+    int markForAnnouncementByIds(@Param("ids") List<UUID> ids);
 
     /** Anunciado: la ficha ya está en la bandeja de salida. Se limpia el error de intentos previos. */
     @Modifying
     @Transactional
-    @Query("UPDATE ProductEntity p SET p.busEstado = "
-            + "com.nx036.dropshipping.domain.enums.BusAnuncioEstado.ANUNCIADO, "
-            + "p.busAnunciadoAt = :at, p.busError = null WHERE p.id = :id")
-    void marcarBusAnunciado(@Param("id") UUID id, @Param("at") Instant at);
+    @Query("UPDATE ProductEntity p SET p.busStatus = "
+            + "com.nx036.dropshipping.domain.enums.BusAnnouncementStatus.ANUNCIADO, "
+            + "p.busAnnouncedAt = :at, p.busError = null WHERE p.id = :id")
+    void markBusAnnounced(@Param("id") UUID id, @Param("at") Instant at);
 
     /**
      * No se pudo anunciar. Se guarda el motivo —para poder enseñarlo en el panel— y se suma el intento.
@@ -622,15 +622,15 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
      */
     @Modifying
     @Transactional
-    @Query("UPDATE ProductEntity p SET p.busIntentos = coalesce(p.busIntentos, 0) + 1, "
+    @Query("UPDATE ProductEntity p SET p.busAttempts = coalesce(p.busAttempts, 0) + 1, "
             + "p.busError = :error WHERE p.id = :id")
-    void anotarFalloDeAnuncio(@Param("id") UUID id, @Param("error") String error);
+    void recordAnnouncementFailure(@Param("id") UUID id, @Param("error") String error);
 
     /**
      * Los que se dieron por perdidos, para ENSENARLOS en el panel. El admin marca un producto como
      * certificado y se va; si el anuncio no llegó a producción, nadie se enteraría sin esta lista.
      */
-    List<ProductEntity> findTop100ByBusEstadoInOrderByUpdatedAtDesc(List<BusAnuncioEstado> estados);
+    List<ProductEntity> findTop100ByBusStatusInOrderByUpdatedAtDesc(List<BusAnnouncementStatus> statuses);
 
     /**
      * Devuelve a la cola todo lo que se dio por perdido, con el contador a cero.
@@ -641,12 +641,12 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
      */
     @Modifying
     @Transactional
-    @Query("UPDATE ProductEntity p SET p.busEstado = "
-            + "com.nx036.dropshipping.domain.enums.BusAnuncioEstado.PENDIENTE, "
-            + "p.busIntentos = 0 WHERE p.busEstado IN ("
-            + "com.nx036.dropshipping.domain.enums.BusAnuncioEstado.FALLIDO, "
-            + "com.nx036.dropshipping.domain.enums.BusAnuncioEstado.RECHAZADO_EN_DESTINO)")
-    int reencolarAnunciosFallidos();
+    @Query("UPDATE ProductEntity p SET p.busStatus = "
+            + "com.nx036.dropshipping.domain.enums.BusAnnouncementStatus.PENDIENTE, "
+            + "p.busAttempts = 0 WHERE p.busStatus IN ("
+            + "com.nx036.dropshipping.domain.enums.BusAnnouncementStatus.FALLIDO, "
+            + "com.nx036.dropshipping.domain.enums.BusAnnouncementStatus.RECHAZADO_EN_DESTINO)")
+    int requeueFailedAnnouncements();
 
     /**
      * Una puerta cerrada, no un fallo pasajero: el motivo queda a la vista y el producto sale de la cola
@@ -655,10 +655,10 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
      */
     @Modifying
     @Transactional
-    @Query("UPDATE ProductEntity p SET p.busEstado = "
-            + "com.nx036.dropshipping.domain.enums.BusAnuncioEstado.FALLIDO, p.busError = :error "
+    @Query("UPDATE ProductEntity p SET p.busStatus = "
+            + "com.nx036.dropshipping.domain.enums.BusAnnouncementStatus.FALLIDO, p.busError = :error "
             + "WHERE p.id = :id")
-    void bloquearAnuncio(@Param("id") UUID id, @Param("error") String error);
+    void blockAnnouncement(@Param("id") UUID id, @Param("error") String error);
 
     /**
      * El destino rechazó el producto. Solo si sigue en {@code ANUNCIADO} Y su último anuncio es anterior al
@@ -668,20 +668,20 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
      */
     @Modifying
     @Transactional
-    @Query("UPDATE ProductEntity p SET p.busEstado = "
-            + "com.nx036.dropshipping.domain.enums.BusAnuncioEstado.RECHAZADO_EN_DESTINO, "
-            + "p.busError = :motivo WHERE p.externalId = :externalId AND p.busEstado = "
-            + "com.nx036.dropshipping.domain.enums.BusAnuncioEstado.ANUNCIADO "
-            + "AND (p.busAnunciadoAt IS NULL OR p.busAnunciadoAt <= :descartadoEn)")
-    int marcarRechazadoEnDestino(@Param("externalId") String externalId, @Param("motivo") String motivo,
+    @Query("UPDATE ProductEntity p SET p.busStatus = "
+            + "com.nx036.dropshipping.domain.enums.BusAnnouncementStatus.RECHAZADO_EN_DESTINO, "
+            + "p.busError = :motivo WHERE p.externalId = :externalId AND p.busStatus = "
+            + "com.nx036.dropshipping.domain.enums.BusAnnouncementStatus.ANUNCIADO "
+            + "AND (p.busAnnouncedAt IS NULL OR p.busAnnouncedAt <= :descartadoEn)")
+    int markRejectedAtDestination(@Param("externalId") String externalId, @Param("motivo") String reason,
             @Param("descartadoEn") Instant descartadoEn);
 
     /** Se agotaron los intentos: deja de barrerse y queda a la vista con su motivo. */
     @Modifying
     @Transactional
-    @Query("UPDATE ProductEntity p SET p.busEstado = "
-            + "com.nx036.dropshipping.domain.enums.BusAnuncioEstado.FALLIDO WHERE p.id = :id")
-    void darAnuncioPorPerdido(@Param("id") UUID id);
+    @Query("UPDATE ProductEntity p SET p.busStatus = "
+            + "com.nx036.dropshipping.domain.enums.BusAnnouncementStatus.FALLIDO WHERE p.id = :id")
+    void giveUpAnnouncement(@Param("id") UUID id);
 
     /** Devuelve un vídeo a la cola. El contador de intentos NO se toca: es lo que espacia los reintentos. */
     @Modifying
@@ -692,5 +692,5 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
 
     /** Pares {@code [slug, título]} en un idioma, para volver a redactar los avisos que llevan productos. */
     @Query("SELECT p.slug, t.title FROM ProductEntity p JOIN p.translations t WHERE p.slug IN :slugs AND t.language = :lang")
-    List<Object[]> titulosPorSlug(@Param("slugs") Collection<String> slugs, @Param("lang") String lang);
+    List<Object[]> titlesBySlug(@Param("slugs") Collection<String> slugs, @Param("lang") String lang);
 }

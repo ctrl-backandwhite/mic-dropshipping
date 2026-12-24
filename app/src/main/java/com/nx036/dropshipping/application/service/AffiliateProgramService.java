@@ -3,11 +3,11 @@ package com.nx036.dropshipping.application.service;
 import com.nx036.dropshipping.api.dto.AffiliateDtos.PayoutProfileUpdateRequest;
 import com.nx036.dropshipping.api.dto.AffiliateDtos.PayoutProfileView;
 import com.nx036.dropshipping.application.notifications.NotificationsPublisher;
-import com.nx036.dropshipping.application.usecase.NotificationUseCase.TextoDeAviso;
+import com.nx036.dropshipping.application.usecase.NotificationUseCase.NoticeText;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.common.domain.enums.Idiomas;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 import com.nx036.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nx036.dropshipping.domain.model.PlatformNotification;
 import com.nx036.dropshipping.domain.model.WalletTransaction;
@@ -52,7 +52,7 @@ public class AffiliateProgramService {
     private static final String PENDING = "PENDING";
     private static final String ACTIVE = "ACTIVE";
     /** Tope del porcentaje propio: por encima, la comisión superaría lo cobrado en la venta. */
-    private static final BigDecimal CIEN = new BigDecimal("100");
+    private static final BigDecimal HUNDRED = new BigDecimal("100");
     private static final String WALLET = "WALLET";
 
     /**
@@ -97,9 +97,9 @@ public class AffiliateProgramService {
             if (u == null) {
                 return;
             }
-            String lang = Idiomas.corto(u.getLanguage());
+            String lang = Languages.shortened(u.getLanguage());
             deliver(u, eventType, title.of(lang, vars), body.of(lang, vars),
-                    AvisoEnElIdioma.conTextos(l -> new TextoDeAviso(title.of(l, vars), body.of(l, vars))),
+                    LocalizedNotice.withTexts(l -> new NoticeText(title.of(l, vars), body.of(l, vars))),
                     ServiceNoticeLabel.AFF_CTA.of(lang), lang);
         } catch (RuntimeException e) {
             log.warn("affiliate notify failed for {}: {}", userId, e.getMessage());
@@ -122,7 +122,7 @@ public class AffiliateProgramService {
         extra.put("ctaLabel", ctaLabel);
         if (payload != null) {
             extra.putAll(payload);
-            extra.remove(AvisoEnElIdioma.TEXTOS);
+            extra.remove(LocalizedNotice.TEXTS);
         }
         notificationsPublisher.dispatch(eventType, u.getId(), u.getEmail(), extra, lang);
     }
@@ -140,7 +140,7 @@ public class AffiliateProgramService {
                             && ("ADMIN".equals(u.getRole().name()) || "OPERATOR".equals(u.getRole().name())))
                     .forEach(u -> {
                         try {
-                            String lang = Idiomas.corto(u.getLanguage());
+                            String lang = Languages.shortened(u.getLanguage());
                             deliver(u, eventType, title, body, payload, ServiceNoticeLabel.AFF_CTA.of(lang), lang);
                         } catch (RuntimeException e) {
                             log.warn("affiliate notify failed for {}: {}", u.getId(), e.getMessage());
@@ -581,7 +581,7 @@ public class AffiliateProgramService {
                             "El pedido " + orderId
                                     + " se ha devuelto y su comisión ya estaba pagada: hay que descontarla.");
                 } else {
-                    quitaDeLaSolicitud(comm);
+                    removeFromRequest(comm);
                     comm.setStatus(REJECTED);
                     comm.setNote("Pedido cancelado/reembolsado");
                     commissionRepo.save(comm);
@@ -595,7 +595,7 @@ public class AffiliateProgramService {
     }
 
     /** La solicitud pendiente que incluía esta comisión pasa a pedir ese importe de menos. */
-    private void quitaDeLaSolicitud(AffiliateCommissionEntity comm) {
+    private void removeFromRequest(AffiliateCommissionEntity comm) {
         if (comm.getPayoutId() == null) {
             return;
         }
@@ -614,7 +614,7 @@ public class AffiliateProgramService {
         Instant cutoff = Instant.now().minus(Duration.ofDays(days));
         int approved = 0;
         // El plazo de devolución corre desde la ENTREGA, que es cuando el comprador puede empezar a devolver.
-        for (AffiliateCommissionEntity comm : commissionRepo.pendientesEntregadasAntesDe(cutoff)) {
+        for (AffiliateCommissionEntity comm : commissionRepo.pendingDeliveredBefore(cutoff)) {
             comm.setStatus(APPROVED);
             comm.setApprovedAt(Instant.now());
             commissionRepo.save(comm);
@@ -693,13 +693,13 @@ public class AffiliateProgramService {
             throw new BusinessException("Saldo aprobado por debajo del pago mínimo");
         }
         AffiliatePayoutEntity payout = payoutRepo.save(AffiliatePayoutEntity.builder().affiliateId(affiliate.getId())
-                .amountCents(total).currency(monedaDe(approved, cfg)).status(REQUESTED).method(m)
+                .amountCents(total).currency(currencyOf(approved, cfg)).status(REQUESTED).method(m)
                 .commissionCount(approved.size()).requestedAt(Instant.now()).note("Solicitud del afiliado")
                 .destHolder("BANK".equals(m) ? affiliate.getBankHolder() : null)
                 .destIban("BANK".equals(m) ? affiliate.getBankIban() : null)
                 .destBic("BANK".equals(m) ? affiliate.getBankBic() : null)
                 .destPaypalEmail("PAYPAL".equals(m) ? affiliate.getPaypalEmail() : null).build());
-        ataLasComisiones(approved, payout);
+        linkCommissions(approved, payout);
         notifyStaff("AFFILIATE_PAYOUT_REQUEST", "Solicitud de pago de afiliado",
                 "Un afiliado ha solicitado el pago de sus comisiones aprobadas (" + m + ").");
         return payout;
@@ -709,16 +709,16 @@ public class AffiliateProgramService {
      * La solicitud paga ESTAS comisiones y no las que haya cuando se apruebe: con el total recalculado, las
      * aprobadas entre medias quedaban como pagadas por un importe distinto del que se transfirió.
      */
-    private void ataLasComisiones(List<AffiliateCommissionEntity> comisiones, AffiliatePayoutEntity payout) {
-        comisiones.forEach(comm -> {
+    private void linkCommissions(List<AffiliateCommissionEntity> commissions, AffiliatePayoutEntity payout) {
+        commissions.forEach(comm -> {
             comm.setPayoutId(payout.getId());
             commissionRepo.save(comm);
         });
     }
 
     /** La moneda en la que están las comisiones. La del programa es EUR y ponía «€» a céntimos de dólar. */
-    private static String monedaDe(List<AffiliateCommissionEntity> comisiones, AffiliateProgramConfigEntity cfg) {
-        return comisiones.stream().map(AffiliateCommissionEntity::getCurrency).filter(Objects::nonNull).findFirst()
+    private static String currencyOf(List<AffiliateCommissionEntity> commissions, AffiliateProgramConfigEntity cfg) {
+        return commissions.stream().map(AffiliateCommissionEntity::getCurrency).filter(Objects::nonNull).findFirst()
                 .orElse(cfg.getCurrency());
     }
 
@@ -831,9 +831,9 @@ public class AffiliateProgramService {
             throw new NotFoundException(AFFILIATE_NOT_FOUND);
         }
         affiliateRepo.bloquea(affiliateId);
-        List<AffiliateCommissionEntity> aprobadas = commissionRepo
+        List<AffiliateCommissionEntity> approvedOnes = commissionRepo
                 .findByAffiliateIdAndStatusAndPayoutIdIsNull(affiliateId, APPROVED);
-        long approvedTotal = aprobadas.stream().mapToLong(AffiliateCommissionEntity::getAmountCents).sum();
+        long approvedTotal = approvedOnes.stream().mapToLong(AffiliateCommissionEntity::getAmountCents).sum();
         if (approvedTotal <= 0) {
             return 0;
         }
@@ -841,9 +841,9 @@ public class AffiliateProgramService {
             return 0;
         }
         AffiliatePayoutEntity payout = payoutRepo.save(AffiliatePayoutEntity.builder().affiliateId(affiliateId)
-                .amountCents(approvedTotal).currency(monedaDe(aprobadas, currentConfig())).status(APPROVED)
+                .amountCents(approvedTotal).currency(currencyOf(approvedOnes, currentConfig())).status(APPROVED)
                 .method(WALLET).requestedAt(Instant.now()).note("Pago directo del operador").build());
-        ataLasComisiones(aprobadas, payout);
+        linkCommissions(approvedOnes, payout);
         AffiliatePayoutEntity done = executePayout(payout.getId(), null, null);
         return "PAID".equals(done.getStatus()) ? done.getAmountCents() : 0;
     }
@@ -997,7 +997,7 @@ public class AffiliateProgramService {
      */
     @Transactional
     public AffiliateEntity setCommissionPercent(UUID affiliateId, BigDecimal percent) {
-        if (percent != null && (percent.signum() < 0 || percent.compareTo(CIEN) > 0)) {
+        if (percent != null && (percent.signum() < 0 || percent.compareTo(HUNDRED) > 0)) {
             throw new BusinessException("El porcentaje de comisión debe estar entre 0 y 100");
         }
         AffiliateEntity a = affiliateRepo.findById(affiliateId)
@@ -1007,13 +1007,13 @@ public class AffiliateProgramService {
                 : currentConfig().getDefaultPercent();
         a.setCommissionPercentOverride(percent);
         AffiliateEntity saved = affiliateRepo.save(a);
-        BigDecimal ahora = percent != null ? percent : currentConfig().getDefaultPercent();
+        BigDecimal now = percent != null ? percent : currentConfig().getDefaultPercent();
         // Se avisa porque es dinero suyo: enterarse por el importe de la siguiente comisión es peor que
         // saberlo antes, y deja rastro de cuándo cambió.
-        if (a.getUser() != null && anterior.compareTo(ahora) != 0) {
+        if (a.getUser() != null && anterior.compareTo(now) != 0) {
             notify(a.getUser().getId(), "AFFILIATE_COMMISSION_PERCENT", ServiceNoticeLabel.AFF_PERCENT_TITLE,
                     ServiceNoticeLabel.AFF_PERCENT_BODY, Map.of("from", anterior.stripTrailingZeros().toPlainString(),
-                            "to", ahora.stripTrailingZeros().toPlainString()));
+                            "to", now.stripTrailingZeros().toPlainString()));
         }
         log.info("::> [AFFILIATE] Comisión de {} fijada a {} (antes {})", affiliateId,
                 percent != null ? percent + "%" : "la del programa", anterior);

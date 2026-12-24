@@ -90,7 +90,7 @@ class Cov10SupplierIndexerTest {
     /* ---------- creación del índice ---------- */
 
     @Test
-    void unIndiceQueYaExisteNoSeVuelveACrear() throws IOException {
+    void anExistingIndexIsNotCreatedAgain() throws IOException {
         when(client.indices()).thenReturn(indices);
         when(indices.exists(anyExistsLambda())).thenReturn(new BooleanResponse(true));
 
@@ -101,7 +101,7 @@ class Cov10SupplierIndexerTest {
     }
 
     @Test
-    void siElIndiceNoExisteSeCreaConElMapeoDeFiltrosYOrdenacion() throws IOException {
+    void ifTheIndexDoesNotExistItIsCreatedWithTheFilterAndSortMapping() throws IOException {
         when(client.indices()).thenReturn(indices);
         when(indices.exists(anyExistsLambda())).thenReturn(new BooleanResponse(false));
         when(indices.create(any(CreateIndexRequest.class))).thenReturn(mock(CreateIndexResponse.class));
@@ -122,7 +122,7 @@ class Cov10SupplierIndexerTest {
     }
 
     @Test
-    void unOpenSearchCaidoAlArrancarNoImpideQueLaAplicacionLevante() throws IOException {
+    void aDownOpenSearchOnStartupDoesNotStopTheAppFromStarting() throws IOException {
         when(client.indices()).thenReturn(indices);
         when(indices.exists(anyExistsLambda())).thenReturn(new BooleanResponse(false));
         when(indices.create(any(CreateIndexRequest.class))).thenThrow(new IOException("opensearch down"));
@@ -133,10 +133,10 @@ class Cov10SupplierIndexerTest {
     /* ---------- arranque ---------- */
 
     @Test
-    void elArranqueRellenaElIndiceCuandoEstaVacio() throws IOException {
+    void startupFillsTheIndexWhenItIsEmpty() throws IOException {
         when(supplierSearchService.listFromIndex(null)).thenReturn(Optional.empty());
         when(supplierRepository.findAll()).thenReturn(List.of(proveedor()));
-        stubConteoAgrupado(List.of());
+        stubGroupedCount(List.of());
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
 
         indexer.warmUpOnStartup();
@@ -145,8 +145,8 @@ class Cov10SupplierIndexerTest {
     }
 
     @Test
-    void elArranqueNoReindexaSiElIndiceYaTieneDatos() {
-        when(supplierSearchService.listFromIndex(null)).thenReturn(Optional.of(List.of(indexado())));
+    void startupDoesNotReindexIfTheIndexAlreadyHasData() {
+        when(supplierSearchService.listFromIndex(null)).thenReturn(Optional.of(List.of(indexedSupplier())));
 
         indexer.warmUpOnStartup();
 
@@ -154,7 +154,7 @@ class Cov10SupplierIndexerTest {
     }
 
     @Test
-    void unFalloAlComprobarElIndiceNoTumbaElArranque() {
+    void aFailureCheckingTheIndexDoesNotBreakStartup() {
         when(supplierSearchService.listFromIndex(null)).thenThrow(new IllegalStateException("opensearch down"));
 
         assertThatCode(() -> indexer.warmUpOnStartup()).doesNotThrowAnyException();
@@ -164,10 +164,10 @@ class Cov10SupplierIndexerTest {
     /* ---------- indexación ---------- */
 
     @Test
-    void elDocumentoLlevaElNumeroDeProductosRecalculado() throws IOException {
+    void theDocumentCarriesTheRecalculatedProductCount() throws IOException {
         SupplierEntity s = proveedor();
         when(supplierRepository.findById(s.getId())).thenReturn(Optional.of(s));
-        stubConteoSimple(s.getId(), 42L);
+        stubSimpleCount(s.getId(), 42L);
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
 
         indexer.indexSupplier(s.getId());
@@ -187,7 +187,7 @@ class Cov10SupplierIndexerTest {
     }
 
     @Test
-    void unProveedorQueYaNoExisteNoSeIndexa() throws IOException {
+    void aSupplierThatNoLongerExistsIsNotIndexed() throws IOException {
         UUID id = UUID.randomUUID();
         when(supplierRepository.findById(id)).thenReturn(Optional.empty());
 
@@ -197,11 +197,11 @@ class Cov10SupplierIndexerTest {
     }
 
     @Test
-    void unProveedorSinFechaDeAltaSeIndexaConCreatedAtNulo() throws IOException {
+    void aSupplierWithoutCreationDateIsIndexedWithNullCreatedAt() throws IOException {
         SupplierEntity s = proveedor();
         s.setCreatedAt(null);
         when(supplierRepository.findById(s.getId())).thenReturn(Optional.of(s));
-        stubConteoSimple(s.getId(), 0L);
+        stubSimpleCount(s.getId(), 0L);
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
 
         indexer.indexSupplier(s.getId());
@@ -212,17 +212,17 @@ class Cov10SupplierIndexerTest {
     }
 
     @Test
-    void unFalloDeIndexacionNoPropagaALaEscrituraDelCatalogo() throws IOException {
+    void anIndexingFailureDoesNotPropagateToTheCatalogWrite() throws IOException {
         SupplierEntity s = proveedor();
         when(supplierRepository.findById(s.getId())).thenReturn(Optional.of(s));
-        stubConteoSimple(s.getId(), 1L);
+        stubSimpleCount(s.getId(), 1L);
         when(client.index(any(IndexRequest.class))).thenThrow(new IOException("down"));
 
         assertThatCode(() -> indexer.indexSupplier(s.getId())).doesNotThrowAnyException();
     }
 
     @Test
-    void elBorradoDelIndiceApuntaAlIndiceYAlIdCorrectos() throws IOException {
+    void deletingFromTheIndexTargetsTheRightIndexAndId() throws IOException {
         UUID id = UUID.randomUUID();
 
         indexer.deleteFromIndex(id);
@@ -237,18 +237,18 @@ class Cov10SupplierIndexerTest {
     }
 
     @Test
-    void unFalloAlBorrarDelIndiceNoPropaga() throws IOException {
+    void aFailureDeletingFromTheIndexDoesNotPropagate() throws IOException {
         when(client.delete(any(DeleteRequest.class))).thenThrow(new IOException("down"));
 
         assertThatCode(() -> indexer.deleteFromIndex(UUID.randomUUID())).doesNotThrowAnyException();
     }
 
     @Test
-    void laReindexacionCompletaUsaUnSoloConteoParaTodosLosProveedores() throws IOException {
-        SupplierEntity conProductos = proveedor();
-        SupplierEntity sinProductos = proveedor();
-        when(supplierRepository.findAll()).thenReturn(List.of(conProductos, sinProductos));
-        stubConteoAgrupado(List.<Object[]>of(new Object[]{conProductos.getId(), 9L}));
+    void theFullReindexUsesASingleCountForAllSuppliers() throws IOException {
+        SupplierEntity withProducts = proveedor();
+        SupplierEntity withoutProducts = proveedor();
+        when(supplierRepository.findAll()).thenReturn(List.of(withProducts, withoutProducts));
+        stubGroupedCount(List.<Object[]>of(new Object[]{withProducts.getId(), 9L}));
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
 
         int n = indexer.reindexAll();
@@ -274,19 +274,19 @@ class Cov10SupplierIndexerTest {
         return s;
     }
 
-    private static SupplierSearchService.IndexedSupplier indexado() {
+    private static SupplierSearchService.IndexedSupplier indexedSupplier() {
         return new SupplierSearchService.IndexedSupplier(UUID.randomUUID(), "sup-1688", "Fábrica X", "工厂", "CN", "Yiwu",
                 null, null, false, false, 0);
     }
 
-    private void stubConteoAgrupado(List<Object[]> rows) {
+    private void stubGroupedCount(List<Object[]> rows) {
         Query query = mock(Query.class);
         when(em.createQuery(contains("GROUP BY"))).thenReturn(query);
         doReturn(rows).when(query).getResultList();
     }
 
     @SuppressWarnings("unchecked")
-    private void stubConteoSimple(UUID id, long count) {
+    private void stubSimpleCount(UUID id, long count) {
         TypedQuery<Long> typed = mock(TypedQuery.class);
         when(em.createQuery(anyString(), eq(Long.class))).thenReturn(typed);
         when(typed.setParameter("id", id)).thenReturn(typed);

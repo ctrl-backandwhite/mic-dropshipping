@@ -4,6 +4,13 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.24] — 2026-12-24
+
+- Las clases, métodos, variables y pruebas del backend pasan a llamarse en inglés (`docs/GLOSARIO.md`). No cambian la API, las
+  columnas, los valores guardados ni los mensajes.
+- Seguridad: `jaxb-core` 4.0.10 cierra un XXE; se retira su excepción de Snyk.
+- `scripts/limpia_mezcla_idiomas.py` vuelve a encontrar los ficheros tras el paso a módulos.
+
 ## [0.1.0-alpha.23] — 2026-12-24
 
 - El backend pasa a ser un proyecto por módulos: `common` (lo que usan todos), `app` (arranque, configuración y, de momento,

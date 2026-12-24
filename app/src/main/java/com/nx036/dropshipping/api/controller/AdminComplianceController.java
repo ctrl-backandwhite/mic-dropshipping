@@ -6,7 +6,7 @@ import com.nx036.dropshipping.application.service.EuComplianceService.SafetyWarn
 import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
 import com.nx036.dropshipping.domain.enums.EuOperatorRole;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductComplianceRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductComplianceRepository.ProductoSinFabricante;
+import com.nx036.dropshipping.infrastructure.persistence.repository.ProductComplianceRepository.ProductWithoutManufacturer;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -76,10 +76,10 @@ public class AdminComplianceController {
     @PutMapping("/responsible-person")
     public ResponseEntity<ResponsiblePersonView> update(@Valid @RequestBody ResponsiblePersonDtoIn req,
             @RequestParam(defaultValue = "es") String lang) {
-        ResponsiblePersonView datos = new ResponsiblePersonView(req.name(), req.addressLine(), req.postalCode(),
+        ResponsiblePersonView data = new ResponsiblePersonView(req.name(), req.addressLine(), req.postalCode(),
                 req.city(), req.region(), req.country(), req.email(), req.phone(), req.role(), null,
                 Boolean.TRUE.equals(req.enabled()), false);
-        return ResponseEntity.ok(complianceService.updateResponsible(datos, SecurityUtils.currentSubject(), lang));
+        return ResponseEntity.ok(complianceService.updateResponsible(data, SecurityUtils.currentSubject(), lang));
     }
 
     @Operation(summary = "List the four economic operator roles of Reg. (EU) 2019/1020 art. 4(2)")
@@ -103,7 +103,7 @@ public class AdminComplianceController {
     @GetMapping("/status")
     public ResponseEntity<ComplianceStatusView> status(@RequestParam(defaultValue = "es") String lang) {
         return ResponseEntity.ok(new ComplianceStatusView(complianceService.publishedResponsible(lang).isPresent(),
-                productComplianceRepository.contarActivas(), productComplianceRepository.contarActivasSinFabricante()));
+                productComplianceRepository.countActive(), productComplianceRepository.countActiveWithoutManufacturer()));
     }
 
     /** Una referencia activa sin la identidad completa del fabricante, para listarla en el panel. */
@@ -115,9 +115,9 @@ public class AdminComplianceController {
     @GetMapping("/products/missing-manufacturer")
     public ResponseEntity<Page<MissingManufacturerView>> missingManufacturer(@RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size, @RequestParam(defaultValue = "es") String lang) {
-        Page<ProductoSinFabricante> encontrados = productComplianceRepository.buscarActivasSinFabricante(lang,
+        Page<ProductWithoutManufacturer> foundOnes = productComplianceRepository.findActiveWithoutManufacturer(lang,
                 PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 200)));
-        return ResponseEntity.ok(encontrados.map(p -> new MissingManufacturerView(p.getId(), p.getSlug(), p.getTitle(),
+        return ResponseEntity.ok(foundOnes.map(p -> new MissingManufacturerView(p.getId(), p.getSlug(), p.getTitle(),
                 p.getManufacturerName(), p.getManufacturerAddress(), p.getManufacturerEmail())));
     }
 

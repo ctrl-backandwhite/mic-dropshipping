@@ -70,11 +70,11 @@ class Cov07MarginServiceRulesTest {
     }
 
     @Test
-    void unaReglaDeUnPaisGanaSobreLaGlobalCuandoElPaisCoincide() {
+    void aCountryRuleBeatsTheGlobalOneWhenTheCountryMatches() {
         PriceRuleEntity global = rule(PriceRuleScope.GLOBAL, null, "100"); // cualquier país: 100%
-        PriceRuleEntity alemania = rule(PriceRuleScope.GLOBAL, null, "120"); // DE: 120%
-        alemania.setCountryCode("DE");
-        rules(global, alemania);
+        PriceRuleEntity germany = rule(PriceRuleScope.GLOBAL, null, "120"); // DE: 120%
+        germany.setCountryCode("DE");
+        rules(global, germany);
 
         // Comprador en Alemania: gana la regla del país (120%) → 10 × 2,20 = 22,00
         PricingCountryHolder.set("DE");
@@ -90,7 +90,7 @@ class Cov07MarginServiceRulesTest {
     /* ==================== precedencia entre ámbitos ==================== */
 
     @Test
-    void laVarianteGanaAlProductoYElProductoAlProveedor() {
+    void variantBeatsProductAndProductBeatsSupplier() {
         UUID variantId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
         UUID supplierId = UUID.randomUUID();
@@ -102,7 +102,7 @@ class Cov07MarginServiceRulesTest {
     }
 
     @Test
-    void elProveedorGanaALaCategoriaYLaCategoriaAlGlobal() {
+    void supplierBeatsCategoryAndCategoryBeatsGlobal() {
         UUID supplierId = UUID.randomUUID();
         UUID categoryId = UUID.randomUUID();
         rules(rule(PriceRuleScope.GLOBAL, null, "10"), rule(PriceRuleScope.CATEGORY, categoryId, "20"),
@@ -113,7 +113,7 @@ class Cov07MarginServiceRulesTest {
     }
 
     @Test
-    void elGrupoDeProductosSeSituaEntreElProductoYElProveedor() {
+    void theProductGroupSitsBetweenProductAndSupplier() {
         UUID productId = UUID.randomUUID();
         UUID supplierId = UUID.randomUUID();
         UUID groupId = UUID.randomUUID();
@@ -124,7 +124,7 @@ class Cov07MarginServiceRulesTest {
     }
 
     @Test
-    void unProductoQueNoPerteneceAlGrupoCaeAlAmbitoMenosEspecifico() {
+    void aProductOutsideTheGroupFallsToTheLessSpecificScope() {
         UUID productId = UUID.randomUUID();
         UUID supplierId = UUID.randomUUID();
         rules(rule(PriceRuleScope.SUPPLIER, supplierId, "10"),
@@ -135,7 +135,7 @@ class Cov07MarginServiceRulesTest {
     }
 
     @Test
-    void elGrupoDeCategoriasSeSituaEntreLaCategoriaYElGlobal() {
+    void theCategoryGroupSitsBetweenCategoryAndGlobal() {
         UUID categoryId = UUID.randomUUID();
         UUID groupId = UUID.randomUUID();
         rules(rule(PriceRuleScope.GLOBAL, null, "10"), rule(PriceRuleScope.CATEGORY_GROUP, groupId, "20"));
@@ -146,17 +146,17 @@ class Cov07MarginServiceRulesTest {
     }
 
     @Test
-    void unaReglaDesactivadaNoAplicaAunqueSeaLaMasEspecifica() {
+    void aDisabledRuleDoesNotApplyEvenIfMostSpecific() {
         UUID productId = UUID.randomUUID();
-        PriceRuleEntity apagada = rule(PriceRuleScope.PRODUCT, productId, "999");
-        apagada.setActive(false);
-        rules(apagada, rule(PriceRuleScope.GLOBAL, null, "10"));
+        PriceRuleEntity disabled = rule(PriceRuleScope.PRODUCT, productId, "999");
+        disabled.setActive(false);
+        rules(disabled, rule(PriceRuleScope.GLOBAL, null, "10"));
 
         assertThat(resolvedScope(product(productId, null, null), null)).isEqualTo(PriceRuleScope.GLOBAL);
     }
 
     @Test
-    void sinNingunaReglaAplicableElPrecioEsElCoste() {
+    void withoutAnyApplicableRuleThePriceIsTheCost() {
         rules(rule(PriceRuleScope.PRODUCT, UUID.randomUUID(), "100"));
 
         MarginService.PriceWithMargin result = service.apply(new BigDecimal("10"), null, null);
@@ -167,7 +167,7 @@ class Cov07MarginServiceRulesTest {
     }
 
     @Test
-    void elCanalDeIntegracionUsaSuPropiaRegla() {
+    void theIntegrationChannelUsesItsOwnRule() {
         PriceRuleEntity storefront = rule(PriceRuleScope.GLOBAL, null, "150");
         PriceRuleEntity integration = rule(PriceRuleScope.GLOBAL, null, "75");
         integration.setChannel(PriceRuleChannel.INTEGRATION);
@@ -181,18 +181,18 @@ class Cov07MarginServiceRulesTest {
     /* ==================== desempate dentro del mismo ámbito ==================== */
 
     @Test
-    void entreReglasDelMismoAmbitoGanaElRangoDeCosteMasEstrecho() {
+    void amongSameScopeRulesTheNarrowestCostRangeWins() {
         UUID productId = UUID.randomUUID();
-        PriceRuleEntity ancha = rule(PriceRuleScope.PRODUCT, productId, "10", null, null);
-        PriceRuleEntity mediaAbierta = rule(PriceRuleScope.PRODUCT, productId, "20", "1", null);
-        PriceRuleEntity estrecha = rule(PriceRuleScope.PRODUCT, productId, "30", "5", "15");
-        rules(ancha, mediaAbierta, estrecha);
+        PriceRuleEntity wide = rule(PriceRuleScope.PRODUCT, productId, "10", null, null);
+        PriceRuleEntity halfOpen = rule(PriceRuleScope.PRODUCT, productId, "20", "1", null);
+        PriceRuleEntity narrow = rule(PriceRuleScope.PRODUCT, productId, "30", "5", "15");
+        rules(wide, halfOpen, narrow);
 
         assertThat(resolvedMargin(product(productId, null, null))).isEqualByComparingTo("30");
     }
 
     @Test
-    void unRangoAbiertoPorUnLadoEsMenosEspecificoQueUnoCerrado() {
+    void aRangeOpenOnOneSideIsLessSpecificThanAClosedOne() {
         UUID productId = UUID.randomUUID();
         rules(rule(PriceRuleScope.PRODUCT, productId, "10", null, "1000000000"),
                 rule(PriceRuleScope.PRODUCT, productId, "20", null, null));
@@ -202,31 +202,31 @@ class Cov07MarginServiceRulesTest {
     }
 
     @Test
-    void aIgualdadDeRangoGanaLaPosicionMasBaja() {
+    void onEqualRangeTheLowestPositionWins() {
         UUID productId = UUID.randomUUID();
-        PriceRuleEntity segunda = rule(PriceRuleScope.PRODUCT, productId, "10", "1", "100");
-        segunda.setPosition(5);
-        PriceRuleEntity primera = rule(PriceRuleScope.PRODUCT, productId, "20", "1", "100");
-        primera.setPosition(1);
-        rules(segunda, primera);
+        PriceRuleEntity second = rule(PriceRuleScope.PRODUCT, productId, "10", "1", "100");
+        second.setPosition(5);
+        PriceRuleEntity first = rule(PriceRuleScope.PRODUCT, productId, "20", "1", "100");
+        first.setPosition(1);
+        rules(second, first);
 
         assertThat(resolvedMargin(product(productId, null, null))).isEqualByComparingTo("20");
     }
 
     @Test
-    void aIgualdadDePosicionGanaLaReglaCreadaMasRecientemente() {
+    void onEqualPositionTheMostRecentlyCreatedRuleWins() {
         UUID productId = UUID.randomUUID();
-        PriceRuleEntity vieja = rule(PriceRuleScope.PRODUCT, productId, "10", "1", "100");
-        vieja.setCreatedAt(Instant.parse("2026-01-01T00:00:00Z"));
-        PriceRuleEntity nueva = rule(PriceRuleScope.PRODUCT, productId, "20", "1", "100");
-        nueva.setCreatedAt(Instant.parse("2026-06-01T00:00:00Z"));
-        rules(vieja, nueva);
+        PriceRuleEntity oldOne = rule(PriceRuleScope.PRODUCT, productId, "10", "1", "100");
+        oldOne.setCreatedAt(Instant.parse("2026-01-01T00:00:00Z"));
+        PriceRuleEntity newOne = rule(PriceRuleScope.PRODUCT, productId, "20", "1", "100");
+        newOne.setCreatedAt(Instant.parse("2026-06-01T00:00:00Z"));
+        rules(oldOne, newOne);
 
         assertThat(resolvedMargin(product(productId, null, null))).isEqualByComparingTo("20");
     }
 
     @Test
-    void laResolucionEsEstableAunqueLasReglasLleguenEnOtroOrden() {
+    void resolutionIsStableEvenIfRulesArriveInAnotherOrder() {
         UUID productId = UUID.randomUUID();
         PriceRuleEntity a = rule(PriceRuleScope.PRODUCT, productId, "10", "1", "100");
         a.setId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
@@ -234,19 +234,19 @@ class Cov07MarginServiceRulesTest {
         b.setId(UUID.fromString("00000000-0000-0000-0000-000000000002"));
 
         when(repository.findByActiveTrueOrderByPositionAsc()).thenReturn(List.of(a, b));
-        BigDecimal primera = resolvedMargin(product(productId, null, null));
+        BigDecimal first = resolvedMargin(product(productId, null, null));
         service.invalidateCache();
         when(repository.findByActiveTrueOrderByPositionAsc()).thenReturn(List.of(b, a));
-        BigDecimal segunda = resolvedMargin(product(productId, null, null));
+        BigDecimal second = resolvedMargin(product(productId, null, null));
 
         // Sin el desempate por id, el mismo producto cambiaría de precio según cómo ordenara la BD.
-        assertThat(primera).isEqualByComparingTo(segunda).isEqualByComparingTo("10");
+        assertThat(first).isEqualByComparingTo(second).isEqualByComparingTo("10");
     }
 
     /* ==================== rangos de coste ==================== */
 
     @Test
-    void elCosteJustoEnLosExtremosDelRangoSiEntra() {
+    void aCostExactlyAtTheRangeBoundsIsIncluded() {
         rules(rule(PriceRuleScope.GLOBAL, null, "100", "5", "8"));
 
         assertThat(service.resolve(null, null, new BigDecimal("5"))).isPresent();
@@ -256,7 +256,7 @@ class Cov07MarginServiceRulesTest {
     }
 
     @Test
-    void unRangoSoloConMinimoNoAcotaPorArriba() {
+    void aRangeWithOnlyMinimumHasNoUpperBound() {
         rules(rule(PriceRuleScope.GLOBAL, null, "100", "5", null));
 
         assertThat(service.resolve(null, null, new BigDecimal("1000000"))).isPresent();
@@ -266,7 +266,7 @@ class Cov07MarginServiceRulesTest {
     /* ==================== caché ==================== */
 
     @Test
-    void laCacheEvitaConsultarLasReglasEnCadaPrecio() {
+    void theCacheAvoidsQueryingRulesOnEveryPrice() {
         rules(rule(PriceRuleScope.GLOBAL, null, "100"));
 
         service.warm();
@@ -278,7 +278,7 @@ class Cov07MarginServiceRulesTest {
     }
 
     @Test
-    void invalidarLaCacheFuerzaAVolverALeerLasReglas() {
+    void invalidatingTheCacheForcesRulesToBeReadAgain() {
         rules(rule(PriceRuleScope.GLOBAL, null, "100"));
         service.warm();
 
@@ -289,15 +289,15 @@ class Cov07MarginServiceRulesTest {
     }
 
     @Test
-    void elListadoDeReglasEsUnaCopiaInmutable() {
+    void theRuleListIsAnImmutableCopy() {
         rules(rule(PriceRuleScope.GLOBAL, null, "100"));
 
         List<PriceRuleEntity> listed = service.listAll();
 
         assertThat(listed).hasSize(1);
         // La regla se construye fuera de la lambda: dentro solo debe quedar la llamada que se espera que falle.
-        PriceRuleEntity otra = rule(PriceRuleScope.GLOBAL, null, "1");
-        assertThatThrownBy(() -> listed.add(otra)).isInstanceOf(UnsupportedOperationException.class);
+        PriceRuleEntity other = rule(PriceRuleScope.GLOBAL, null, "1");
+        assertThatThrownBy(() -> listed.add(other)).isInstanceOf(UnsupportedOperationException.class);
     }
 
     /* ==================== helpers ==================== */
@@ -332,7 +332,7 @@ class Cov07MarginServiceRulesTest {
      * vaciar primero y cargar después abre la ventana.
      */
     @Test
-    void elRefrescoDeReglasNoDejaElCatalogoSinMargenNiUnInstante() {
+    void refreshingRulesNeverLeavesTheCatalogWithoutMargin() {
         PriceRuleEntity global = rule(PriceRuleScope.GLOBAL, null, "150");
         rules(global);
         // Primer uso: deja las reglas en memoria y el sello fresco.
@@ -340,21 +340,21 @@ class Cov07MarginServiceRulesTest {
 
         // El panel toca una regla (o vence el TTL): el siguiente que tarifique dispara el refresco.
         service.invalidateCache();
-        AtomicInteger reglasVisiblesMientrasSeRecarga = new AtomicInteger(-1);
-        when(repository.findByActiveTrueOrderByPositionAsc()).thenAnswer(invocacion -> {
-            reglasVisiblesMientrasSeRecarga.set(reglasEnMemoria().size());
+        AtomicInteger rulesVisibleWhileReloading = new AtomicInteger(-1);
+        when(repository.findByActiveTrueOrderByPositionAsc()).thenAnswer(invocation -> {
+            rulesVisibleWhileReloading.set(inMemoryRules().size());
             return List.of(global);
         });
 
         service.apply(new BigDecimal("10"), null, null);
 
-        assertThat(reglasVisiblesMientrasSeRecarga.get())
+        assertThat(rulesVisibleWhileReloading.get())
                 .as("durante la recarga no había ninguna regla aplicable: quien tarifique ahí vende a coste")
                 .isNotZero();
     }
 
     @SuppressWarnings("unchecked")
-    private List<PriceRuleEntity> reglasEnMemoria() {
+    private List<PriceRuleEntity> inMemoryRules() {
         return (List<PriceRuleEntity>) ReflectionTestUtils.getField(service, "cache");
     }
 

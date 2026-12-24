@@ -17,25 +17,25 @@ class OAuthRedirectResolverTest {
     private final OAuthRedirectResolver resolver = new OAuthRedirectResolver(FRONT + "//", MOBILE);
 
     @Test
-    void laWebVuelveSinTokensEnLaDireccion() {
-        assertThat(resolver.successConCookie(null)).isEqualTo(FRONT + "/auth/callback#sesion=1");
+    void webReturnsWithoutTokensInTheUrl() {
+        assertThat(resolver.successWithCookie(null)).isEqualTo(FRONT + "/auth/callback#sesion=1");
     }
 
     @Test
-    void devuelveLosTokensAlEnlaceProfundoDeLaAplicacion() {
+    void returnsTokensToTheAppDeepLink() {
         String url = resolver.success("acceso", "renovacion", null);
 
         assertThat(url).isEqualTo(MOBILE + "#token=acceso&refresh=renovacion");
     }
 
     @Test
-    void losTokensViajanSiempreEnElFragmento() {
+    void tokensAlwaysTravelInTheFragment() {
         // El fragmento no se envía al servidor ni queda en los registros de los proxys intermedios.
         assertThat(resolver.success("a", "r", null)).contains("#token=");
     }
 
     @Test
-    void llevaElFalloALaPantallaDeAccesoEnLaWebYAlEnlaceProfundoEnLaAplicacion() {
+    void sendsFailureToSignInScreenOnWebAndDeepLinkInApp() {
         assertThat(resolver.error(OAuthClientTarget.WEB, "google_no_email"))
                 .isEqualTo(FRONT + "/login?error=google_no_email");
         assertThat(resolver.error(OAuthClientTarget.MOBILE, "google_no_email"))
@@ -43,29 +43,29 @@ class OAuthRedirectResolverTest {
     }
 
     @Test
-    void pideConfirmarLaVinculacionEnElDestinoDeCadaCliente() {
+    void asksToConfirmLinkingAtEachClientsDestination() {
         assertThat(resolver.linkRequired(OAuthClientTarget.WEB)).isEqualTo(FRONT + "/login?link=required");
         assertThat(resolver.linkRequired(OAuthClientTarget.MOBILE)).isEqualTo(MOBILE + "?link=required");
     }
 
     @Test
-    void unDestinoNoConfiguradoNuncaSaleDeLosConocidos() {
+    void anUnconfiguredDestinationNeverLeavesTheKnownOnes() {
         // Ni siquiera con la configuración vacía se puede colar una dirección ajena: el resolutor solo
         // sabe componer las suyas.
-        OAuthRedirectResolver sinConfigurar = new OAuthRedirectResolver(null, null);
+        OAuthRedirectResolver unconfigured = new OAuthRedirectResolver(null, null);
 
-        assertThat(sinConfigurar.success("a", "r", null)).doesNotContain("http");
+        assertThat(unconfigured.success("a", "r", null)).doesNotContain("http");
     }
 
     @Test
-    void elIdentificadorDeClienteEsCerrado() {
+    void clientIdentifierIsAClosedSet() {
         assertThat(OAuthClientTarget.from("mobile")).isEqualTo(OAuthClientTarget.MOBILE);
         assertThat(OAuthClientTarget.from("  MOBILE  ")).isEqualTo(OAuthClientTarget.MOBILE);
         assertThat(OAuthClientTarget.from("web")).isEqualTo(OAuthClientTarget.WEB);
     }
 
     @Test
-    void cualquierValorDesconocidoCaeEnLaWeb() {
+    void anyUnknownValueFallsBackToWeb() {
         // Es la defensa central: un intento de inyectar un destino propio no abre ninguna puerta, se
         // comporta como si no se hubiera pedido nada.
         assertThat(OAuthClientTarget.from("https://atacante.example")).isEqualTo(OAuthClientTarget.WEB);
@@ -75,7 +75,7 @@ class OAuthRedirectResolverTest {
     }
 
     @Test
-    void sinSesionElClienteEsLaWeb() {
+    void withoutSessionTheClientIsWeb() {
         assertThat(OAuthClientTargetFilter.resolve(new MockHttpServletRequest())).isEqualTo(OAuthClientTarget.WEB);
     }
 
@@ -93,17 +93,17 @@ class OAuthRedirectResolverTest {
      * víctima haya guardado.
      */
     @Test
-    void elDestinoDeExitoDevuelveElTestigoDelFlujo() {
+    void successDestinationReturnsTheFlowToken() {
         OAuthRedirectResolver resolver = new OAuthRedirectResolver("https://nx036.com", "nx036://oauth");
 
-        String destino = resolver.successConCookie("n-123");
+        String destination = resolver.successWithCookie("n-123");
 
-        assertThat(destino).isEqualTo("https://nx036.com/auth/callback#sesion=1&nonce=n-123");
+        assertThat(destination).isEqualTo("https://nx036.com/auth/callback#sesion=1&nonce=n-123");
     }
 
     /** Sin testigo anotado el destino no lo inventa: el cliente decidirá qué hacer con su ausencia. */
     @Test
-    void sinTestigoElDestinoNoLoInventa() {
+    void withoutTokenTheDestinationDoesNotInventOne() {
         OAuthRedirectResolver resolver = new OAuthRedirectResolver("https://nx036.com", "nx036://oauth");
 
         assertThat(resolver.success("acc", "ref", null)).isEqualTo("nx036://oauth#token=acc&refresh=ref");

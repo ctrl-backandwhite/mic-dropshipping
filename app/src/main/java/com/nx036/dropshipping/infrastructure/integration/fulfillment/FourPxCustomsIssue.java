@@ -16,7 +16,7 @@ package com.nx036.dropshipping.infrastructure.integration.fulfillment;
  * el <b>despacho de aduana</b>. Dar el tramo entero por incidencia levantaría una alarma cada vez que
  * un paquete sale de China sin problemas.
  *
- * <p>{@link #culpaNuestra()} separa lo que se arregla en el catálogo de lo que no: una partida
+ * <p>{@link #ourFault()} separa lo que se arregla en el catálogo de lo que no: una partida
  * arancelaria incompleta la corrige el administrador y el envío se puede volver a intentar; un decomiso
  * no se arregla, se reembolsa.
  */
@@ -119,7 +119,7 @@ public enum FourPxCustomsIssue {
      * problema. {@code ECC} es además un hito que el comprador quiere ver: su paquete ha pasado la
      * aduana china.
      */
-    private enum TramiteNormal {
+    private enum RegularClearance {
 
         /** {@code 中国海关出口报关中} — en trámite de exportación. */
         EN_TRAMITE("FPX_Q_UEPC"),
@@ -135,12 +135,12 @@ public enum FourPxCustomsIssue {
 
         private final String code;
 
-        TramiteNormal(String code) {
+        RegularClearance(String code) {
             this.code = code;
         }
 
         static boolean matches(String codigo) {
-            for (TramiteNormal value : values()) {
+            for (RegularClearance value : values()) {
                 if (value.code.equals(codigo)) {
                     return true;
                 }
@@ -150,13 +150,13 @@ public enum FourPxCustomsIssue {
     }
 
     private final String code;
-    private final boolean culpaNuestra;
-    private final String causa;
+    private final boolean ourFault;
+    private final String cause;
 
-    FourPxCustomsIssue(String code, boolean culpaNuestra, String causa) {
+    FourPxCustomsIssue(String code, boolean ourFault, String cause) {
         this.code = code;
-        this.culpaNuestra = culpaNuestra;
-        this.causa = causa;
+        this.ourFault = ourFault;
+        this.cause = cause;
     }
 
     public String code() {
@@ -169,13 +169,13 @@ public enum FourPxCustomsIssue {
      * <p>Separa «corrige el producto y relanza» de «esto ya no se recupera». No es un matiz informativo:
      * decide si tiene sentido volver a intentar el envío.
      */
-    public boolean culpaNuestra() {
-        return culpaNuestra;
+    public boolean ourFault() {
+        return ourFault;
     }
 
     /** Qué ha pasado y qué hay que hacer, en español, para el aviso al administrador. */
-    public String causa() {
-        return causa;
+    public String cause() {
+        return cause;
     }
 
     /** El problema catalogado con ese código de trayectoria, o {@code null} si no es ninguno. */
@@ -197,20 +197,20 @@ public enum FourPxCustomsIssue {
      *
      * <p>Tres preguntas en orden: si está catalogado como problema, sí; si es uno de los cuatro trámites
      * normales, no; y si no lo conocemos, manda el sesgo del tramo
-     * ({@link FourPxTrackSegment#esIncidenciaPorDefecto()}), que solo está a cierto en los dos tramos de
+     * ({@link FourPxTrackSegment#isIncidentByDefault()}), que solo está a cierto en los dos tramos de
      * excepción. Un código con otra forma —su propia ficha de ejemplo devuelve {@code "AA"}— no es
      * incidencia: es un código que no sabemos leer, y eso lo resuelve quien construye el seguimiento.
      */
-    public static boolean esIncidencia(String businessLinkCode) {
+    public static boolean isIncident(String businessLinkCode) {
         if (of(businessLinkCode) != null) {
             return true;
         }
         String codigo = businessLinkCode == null ? "" : businessLinkCode.trim().toUpperCase();
-        if (TramiteNormal.matches(codigo)) {
+        if (RegularClearance.matches(codigo)) {
             return false;
         }
-        FourPxTrackSegment segmento = FourPxTrackSegment.from(codigo);
-        return segmento != null && segmento.esIncidenciaPorDefecto();
+        FourPxTrackSegment segment = FourPxTrackSegment.from(codigo);
+        return segment != null && segment.isIncidentByDefault();
     }
 
     /**
@@ -219,9 +219,9 @@ public enum FourPxCustomsIssue {
      * inventarse un motivo.
      */
     public static String explica(String businessLinkCode) {
-        FourPxCustomsIssue conocido = of(businessLinkCode);
-        if (conocido != null) {
-            return conocido.causa;
+        FourPxCustomsIssue known = of(businessLinkCode);
+        if (known != null) {
+            return known.cause;
         }
         return "4PX ha reportado una excepción en aduana con un código que no tenemos catalogado (" + businessLinkCode
                 + "). Hay que mirar el envío con el transportista.";

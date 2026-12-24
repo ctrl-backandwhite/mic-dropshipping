@@ -40,20 +40,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class FourPxSandboxProbeTest {
 
     /** Un número de pedido que no puede existir en su sistema, para provocar el «no existe». */
-    private static final String REF_INVENTADA = "NX036-PROBE-NO-EXISTE-0001";
+    private static final String MADE_UP_REF = "NX036-PROBE-NO-EXISTE-0001";
 
-    private FourPxClient cliente(String appSecret) {
-        FourPxClient cliente = new FourPxClient();
-        ReflectionTestUtils.setField(cliente, "baseUrl",
+    private FourPxClient client(String appSecret) {
+        FourPxClient client = new FourPxClient();
+        ReflectionTestUtils.setField(client, "baseUrl",
                 System.getenv().getOrDefault("FOURPX_BASE_URL", "https://open-test.4px.com"));
-        ReflectionTestUtils.setField(cliente, "appKey", System.getenv("FOURPX_APP_KEY"));
-        ReflectionTestUtils.setField(cliente, "appSecret", appSecret);
-        ReflectionTestUtils.setField(cliente, "language", "en");
-        return cliente;
+        ReflectionTestUtils.setField(client, "appKey", System.getenv("FOURPX_APP_KEY"));
+        ReflectionTestUtils.setField(client, "appSecret", appSecret);
+        ReflectionTestUtils.setField(client, "language", "en");
+        return client;
     }
 
-    private FourPxClient cliente() {
-        return cliente(System.getenv("FOURPX_APP_SECRET"));
+    private FourPxClient client() {
+        return client(System.getenv("FOURPX_APP_SECRET"));
     }
 
     /**
@@ -62,11 +62,11 @@ class FourPxSandboxProbeTest {
      * lo mismo que su SDK.
      */
     @Test
-    void suServidorAceptaLaFirmaQueDerivamosDeSuSdk() {
-        FourPxResponse respuesta = cliente().call("ds.xms.logistics_product.getlist", "1.0.0",
+    void theirServerAcceptsTheSignatureWeDeriveFromTheirSdk() {
+        FourPxResponse reply = client().call("ds.xms.logistics_product.getlist", "1.0.0",
                 new FourPxRequests.LogisticsProducts("5"));
 
-        assertThat(respuesta.ok()).as("la firma del SDK no es la que espera su servidor").isTrue();
+        assertThat(reply.ok()).as("la firma del SDK no es la que espera su servidor").isTrue();
     }
 
     /**
@@ -78,12 +78,12 @@ class FourPxSandboxProbeTest {
      * catálogo público es comercial y no dice qué puede usar una cuenta.
      */
     @Test
-    void losCanalesAbiertosLleganConSuCodigoYSuNombre() {
-        FourPxResponse respuesta = cliente().call("ds.xms.logistics_product.getlist", "1.0.0",
+    void theOpenChannelsArriveWithTheirCodeAndName() {
+        FourPxResponse reply = client().call("ds.xms.logistics_product.getlist", "1.0.0",
                 new FourPxRequests.LogisticsProducts("5"));
 
-        assertThat(respuesta.hasData()).isTrue();
-        for (JsonNode canal : respuesta.data()) {
+        assertThat(reply.hasData()).isTrue();
+        for (JsonNode canal : reply.data()) {
             assertThat(canal.path("logistics_product_code").asText("")).isNotBlank();
         }
     }
@@ -97,12 +97,12 @@ class FourPxSandboxProbeTest {
      * que no existe.
      */
     @Test
-    void unPedidoQueNoExisteLlegaComoExitoConLaListaVacia() {
-        FourPxResponse respuesta = cliente().call("ds.xms.order.get", "1.1.0",
-                new FourPxRequests.GetOrder(REF_INVENTADA));
+    void anOrderThatDoesNotExistArrivesAsSuccessWithAnEmptyList() {
+        FourPxResponse reply = client().call("ds.xms.order.get", "1.1.0",
+                new FourPxRequests.GetOrder(MADE_UP_REF));
 
-        assertThat(respuesta.ok()).as("«no existe» llega como fallo, no como éxito vacío").isTrue();
-        assertThat(respuesta.hasData()).as("devolvió datos de un pedido que no existe").isFalse();
+        assertThat(reply.ok()).as("«no existe» llega como fallo, no como éxito vacío").isTrue();
+        assertThat(reply.hasData()).as("devolvió datos de un pedido que no existe").isFalse();
     }
 
     /**
@@ -113,10 +113,10 @@ class FourPxSandboxProbeTest {
      * incidencias. Y el código HTTP es 200 también aquí, así que el único que lo delata es {@code result}.
      */
     @Test
-    void conLaFirmaMalElFalloEsPermanenteYSeExplicaEnEspanol() {
-        FourPxClient conSecretoMalo = cliente("secreto-que-no-es-el-nuestro");
+    void withAWrongSignatureTheFailureIsPermanentAndExplainedInSpanish() {
+        FourPxClient withBadSecret = client("secreto-que-no-es-el-nuestro");
 
-        assertThatThrownBy(() -> conSecretoMalo.call("ds.xms.logistics_product.getlist", "1.0.0",
+        assertThatThrownBy(() -> withBadSecret.call("ds.xms.logistics_product.getlist", "1.0.0",
                 new FourPxRequests.LogisticsProducts("5"))).isInstanceOf(FulfillmentFailure.class)
                 .hasMessageContaining("firma").extracting(e -> ((FulfillmentFailure) e).kind())
                 .isEqualTo(FulfillmentFailure.Kind.PERMANENT);

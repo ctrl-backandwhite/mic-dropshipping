@@ -28,14 +28,14 @@ class ProductIngestedEventTest {
 
     /** El mapa tal cual llega de Kafka: es el mensaje real que aparecía en la traza del fallo. */
     @Test
-    void convierteElMensajeQueLlegaDeVerdad() {
-        Map<String, Object> mensaje = new HashMap<>();
-        mensaje.put("productId", "3a2c20d8-2c6a-4823-baae-c1d711a78c7e");
-        mensaje.put("externalId", "777094690709");
-        mensaje.put("source", "1688");
-        mensaje.put("slug", "2025-777094690709");
+    void convertsTheMessageThatReallyArrives() {
+        Map<String, Object> message = new HashMap<>();
+        message.put("productId", "3a2c20d8-2c6a-4823-baae-c1d711a78c7e");
+        message.put("externalId", "777094690709");
+        message.put("source", "1688");
+        message.put("slug", "2025-777094690709");
 
-        ProductIngestedEvent e = ProductIngestedEvent.desde(mensaje);
+        ProductIngestedEvent e = ProductIngestedEvent.from(message);
 
         assertThat(e).isNotNull();
         assertThat(e.productId()).isEqualTo(ID);
@@ -46,8 +46,8 @@ class ProductIngestedEventTest {
 
     /** Si algún día el deserializador entrega un UUID ya construido, tiene que valer igual. */
     @Test
-    void aceptaElIdentificadorComoUuidYaConstruido() {
-        ProductIngestedEvent e = ProductIngestedEvent.desde(Map.of("productId", ID));
+    void acceptsTheIdentifierAsAnAlreadyBuiltUuid() {
+        ProductIngestedEvent e = ProductIngestedEvent.from(Map.of("productId", ID));
 
         assertThat(e).isNotNull();
         assertThat(e.productId()).isEqualTo(ID);
@@ -59,24 +59,24 @@ class ProductIngestedEventTest {
      * reintentándose sin fin—.
      */
     @Test
-    void unMensajeSinIdentificadorNoRompeNadaYSeDescarta() {
-        assertThat(ProductIngestedEvent.desde(Map.of("source", "1688"))).isNull();
+    void aMessageWithoutIdentifierBreaksNothingAndIsDiscarded() {
+        assertThat(ProductIngestedEvent.from(Map.of("source", "1688"))).isNull();
     }
 
     @Test
-    void unIdentificadorQueNoEsUnUuidSeDescarta() {
-        assertThat(ProductIngestedEvent.desde(Map.of("productId", "esto-no-es-un-uuid"))).isNull();
+    void anIdentifierThatIsNotAUuidIsDiscarded() {
+        assertThat(ProductIngestedEvent.from(Map.of("productId", "esto-no-es-un-uuid"))).isNull();
     }
 
     @Test
-    void unMensajeNuloSeDescarta() {
-        assertThat(ProductIngestedEvent.desde(null)).isNull();
+    void aNullMessageIsDiscarded() {
+        assertThat(ProductIngestedEvent.from(null)).isNull();
     }
 
     /** Los campos que no vienen se quedan a null; el identificador es el único imprescindible. */
     @Test
-    void soloElIdentificadorEsImprescindible() {
-        ProductIngestedEvent e = ProductIngestedEvent.desde(Map.of("productId", ID.toString()));
+    void onlyTheIdentifierIsEssential() {
+        ProductIngestedEvent e = ProductIngestedEvent.from(Map.of("productId", ID.toString()));
 
         assertThat(e).isNotNull();
         assertThat(e.productId()).isEqualTo(ID);

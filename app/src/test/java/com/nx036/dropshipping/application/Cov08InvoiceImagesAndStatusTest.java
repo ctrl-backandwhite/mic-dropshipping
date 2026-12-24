@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.CountryTaxService;
-import com.nx036.dropshipping.application.service.EtiquetaDeVariante;
+import com.nx036.dropshipping.application.service.VariantLabel;
 import com.nx036.dropshipping.application.service.EuComplianceService;
 import com.nx036.dropshipping.application.service.InvoiceService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
@@ -68,7 +68,7 @@ class Cov08InvoiceImagesAndStatusTest {
         when(payments.findByOrderIdOrderByCreatedAtDesc(any())).thenReturn(List.of());
         service = new InvoiceService(templateEngine, currency, mock(EuComplianceService.class),
                 new OrderAmounts(currency), payments, mock(ProductRepository.class), variantRepository, storage,
-                mock(OrderChargeService.class), mock(EtiquetaDeVariante.class), mock(CountryTaxService.class));
+                mock(OrderChargeService.class), mock(VariantLabel.class), mock(CountryTaxService.class));
     }
 
     private static Order order(OrderStatus status, OrderItem... items) {
@@ -93,11 +93,11 @@ class Cov08InvoiceImagesAndStatusTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static String imagenDeLaPrimeraLinea(Map<String, Object> model) {
+    private static String imageOfTheFirstLine(Map<String, Object> model) {
         return (String) ((List<Map<String, Object>>) model.get("items")).get(0).get("image");
     }
 
-    private static ProductVariantEntity variante(String cdnUrl, String sourceUrl) {
+    private static ProductVariantEntity variant(String cdnUrl, String sourceUrl) {
         ProductVariantEntity v = new ProductVariantEntity();
         v.setImageCdnUrl(cdnUrl);
         v.setImageSourceUrl(sourceUrl);
@@ -107,9 +107,9 @@ class Cov08InvoiceImagesAndStatusTest {
     // ─────────────────────── de dónde sale la foto ───────────────────────
 
     @Test
-    void laFotoDeLaLineaSaleDeLaVarianteVivaYNoDelSnapshotDelPedido() {
+    void theLinePhotoComesFromTheLiveVariantNotFromTheOrderSnapshot() {
         when(variantRepository.findById(VARIANT_ID))
-                .thenReturn(Optional.of(variante("http://cdn/nueva.jpg", "http://origen/vieja.jpg")));
+                .thenReturn(Optional.of(variant("http://cdn/nueva.jpg", "http://origen/vieja.jpg")));
 
         Map<String, Object> m = service.model(order(OrderStatus.PAID, item("http://cdn/borrada.jpg", VARIANT_ID)), "es",
                 null, "USD", false);
@@ -119,8 +119,8 @@ class Cov08InvoiceImagesAndStatusTest {
     }
 
     @Test
-    void siLaVarianteNoEstaEspejadaSeUsaSuUrlDeOrigen() {
-        when(variantRepository.findById(VARIANT_ID)).thenReturn(Optional.of(variante(null, "http://origen/foto.jpg")));
+    void ifTheVariantIsNotMirroredItsSourceUrlIsUsed() {
+        when(variantRepository.findById(VARIANT_ID)).thenReturn(Optional.of(variant(null, "http://origen/foto.jpg")));
 
         Map<String, Object> m = service.model(order(OrderStatus.PAID, item("http://cdn/borrada.jpg", VARIANT_ID)), "es",
                 null, "USD", false);
@@ -129,7 +129,7 @@ class Cov08InvoiceImagesAndStatusTest {
     }
 
     @Test
-    void sinVarianteSeConservaLaFotoQueGuardoElPedido() {
+    void withoutVariantThePhotoStoredByTheOrderIsKept() {
         // Sin variante no hay imagen viva que resolver: el snapshot es lo que refleja lo comprado.
         Map<String, Object> m = service.model(order(OrderStatus.PAID, item("http://cdn/comprado.jpg", null)), "es",
                 null, "USD", false);
@@ -138,7 +138,7 @@ class Cov08InvoiceImagesAndStatusTest {
     }
 
     @Test
-    void unaVarianteQueYaNoExisteNoDejaLaLineaSinFoto() {
+    void aVariantThatNoLongerExistsDoesNotLeaveTheLineWithoutPhoto() {
         when(variantRepository.findById(VARIANT_ID)).thenReturn(Optional.empty());
 
         Map<String, Object> m = service.model(order(OrderStatus.PAID, item("http://cdn/comprado.jpg", VARIANT_ID)),
@@ -150,7 +150,7 @@ class Cov08InvoiceImagesAndStatusTest {
     // ─────────────────────── PDF: incrustada en base64 ───────────────────────
 
     @Test
-    void enElPdfLaFotoViajaIncrustadaEnBase64() {
+    void inThePdfThePhotoTravelsEmbeddedInBase64() {
         // openhtmltopdf corre en el servidor: si se dejara la URL, el PDF saldría con la foto rota.
         byte[] png = new byte[]{(byte) 0x89, 'P', 'N', 'G', 1, 2, 3, 4};
         when(storage.bytesFromPublicUrl("http://cdn/foto.png")).thenReturn(png);
@@ -158,12 +158,12 @@ class Cov08InvoiceImagesAndStatusTest {
         Map<String, Object> m = service.model(order(OrderStatus.PAID, item("http://cdn/foto.png", null)), "es", null,
                 "USD", true);
 
-        assertThat(imagenDeLaPrimeraLinea(m)).startsWith("data:image/png;base64,");
+        assertThat(imageOfTheFirstLine(m)).startsWith("data:image/png;base64,");
         assertThat(inlineImages(m)).isEmpty();
     }
 
     @Test
-    void elTipoDeImagenSeDeduceDeLosBytesYNoDeLaExtension() {
+    void theImageTypeIsInferredFromTheBytesNotFromTheExtension() {
         // La extensión de la URL miente a menudo (el espejado renombra); un MIME equivocado deja la foto
         // sin pintar en el PDF.
         byte[] jpeg = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0, 0, 0};
@@ -172,38 +172,38 @@ class Cov08InvoiceImagesAndStatusTest {
         Map<String, Object> m = service.model(order(OrderStatus.PAID, item("http://cdn/foto.png", null)), "es", null,
                 "USD", true);
 
-        assertThat(imagenDeLaPrimeraLinea(m)).startsWith("data:image/jpeg;base64,");
+        assertThat(imageOfTheFirstLine(m)).startsWith("data:image/jpeg;base64,");
     }
 
     @Test
-    void siLaFotoNoSePuedeDescargarSeDejaLaUrlEnLugarDeUnHueco() {
+    void ifThePhotoCannotBeDownloadedTheUrlIsLeftInsteadOfAGap() {
         when(storage.bytesFromPublicUrl("http://externo/foto.jpg")).thenReturn(new byte[0]);
 
         Map<String, Object> m = service.model(order(OrderStatus.PAID, item("http://externo/foto.jpg", null)), "es",
                 null, "USD", true);
 
-        assertThat(imagenDeLaPrimeraLinea(m)).isEqualTo("http://externo/foto.jpg");
+        assertThat(imageOfTheFirstLine(m)).isEqualTo("http://externo/foto.jpg");
     }
 
     @Test
-    void unaLineaSinFotoNoGeneraAdjuntoNiReferencia() {
+    void aLineWithoutPhotoGeneratesNoAttachmentOrReference() {
         Map<String, Object> m = service.model(order(OrderStatus.PAID, item("   ", null)), "es", null, "USD", true);
 
-        assertThat(imagenDeLaPrimeraLinea(m)).isEmpty();
+        assertThat(imageOfTheFirstLine(m)).isEmpty();
         assertThat(inlineImages(m)).isEmpty();
     }
 
     // ─────────────────────── insignia de estado ───────────────────────
 
     @Test
-    void unPedidoEntregadoSeSellaComoPagado() {
+    void aDeliveredOrderIsStampedAsPaid() {
         Map<String, Object> m = service.model(order(OrderStatus.DELIVERED), "es", null);
 
         assertThat(m).containsEntry("statusTone", "paid").containsEntry("statusLabel", "Pagada");
     }
 
     @Test
-    void unPedidoQueAunNoSeHaCobradoSaleComoPendiente() {
+    void anOrderNotYetChargedAppearsAsPending() {
         // El lado seguro: nunca decimos "pagada" sin serlo.
         Map<String, Object> m = service.model(order(OrderStatus.AWAITING_PAYMENT), "es", null);
 
@@ -211,7 +211,7 @@ class Cov08InvoiceImagesAndStatusTest {
     }
 
     @Test
-    void unPedidoSinEstadoSeQuedaSinInsigniaEnLugarDeDecirPendiente() {
+    void anOrderWithoutStatusHasNoBadgeInsteadOfSayingPending() {
         // Afirmar que no está cobrado cuando no lo sabemos sería peor que no decir nada.
         Map<String, Object> m = service.model(order(null), "es", null);
 
@@ -221,7 +221,7 @@ class Cov08InvoiceImagesAndStatusTest {
     // ─────────────────────── pie legal y país ───────────────────────
 
     @Test
-    void elPieLegalLlevaSiempreElNumeroDeFacturaAunqueNoHayaEmisorConfigurado() {
+    void theLegalFooterAlwaysCarriesTheInvoiceNumberEvenWithoutConfiguredIssuer() {
         Map<String, Object> m = service.model(order(OrderStatus.PAID), "es", null);
 
         assertThat((String) m.get("footerLegal")).isEqualTo("NX-IMG-1");
@@ -229,7 +229,7 @@ class Cov08InvoiceImagesAndStatusTest {
     }
 
     @Test
-    void conEmisorConfiguradoElPieEncadenaRazonSocialCifCorreoYNumero() {
+    void withConfiguredIssuerTheFooterChainsCompanyNameTaxIdEmailAndNumber() {
         ReflectionTestUtils.setField(service, "issuerLegalName", "NX036 Dropshipping S.L.");
         ReflectionTestUtils.setField(service, "issuerTaxId", "B12345678");
         ReflectionTestUtils.setField(service, "issuerEmail", "facturacion@nx.local");
@@ -242,7 +242,7 @@ class Cov08InvoiceImagesAndStatusTest {
     }
 
     @Test
-    void unCodigoDePaisDesconocidoSeDejaTalCualParaNoPerderElDato() {
+    void anUnknownCountryCodeIsLeftAsIsToKeepTheData() {
         // "QQ" no está en la tabla de países: la factura tiene que enseñar lo que trae el pedido en vez
         // de quedarse con el destino en blanco.
         Order o = order(OrderStatus.PAID);
@@ -252,7 +252,7 @@ class Cov08InvoiceImagesAndStatusTest {
     }
 
     @Test
-    void elPaisSeTraduceAlIdiomaDeLaFactura() {
+    void theCountryIsTranslatedToTheInvoiceLanguage() {
         Order o = order(OrderStatus.PAID);
         o.setShippingCountry("es");
 
@@ -260,7 +260,7 @@ class Cov08InvoiceImagesAndStatusTest {
     }
 
     @Test
-    void unPedidoSinPaisDeEnvioNoRompeLaFactura() {
+    void anOrderWithoutShippingCountryDoesNotBreakTheInvoice() {
         Order o = order(OrderStatus.PAID);
         o.setShippingCountry(null);
 
@@ -270,7 +270,7 @@ class Cov08InvoiceImagesAndStatusTest {
     // ─────────────────────── render HTML ───────────────────────
 
     @Test
-    void elHtmlDeLaFacturaSeRenderizaConLaPlantillaDeFacturaYLaMonedaDelPedido() {
+    void theInvoiceHtmlIsRenderedWithTheInvoiceTemplateAndOrderCurrency() {
         when(templateEngine.process(anyString(), any(IContext.class))).thenReturn("<html>factura</html>");
 
         String html = service.renderHtml(order(OrderStatus.PAID), "es", "http://descarga");
@@ -280,7 +280,7 @@ class Cov08InvoiceImagesAndStatusTest {
     }
 
     @Test
-    void unPedidoSinMonedaSeFacturaEnDolares() {
+    void anOrderWithoutCurrencyIsInvoicedInDollars() {
         when(templateEngine.process(anyString(), any(IContext.class))).thenReturn("<html/>");
         Order o = order(OrderStatus.PAID);
         o.setCurrency(null);

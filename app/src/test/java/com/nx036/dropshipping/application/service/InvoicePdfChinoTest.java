@@ -20,33 +20,33 @@ class InvoicePdfChinoTest {
     /** La misma lista de fuentes que lleva la plantilla de la factura. */
     private static final String FUENTES = "Arial,Helvetica,Droid Sans Fallback,sans-serif";
 
-    private static String texto(byte[] pdf) throws IOException {
+    private static String text(byte[] pdf) throws IOException {
         try (PDDocument doc = PDDocument.load(pdf)) {
             return new PDFTextStripper().getText(doc);
         }
     }
 
-    private static String html(String cuerpo) {
-        return "<html><body style=\"font-family:" + FUENTES + "\">" + cuerpo + "</body></html>";
+    private static String html(String body) {
+        return "<html><body style=\"font-family:" + FUENTES + "\">" + body + "</body></html>";
     }
 
     @Test
-    void la_variante_en_chino_se_lee_en_el_pdf_y_no_sale_como_almohadillas() throws IOException {
-        String pdf = texto(InvoiceService.htmlAPdf(html("<p>Botines</p><p>黑色加绒 / 38</p>")));
+    void chinese_variant_is_readable_in_the_pdf_and_not_shown_as_hashes() throws IOException {
+        String pdf = text(InvoiceService.htmlAPdf(html("<p>Botines</p><p>黑色加绒 / 38</p>")));
 
         assertThat(pdf).contains("黑色加绒 / 38").doesNotContain("#");
     }
 
     @Test
-    void una_factura_entera_en_chino_y_en_negrita_tambien_se_lee() throws IOException {
-        String pdf = texto(InvoiceService.htmlAPdf(html("<h1 style=\"font-weight:700\">发票</h1><p>运费 · 合计</p>")));
+    void a_whole_invoice_in_bold_chinese_is_also_readable() throws IOException {
+        String pdf = text(InvoiceService.htmlAPdf(html("<h1 style=\"font-weight:700\">发票</h1><p>运费 · 合计</p>")));
 
         assertThat(pdf).contains("发票").contains("运费 · 合计").doesNotContain("#");
     }
 
     @Test
-    void el_texto_latino_sigue_igual() throws IOException {
-        String pdf = texto(InvoiceService.htmlAPdf(html("<p>Factura · Envío 14,77 €</p>")));
+    void latin_text_stays_the_same() throws IOException {
+        String pdf = text(InvoiceService.htmlAPdf(html("<p>Factura · Envío 14,77 €</p>")));
 
         assertThat(pdf).contains("Factura · Envío 14,77 €");
     }

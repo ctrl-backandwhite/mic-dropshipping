@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.config;
 
-import com.nx036.dropshipping.application.service.CategoriasOcultasEnLaApp;
+import com.nx036.dropshipping.application.service.AppHiddenCategories;
 import com.nx036.dropshipping.common.infrastructure.security.crypto.TokenCryptoService;
 import com.nx036.dropshipping.testsupport.TestContainersConfiguration;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -19,10 +19,10 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("test")
 /*-
  * TokenCryptoService entra a mano porque @DataJpaTest no carga servicios, y Hibernate lo necesita para
- * construir CifradoEnReposoConverter (datos de cobro de afiliados cifrados). Sin él no arranca NINGUNA
+ * construir EncryptedAtRestConverter (datos de cobro de afiliados cifrados). Sin él no arranca NINGUNA
  * prueba de repositorio: falla la creación del entityManagerFactory.
  */
 @Import({TestContainersConfiguration.class, AuditingConfig.class, TokenCryptoService.class,
-        CategoriasOcultasEnLaApp.class})
+        AppHiddenCategories.class})
 public abstract class PersistenceITBase {
 }

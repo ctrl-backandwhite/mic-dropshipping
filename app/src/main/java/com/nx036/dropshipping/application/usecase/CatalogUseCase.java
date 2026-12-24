@@ -1,11 +1,11 @@
 package com.nx036.dropshipping.application.usecase;
 
-import com.nx036.dropshipping.api.dto.CatalogDtos.AnuncioBusFallidoView;
+import com.nx036.dropshipping.api.dto.CatalogDtos.FailedBusAnnouncementView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.CustomsAuditView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestCategoryRequest;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestProductRequest;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestSupplierRequest;
-import com.nx036.dropshipping.api.dto.CatalogDtos.MedidasDelPaqueteView;
+import com.nx036.dropshipping.api.dto.CatalogDtos.PackageMeasuresView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductImageView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
@@ -173,7 +173,7 @@ public interface CatalogUseCase {
      * {@link BulkProductDtoIn} JSON shape used to create them, so the result can be re-imported. Lets the
      * admin export the catalog in fixed segments (1-1000, 1001-2000, …).
      */
-    List<BulkProductDtoIn> exportProducts(int from, int to, ExportFilter filtro);
+    List<BulkProductDtoIn> exportProducts(int from, int to, ExportFilter filter);
 
     /** Una página del volcado: las filas ya mapeadas y si queda alguna más detrás. */
     record ProductExportBatch(List<BulkProductDtoIn> items, boolean hayMas) {
@@ -192,7 +192,7 @@ public interface CatalogUseCase {
      * mil productos no se nota, y a cambio la exportación no puede volver a discrepar de lo que la
      * lista enseña.
      */
-    ProductExportBatch exportPage(int page, int size, ExportFilter filtro);
+    ProductExportBatch exportPage(int page, int size, ExportFilter filter);
 
     /** Exporta UN producto al formato de carga masiva (para editarlo como JSON y reimportar con upsert). */
     BulkProductDtoIn exportProduct(UUID id);
@@ -212,7 +212,7 @@ public interface CatalogUseCase {
             String stockCountry) {
 
         /** Sin ningún filtro: la exportación completa. */
-        public static ExportFilter todo() {
+        public static ExportFilter everything() {
             return new ExportFilter(null, null, null, null, null, null, null, null, null, null, null);
         }
     }
@@ -221,7 +221,7 @@ public interface CatalogUseCase {
      * Total de productos (para calcular los segmentos de export), con los filtros dados. Cuenta con los
      * MISMOS que exporta, o los segmentos que se ofrecen no cuadrarían con lo que después se descarga.
      */
-    long countProducts(ExportFilter filtro);
+    long countProducts(ExportFilter filter);
 
     /** Creates a single product manually from a friendly row; returns the new product id. */
     UUID createProductManual(BulkProductDtoIn req);
@@ -286,10 +286,10 @@ public interface CatalogUseCase {
     ProductDetailView quickEdit(UUID id, AdminProductQuickEditDtoIn req, String lang);
 
     /** Las medidas del paquete del producto, que son las que cotizan el envío. */
-    MedidasDelPaqueteView medidasDelPaquete(UUID productId);
+    PackageMeasuresView packageMeasures(UUID productId);
 
     /** Corrige peso y medidas de las variantes indicadas y las del paquete: todo o nada. */
-    ProductDetailView actualizaMedidas(UUID productId, AdminMedidasDtoIn req, String lang);
+    ProductDetailView updateMeasures(UUID productId, AdminMedidasDtoIn req, String lang);
 
     /**
      * Update del recargo por producto (surcharge_pct) en lote: por producto, por categoría o para todo
@@ -332,31 +332,31 @@ public interface CatalogUseCase {
      * <p>Certificar responde al instante porque el envío va diferido; el precio de eso es que un fallo
      * ya no puede devolverse en la respuesta. Esta lista es donde se ve.
      */
-    List<AnuncioBusFallidoView> anunciosAlBusFallidos();
+    List<FailedBusAnnouncementView> failedBusAnnouncements();
 
     /**
      * Aplica la ficha que llega por el bus de integración: el importador de la carga masiva, pero con lo
-     * recibido mandando (ver {@code OrigenDeFicha}) y sin borrar lo que no viaja en el mensaje.
+     * recibido mandando (ver {@code SheetOrigin}) y sin borrar lo que no viaja en el mensaje.
      *
-     * @throws com.nx036.dropshipping.application.service.FichaRechazadaException si la ficha no
+     * @throws com.nx036.dropshipping.application.service.ProductSheetRejectedException si la ficha no
      *         lleva los datos de aduana que el destino exige; no se reintenta
      */
-    void aplicarFichaDelBus(BulkProductDtoIn ficha, int versionDelEvento);
+    void applyProductSheetFromBus(BulkProductDtoIn sheet, int eventVersion);
 
     /**
      * Aplica una categoría que llega por el bus: respeta su {@code activa}, admite que vuelva a la raíz
      * (padre nulo) y NO pisa el identificador de origen, la posición ni el icono, que son de este entorno.
      */
-    CategoryEntity aplicarCategoriaDelBus(String slug, UUID parentId, String nameZh, boolean activa,
+    CategoryEntity applyCategoryFromBus(String slug, UUID parentId, String nameZh, boolean active,
             Map<String, String> nameTranslations);
 
     /** Devuelve a la cola los anuncios dados por perdidos. Devuelve cuántos se reencolaron. */
-    int reintentarAnunciosAlBusFallidos();
+    int retryFailedBusAnnouncements();
 
     /**
      * Vuelve a anunciar al bus productos verificados, por lista de identificadores de origen y/o por
      * «cambiados desde su último anuncio», con tope y en lotes. Es la vía para lo que se cambió por SQL
      * directo, que no pasa por el marcado automático.
      */
-    ReanuncioView reanunciarAlBus(List<String> externalIds, boolean cambiadosDesdeElAnuncio, Integer limite);
+    ReanuncioView reanunciarAlBus(List<String> externalIds, boolean changedSinceAnnouncement, Integer limite);
 }

@@ -89,7 +89,7 @@ class Cov01OrderRepositoryImplTest {
     /* ============ alta ============ */
 
     @Test
-    void unPedidoNuevoPersisteLaDireccionDeEnvioDesdeLosCamposPlanos() {
+    void aNewOrderPersistsTheShippingAddressFromFlatFields() {
         // El modelo de dominio no conoce la tabla de direcciones: el adaptador es quien la materializa.
         repository.save(newOrderWithShipping().build());
 
@@ -101,7 +101,7 @@ class Cov01OrderRepositoryImplTest {
     }
 
     @Test
-    void unPedidoSinFacturacionNoCreaUnaDireccionVacia() {
+    void anOrderWithoutBillingCreatesNoEmptyAddress() {
         // Una fila de dirección en blanco acabaría impresa en la factura como destinatario sin nombre.
         repository.save(newOrderWithShipping().build());
 
@@ -110,7 +110,7 @@ class Cov01OrderRepositoryImplTest {
     }
 
     @Test
-    void unaDireccionExistenteSeReutilizaPorIdEnVezDeDuplicarla() {
+    void anExistingAddressIsReusedByIdInsteadOfDuplicated() {
         AddressEntity existing = AddressEntity.builder().fullName("Ana Gómez").city("Madrid").build();
         when(addressRepository.findById(ADDRESS_ID)).thenReturn(Optional.of(existing));
 
@@ -121,7 +121,7 @@ class Cov01OrderRepositoryImplTest {
     }
 
     @Test
-    void unIdDeDireccionDeEnvioInexistenteRompeElAlta() {
+    void aNonexistentShippingAddressIdBreaksTheCreation() {
         when(addressRepository.findById(ADDRESS_ID)).thenReturn(Optional.empty());
         Order order = Order.builder().shippingAddressId(ADDRESS_ID).build();
 
@@ -130,7 +130,7 @@ class Cov01OrderRepositoryImplTest {
     }
 
     @Test
-    void unIdDeDireccionDeFacturacionInexistenteRompeElAlta() {
+    void aNonexistentBillingAddressIdBreaksTheCreation() {
         when(addressRepository.findById(ADDRESS_ID)).thenReturn(Optional.empty());
         Order order = newOrderWithShipping().billingAddressId(ADDRESS_ID).build();
 
@@ -139,7 +139,7 @@ class Cov01OrderRepositoryImplTest {
     }
 
     @Test
-    void laDireccionDeFacturacionSeCreaSiLaTraeElModelo() {
+    void billingAddressIsCreatedIfTheModelCarriesIt() {
         Order order = newOrderWithShipping().billingFullName("Ana Gómez S.L.").billingLine1("Gran Vía 5")
                 .billingCity("Madrid").billingCountry("ES").build();
 
@@ -152,7 +152,7 @@ class Cov01OrderRepositoryImplTest {
     }
 
     @Test
-    void lasLineasSeConstruyenResolviendoProductoYVarianteGestionados() {
+    void linesAreBuiltResolvingManagedProductAndVariant() {
         when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
         when(variantRepository.findById(VARIANT_ID)).thenReturn(Optional.of(variant));
         OrderItem line = OrderItem.builder().productId(PRODUCT_ID).variantId(VARIANT_ID).titleSnapshot("Camiseta")
@@ -176,7 +176,7 @@ class Cov01OrderRepositoryImplTest {
     }
 
     @Test
-    void unaLineaSinVarianteEsValidaYNoConsultaElRepositorioDeVariantes() {
+    void aLineWithoutVariantIsValidAndDoesNotQueryVariantRepository() {
         when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
         OrderItem line = OrderItem.builder().productId(PRODUCT_ID).quantity(1).build();
 
@@ -187,7 +187,7 @@ class Cov01OrderRepositoryImplTest {
     }
 
     @Test
-    void unProductoInexistenteEnUnaLineaRompeElAltaIdentificandoloPorId() {
+    void aNonexistentProductInALineBreaksCreationIdentifyingItById() {
         when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.empty());
         Order order = newOrderWithShipping().items(List.of(OrderItem.builder().productId(PRODUCT_ID).build())).build();
 
@@ -196,7 +196,7 @@ class Cov01OrderRepositoryImplTest {
     }
 
     @Test
-    void unaVarianteDesaparecidaSeSenalizaConCodigoPropioYSuIdParaLimpiarElCarrito() {
+    void aVanishedVariantIsFlaggedWithItsOwnCodeAndIdToCleanTheCart() {
         // Un carrito viejo apunta a una variante reimportada con otro id. El checkout necesita SABER
         // cuál es la línea rota para quitarla; un 404 genérico dejaría al comprador atascado.
         when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
@@ -213,7 +213,7 @@ class Cov01OrderRepositoryImplTest {
     /* ============ actualización ============ */
 
     @Test
-    void actualizarUnPedidoCargaLaEntidadGestionadaEnVezDeInsertarOtra() {
+    void updatingAnOrderLoadsTheManagedEntityInsteadOfInsertingAnother() {
         CustomerOrderEntity managed = CustomerOrderEntity.builder().orderNumber("NX-100").build();
         managed.setId(ORDER_ID);
         when(orderJpaRepositoryAdapter.findById(ORDER_ID)).thenReturn(Optional.of(managed));
@@ -224,7 +224,7 @@ class Cov01OrderRepositoryImplTest {
     }
 
     @Test
-    void actualizarUnPedidoInexistenteFallaEnVezDeCrearlo() {
+    void updatingANonexistentOrderFailsInsteadOfCreatingIt() {
         // Sin esta comprobación un id obsoleto insertaría un pedido nuevo con datos a medias.
         when(orderJpaRepositoryAdapter.findById(ORDER_ID)).thenReturn(Optional.empty());
         Order order = Order.builder().id(ORDER_ID).build();
@@ -234,7 +234,7 @@ class Cov01OrderRepositoryImplTest {
     }
 
     @Test
-    void unCambioDeEstadoNoBorraLasLineasNiRehaceLasDireccionesDelPedido() {
+    void aStatusChangeNeitherDeletesLinesNorRebuildsOrderAddresses() {
         // Las transiciones (enviar, entregar) viajan en un modelo SIN líneas: reconstruir la colección
         // dejaría el pedido sin artículos y sin dirección de envío.
         AddressEntity shipping = AddressEntity.builder().fullName("Ana Gómez").build();
@@ -254,7 +254,7 @@ class Cov01OrderRepositoryImplTest {
     }
 
     @Test
-    void reenviarLasMismasLineasSobreUnPedidoQueYaLasTieneNoLasDuplica() {
+    void resendingSameLinesToAnOrderThatHasThemDoesNotDuplicate() {
         CustomerOrderEntity managed = CustomerOrderEntity.builder().build();
         managed.setId(ORDER_ID);
         managed.setShippingAddress(AddressEntity.builder().build());
@@ -272,21 +272,21 @@ class Cov01OrderRepositoryImplTest {
     /* ============ lecturas ============ */
 
     @Test
-    void getByIdDevuelveNuloCuandoNoExisteEnVezDeReventar() {
+    void getByIdReturnsNullWhenItDoesNotExistInsteadOfCrashing() {
         when(orderJpaRepositoryAdapter.findById(ORDER_ID)).thenReturn(Optional.empty());
 
         assertThat(repository.getById(ORDER_ID)).isNull();
     }
 
     @Test
-    void findByIdDevuelveVacioCuandoNoExiste() {
+    void findByIdReturnsEmptyWhenItDoesNotExist() {
         when(orderJpaRepositoryAdapter.findById(ORDER_ID)).thenReturn(Optional.empty());
 
         assertThat(repository.findById(ORDER_ID)).isEmpty();
     }
 
     @Test
-    void lasBusquedasPorNumeroYSeguimientoDevuelvenElModeloDeDominio() {
+    void searchesByNumberAndTrackingReturnTheDomainModel() {
         CustomerOrderEntity entity = CustomerOrderEntity.builder().orderNumber("NX-100").build();
         when(orderJpaRepositoryAdapter.findByOrderNumber("NX-100")).thenReturn(Optional.of(entity));
         when(orderJpaRepositoryAdapter.findByTrackingNumber("TRK-1")).thenReturn(Optional.of(entity));
@@ -296,7 +296,7 @@ class Cov01OrderRepositoryImplTest {
     }
 
     @Test
-    void listadosYExistenciaDeleganEnElAdaptadorJpa() {
+    void listingsAndExistenceDelegateToTheJpaAdapter() {
         CustomerOrderEntity entity = CustomerOrderEntity.builder().build();
         UUID partnerAppId = UUID.randomUUID();
         when(orderJpaRepositoryAdapter.findAll()).thenReturn(List.of(entity, entity));

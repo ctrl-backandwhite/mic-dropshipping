@@ -28,7 +28,7 @@ class CustomsDutyLinesServiceTest {
     private CustomsDutyLinesService service;
 
     @BeforeEach
-    void sinLimitesDeBulto() {
+    void withoutParcelLimits() {
         service = new CustomsDutyLinesService(null);
         // 0 = sin límite: todo viaja en un bulto. Los límites reales del canal se prueban aparte.
         ReflectionTestUtils.setField(service, "maxParcelWeightGrams", 0);
@@ -37,13 +37,13 @@ class CustomsDutyLinesServiceTest {
     }
 
     /** Línea sin descripción: el caso del catálogo incompleto, donde solo la partida puede agrupar. */
-    private static Line linea(String hs, int cantidad) {
-        return linea(hs, cantidad, null);
+    private static Line linea(String hs, int quantity) {
+        return linea(hs, quantity, null);
     }
 
     /** Línea tal y como se declara de verdad: con la descripción que se le transmite al transportista. */
-    private static Line linea(String hs, int cantidad, String descripcion) {
-        return new Line(UUID.randomUUID(), hs, descripcion, "CN", cantidad, 1000, 500, 0, 0, 0, false);
+    private static Line linea(String hs, int quantity, String descripcion) {
+        return new Line(UUID.randomUUID(), hs, descripcion, "CN", quantity, 1000, 500, 0, 0, 0, false);
     }
 
     /**
@@ -52,20 +52,20 @@ class CustomsDutyLinesServiceTest {
      * Contando artículos serían trece → 39 EUR, es decir 24 EUR de más al cliente en un solo pedido.
      */
     @Test
-    void unPedidoDeCincoFamiliasPagaCincoLineas() {
-        List<DutyParcel> bultos = service.parcelsOf(List.of(linea("620342", 5), // vaqueros
+    void anOrderOfFiveFamiliesPaysFiveLines() {
+        List<DutyParcel> parcels = service.parcelsOf(List.of(linea("620342", 5), // vaqueros
                 linea("610910", 3), // camisetas
                 linea("640399", 1), // zapatos
                 linea("610711", 3), // bóxer
                 linea("620293", 1))); // abrigo
 
-        assertThat(bultos).hasSize(1);
-        assertThat(bultos.get(0).tariffLines()).isEqualTo(5);
+        assertThat(parcels).hasSize(1);
+        assertThat(parcels.get(0).tariffLines()).isEqualTo(5);
     }
 
     /** La cantidad NO multiplica: cinco unidades de la misma referencia son una línea, no cinco. */
     @Test
-    void laCantidadNoMultiplicaElDerecho() {
+    void quantityDoesNotMultiplyTheDuty() {
         assertThat(service.parcelsOf(List.of(linea("620342", 5))).get(0).tariffLines()).isEqualTo(1);
         assertThat(service.parcelsOf(List.of(linea("620342", 1))).get(0).tariffLines()).isEqualTo(1);
     }
@@ -79,23 +79,23 @@ class CustomsDutyLinesServiceTest {
      * que hace el declarante del ejemplo al meterlas en una sola línea del H7. Por eso van aquí con el
      * mismo texto y no con tres títulos: con tres descripciones serían tres «items» (art. 1(61)) y tres
      * derechos, que es lo que comprueba
-     * {@link #dosDescripcionesDistintasConLaMismaSubpartidaSonDosLineas()}.
+     * {@link #twoDifferentDescriptionsWithTheSameSubheadingAreTwoLines()}.
      */
     @Test
-    void productosDistintosConLaMismaSubpartidaSonUnaSolaLinea() {
-        List<DutyParcel> bultos = service.parcelsOf(List.of(linea("610419", 1, "Women's suit"),
+    void differentProductsWithTheSameSubheadingAreASingleLine() {
+        List<DutyParcel> parcels = service.parcelsOf(List.of(linea("610419", 1, "Women's suit"),
                 linea("610419", 1, "Women's suit"), linea("610419", 1, "Women's suit")));
 
-        assertThat(bultos.get(0).tariffLines()).isEqualTo(1);
+        assertThat(parcels.get(0).tariffLines()).isEqualTo(1);
     }
 
     /** Se agrupa por los 6 primeros dígitos (subpartida del H7), aunque el código venga con más detalle. */
     @Test
-    void seAgrupaPorLosSeisPrimerosDigitos() {
-        List<DutyParcel> bultos = service
+    void itGroupsByTheFirstSixDigits() {
+        List<DutyParcel> parcels = service
                 .parcelsOf(List.of(linea("6104199010", 1), linea("610419 90 20", 1), linea("6104.19.90.90", 1)));
 
-        assertThat(bultos.get(0).tariffLines()).isEqualTo(1);
+        assertThat(parcels.get(0).tariffLines()).isEqualTo(1);
     }
 
     /**
@@ -103,11 +103,11 @@ class CustomsDutyLinesServiceTest {
      * peor caso, nunca de menos — una línea sin cubrir la pagaríamos nosotros en el despacho.
      */
     @Test
-    void unProductoSinClasificacionCuentaComoLineaPropia() {
-        List<DutyParcel> bultos = service
+    void anUnclassifiedProductCountsAsItsOwnLine() {
+        List<DutyParcel> parcels = service
                 .parcelsOf(List.of(linea(null, 1), linea("", 2), linea("123", 1), linea("620342", 4)));
 
-        assertThat(bultos.get(0).tariffLines()).isEqualTo(4);
+        assertThat(parcels.get(0).tariffLines()).isEqualTo(4);
     }
 
     /**
@@ -120,11 +120,11 @@ class CustomsDutyLinesServiceTest {
      * (6 EUR): los 3 EUR de diferencia los ponía el comercio en cada pedido con este patrón.
      */
     @Test
-    void dosDescripcionesDistintasConLaMismaSubpartidaSonDosLineas() {
-        List<DutyParcel> bultos = service
+    void twoDifferentDescriptionsWithTheSameSubheadingAreTwoLines() {
+        List<DutyParcel> parcels = service
                 .parcelsOf(List.of(linea("620342", 1, "Men denim trousers"), linea("620342", 1, "Women denim skirt")));
 
-        assertThat(bultos.get(0).tariffLines()).isEqualTo(2);
+        assertThat(parcels.get(0).tariffLines()).isEqualTo(2);
     }
 
     /**
@@ -132,11 +132,11 @@ class CustomsDutyLinesServiceTest {
      * dos derechos por una diferencia de tecleo sería cobrarle al cliente 3 EUR que no debe.
      */
     @Test
-    void laDescripcionSeNormalizaEnEspaciosYMayusculas() {
-        List<DutyParcel> bultos = service.parcelsOf(List.of(linea("620342", 1, "Cotton T-Shirt"),
+    void theDescriptionIsNormalizedInSpacesAndCase() {
+        List<DutyParcel> parcels = service.parcelsOf(List.of(linea("620342", 1, "Cotton T-Shirt"),
                 linea("620342", 1, "  cotton   t-shirt "), linea("620342", 1, "COTTON T-SHIRT")));
 
-        assertThat(bultos.get(0).tariffLines()).isEqualTo(1);
+        assertThat(parcels.get(0).tariffLines()).isEqualTo(1);
     }
 
     /**
@@ -144,12 +144,12 @@ class CustomsDutyLinesServiceTest {
      * cierra la terna con «<i>and, if provided…, origin</i>».
      */
     @Test
-    void dosOrigenesDistintosConLaMismaDescripcionSonDosLineas() {
-        List<DutyParcel> bultos = service.parcelsOf(
+    void twoDifferentOriginsWithTheSameDescriptionAreTwoLines() {
+        List<DutyParcel> parcels = service.parcelsOf(
                 List.of(new Line(UUID.randomUUID(), "620342", "Denim trousers", "CN", 1, 1000, 500, 0, 0, 0, false),
                         new Line(UUID.randomUUID(), "620342", "Denim trousers", "VN", 1, 1000, 500, 0, 0, 0, false)));
 
-        assertThat(bultos.get(0).tariffLines()).isEqualTo(2);
+        assertThat(parcels.get(0).tariffLines()).isEqualTo(2);
     }
 
     /**
@@ -157,16 +157,16 @@ class CustomsDutyLinesServiceTest {
      * se declaran por separado, y separarlas por si acaso le cobraría al cliente un derecho de más.
      */
     @Test
-    void sinDescripcionSoloAgrupaLaSubpartida() {
-        List<DutyParcel> bultos = service
+    void withoutDescriptionOnlyTheSubheadingGroups() {
+        List<DutyParcel> parcels = service
                 .parcelsOf(List.of(linea("610419", 1, null), linea("610419", 1, "   "), linea("610419", 1, null)));
 
-        assertThat(bultos.get(0).tariffLines()).isEqualTo(1);
+        assertThat(parcels.get(0).tariffLines()).isEqualTo(1);
     }
 
     /** Un carrito vacío no declara nada: no hay envío y no hay derecho que cobrar. */
     @Test
-    void sinLineasNoHayBultosQueDeclarar() {
+    void withoutLinesThereAreNoParcelsToDeclare() {
         assertThat(service.parcelsOf(List.of())).isEmpty();
         assertThat(service.parcelsOf(null)).isEmpty();
     }
@@ -177,7 +177,7 @@ class CustomsDutyLinesServiceTest {
      * inventarse una haría que la vista previa y el despacho contasen líneas distintas.
      */
     @Test
-    void laDescripcionDeclaradaEsElTituloEnIngles() {
+    void theDeclaredDescriptionIsTheEnglishTitle() {
         assertThat(CustomsDutyLinesService.declaredDescriptionOf(producto("620342", "Men denim trousers")))
                 .isEqualTo("Men denim trousers");
         assertThat(CustomsDutyLinesService.declaredDescriptionOf(producto("620342", null))).isNull();
@@ -192,37 +192,37 @@ class CustomsDutyLinesServiceTest {
      * cuenten lo mismo.
      */
     @Test
-    void laVistaPreviaYElPedidoCuentanLasMismasLineas() {
-        ProductEntity pantalon = producto("620342", "Men denim trousers");
-        ProductEntity falda = producto("620342", "Women denim skirt");
+    void thePreviewAndTheOrderCountTheSameLines() {
+        ProductEntity trousers = producto("620342", "Men denim trousers");
+        ProductEntity skirt = producto("620342", "Women denim skirt");
 
-        List<DutyParcel> comoLaVistaPrevia = service
-                .parcelsOf(List.of(lineaDe(pantalon, 200, 150, 30), lineaDe(falda, 180, 140, 25)));
-        List<DutyParcel> comoElPedido = service.parcelsOf(List.of(lineaDe(pantalon, 0, 0, 0), lineaDe(falda, 0, 0, 0)));
+        List<DutyParcel> likeThePreview = service
+                .parcelsOf(List.of(lineaDe(trousers, 200, 150, 30), lineaDe(skirt, 180, 140, 25)));
+        List<DutyParcel> likeTheOrder = service.parcelsOf(List.of(lineaDe(trousers, 0, 0, 0), lineaDe(skirt, 0, 0, 0)));
 
-        assertThat(comoLaVistaPrevia).isEqualTo(comoElPedido);
-        assertThat(comoLaVistaPrevia.get(0).tariffLines()).isEqualTo(2);
+        assertThat(likeThePreview).isEqualTo(likeTheOrder);
+        assertThat(likeThePreview.get(0).tariffLines()).isEqualTo(2);
     }
 
     /** Producto de catálogo con su partida y, si se le pasa, su título en inglés (el {@code EName}). */
-    private static ProductEntity producto(String hs, String tituloEn) {
+    private static ProductEntity producto(String hs, String titleEn) {
         ProductEntity p = new ProductEntity();
         p.setId(UUID.randomUUID());
         p.setHsCode(hs);
         p.setCountryOfOrigin("CN");
-        if (tituloEn != null) {
+        if (titleEn != null) {
             ProductTranslationEntity en = new ProductTranslationEntity();
             en.setLanguage("en");
-            en.setTitle(tituloEn);
+            en.setTitle(titleEn);
             p.setTranslations(List.of(en));
         }
         return p;
     }
 
     /** La línea aduanera tal y como la construyen los dos llamantes reales, a partir del producto. */
-    private static Line lineaDe(ProductEntity p, int largoMm, int anchoMm, int altoMm) {
+    private static Line lineaDe(ProductEntity p, int largoMm, int widthMm, int altoMm) {
         return new Line(p.getId(), p.getHsCode(), CustomsDutyLinesService.declaredDescriptionOf(p),
-                p.getCountryOfOrigin(), 1, 1000, 500, largoMm, anchoMm, altoMm, false);
+                p.getCountryOfOrigin(), 1, 1000, 500, largoMm, widthMm, altoMm, false);
     }
 
     /**
@@ -230,52 +230,52 @@ class CustomsDutyLinesServiceTest {
      * líneas se cuentan dentro de cada bulto, no una sola vez para todo el pedido.
      */
     @Test
-    void conVariosBultosCadaUnoDeclaraSusPropiasLineas() {
+    void withSeveralParcelsEachDeclaresItsOwnLines() {
         ReflectionTestUtils.setField(service, "maxParcelUnits", 2);
 
-        List<DutyParcel> bultos = service.parcelsOf(List.of(linea("620342", 2), linea("610910", 2)));
+        List<DutyParcel> parcels = service.parcelsOf(List.of(linea("620342", 2), linea("610910", 2)));
 
-        assertThat(bultos).hasSizeGreaterThan(1);
-        assertThat(bultos.stream().mapToInt(DutyParcel::tariffLines).sum()).isGreaterThanOrEqualTo(2);
+        assertThat(parcels).hasSizeGreaterThan(1);
+        assertThat(parcels.stream().mapToInt(DutyParcel::tariffLines).sum()).isGreaterThanOrEqualTo(2);
     }
 
     // ── Valores netos (19-dic-2026) ──────────────────────────────────────────────────────────────────────
 
     @Test
-    void conDescuentoLosBultosLlevanElValorNetoNoElPrecioDeLista() {
+    void withDiscountParcelsCarryTheNetValueNotTheListPrice() {
         // Qué se rompía: el umbral de 150 EUR por bulto se medía sobre el precio de lista y el descuento por la compra
         // y los cupones no contaban (10 relojes de 15,50 con 5 de bolsa sumaban 155 brutos y 110 netos).
-        Line relojes = new Line(UUID.randomUUID(), "910211", "Wrist watch", "CN", 10, 1550, 60, 0, 0, 0, false);
+        Line watches = new Line(UUID.randomUUID(), "910211", "Wrist watch", "CN", 10, 1550, 60, 0, 0, 0, false);
 
-        List<DutyParcel> bultos = service.parcelsOf(List.of(relojes), null, null, "ES", 5_000);
+        List<DutyParcel> parcels = service.parcelsOf(List.of(watches), null, null, "ES", 5_000);
 
-        assertThat(bultos).hasSize(1);
-        assertThat(bultos.get(0).valueCents()).isEqualTo(10 * 1550 - 5_000);
+        assertThat(parcels).hasSize(1);
+        assertThat(parcels.get(0).valueCents()).isEqualTo(10 * 1550 - 5_000);
     }
 
     @Test
-    void sinDescuentoElValorSigueSiendoElDeLista() {
-        Line relojes = new Line(UUID.randomUUID(), "910211", "Wrist watch", "CN", 10, 1550, 60, 0, 0, 0, false);
+    void withoutDiscountTheValueIsStillTheListOne() {
+        Line watches = new Line(UUID.randomUUID(), "910211", "Wrist watch", "CN", 10, 1550, 60, 0, 0, 0, false);
 
-        assertThat(service.parcelsOf(List.of(relojes)).get(0).valueCents()).isEqualTo(15_500);
-        assertThat(service.parcelsOf(List.of(relojes), null, null, "ES", 0).get(0).valueCents()).isEqualTo(15_500);
+        assertThat(service.parcelsOf(List.of(watches)).get(0).valueCents()).isEqualTo(15_500);
+        assertThat(service.parcelsOf(List.of(watches), null, null, "ES", 0).get(0).valueCents()).isEqualTo(15_500);
     }
 
     @Test
-    void elDescuentoSeReparteEntreLosBultosYSumaLoMismoQueElPedidoNeto() {
+    void theDiscountIsSplitAcrossParcelsAndAddsUpToTheNetOrder() {
         // 2 kg por bulto con unidades de 900 g: tres bultos. El descuento se reparte entre las unidades y la suma de los
         // bultos es la mercancía menos el descuento.
         ReflectionTestUtils.setField(service, "maxParcelWeightGrams", 2000);
-        Line pesadas = new Line(UUID.randomUUID(), "610910", "Shirt", "CN", 5, 1000, 900, 0, 0, 0, false);
+        Line heavy = new Line(UUID.randomUUID(), "610910", "Shirt", "CN", 5, 1000, 900, 0, 0, 0, false);
 
-        List<DutyParcel> bultos = service.parcelsOf(List.of(pesadas), null, null, "ES", 700);
+        List<DutyParcel> parcels = service.parcelsOf(List.of(heavy), null, null, "ES", 700);
 
-        assertThat(bultos).hasSizeGreaterThan(1);
-        assertThat(bultos.stream().mapToInt(DutyParcel::valueCents).sum()).isEqualTo(5 * 1000 - 700);
+        assertThat(parcels).hasSizeGreaterThan(1);
+        assertThat(parcels.stream().mapToInt(DutyParcel::valueCents).sum()).isEqualTo(5 * 1000 - 700);
     }
 
     @Test
-    void unDescuentoMayorQueElPedidoDejaLosBultosACero() {
+    void aDiscountLargerThanTheOrderLeavesParcelsAtZero() {
         Line l = new Line(UUID.randomUUID(), "610910", "Shirt", "CN", 2, 1000, 500, 0, 0, 0, false);
 
         assertThat(service.parcelsOf(List.of(l), null, null, "ES", 99_999).get(0).valueCents()).isZero();

@@ -26,7 +26,7 @@ class YunExpressRateParsingTest {
     }
 
     @Test
-    void sumaLosConceptosDeCosteDeCadaCanal() throws IOException {
+    void sumsTheCostItemsOfEachChannel() throws IOException {
         String result = """
                 [
                   {"product_code":"BKZXR","product_name":"Global line","fee_name":"E1",
@@ -46,7 +46,7 @@ class YunExpressRateParsingTest {
     }
 
     @Test
-    void rmbSeNormalizaAlCodigoIsoQueEntiendeElConversor() throws IOException {
+    void rmbIsNormalizedToTheIsoCodeTheConverterUnderstands() throws IOException {
         String result = """
                 [{"product_code":"BPA","fee_name":"E1","calculate_amount":10,"currency":"RMB","interval_day":"5"}]""";
 
@@ -54,7 +54,7 @@ class YunExpressRateParsingTest {
     }
 
     @Test
-    void prefiereElImporteYaConvertidoALaDivisaDeFacturacion() throws IOException {
+    void prefersTheAmountAlreadyConvertedToTheBillingCurrency() throws IOException {
         String result = """
                 [{"product_code":"BPA","fee_name":"E1","calculate_amount":80,"currency":"RMB",
                   "convert_amount":11.2,"convert_currency":"USD","interval_day":"5"}]""";
@@ -66,7 +66,7 @@ class YunExpressRateParsingTest {
     }
 
     @Test
-    void ignoraLineasSinCanal() throws IOException {
+    void ignoresLinesWithoutChannel() throws IOException {
         String result = """
                 [{"fee_name":"E1","calculate_amount":10,"currency":"RMB"},
                  {"product_code":"BPA","fee_name":"E1","calculate_amount":10,"currency":"RMB"}]""";
@@ -75,7 +75,7 @@ class YunExpressRateParsingTest {
     }
 
     @Test
-    void interpretaElPlazoDeEntrega() {
+    void parsesTheDeliveryTime() {
         assertThat(YunExpressFulfillmentService.parseEtaDays("3-8")).containsExactly(3, 8);
         assertThat(YunExpressFulfillmentService.parseEtaDays("7")).containsExactly(7, 7);
         assertThat(YunExpressFulfillmentService.parseEtaDays("")).containsExactly(0, 0);
@@ -84,36 +84,36 @@ class YunExpressRateParsingTest {
     }
 
     @Test
-    void alCrearElEnvioSeUsaLaGuiaCuandoAunNoHayNumeroDeSeguimiento() throws IOException {
+    void whenCreatingTheShipmentTheWaybillIsUsedIfThereIsNoTrackingNumberYet() throws IOException {
         // Caso REAL del sandbox: el canal aún no ha asignado tracking_number al dar de alta el envío.
-        String conNulo = """
+        String withNull = """
                 {"waybill_number":"YT2621101299000001","tracking_number":null}""";
-        String vacio = """
+        String empty = """
                 {"waybill_number":"YT2621101299000001","tracking_number":""}""";
-        String conTracking = """
+        String withTracking = """
                 {"waybill_number":"YT2621101299000001","tracking_number":"LX123456789ES"}""";
 
-        String guia = "YT2621101299000001";
-        assertThat(YunExpressFulfillmentService.trackingOf(mapper.readTree(conNulo), guia)).isEqualTo(guia);
-        assertThat(YunExpressFulfillmentService.trackingOf(mapper.readTree(vacio), guia)).isEqualTo(guia);
-        assertThat(YunExpressFulfillmentService.trackingOf(mapper.readTree(conTracking), guia))
+        String waybill = "YT2621101299000001";
+        assertThat(YunExpressFulfillmentService.trackingOf(mapper.readTree(withNull), waybill)).isEqualTo(waybill);
+        assertThat(YunExpressFulfillmentService.trackingOf(mapper.readTree(empty), waybill)).isEqualTo(waybill);
+        assertThat(YunExpressFulfillmentService.trackingOf(mapper.readTree(withTracking), waybill))
                 .isEqualTo("LX123456789ES");
     }
 
     @Test
-    void laEtiquetaPrefiereElContenidoEmbebidoSobreLaUrlQueCaduca() throws IOException {
+    void theLabelPrefersEmbeddedContentOverTheExpiringUrl() throws IOException {
         String soloUrl = """
                 {"url":"https://example.com/label.pdf","label_type":"PDF","label_string":""}""";
-        String embebido = """
+        String embedded = """
                 {"url":"https://example.com/label.pdf","label_string":"JVBERi0xLjQK"}""";
 
         assertThat(YunExpressFulfillmentService.labelOf(mapper.readTree(soloUrl)))
                 .isEqualTo("https://example.com/label.pdf");
-        assertThat(YunExpressFulfillmentService.labelOf(mapper.readTree(embebido))).isEqualTo("JVBERi0xLjQK");
+        assertThat(YunExpressFulfillmentService.labelOf(mapper.readTree(embedded))).isEqualTo("JVBERi0xLjQK");
     }
 
     @Test
-    void parteElNombreEnNombreYApellidosParaLaEtiqueta() {
+    void splitsTheNameIntoFirstAndLastNameForTheLabel() {
         assertThat(YunExpressFulfillmentService.splitName("Ana María López Ruiz")).containsExactly("Ana",
                 "María López Ruiz");
         // Con una sola palabra se repite: dejar el apellido vacío deja la etiqueta incompleta.

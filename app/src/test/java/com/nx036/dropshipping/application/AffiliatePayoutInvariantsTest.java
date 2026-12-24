@@ -161,7 +161,7 @@ class AffiliatePayoutInvariantsTest {
     // ---------------------------------------------------------------- no pagar dos veces
 
     @Test
-    void unPagoYaEjecutadoNoSeVuelveAPagar() {
+    void anExecutedPayoutIsNotPaidAgain() {
         affiliate();
         AffiliatePayoutEntity p = payout("PAID", "WALLET");
 
@@ -172,7 +172,7 @@ class AffiliatePayoutInvariantsTest {
     }
 
     @Test
-    void unPagoRechazadoNoSePuedeEjecutar() {
+    void aRejectedPayoutCannotBeExecuted() {
         affiliate();
         payout("REJECTED", "WALLET");
 
@@ -183,7 +183,7 @@ class AffiliatePayoutInvariantsTest {
     }
 
     @Test
-    void unPagoYaEjecutadoNoSePuedeRechazarDespues() {
+    void anExecutedPayoutCannotBeRejectedLater() {
         payout("PAID", "WALLET");
 
         assertThatThrownBy(() -> subject.rejectPayout(payoutId, "me equivoqué")).isInstanceOf(BusinessException.class)
@@ -191,7 +191,7 @@ class AffiliatePayoutInvariantsTest {
     }
 
     @Test
-    void sinComisionesAprobadasElPagoSeRechazaEnVezDeAbonarCero() {
+    void withoutApprovedCommissionsThePayoutIsRejectedNotZero() {
         affiliate();
         payout("APPROVED", "WALLET");
         approvedCommissions(); // ninguna
@@ -206,7 +206,7 @@ class AffiliatePayoutInvariantsTest {
     // ---------------------------------------------------------------- monedero vs pago externo
 
     @Test
-    void elPagoPorMonederoAbonaElTotalYMarcaLasComisionesComoPagadas() {
+    void aWalletPayoutCreditsTheTotalAndMarksCommissionsPaid() {
         AffiliateEntity a = affiliate();
         payout("APPROVED", "WALLET");
         approvedCommissions(3_000L, 2_500L);
@@ -224,7 +224,7 @@ class AffiliatePayoutInvariantsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"BANK", "PAYPAL"})
-    void elPagoExternoSoloSeRegistraYNoTocaElMonedero(String method) {
+    void anExternalPayoutIsOnlyRecordedAndDoesNotTouchTheWallet(String method) {
         // El admin ya transfirió por fuera. Si además se abonara el monedero, el afiliado cobraría dos
         // veces la misma comisión.
         affiliate();
@@ -242,7 +242,7 @@ class AffiliatePayoutInvariantsTest {
     }
 
     @Test
-    void elPagoDejaCadaComisionEnlazadaConSuLiquidacion() {
+    void thePayoutLeavesEachCommissionLinkedToItsSettlement() {
         // Sin el enlace no se puede responder "¿en qué pago se me abonó esta comisión?".
         affiliate();
         payout("APPROVED", "WALLET");
@@ -259,7 +259,7 @@ class AffiliatePayoutInvariantsTest {
     // ---------------------------------------------------------------- solicitud del afiliado
 
     @Test
-    void noSePuedeSolicitarUnPagoPorDebajoDelMinimo() {
+    void aPayoutBelowTheMinimumCannotBeRequested() {
         affiliate();
         config(5_000L);
         approvedCommissions(1_000L);
@@ -271,7 +271,7 @@ class AffiliatePayoutInvariantsTest {
     }
 
     @Test
-    void noSeAcumulanDosSolicitudesPendientesALaVez() {
+    void twoPendingRequestsDoNotPileUpAtOnce() {
         // Dos solicitudes vivas sobre las mismas comisiones aprobadas podrían liquidarse las dos.
         affiliate();
         config(1_000L);
@@ -283,7 +283,7 @@ class AffiliatePayoutInvariantsTest {
     }
 
     @Test
-    void noSeSolicitaTransferenciaSinDatosBancarios() {
+    void noBankTransferRequestWithoutBankDetails() {
         affiliate(); // sin IBAN ni titular
         config(1_000L);
 
@@ -292,7 +292,7 @@ class AffiliatePayoutInvariantsTest {
     }
 
     @Test
-    void noSeSolicitaPagoPorPaypalSinCorreoConfigurado() {
+    void noPayPalPayoutRequestWithoutConfiguredEmail() {
         affiliate();
         config(1_000L);
 
@@ -302,13 +302,13 @@ class AffiliatePayoutInvariantsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"CRYPTO", "cheque", "efectivo"})
-    void unMetodoDeCobroDesconocidoSeRechaza(String method) {
+    void anUnknownPayoutMethodIsRejected(String method) {
         assertThatThrownBy(() -> subject.requestPayout(userId, method)).isInstanceOf(BusinessException.class)
                 .hasMessageContaining("no válido");
     }
 
     @Test
-    void laSolicitudPorTransferenciaCongelaElDestinoEnEseMomento() {
+    void aBankTransferRequestFreezesTheDestinationAtThatMoment() {
         // Si el afiliado cambia su IBAN después de solicitar, el pago debe irse al que había cuando se
         // pidió: si no, un cambio de cuenta desvía un pago ya aprobado.
         AffiliateEntity a = affiliate();
@@ -319,16 +319,16 @@ class AffiliatePayoutInvariantsTest {
         approvedCommissions(5_000L);
         when(payoutRepo.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        AffiliatePayoutEntity solicitud = service().requestPayout(userId, "BANK");
+        AffiliatePayoutEntity payoutRequest = service().requestPayout(userId, "BANK");
 
-        assertThat(solicitud.getDestIban()).isEqualTo("ES9121000418450200051332");
-        assertThat(solicitud.getDestHolder()).isEqualTo("Nombre Apellido");
-        assertThat(solicitud.getStatus()).isEqualTo("REQUESTED");
-        assertThat(solicitud.getAmountCents()).isEqualTo(5_000L);
+        assertThat(payoutRequest.getDestIban()).isEqualTo("ES9121000418450200051332");
+        assertThat(payoutRequest.getDestHolder()).isEqualTo("Nombre Apellido");
+        assertThat(payoutRequest.getStatus()).isEqualTo("REQUESTED");
+        assertThat(payoutRequest.getAmountCents()).isEqualTo(5_000L);
     }
 
     @Test
-    void solicitarPagoSinSerAfiliadoNoCreaNada() {
+    void requestingPayoutWithoutBeingAffiliateCreatesNothing() {
         when(affiliateRepo.findByUser_Id(userId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> subject.requestPayout(userId, "WALLET")).isInstanceOf(NotFoundException.class);
@@ -339,7 +339,7 @@ class AffiliatePayoutInvariantsTest {
     // ---------------------------------------------------------------- liquidación directa del admin
 
     @Test
-    void laLiquidacionDirectaRespetaElMinimoSalvoQueSeFuerce() {
+    void directSettlementRespectsTheMinimumUnlessForced() {
         affiliate();
         config(5_000L);
         approvedCommissions(1_000L);
@@ -349,7 +349,7 @@ class AffiliatePayoutInvariantsTest {
     }
 
     @Test
-    void laLiquidacionDirectaForzadaPagaAunqueNoLlegueAlMinimo() {
+    void aForcedDirectSettlementPaysEvenBelowTheMinimum() {
         affiliate();
         config(5_000L);
         approvedCommissions(1_000L);
@@ -368,7 +368,7 @@ class AffiliatePayoutInvariantsTest {
     }
 
     @Test
-    void sinNadaAprobadoLaLiquidacionDirectaNoCreaPago() {
+    void withNothingApprovedDirectSettlementCreatesNoPayout() {
         affiliate();
         config(0L);
         approvedCommissions();
@@ -384,36 +384,36 @@ class AffiliatePayoutInvariantsTest {
      * administrador transfería un importe y se marcaban como pagadas comisiones que no iban en él.
      */
     @Test
-    void laSolicitudSeQuedaConSusComisionesYEnLaMonedaDeEstas() {
+    void theRequestKeepsItsCommissionsAndTheirCurrency() {
         affiliate();
         config(1_000L);
         approvedCommissions(5_000L);
-        AffiliateCommissionEntity comision = commissionRepo
+        AffiliateCommissionEntity commission = commissionRepo
                 .findByAffiliateIdAndStatusAndPayoutIdIsNull(affiliateId, "APPROVED").getFirst();
-        comision.setCurrency("USD");
+        commission.setCurrency("USD");
         when(payoutRepo.save(any())).thenAnswer(i -> {
             AffiliatePayoutEntity p = i.getArgument(0);
             p.setId(payoutId);
             return p;
         });
 
-        AffiliatePayoutEntity solicitud = service().requestPayout(userId, "WALLET");
+        AffiliatePayoutEntity payoutRequest = service().requestPayout(userId, "WALLET");
 
-        assertThat(comision.getPayoutId()).isEqualTo(payoutId);
-        assertThat(solicitud.getCurrency()).isEqualTo("USD");
+        assertThat(commission.getPayoutId()).isEqualTo(payoutId);
+        assertThat(payoutRequest.getCurrency()).isEqualTo("USD");
     }
 
     /** Rechazar una solicitud no puede dejar sus comisiones atrapadas: el afiliado no volvería a cobrarlas. */
     @Test
-    void rechazarLaSolicitudDevuelveSusComisiones() {
+    void rejectingTheRequestReturnsItsCommissions() {
         payout("REQUESTED", "BANK");
         approvedCommissions(4_000L);
-        AffiliateCommissionEntity comision = commissionRepo.findByPayoutIdAndStatus(payoutId, "APPROVED").getFirst();
-        comision.setPayoutId(payoutId);
+        AffiliateCommissionEntity commission = commissionRepo.findByPayoutIdAndStatus(payoutId, "APPROVED").getFirst();
+        commission.setPayoutId(payoutId);
 
         assertThat(service().rejectPayout(payoutId, "datos erróneos").getStatus()).isEqualTo("REJECTED");
 
-        assertThat(comision.getPayoutId()).isNull();
-        assertThat(comision.getStatus()).isEqualTo("APPROVED");
+        assertThat(commission.getPayoutId()).isNull();
+        assertThat(commission.getStatus()).isEqualTo("APPROVED");
     }
 }

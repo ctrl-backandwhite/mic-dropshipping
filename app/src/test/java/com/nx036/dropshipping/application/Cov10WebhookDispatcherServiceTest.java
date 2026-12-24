@@ -57,14 +57,14 @@ import static org.mockito.Mockito.when;
 class Cov10WebhookDispatcherServiceTest {
 
     @BeforeAll
-    static void permitirDestinosLocales() {
+    static void allowLocalDestinations() {
         // Estos casos llaman a un servidor de pruebas en 127.0.0.1, que la protección anti-SSRF rechaza
         // por diseño. Se abre aquí y se cierra al terminar, para no dejarlo abierto a otros tests.
         PublicHttpUrl.allowPrivateTargets(true);
     }
 
     @AfterAll
-    static void restaurarProteccion() {
+    static void restoreProtection() {
         PublicHttpUrl.allowPrivateTargets(false);
     }
 
@@ -80,7 +80,7 @@ class Cov10WebhookDispatcherServiceTest {
     WebhookDispatcherService self;
 
     private HttpServer server;
-    private final List<Map<String, String>> recibidas = new ArrayList<>();
+    private final List<Map<String, String>> received = new ArrayList<>();
 
     @BeforeEach
     void setUp() throws Exception {
@@ -109,9 +109,9 @@ class Cov10WebhookDispatcherServiceTest {
     /* ---------- filtro por tipo de evento ---------- */
 
     @Test
-    void unaSuscripcionQueNoEscuchaEseEventoNoRecibeNada() {
+    void aSubscriptionNotListeningToThatEventReceivesNothing() {
         when(subscriptionRepository.findByActiveTrue())
-                .thenReturn(List.of(suscripcion("http://127.0.0.1:1/hook", "s3cr3t", List.of("order.paid"))));
+                .thenReturn(List.of(subscription("http://127.0.0.1:1/hook", "s3cr3t", List.of("order.paid"))));
 
         service.publish("order.created", "evt-1", Map.of("orderId", "1"));
 
@@ -119,9 +119,9 @@ class Cov10WebhookDispatcherServiceTest {
     }
 
     @Test
-    void unaSuscripcionSinFiltroRecibeTodosLosEventos() {
+    void aSubscriptionWithoutFilterReceivesAllEvents() {
         when(subscriptionRepository.findByActiveTrue())
-                .thenReturn(List.of(suscripcion("http://127.0.0.1:1/hook", "s3cr3t", List.of())));
+                .thenReturn(List.of(subscription("http://127.0.0.1:1/hook", "s3cr3t", List.of())));
 
         service.publish("order.created", "evt-1", Map.of("orderId", "1"));
 
@@ -129,9 +129,9 @@ class Cov10WebhookDispatcherServiceTest {
     }
 
     @Test
-    void elComodinRecibeCualquierEvento() {
+    void theWildcardReceivesAnyEvent() {
         when(subscriptionRepository.findByActiveTrue())
-                .thenReturn(List.of(suscripcion("http://127.0.0.1:1/hook", "s3cr3t", List.of("*"))));
+                .thenReturn(List.of(subscription("http://127.0.0.1:1/hook", "s3cr3t", List.of("*"))));
 
         service.publish("cualquier.cosa", "evt-1", Map.of());
 
@@ -141,23 +141,23 @@ class Cov10WebhookDispatcherServiceTest {
     /* ---------- sobre y firma ---------- */
 
     @Test
-    void laFirmaCubreExactamenteElCuerpoQueSeVaAEnviar() throws Exception {
+    void theSignatureCoversExactlyTheBodyToBeSent() throws Exception {
         when(subscriptionRepository.findByActiveTrue())
-                .thenReturn(List.of(suscripcion("http://127.0.0.1:1/hook", "s3cr3t", List.of("order.created"))));
+                .thenReturn(List.of(subscription("http://127.0.0.1:1/hook", "s3cr3t", List.of("order.created"))));
 
         service.publish("order.created", "evt-1", Map.of("orderId", "1"));
 
-        WebhookDeliveryEntity d = entregaGuardada();
+        WebhookDeliveryEntity d = savedDelivery();
         String body = new ObjectMapper().registerModule(new JavaTimeModule()).writeValueAsString(d.getPayload());
         // Si la firma se calculara sobre otra cosa (otro orden, otro sobre), el integrador la rechazaría.
         assertThat(d.getSignature()).isEqualTo(WebhookDispatcherService.sign(body, "s3cr3t"));
     }
 
     @Test
-    void cadaSuscriptorRecibeElMismoEventoFirmadoConSuPropioSecreto() {
+    void eachSubscriberGetsTheSameEventSignedWithItsOwnSecret() {
         when(subscriptionRepository.findByActiveTrue())
-                .thenReturn(List.of(suscripcion("http://127.0.0.1:1/a", "secreto-a", List.of("*")),
-                        suscripcion("http://127.0.0.1:1/b", "secreto-b", List.of("*"))));
+                .thenReturn(List.of(subscription("http://127.0.0.1:1/a", "secreto-a", List.of("*")),
+                        subscription("http://127.0.0.1:1/b", "secreto-b", List.of("*"))));
 
         service.publish("order.created", "evt-1", Map.of("orderId", "1"));
 
@@ -168,13 +168,13 @@ class Cov10WebhookDispatcherServiceTest {
     }
 
     @Test
-    void elSobreLlevaIdTipoFechaYDatosDelEvento() {
+    void theEnvelopeCarriesIdTypeDateAndEventData() {
         when(subscriptionRepository.findByActiveTrue())
-                .thenReturn(List.of(suscripcion("http://127.0.0.1:1/hook", "s3cr3t", List.of("*"))));
+                .thenReturn(List.of(subscription("http://127.0.0.1:1/hook", "s3cr3t", List.of("*"))));
 
         service.publish("order.created", "evt-1", Map.of("orderId", "1"));
 
-        WebhookDeliveryEntity d = entregaGuardada();
+        WebhookDeliveryEntity d = savedDelivery();
         assertThat(d.getPayload()).containsEntry("id", "evt-1").containsEntry("type", "order.created")
                 .containsEntry("data", Map.of("orderId", "1")).containsKey("createdAt");
         assertThat(d.getEventType()).isEqualTo("order.created");
@@ -183,13 +183,13 @@ class Cov10WebhookDispatcherServiceTest {
     }
 
     @Test
-    void laEntregaNacePendienteYSeIntentaDeInmediatoPorElProxy() {
+    void theDeliveryStartsPendingAndIsAttemptedImmediatelyThroughTheProxy() {
         when(subscriptionRepository.findByActiveTrue())
-                .thenReturn(List.of(suscripcion("http://127.0.0.1:1/hook", "s3cr3t", List.of("*"))));
+                .thenReturn(List.of(subscription("http://127.0.0.1:1/hook", "s3cr3t", List.of("*"))));
 
         service.publish("order.created", "evt-1", Map.of());
 
-        WebhookDeliveryEntity d = entregaGuardada();
+        WebhookDeliveryEntity d = savedDelivery();
         assertThat(d.getStatus()).isEqualTo("PENDING");
         assertThat(d.getAttempt()).isZero();
         assertThat(d.getNextRetryAt()).isNotNull();
@@ -198,9 +198,9 @@ class Cov10WebhookDispatcherServiceTest {
     }
 
     @Test
-    void unaSuscripcionRotaNoImpideElRepartoALasDemas() {
-        WebhookSubscriptionEntity rota = suscripcion("http://127.0.0.1:1/a", null, List.of("*"));
-        WebhookSubscriptionEntity sana = suscripcion("http://127.0.0.1:1/b", "secreto-b", List.of("*"));
+    void aBrokenSubscriptionDoesNotStopDeliveryToTheOthers() {
+        WebhookSubscriptionEntity rota = subscription("http://127.0.0.1:1/a", null, List.of("*"));
+        WebhookSubscriptionEntity sana = subscription("http://127.0.0.1:1/b", "secreto-b", List.of("*"));
         when(subscriptionRepository.findByActiveTrue()).thenReturn(List.of(rota, sana));
 
         service.publish("order.created", "evt-1", Map.of());
@@ -212,7 +212,7 @@ class Cov10WebhookDispatcherServiceTest {
     }
 
     @Test
-    void elPingDePruebaViajaComoUnEventoMasConElIdDeLaSuscripcion() {
+    void theTestPingTravelsAsAnotherEventWithTheSubscriptionId() {
         UUID subId = UUID.randomUUID();
         when(subscriptionRepository.findByActiveTrue()).thenReturn(List.of());
 
@@ -225,8 +225,8 @@ class Cov10WebhookDispatcherServiceTest {
     }
 
     @Test
-    void elPingDePruebaConLaEntidadUsaSuIdentificador() {
-        WebhookSubscriptionEntity s = suscripcion("http://127.0.0.1:1/hook", "s3cr3t", List.of("*"));
+    void theTestPingWithTheEntityUsesItsIdentifier() {
+        WebhookSubscriptionEntity s = subscription("http://127.0.0.1:1/hook", "s3cr3t", List.of("*"));
         when(subscriptionRepository.findByActiveTrue()).thenReturn(List.of());
 
         service.publishTest(s);
@@ -240,9 +240,9 @@ class Cov10WebhookDispatcherServiceTest {
     /* ---------- intento de entrega ---------- */
 
     @Test
-    void unaEntregaQueYaTriunfoNoSeVuelveAEnviar() {
+    void aDeliveryThatAlreadySucceededIsNotSentAgain() {
         UUID id = UUID.randomUUID();
-        WebhookDeliveryEntity d = entrega(0, "http://127.0.0.1:1/hook");
+        WebhookDeliveryEntity d = delivery(0, "http://127.0.0.1:1/hook");
         d.setStatus("SUCCESS");
         when(deliveryRepository.findById(id)).thenReturn(Optional.of(d));
 
@@ -254,7 +254,7 @@ class Cov10WebhookDispatcherServiceTest {
     }
 
     @Test
-    void unaEntregaInexistenteNoRevienta() {
+    void aNonExistentDeliveryDoesNotCrash() {
         UUID id = UUID.randomUUID();
         when(deliveryRepository.findById(id)).thenReturn(Optional.empty());
 
@@ -264,10 +264,10 @@ class Cov10WebhookDispatcherServiceTest {
     }
 
     @Test
-    void unaRespuesta2xxCierraLaEntregaYCortaLosReintentos() throws Exception {
-        String url = servidor(200, "ok");
+    void a2xxResponseClosesTheDeliveryAndStopsTheRetries() throws Exception {
+        String url = server(200, "ok");
         UUID id = UUID.randomUUID();
-        WebhookDeliveryEntity d = entrega(0, url);
+        WebhookDeliveryEntity d = delivery(0, url);
         when(deliveryRepository.findById(id)).thenReturn(Optional.of(d));
 
         service.attempt(id);
@@ -277,16 +277,16 @@ class Cov10WebhookDispatcherServiceTest {
         assertThat(d.getResponseBody()).isEqualTo("ok");
         assertThat(d.getNextRetryAt()).isNull();
         assertThat(d.getLastAttemptAt()).isNotNull();
-        Map<String, String> headers = recibidas.get(0);
+        Map<String, String> headers = received.get(0);
         assertThat(headers).containsEntry("X-nx036-signature", "sig").containsEntry("X-nx036-event", "order.created")
                 .containsEntry("X-nx036-event-id", "evt-1").containsEntry("X-nx036-attempt", "1");
     }
 
     @Test
-    void elCuerpoDeRespuestaSeRecortaParaNoLlenarLaTablaDeEntregas() throws Exception {
-        String url = servidor(200, "x".repeat(5000));
+    void theResponseBodyIsTrimmedSoTheDeliveriesTableDoesNotFillUp() throws Exception {
+        String url = server(200, "x".repeat(5000));
         UUID id = UUID.randomUUID();
-        WebhookDeliveryEntity d = entrega(0, url);
+        WebhookDeliveryEntity d = delivery(0, url);
         when(deliveryRepository.findById(id)).thenReturn(Optional.of(d));
 
         service.attempt(id);
@@ -295,10 +295,10 @@ class Cov10WebhookDispatcherServiceTest {
     }
 
     @Test
-    void unErrorDelServidorProgramaElSiguienteReintento() throws Exception {
-        String url = servidor(500, "boom");
+    void aServerErrorSchedulesTheNextRetry() throws Exception {
+        String url = server(500, "boom");
         UUID id = UUID.randomUUID();
-        WebhookDeliveryEntity d = entrega(0, url);
+        WebhookDeliveryEntity d = delivery(0, url);
         when(deliveryRepository.findById(id)).thenReturn(Optional.of(d));
 
         service.attempt(id);
@@ -310,9 +310,9 @@ class Cov10WebhookDispatcherServiceTest {
     }
 
     @Test
-    void elBackoffCreceConCadaIntentoSinSalirseDeLaTabla() {
+    void theBackoffGrowsWithEachAttemptWithoutLeavingTheTable() {
         UUID id = UUID.randomUUID();
-        WebhookDeliveryEntity d = entrega(3, "http://127.0.0.1:1/hook"); // tras incrementar = 4º intento
+        WebhookDeliveryEntity d = delivery(3, "http://127.0.0.1:1/hook"); // tras incrementar = 4º intento
         when(deliveryRepository.findById(id)).thenReturn(Optional.of(d));
 
         service.attempt(id);
@@ -325,7 +325,7 @@ class Cov10WebhookDispatcherServiceTest {
     /* ---------- scheduler de reintentos ---------- */
 
     @Test
-    void sinEntregasVencidasElSchedulerNoTocaNada() {
+    void withoutDueDeliveriesTheSchedulerTouchesNothing() {
         when(deliveryRepository.findByStatusAndNextRetryAtLessThanEqualOrderByNextRetryAtAsc(eq("RETRY"),
                 any(Instant.class))).thenReturn(List.of());
 
@@ -335,8 +335,8 @@ class Cov10WebhookDispatcherServiceTest {
     }
 
     @Test
-    void elSchedulerMarcaPendienteAntesDeReintentarParaNoDuplicarElEnvio() {
-        WebhookDeliveryEntity d = entrega(1, "http://127.0.0.1:1/hook");
+    void theSchedulerMarksPendingBeforeRetryingToAvoidDuplicateDelivery() {
+        WebhookDeliveryEntity d = delivery(1, "http://127.0.0.1:1/hook");
         d.setId(UUID.randomUUID());
         d.setStatus("RETRY");
         d.setNextRetryAt(Instant.now().minusSeconds(5));
@@ -356,20 +356,20 @@ class Cov10WebhookDispatcherServiceTest {
 
     /* ---------- utilidades ---------- */
 
-    private WebhookDeliveryEntity entregaGuardada() {
+    private WebhookDeliveryEntity savedDelivery() {
         ArgumentCaptor<WebhookDeliveryEntity> captor = ArgumentCaptor.forClass(WebhookDeliveryEntity.class);
         verify(deliveryRepository).save(captor.capture());
         return captor.getValue();
     }
 
-    private static WebhookSubscriptionEntity suscripcion(String url, String secret, List<String> events) {
+    private static WebhookSubscriptionEntity subscription(String url, String secret, List<String> events) {
         WebhookSubscriptionEntity s = WebhookSubscriptionEntity.builder().targetUrl(url).secret(secret)
                 .events(new ArrayList<>(events)).active(true).build();
         s.setId(UUID.randomUUID());
         return s;
     }
 
-    private static WebhookDeliveryEntity entrega(int attempt, String targetUrl) {
+    private static WebhookDeliveryEntity delivery(int attempt, String targetUrl) {
         Map<String, Object> payload = new HashMap<>();
         payload.put("id", "evt-1");
         return WebhookDeliveryEntity.builder().eventType("order.created").eventId("evt-1").payload(payload)
@@ -377,12 +377,12 @@ class Cov10WebhookDispatcherServiceTest {
     }
 
     /** Levanta un receptor de webhooks real que responde lo indicado y anota las cabeceras recibidas. */
-    private String servidor(int status, String body) throws Exception {
+    private String server(int status, String body) throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/hook", exchange -> {
             Map<String, String> headers = new ConcurrentHashMap<>();
             exchange.getRequestHeaders().forEach((k, v) -> headers.put(k, v.get(0)));
-            recibidas.add(headers);
+            received.add(headers);
             byte[] out = body.getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(status, out.length);
             try (OutputStream os = exchange.getResponseBody()) {

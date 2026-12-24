@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.domain.enums;
 
-import com.nx036.dropshipping.common.domain.enums.Idiomas;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 
 import java.util.Locale;
 
@@ -244,7 +244,7 @@ public enum InvoiceLabel {
 
         /** Texto traducido para el idioma indicado; si no se reconoce, devuelve el español. */
         public String of(String lang) {
-            return switch (Idiomas.corto(lang)) {
+            return switch (Languages.shortened(lang)) {
                 case "en" -> en;
                 case "pt" -> pt;
                 case "zh" -> zh;

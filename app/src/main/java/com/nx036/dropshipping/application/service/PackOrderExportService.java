@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.application.service.GruposDeSalida.Bulto;
-import com.nx036.dropshipping.application.service.GruposDeSalida.Grupo;
+import com.nx036.dropshipping.application.service.DispatchGroups.Parcel;
+import com.nx036.dropshipping.application.service.DispatchGroups.Group;
 import com.nx036.dropshipping.domain.enums.PackServiceType;
 import com.nx036.dropshipping.domain.enums.PackWarehouse;
 import com.nx036.dropshipping.domain.enums.SupplierPurchaseStatus;
@@ -85,8 +85,8 @@ public class PackOrderExportService {
      * suyo: era el único que despachaba. Con dos transportistas, en cambio, el valor está siempre.
      */
     private static boolean esDeYunExpress(Order order) {
-        String transportista = order.getShippingCarrier();
-        return isBlank(transportista) || YunExpressFulfillmentService.NOMBRE.equalsIgnoreCase(transportista.trim());
+        String carrier = order.getShippingCarrier();
+        return isBlank(carrier) || YunExpressFulfillmentService.NAME.equalsIgnoreCase(carrier.trim());
     }
 
     private final SupplierPurchaseService supplierPurchaseService;
@@ -115,7 +115,7 @@ public class PackOrderExportService {
      * pedido (1 en adelante) y con el pedido forma la clave del registro; {@code purchases} son las compras
      * (paquetes de entrada) que lo componen.
      */
-    public record ReadyGroup(int grupo, List<SupplierPurchaseEntity> purchases, PackOrderRow row) {
+    public record ReadyGroup(int group, List<SupplierPurchaseEntity> purchases, PackOrderRow row) {
     }
 
     /**
@@ -181,7 +181,7 @@ public class PackOrderExportService {
     }
 
     /** La clave de un pedido de almacén: el pedido de cliente y su grupo de salida. */
-    private record Clave(UUID orderId, int grupo) {
+    private record Clave(UUID orderId, int group) {
     }
 
     private Readiness evaluate(boolean skipBlockedByRegistration) {
@@ -191,7 +191,7 @@ public class PackOrderExportService {
         }
         Map<Clave, PackOrderRegistrationEntity> registrations = new HashMap<>();
         for (PackOrderRegistrationEntity r : registrationRepository.findByOrderIdIn(byOrder.keySet())) {
-            registrations.put(new Clave(r.getOrderId(), r.getGrupo()), r);
+            registrations.put(new Clave(r.getOrderId(), r.getDispatchGroup()), r);
         }
         List<ReadyOrder> ready = new ArrayList<>();
         List<PackOrderIssue> issues = new ArrayList<>();
@@ -203,21 +203,21 @@ public class PackOrderExportService {
             List<OrderShipmentEntity> shipments = shipmentRepository.findByOrderIdOrderBySequenceNoAsc(e.getKey());
             // Sin bultos guardados (pedido antiguo) o con uno solo, todo el pedido es UN pedido de almacén y
             // la guía es la del pedido: exactamente lo de siempre.
-            ReadyOrder resultado = shipments.size() <= 1
-                    ? evaluarPedidoDeUnBulto(order, e.getValue(), registrations, skipBlockedByRegistration, issues)
-                    : evaluarPedidoRepartido(order, e.getValue(), shipments, registrations, skipBlockedByRegistration,
+            ReadyOrder result = shipments.size() <= 1
+                    ? evaluateSingleParcelOrder(order, e.getValue(), registrations, skipBlockedByRegistration, issues)
+                    : evaluateSplitOrder(order, e.getValue(), shipments, registrations, skipBlockedByRegistration,
                             issues);
-            if (resultado != null) {
-                ready.add(resultado);
+            if (result != null) {
+                ready.add(result);
             }
         }
         return new Readiness(ready, issues);
     }
 
-    private ReadyOrder evaluarPedidoDeUnBulto(Order order, List<SupplierPurchaseEntity> purchases,
+    private ReadyOrder evaluateSingleParcelOrder(Order order, List<SupplierPurchaseEntity> purchases,
             Map<Clave, PackOrderRegistrationEntity> registrations, boolean skipBlockedByRegistration,
             List<PackOrderIssue> issues) {
-        if (bloqueadoPorRegistro(order, registrations.get(new Clave(order.getId(), 1)), skipBlockedByRegistration,
+        if (blockedByRegistration(order, registrations.get(new Clave(order.getId(), 1)), skipBlockedByRegistration,
                 issues)) {
             return null;
         }
@@ -230,69 +230,69 @@ public class PackOrderExportService {
     }
 
     /**
-     * Un pedido repartido en varios bultos: se parte en grupos de salida ({@link GruposDeSalida}) y cada uno
+     * Un pedido repartido en varios bultos: se parte en grupos de salida ({@link DispatchGroups}) y cada uno
      * es un pedido de almacén con sus propias compras, guías y servicio.
      *
      * <p>El grupo se forma con TODAS las compras vigentes del pedido y no solo con las de la cola: si una
      * parte ya se registró (o se volcó a mano), mirar solo el resto cambiaría la composición de los grupos
      * y, con ella, su numeración.
      */
-    private ReadyOrder evaluarPedidoRepartido(Order order, List<SupplierPurchaseEntity> queue,
+    private ReadyOrder evaluateSplitOrder(Order order, List<SupplierPurchaseEntity> queue,
             List<OrderShipmentEntity> shipments, Map<Clave, PackOrderRegistrationEntity> registrations,
             boolean skipBlockedByRegistration, List<PackOrderIssue> issues) {
         if (!esDeYunExpress(order)) {
             issues.add(new PackOrderIssue(order.getId(), order.getOrderNumber(), noEsDeYunExpress(order)));
             return null;
         }
-        List<SupplierPurchaseEntity> vigentes = supplierPurchaseService.forOrder(order.getId()).stream()
+        List<SupplierPurchaseEntity> inForceOnes = supplierPurchaseService.forOrder(order.getId()).stream()
                 .filter(p -> p.getStatus() != SupplierPurchaseStatus.CANCELLED)
                 .sorted(Comparator.comparing(SupplierPurchaseEntity::getCreatedAt,
                         Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
-        if (vigentes.isEmpty()) {
+        if (inForceOnes.isEmpty()) {
             issues.add(new PackOrderIssue(order.getId(), order.getOrderNumber(),
                     "Todas las compras del pedido están canceladas"));
             return null;
         }
-        Map<UUID, UUID> compraDeLinea = new HashMap<>();
-        Map<UUID, Integer> unidadesCompradas = new HashMap<>();
-        for (SupplierPurchaseEntity p : vigentes) {
+        Map<UUID, UUID> linePurchase = new HashMap<>();
+        Map<UUID, Integer> purchasedUnits = new HashMap<>();
+        for (SupplierPurchaseEntity p : inForceOnes) {
             for (SupplierPurchaseItemEntity link : supplierPurchaseService.itemsOf(p.getId())) {
-                compraDeLinea.put(link.getOrderItemId(), p.getId());
-                unidadesCompradas.merge(link.getOrderItemId(), link.getQuantity(), Integer::sum);
+                linePurchase.put(link.getOrderItemId(), p.getId());
+                purchasedUnits.merge(link.getOrderItemId(), link.getQuantity(), Integer::sum);
             }
         }
-        List<Bulto> bultos = bultosDe(shipments);
-        String descuadre = descuadreDelReparto(unidadesCompradas, bultos);
+        List<Parcel> parcels = parcelsOf(shipments);
+        String descuadre = splitMismatch(purchasedUnits, parcels);
         if (descuadre != null) {
             issues.add(new PackOrderIssue(order.getId(), order.getOrderNumber(), descuadre));
             return null;
         }
         Set<UUID> enCola = new LinkedHashSet<>();
         queue.forEach(p -> enCola.add(p.getId()));
-        Map<UUID, String> etiquetas = etiquetasDeLinea(order);
+        Map<UUID, String> labels = lineLabels(order);
         List<ReadyGroup> groups = new ArrayList<>();
-        for (Grupo g : GruposDeSalida.agrupa(vigentes, compraDeLinea, bultos)) {
-            if (g.compras().stream().noneMatch(p -> enCola.contains(p.getId()))) {
+        for (Group g : DispatchGroups.agrupa(inForceOnes, linePurchase, parcels)) {
+            if (g.purchases().stream().noneMatch(p -> enCola.contains(p.getId()))) {
                 // Nada pendiente en este grupo: ya se registró o se volcó, y no hay nada que decir.
                 continue;
             }
-            if (bloqueadoPorRegistro(order, registrations.get(new Clave(order.getId(), g.numero())),
+            if (blockedByRegistration(order, registrations.get(new Clave(order.getId(), g.numero())),
                     skipBlockedByRegistration, issues)) {
                 continue;
             }
-            List<String> problems = validarGrupo(g, enCola);
+            List<String> problems = validateGroup(g, enCola);
             if (!problems.isEmpty()) {
                 problems.forEach(r -> issues.add(new PackOrderIssue(order.getId(), order.getOrderNumber(), r)));
                 continue;
             }
-            groups.add(new ReadyGroup(g.numero(), g.compras(), toRow(g, etiquetas)));
+            groups.add(new ReadyGroup(g.numero(), g.purchases(), toRow(g, labels)));
         }
         return groups.isEmpty() ? null : new ReadyOrder(order, queue, groups);
     }
 
     /** Ya está en el almacén (o lo estará en cuanto se aclare): se avisa, no se calla. */
-    private static boolean bloqueadoPorRegistro(Order order, PackOrderRegistrationEntity registration,
+    private static boolean blockedByRegistration(Order order, PackOrderRegistrationEntity registration,
             boolean skipBlockedByRegistration, List<PackOrderIssue> issues) {
         if (skipBlockedByRegistration && registration != null && registration.getStatus().blocksManualExport()) {
             issues.add(new PackOrderIssue(order.getId(), order.getOrderNumber(),
@@ -303,16 +303,16 @@ public class PackOrderExportService {
         return false;
     }
 
-    private List<Bulto> bultosDe(List<OrderShipmentEntity> shipments) {
-        Map<UUID, Map<UUID, Integer>> contenido = new HashMap<>();
+    private List<Parcel> parcelsOf(List<OrderShipmentEntity> shipments) {
+        Map<UUID, Map<UUID, Integer>> content = new HashMap<>();
         for (OrderShipmentItemEntity item : shipmentItemRepository
                 .findByShipmentIdIn(shipments.stream().map(OrderShipmentEntity::getId).toList())) {
-            contenido.computeIfAbsent(item.getShipmentId(), k -> new HashMap<>()).merge(item.getOrderItemId(),
+            content.computeIfAbsent(item.getShipmentId(), k -> new HashMap<>()).merge(item.getOrderItemId(),
                     item.getQuantity(), Integer::sum);
         }
-        List<Bulto> out = new ArrayList<>();
+        List<Parcel> out = new ArrayList<>();
         for (OrderShipmentEntity s : shipments) {
-            out.add(new Bulto(s.getSequenceNo(), s.getTrackingNumber(), contenido.getOrDefault(s.getId(), Map.of())));
+            out.add(new Parcel(s.getSequenceNo(), s.getTrackingNumber(), content.getOrDefault(s.getId(), Map.of())));
         }
         return out;
     }
@@ -324,12 +324,12 @@ public class PackOrderExportService {
      *
      * @return el motivo, o {@code null} si todo cuadra
      */
-    private static String descuadreDelReparto(Map<UUID, Integer> unidadesCompradas, List<Bulto> bultos) {
+    private static String splitMismatch(Map<UUID, Integer> purchasedUnits, List<Parcel> parcels) {
         Map<UUID, Integer> repartidas = new HashMap<>();
-        for (Bulto b : bultos) {
-            b.unidadesPorLinea().forEach((linea, uds) -> repartidas.merge(linea, uds, Integer::sum));
+        for (Parcel b : parcels) {
+            b.unitsPerLine().forEach((linea, units) -> repartidas.merge(linea, units, Integer::sum));
         }
-        for (Map.Entry<UUID, Integer> e : unidadesCompradas.entrySet()) {
+        for (Map.Entry<UUID, Integer> e : purchasedUnits.entrySet()) {
             if (repartidas.getOrDefault(e.getKey(), 0) < e.getValue()) {
                 return "Los bultos del pedido no cubren todo lo comprado (¿falta emitir alguna guía, o el bulto no"
                         + " guardó su contenido?): no se sabe qué va en cada YT";
@@ -338,51 +338,51 @@ public class PackOrderExportService {
         return null;
     }
 
-    private static Map<UUID, String> etiquetasDeLinea(Order order) {
+    private static Map<UUID, String> lineLabels(Order order) {
         Map<UUID, String> out = new HashMap<>();
         if (order.getItems() == null) {
             return out;
         }
         for (OrderItem i : order.getItems()) {
-            String etiqueta = !isBlank(i.getSkuSnapshot())
+            String label = !isBlank(i.getSkuSnapshot())
                     ? i.getSkuSnapshot()
                     : (!isBlank(i.getSupplierSkuId()) ? i.getSupplierSkuId() : i.getTitleSnapshot());
-            out.put(i.getId(), isBlank(etiqueta) ? "línea" : etiqueta);
+            out.put(i.getId(), isBlank(label) ? "línea" : label);
         }
         return out;
     }
 
     /** Lo que el almacén rechazaría de UN grupo de salida, todo junto para que el admin lo arregle de una vez. */
-    private List<String> validarGrupo(Grupo g, Set<UUID> enCola) {
+    private List<String> validateGroup(Group g, Set<UUID> enCola) {
         List<String> problems = new ArrayList<>();
-        String compras = g.compras().stream().map(p -> p.getId().toString()).reduce((a, b) -> a + ", " + b).orElse("");
-        if (g.bultos().isEmpty()) {
-            problems.add("Ninguna guía del pedido lleva la mercancía de la compra " + compras
+        String purchases = g.purchases().stream().map(p -> p.getId().toString()).reduce((a, b) -> a + ", " + b).orElse("");
+        if (g.parcels().isEmpty()) {
+            problems.add("Ninguna guía del pedido lleva la mercancía de la compra " + purchases
                     + ": no hay YT al que reempaquetarla");
             return problems;
         }
-        if (g.mixto()) {
-            problems.add("Las guías " + String.join(", ", g.guias()) + " mezclan los paquetes de " + g.compras().size()
-                    + " proveedores (compras " + compras + "): el almacén no hace «varios paquetes a varias YT». No"
+        if (g.mixed()) {
+            problems.add("Las guías " + String.join(", ", g.guias()) + " mezclan los paquetes de " + g.purchases().size()
+                    + " proveedores (compras " + purchases + "): el almacén no hace «varios paquetes a varias YT». No"
                     + " se registra solo; hay que rehacer el reparto o gestionarlo a mano");
             return problems;
         }
-        for (SupplierPurchaseEntity p : g.compras()) {
+        for (SupplierPurchaseEntity p : g.purchases()) {
             if (!enCola.contains(p.getId())) {
                 problems.add("La compra " + p.getId() + " ya se volcó o se registró pero otra del mismo grupo de"
                         + " salida no: no se puede registrar a medias");
             }
         }
-        problems.addAll(problemasDeLasCompras(g.compras()));
-        for (Bulto b : g.bultos()) {
-            if (isBlank(b.guia())) {
+        problems.addAll(purchaseProblems(g.purchases()));
+        for (Parcel b : g.parcels()) {
+            if (isBlank(b.waybill())) {
                 problems.add("El bulto " + b.sequenceNo() + " del pedido no tiene número YT: despáchalo en Órdenes y"
                         + " la guía internacional se emite sola en cuanto todos sus bultos van al almacén");
-            } else if (!b.guia().startsWith(YT_PREFIX)) {
-                problems.add("El número de seguimiento " + b.guia() + " no parece un YT de YunExpress");
+            } else if (!b.waybill().startsWith(YT_PREFIX)) {
+                problems.add("El número de seguimiento " + b.waybill() + " no parece un YT de YunExpress");
             }
         }
-        problems.addAll(problemasDelAlmacen(g.compras()));
+        problems.addAll(warehouseProblems(g.purchases()));
         return problems;
     }
 
@@ -409,7 +409,7 @@ public class PackOrderExportService {
             problems.add("Todas las compras del pedido están canceladas");
             return problems;
         }
-        problems.addAll(problemasDeLasCompras(pending));
+        problems.addAll(purchaseProblems(pending));
         if (isBlank(order.getTrackingNumber())) {
             // Decir solo «falta la guía» dejaba al admin sin saber qué hacer: la guía no se emite al
             // registrar el seguimiento chino, sino al despachar el pedido, y eso ocurre en otra
@@ -420,7 +420,7 @@ public class PackOrderExportService {
         } else if (!order.getTrackingNumber().startsWith(YT_PREFIX)) {
             problems.add("El número de seguimiento " + order.getTrackingNumber() + " no parece un YT de YunExpress");
         }
-        problems.addAll(problemasDelAlmacen(pending));
+        problems.addAll(warehouseProblems(pending));
         return problems;
     }
 
@@ -430,7 +430,7 @@ public class PackOrderExportService {
     }
 
     /** Lo que el OMS rechazaría de los paquetes de entrada: seguimiento nacional ausente, cruzado o ya con orden. */
-    private static List<String> problemasDeLasCompras(List<SupplierPurchaseEntity> pending) {
+    private static List<String> purchaseProblems(List<SupplierPurchaseEntity> pending) {
         List<String> problems = new ArrayList<>();
         for (SupplierPurchaseEntity p : pending) {
             if (isBlank(p.getDomesticTracking())) {
@@ -454,7 +454,7 @@ public class PackOrderExportService {
      * El OMS rechaza el fichero ENTERO si una fila trae un almacén no operativo («Warehouse does not exist»),
      * así que la fila mala tiene que quedarse fuera antes de generarlo.
      */
-    private static List<String> problemasDelAlmacen(List<SupplierPurchaseEntity> pending) {
+    private static List<String> warehouseProblems(List<SupplierPurchaseEntity> pending) {
         PackWarehouse warehouse = PackWarehouse.fromCode(pending.get(0).getWarehouseCode());
         if (warehouse.usableForImport()) {
             return List.of();
@@ -470,17 +470,17 @@ public class PackOrderExportService {
         String warehouse = purchases.get(0).getWarehouseCode();
         // El re-empaquetado NO admite nota («只更换包装发货»): mandarla invalidaría la fila. Con varios
         // bultos sí se acepta, y ahí conviene decir que van juntos.
-        String remarks = service.allowsRemarks() ? GruposDeSalida.NOTA_CONSOLIDAR : "";
+        String remarks = service.allowsRemarks() ? DispatchGroups.CONSOLIDATE_NOTE : "";
         return new PackOrderRow(service, warehouse, domestic, List.of(order.getTrackingNumber()), false, false, true,
                 remarks);
     }
 
     /** La fila de un grupo de salida: sus paquetes de entrada, SUS guías, el servicio que le toca y la nota. */
-    private PackOrderRow toRow(Grupo g, Map<UUID, String> etiquetas) {
-        List<String> domestic = g.compras().stream().map(SupplierPurchaseEntity::getDomesticTracking).toList();
-        PackServiceType service = GruposDeSalida.servicio(g);
-        return new PackOrderRow(service, g.compras().get(0).getWarehouseCode(), domestic, g.guias(), false, false, true,
-                GruposDeSalida.nota(g, etiquetas));
+    private PackOrderRow toRow(Group g, Map<UUID, String> labels) {
+        List<String> domestic = g.purchases().stream().map(SupplierPurchaseEntity::getDomesticTracking).toList();
+        PackServiceType service = DispatchGroups.service(g);
+        return new PackOrderRow(service, g.purchases().get(0).getWarehouseCode(), domestic, g.guias(), false, false, true,
+                DispatchGroups.note(g, labels));
     }
 
     /**

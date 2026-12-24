@@ -34,7 +34,7 @@ public final class EmailImageThumbnailer {
      * vistos), para que se vea nítida en pantallas de alta densidad. La factura la pinta a 52 px y
      * reducir de 360 a 52 en el cliente se ve perfecto; al revés —ampliar de 104 a 180— no.
      */
-    private static final int LADO = 360;
+    private static final int SIDE = 360;
 
     private EmailImageThumbnailer() {
     }
@@ -59,23 +59,23 @@ public final class EmailImageThumbnailer {
             // Recorte centrado al cuadrado más grande que quepa: se queda la parte de en medio, que es
             // donde está el producto. Recortar y no encajar con bandas, porque una banda blanca en una
             // tarjeta con fondo claro no se ve, pero la foto encogida sí.
-            int lado = Math.min(w, h);
-            int x = (w - lado) / 2;
-            int y = (h - lado) / 2;
-            BufferedImage recortada = src.getSubimage(x, y, lado, lado);
+            int side = Math.min(w, h);
+            int x = (w - side) / 2;
+            int y = (h - side) / 2;
+            BufferedImage trimmedOne = src.getSubimage(x, y, side, side);
 
-            int destino = Math.min(LADO, lado);
+            int destination = Math.min(SIDE, side);
 
             // TYPE_INT_RGB descarta el canal alfa: el JPEG no lo soporta y, sin este paso, los PNG con
             // transparencia salen con el fondo en negro.
-            BufferedImage out = new BufferedImage(destino, destino, BufferedImage.TYPE_INT_RGB);
+            BufferedImage out = new BufferedImage(destination, destination, BufferedImage.TYPE_INT_RGB);
             Graphics2D g = out.createGraphics();
             try {
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
                 g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
                 g.setColor(java.awt.Color.WHITE);
-                g.fillRect(0, 0, destino, destino);
-                g.drawImage(recortada, 0, 0, destino, destino, null);
+                g.fillRect(0, 0, destination, destination);
+                g.drawImage(trimmedOne, 0, 0, destination, destination, null);
             } finally {
                 g.dispose();
             }

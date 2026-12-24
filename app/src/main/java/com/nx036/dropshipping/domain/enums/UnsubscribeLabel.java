@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.domain.enums;
 
-import com.nx036.dropshipping.common.domain.enums.Idiomas;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 
 /**
  * Textos de la página de confirmación de baja/alta de los correos de novedades, en los 8 idiomas soportados.
@@ -77,7 +77,7 @@ public enum UnsubscribeLabel {
     public record Translations(String es, String en, String pt, String zh, String fr, String de, String it, String nl) {
 
         public String of(String lang) {
-            return switch (Idiomas.corto(lang)) {
+            return switch (Languages.shortened(lang)) {
                 case "en" -> en;
                 case "pt" -> pt;
                 case "zh" -> zh;

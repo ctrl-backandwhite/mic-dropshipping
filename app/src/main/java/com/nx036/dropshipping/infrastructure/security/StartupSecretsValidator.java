@@ -76,7 +76,7 @@ public class StartupSecretsValidator {
                     + "propios retos y el CAPTCHA fallaría de forma intermitente.");
         }
         if (isBlank(cdnSharedSecret)) {
-            // GeolocalizacionDelCdn exige esta prueba para creerse CF-IPCountry; en blanco vuelve a confiar
+            // CdnGeolocation exige esta prueba para creerse CF-IPCountry; en blanco vuelve a confiar
             // en la cabecera, y el origen se alcanza sin pasar por el CDN. Quien lo haga elige su país y con
             // él su margen, su IVA y su arancel.
             problems.add("nexadrop.security.cdn-shared-secret (CDN_SHARED_SECRET) vacío: el país del "

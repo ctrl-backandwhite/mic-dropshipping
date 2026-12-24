@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.infrastructure.seed;
 
-import com.nx036.dropshipping.application.service.CorreoOculto;
+import com.nx036.dropshipping.application.service.MaskedEmail;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
@@ -29,7 +29,7 @@ public class WalletBootstrapListener {
                 walletUseCase.getOrCreate(u.getId());
                 created++;
             } catch (Exception e) {
-                log.warn("Could not ensure wallet for {}: {}", CorreoOculto.de(u.getEmail()), e.getMessage());
+                log.warn("Could not ensure wallet for {}: {}", MaskedEmail.de(u.getEmail()), e.getMessage());
             }
         }
         log.info("Wallet bootstrap: ensured {} wallets", created);

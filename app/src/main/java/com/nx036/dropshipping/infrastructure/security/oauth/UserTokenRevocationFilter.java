@@ -3,8 +3,8 @@ package com.nx036.dropshipping.infrastructure.security.oauth;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
-import com.nx036.dropshipping.common.infrastructure.security.IdiomaDeLaPeticion;
-import com.nx036.dropshipping.common.infrastructure.security.RutaDeLaPeticion;
+import com.nx036.dropshipping.common.infrastructure.security.RequestLanguage;
+import com.nx036.dropshipping.common.infrastructure.security.RequestPath;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -42,7 +42,7 @@ public class UserTokenRevocationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
-        String path = RutaDeLaPeticion.de(req);
+        String path = RequestPath.de(req);
         if (!path.startsWith("/api/me/") && !path.startsWith("/api/admin/")) {
             chain.doFilter(req, res);
             return;
@@ -67,7 +67,7 @@ public class UserTokenRevocationFilter extends OncePerRequestFilter {
                                 + "changed). Refresh via /api/auth/refresh.\"");
                 res.setContentType("application/json;charset=UTF-8");
                 res.getWriter().write("{\"code\":\"" + code + "\",\"message\":\""
-                        + ErrorCode.localize(code, IdiomaDeLaPeticion.de(req)) + "\"}");
+                        + ErrorCode.localize(code, RequestLanguage.de(req)) + "\"}");
                 return;
             }
         } catch (Exception e) {

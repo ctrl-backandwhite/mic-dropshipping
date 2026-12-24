@@ -53,11 +53,11 @@ public class PartnerCatalogController implements PartnerCatalogApi {
             Boolean selfPickup, Boolean hasVideo, Integer minRating, Integer inventoryMin, String certification,
             String sort) {
         // El filtro por proveedor es de administración: con él se reconstruía el catálogo de cada fábrica.
-        UUID proveedor = SecurityUtils.isAdmin() ? supplierId : null;
-        return sinProveedor(storefrontRead.productListFull(page, size, lang,
+        UUID supplier = SecurityUtils.isAdmin() ? supplierId : null;
+        return withoutSupplier(storefrontRead.productListFull(page, size, lang,
                 // promotionId = null: el canal de integración no filtra por promoción (tampoco recibe sus
                 // descuentos). verified = null: la verificación manual es cosa del admin del escaparate.
-                new ProductListFilters(q, categoryId, proveedor, minPrice, maxPrice, shipFrom, shippingSubsidy,
+                new ProductListFilters(q, categoryId, supplier, minPrice, maxPrice, shipFrom, shippingSubsidy,
                         selfPickup, hasVideo, minRating, inventoryMin, certification, null, null, null),
                 sort));
     }
@@ -65,17 +65,17 @@ public class PartnerCatalogController implements PartnerCatalogApi {
     @Override
     public PageResponse<ProductSummaryView> bestsellers(UUID categoryId, int page, int size, String lang) {
         Pageable pageable = PageRequest.of(page, Math.min(size, 100));
-        return sinProveedor(PageResponse.from(catalogUseCase.listBestsellers(categoryId, pageable, lang)));
+        return withoutSupplier(PageResponse.from(catalogUseCase.listBestsellers(categoryId, pageable, lang)));
     }
 
     @Override
     public ProductDetailView detail(String slug, String lang) {
-        return sinProveedor(catalogUseCase.getProductBySlug(slug, lang));
+        return withoutSupplier(catalogUseCase.getProductBySlug(slug, lang));
     }
 
     @Override
     public ProductDetailView detailById(UUID id, String lang) {
-        return sinProveedor(catalogUseCase.getProductById(id, lang));
+        return withoutSupplier(catalogUseCase.getProductById(id, lang));
     }
 
     @Override
@@ -114,25 +114,25 @@ public class PartnerCatalogController implements PartnerCatalogApi {
     @Override
     public PageResponse<ProductSummaryView> productsByCategory(String idOrSlug, int page, int size, String lang,
             String sort) {
-        return sinProveedor(storefrontRead.productsByCategory(idOrSlug, page, size, lang, sort));
+        return withoutSupplier(storefrontRead.productsByCategory(idOrSlug, page, size, lang, sort));
     }
 
     /* ============================ Variants ============================ */
 
     @Override
     public List<VariantView> productVariants(UUID productId) {
-        return storefrontRead.variantsForProduct(productId).stream().map(PartnerCatalogController::sinProveedor)
+        return storefrontRead.variantsForProduct(productId).stream().map(PartnerCatalogController::withoutSupplier)
                 .toList();
     }
 
     @Override
     public VariantView variantDetail(UUID id) {
-        return sinProveedor(storefrontRead.variantById(id));
+        return withoutSupplier(storefrontRead.variantById(id));
     }
 
     @Override
     public VariantView variantBySku(UUID productId, String sku) {
-        return sinProveedor(storefrontRead.variantBySku(productId, sku));
+        return withoutSupplier(storefrontRead.variantBySku(productId, sku));
     }
 
     /* ============================ Suppliers ============================ */
@@ -163,19 +163,19 @@ public class PartnerCatalogController implements PartnerCatalogApi {
         }
     }
 
-    private static ProductDetailView sinProveedor(ProductDetailView ficha) {
-        return ficha == null || SecurityUtils.isAdmin() ? ficha : ficha.sinDatosInternos();
+    private static ProductDetailView withoutSupplier(ProductDetailView sheet) {
+        return sheet == null || SecurityUtils.isAdmin() ? sheet : sheet.withoutInternalData();
     }
 
-    private static VariantView sinProveedor(VariantView variante) {
-        return variante == null || SecurityUtils.isAdmin() ? variante : variante.sinOrigen();
+    private static VariantView withoutSupplier(VariantView variant) {
+        return variant == null || SecurityUtils.isAdmin() ? variant : variant.withoutSource();
     }
 
-    private static PageResponse<ProductSummaryView> sinProveedor(PageResponse<ProductSummaryView> pagina) {
+    private static PageResponse<ProductSummaryView> withoutSupplier(PageResponse<ProductSummaryView> pagina) {
         if (SecurityUtils.isAdmin()) {
             return pagina;
         }
-        return new PageResponse<>(pagina.items().stream().map(ProductSummaryView::sinOrigen).toList(), pagina.page(),
+        return new PageResponse<>(pagina.items().stream().map(ProductSummaryView::withoutSource).toList(), pagina.page(),
                 pagina.size(), pagina.totalElements(), pagina.totalPages());
     }
 }

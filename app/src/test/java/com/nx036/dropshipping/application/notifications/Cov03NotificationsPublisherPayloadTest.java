@@ -31,23 +31,23 @@ class Cov03NotificationsPublisherPayloadTest {
     private final UUID userId = UUID.randomUUID();
 
     @BeforeEach
-    void preparaPublicador() {
+    void setUpPublisher() {
         events = mock(EventPublisher.class);
         publisher = new NotificationsPublisher(events);
     }
 
     @SuppressWarnings("unchecked")
-    private Map<String, Object> cuerpoPublicadoEn(String topic) {
+    private Map<String, Object> bodyPublishedTo(String topic) {
         ArgumentCaptor<Object> body = ArgumentCaptor.forClass(Object.class);
         verify(events).publish(eq(topic), anyString(), any(), any(), body.capture());
         return (Map<String, Object>) body.getValue();
     }
 
     @Test
-    void todoEventoLlevaQuePasoParaQuienYEnQueIdioma() {
+    void everyEventCarriesWhatHappenedForWhomAndInWhichLanguage() {
         publisher.orderDelivered(userId, "cliente@example.com", "NX-9", "en");
 
-        Map<String, Object> body = cuerpoPublicadoEn(NexaTopics.NOTIFICATIONS_ORDER_DELIVERED);
+        Map<String, Object> body = bodyPublishedTo(NexaTopics.NOTIFICATIONS_ORDER_DELIVERED);
         assertThat(body).containsEntry("kind", "ORDER_DELIVERED").containsEntry("userId", userId.toString())
                 .containsEntry("userEmail", "cliente@example.com").containsEntry("locale", "en")
                 .containsEntry("source", "nx036-dropshipping").containsEntry("orderNumber", "NX-9")
@@ -55,80 +55,80 @@ class Cov03NotificationsPublisherPayloadTest {
     }
 
     @Test
-    void sinIdiomaIndicadoLaNotificacionSaleEnCastellano() {
+    void withoutALanguageTheNotificationGoesOutInSpanish() {
         // Sin este valor por defecto el consumidor recibiría null y no sabría qué plantilla usar.
         publisher.orderDelivered(userId, "cliente@example.com", "NX-9", null);
 
-        assertThat(cuerpoPublicadoEn(NexaTopics.NOTIFICATIONS_ORDER_DELIVERED)).containsEntry("locale", "es");
+        assertThat(bodyPublishedTo(NexaTopics.NOTIFICATIONS_ORDER_DELIVERED)).containsEntry("locale", "es");
     }
 
     @Test
-    void elPedidoRealizadoViajaConSuTotalYaFormateadoYSuDivisa() {
+    void thePlacedOrderCarriesItsFormattedTotalAndCurrency() {
         // El consumidor no sabe convertir ni formatear: si no le llega el texto, el correo dice "null €".
         publisher.orderPlaced(userId, "cliente@example.com", "NX-1", "85,81 €", "EUR", "es");
 
-        assertThat(cuerpoPublicadoEn(NexaTopics.NOTIFICATIONS_ORDER_PLACED)).containsEntry("orderNumber", "NX-1")
+        assertThat(bodyPublishedTo(NexaTopics.NOTIFICATIONS_ORDER_PLACED)).containsEntry("orderNumber", "NX-1")
                 .containsEntry("totalDisplay", "85,81 €").containsEntry("currency", "EUR");
     }
 
     @Test
-    void elEnvioViajaConTransportistaYNumeroDeSeguimiento() {
+    void theShipmentCarriesCarrierAndTrackingNumber() {
         publisher.orderShipped(userId, "cliente@example.com", "NX-2", "YunExpress", "YT262110", "es");
 
-        assertThat(cuerpoPublicadoEn(NexaTopics.NOTIFICATIONS_ORDER_SHIPPED)).containsEntry("carrier", "YunExpress")
+        assertThat(bodyPublishedTo(NexaTopics.NOTIFICATIONS_ORDER_SHIPPED)).containsEntry("carrier", "YunExpress")
                 .containsEntry("trackingNumber", "YT262110");
     }
 
     @Test
-    void losMovimientosDeMonederoViajanEnCentimosCanonicos() {
+    void walletTransactionsTravelInCanonicalCents() {
         // El importe se manda en céntimos USD (la unidad del libro mayor) para que el consumidor no tenga
         // que interpretar un decimal con separadores de otro idioma.
         publisher.walletRecharged(userId, "cliente@example.com", 2500L, "STRIPE", "es");
 
-        assertThat(cuerpoPublicadoEn(NexaTopics.NOTIFICATIONS_WALLET_RECHARGED)).containsEntry("amountUsdCents", 2500L)
+        assertThat(bodyPublishedTo(NexaTopics.NOTIFICATIONS_WALLET_RECHARGED)).containsEntry("amountUsdCents", 2500L)
                 .containsEntry("method", "STRIPE");
     }
 
     @Test
-    void elCobroDelMonederoDiceContraQuePedidoVa() {
+    void theWalletChargeSaysWhichOrderItIsFor() {
         publisher.walletCharged(userId, "cliente@example.com", 999L, "NX-3", "es");
 
-        assertThat(cuerpoPublicadoEn(NexaTopics.NOTIFICATIONS_WALLET_CHARGED)).containsEntry("amountUsdCents", 999L)
+        assertThat(bodyPublishedTo(NexaTopics.NOTIFICATIONS_WALLET_CHARGED)).containsEntry("amountUsdCents", 999L)
                 .containsEntry("orderNumber", "NX-3");
     }
 
     @Test
-    void losEventosDeAutenticacionAdmitenDatosExtraSinNuevosTopics() {
+    void authEventsAcceptExtraDataWithoutNewTopics() {
         publisher.authEvent(userId, "cliente@example.com", "PASSWORD_RESET", Map.of("ip", "10.0.0.1"), "fr");
 
-        assertThat(cuerpoPublicadoEn(NexaTopics.NOTIFICATIONS_AUTH)).containsEntry("kind", "PASSWORD_RESET")
+        assertThat(bodyPublishedTo(NexaTopics.NOTIFICATIONS_AUTH)).containsEntry("kind", "PASSWORD_RESET")
                 .containsEntry("ip", "10.0.0.1").containsEntry("locale", "fr");
     }
 
     @Test
-    void elEventoGenericoTambienAdmiteDatosExtraONinguno() {
+    void theGenericEventAlsoAcceptsExtraDataOrNone() {
         publisher.dispatch("CUSTOM_HOOK", userId, "cliente@example.com", null, "es");
 
-        assertThat(cuerpoPublicadoEn(NexaTopics.NOTIFICATIONS_DISPATCH)).containsEntry("kind", "CUSTOM_HOOK");
+        assertThat(bodyPublishedTo(NexaTopics.NOTIFICATIONS_DISPATCH)).containsEntry("kind", "CUSTOM_HOOK");
     }
 
     @Test
-    void sinIdentificadorDeUsuarioLaAutenticacionSeIdentificaPorCorreo() {
+    void withoutAUserIdAuthenticationIsIdentifiedByEmail() {
         // Compra de invitado u operación disparada por el sistema: antes reventaba con NullPointerException
         // justo al publicar, es decir después de haber cobrado.
         publisher.dispatch("CUSTOM_HOOK", null, "invitado@example.com", null, "es");
 
-        ArgumentCaptor<String> agregado = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> particion = ArgumentCaptor.forClass(String.class);
-        verify(events).publish(eq(NexaTopics.NOTIFICATIONS_DISPATCH), anyString(), agregado.capture(),
-                particion.capture(), any());
-        assertThat(agregado.getValue()).isEqualTo("invitado@example.com");
-        assertThat(particion.getValue()).isEqualTo("invitado@example.com");
-        assertThat(cuerpoPublicadoEn(NexaTopics.NOTIFICATIONS_DISPATCH)).containsEntry("userId", null);
+        ArgumentCaptor<String> aggregate = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> partition = ArgumentCaptor.forClass(String.class);
+        verify(events).publish(eq(NexaTopics.NOTIFICATIONS_DISPATCH), anyString(), aggregate.capture(),
+                partition.capture(), any());
+        assertThat(aggregate.getValue()).isEqualTo("invitado@example.com");
+        assertThat(partition.getValue()).isEqualTo("invitado@example.com");
+        assertThat(bodyPublishedTo(NexaTopics.NOTIFICATIONS_DISPATCH)).containsEntry("userId", null);
     }
 
     @Test
-    void cadaFamiliaDeEventosVaASuPropioTopicYConSuTipoDeAgregado() {
+    void eachEventFamilyGoesToItsOwnTopicWithItsAggregateType() {
         // El consumidor se suscribe por topic: publicar en el que no es equivale a no publicar.
         publisher.orderPlaced(userId, "c@x.com", "NX-1", "1 €", "EUR", "es");
 

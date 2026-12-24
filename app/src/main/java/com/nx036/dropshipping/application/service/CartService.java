@@ -56,10 +56,10 @@ public class CartService {
     private static final int MAX_QTY = 100_000;
 
     /** El papel que marca la foto principal en la galería. Conviven mayúsculas y minúsculas. */
-    private static final String PAPEL_PRINCIPAL = "MAIN";
+    private static final String MAIN_ROLE = "MAIN";
 
     /** El papel del vídeo, que NO sirve como foto de la línea. */
-    private static final String PAPEL_VIDEO = "VIDEO";
+    private static final String VIDEO_ROLE = "VIDEO";
 
     private final CartItemJpaRepository repo;
     private final ProductRepository productRepository;
@@ -67,7 +67,7 @@ public class CartService {
 
     @Transactional(readOnly = true)
     public List<CartItemDto> list(UUID userId) {
-        return conLaFotoQueFalte(
+        return withMissingPhoto(
                 repo.findByUserIdOrderByCreatedAtAscIdAsc(userId).stream().map(CartItemDto::fromEntity).toList());
     }
 
@@ -86,39 +86,39 @@ public class CartService {
      * <p>Solo se pregunta por los productos a los que les falta, y en UNA consulta para todos. Una cesta
      * de quince líneas no puede costar quince viajes a la base de datos para pintar una pantalla.
      */
-    private List<CartItemDto> conLaFotoQueFalte(List<CartItemDto> lineas) {
-        List<UUID> sinFoto = lineas.stream().filter(l -> enBlanco(l.image())).map(CartItemDto::productId).distinct()
+    private List<CartItemDto> withMissingPhoto(List<CartItemDto> lineas) {
+        List<UUID> withoutPhoto = lineas.stream().filter(l -> blank(l.image())).map(CartItemDto::productId).distinct()
                 .toList();
-        if (sinFoto.isEmpty()) {
+        if (withoutPhoto.isEmpty()) {
             return lineas;
         }
 
-        Map<UUID, String> fotos = fotosDe(sinFoto);
-        List<CartItemDto> salida = new ArrayList<>(lineas.size());
+        Map<UUID, String> photos = photosOf(withoutPhoto);
+        List<CartItemDto> output = new ArrayList<>(lineas.size());
         for (CartItemDto linea : lineas) {
-            String foto = enBlanco(linea.image()) ? fotos.get(linea.productId()) : linea.image();
-            salida.add(enBlanco(foto) ? linea : linea.conImagen(foto));
+            String photo = blank(linea.image()) ? photos.get(linea.productId()) : linea.image();
+            output.add(blank(photo) ? linea : linea.withImage(photo));
         }
-        return salida;
+        return output;
     }
 
     /** La foto que representa a cada producto: la marcada como principal y, si no hay, la primera. */
-    private Map<UUID, String> fotosDe(List<UUID> productIds) {
-        Map<UUID, ProductImageEntity> elegidas = new HashMap<>();
-        for (ProductImageEntity imagen : productImageRepository.findByProductIdInOrderByPositionAsc(productIds)) {
-            if (esVideo(imagen) || enBlanco(direccionDe(imagen))) {
+    private Map<UUID, String> photosOf(List<UUID> productIds) {
+        Map<UUID, ProductImageEntity> chosenOnes = new HashMap<>();
+        for (ProductImageEntity image : productImageRepository.findByProductIdInOrderByPositionAsc(productIds)) {
+            if (esVideo(image) || blank(direccionDe(image))) {
                 continue;
             }
-            UUID producto = imagen.getProduct().getId();
-            ProductImageEntity actual = elegidas.get(producto);
-            if (actual == null || (esPrincipal(imagen) && !esPrincipal(actual))) {
-                elegidas.put(producto, imagen);
+            UUID product = image.getProduct().getId();
+            ProductImageEntity actual = chosenOnes.get(product);
+            if (actual == null || (esPrincipal(image) && !esPrincipal(actual))) {
+                chosenOnes.put(product, image);
             }
         }
 
-        Map<UUID, String> fotos = new HashMap<>();
-        elegidas.forEach((producto, imagen) -> fotos.put(producto, direccionDe(imagen)));
-        return fotos;
+        Map<UUID, String> photos = new HashMap<>();
+        chosenOnes.forEach((product, image) -> photos.put(product, direccionDe(image)));
+        return photos;
     }
 
     /**
@@ -127,20 +127,20 @@ public class CartService {
      * <p>El orden importa: la del proveedor apunta a un servidor ajeno que bloquea las peticiones desde
      * otros dominios, así que servirla es enseñar una imagen rota con otro nombre.
      */
-    private static String direccionDe(ProductImageEntity imagen) {
-        return enBlanco(imagen.getCdnUrl()) ? imagen.getSourceUrl() : imagen.getCdnUrl();
+    private static String direccionDe(ProductImageEntity image) {
+        return blank(image.getCdnUrl()) ? image.getSourceUrl() : image.getCdnUrl();
     }
 
-    private static boolean esPrincipal(ProductImageEntity imagen) {
-        return imagen.getRole() != null && PAPEL_PRINCIPAL.equalsIgnoreCase(imagen.getRole());
+    private static boolean esPrincipal(ProductImageEntity image) {
+        return image.getRole() != null && MAIN_ROLE.equalsIgnoreCase(image.getRole());
     }
 
-    private static boolean esVideo(ProductImageEntity imagen) {
-        return imagen.getRole() != null && PAPEL_VIDEO.equalsIgnoreCase(imagen.getRole());
+    private static boolean esVideo(ProductImageEntity image) {
+        return image.getRole() != null && VIDEO_ROLE.equalsIgnoreCase(image.getRole());
     }
 
-    private static boolean enBlanco(String texto) {
-        return texto == null || texto.isBlank();
+    private static boolean blank(String text) {
+        return text == null || text.isBlank();
     }
 
     /** Añade o actualiza una línea FIJANDO su cantidad; devuelve la cesta completa. */
@@ -217,12 +217,12 @@ public class CartService {
      * Persiste una línea. Con {@code sumar} a false la cantidad recibida SUSTITUYE a la guardada (pantalla
      * del carrito); con true se acumula sobre ella (fusión al iniciar sesión).
      */
-    private void save(UUID userId, CartItemDto dto, boolean sumar) {
-        ProductEntity producto = productRepository.findById(dto.productId())
+    private void save(UUID userId, CartItemDto dto, boolean addUp) {
+        ProductEntity product = productRepository.findById(dto.productId())
                 .orElseThrow(() -> new NotFoundException("Product"));
         // El pedido mínimo es del PRODUCTO, sumando sus variantes (19-dic-2026): 1 Dorado + 1 Negro cumplen un mínimo
         // de 2. Aquí cada línea solo tiene suelo de 1; el mínimo lo exige el alta del pedido y el checkout avisa.
-        int moq = Math.max(1, producto.getMoq());
+        int moq = Math.max(1, product.getMoq());
         CartItemEntity linea = repo.findByUserIdAndProductIdAndVariantId(userId, dto.productId(), dto.variantId())
                 .orElseGet(() -> CartItemEntity.builder().userId(userId).productId(dto.productId())
                         .variantId(dto.variantId()).quantity(0).build());
@@ -230,7 +230,7 @@ public class CartService {
         // La suma se hace en long a propósito: el merge NO valida el cuerpo campo a campo y una cantidad
         // enorme desbordaría el int, dando una cantidad negativa (el desbordamiento de cantidad ya provocó
         // un cobro incorrecto en el checkout). Con long, el tope de abajo recorta antes de volver a int.
-        long deseada = sumar ? (long) linea.getQuantity() + pedida : pedida;
+        long deseada = addUp ? (long) linea.getQuantity() + pedida : pedida;
         linea.setQuantity((int) Math.min(MAX_QTY, Math.max(1, deseada)));
         applySnapshot(linea, dto, moq);
         repo.save(linea);
@@ -248,7 +248,7 @@ public class CartService {
         // La imagen solo se pisa si la nueva TRAE algo. Una línea guardada con su foto no puede perderla
         // porque un cliente la mande vacía —una pestaña con la versión vieja de la web, o la app— y el
         // borrado sería permanente: la siguiente lectura ya no tendría de dónde sacarla.
-        if (!enBlanco(dto.image())) {
+        if (!blank(dto.image())) {
             entity.setImageUrl(dto.image());
         }
         entity.setVariantLabel(dto.variantLabel());

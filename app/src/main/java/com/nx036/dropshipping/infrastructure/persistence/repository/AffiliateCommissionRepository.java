@@ -27,5 +27,5 @@ public interface AffiliateCommissionRepository extends JpaRepository<AffiliateCo
                and exists (select 1 from AffiliateConversionEntity v, CustomerOrderEntity o
                             where v.id = c.conversionId and o.id = v.orderId and o.deliveredAt < :limite)
             """)
-    List<AffiliateCommissionEntity> pendientesEntregadasAntesDe(@Param("limite") Instant limite);
+    List<AffiliateCommissionEntity> pendingDeliveredBefore(@Param("limite") Instant limite);
 }

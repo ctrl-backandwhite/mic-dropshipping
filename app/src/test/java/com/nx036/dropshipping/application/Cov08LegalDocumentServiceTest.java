@@ -42,51 +42,51 @@ class Cov08LegalDocumentServiceTest {
     @InjectMocks
     private LegalDocumentService service;
 
-    private static LegalDocumentEntity doc(String tipo, String lang, String titulo, String cuerpo) {
-        return LegalDocumentEntity.builder().docType(tipo).lang(lang).title(titulo).body(cuerpo).version("2026-08-15")
+    private static LegalDocumentEntity doc(String kind, String lang, String titulo, String body) {
+        return LegalDocumentEntity.builder().docType(kind).lang(lang).title(titulo).body(body).version("2026-08-15")
                 .published(true).build();
     }
 
     @Test
     @DisplayName("guardar escribe en el BORRADOR y no toca lo publicado")
-    void guardarNoTocaLoPublicado() {
-        LegalDocumentEntity existente = doc("cookies", "es", "Publicado", "{\"intro\":\"vigente\"}");
-        when(repository.findByDocTypeAndLang("cookies", "es")).thenReturn(Optional.of(existente));
-        when(repository.save(existente)).thenReturn(existente);
+    void savingDoesNotTouchThePublished() {
+        LegalDocumentEntity existing = doc("cookies", "es", "Publicado", "{\"intro\":\"vigente\"}");
+        when(repository.findByDocTypeAndLang("cookies", "es")).thenReturn(Optional.of(existing));
+        when(repository.save(existing)).thenReturn(existing);
 
-        service.guardar("cookies", "es", "A medio escribir", "{\"intro\":\"sin terminar\"}", "admin@test");
+        service.save("cookies", "es", "A medio escribir", "{\"intro\":\"sin terminar\"}", "admin@test");
 
         // Lo que sirve el escaparate sigue intacto; el trabajo en curso va aparte.
-        assertThat(existente.getTitle()).isEqualTo("Publicado");
-        assertThat(existente.getBody()).isEqualTo("{\"intro\":\"vigente\"}");
-        assertThat(existente.getDraftTitle()).isEqualTo("A medio escribir");
-        assertThat(existente.getDraftBody()).isEqualTo("{\"intro\":\"sin terminar\"}");
+        assertThat(existing.getTitle()).isEqualTo("Publicado");
+        assertThat(existing.getBody()).isEqualTo("{\"intro\":\"vigente\"}");
+        assertThat(existing.getDraftTitle()).isEqualTo("A medio escribir");
+        assertThat(existing.getDraftBody()).isEqualTo("{\"intro\":\"sin terminar\"}");
     }
 
     @Test
     @DisplayName("guardar no cambia la versión ni avisa a nadie")
-    void guardarNoAvisa() {
-        LegalDocumentEntity existente = doc("terms", "es", "T", "{}");
-        when(repository.findByDocTypeAndLang("terms", "es")).thenReturn(Optional.of(existente));
-        when(repository.save(existente)).thenReturn(existente);
+    void savingDoesNotNotify() {
+        LegalDocumentEntity existing = doc("terms", "es", "T", "{}");
+        when(repository.findByDocTypeAndLang("terms", "es")).thenReturn(Optional.of(existing));
+        when(repository.save(existing)).thenReturn(existing);
 
-        service.guardar("terms", "es", "T2", "{\"intro\":\"x\"}", "admin@test");
+        service.save("terms", "es", "T2", "{\"intro\":\"x\"}", "admin@test");
 
         // Un correo a toda la base de usuarios en cada pulsación del botón de guardar sería insufrible —
         // y quemaría la credibilidad del aviso justo cuando de verdad haga falta.
-        assertThat(existente.getVersion()).isEqualTo("2026-08-15");
-        verify(noticeService, org.mockito.Mockito.never()).avisarDeVersion(anyString());
+        assertThat(existing.getVersion()).isEqualTo("2026-08-15");
+        verify(noticeService, org.mockito.Mockito.never()).notifyVersion(anyString());
     }
 
     @Test
     @DisplayName("publicar promociona el borrador y lo limpia")
-    void publicarPromocionaElBorrador() {
+    void publishingPromotesTheDraft() {
         LegalDocumentEntity d = doc("cookies", "es", "Viejo", "{\"intro\":\"viejo\"}");
         d.setDraftTitle("Nuevo");
         d.setDraftBody("{\"intro\":\"nuevo\"}");
         when(repository.findAll()).thenReturn(List.of(d));
 
-        service.publicar("2026-09-01", "admin@test");
+        service.publish("2026-09-01", "admin@test");
 
         assertThat(d.getTitle()).isEqualTo("Nuevo");
         assertThat(d.getBody()).isEqualTo("{\"intro\":\"nuevo\"}");
@@ -97,35 +97,35 @@ class Cov08LegalDocumentServiceTest {
 
     @Test
     @DisplayName("un documento SIN borrador no se vacía al publicar")
-    void publicarNoVaciaLosNoTocados() {
+    void publishingDoesNotEmptyTheUntouched() {
         // Se publica en bloque: si al hacerlo se copiara un borrador nulo sobre el cuerpo, publicar una
         // corrección de la privacidad dejaría en blanco los otros cuatro documentos.
-        LegalDocumentEntity intacto = doc("notice", "es", "Aviso legal", "{\"intro\":\"contenido\"}");
-        when(repository.findAll()).thenReturn(List.of(intacto));
+        LegalDocumentEntity untouched = doc("notice", "es", "Aviso legal", "{\"intro\":\"contenido\"}");
+        when(repository.findAll()).thenReturn(List.of(untouched));
 
-        service.publicar("2026-09-01", "admin@test");
+        service.publish("2026-09-01", "admin@test");
 
-        assertThat(intacto.getTitle()).isEqualTo("Aviso legal");
-        assertThat(intacto.getBody()).isEqualTo("{\"intro\":\"contenido\"}");
-        assertThat(intacto.getVersion()).isEqualTo("2026-09-01");
+        assertThat(untouched.getTitle()).isEqualTo("Aviso legal");
+        assertThat(untouched.getBody()).isEqualTo("{\"intro\":\"contenido\"}");
+        assertThat(untouched.getVersion()).isEqualTo("2026-09-01");
     }
 
     @Test
     @DisplayName("publicar avisa a los usuarios con la versión nueva")
-    void publicarAvisa() {
+    void publishingNotifies() {
         when(repository.findAll()).thenReturn(List.of(doc("terms", "es", "T", "{}")));
-        when(noticeService.avisarDeVersion("2026-09-01")).thenReturn(42);
+        when(noticeService.notifyVersion("2026-09-01")).thenReturn(42);
 
-        assertThat(service.publicar("2026-09-01", "admin@test")).isEqualTo(42);
+        assertThat(service.publish("2026-09-01", "admin@test")).isEqualTo(42);
 
         ArgumentCaptor<String> v = ArgumentCaptor.forClass(String.class);
-        verify(noticeService).avisarDeVersion(v.capture());
+        verify(noticeService).notifyVersion(v.capture());
         assertThat(v.getValue()).isEqualTo("2026-09-01");
     }
 
     @Test
     @DisplayName("si el documento no existe en el idioma pedido, se sirve el español")
-    void reservaAlEspanol() {
+    void fallbackToSpanish() {
         // Cookies, aviso legal y desistimiento solo existen en dos idiomas. Un texto legal ausente no se
         // puede resolver con una página en blanco: el usuario tiene derecho a leer lo que le vincula, y es
         // mejor leerlo en otro idioma que no leerlo.
@@ -138,7 +138,7 @@ class Cov08LegalDocumentServiceTest {
 
     @Test
     @DisplayName("sin idioma se sirve el español directamente")
-    void sinIdiomaEspanol() {
+    void withoutSpanishLanguage() {
         LegalDocumentEntity es = doc("terms", "es", "Términos", "{}");
         when(repository.findByDocTypeAndLangAndPublishedTrue("terms", "es")).thenReturn(Optional.of(es));
 
@@ -148,27 +148,27 @@ class Cov08LegalDocumentServiceTest {
 
     @Test
     @DisplayName("solo se aceptan los cinco tipos conocidos")
-    void tiposValidos() {
-        assertThat(service.tipoValido("privacy")).isTrue();
-        assertThat(service.tipoValido("TERMS")).isTrue();
-        assertThat(service.tipoValido(" cookies ")).isTrue();
-        assertThat(service.tipoValido("notice")).isTrue();
-        assertThat(service.tipoValido("withdrawal")).isTrue();
+    void validTypes() {
+        assertThat(service.isValidType("privacy")).isTrue();
+        assertThat(service.isValidType("TERMS")).isTrue();
+        assertThat(service.isValidType(" cookies ")).isTrue();
+        assertThat(service.isValidType("notice")).isTrue();
+        assertThat(service.isValidType("withdrawal")).isTrue();
         // Cualquier otra cosa se corta antes de tocar la base.
-        assertThat(service.tipoValido("inventado")).isFalse();
-        assertThat(service.tipoValido("../../etc/passwd")).isFalse();
-        assertThat(service.tipoValido(null)).isFalse();
-        assertThat(service.tipoValido("")).isFalse();
+        assertThat(service.isValidType("inventado")).isFalse();
+        assertThat(service.isValidType("../../etc/passwd")).isFalse();
+        assertThat(service.isValidType(null)).isFalse();
+        assertThat(service.isValidType("")).isFalse();
     }
 
     @Test
     @DisplayName("guardar un documento que aún no existe lo crea como borrador")
-    void guardarCreaSiNoExiste() {
+    void savingCreatesIfMissing() {
         when(repository.findByDocTypeAndLang("withdrawal", "de")).thenReturn(Optional.empty());
         when(repository.save(org.mockito.ArgumentMatchers.any(LegalDocumentEntity.class)))
                 .thenAnswer(i -> i.getArgument(0));
 
-        LegalDocumentEntity creado = service.guardar("withdrawal", "de", "Widerruf", "{\"intro\":\"x\"}", "admin");
+        LegalDocumentEntity creado = service.save("withdrawal", "de", "Widerruf", "{\"intro\":\"x\"}", "admin");
 
         // Nace SIN PUBLICAR: hasta que alguien pulse Publicar, el escaparate sigue cayendo al español por
         // la reserva de idioma (solo sirve filas con published=true) en vez de enseñar una traducción a medias.

@@ -26,7 +26,7 @@ import com.nx036.dropshipping.api.mapper.PodDesignDtoMapper;
 import com.nx036.dropshipping.api.mapper.ShippingDtoMapper;
 import com.nx036.dropshipping.api.mapper.SupportTicketDtoMapper;
 import com.nx036.dropshipping.api.mapper.WarehouseDtoMapper;
-import com.nx036.dropshipping.application.service.AvisoEnElIdioma;
+import com.nx036.dropshipping.application.service.LocalizedNotice;
 import com.nx036.dropshipping.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.application.usecase.OdmProjectUseCase;
 import com.nx036.dropshipping.application.usecase.PodDesignUseCase;
@@ -69,7 +69,7 @@ public class PlatformExtrasController implements PlatformExtrasApi {
 
     private final NotificationDtoMapper notificationMapper;
     private final NotificationUseCase notificationUseCase;
-    private final AvisoEnElIdioma avisoEnElIdioma;
+    private final LocalizedNotice localizedNotice;
 
     private final WarehouseDtoMapper warehouseMapper;
     private final WarehouseUseCase warehouseUseCase;
@@ -209,7 +209,7 @@ public class PlatformExtrasController implements PlatformExtrasApi {
         } catch (IllegalArgumentException e) {
             f = NotificationUseCase.Folder.INBOX;
         }
-        return notificationMapper.toDtoOutList(avisoEnElIdioma.en(LocaleHolder.get(),
+        return notificationMapper.toDtoOutList(localizedNotice.en(LocaleHolder.get(),
                 notificationUseCase.myNotifications(UUID.fromString(auth.getName()), f)));
     }
 

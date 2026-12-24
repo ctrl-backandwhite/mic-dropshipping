@@ -53,9 +53,9 @@ class ProductMapperTest {
                 .thenAnswer(inv -> new MarginService.PriceWithMargin(inv.getArgument(0), inv.getArgument(0), null,
                         BigDecimal.ZERO));
 
-        CustomsValuationService aduanas = mock(CustomsValuationService.class);
-        lenient().when(aduanas.perArticleFeeUsdCents(any())).thenReturn(0);
-        pricingService = new PricingService(currencyService, sinPromociones(), marginService, aduanas,
+        CustomsValuationService customs = mock(CustomsValuationService.class);
+        lenient().when(customs.perArticleFeeUsdCents(any())).thenReturn(0);
+        pricingService = new PricingService(currencyService, withoutPromotions(), marginService, customs,
                 org.mockito.Mockito.mock(WarehouseServiceSettingService.class));
 
         productMapper = new ProductMapper(supplierMapper, pricingService, currencyService, marginService,
@@ -82,7 +82,7 @@ class ProductMapperTest {
     }
 
     @Test
-    void summary_expone_el_coste_solo_cuando_quien_pregunta_es_admin() {
+    void summary_exposes_the_cost_only_when_the_requester_is_admin() {
         ProductEntity p = ProductEntity.builder().source("1688").externalId("X").titleZh("中文标题")
                 .basePrice(new BigDecimal("9.99")).currency("CNY").monthlySales(10).build();
         p.setTranslations(new ArrayList<>());
@@ -131,22 +131,22 @@ class ProductMapperTest {
     }
 
     @Test
-    void summary_lleva_los_paises_del_producto_ordenados_y_nunca_nulos() {
-        ProductEntity con = ProductEntity.builder().titleZh("p").basePrice(new BigDecimal("1")).build();
-        con.setTranslations(new ArrayList<>());
-        con.setImages(new ArrayList<>());
-        con.getStockCountries().addAll(List.of("ES", "CN"));
+    void summary_carries_the_product_countries_sorted_and_never_null() {
+        ProductEntity withIt = ProductEntity.builder().titleZh("p").basePrice(new BigDecimal("1")).build();
+        withIt.setTranslations(new ArrayList<>());
+        withIt.setImages(new ArrayList<>());
+        withIt.getStockCountries().addAll(List.of("ES", "CN"));
         ProductEntity sin = ProductEntity.builder().titleZh("q").basePrice(new BigDecimal("1")).build();
         sin.setTranslations(new ArrayList<>());
         sin.setImages(new ArrayList<>());
 
-        assertThat(productMapper.toSummary(con, "es").stockCountries()).containsExactly("CN", "ES");
+        assertThat(productMapper.toSummary(withIt, "es").stockCountries()).containsExactly("CN", "ES");
         // Sin país, lista vacía y no nulo: el front no tiene que distinguir ausente de vacío.
         assertThat(productMapper.toSummary(sin, "es").stockCountries()).isNotNull().isEmpty();
     }
 
     @Test
-    void summary_conserva_los_paises_aunque_se_decore_con_arancel_o_porte() {
+    void summary_keeps_the_countries_even_when_decorated_with_duty_or_freight() {
         // `withDuty` y `withShippingCovered` reconstruyen el record: si olvidasen el campo, el listado
         // perdería los países justo en las páginas que llevan el distintivo de arancel.
         ProductEntity p = ProductEntity.builder().titleZh("p").basePrice(new BigDecimal("1")).build();
@@ -161,7 +161,7 @@ class ProductMapperTest {
     }
 
     @Test
-    void ficha_lleva_los_paises_y_sobrevive_a_los_recortes_publicos() {
+    void product_sheet_carries_the_countries_and_survives_public_trimming() {
         // Es un dato PÚBLICO: la ficha del escaparate (sinDatosInternos) y la del revisor (sinImportesInternos) lo
         // conservan. Si el recorte copiase el record sin él, la web nunca enseñaría «Está en…».
         ProductEntity p = ProductEntity.builder().titleZh("p").basePrice(new BigDecimal("1")).build();
@@ -169,23 +169,23 @@ class ProductMapperTest {
         p.setImages(new ArrayList<>());
         p.getStockCountries().addAll(List.of("ES", "CN"));
 
-        var ficha = productMapper.toDetail(p, "es", null);
+        var sheet = productMapper.toDetail(p, "es", null);
 
-        assertThat(ficha.stockCountries()).containsExactly("CN", "ES");
-        assertThat(ficha.sinDatosInternos().stockCountries()).containsExactly("CN", "ES");
-        assertThat(ficha.sinImportesInternos().stockCountries()).containsExactly("CN", "ES");
-        assertThat(ficha.withDuty(null, null, null, false).stockCountries()).containsExactly("CN", "ES");
+        assertThat(sheet.stockCountries()).containsExactly("CN", "ES");
+        assertThat(sheet.withoutInternalData().stockCountries()).containsExactly("CN", "ES");
+        assertThat(sheet.withoutInternalAmounts().stockCountries()).containsExactly("CN", "ES");
+        assertThat(sheet.withDuty(null, null, null, false).stockCountries()).containsExactly("CN", "ES");
     }
 
     /**
      * Motor de promociones que no rebaja nada: estas pruebas miden el pipeline de precio (coste →
      * margen → divisa), no las rebajas, y una promoción activa cambiaría todos los importes esperados.
      */
-    private static PromotionService sinPromociones() {
+    private static PromotionService withoutPromotions() {
         PromotionService p = mock(PromotionService.class);
         lenient().when(p.applyAutomatic(any(), any(), any())).thenAnswer(inv -> {
-            java.math.BigDecimal precio = inv.getArgument(1);
-            return new PromotionService.Discounted(precio, precio, java.math.BigDecimal.ZERO, null, null);
+            java.math.BigDecimal price = inv.getArgument(1);
+            return new PromotionService.Discounted(price, price, java.math.BigDecimal.ZERO, null, null);
         });
         return p;
     }

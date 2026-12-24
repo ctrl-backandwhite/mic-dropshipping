@@ -36,14 +36,14 @@ import static org.mockito.Mockito.when;
 class WebhookDispatcherServiceTest {
 
     @BeforeAll
-    static void permitirDestinosLocales() {
+    static void allowLocalDestinations() {
         // Estos casos llaman a un servidor de pruebas en 127.0.0.1, que la protección anti-SSRF rechaza
         // por diseño. Se abre aquí y se cierra al terminar, para no dejarlo abierto a otros tests.
         PublicHttpUrl.allowPrivateTargets(true);
     }
 
     @AfterAll
-    static void restaurarProteccion() {
+    static void restoreProtection() {
         PublicHttpUrl.allowPrivateTargets(false);
     }
 

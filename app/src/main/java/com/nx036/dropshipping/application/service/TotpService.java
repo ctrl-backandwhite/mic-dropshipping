@@ -65,7 +65,7 @@ public class TotpService {
     private final UserRepository userRepo;
     private final TokenCryptoService crypto;
     private final ObjectMapper mapper;
-    private final Reautenticacion reautenticacion;
+    private final Reauthentication reauthentication;
     private final SecureRandom rng = new SecureRandom();
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(10);
 
@@ -78,7 +78,7 @@ public class TotpService {
     /** Disable 2FA after re-checking the user's account password. */
     @Transactional(noRollbackFor = BusinessException.class)
     public void disableWithPassword(UUID userId, String rawPassword) {
-        reautenticacion.exigeContrasena(userId, rawPassword);
+        reauthentication.exigeContrasena(userId, rawPassword);
         deleteSecret(userId);
     }
 
@@ -87,8 +87,8 @@ public class TotpService {
      * devuelve los datos para mostrar el QR. NO activa 2FA — eso pasa en verifyAndEnable.
      */
     @Transactional(noRollbackFor = BusinessException.class)
-    public SetupResult setup(UUID userId, String password, UUID dispositivo) {
-        reautenticacion.exigeContrasenaOSesionReciente(userId, password, dispositivo);
+    public SetupResult setup(UUID userId, String password, UUID device) {
+        reauthentication.requirePasswordOrRecentSession(userId, password, device);
         UserEntity user = userRepo.findById(userId).orElseThrow(() -> new NotFoundException("User"));
         TotpSecretEntity existing = repo.findById(userId).orElse(null);
         if (existing != null && existing.isEnabled()) {
@@ -113,8 +113,8 @@ public class TotpService {
 
     /** Verifica el OTP introducido por el usuario contra el secret pendiente y activa 2FA. */
     @Transactional(noRollbackFor = BusinessException.class)
-    public EnableResult verifyAndEnable(UUID userId, String otp, String password, UUID dispositivo) {
-        reautenticacion.exigeContrasenaOSesionReciente(userId, password, dispositivo);
+    public EnableResult verifyAndEnable(UUID userId, String otp, String password, UUID device) {
+        reauthentication.requirePasswordOrRecentSession(userId, password, device);
         TotpSecretEntity rec = repo.findById(userId).orElseThrow(() -> new NotFoundException("2FA not initialized"));
         if (rec.isEnabled())
             throw new BusinessException("2FA already enabled");
@@ -207,7 +207,7 @@ public class TotpService {
     @Transactional(noRollbackFor = BusinessException.class)
     public List<String> regenerateBackupCodes(UUID userId, String password, String otp) {
         // verifyOtp se llama dentro de esta misma transacción: también impide repetir el código.
-        reautenticacion.exigeContrasenaUOtp(userId, password, otp, () -> verifyOtp(userId, otp));
+        reauthentication.exigeContrasenaUOtp(userId, password, otp, () -> verifyOtp(userId, otp));
         TotpSecretEntity rec = repo.findById(userId).orElseThrow(() -> new NotFoundException("2FA not enabled"));
         if (!rec.isEnabled())
             throw new BusinessException("Enable 2FA first");

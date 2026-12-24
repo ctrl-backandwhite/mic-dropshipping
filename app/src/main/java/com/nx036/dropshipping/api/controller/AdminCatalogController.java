@@ -2,12 +2,12 @@ package com.nx036.dropshipping.api.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.api.AdminCatalogApi;
-import com.nx036.dropshipping.api.dto.CatalogDtos.AnuncioBusFallidoView;
+import com.nx036.dropshipping.api.dto.CatalogDtos.FailedBusAnnouncementView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.CustomsAuditView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestCategoryRequest;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestProductRequest;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestSupplierRequest;
-import com.nx036.dropshipping.api.dto.CatalogDtos.MedidasDelPaqueteView;
+import com.nx036.dropshipping.api.dto.CatalogDtos.PackageMeasuresView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductImageView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
@@ -30,7 +30,7 @@ import com.nx036.dropshipping.api.dto.in.ReorderProductImagesDtoIn;
 import com.nx036.dropshipping.api.dto.out.BulkResultDtoOut;
 import com.nx036.dropshipping.api.dto.out.Category1688MappingDtoOut;
 import com.nx036.dropshipping.api.dto.out.CategoryAttributeSchemaDtoOut;
-import com.nx036.dropshipping.application.service.PaisesDelProducto;
+import com.nx036.dropshipping.application.service.ProductCountries;
 import com.nx036.dropshipping.application.usecase.CatalogUseCase;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
@@ -106,7 +106,7 @@ public class AdminCatalogController implements AdminCatalogApi {
             String lang, String sort, Boolean verified, BigDecimal minCost, BigDecimal maxCost, Integer minSales,
             BigDecimal minTrend, String stockCountry) {
         return PageResponse.from(catalogUseCase.listProductsForAdmin(status, categoryId, q, page, size, lang, sort,
-                verified, minCost, maxCost, minSales, minTrend, PaisesDelProducto.filtro(stockCountry)));
+                verified, minCost, maxCost, minSales, minTrend, ProductCountries.filter(stockCountry)));
     }
 
     @Override
@@ -131,13 +131,13 @@ public class AdminCatalogController implements AdminCatalogApi {
     }
 
     @Override
-    public MedidasDelPaqueteView medidasDelPaquete(UUID id) {
-        return catalogUseCase.medidasDelPaquete(id);
+    public PackageMeasuresView packageMeasures(UUID id) {
+        return catalogUseCase.packageMeasures(id);
     }
 
     @Override
-    public ProductDetailView actualizaMedidas(UUID id, AdminMedidasDtoIn req, String lang) {
-        return catalogUseCase.actualizaMedidas(id, req, lang);
+    public ProductDetailView updateMeasures(UUID id, AdminMedidasDtoIn req, String lang) {
+        return catalogUseCase.updateMeasures(id, req, lang);
     }
 
     @Override
@@ -186,15 +186,15 @@ public class AdminCatalogController implements AdminCatalogApi {
      * tres mil de golpe saturarían la red, el almacén y la CPU a la vez, y mientras hay gente comprando.
      */
     @Override
-    public ResponseEntity<Map<String, Object>> comprimirHistoricoDeImagenes(int limite) {
-        ImageMirrorService.ReencoladoParaComprimir r = imageMirrorService.reencolarParaComprimir(limite);
-        return ResponseEntity.accepted().body(Map.of("reencoladas", r.reencoladas(), "pendientes", r.pendientes()));
+    public ResponseEntity<Map<String, Object>> compressImageBacklog(int limite) {
+        ImageMirrorService.CompressionRequeue r = imageMirrorService.requeueForCompression(limite);
+        return ResponseEntity.accepted().body(Map.of("reencoladas", r.reencoladas(), "pendientes", r.pendingOnes()));
     }
 
     @Override
-    public ResponseEntity<Map<String, Object>> estadoDeCompresionDeImagenes() {
-        ImageMirrorService.EstadoDeCompresion e = imageMirrorService.estadoDeCompresion();
-        return ResponseEntity.ok(Map.of("pendientes", e.pendientes(), "enCola", e.enCola()));
+    public ResponseEntity<Map<String, Object>> imageCompressionStatus() {
+        ImageMirrorService.CompressionStatus e = imageMirrorService.compressionStatus();
+        return ResponseEntity.ok(Map.of("pendientes", e.pendingOnes(), "enCola", e.enCola()));
     }
 
     @Override
@@ -331,8 +331,8 @@ public class AdminCatalogController implements AdminCatalogApi {
     }
 
     @Override
-    public ResponseEntity<List<AnuncioBusFallidoView>> anunciosAlBusFallidos() {
-        return ResponseEntity.ok(catalogUseCase.anunciosAlBusFallidos());
+    public ResponseEntity<List<FailedBusAnnouncementView>> failedBusAnnouncements() {
+        return ResponseEntity.ok(catalogUseCase.failedBusAnnouncements());
     }
 
     @Override
@@ -342,8 +342,8 @@ public class AdminCatalogController implements AdminCatalogApi {
     }
 
     @Override
-    public ResponseEntity<Map<String, Integer>> reintentarAnunciosAlBusFallidos() {
-        return ResponseEntity.ok(Map.of("reencolados", catalogUseCase.reintentarAnunciosAlBusFallidos()));
+    public ResponseEntity<Map<String, Integer>> retryFailedBusAnnouncements() {
+        return ResponseEntity.ok(Map.of("reencolados", catalogUseCase.retryFailedBusAnnouncements()));
     }
 
     @Override
@@ -355,7 +355,7 @@ public class AdminCatalogController implements AdminCatalogApi {
     public ResponseEntity<List<BulkProductDtoIn>> exportProducts(int from, int to, String createdFrom, String createdTo,
             Boolean verified, String status, UUID categoryId, String q, BigDecimal minCost, BigDecimal maxCost,
             Integer minSales, BigDecimal minTrend, String stockCountry) {
-        return ResponseEntity.ok(catalogUseCase.exportProducts(from, to, filtroDeExportacion(createdFrom, createdTo,
+        return ResponseEntity.ok(catalogUseCase.exportProducts(from, to, exportFilter(createdFrom, createdTo,
                 verified, status, categoryId, q, minCost, maxCost, minSales, minTrend, stockCountry)));
     }
 
@@ -363,11 +363,11 @@ public class AdminCatalogController implements AdminCatalogApi {
      * Arma el filtro con el que se cuenta, se exporta por tramos y se vuelca: los TRES caminos tienen que
      * acotar exactamente igual, o los segmentos que el panel ofrece no cuadran con lo que se descarga.
      */
-    private static CatalogUseCase.ExportFilter filtroDeExportacion(String createdFrom, String createdTo,
+    private static CatalogUseCase.ExportFilter exportFilter(String createdFrom, String createdTo,
             Boolean verified, String status, UUID categoryId, String q, BigDecimal minCost, BigDecimal maxCost,
             Integer minSales, BigDecimal minTrend, String stockCountry) {
         return new CatalogUseCase.ExportFilter(status, categoryId, q, verified, minCost, maxCost, minSales, minTrend,
-                startOfDay(createdFrom), endOfDayExclusive(createdTo), PaisesDelProducto.filtro(stockCountry));
+                startOfDay(createdFrom), endOfDayExclusive(createdTo), ProductCountries.filter(stockCountry));
     }
 
     @Override
@@ -376,7 +376,7 @@ public class AdminCatalogController implements AdminCatalogApi {
             BigDecimal minTrend, String stockCountry) {
         // Cuenta con los MISMOS filtros que exporta: los segmentos que ofrece el panel salen de aquí, y si
         // contara de más ofrecería tramos que después vienen vacíos.
-        return ResponseEntity.ok(Map.of("count", catalogUseCase.countProducts(filtroDeExportacion(createdFrom,
+        return ResponseEntity.ok(Map.of("count", catalogUseCase.countProducts(exportFilter(createdFrom,
                 createdTo, verified, status, categoryId, q, minCost, maxCost, minSales, minTrend, stockCountry))));
     }
 
@@ -414,7 +414,7 @@ public class AdminCatalogController implements AdminCatalogApi {
             Boolean verified, String status, UUID categoryId, String q, BigDecimal minCost, BigDecimal maxCost,
             Integer minSales, BigDecimal minTrend, String stockCountry) {
         int safeBatch = Math.clamp(batch, 1, MAX_BATCH);
-        CatalogUseCase.ExportFilter filtro = filtroDeExportacion(createdFrom, createdTo, verified, status, categoryId,
+        CatalogUseCase.ExportFilter filter = exportFilter(createdFrom, createdTo, verified, status, categoryId,
                 q, minCost, maxCost, minSales, minTrend, stockCountry);
         // Un producto por línea, vaciando cada página: la memoria queda acotada a una página sea cual sea
         // el tamaño del catálogo. Se pagina por posición y no por clave desde que el filtro es el mismo que
@@ -423,13 +423,13 @@ public class AdminCatalogController implements AdminCatalogApi {
             int pagina = 0;
             boolean hayMas = true;
             while (hayMas) {
-                CatalogUseCase.ProductExportBatch lote = catalogUseCase.exportPage(pagina, safeBatch, filtro);
-                for (BulkProductDtoIn dto : lote.items()) {
+                CatalogUseCase.ProductExportBatch chunk = catalogUseCase.exportPage(pagina, safeBatch, filter);
+                for (BulkProductDtoIn dto : chunk.items()) {
                     out.write(objectMapper.writeValueAsBytes(dto));
                     out.write('\n');
                 }
                 out.flush();
-                hayMas = lote.hayMas();
+                hayMas = chunk.hayMas();
                 pagina++;
             }
         };

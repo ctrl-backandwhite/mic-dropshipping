@@ -33,28 +33,28 @@ class CartSyncFlowIT extends BaseIntegration {
     private static final String CART = "/api/me/cart";
     private static final String CART_MERGE = "/api/me/cart/merge";
 
-    private static final ParameterizedTypeReference<List<Map<String, Object>>> LINEAS = new ParameterizedTypeReference<>() {
+    private static final ParameterizedTypeReference<List<Map<String, Object>>> LINES = new ParameterizedTypeReference<>() {
     };
 
-    private UUID duenoId;
+    private UUID ownerId;
     /** Dos tokens del MISMO usuario: la web y la app, cada una con su sesión. */
     private String tokenWeb;
     private String tokenApp;
-    private String tokenIntruso;
-    private UUID productoId;
-    private UUID varianteRoja;
-    private UUID varianteAzul;
+    private String intruderToken;
+    private UUID productId;
+    private UUID redVariant;
+    private UUID blueVariant;
 
     @BeforeEach
-    void prepararEscenario() {
-        duenoId = crearUsuario("dueno-" + UUID.randomUUID() + "@example.com");
-        tokenWeb = jwt.userToken(duenoId, "dueno@example.com", "USER");
-        tokenApp = jwt.userToken(duenoId, "dueno@example.com", "USER");
-        tokenIntruso = jwt.userToken(crearUsuario("intruso-" + UUID.randomUUID() + "@example.com"),
+    void prepareScenario() {
+        ownerId = createUser("dueno-" + UUID.randomUUID() + "@example.com");
+        tokenWeb = jwt.userToken(ownerId, "dueno@example.com", "USER");
+        tokenApp = jwt.userToken(ownerId, "dueno@example.com", "USER");
+        intruderToken = jwt.userToken(createUser("intruso-" + UUID.randomUUID() + "@example.com"),
                 "intruso@example.com", "USER");
-        productoId = crearProducto(1);
-        varianteRoja = crearVariante(productoId, "ROJA");
-        varianteAzul = crearVariante(productoId, "AZUL");
+        productId = createProduct(1);
+        redVariant = createVariant(productId, "ROJA");
+        blueVariant = createVariant(productId, "AZUL");
     }
 
     /* ============================== La cesta sigue a la persona ============================== */
@@ -65,14 +65,14 @@ class CartSyncFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("lo añadido en la web aparece en la app: misma cuenta, otra sesión")
-    void loAnadidoEnLaWebApareceEnLaApp() {
-        guardar(tokenWeb, linea(productoId, varianteRoja, 2));
+    void whatIsAddedOnTheWebAppearsInTheApp() {
+        save(tokenWeb, linea(productId, redVariant, 2));
 
-        List<Map<String, Object>> enLaApp = listar(tokenApp);
+        List<Map<String, Object>> enLaApp = list(tokenApp);
 
         assertThat(enLaApp).hasSize(1);
-        assertThat(enLaApp.get(0)).containsEntry("productId", productoId.toString())
-                .containsEntry("variantId", varianteRoja.toString()).containsEntry("quantity", 2)
+        assertThat(enLaApp.get(0)).containsEntry("productId", productId.toString())
+                .containsEntry("variantId", redVariant.toString()).containsEntry("quantity", 2)
                 .containsEntry("title", "Camisa");
     }
 
@@ -82,40 +82,40 @@ class CartSyncFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("guardar dos veces la misma línea fija la cantidad, no la duplica")
-    void guardarDosVecesFijaLaCantidad() {
-        guardar(tokenWeb, linea(productoId, varianteRoja, 5));
-        List<Map<String, Object>> tras = guardar(tokenApp, linea(productoId, varianteRoja, 2));
+    void savingTwiceSetsTheQuantity() {
+        save(tokenWeb, linea(productId, redVariant, 5));
+        List<Map<String, Object>> after = save(tokenApp, linea(productId, redVariant, 2));
 
-        assertThat(tras).hasSize(1);
-        assertThat(tras.get(0)).containsEntry("quantity", 2);
+        assertThat(after).hasSize(1);
+        assertThat(after.get(0)).containsEntry("quantity", 2);
     }
 
     @Test
     @DisplayName("dos variantes del mismo producto son dos líneas distintas")
-    void dosVariantesSonDosLineas() {
-        guardar(tokenWeb, linea(productoId, varianteRoja, 1));
-        guardar(tokenWeb, linea(productoId, varianteAzul, 3));
+    void twoVariantsAreTwoLines() {
+        save(tokenWeb, linea(productId, redVariant, 1));
+        save(tokenWeb, linea(productId, blueVariant, 3));
 
-        List<Map<String, Object>> cesta = listar(tokenWeb);
+        List<Map<String, Object>> cesta = list(tokenWeb);
 
         assertThat(cesta).hasSize(2);
-        assertThat(cesta).extracting(l -> l.get("variantId")).containsExactlyInAnyOrder(varianteRoja.toString(),
-                varianteAzul.toString());
-        assertThat(cantidadDe(cesta, varianteAzul)).isEqualTo(3);
+        assertThat(cesta).extracting(l -> l.get("variantId")).containsExactlyInAnyOrder(redVariant.toString(),
+                blueVariant.toString());
+        assertThat(quantityOf(cesta, blueVariant)).isEqualTo(3);
     }
 
     /** El producto base (sin variante) es una línea más, y no colisiona con las de sus variantes. */
     @Test
     @DisplayName("el producto sin variante convive con sus variantes como una línea propia")
-    void elProductoBaseConviveConSusVariantes() {
-        guardar(tokenWeb, linea(productoId, null, 1));
-        guardar(tokenWeb, linea(productoId, varianteRoja, 1));
-        guardar(tokenWeb, linea(productoId, null, 4));
+    void theBaseProductCoexistsWithItsVariants() {
+        save(tokenWeb, linea(productId, null, 1));
+        save(tokenWeb, linea(productId, redVariant, 1));
+        save(tokenWeb, linea(productId, null, 4));
 
-        List<Map<String, Object>> cesta = listar(tokenWeb);
+        List<Map<String, Object>> cesta = list(tokenWeb);
 
         assertThat(cesta).hasSize(2);
-        assertThat(cantidadDe(cesta, null)).as("la línea sin variante se actualizó, no se duplicó").isEqualTo(4);
+        assertThat(quantityOf(cesta, null)).as("la línea sin variante se actualizó, no se duplicó").isEqualTo(4);
     }
 
     /* ============================== Fusión al iniciar sesión ============================== */
@@ -126,23 +126,23 @@ class CartSyncFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("al fundir, las cantidades de la misma línea se SUMAN")
-    void alFundirLasCantidadesSeSuman() {
-        guardar(tokenWeb, linea(productoId, varianteRoja, 3));
+    void whenMergingQuantitiesAreAdded() {
+        save(tokenWeb, linea(productId, redVariant, 3));
 
-        List<Map<String, Object>> tras = fundir(tokenApp,
-                List.of(linea(productoId, varianteRoja, 2), linea(productoId, varianteAzul, 1)));
+        List<Map<String, Object>> after = merge(tokenApp,
+                List.of(linea(productId, redVariant, 2), linea(productId, blueVariant, 1)));
 
-        assertThat(tras).hasSize(2);
-        assertThat(cantidadDe(tras, varianteRoja)).as("3 de la cuenta + 2 del navegador").isEqualTo(5);
-        assertThat(cantidadDe(tras, varianteAzul)).as("lo que solo estaba en local se añade").isEqualTo(1);
+        assertThat(after).hasSize(2);
+        assertThat(quantityOf(after, redVariant)).as("3 de la cuenta + 2 del navegador").isEqualTo(5);
+        assertThat(quantityOf(after, blueVariant)).as("lo que solo estaba en local se añade").isEqualTo(1);
     }
 
     @Test
     @DisplayName("fundir una lista vacía deja la cesta como estaba")
-    void fundirUnaListaVaciaNoCambiaNada() {
-        guardar(tokenWeb, linea(productoId, varianteRoja, 2));
+    void mergingAnEmptyListChangesNothing() {
+        save(tokenWeb, linea(productId, redVariant, 2));
 
-        assertThat(fundir(tokenApp, List.of())).hasSize(1);
+        assertThat(merge(tokenApp, List.of())).hasSize(1);
     }
 
     /* ============================== Reglas de negocio ============================== */
@@ -154,54 +154,54 @@ class CartSyncFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("una línea guarda lo pedido aunque quede por debajo del MOQ del producto")
-    void unaLineaPuedeQuedarPorDebajoDelMoq() {
-        UUID conMinimo = crearProducto(10);
+    void aLineMayStayBelowTheMoq() {
+        UUID withMinimum = createProduct(10);
 
-        List<Map<String, Object>> tras = guardar(tokenWeb, linea(conMinimo, null, 4));
+        List<Map<String, Object>> after = save(tokenWeb, linea(withMinimum, null, 4));
 
-        assertThat(tras.get(0)).containsEntry("quantity", 4).containsEntry("moq", 10);
+        assertThat(after.get(0)).containsEntry("quantity", 4).containsEntry("moq", 10);
     }
 
     @Test
     @DisplayName("una cantidad de cero se rechaza (400) y no crea línea")
-    void unaCantidadDeCeroSeRechaza() {
-        guardarRechazado(tokenWeb, linea(productoId, varianteRoja, 0), 400);
+    void aZeroQuantityIsRejected() {
+        rejectedSave(tokenWeb, linea(productId, redVariant, 0), 400);
 
-        assertThat(listar(tokenWeb)).isEmpty();
+        assertThat(list(tokenWeb)).isEmpty();
     }
 
     @Test
     @DisplayName("un producto que no existe en el catálogo se rechaza (404)")
-    void unProductoInexistenteSeRechaza() {
-        guardarRechazado(tokenWeb, linea(UUID.randomUUID(), null, 1), 404);
+    void aNonexistentProductIsRejected() {
+        rejectedSave(tokenWeb, linea(UUID.randomUUID(), null, 1), 404);
 
-        assertThat(listar(tokenWeb)).isEmpty();
+        assertThat(list(tokenWeb)).isEmpty();
     }
 
     /* ============================== Quitar y vaciar ============================== */
 
     @Test
     @DisplayName("quitar una línea con variante deja intactas las demás")
-    void quitarUnaLineaDejaLasDemas() {
-        guardar(tokenWeb, linea(productoId, varianteRoja, 1));
-        guardar(tokenWeb, linea(productoId, varianteAzul, 2));
+    void removingALineKeepsTheOthers() {
+        save(tokenWeb, linea(productId, redVariant, 1));
+        save(tokenWeb, linea(productId, blueVariant, 2));
 
-        List<Map<String, Object>> tras = quitar(tokenApp, productoId, varianteRoja);
+        List<Map<String, Object>> after = remove(tokenApp, productId, redVariant);
 
-        assertThat(tras).hasSize(1);
-        assertThat(tras.get(0)).containsEntry("variantId", varianteAzul.toString());
+        assertThat(after).hasSize(1);
+        assertThat(after.get(0)).containsEntry("variantId", blueVariant.toString());
     }
 
     /** Lo necesita el cierre del pedido: al cobrar, la cesta se vacía en todos los dispositivos a la vez. */
     @Test
     @DisplayName("vaciar la cesta la deja vacía también en la otra sesión")
-    void vaciarLaCestaLaDejaVaciaEnTodasPartes() {
-        guardar(tokenWeb, linea(productoId, varianteRoja, 1));
-        guardar(tokenWeb, linea(productoId, varianteAzul, 2));
+    void clearingTheCartEmptiesItEverywhere() {
+        save(tokenWeb, linea(productId, redVariant, 1));
+        save(tokenWeb, linea(productId, blueVariant, 2));
 
-        assertThat(vaciar(tokenWeb)).isEmpty();
-        assertThat(listar(tokenApp)).isEmpty();
-        assertThat(lineasEnBd(duenoId)).isZero();
+        assertThat(clear(tokenWeb)).isEmpty();
+        assertThat(list(tokenApp)).isEmpty();
+        assertThat(linesInDb(ownerId)).isZero();
     }
 
     /* ============================== Aislamiento entre cuentas (IDOR) ============================== */
@@ -213,48 +213,48 @@ class CartSyncFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("un usuario no puede leer, tocar ni vaciar la cesta de otro")
-    void unUsuarioNoPuedeAfectarLaCestaDeOtro() {
-        guardar(tokenWeb, linea(productoId, varianteRoja, 4));
+    void aUserCannotAffectAnothersCart() {
+        save(tokenWeb, linea(productId, redVariant, 4));
 
-        assertThat(listar(tokenIntruso)).as("la cesta ajena no se lee: cada uno ve la suya").isEmpty();
+        assertThat(list(intruderToken)).as("la cesta ajena no se lee: cada uno ve la suya").isEmpty();
 
-        assertThat(quitar(tokenIntruso, productoId, varianteRoja))
+        assertThat(remove(intruderToken, productId, redVariant))
                 .as("quitar solo alcanza a la propia cesta (la del intruso, vacía)").isEmpty();
-        assertThat(vaciar(tokenIntruso)).as("vaciar tampoco cruza de cuenta").isEmpty();
+        assertThat(clear(intruderToken)).as("vaciar tampoco cruza de cuenta").isEmpty();
 
         // Y el intruso guardando la MISMA línea se la guarda en SU cesta, sin pisar la del dueño.
-        assertThat(guardar(tokenIntruso, linea(productoId, varianteRoja, 99))).hasSize(1);
+        assertThat(save(intruderToken, linea(productId, redVariant, 99))).hasSize(1);
 
-        List<Map<String, Object>> delDueno = listar(tokenWeb);
-        assertThat(delDueno).as("la cesta del dueño sigue intacta tras todo lo anterior").hasSize(1);
-        assertThat(delDueno.get(0)).containsEntry("quantity", 4);
-        assertThat(lineasEnBd(duenoId)).isEqualTo(1);
+        List<Map<String, Object>> ofOwner = list(tokenWeb);
+        assertThat(ofOwner).as("la cesta del dueño sigue intacta tras todo lo anterior").hasSize(1);
+        assertThat(ofOwner.get(0)).containsEntry("quantity", 4);
+        assertThat(linesInDb(ownerId)).isEqualTo(1);
     }
 
     @Test
     @DisplayName("sin autenticación no hay carrito: 401 en todas las operaciones")
-    void sinAutenticacionNoHayCarrito() {
+    void withoutAuthenticationThereIsNoCart() {
         client.get().uri(CART).exchange().expectStatus().isUnauthorized();
-        client.put().uri(CART).contentType(MediaType.APPLICATION_JSON).bodyValue(linea(productoId, varianteRoja, 1))
+        client.put().uri(CART).contentType(MediaType.APPLICATION_JSON).bodyValue(linea(productId, redVariant, 1))
                 .exchange().expectStatus().isUnauthorized();
         client.post().uri(CART_MERGE).contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(List.of(linea(productoId, varianteRoja, 1))).exchange().expectStatus().isUnauthorized();
-        client.delete().uri(CART + "/" + productoId).exchange().expectStatus().isUnauthorized();
+                .bodyValue(List.of(linea(productId, redVariant, 1))).exchange().expectStatus().isUnauthorized();
+        client.delete().uri(CART + "/" + productId).exchange().expectStatus().isUnauthorized();
         client.delete().uri(CART).exchange().expectStatus().isUnauthorized();
     }
 
     /* ============================== Utilidades ============================== */
 
-    private List<Map<String, Object>> listar(String token) {
+    private List<Map<String, Object>> list(String token) {
         return client.get().uri(CART).header(HttpHeaders.AUTHORIZATION, bearer(token)).exchange().expectStatus().isOk()
-                .expectBody(LINEAS).returnResult().getResponseBody();
+                .expectBody(LINES).returnResult().getResponseBody();
     }
 
     /** Guarda una línea y devuelve la cesta resultante (el caso bueno: 200). */
-    private List<Map<String, Object>> guardar(String token, Map<String, Object> linea) {
+    private List<Map<String, Object>> save(String token, Map<String, Object> linea) {
         return client.put().uri(CART).header(HttpHeaders.AUTHORIZATION, bearer(token))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(linea).exchange().expectStatus().isOk()
-                .expectBody(LINEAS).returnResult().getResponseBody();
+                .expectBody(LINES).returnResult().getResponseBody();
     }
 
     /**
@@ -262,48 +262,48 @@ class CartSyncFlowIT extends BaseIntegration {
      * de la aplicación, no una lista de líneas, así que intentar leerlo como lista rompería el test por el
      * motivo equivocado.
      */
-    private void guardarRechazado(String token, Map<String, Object> linea, int estadoEsperado) {
+    private void rejectedSave(String token, Map<String, Object> linea, int expectedStatus) {
         client.put().uri(CART).header(HttpHeaders.AUTHORIZATION, bearer(token)).contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(linea).exchange().expectStatus().isEqualTo(estadoEsperado);
+                .bodyValue(linea).exchange().expectStatus().isEqualTo(expectedStatus);
     }
 
-    private List<Map<String, Object>> fundir(String token, List<Map<String, Object>> lineas) {
+    private List<Map<String, Object>> merge(String token, List<Map<String, Object>> lineas) {
         return client.post().uri(CART_MERGE).header(HttpHeaders.AUTHORIZATION, bearer(token))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(lineas).exchange().expectStatus().isOk()
-                .expectBody(LINEAS).returnResult().getResponseBody();
+                .expectBody(LINES).returnResult().getResponseBody();
     }
 
-    private List<Map<String, Object>> quitar(String token, UUID producto, UUID variante) {
-        String uri = CART + "/" + producto + (variante == null ? "" : "?variantId=" + variante);
+    private List<Map<String, Object>> remove(String token, UUID product, UUID variant) {
+        String uri = CART + "/" + product + (variant == null ? "" : "?variantId=" + variant);
         return client.delete().uri(uri).header(HttpHeaders.AUTHORIZATION, bearer(token)).exchange().expectStatus()
-                .isOk().expectBody(LINEAS).returnResult().getResponseBody();
+                .isOk().expectBody(LINES).returnResult().getResponseBody();
     }
 
-    private List<Map<String, Object>> vaciar(String token) {
+    private List<Map<String, Object>> clear(String token) {
         return client.delete().uri(CART).header(HttpHeaders.AUTHORIZATION, bearer(token)).exchange().expectStatus()
-                .isOk().expectBody(LINEAS).returnResult().getResponseBody();
+                .isOk().expectBody(LINES).returnResult().getResponseBody();
     }
 
     /** Cantidad de la línea de esa variante ({@code null} = producto base), o 0 si no está en la cesta. */
-    private int cantidadDe(List<Map<String, Object>> cesta, UUID variante) {
-        String buscada = variante == null ? null : variante.toString();
-        return cesta.stream().filter(l -> Objects.equals(l.get("variantId"), buscada))
+    private int quantityOf(List<Map<String, Object>> cesta, UUID variant) {
+        String wanted = variant == null ? null : variant.toString();
+        return cesta.stream().filter(l -> Objects.equals(l.get("variantId"), wanted))
                 .map(l -> (Integer) l.get("quantity")).findFirst().orElse(0);
     }
 
     /** Cuerpo de una línea tal como lo manda el cliente: sin ningún identificador de usuario. */
-    private Map<String, Object> linea(UUID producto, UUID variante, int cantidad) {
+    private Map<String, Object> linea(UUID product, UUID variant, int quantity) {
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("productId", producto.toString());
-        body.put("variantId", variante == null ? null : variante.toString());
-        body.put("sku", "SKU-" + (variante == null ? "BASE" : variante.toString().substring(0, 8)));
+        body.put("productId", product.toString());
+        body.put("variantId", variant == null ? null : variant.toString());
+        body.put("sku", "SKU-" + (variant == null ? "BASE" : variant.toString().substring(0, 8)));
         body.put("slug", "camisa");
         body.put("title", "Camisa");
         body.put("image", "https://cdn.local/camisa.jpg");
-        body.put("variantLabel", variante == null ? null : "Color");
+        body.put("variantLabel", variant == null ? null : "Color");
         body.put("unitPriceSource", new BigDecimal("10.00"));
         body.put("sourceCurrency", "EUR");
-        body.put("quantity", cantidad);
+        body.put("quantity", quantity);
         // MOQ "de pintado" mandado por el cliente: el backend lo ignora y devuelve el del catálogo.
         body.put("moq", 1);
         body.put("unitPriceDisplay", new BigDecimal("12.00"));
@@ -312,36 +312,36 @@ class CartSyncFlowIT extends BaseIntegration {
         return body;
     }
 
-    private UUID crearUsuario(String email) {
+    private UUID createUser(String email) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO users (id, email, role, active, created_at, updated_at)"
                 + " VALUES (?, ?, 'USER', true, now(), now())", id, email);
         return id;
     }
 
-    private UUID crearProducto(int moq) {
+    private UUID createProduct(int moq) {
         UUID id = UUID.randomUUID();
-        String sufijo = id.toString().substring(0, 8);
+        String suffix = id.toString().substring(0, 8);
         jdbcTemplate.update(
                 "INSERT INTO product (id, slug, external_id, source, title_zh, status, moq,"
                         + " base_price, currency, weight_grams, created_at, updated_at)"
                         + " VALUES (?, ?, ?, 'TEST', '衬衫', 'ACTIVE', ?, 10.0000, 'EUR', 500, now(), now())",
-                id, "camisa-" + sufijo, "ext-" + sufijo, moq);
+                id, "camisa-" + suffix, "ext-" + suffix, moq);
         return id;
     }
 
-    private UUID crearVariante(UUID producto, String color) {
+    private UUID createVariant(UUID product, String color) {
         UUID id = UUID.randomUUID();
-        String sufijo = id.toString().substring(0, 8);
+        String suffix = id.toString().substring(0, 8);
         jdbcTemplate.update(
                 "INSERT INTO product_variant (id, product_id, external_id, sku, title, price,"
                         + " stock, active, created_at, updated_at)"
                         + " VALUES (?, ?, ?, ?, ?, 10.0000, 100, true, now(), now())",
-                id, producto, "var-" + sufijo, "SKU-" + sufijo, color);
+                id, product, "var-" + suffix, "SKU-" + suffix, color);
         return id;
     }
 
-    private int lineasEnBd(UUID userId) {
+    private int linesInDb(UUID userId) {
         Integer total = jdbcTemplate.queryForObject("SELECT count(*) FROM cart_item WHERE user_id = ?", Integer.class,
                 userId);
         return total == null ? 0 : total;

@@ -39,7 +39,7 @@ public interface CategoryRepository extends JpaRepository<CategoryEntity, UUID> 
             )
             SELECT id FROM arbol
             """, nativeQuery = true)
-    List<UUID> idsOcultosEnLaApp();
+    List<UUID> idsHiddenInApp();
 
     /**
      * El árbol entero como pares {@code [id, parentId]} (parentId nulo en la raíz), sin cargar entidades: lo usa
@@ -54,5 +54,5 @@ public interface CategoryRepository extends JpaRepository<CategoryEntity, UUID> 
 
     /** Pares {@code [id, nombre]} de esas categorías en un idioma. */
     @Query("SELECT c.id, t.name FROM CategoryEntity c JOIN c.translations t WHERE c.id IN :ids AND t.language = :lang")
-    List<Object[]> nombresPorId(@Param("ids") Collection<UUID> ids, @Param("lang") String lang);
+    List<Object[]> namesById(@Param("ids") Collection<UUID> ids, @Param("lang") String lang);
 }

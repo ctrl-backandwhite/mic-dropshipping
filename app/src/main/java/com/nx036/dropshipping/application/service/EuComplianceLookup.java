@@ -61,21 +61,21 @@ public class EuComplianceLookup {
         if (categoryId == null) {
             return List.of();
         }
-        return warningRepository.textosParaCategoria(categoryId, lang);
+        return warningRepository.textsForCategory(categoryId, lang);
     }
 
     /** Convierte la entidad a la vista pública, resolviendo la figura del art. 4.2 y si está completa. */
     static ResponsiblePersonView toView(EuResponsiblePersonEntity e, String lang) {
-        EuOperatorRole rol = EuOperatorRole.from(e.getRole());
+        EuOperatorRole role = EuOperatorRole.from(e.getRole());
         // El art. 16.3 exige dirección postal Y correo electrónico. Sin código postal la dirección no
         // permite contactar, así que cuenta como incompleta aunque el resto esté relleno.
-        boolean completo = relleno(e.getName()) && relleno(e.getAddressLine()) && relleno(e.getPostalCode())
-                && relleno(e.getCity()) && relleno(e.getCountry()) && relleno(e.getEmail());
+        boolean complete = padding(e.getName()) && padding(e.getAddressLine()) && padding(e.getPostalCode())
+                && padding(e.getCity()) && padding(e.getCountry()) && padding(e.getEmail());
         return new ResponsiblePersonView(e.getName(), e.getAddressLine(), e.getPostalCode(), e.getCity(), e.getRegion(),
-                e.getCountry(), e.getEmail(), e.getPhone(), rol.name(), rol.label(lang), e.isEnabled(), completo);
+                e.getCountry(), e.getEmail(), e.getPhone(), role.name(), role.label(lang), e.isEnabled(), complete);
     }
 
-    static boolean relleno(String s) {
+    static boolean padding(String s) {
         return s != null && !s.isBlank();
     }
 }

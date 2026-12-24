@@ -7,10 +7,10 @@ import com.nx036.dropshipping.api.mapper.ProductBulkExportMapper;
 import com.nx036.dropshipping.application.service.CustomsProfileService;
 import com.nx036.dropshipping.application.usecase.impl.CatalogUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.domain.enums.BusAnuncioEstado;
+import com.nx036.dropshipping.domain.enums.BusAnnouncementStatus;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.domain.model.Product;
-import com.nx036.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
+import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
 import com.nx036.dropshipping.infrastructure.integration.bus.CatalogoBusService;
 import com.nx036.dropshipping.infrastructure.integration.search.CategoryIndexer;
 import com.nx036.dropshipping.infrastructure.integration.search.ProductIndexer;
@@ -137,7 +137,7 @@ class Cov02CatalogAdminReadTest {
     private ObjectProvider<CatalogoBusService> busCatalogo;
 
     @Mock
-    private InvalidacionDePreciosEntreReplicas invalidacionDePrecios;
+    private CrossReplicaPriceInvalidation priceInvalidation;
 
     /** El bus en sí, para comprobar que la petición NO publica nada mientras responde. */
     @Mock
@@ -146,13 +146,13 @@ class Cov02CatalogAdminReadTest {
     @InjectMocks
     CatalogUseCaseImpl useCase;
 
-    private ProductEntity producto;
+    private ProductEntity product;
 
     @BeforeEach
     void setUp() {
-        producto = ProductEntity.builder().source("1688").externalId("OFFER-1").titleZh("原始标题").slug("zapatos-offer-1")
+        product = ProductEntity.builder().source("1688").externalId("OFFER-1").titleZh("原始标题").slug("zapatos-offer-1")
                 .status(ProductStatus.DRAFT).moq(1).basePrice(new BigDecimal("10")).currency("CNY").build();
-        producto.setId(UUID.randomUUID());
+        product.setId(UUID.randomUUID());
         when(priceTierRepository.findByProductIdOrderByMinQtyAsc(any())).thenReturn(List.of());
     }
 
@@ -163,11 +163,11 @@ class Cov02CatalogAdminReadTest {
     /* ============ listado de admin ============ */
 
     @Test
-    void conTextoDeBusquedaSeConsultaTodoElCatalogoNoSoloLaPaginaActual() {
+    void withSearchTextTheWholeCatalogIsQueriedNotJustCurrentPage() {
         // La caja de búsqueda del admin debe encontrar el producto esté en la página que esté y en
         // cualquier idioma; filtrar en cliente solo miraría las 20 filas visibles.
         when(productJpaRepository.searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(), any(),
-                any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina(producto));
+                any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina(product));
 
         Page<ProductSummaryView> page = useCase.listProductsForAdmin("ACTIVE", null, "  Bailarinas  ", 0, 20, "es",
                 null, null, null, null, null, null, null);
@@ -177,14 +177,14 @@ class Cov02CatalogAdminReadTest {
                 eq("es"), eq(false), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(),
                 any(Pageable.class));
         // El listado se traduce al idioma pedido: el admin en español no puede ver títulos en chino.
-        verify(productMapper).toSummary(producto, "es");
+        verify(productMapper).toSummary(product, "es");
     }
 
     @Test
-    void elFiltroDeVerificadosUsaLaBusquedaAunqueNoHayaTexto() {
+    void verifiedFilterUsesSearchEvenWithoutText() {
         // needle "" (no nulo) evita el error de tipo de Postgres al bindear null en el LIKE.
         when(productJpaRepository.searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(), any(),
-                any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina(producto));
+                any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina(product));
 
         useCase.listProductsForAdmin(null, null, null, 0, 20, "es", null, Boolean.FALSE, null, null, null, null, null);
 
@@ -193,8 +193,8 @@ class Cov02CatalogAdminReadTest {
     }
 
     @Test
-    void sinTextoNiCategoriaSeListaTodoElCatalogo() {
-        when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(producto));
+    void withoutTextOrCategoryTheWholeCatalogIsListed() {
+        when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(product));
 
         useCase.listProductsForAdmin("ALL", null, "", 0, 20, "es", null, null, null, null, null, null, null);
 
@@ -204,12 +204,12 @@ class Cov02CatalogAdminReadTest {
     }
 
     @Test
-    void unEstadoBasuraNoFiltraNadaEnVezDeReventar() {
+    void aGarbageStatusFiltersNothingInsteadOfBlowingUp() {
         // El front serializa a veces undefined/null como texto; el listado no puede devolver 500 por eso.
-        when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(producto));
+        when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(product));
 
-        for (String estado : new String[]{"undefined", "null", "  ", "INVENTADO"}) {
-            useCase.listProductsForAdmin(estado, null, null, 0, 20, "es", null, null, null, null, null, null, null);
+        for (String status : new String[]{"undefined", "null", "  ", "INVENTADO"}) {
+            useCase.listProductsForAdmin(status, null, null, 0, 20, "es", null, null, null, null, null, null, null);
         }
 
         verify(productJpaRepository, times(4)).findAll(any(Pageable.class));
@@ -217,31 +217,31 @@ class Cov02CatalogAdminReadTest {
     }
 
     @Test
-    void conCategoriaYSinEstadoSeListaLaCategoriaEntera() {
-        UUID categoria = UUID.randomUUID();
-        when(productJpaRepository.findByCategoryId(eq(categoria), any(Pageable.class))).thenReturn(pagina(producto));
+    void withCategoryAndNoStatusTheWholeCategoryIsListed() {
+        UUID category = UUID.randomUUID();
+        when(productJpaRepository.findByCategoryId(eq(category), any(Pageable.class))).thenReturn(pagina(product));
 
-        useCase.listProductsForAdmin("ALL", categoria, null, 0, 20, "es", null, null, null, null, null, null, null);
+        useCase.listProductsForAdmin("ALL", category, null, 0, 20, "es", null, null, null, null, null, null, null);
 
-        verify(productJpaRepository).findByCategoryId(eq(categoria), any(Pageable.class));
+        verify(productJpaRepository).findByCategoryId(eq(category), any(Pageable.class));
     }
 
     @Test
-    void conCategoriaYEstadoSeCombinanAmbosFiltros() {
-        UUID categoria = UUID.randomUUID();
-        when(productJpaRepository.findByCategoryIdAndStatus(eq(categoria), eq(ProductStatus.PAUSED),
-                any(Pageable.class))).thenReturn(pagina(producto));
+    void withCategoryAndStatusBothFiltersAreCombined() {
+        UUID category = UUID.randomUUID();
+        when(productJpaRepository.findByCategoryIdAndStatus(eq(category), eq(ProductStatus.PAUSED),
+                any(Pageable.class))).thenReturn(pagina(product));
 
-        useCase.listProductsForAdmin("paused", categoria, null, 0, 20, "es", null, null, null, null, null, null, null);
+        useCase.listProductsForAdmin("paused", category, null, 0, 20, "es", null, null, null, null, null, null, null);
 
-        verify(productJpaRepository).findByCategoryIdAndStatus(eq(categoria), eq(ProductStatus.PAUSED),
+        verify(productJpaRepository).findByCategoryIdAndStatus(eq(category), eq(ProductStatus.PAUSED),
                 any(Pageable.class));
     }
 
     @Test
-    void elTamanoDePaginaSeCapaADoscientos() {
+    void pageSizeIsCappedAtTwoHundred() {
         // Sin el tope, un `size` enorme del cliente traería el catálogo entero a memoria.
-        when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(producto));
+        when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(product));
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
 
         useCase.listProductsForAdmin(null, null, null, 0, 100000, "es", null, null, null, null, null, null, null);
@@ -251,9 +251,9 @@ class Cov02CatalogAdminReadTest {
     }
 
     @Test
-    void elOrdenPorPrecioUsaElPrecioBasePersistido() {
+    void sortByPriceUsesThePersistedBasePrice() {
         // El margen es multiplicativo: ordenar por el precio CNY da el mismo orden que por el de venta.
-        when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(producto));
+        when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(product));
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
 
         useCase.listProductsForAdmin(null, null, null, 0, 20, "es", "price_desc", null, null, null, null, null, null);
@@ -264,8 +264,8 @@ class Cov02CatalogAdminReadTest {
     }
 
     @Test
-    void unOrdenDesconocidoIgualmenteSeOrdenaPorId() {
-        when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(producto));
+    void anUnknownSortIsStillSortedById() {
+        when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(product));
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
 
         useCase.listProductsForAdmin(null, null, null, 0, 20, "es", "por_lo_que_sea", null, null, null, null, null,
@@ -279,8 +279,8 @@ class Cov02CatalogAdminReadTest {
     }
 
     @Test
-    void elOrdenPorAntiguedadUsaLaFechaDeIngesta() {
-        when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(producto));
+    void sortByAgeUsesTheIngestionDate() {
+        when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(product));
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
 
         useCase.listProductsForAdmin(null, null, null, 0, 20, "es", "oldest", null, null, null, null, null, null);
@@ -291,9 +291,9 @@ class Cov02CatalogAdminReadTest {
     }
 
     @Test
-    void listarPorEstadoConcretoNoTraeElCatalogoCompleto() {
+    void listingByASpecificStatusDoesNotReturnTheWholeCatalog() {
         when(productJpaRepository.findByStatus(eq(ProductStatus.ARCHIVED), any(Pageable.class)))
-                .thenReturn(pagina(producto));
+                .thenReturn(pagina(product));
 
         useCase.listProducts(ProductStatus.ARCHIVED, PageRequest.of(0, 10), "es");
 
@@ -304,18 +304,18 @@ class Cov02CatalogAdminReadTest {
     /* ============ lecturas de ficha ============ */
 
     @Test
-    void unProductoSinIdOInexistenteNoTieneResumen() {
+    void aProductWithoutIdOrNonexistentHasNoSummary() {
         // El resumen se usa en listados heterogéneos: devolver null es preferible a romper la respuesta.
         assertThat(useCase.toSummaryView(null, "es")).isNull();
         assertThat(useCase.toSummaryView(Product.builder().build(), "es")).isNull();
 
-        Product huerfano = Product.builder().id(UUID.randomUUID()).build();
-        when(productJpaRepository.findById(huerfano.getId())).thenReturn(Optional.empty());
-        assertThat(useCase.toSummaryView(huerfano, "es")).isNull();
+        Product orphan = Product.builder().id(UUID.randomUUID()).build();
+        when(productJpaRepository.findById(orphan.getId())).thenReturn(Optional.empty());
+        assertThat(useCase.toSummaryView(orphan, "es")).isNull();
     }
 
     @Test
-    void elModeloDeProductoPorIdFallaSiNoExiste() {
+    void productModelByIdFailsIfItDoesNotExist() {
         UUID id = UUID.randomUUID();
         when(productRepository.getById(id)).thenReturn(null);
 
@@ -323,21 +323,21 @@ class Cov02CatalogAdminReadTest {
     }
 
     @Test
-    void elModeloDeProductoPorSlugFallaSiNoExiste() {
+    void productModelBySlugFailsIfItDoesNotExist() {
         when(productRepository.findBySlug("no-existe")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> useCase.getProductModelBySlug("no-existe")).isInstanceOf(NotFoundException.class);
     }
 
     @Test
-    void laFichaPorSlugInexistenteDevuelveNoEncontrado() {
+    void productSheetByNonexistentSlugReturnsNotFound() {
         when(productJpaRepository.findWithDetailsBySlug("no-existe")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> useCase.getProductBySlug("no-existe", "es")).isInstanceOf(NotFoundException.class);
     }
 
     @Test
-    void laFichaPorIdInexistenteDevuelveNoEncontrado() {
+    void productSheetByNonexistentIdReturnsNotFound() {
         UUID id = UUID.randomUUID();
         when(productJpaRepository.findWithDetailsById(id)).thenReturn(Optional.empty());
 
@@ -351,9 +351,9 @@ class Cov02CatalogAdminReadTest {
      * mapear: la respuesta no puede llevar nada del producto retirado.
      */
     @Test
-    void laFichaPorSlugDeUnProductoRetiradoNoSeSirveAQuienNoEsAdmin() {
+    void withdrawnProductSheetBySlugIsNotServedToNonAdmins() {
         // El fixture está en DRAFT, y el mismo criterio vale para PAUSED y ARCHIVED.
-        when(productJpaRepository.findWithDetailsBySlug("zapatos-offer-1")).thenReturn(Optional.of(producto));
+        when(productJpaRepository.findWithDetailsBySlug("zapatos-offer-1")).thenReturn(Optional.of(product));
 
         assertThatThrownBy(() -> useCase.getProductBySlug("zapatos-offer-1", "es"))
                 .isInstanceOf(NotFoundException.class);
@@ -361,32 +361,32 @@ class Cov02CatalogAdminReadTest {
     }
 
     @Test
-    void laFichaPorSlugCargaLasColeccionesDentroDeLaTransaccion() {
+    void productSheetBySlugLoadsCollectionsInsideTheTransaction() {
         // open-in-view está desactivado: si no se fuerzan aquí, el mapeo revienta con LazyInitialization.
         // El producto se publica porque la ficha por slug solo se sirve si está ACTIVE (o si pregunta un
         // admin): con el DRAFT del fixture este caso mediría el 404, no la carga de las colecciones.
-        producto.setStatus(ProductStatus.ACTIVE);
-        when(productJpaRepository.findWithDetailsBySlug("zapatos-offer-1")).thenReturn(Optional.of(producto));
+        product.setStatus(ProductStatus.ACTIVE);
+        when(productJpaRepository.findWithDetailsBySlug("zapatos-offer-1")).thenReturn(Optional.of(product));
 
         useCase.getProductBySlug("zapatos-offer-1", "es");
 
-        verify(priceTierRepository).findByProductIdOrderByMinQtyAsc(producto.getId());
-        verify(productMapper).toDetail(eq(producto), eq("es"), any());
+        verify(priceTierRepository).findByProductIdOrderByMinQtyAsc(product.getId());
+        verify(productMapper).toDetail(eq(product), eq("es"), any());
     }
 
     @Test
-    void laFichaPorProveedorYCodigoExternoResuelvePrimeroElIdInterno() {
-        when(productJpaRepository.findBySourceAndExternalId("1688", "OFFER-1")).thenReturn(Optional.of(producto));
-        when(productJpaRepository.findWithDetailsById(producto.getId())).thenReturn(Optional.of(producto));
+    void productSheetBySupplierAndExternalCodeResolvesInternalIdFirst() {
+        when(productJpaRepository.findBySourceAndExternalId("1688", "OFFER-1")).thenReturn(Optional.of(product));
+        when(productJpaRepository.findWithDetailsById(product.getId())).thenReturn(Optional.of(product));
 
         useCase.getProductByExternal("1688", "OFFER-1", "es");
 
-        verify(productJpaRepository).findWithDetailsById(producto.getId());
-        verify(productMapper).toDetail(eq(producto), eq("es"), any());
+        verify(productJpaRepository).findWithDetailsById(product.getId());
+        verify(productMapper).toDetail(eq(product), eq("es"), any());
     }
 
     @Test
-    void unCodigoExternoDesconocidoDevuelveNoEncontrado() {
+    void anUnknownExternalCodeReturnsNotFound() {
         when(productJpaRepository.findBySourceAndExternalId("1688", "NADA")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> useCase.getProductByExternal("1688", "NADA", "es"))
@@ -394,17 +394,17 @@ class Cov02CatalogAdminReadTest {
     }
 
     @Test
-    void losMasVendidosSeLimitanALoPublicadoYALaCategoriaPedida() {
-        UUID categoria = UUID.randomUUID();
-        when(productJpaRepository.findByCategoryOrderByTrend(eq(categoria), eq(ProductStatus.ACTIVE),
-                any(Pageable.class))).thenReturn(pagina(producto));
+    void bestSellersAreLimitedToPublishedAndRequestedCategory() {
+        UUID category = UUID.randomUUID();
+        when(productJpaRepository.findByCategoryOrderByTrend(eq(category), eq(ProductStatus.ACTIVE),
+                any(Pageable.class))).thenReturn(pagina(product));
         when(productJpaRepository.findTopByTrendScore(eq(ProductStatus.ACTIVE), any(Pageable.class)))
-                .thenReturn(pagina(producto));
+                .thenReturn(pagina(product));
 
-        useCase.listBestsellers(categoria, PageRequest.of(0, 8), "es");
+        useCase.listBestsellers(category, PageRequest.of(0, 8), "es");
         useCase.listBestsellers(null, PageRequest.of(0, 8), "es");
 
-        verify(productJpaRepository).findByCategoryOrderByTrend(eq(categoria), eq(ProductStatus.ACTIVE),
+        verify(productJpaRepository).findByCategoryOrderByTrend(eq(category), eq(ProductStatus.ACTIVE),
                 any(Pageable.class));
         verify(productJpaRepository).findTopByTrendScore(eq(ProductStatus.ACTIVE), any(Pageable.class));
     }
@@ -412,39 +412,39 @@ class Cov02CatalogAdminReadTest {
     /* ============ cambio de estado ============ */
 
     @Test
-    void publicarUnProductoGeneraSuSeoYReindexa() {
-        producto.getTranslations().add(ProductTranslationEntity.builder().product(producto).language("es")
+    void publishingAProductGeneratesItsSeoAndReindexes() {
+        product.getTranslations().add(ProductTranslationEntity.builder().product(product).language("es")
                 .title("Bailarinas planas de mujer").description("Cómodas y ligeras.").build());
         // Poner a la venta exige los datos con los que se declara en aduana; sin ellos el producto ya no
         // se publica, así que el que se usa aquí tiene que ser vendible de verdad.
-        producto.getTranslations().add(ProductTranslationEntity.builder().product(producto).language("en")
+        product.getTranslations().add(ProductTranslationEntity.builder().product(product).language("en")
                 .title("Women's flat ballerinas").build());
-        producto.setHsCode("6402990000");
-        producto.setWeightGrams(400);
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+        product.setHsCode("6402990000");
+        product.setWeightGrams(400);
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.updateStatus(producto.getId(), "active");
+        useCase.updateStatus(product.getId(), "active");
 
-        assertThat(producto.getStatus()).isEqualTo(ProductStatus.ACTIVE);
+        assertThat(product.getStatus()).isEqualTo(ProductStatus.ACTIVE);
         // Publicar sin metadatos dejaría la ficha sin título en Google.
-        assertThat(producto.getTranslations().get(0).getMetaTitle()).isNotBlank();
-        verify(productIndexer).indexProduct(producto.getId());
+        assertThat(product.getTranslations().get(0).getMetaTitle()).isNotBlank();
+        verify(productIndexer).indexProduct(product.getId());
     }
 
     @Test
-    void despublicarNoGeneraSeo() {
-        producto.getTranslations().add(ProductTranslationEntity.builder().product(producto).language("es")
+    void unpublishingGeneratesNoSeo() {
+        product.getTranslations().add(ProductTranslationEntity.builder().product(product).language("es")
                 .title("Bailarinas planas de mujer").build());
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.updateStatus(producto.getId(), ProductStatus.PAUSED);
+        useCase.updateStatus(product.getId(), ProductStatus.PAUSED);
 
-        assertThat(producto.getStatus()).isEqualTo(ProductStatus.PAUSED);
-        assertThat(producto.getTranslations().get(0).getMetaTitle()).isNull();
+        assertThat(product.getStatus()).isEqualTo(ProductStatus.PAUSED);
+        assertThat(product.getTranslations().get(0).getMetaTitle()).isNull();
     }
 
     @Test
-    void cambiarElEstadoDeUnProductoInexistenteFalla() {
+    void changingTheStatusOfANonexistentProductFails() {
         UUID id = UUID.randomUUID();
         when(productJpaRepository.findById(id)).thenReturn(Optional.empty());
 
@@ -454,7 +454,7 @@ class Cov02CatalogAdminReadTest {
     /* ============ tramos de precio ============ */
 
     @Test
-    void borrarUnTramoDeUnProductoInexistenteFalla() {
+    void deletingATierOfANonexistentProductFails() {
         UUID id = UUID.randomUUID();
         when(productJpaRepository.existsById(id)).thenReturn(false);
 
@@ -463,7 +463,7 @@ class Cov02CatalogAdminReadTest {
     }
 
     @Test
-    void borrarUnTramoQueNoExisteAvisaEnVezDeDarPorHechoElBorrado() {
+    void deletingAMissingTierWarnsInsteadOfAssumingDeletion() {
         // Si devolviera 200 sin borrar nada, el admin creería haber quitado un tramo que sigue cobrando.
         UUID id = UUID.randomUUID();
         when(productJpaRepository.existsById(id)).thenReturn(true);
@@ -474,7 +474,7 @@ class Cov02CatalogAdminReadTest {
     }
 
     @Test
-    void borrarUnTramoExistenteReindexaElProducto() {
+    void deletingAnExistingTierReindexesTheProduct() {
         UUID id = UUID.randomUUID();
         when(productJpaRepository.existsById(id)).thenReturn(true);
         when(priceTierRepository.deleteByProductIdAndMinQty(id, 50)).thenReturn(1L);
@@ -482,99 +482,99 @@ class Cov02CatalogAdminReadTest {
         useCase.deletePriceTier(id, 50);
 
         verify(productIndexer).indexProduct(id);
-        verify(invalidacionDePrecios).invalidarProductoTrasCommit(id);
+        verify(priceInvalidation).invalidateProductAfterCommit(id);
     }
 
     @Test
-    void editarElRecargoDeUnTramoAvisaATodasLasReplicas() {
+    void editingATierSurchargeNotifiesAllReplicas() {
         // Sin el aviso, la otra réplica enseñaba el precio del tramo anterior en favoritos y listados.
         UUID id = UUID.randomUUID();
-        ProductPriceTierEntity tramo = ProductPriceTierEntity.builder().minQty(50).build();
-        when(productJpaRepository.findById(id)).thenReturn(Optional.of(producto));
-        when(priceTierRepository.findByProductIdOrderByMinQtyAsc(id)).thenReturn(List.of(tramo));
+        ProductPriceTierEntity tier = ProductPriceTierEntity.builder().minQty(50).build();
+        when(productJpaRepository.findById(id)).thenReturn(Optional.of(product));
+        when(priceTierRepository.findByProductIdOrderByMinQtyAsc(id)).thenReturn(List.of(tier));
 
         useCase.updatePriceTierSurcharge(id, 50, new BigDecimal("12"), "es");
 
-        verify(invalidacionDePrecios).invalidarProductoTrasCommit(id);
+        verify(priceInvalidation).invalidateProductAfterCommit(id);
     }
 
     /* ============ edición rápida ============ */
 
     @Test
-    void laEdicionRapidaSoloTocaLosCamposEnviados() {
+    void quickEditOnlyTouchesTheSentFields() {
         // Un null significa "no lo edito": si se aplicara, editar la marca borraría el precio.
-        producto.setBrand("Marca vieja");
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+        product.setBrand("Marca vieja");
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(),
+        useCase.quickEdit(product.getId(),
                 AdminProductQuickEditDtoIn.builder().basePrice(new BigDecimal("25.50")).build(), "es");
 
-        assertThat(producto.getBrand()).isEqualTo("Marca vieja");
-        assertThat(producto.getBasePrice()).isEqualByComparingTo("25.50");
-        assertThat(producto.getCurrency()).isEqualTo("CNY");
-        assertThat(producto.getTranslations()).isEmpty();
+        assertThat(product.getBrand()).isEqualTo("Marca vieja");
+        assertThat(product.getBasePrice()).isEqualByComparingTo("25.50");
+        assertThat(product.getCurrency()).isEqualTo("CNY");
+        assertThat(product.getTranslations()).isEmpty();
     }
 
     @Test
-    void laEdicionRapidaConLaMarcaEnChinoLaGuardaRomanizada() {
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+    void quickEditWithChineseBrandStoresItRomanized() {
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().brand("义乌市丽羽鞋业商行").build(), "es");
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().brand("义乌市丽羽鞋业商行").build(), "es");
 
-        assertThat(producto.getBrand()).isEqualTo("Yiwu Liyu Footwear Trading");
+        assertThat(product.getBrand()).isEqualTo("Yiwu Liyu Footwear Trading");
     }
 
     @Test
-    void laEdicionRapidaAsignaLosPaisesNormalizadosYSinRepetidos() {
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+    void quickEditAssignsNormalizedCountriesWithoutDuplicates() {
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(),
+        useCase.quickEdit(product.getId(),
                 AdminProductQuickEditDtoIn.builder().stockCountries(List.of("es", "ES", " cn ")).build(), "es");
 
-        assertThat(producto.getStockCountries()).containsExactly("CN", "ES");
+        assertThat(product.getStockCountries()).containsExactly("CN", "ES");
     }
 
     @Test
-    void laEdicionRapidaSinPaisesNoLosToca() {
+    void quickEditWithoutCountriesLeavesThemAlone() {
         // null = «no lo edito»: cambiar la marca no puede borrar los países.
-        producto.getStockCountries().add("ES");
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+        product.getStockCountries().add("ES");
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().brand("Otra").build(), "es");
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().brand("Otra").build(), "es");
 
-        assertThat(producto.getStockCountries()).containsExactly("ES");
+        assertThat(product.getStockCountries()).containsExactly("ES");
     }
 
     @Test
-    void laEdicionRapidaConListaVaciaQuitaTodosLosPaises() {
-        producto.getStockCountries().addAll(List.of("ES", "CN"));
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+    void quickEditWithEmptyListRemovesAllCountries() {
+        product.getStockCountries().addAll(List.of("ES", "CN"));
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().stockCountries(List.of()).build(),
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().stockCountries(List.of()).build(),
                 "es");
 
-        assertThat(producto.getStockCountries()).isEmpty();
+        assertThat(product.getStockCountries()).isEmpty();
     }
 
     @Test
-    void unPaisQueNoEsIsoDa400YNoTocaNada() {
+    void aNonIsoCountryReturns400AndTouchesNothing() {
         // Un «XX» en el desplegable ofrecería un país que no existe y su filtro daría siempre cero.
-        producto.getStockCountries().add("ES");
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+        product.getStockCountries().add("ES");
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
         org.assertj.core.api.Assertions
-                .assertThatThrownBy(() -> useCase.quickEdit(producto.getId(),
+                .assertThatThrownBy(() -> useCase.quickEdit(product.getId(),
                         AdminProductQuickEditDtoIn.builder().stockCountries(List.of("FR", "XX")).build(), "es"))
                 .isInstanceOf(com.nx036.dropshipping.common.api.exception.ArgumentException.class)
                 .hasMessageContaining("XX");
-        assertThat(producto.getStockCountries()).containsExactly("ES");
+        assertThat(product.getStockCountries()).containsExactly("ES");
     }
 
     @Test
-    void elListadoDeAdminPorPaisPasaPorLaBusquedaYLlevaElPaisEnMayusculas() {
+    void adminListingByCountryGoesThroughSearchWithUppercaseCountry() {
         // Solo país, sin texto ni otros filtros: no puede caer en el listado simple (findAll), que ignora el país.
         when(productJpaRepository.searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(), any(),
-                any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina(producto));
+                any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina(product));
 
         useCase.listProductsForAdmin(null, null, null, 0, 20, "es", null, null, null, null, null, null, "ES");
 
@@ -584,179 +584,179 @@ class Cov02CatalogAdminReadTest {
     }
 
     @Test
-    void laEdicionRapidaCorrigeElEnvioYElIva() {
+    void quickEditCorrectsShippingAndVat() {
         // El envío y el IVA se cargan al importar y antes no había forma de corregirlos: el endpoint
         // aceptaba el campo y lo descartaba en silencio, así que 262 productos se quedaron con el
         // valor por defecto del importador y la respuesta 200 hacía creer que se había guardado.
-        producto.setShippingCny(new BigDecimal("12.00"));
-        producto.setMargenInternoPct(new BigDecimal("11"));
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+        product.setShippingCny(new BigDecimal("12.00"));
+        product.setInternalMarginPct(new BigDecimal("11"));
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().shippingCny(new BigDecimal("10.00"))
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().shippingCny(new BigDecimal("10.00"))
                 .margenInternoPct(new BigDecimal("13")).build(), "es");
 
-        assertThat(producto.getShippingCny()).isEqualByComparingTo("10.00");
-        assertThat(producto.getMargenInternoPct()).isEqualByComparingTo("13");
+        assertThat(product.getShippingCny()).isEqualByComparingTo("10.00");
+        assertThat(product.getInternalMarginPct()).isEqualByComparingTo("13");
     }
 
     @Test
-    void unEnvioNuloNoBorraElQueYaTeniaElProducto() {
+    void aNullShippingDoesNotEraseTheOneTheProductHad() {
         // Mismo contrato que el resto de campos: null es "no lo edito", no "ponlo a cero".
-        producto.setShippingCny(new BigDecimal("10.00"));
-        producto.setMargenInternoPct(new BigDecimal("13"));
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+        product.setShippingCny(new BigDecimal("10.00"));
+        product.setInternalMarginPct(new BigDecimal("13"));
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().moq(2).build(), "es");
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().moq(2).build(), "es");
 
-        assertThat(producto.getShippingCny()).isEqualByComparingTo("10.00");
-        assertThat(producto.getMargenInternoPct()).isEqualByComparingTo("13");
+        assertThat(product.getShippingCny()).isEqualByComparingTo("10.00");
+        assertThat(product.getInternalMarginPct()).isEqualByComparingTo("13");
     }
 
     @Test
-    void laEdicionRapidaAvisaALasOtrasReplicasDelCambioDePrecio() {
+    void quickEditNotifiesTheOtherReplicasOfThePriceChange() {
         // Sin el aviso, la otra réplica sirve el precio viejo de su caché hasta que caduca la entrada.
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().moq(3).build(), "es");
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().moq(3).build(), "es");
 
-        verify(invalidacionDePrecios).invalidarProductoTrasCommit(producto.getId());
+        verify(priceInvalidation).invalidateProductAfterCommit(product.getId());
     }
 
     @Test
-    void laEdicionRapidaFijaLosServiciosDeAlmacenPropiosYUnCeroEsUnValor() {
+    void quickEditSetsOwnWarehouseServicesAndAZeroIsAValue() {
         // Cero es un valor propio que anula el global: si se tratara como «sin valor», el titular no
         // podría eximir de etiquetado a un producto concreto.
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().etiquetadoCny(new BigDecimal("1.5"))
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().etiquetadoCny(new BigDecimal("1.5"))
                 .reempaquetadoCny(BigDecimal.ZERO).build(), "es");
 
-        assertThat(producto.getEtiquetadoCny()).isEqualByComparingTo("1.5");
-        assertThat(producto.getReempaquetadoCny()).isNotNull().isZero();
+        assertThat(product.getLabelingCny()).isEqualByComparingTo("1.5");
+        assertThat(product.getRepackagingCny()).isNotNull().isZero();
     }
 
     @Test
-    void elIndicadorHeredaBorraElValorPropioYUnCampoAusenteNoLoToca() {
-        producto.setEtiquetadoCny(new BigDecimal("1.5"));
-        producto.setReempaquetadoCny(new BigDecimal("2"));
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+    void inheritFlagClearsOwnValueAndAnAbsentFieldLeavesItAlone() {
+        product.setLabelingCny(new BigDecimal("1.5"));
+        product.setRepackagingCny(new BigDecimal("2"));
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().heredaEtiquetado(true).build(), "es");
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().heredaEtiquetado(true).build(), "es");
 
-        assertThat(producto.getEtiquetadoCny()).isNull();
+        assertThat(product.getLabelingCny()).isNull();
         // Ausente = no cambia: editar un servicio no puede llevarse el otro.
-        assertThat(producto.getReempaquetadoCny()).isEqualByComparingTo("2");
+        assertThat(product.getRepackagingCny()).isEqualByComparingTo("2");
     }
 
     @Test
-    void siLlegaUnValorYElIndicadorHeredaGanaElIndicador() {
-        producto.setEtiquetadoCny(new BigDecimal("1.5"));
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+    void whenAValueAndTheInheritFlagArriveTheFlagWins() {
+        product.setLabelingCny(new BigDecimal("1.5"));
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(),
+        useCase.quickEdit(product.getId(),
                 AdminProductQuickEditDtoIn.builder().etiquetadoCny(new BigDecimal("9")).heredaEtiquetado(true).build(),
                 "es");
 
-        assertThat(producto.getEtiquetadoCny()).isNull();
+        assertThat(product.getLabelingCny()).isNull();
     }
 
     @Test
-    void cambiarUnServicioDeAlmacenEnUnProductoVerificadoLoMarcaParaElBus() {
+    void changingAWarehouseServiceOnAVerifiedProductMarksItForTheBus() {
         // Sin la marca el cambio no llegaría nunca a PRO y los dos entornos cobrarían precios distintos
         // por el mismo producto, sin ningún error.
-        producto.setVerified(true);
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+        product.setVerified(true);
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
         when(busCatalogo.getIfAvailable()).thenReturn(bus);
 
-        useCase.quickEdit(producto.getId(),
+        useCase.quickEdit(product.getId(),
                 AdminProductQuickEditDtoIn.builder().reempaquetadoCny(new BigDecimal("0.8")).build(), "es");
 
-        assertThat(producto.getBusEstado()).isEqualTo(BusAnuncioEstado.PENDIENTE);
+        assertThat(product.getBusStatus()).isEqualTo(BusAnnouncementStatus.PENDIENTE);
     }
 
     @Test
-    void unaMonedaEnBlancoNoBorraLaDelProducto() {
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+    void aBlankCurrencyDoesNotEraseTheProductCurrency() {
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().currency("   ").moq(6).build(), "es");
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().currency("   ").moq(6).build(), "es");
 
-        assertThat(producto.getCurrency()).isEqualTo("CNY");
-        assertThat(producto.getMoq()).isEqualTo(6);
+        assertThat(product.getCurrency()).isEqualTo("CNY");
+        assertThat(product.getMoq()).isEqualTo(6);
     }
 
     @Test
-    void laEdicionRapidaNuncaPisaElTituloChinoCanonico() {
+    void quickEditNeverOverwritesTheCanonicalChineseTitle() {
         // El título chino es el dato del proveedor y es lo que empareja las reimportaciones.
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().title("Bailarinas de mujer").build(),
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().title("Bailarinas de mujer").build(),
                 "es");
 
-        assertThat(producto.getTitleZh()).isEqualTo("原始标题");
-        assertThat(producto.getTranslations()).hasSize(1);
-        assertThat(producto.getTranslations().get(0).getLanguage()).isEqualTo("es");
-        assertThat(producto.getTranslations().get(0).getTitle()).isEqualTo("Bailarinas de mujer");
-        assertThat(producto.getTranslations().get(0).getProvider()).isEqualTo("admin");
+        assertThat(product.getTitleZh()).isEqualTo("原始标题");
+        assertThat(product.getTranslations()).hasSize(1);
+        assertThat(product.getTranslations().get(0).getLanguage()).isEqualTo("es");
+        assertThat(product.getTranslations().get(0).getTitle()).isEqualTo("Bailarinas de mujer");
+        assertThat(product.getTranslations().get(0).getProvider()).isEqualTo("admin");
     }
 
     @Test
-    void editarUnIdiomaQueYaExisteNoDuplicaLaTraduccion() {
-        producto.getTranslations().add(ProductTranslationEntity.builder().product(producto).language("ES")
+    void editingAnExistingLanguageDoesNotDuplicateTheTranslation() {
+        product.getTranslations().add(ProductTranslationEntity.builder().product(product).language("ES")
                 .title("Antiguo").provider("bulk").build());
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(),
+        useCase.quickEdit(product.getId(),
                 AdminProductQuickEditDtoIn.builder().description("Descripción nueva").build(), "es");
 
-        assertThat(producto.getTranslations()).hasSize(1);
-        assertThat(producto.getTranslations().get(0).getTitle()).isEqualTo("Antiguo");
-        assertThat(producto.getTranslations().get(0).getDescription()).isEqualTo("Descripción nueva");
+        assertThat(product.getTranslations()).hasSize(1);
+        assertThat(product.getTranslations().get(0).getTitle()).isEqualTo("Antiguo");
+        assertThat(product.getTranslations().get(0).getDescription()).isEqualTo("Descripción nueva");
     }
 
     @Test
-    void unMetadatoSeoEnBlancoSeGuardaComoNuloParaQueSeRegenere() {
-        producto.getTranslations().add(ProductTranslationEntity.builder().product(producto).language("es")
+    void aBlankSeoMetadataIsStoredAsNullSoItIsRegenerated() {
+        product.getTranslations().add(ProductTranslationEntity.builder().product(product).language("es")
                 .title("Bailarinas").metaTitle("Viejo meta").metaDescription("Vieja meta").build());
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().metaTitle("   ")
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().metaTitle("   ")
                 .metaDescription("  Meta escrita a mano  ").build(), "es");
 
-        assertThat(producto.getTranslations().get(0).getMetaTitle()).isNull();
-        assertThat(producto.getTranslations().get(0).getMetaDescription()).isEqualTo("Meta escrita a mano");
+        assertThat(product.getTranslations().get(0).getMetaTitle()).isNull();
+        assertThat(product.getTranslations().get(0).getMetaDescription()).isEqualTo("Meta escrita a mano");
     }
 
     @Test
-    void borrarElVideoPrincipalDejaElProductoSinVideoSiNoQuedaNingunOtro() {
-        producto.setVideoUrl("https://cdn/uno.mp4");
-        producto.setHasVideo(true);
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+    void deletingMainVideoLeavesProductWithoutVideoIfNoOtherRemains() {
+        product.setVideoUrl("https://cdn/uno.mp4");
+        product.setHasVideo(true);
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().videoUrl("").build(), "es");
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().videoUrl("").build(), "es");
 
-        assertThat(producto.getVideoUrl()).isNull();
-        assertThat(producto.getHasVideo()).isFalse();
+        assertThat(product.getVideoUrl()).isNull();
+        assertThat(product.getHasVideo()).isFalse();
     }
 
     @Test
-    void borrarElVideoPrincipalConSecundariosMantieneElDistintivoDeVideo() {
-        producto.setVideoUrl("https://cdn/uno.mp4");
-        producto.setVideoUrls(new ArrayList<>(List.of("https://cdn/dos.mp4")));
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+    void deletingMainVideoWithSecondaryOnesKeepsTheVideoBadge() {
+        product.setVideoUrl("https://cdn/uno.mp4");
+        product.setVideoUrls(new ArrayList<>(List.of("https://cdn/dos.mp4")));
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().videoUrl("  ").build(), "es");
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().videoUrl("  ").build(), "es");
 
-        assertThat(producto.getVideoUrl()).isNull();
-        assertThat(producto.getHasVideo()).isTrue();
+        assertThat(product.getVideoUrl()).isNull();
+        assertThat(product.getHasVideo()).isTrue();
     }
 
     @Test
-    void marcarUnProductoComoVerificadoSePersiste() {
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+    void markingAProductAsVerifiedIsPersisted() {
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().verified(true).build(), "es");
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().verified(true).build(), "es");
 
-        assertThat(producto.getVerified()).isTrue();
+        assertThat(product.getVerified()).isTrue();
     }
 
     /**
@@ -770,13 +770,13 @@ class Cov02CatalogAdminReadTest {
      * quede sin anunciar si el proceso muere justo después de guardar.
      */
     @Test
-    void certificarDejaLaMarcaSinConstruirLaFichaEnLaPeticion() {
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+    void certifyingLeavesTheMarkWithoutBuildingTheSheetInTheRequest() {
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
         when(busCatalogo.getIfAvailable()).thenReturn(bus);
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().verified(true).build(), "es");
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().verified(true).build(), "es");
 
-        assertThat(producto.getBusEstado()).isEqualTo(BusAnuncioEstado.PENDIENTE);
+        assertThat(product.getBusStatus()).isEqualTo(BusAnnouncementStatus.PENDIENTE);
         verifyNoInteractions(bus);
     }
 
@@ -785,59 +785,59 @@ class Cov02CatalogAdminReadTest {
      * seguiría a la venta en el entorno de destino.
      */
     @Test
-    void descertificarTambienDejaLaMarcaParaQueLaRetiradaViaje() {
-        producto.setVerified(true);
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+    void decertifyingAlsoLeavesTheMarkSoTheWithdrawalTravels() {
+        product.setVerified(true);
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
         when(busCatalogo.getIfAvailable()).thenReturn(bus);
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().verified(false).build(), "es");
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().verified(false).build(), "es");
 
-        assertThat(producto.getBusEstado()).isEqualTo(BusAnuncioEstado.PENDIENTE);
+        assertThat(product.getBusStatus()).isEqualTo(BusAnnouncementStatus.PENDIENTE);
     }
 
     /** Un intento fallido anterior no deja al producto fuera de la cola: al volver a tocarlo, vuelve. */
     @Test
-    void volverACertificarRescataUnProductoQueSeHabiaDadoPorPerdido() {
-        producto.setBusEstado(BusAnuncioEstado.FALLIDO);
-        producto.setBusIntentos(5);
-        producto.setBusError("el bus no respondía");
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+    void recertifyingRescuesAProductThatHadBeenGivenUpAsLost() {
+        product.setBusStatus(BusAnnouncementStatus.FALLIDO);
+        product.setBusAttempts(5);
+        product.setBusError("el bus no respondía");
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
         when(busCatalogo.getIfAvailable()).thenReturn(bus);
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().verified(true).build(), "es");
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().verified(true).build(), "es");
 
-        assertThat(producto.getBusEstado()).isEqualTo(BusAnuncioEstado.PENDIENTE);
-        assertThat(producto.getBusIntentos()).isZero();
-        assertThat(producto.getBusError()).isNull();
+        assertThat(product.getBusStatus()).isEqualTo(BusAnnouncementStatus.PENDIENTE);
+        assertThat(product.getBusAttempts()).isZero();
+        assertThat(product.getBusError()).isNull();
     }
 
     @Test
-    void reasignarLaCategoriaExigeQueLaCategoriaExista() {
-        UUID categoria = UUID.randomUUID();
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
-        when(categoryRepository.findById(categoria)).thenReturn(Optional.empty());
-        AdminProductQuickEditDtoIn req = AdminProductQuickEditDtoIn.builder().categoryId(categoria).build();
-        UUID id = producto.getId();
+    void reassigningTheCategoryRequiresTheCategoryToExist() {
+        UUID category = UUID.randomUUID();
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
+        when(categoryRepository.findById(category)).thenReturn(Optional.empty());
+        AdminProductQuickEditDtoIn req = AdminProductQuickEditDtoIn.builder().categoryId(category).build();
+        UUID id = product.getId();
 
         assertThatThrownBy(() -> useCase.quickEdit(id, req, "es")).isInstanceOf(NotFoundException.class);
     }
 
     @Test
-    void reasignarLaCategoriaLaAplicaCuandoExiste() {
-        UUID categoria = UUID.randomUUID();
-        CategoryEntity destino = CategoryEntity.builder().slug("moda-mujer").build();
-        destino.setId(categoria);
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
-        when(categoryRepository.findById(categoria)).thenReturn(Optional.of(destino));
+    void reassigningTheCategoryAppliesItWhenItExists() {
+        UUID category = UUID.randomUUID();
+        CategoryEntity destination = CategoryEntity.builder().slug("moda-mujer").build();
+        destination.setId(category);
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
+        when(categoryRepository.findById(category)).thenReturn(Optional.of(destination));
 
-        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().categoryId(categoria).build(), "es");
+        useCase.quickEdit(product.getId(), AdminProductQuickEditDtoIn.builder().categoryId(category).build(), "es");
 
-        assertThat(producto.getCategory()).isSameAs(destino);
-        verify(productIndexer).indexProduct(producto.getId());
+        assertThat(product.getCategory()).isSameAs(destination);
+        verify(productIndexer).indexProduct(product.getId());
     }
 
     @Test
-    void laEdicionRapidaDeUnProductoInexistenteFalla() {
+    void quickEditOfANonexistentProductFails() {
         UUID id = UUID.randomUUID();
         when(productJpaRepository.findById(id)).thenReturn(Optional.empty());
         AdminProductQuickEditDtoIn req = AdminProductQuickEditDtoIn.builder().brand("X").build();
@@ -848,50 +848,50 @@ class Cov02CatalogAdminReadTest {
     /* ============ duplicado ============ */
 
     @Test
-    void duplicarNaceComoBorradorYConCodigoExternoPropio() {
+    void duplicateIsBornAsDraftWithItsOwnExternalCode() {
         // Nacer ACTIVE publicaría una copia sin revisar; y repetir el external_id chocaría con el original.
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         ArgumentCaptor<ProductEntity> captor = ArgumentCaptor.forClass(ProductEntity.class);
 
-        useCase.duplicateProduct(producto.getId(), "es");
+        useCase.duplicateProduct(product.getId(), "es");
 
         verify(productJpaRepository, atLeastOnce()).save(captor.capture());
-        ProductEntity copia = captor.getAllValues().get(0);
-        assertThat(copia.getStatus()).isEqualTo(ProductStatus.DRAFT);
-        assertThat(copia.getExternalId()).startsWith("OFFER-1-COPY-").isNotEqualTo("OFFER-1");
-        assertThat(copia.getTitleZh()).isEqualTo("原始标题 (copy)");
+        ProductEntity copy = captor.getAllValues().get(0);
+        assertThat(copy.getStatus()).isEqualTo(ProductStatus.DRAFT);
+        assertThat(copy.getExternalId()).startsWith("OFFER-1-COPY-").isNotEqualTo("OFFER-1");
+        assertThat(copy.getTitleZh()).isEqualTo("原始标题 (copy)");
     }
 
     @Test
-    void duplicarUnCodigoExternoLargoNoDesbordaLaColumna() {
+    void duplicatingALongExternalCodeDoesNotOverflowTheColumn() {
         // external_id es varchar(120): sin el capado, duplicar una carga masiva daba error 500.
-        producto.setExternalId("B".repeat(120));
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+        product.setExternalId("B".repeat(120));
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         ArgumentCaptor<ProductEntity> captor = ArgumentCaptor.forClass(ProductEntity.class);
 
-        useCase.duplicateProduct(producto.getId(), "es");
+        useCase.duplicateProduct(product.getId(), "es");
 
         verify(productJpaRepository, atLeastOnce()).save(captor.capture());
         assertThat(captor.getAllValues().get(0).getExternalId()).hasSizeLessThanOrEqualTo(120);
     }
 
     @Test
-    void duplicarArrastraLasTraduccionesMarcadasComoCopia() {
-        producto.getTranslations().add(ProductTranslationEntity.builder().product(producto).language("es")
+    void duplicatingCarriesTranslationsMarkedAsCopy() {
+        product.getTranslations().add(ProductTranslationEntity.builder().product(product).language("es")
                 .title("Bailarinas").shortDescription("Ligeras").build());
-        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+        when(productJpaRepository.findById(product.getId())).thenReturn(Optional.of(product));
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         ArgumentCaptor<ProductEntity> captor = ArgumentCaptor.forClass(ProductEntity.class);
 
-        useCase.duplicateProduct(producto.getId(), "es");
+        useCase.duplicateProduct(product.getId(), "es");
 
         verify(productJpaRepository, atLeastOnce()).save(captor.capture());
-        ProductEntity copia = captor.getAllValues().get(captor.getAllValues().size() - 1);
-        assertThat(copia.getTranslations()).hasSize(1);
-        assertThat(copia.getTranslations().get(0).getTitle()).isEqualTo("Bailarinas (copy)");
-        assertThat(copia.getTranslations().get(0).getProvider()).isEqualTo("admin-duplicate");
+        ProductEntity copy = captor.getAllValues().get(captor.getAllValues().size() - 1);
+        assertThat(copy.getTranslations()).hasSize(1);
+        assertThat(copy.getTranslations().get(0).getTitle()).isEqualTo("Bailarinas (copy)");
+        assertThat(copy.getTranslations().get(0).getProvider()).isEqualTo("admin-duplicate");
     }
 
     /**
@@ -904,7 +904,7 @@ class Cov02CatalogAdminReadTest {
      */
     @Test
     @DisplayName("el filtro de coste viaja a la consulta")
-    void elFiltroDeCosteViajaALaConsulta() {
+    void costFilterTravelsToTheQuery() {
         when(productJpaRepository.searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(), any(),
                 any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina());
         useCase.listProductsForAdmin(null, null, null, 0, 20, "es", null, null, BigDecimal.ZERO, BigDecimal.valueOf(50),
@@ -918,7 +918,7 @@ class Cov02CatalogAdminReadTest {
     /** Ventas y tendencia son MÍNIMOS: lo que se busca en una tabla es «de aquí para arriba». */
     @Test
     @DisplayName("ventas y tendencia filtran por mínimo")
-    void ventasYTendenciaFiltranPorMinimo() {
+    void salesAndTrendFilterByMinimum() {
         when(productJpaRepository.searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(), any(),
                 any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina());
         useCase.listProductsForAdmin(null, null, null, 0, 20, "es", null, null, null, null, 1000,
@@ -939,7 +939,7 @@ class Cov02CatalogAdminReadTest {
      */
     @Test
     @DisplayName("con filtros de tabla se pagina normal, sin barrido en memoria")
-    void conFiltrosDeTablaSePaginaNormal() {
+    void withTableFiltersItPaginatesNormally() {
         when(productJpaRepository.searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(), any(),
                 any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina());
 

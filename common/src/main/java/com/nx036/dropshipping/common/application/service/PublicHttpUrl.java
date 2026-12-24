@@ -78,7 +78,7 @@ public final class PublicHttpUrl {
             throw new SecurityException("URL sin host");
         }
         for (InetAddress addr : InetAddress.getAllByName(host)) {
-            if (esInterna(addr)) {
+            if (isInternal(addr)) {
                 throw new SecurityException(
                         "El host resuelve a una dirección interna: " + host + " → " + addr.getHostAddress());
             }
@@ -88,34 +88,34 @@ public final class PublicHttpUrl {
     /**
      * ¿Es una dirección que no sale a Internet? Es la ÚNICA lista: la usan también los conectores de tienda.
      */
-    public static boolean esInterna(InetAddress addr) {
+    public static boolean isInternal(InetAddress addr) {
         if (addr.isLoopbackAddress() || addr.isAnyLocalAddress() || addr.isLinkLocalAddress()
                 || addr.isSiteLocalAddress() || addr.isMulticastAddress()) {
             return true;
         }
         byte[] b = addr.getAddress();
-        return b.length == 4 ? esInternaV4(b) : esInternaV6(b);
+        return b.length == 4 ? isInternalV4(b) : isInternalV6(b);
     }
 
     /**
      * 0/8, 10/8, 100.64/10 (CGNAT), 127/8, 192.0.0/24, los tres de documentación, 198.18/15 (pruebas) y todo lo que
      * va de 224 en adelante (multidifusión y reservadas).
      */
-    private static boolean esInternaV4(byte[] b) {
-        int uno = b[0] & 0xff;
+    private static boolean isInternalV4(byte[] b) {
+        int one = b[0] & 0xff;
         int dos = b[1] & 0xff;
         int tres = b[2] & 0xff;
-        return uno == 0 || uno == 10 || uno == 127 || uno >= 224 || (uno == 100 && dos >= 64 && dos <= 127)
-                || (uno == 169 && dos == 254) || (uno == 172 && dos >= 16 && dos <= 31) || (uno == 192 && dos == 168)
-                || (uno == 192 && dos == 0 && (tres == 0 || tres == 2)) || (uno == 198 && (dos == 18 || dos == 19))
-                || (uno == 198 && dos == 51 && tres == 100) || (uno == 203 && dos == 0 && tres == 113);
+        return one == 0 || one == 10 || one == 127 || one >= 224 || (one == 100 && dos >= 64 && dos <= 127)
+                || (one == 169 && dos == 254) || (one == 172 && dos >= 16 && dos <= 31) || (one == 192 && dos == 168)
+                || (one == 192 && dos == 0 && (tres == 0 || tres == 2)) || (one == 198 && (dos == 18 || dos == 19))
+                || (one == 198 && dos == 51 && tres == 100) || (one == 203 && dos == 0 && tres == 113);
     }
 
     /**
      * Solo es público el espacio global 2000::/3, menos 6to4 y documentación. Fuera de él caen enteras las formas que
      * llevan una IPv4 dentro (::a.b.c.d, ::ffff:a.b.c.d, 64:ff9b::), las redes locales (fc00::/7) y lo reservado.
      */
-    private static boolean esInternaV6(byte[] b) {
+    private static boolean isInternalV6(byte[] b) {
         int primero = ((b[0] & 0xff) << 8) | (b[1] & 0xff);
         int segundo = ((b[2] & 0xff) << 8) | (b[3] & 0xff);
         return (primero & 0xe000) != 0x2000 || primero == 0x2002 || (primero == 0x2001 && segundo == 0x0db8);

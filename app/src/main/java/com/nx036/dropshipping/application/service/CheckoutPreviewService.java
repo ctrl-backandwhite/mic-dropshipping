@@ -90,7 +90,7 @@ public class CheckoutPreviewService {
              * ({@code totals.descuentoCompraCents()}). Va aparte del descuento de cupón o referido
              * ({@code discountDisplay}) y el total ya lo resta.
              */
-            BigDecimal descuentoCompraDisplay) {
+            BigDecimal purchaseDiscountDisplay) {
 
         /** Sin descuento por la compra. */
         public Preview(ShippingQuote quote, int subtotalUsdCents, int discountUsdCents, int shippingUsdCents,
@@ -169,11 +169,11 @@ public class CheckoutPreviewService {
         // Las líneas de aduana (con el valor de cada unidad) se calculan ANTES de cotizar: el reparto en
         // bultos parte también por valor (tope del transportista por bulto), y la cotización tiene que
         // repartir igual que la aduana y que la emisión de guías.
-        Map<Line, Integer> valorPorLinea = new java.util.IdentityHashMap<>();
-        List<CustomsDutyLinesService.Line> lineasDeAduana = customsLines(lines, country, valorPorLinea);
+        Map<Line, Integer> valuePerLine = new java.util.IdentityHashMap<>();
+        List<CustomsDutyLinesService.Line> customsLines = customsLines(lines, country, valuePerLine);
         ShippingQuote quote = shippingQuoteService.quote(country,
                 lines.stream().map(i -> new ShippingQuoteService.Line(i.productId(), i.variantId(), i.quantity(),
-                        valorPorLinea.getOrDefault(i, 0))).toList());
+                        valuePerLine.getOrDefault(i, 0))).toList());
 
         // Subtotal en CÉNTIMOS USD (canónico, para el descuento y la base del IVA), y subtotal en la
         // MONEDA MOSTRADA como SUMA DE LOS IMPORTES DE LÍNEA, cada uno calculado por OrderAmounts —el
@@ -188,34 +188,34 @@ public class CheckoutPreviewService {
         // (igual que en el cobro real, para que preview y cargo coincidan).
         Map<UUID, Integer> grossByProduct = new HashMap<>();
         /** Margen de ganancia por producto, en céntimos: el techo de lo que el cupón puede descontar. */
-        Map<UUID, Integer> margenPorProducto = new HashMap<>();
+        Map<UUID, Integer> marginByProduct = new HashMap<>();
         BigDecimal subDispAcc = BigDecimal.ZERO;
         // Unidades de cada producto en TODA la compra, para resolver el tramo por cantidad igual que lo
         // resuelven la cesta y el cobro. Contar por línea daría un precio distinto en cada pantalla.
-        Map<UUID, Integer> unidadesPorProducto = new HashMap<>();
+        Map<UUID, Integer> unitsPerProduct = new HashMap<>();
         for (Line it : lines) {
             if (it != null && it.productId() != null) {
-                unidadesPorProducto.merge(it.productId(), Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY),
+                unitsPerProduct.merge(it.productId(), Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY),
                         Integer::sum);
             }
         }
         // Las escaleras de todos los productos de golpe: una consulta en vez de una por línea.
-        Map<UUID, List<ProductPriceTierEntity>> escaleras = unidadesPorProducto.isEmpty()
+        Map<UUID, List<ProductPriceTierEntity>> ladders = unitsPerProduct.isEmpty()
                 ? Map.of()
-                : priceTierRepository.findByProductIdInOrderByMinQtyAsc(unidadesPorProducto.keySet()).stream()
+                : priceTierRepository.findByProductIdInOrderByMinQtyAsc(unitsPerProduct.keySet()).stream()
                         .collect(Collectors.groupingBy(x -> x.getProduct().getId()));
         // Subtotal que admite descuento: sin las lineas cobradas a precio de mayoreo. Base del descuento
         // de referido, por la misma regla que deja el cupon fuera del mayoreo.
         int subtotalRebajableUsdCents = 0;
         List<PreviewLine> previewLines = new ArrayList<>();
         for (Line it : lines) {
-            Integer unitCents = unitPriceUsdCents(it, unidadesPorProducto, escaleras);
+            Integer unitCents = unitPriceUsdCents(it, unitsPerProduct, ladders);
             if (unitCents == null) {
                 continue;
             }
             int qty = Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY);
             subtotalUsdCents = Math.addExact(subtotalUsdCents, Math.multiplyExact(unitCents, qty));
-            Integer originalCents = unitOriginalUsdCents(it, unidadesPorProducto, escaleras);
+            Integer originalCents = unitOriginalUsdCents(it, unitsPerProduct, ladders);
             int lineGross = Math.multiplyExact(originalCents != null ? originalCents : unitCents, qty);
             grossSubtotalUsdCents = Math.addExact(grossSubtotalUsdCents, lineGross);
             // REGLA DEL TITULAR (25-sep-2026): los descuentos son del precio unitario. Una linea a
@@ -225,15 +225,15 @@ public class CheckoutPreviewService {
             // (OrderUseCaseImpl): si la vista previa y el cargo no contaran igual, se enseñaria un total
             // y se cobraria otro.
             boolean mayoreo = it.productId() != null
-                    && pricingService.esPrecioDeMayoreo(escaleras.getOrDefault(it.productId(), List.of()),
-                            unidadesPorProducto.getOrDefault(it.productId(), qty));
+                    && pricingService.isWholesalePrice(ladders.getOrDefault(it.productId(), List.of()),
+                            unitsPerProduct.getOrDefault(it.productId(), qty));
             if (!mayoreo) {
                 subtotalRebajableUsdCents = Math.addExact(subtotalRebajableUsdCents,
                         Math.multiplyExact(unitCents, qty));
             }
             if (it.productId() != null && !mayoreo) {
                 grossByProduct.merge(it.productId(), lineGross, Integer::sum);
-                margenPorProducto.merge(it.productId(), margenUsdCents(it, qty, unidadesPorProducto, escaleras),
+                marginByProduct.merge(it.productId(), marginUsdCents(it, qty, unitsPerProduct, ladders),
                         Integer::sum);
             }
             // REGLA (14-ago-2026): el importe de la línea se obtiene multiplicando en DÓLARES y
@@ -252,7 +252,7 @@ public class CheckoutPreviewService {
             subDispAcc = subDispAcc.add(lineSubtotal);
             // El unitario que se PINTA sigue saliendo del precio de la ficha (displayAmount): es el que el
             // cliente ha visto en el catálogo y en el carrito, y cambiarlo aquí sería enseñarle otro.
-            BigDecimal unitDisplay = unitPriceDisplay(it, unidadesPorProducto, escaleras);
+            BigDecimal unitDisplay = unitPriceDisplay(it, unitsPerProduct, ladders);
             previewLines.add(new PreviewLine(it.productId(), it.variantId(), qty, unitDisplay,
                     currencyService.formatDisplay(unitDisplay, displayCode), lineSubtotal,
                     currencyService.formatDisplay(lineSubtotal, displayCode)));
@@ -281,9 +281,9 @@ public class CheckoutPreviewService {
                 // Sin él, un cupón de porcentaje alto vendía por debajo del precio base. El MISMO
                 // cálculo que hace el cobro en OrderUseCaseImpl: si los dos se separan, se enseña un
                 // total y se cobra otro, que es el fallo que esta duplicación existe para evitar.
-                int techo = promotionService.reachableGrossCents(check.promotion(), margenPorProducto);
-                int couponCents = OrderUseCaseImpl.cuponTopadoAlMargen(couponDiscountCents(check.promotion(), base),
-                        techo);
+                int ceiling = promotionService.reachableGrossCents(check.promotion(), marginByProduct);
+                int couponCents = OrderUseCaseImpl.couponCappedToMargin(couponDiscountCents(check.promotion(), base),
+                        ceiling);
                 if (base == 0) {
                     // El cupón no alcanza NADA de este carrito. Hace falta decirlo con estas palabras y
                     // no dejar que caiga al «ya tienes un descuento mejor» de más abajo, que es lo que
@@ -311,12 +311,12 @@ public class CheckoutPreviewService {
         // tope es del contrato de cada uno, así que con dos puede caer una y quedar la otra.
         // El tope del contrato es POR BULTO y del valor que el comprador PAGA: el filtro mide cada bulto en neto de lo que ya
         // se conoce (cupón o referido), sin restar la bolsa del arancel, igual que el cobro.
-        ProductSubsidyService.Bags bolsas = productSubsidyService.bagsFor(unidadesDeLasLineas(items));
-        int valorDelPedidoDescontado = discountedSubtotalUsdCents;
-        ShippingQuote ofrecible = ShippingOptionResolver.sin(quote, checkoutTotalsService
-                .opcionesQueNoAdmitenElValorPorBulto(quote, country, lineasDeAduana, discountUsdCents));
+        ProductSubsidyService.Bags bags = productSubsidyService.bagsFor(unitsOfLines(items));
+        int discountedOrderValue = discountedSubtotalUsdCents;
+        ShippingQuote ofrecible = ShippingOptionResolver.without(quote, checkoutTotalsService
+                .optionsNotAcceptingValuePerParcel(quote, country, customsLines, discountUsdCents));
         // Una combinada pedida que la cotización no ofrece se rechaza, igual que en el cobro: nunca se cae a otra.
-        ShippingOptionResolver.exigeLaCombinadaPedida(ofrecible, shippingOptionCode);
+        ShippingOptionResolver.requireRequestedCombination(ofrecible, shippingOptionCode);
         ShippingOption shippingOption = ShippingOptionResolver.resolve(ofrecible, shippingOptionCode, shippingCarrier);
         int shippingBaseUsdCents = quote.supported()
                 ? (shippingOption != null ? shippingOption.amountUsdCents() : quote.amountUsdCents())
@@ -334,27 +334,27 @@ public class CheckoutPreviewService {
         // llegara al tope del transportista se parte y se recotiza.
         List<ShippingQuoteService.Line> lineasDeEnvio = lines.stream()
                 .map(i -> new ShippingQuoteService.Line(i.productId(), i.variantId(), i.quantity(),
-                        valorPorLinea.getOrDefault(i, 0)))
+                        valuePerLine.getOrDefault(i, 0)))
                 .toList();
-        boolean envioDividido = shippingOption != null && shippingOption.esMixta();
-        CheckoutTotalsService.ConTope conTope = checkoutTotalsService.computeConTope(country, region,
+        boolean envioDividido = shippingOption != null && shippingOption.isMixed();
+        CheckoutTotalsService.WithLimit withCap = checkoutTotalsService.computeWithCap(country, region,
                 discountedSubtotalUsdCents, discountUsdCents, shippingOption, shippingBaseUsdCents,
-                shippingQuoteService.bultosDe(lineasDeEnvio, envioDividido), lineasDeAduana,
-                new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()),
+                shippingQuoteService.parcelsOf(lineasDeEnvio, envioDividido), customsLines,
+                new CheckoutTotalsService.Subsidy(bags.shippingCents(), bags.dutyCents()),
                 // La opción cotizada: su transportista decide si el impuesto se cobra aquí, y su contrato
                 // si acepta este valor declarado.
                 shippingOption == null
                         ? null
-                        : CheckoutTotalsService.Envio.de(shippingOption, valorDelPedidoDescontado),
-                bultos -> envioDividido
-                        ? shippingQuoteService.cotizaBultosDivididos(country, bultos, lineasDeEnvio)
-                        : shippingQuoteService.cotizaBultos(country, bultos, lineasDeEnvio));
-        CheckoutTotalsService.CheckoutTotals totals = conTope.totals();
-        if (conTope.cotizacion() != null) {
-            quote = conLaOtraFamilia(conTope.cotizacion(), quote, envioDividido);
+                        : CheckoutTotalsService.Envio.de(shippingOption, discountedOrderValue),
+                parcels -> envioDividido
+                        ? shippingQuoteService.quoteSplitParcels(country, parcels, lineasDeEnvio)
+                        : shippingQuoteService.quoteParcels(country, parcels, lineasDeEnvio));
+        CheckoutTotalsService.CheckoutTotals totals = withCap.totals();
+        if (withCap.cotizacion() != null) {
+            quote = withOtherFamily(withCap.cotizacion(), quote, envioDividido);
         }
-        if (conTope.opcion() != null) {
-            shippingOption = conTope.opcion();
+        if (withCap.opcion() != null) {
+            shippingOption = withCap.opcion();
         }
 
         // Importes en la moneda activa: cada componente convertido y REDONDEADO a 2 decimales; el total
@@ -371,15 +371,15 @@ public class CheckoutPreviewService {
         // Se convierte la SUMA de los dos descuentos, como hace el cobro (OrderAmounts convierte discount_cents, que
         // los lleva juntos), y la línea es la diferencia: convertirlos por separado podía enseñar un céntimo menos
         // de total del que se cobra.
-        BigDecimal ambosDisp = currencyService.usdToDisplay(usd(discountUsdCents + totals.descuentoCompraCents()))
+        BigDecimal ambosDisp = currencyService.usdToDisplay(usd(discountUsdCents + totals.purchaseDiscountCents()))
                 .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal compraDisp = ambosDisp.subtract(discDisp);
-        BigDecimal totalDisp = subDisp.subtract(discDisp).subtract(compraDisp).add(shipDisp).add(taxDisp);
+        BigDecimal purchaseDisp = ambosDisp.subtract(discDisp);
+        BigDecimal totalDisp = subDisp.subtract(discDisp).subtract(purchaseDisp).add(shipDisp).add(taxDisp);
 
         return new Preview(quote, subtotalUsdCents, discountUsdCents, totals.shippingCents(), totals.taxCents(),
                 totals.taxRateBps(), subDisp, discDisp, shipDisp, taxDisp, totalDisp, totals,
                 couponId != null ? couponCode.trim().toUpperCase(Locale.ROOT) : null, couponError, couponId,
-                List.copyOf(previewLines), shippingOption, Math.max(0, bolsas.shippingCents()), compraDisp);
+                List.copyOf(previewLines), shippingOption, Math.max(0, bags.shippingCents()), purchaseDisp);
     }
 
     /**
@@ -408,8 +408,8 @@ public class CheckoutPreviewService {
      * cupón se aplicaría ENCIMA del precio rebajado y los dos descuentos se acumularían, que es justo
      * lo que la regla prohíbe.
      */
-    private Integer unitOriginalUsdCents(Line it, Map<UUID, Integer> unidadesPorProducto,
-            Map<UUID, List<ProductPriceTierEntity>> escaleras) {
+    private Integer unitOriginalUsdCents(Line it, Map<UUID, Integer> unitsPerProduct,
+            Map<UUID, List<ProductPriceTierEntity>> ladders) {
         if (it == null || it.productId() == null) {
             return null;
         }
@@ -420,7 +420,7 @@ public class CheckoutPreviewService {
         ProductVariantEntity v = it.variantId() == null
                 ? null
                 : p.getVariants().stream().filter(x -> it.variantId().equals(x.getId())).findFirst().orElse(null);
-        PricingService.PricedAmount priced = conTramo(p, v, it, unidadesPorProducto, escaleras);
+        PricingService.PricedAmount priced = withTier(p, v, it, unitsPerProduct, ladders);
         BigDecimal original = priced.originalRetailUsd() != null ? priced.originalRetailUsd() : priced.retailUsd();
         return original == null ? null : original.setScale(2, RoundingMode.HALF_UP).movePointRight(2).intValueExact();
     }
@@ -429,8 +429,8 @@ public class CheckoutPreviewService {
      * Los productos de las líneas CON SU CANTIDAD: el subsidio va en el precio de cada unidad y la bolsa
      * cuenta el de cada una (13-dic-2026).
      */
-    private List<ProductSubsidyService.Unidades> unidadesDeLasLineas(List<Line> items) {
-        List<ProductSubsidyService.Unidades> out = new ArrayList<>();
+    private List<ProductSubsidyService.Units> unitsOfLines(List<Line> items) {
+        List<ProductSubsidyService.Units> out = new ArrayList<>();
         for (Line it : items) {
             if (it == null || it.productId() == null) {
                 continue;
@@ -438,7 +438,7 @@ public class CheckoutPreviewService {
             ProductEntity p = productRepository.findById(it.productId()).orElse(null);
             if (p != null) {
                 // La misma cantidad acotada con la que se suma el subtotal.
-                out.add(new ProductSubsidyService.Unidades(p, Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY)));
+                out.add(new ProductSubsidyService.Units(p, Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY)));
             }
         }
         return out;
@@ -460,8 +460,8 @@ public class CheckoutPreviewService {
      * <p>Sin margen devuelve cero, y entonces el cupón no descuenta nada en esa línea: es la misma
      * regla que ya cumplen las campañas —«si no tiene margen no se puede rebajar»—.
      */
-    private int margenUsdCents(Line it, int cantidad, Map<UUID, Integer> unidadesPorProducto,
-            Map<UUID, List<ProductPriceTierEntity>> escaleras) {
+    private int marginUsdCents(Line it, int quantity, Map<UUID, Integer> unitsPerProduct,
+            Map<UUID, List<ProductPriceTierEntity>> ladders) {
         if (it == null || it.productId() == null) {
             return 0;
         }
@@ -472,16 +472,16 @@ public class CheckoutPreviewService {
         ProductVariantEntity v = it.variantId() == null
                 ? null
                 : p.getVariants().stream().filter(x -> it.variantId().equals(x.getId())).findFirst().orElse(null);
-        BigDecimal margen = conTramo(p, v, it, unidadesPorProducto, escaleras).margenGananciaUsd();
-        if (margen == null || margen.signum() <= 0) {
+        BigDecimal margin = withTier(p, v, it, unitsPerProduct, ladders).profitMarginUsd();
+        if (margin == null || margin.signum() <= 0) {
             return 0;
         }
-        return margen.multiply(BigDecimal.valueOf(cantidad)).movePointRight(2).setScale(0, RoundingMode.DOWN)
+        return margin.multiply(BigDecimal.valueOf(quantity)).movePointRight(2).setScale(0, RoundingMode.DOWN)
                 .intValue();
     }
 
-    private Integer unitPriceUsdCents(Line it, Map<UUID, Integer> unidadesPorProducto,
-            Map<UUID, List<ProductPriceTierEntity>> escaleras) {
+    private Integer unitPriceUsdCents(Line it, Map<UUID, Integer> unitsPerProduct,
+            Map<UUID, List<ProductPriceTierEntity>> ladders) {
         if (it == null || it.productId() == null) {
             return null;
         }
@@ -492,7 +492,7 @@ public class CheckoutPreviewService {
         ProductVariantEntity v = it.variantId() == null
                 ? null
                 : p.getVariants().stream().filter(x -> it.variantId().equals(x.getId())).findFirst().orElse(null);
-        BigDecimal retail = conTramo(p, v, it, unidadesPorProducto, escaleras).retailUsd();
+        BigDecimal retail = withTier(p, v, it, unitsPerProduct, ladders).retailUsd();
         if (retail == null) {
             return null;
         }
@@ -506,8 +506,8 @@ public class CheckoutPreviewService {
      * {@code PricingService} en lugar de convertir el canónico para que el resumen del checkout sume
      * exactamente lo que el cliente tiene delante.
      */
-    private BigDecimal unitPriceDisplay(Line it, Map<UUID, Integer> unidadesPorProducto,
-            Map<UUID, List<ProductPriceTierEntity>> escaleras) {
+    private BigDecimal unitPriceDisplay(Line it, Map<UUID, Integer> unitsPerProduct,
+            Map<UUID, List<ProductPriceTierEntity>> ladders) {
         if (it == null || it.productId() == null) {
             return null;
         }
@@ -518,7 +518,7 @@ public class CheckoutPreviewService {
         ProductVariantEntity v = it.variantId() == null
                 ? null
                 : p.getVariants().stream().filter(x -> it.variantId().equals(x.getId())).findFirst().orElse(null);
-        return conTramo(p, v, it, unidadesPorProducto, escaleras).displayAmount();
+        return withTier(p, v, it, unitsPerProduct, ladders).displayAmount();
     }
 
     /**
@@ -528,10 +528,10 @@ public class CheckoutPreviewService {
      * igual que la cesta y que el cobro. Cuando cada pantalla resolvía el tramo por su cuenta —o no lo
      * resolvía— el resumen del checkout anunciaba un total y la pasarela cobraba otro.
      */
-    private PricingService.PricedAmount conTramo(ProductEntity p, ProductVariantEntity v, Line it,
-            Map<UUID, Integer> unidadesPorProducto, Map<UUID, List<ProductPriceTierEntity>> escaleras) {
-        int unidades = unidadesPorProducto.getOrDefault(p.getId(), Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY));
-        return pricingService.priceFor(p, v, unidades, escaleras.getOrDefault(p.getId(), List.of()));
+    private PricingService.PricedAmount withTier(ProductEntity p, ProductVariantEntity v, Line it,
+            Map<UUID, Integer> unitsPerProduct, Map<UUID, List<ProductPriceTierEntity>> ladders) {
+        int unidades = unitsPerProduct.getOrDefault(p.getId(), Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY));
+        return pricingService.priceFor(p, v, unidades, ladders.getOrDefault(p.getId(), List.of()));
     }
 
     private static BigDecimal usd(int cents) {
@@ -548,15 +548,15 @@ public class CheckoutPreviewService {
 
     /** Igual, apuntando además en {@code valorPorLinea} el valor unitario (céntimos USD) de cada línea. */
     List<CustomsDutyLinesService.Line> customsLines(List<Line> items, String country,
-            Map<Line, Integer> valorPorLinea) {
+            Map<Line, Integer> valuePerLine) {
         List<CustomsDutyLinesService.Line> out = new ArrayList<>();
         // El valor que se DECLARA en aduana es el que se cobra, así que lleva el tramo por cantidad
         // igual que el resto: declarar el precio de una unidad en un pedido de mil sobrevalora la
         // mercancía y hace pagar de más en el derecho de aduana.
-        Map<UUID, Integer> unidadesPorProducto = new HashMap<>();
+        Map<UUID, Integer> unitsPerProduct = new HashMap<>();
         for (Line it : items) {
             if (it != null && it.productId() != null) {
-                unidadesPorProducto.merge(it.productId(), Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY),
+                unitsPerProduct.merge(it.productId(), Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY),
                         Integer::sum);
             }
         }
@@ -571,17 +571,17 @@ public class CheckoutPreviewService {
             ProductVariantEntity v = it.variantId() == null
                     ? null
                     : p.getVariants().stream().filter(x -> it.variantId().equals(x.getId())).findFirst().orElse(null);
-            Integer unit = unitPriceUsdCents(it, unidadesPorProducto,
-                    unidadesPorProducto.isEmpty()
+            Integer unit = unitPriceUsdCents(it, unitsPerProduct,
+                    unitsPerProduct.isEmpty()
                             ? Map.of()
-                            : priceTierRepository.findByProductIdInOrderByMinQtyAsc(unidadesPorProducto.keySet())
+                            : priceTierRepository.findByProductIdInOrderByMinQtyAsc(unitsPerProduct.keySet())
                                     .stream().collect(Collectors.groupingBy(x -> x.getProduct().getId())));
-            valorPorLinea.put(it, unit == null ? 0 : unit);
+            valuePerLine.put(it, unit == null ? 0 : unit);
             out.add(new CustomsDutyLinesService.Line(p.getId(), p.getHsCode(),
                     declarationGroups.describeFor(p, country), p.getCountryOfOrigin(), Math.max(1, it.quantity()),
                     unit == null ? 0 : unit, ParcelAggregator.unitWeightGrams(p, v), dimension(p, v, 0),
                     dimension(p, v, 1), dimension(p, v, 2), ParcelAggregator.hasBattery(p),
-                    CustomsDutyLinesService.grupoDe(p)));
+                    CustomsDutyLinesService.groupOf(p)));
         }
         return out;
     }
@@ -610,21 +610,21 @@ public class CheckoutPreviewService {
      * checkout perdía la mitad de lo que se ofrecía. Las opciones de la familia elegida son las recotizadas; las de la
      * otra, las de la cotización original.
      */
-    static ShippingQuote conLaOtraFamilia(ShippingQuote nueva, ShippingQuote original, boolean eligioMixta) {
-        if (original == null || original.options() == null || nueva == null || nueva.options() == null) {
-            return nueva;
+    static ShippingQuote withOtherFamily(ShippingQuote newOne, ShippingQuote original, boolean choseMixed) {
+        if (original == null || original.options() == null || newOne == null || newOne.options() == null) {
+            return newOne;
         }
-        List<ShippingOption> deLaOtraFamilia = original.options().stream().filter(o -> o.esMixta() != eligioMixta)
+        List<ShippingOption> ofOtherFamily = original.options().stream().filter(o -> o.isMixed() != choseMixed)
                 .toList();
-        if (deLaOtraFamilia.isEmpty()) {
-            return nueva;
+        if (ofOtherFamily.isEmpty()) {
+            return newOne;
         }
-        List<ShippingOption> unidas = new java.util.ArrayList<>(nueva.options());
-        unidas.addAll(deLaOtraFamilia);
+        List<ShippingOption> unidas = new java.util.ArrayList<>(newOne.options());
+        unidas.addAll(ofOtherFamily);
         unidas.sort(java.util.Comparator.comparingInt(ShippingOption::amountUsdCents)
                 .thenComparingInt(ShippingOption::etaMaxDays).thenComparingInt(ShippingOption::etaMinDays));
-        return new ShippingQuote(nueva.supported(), nueva.countryCode(), nueva.amountUsdCents(), nueva.carrier(),
-                nueva.serviceName(), nueva.etaMinDays(), nueva.etaMaxDays(), nueva.zone(), unidas,
-                nueva.blockedReason());
+        return new ShippingQuote(newOne.supported(), newOne.countryCode(), newOne.amountUsdCents(), newOne.carrier(),
+                newOne.serviceName(), newOne.etaMinDays(), newOne.etaMaxDays(), newOne.zone(), unidas,
+                newOne.blockedReason());
     }
 }

@@ -150,8 +150,8 @@ public class PodDesignUseCaseImpl implements PodDesignUseCase {
             ProductImageEntity img = p.getImages().get(0);
             image = img.getCdnUrl() != null && !img.getCdnUrl().isBlank() ? img.getCdnUrl() : null;
         }
-        PricedAmount venta = pricingService.priceFor(p);
+        PricedAmount sale = pricingService.priceFor(p);
         return PodBlankProduct.builder().id(p.getId()).slug(p.getSlug()).title(title).mainImage(image)
-                .price(venta.displayAmount()).currency(venta.displayCurrency()).build();
+                .price(sale.displayAmount()).currency(sale.displayCurrency()).build();
     }
 }

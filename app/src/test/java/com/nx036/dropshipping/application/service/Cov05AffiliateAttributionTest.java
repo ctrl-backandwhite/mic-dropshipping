@@ -130,14 +130,14 @@ class Cov05AffiliateAttributionTest {
     @NullAndEmptySource
     @ValueSource(strings = {"   "})
     @DisplayName("sin código en la URL no se atribuye nada")
-    void sinCodigoNoSeAtribuyeNada(String code) {
+    void withoutACodeNothingIsAttributed(String code) {
         assertThat(service.recordClick(code, VISITOR)).isEmpty();
         verify(attrRepo, never()).save(any());
     }
 
     @Test
     @DisplayName("un código que no existe no atribuye ni suma clics")
-    void unCodigoDesconocidoNoAtribuye() {
+    void anUnknownCodeDoesNotAttribute() {
         when(codeRepo.findByCodeIgnoreCase("nope")).thenReturn(Optional.empty());
 
         assertThat(service.recordClick("nope", VISITOR)).isEmpty();
@@ -147,7 +147,7 @@ class Cov05AffiliateAttributionTest {
 
     @Test
     @DisplayName("un código desactivado deja de atribuir aunque siga circulando por ahí")
-    void unCodigoDesactivadoNoAtribuye() {
+    void aDeactivatedCodeDoesNotAttribute() {
         when(codeRepo.findByCodeIgnoreCase("ref-1")).thenReturn(Optional.of(referralCode(affiliate("ACTIVE"), false)));
 
         assertThat(service.recordClick("ref-1", VISITOR)).isEmpty();
@@ -156,7 +156,7 @@ class Cov05AffiliateAttributionTest {
 
     @Test
     @DisplayName("un afiliado suspendido no atribuye clics")
-    void unAfiliadoSuspendidoNoAtribuye() {
+    void aSuspendedAffiliateDoesNotAttribute() {
         when(codeRepo.findByCodeIgnoreCase("ref-1"))
                 .thenReturn(Optional.of(referralCode(affiliate("SUSPENDED"), true)));
 
@@ -166,7 +166,7 @@ class Cov05AffiliateAttributionTest {
 
     @Test
     @DisplayName("un clic válido suma al contador y abre la atribución con la ventana configurada")
-    void unClicValidoAbreLaAtribucionConSuVentana() {
+    void aValidClickOpensAttributionWithItsWindow() {
         AffiliateReferralCodeEntity code = referralCode(affiliate("ACTIVE"), true);
         when(codeRepo.findByCodeIgnoreCase("ref-1")).thenReturn(Optional.of(code));
         when(attrRepo.findTopByVisitorTokenAndExpiresAtAfterOrderByClickedAtDesc(any(), any()))
@@ -186,7 +186,7 @@ class Cov05AffiliateAttributionTest {
 
     @Test
     @DisplayName("recargar la página con el mismo enlace no infla los clics ni duplica la atribución")
-    void losClicsRepetidosDelMismoVisitanteNoInflanElContador() {
+    void repeatedClicksFromTheSameVisitorDoNotInflateTheCounter() {
         AffiliateReferralCodeEntity code = referralCode(affiliate("ACTIVE"), true);
         when(codeRepo.findByCodeIgnoreCase("ref-1")).thenReturn(Optional.of(code));
         AffiliateAttributionEntity recent = AffiliateAttributionEntity.builder().referralCodeId(CODE_ID)
@@ -205,7 +205,7 @@ class Cov05AffiliateAttributionTest {
 
     @Test
     @DisplayName("el mismo visitante con el enlace de OTRO afiliado sí abre atribución nueva (último clic)")
-    void elClicDeOtroCodigoDelMismoVisitanteSiAtribuye() {
+    void aClickOnAnotherCodeBySameVisitorDoesAttribute() {
         AffiliateReferralCodeEntity code = referralCode(affiliate("ACTIVE"), true);
         when(codeRepo.findByCodeIgnoreCase("ref-1")).thenReturn(Optional.of(code));
         AffiliateAttributionEntity fromAnotherCode = AffiliateAttributionEntity.builder()
@@ -224,7 +224,7 @@ class Cov05AffiliateAttributionTest {
 
     @Test
     @DisplayName("un clic anterior a la ventana de deduplicación cuenta como clic nuevo")
-    void unClicFueraDeLaVentanaDeDeduplicacionCuentaComoNuevo() {
+    void aClickOutsideTheDedupWindowCountsAsNew() {
         AffiliateReferralCodeEntity code = referralCode(affiliate("ACTIVE"), true);
         when(codeRepo.findByCodeIgnoreCase("ref-1")).thenReturn(Optional.of(code));
         AffiliateAttributionEntity old = AffiliateAttributionEntity.builder().referralCodeId(CODE_ID)
@@ -241,7 +241,7 @@ class Cov05AffiliateAttributionTest {
 
     @Test
     @DisplayName("sin cookie de visitante el clic se registra igual (no se puede deduplicar)")
-    void sinCookieDeVisitanteElClicSeRegistraIgual() {
+    void withoutVisitorCookieTheClickIsStillRecorded() {
         AffiliateReferralCodeEntity code = referralCode(affiliate("ACTIVE"), true);
         when(codeRepo.findByCodeIgnoreCase("ref-1")).thenReturn(Optional.of(code));
 
@@ -254,7 +254,7 @@ class Cov05AffiliateAttributionTest {
 
     @Test
     @DisplayName("al registrarse, el visitante queda vinculado a la atribución viva")
-    void alRegistrarseElVisitanteQuedaVinculado() {
+    void onSignupTheVisitorIsLinked() {
         AffiliateAttributionEntity attr = AffiliateAttributionEntity.builder().referralCodeId(CODE_ID)
                 .affiliateId(AFFILIATE_ID).visitorToken(VISITOR).clickedAt(Instant.now())
                 .expiresAt(Instant.now().plus(Duration.ofDays(30))).build();
@@ -270,7 +270,7 @@ class Cov05AffiliateAttributionTest {
 
     @Test
     @DisplayName("nadie se auto-refiere: el afiliado que pincha su propio enlace no se vincula")
-    void nadieSeAutoRefiere() {
+    void nobodyRefersThemselves() {
         AffiliateAttributionEntity attr = AffiliateAttributionEntity.builder().referralCodeId(CODE_ID)
                 .affiliateId(AFFILIATE_ID).visitorToken(VISITOR).clickedAt(Instant.now())
                 .expiresAt(Instant.now().plus(Duration.ofDays(30))).build();
@@ -286,7 +286,7 @@ class Cov05AffiliateAttributionTest {
 
     @Test
     @DisplayName("sin cookie o sin usuario no hay nada que vincular")
-    void sinCookieOSinUsuarioNoHayNadaQueVincular() {
+    void withoutCookieOrUserThereIsNothingToLink() {
         service.bindVisitorToUser(null, CUSTOMER_ID);
         service.bindVisitorToUser("   ", CUSTOMER_ID);
         service.bindVisitorToUser(VISITOR, null);
@@ -296,7 +296,7 @@ class Cov05AffiliateAttributionTest {
 
     @Test
     @DisplayName("si el afiliado de la atribución ya no existe, el cliente se vincula igual (no es auto-referido)")
-    void unaAtribucionDeAfiliadoBorradoSiVinculaAlCliente() {
+    void anAttributionOfADeletedAffiliateDoesLinkTheCustomer() {
         AffiliateAttributionEntity attr = AffiliateAttributionEntity.builder().referralCodeId(CODE_ID)
                 .affiliateId(AFFILIATE_ID).visitorToken(VISITOR).clickedAt(Instant.now())
                 .expiresAt(Instant.now().plus(Duration.ofDays(30))).build();
@@ -324,9 +324,9 @@ class Cov05AffiliateAttributionTest {
     /** El plazo corre desde la ENTREGA: contarlo desde el alta pagaría comisiones de pedidos aún sin llegar. */
     @Test
     @DisplayName("se aprueban las comisiones de lo entregado antes del periodo de devolución")
-    void soloSeApruebanLasComisionesVencidas() {
+    void onlyDueCommissionsAreApproved() {
         AffiliateCommissionEntity due = commission("PENDING", Instant.now().minus(Duration.ofDays(20)), 500);
-        when(commissionRepo.pendientesEntregadasAntesDe(any())).thenReturn(List.of(due));
+        when(commissionRepo.pendingDeliveredBefore(any())).thenReturn(List.of(due));
         when(affiliateRepo.findById(AFFILIATE_ID)).thenReturn(Optional.of(affiliate("ACTIVE")));
         when(userRepository.findById(OWNER_ID)).thenReturn(Optional.of(affiliate("ACTIVE").getUser()));
 
@@ -334,16 +334,16 @@ class Cov05AffiliateAttributionTest {
 
         assertThat(due.getStatus()).isEqualTo("APPROVED");
         assertThat(due.getApprovedAt()).isNotNull();
-        ArgumentCaptor<Instant> corte = ArgumentCaptor.forClass(Instant.class);
-        verify(commissionRepo).pendientesEntregadasAntesDe(corte.capture());
-        assertThat(corte.getValue()).isBefore(Instant.now().minus(Duration.ofDays(1)));
+        ArgumentCaptor<Instant> cutoff = ArgumentCaptor.forClass(Instant.class);
+        verify(commissionRepo).pendingDeliveredBefore(cutoff.capture());
+        assertThat(cutoff.getValue()).isBefore(Instant.now().minus(Duration.ofDays(1)));
     }
 
     /* ===================== revisión antifraude ===================== */
 
     @Test
     @DisplayName("solo se puede resolver una comisión que esté en REVIEW")
-    void soloSePuedeResolverUnaComisionEnRevision() {
+    void onlyACommissionUnderReviewCanBeResolved() {
         AffiliateCommissionEntity pending = commission("PENDING", Instant.now(), 500);
         when(commissionRepo.findById(pending.getId())).thenReturn(Optional.of(pending));
         UUID id = pending.getId();
@@ -354,7 +354,7 @@ class Cov05AffiliateAttributionTest {
 
     @Test
     @DisplayName("resolver una comisión que no existe falla")
-    void resolverUnaComisionInexistenteFalla() {
+    void resolvingAMissingCommissionFails() {
         UUID id = UUID.randomUUID();
         when(commissionRepo.findById(id)).thenReturn(Optional.empty());
 
@@ -363,7 +363,7 @@ class Cov05AffiliateAttributionTest {
 
     @Test
     @DisplayName("aprobar la revisión deja la comisión aprobada y sella la fecha")
-    void aprobarLaRevisionSellaLaFecha() {
+    void approvingTheReviewStampsTheDate() {
         AffiliateCommissionEntity review = commission("REVIEW", Instant.now(), 500);
         when(commissionRepo.findById(review.getId())).thenReturn(Optional.of(review));
 
@@ -376,7 +376,7 @@ class Cov05AffiliateAttributionTest {
 
     @Test
     @DisplayName("rechazar la revisión resta lo devengado al afiliado")
-    void rechazarLaRevisionRestaLoDevengado() {
+    void rejectingTheReviewSubtractsTheAccrued() {
         AffiliateCommissionEntity review = commission("REVIEW", Instant.now(), 500);
         when(commissionRepo.findById(review.getId())).thenReturn(Optional.of(review));
         AffiliateEntity a = affiliate("ACTIVE");
@@ -392,7 +392,7 @@ class Cov05AffiliateAttributionTest {
 
     @Test
     @DisplayName("lo devengado nunca queda en negativo al rechazar una revisión")
-    void loDevengadoNuncaQuedaEnNegativo() {
+    void accruedAmountNeverGoesNegative() {
         AffiliateCommissionEntity review = commission("REVIEW", Instant.now(), 5000);
         when(commissionRepo.findById(review.getId())).thenReturn(Optional.of(review));
         AffiliateEntity a = affiliate("ACTIVE");
@@ -408,7 +408,7 @@ class Cov05AffiliateAttributionTest {
 
     @Test
     @DisplayName("las consultas del panel delegan en el repositorio sin filtrar de más")
-    void lasConsultasDelPanelDeleganEnElRepositorio() {
+    void panelQueriesDelegateToTheRepository() {
         AffiliateCommissionEntity c = commission("APPROVED", Instant.now(), 300);
         when(commissionRepo.findByAffiliateIdOrderByCreatedAtDesc(AFFILIATE_ID)).thenReturn(List.of(c));
         when(conversionRepo.findByAffiliateIdOrderByCreatedAtDesc(AFFILIATE_ID)).thenReturn(List.of());
@@ -427,7 +427,7 @@ class Cov05AffiliateAttributionTest {
 
     @Test
     @DisplayName("la comisión rechazada en revisión guarda su nota para la auditoría")
-    void laComisionRechazadaGuardaNotaDeAuditoria() {
+    void aRejectedCommissionStoresAnAuditNote() {
         AffiliateCommissionEntity review = commission("REVIEW", Instant.now(), 500);
         when(commissionRepo.findById(review.getId())).thenReturn(Optional.of(review));
         when(affiliateRepo.findById(AFFILIATE_ID)).thenReturn(Optional.of(affiliate("ACTIVE")));

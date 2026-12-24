@@ -62,7 +62,7 @@ class CaptchaServiceTest {
     }
 
     @Test
-    void retoLegitimoSeResuelveYValidaUnaSolaVez() {
+    void aLegitimateChallengeIsSolvedAndValidOnlyOnce() {
         CaptchaService s = service(2000, 300, true);
         String payload = solve(s.createChallenge());
 
@@ -73,25 +73,25 @@ class CaptchaServiceTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void unaSolucionGastadaEnUnaReplicaNoValeEnLasDemas() {
-        Set<String> gastadas = new HashSet<>();
+    void aSolutionSpentOnOneReplicaIsInvalidOnTheOthers() {
+        Set<String> spentOnes = new HashSet<>();
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
-        ValueOperations<String, String> valores = mock(ValueOperations.class);
-        when(redis.opsForValue()).thenReturn(valores);
-        when(valores.setIfAbsent(anyString(), anyString(), any(Duration.class)))
-                .thenAnswer(i -> gastadas.add(i.getArgument(0)));
-        CaptchaService una = service(2000, 300, true);
-        CaptchaService otra = service(2000, 300, true);
-        ReflectionTestUtils.setField(una, "redis", redis);
-        ReflectionTestUtils.setField(otra, "redis", redis);
-        String payload = solve(una.createChallenge());
+        ValueOperations<String, String> values = mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(values);
+        when(values.setIfAbsent(anyString(), anyString(), any(Duration.class)))
+                .thenAnswer(i -> spentOnes.add(i.getArgument(0)));
+        CaptchaService one = service(2000, 300, true);
+        CaptchaService other = service(2000, 300, true);
+        ReflectionTestUtils.setField(one, "redis", redis);
+        ReflectionTestUtils.setField(other, "redis", redis);
+        String payload = solve(one.createChallenge());
 
-        assertThat(una.verify(payload)).isTrue();
-        assertThat(otra.verify(payload)).isFalse();
+        assertThat(one.verify(payload)).isTrue();
+        assertThat(other.verify(payload)).isFalse();
     }
 
     @Test
-    void sinRedisDisponibleSigueValiendoUnaSolaVezEnEstaReplica() {
+    void withoutRedisItIsStillSingleUseOnThisReplica() {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
         when(redis.opsForValue()).thenThrow(new QueryTimeoutException("caído"));
         CaptchaService s = service(2000, 300, true);
@@ -103,7 +103,7 @@ class CaptchaServiceTest {
     }
 
     @Test
-    void numeroManipuladoNoValida() {
+    void aTamperedNumberIsInvalid() {
         CaptchaService s = service(2000, 300, true);
         String payload = solve(s.createChallenge());
         String tampered = new String(Base64.getDecoder().decode(payload), StandardCharsets.UTF_8)
@@ -112,7 +112,7 @@ class CaptchaServiceTest {
     }
 
     @Test
-    void firmaManipuladaNoValida() {
+    void aTamperedSignatureIsInvalid() {
         CaptchaService s = service(2000, 300, true);
         CaptchaChallengeDtoOut c = s.createChallenge();
         String json = new String(Base64.getDecoder().decode(solve(c)), StandardCharsets.UTF_8).replace(c.signature(),
@@ -121,20 +121,20 @@ class CaptchaServiceTest {
     }
 
     @Test
-    void retoCaducadoNoValida() {
+    void anExpiredChallengeIsInvalid() {
         CaptchaService s = service(2000, -10, true); // 'expires' ya en el pasado al crearlo
         assertThat(s.verify(solve(s.createChallenge()))).isFalse();
     }
 
     @Test
-    void deshabilitadoAceptaCualquierCosa() {
+    void disabledAcceptsAnything() {
         CaptchaService s = service(2000, 300, false);
         assertThat(s.verify(null)).isTrue();
         assertThat(s.verify("basura")).isTrue();
     }
 
     @Test
-    void payloadVacioONuloNoValidaCuandoEstaActivo() {
+    void anEmptyOrNullPayloadIsInvalidWhenActive() {
         CaptchaService s = service(2000, 300, true);
         assertThat(s.verify(null)).isFalse();
         assertThat(s.verify("")).isFalse();

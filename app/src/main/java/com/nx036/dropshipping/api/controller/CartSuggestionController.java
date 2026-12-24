@@ -29,29 +29,29 @@ public class CartSuggestionController {
     @PostMapping
     @Operation(summary = "Productos que no suman arancel y apenas suman envío al carrito actual")
     public ResponseEntity<CartSuggestionsDtoOut> suggest(@Valid @RequestBody CartSuggestionsDtoIn body) {
-        List<CartSuggestionService.Linea> carrito = body.getItems().stream()
+        List<CartSuggestionService.Linea> cart = body.getItems().stream()
                 .map(l -> new CartSuggestionService.Linea(l.getProductId(), l.getVariantId(), l.getQuantity()))
                 .toList();
-        CartSuggestionService.Sugerencias resultado = suggestions.para(carrito, body.getLang());
-        return ResponseEntity.ok(CartSuggestionsDtoOut.builder().gramosLibres(resultado.gramosLibres())
-                .otroBultoFormatted(resultado.otroBultoFormatted()).parcel(paquete(resultado.paquete()))
-                .items(resultado.items().stream()
+        CartSuggestionService.Suggestions result = suggestions.forTarget(cart, body.getLang());
+        return ResponseEntity.ok(CartSuggestionsDtoOut.builder().gramosLibres(result.freeGrams())
+                .otroBultoFormatted(result.extraParcelFormatted()).parcel(packageBox(result.packageBox()))
+                .items(result.items().stream()
                         .map(s -> CartSuggestionDtoOut.builder().id(s.id()).slug(s.slug()).title(s.title())
                                 .image(s.image()).dutyExtraFormatted(s.dutyExtraFormatted())
                                 .shippingExtraFormatted(s.shippingExtraFormatted())
-                                .shippingAloneFormatted(s.shippingAloneFormatted()).motivo(s.motivo())
-                                .weightGrams(s.pesoGramos()).hasVariants(s.conVariantes()).shippingEffect(s.efecto())
-                                .shippingDeltaFormatted(s.diferenciaFormatted())
-                                .dutyDeltaFormatted(s.arancelExtraFormatted()).build())
+                                .shippingAloneFormatted(s.shippingAloneFormatted()).motivo(s.reason())
+                                .weightGrams(s.weightGrams()).hasVariants(s.withVariants()).shippingEffect(s.effect())
+                                .shippingDeltaFormatted(s.differenceFormatted())
+                                .dutyDeltaFormatted(s.extraDutyFormatted()).build())
                         .toList())
                 .build());
     }
 
-    private static CartParcelDtoOut paquete(CartSuggestionService.Paquete p) {
+    private static CartParcelDtoOut packageBox(CartSuggestionService.PackageBox p) {
         return p == null
                 ? null
-                : CartParcelDtoOut.builder().weightGrams(p.pesoGramos()).parcels(p.bultos()).freeGrams(p.gramosLibres())
-                        .capacityGrams(p.capacidadGramos()).freeShipping(p.envioGratis())
-                        .shippingFormatted(p.envioFormatted()).sameCostGrams(p.gramosSinPagarMas()).build();
+                : CartParcelDtoOut.builder().weightGrams(p.weightGrams()).parcels(p.parcels()).freeGrams(p.freeGrams())
+                        .capacityGrams(p.capacityGrams()).freeShipping(p.envioGratis())
+                        .shippingFormatted(p.envioFormatted()).sameCostGrams(p.gramsWithoutPayingMore()).build();
     }
 }

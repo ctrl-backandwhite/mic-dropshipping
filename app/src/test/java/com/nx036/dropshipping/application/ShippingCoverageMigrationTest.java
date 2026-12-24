@@ -38,8 +38,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ShippingCoverageMigrationTest {
 
     private static final Path CHANGELOG = Path.of("src/main/resources/db/changelog");
-    private static final Path SIEMBRA = CHANGELOG.resolve("schema-v85-yunexpress-shipping-coverage.sql");
-    private static final Path RECORTE = CHANGELOG.resolve("schema-v130-cobertura-real-yunexpress.sql");
+    private static final Path SEED = CHANGELOG.resolve("schema-v85-yunexpress-shipping-coverage.sql");
+    private static final Path TRIM = CHANGELOG.resolve("schema-v130-cobertura-real-yunexpress.sql");
 
     /**
      * Los 45 destinos con entrega documentada por el transportista: la Unión Europea completa, el Espacio
@@ -47,53 +47,53 @@ class ShippingCoverageMigrationTest {
      * cita por su nombre, los tres de Oriente Medio con operación declarada, y Australia y Nueva Zelanda.
      * Puerto Rico entra porque su última milla es USPS, que el transportista documenta expresamente.
      */
-    private static final Set<String> ESPERADOS = new TreeSet<>(
+    private static final Set<String> EXPECTED = new TreeSet<>(
             Set.of("AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT",
                     "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "NO", "LI", "GB", "CH", "US",
                     "CA", "MX", "PR", "BR", "AR", "CL", "CO", "AE", "SA", "IL", "AU", "NZ"));
 
     @Test
     @DisplayName("tras el recorte quedan exactamente los destinos con entrega documentada")
-    void laCoberturaResultanteEsLaDocumentada() throws IOException {
-        Set<String> sembrados = paisesSembrados();
-        Set<String> retirados = paisesRetirados();
+    void theResultingCoverageIsTheDocumentedOne() throws IOException {
+        Set<String> seeded = seededCountries();
+        Set<String> withdrawn = withdrawnCountries();
 
-        Set<String> quedan = new TreeSet<>(sembrados);
-        quedan.removeAll(retirados);
+        Set<String> quedan = new TreeSet<>(seeded);
+        quedan.removeAll(withdrawn);
 
         // Se comparan como conjuntos ordenados para que el mensaje de fallo diga qué código sobra o falta;
         // con 45 elementos, un «expected X but was Y» sin ordenar no se puede leer.
         assertThat(quedan).as("destinos que la tienda anunciaría tras aplicar la v130")
-                .containsExactlyElementsOf(ESPERADOS);
+                .containsExactlyElementsOf(EXPECTED);
     }
 
     @Test
     @DisplayName("el recorte no menciona ningún país que no estuviera sembrado")
-    void elRecorteNoTocaPaisesInexistentes() throws IOException {
+    void theTrimDoesNotTouchNonExistentCountries() throws IOException {
         // Un código en el UPDATE que no exista en la siembra no falla en Postgres —el UPDATE afecta a cero
         // filas— pero delata que la lista se escribió a mano contra una idea equivocada de qué había.
-        assertThat(paisesRetirados()).as("países del recorte que no estaban en la cobertura")
-                .isSubsetOf(paisesSembrados());
+        assertThat(withdrawnCountries()).as("países del recorte que no estaban en la cobertura")
+                .isSubsetOf(seededCountries());
     }
 
     @Test
     @DisplayName("la migración declara el mismo total que realmente deja")
-    void elTotalDeclaradoCuadra() throws IOException {
+    void theDeclaredTotalAddsUp() throws IOException {
         // La v130 lleva su propia comprobación (`RAISE EXCEPTION` si no quedan 45). Si alguien cambia la
         // lista y olvida ese número, el despliegue reventaría en el entorno más inoportuno; mejor aquí.
-        Matcher m = Pattern.compile("se esperaban (\\d+)").matcher(Files.readString(RECORTE, StandardCharsets.UTF_8));
+        Matcher m = Pattern.compile("se esperaban (\\d+)").matcher(Files.readString(TRIM, StandardCharsets.UTF_8));
         assertThat(m.find()).as("la v130 debe declarar cuántos destinos espera").isTrue();
 
-        Set<String> quedan = new TreeSet<>(paisesSembrados());
-        quedan.removeAll(paisesRetirados());
+        Set<String> quedan = new TreeSet<>(seededCountries());
+        quedan.removeAll(withdrawnCountries());
         assertThat(Integer.parseInt(m.group(1))).as("total declarado en la migración").isEqualTo(quedan.size());
     }
 
     /** Códigos de país de los {@code VALUES} de la siembra: {@code (gen_random_uuid(),'ES','España',…)}. */
-    private Set<String> paisesSembrados() throws IOException {
+    private Set<String> seededCountries() throws IOException {
         Set<String> out = new LinkedHashSet<>();
         Matcher m = Pattern.compile("gen_random_uuid\\(\\),\\s*'([A-Z]{2})'")
-                .matcher(Files.readString(SIEMBRA, StandardCharsets.UTF_8));
+                .matcher(Files.readString(SEED, StandardCharsets.UTF_8));
         while (m.find()) {
             out.add(m.group(1));
         }
@@ -101,8 +101,8 @@ class ShippingCoverageMigrationTest {
     }
 
     /** Códigos del {@code IN (…)} del recorte, ignorando los comentarios que lo acompañan. */
-    private Set<String> paisesRetirados() throws IOException {
-        String sql = Files.readString(RECORTE, StandardCharsets.UTF_8);
+    private Set<String> withdrawnCountries() throws IOException {
+        String sql = Files.readString(TRIM, StandardCharsets.UTF_8);
         String lista = sql.substring(sql.indexOf("country_code IN ("), sql.indexOf(");"));
         // Fuera los comentarios: llevan palabras en mayúsculas (AE, SA, IL) que si no se colarían como
         // países retirados — y son justo los que SÍ se quedan.

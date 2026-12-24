@@ -202,9 +202,9 @@ public class StripeService {
                 .putMetadata(PURPOSE, "order").putMetadata("orderId", orderId).putMetadata("paymentId", paymentId)
                 .build();
         // Una clave por pago: si la petición se repite, Stripe devuelve el mismo cobro en vez de hacer otro.
-        RequestOptions unaSolaVez = RequestOptions.builder().setIdempotencyKey("order-card-" + paymentId).build();
+        RequestOptions onlyOnce = RequestOptions.builder().setIdempotencyKey("order-card-" + paymentId).build();
         try {
-            PaymentIntent pi = PaymentIntent.create(params, unaSolaVez);
+            PaymentIntent pi = PaymentIntent.create(params, onlyOnce);
             return new OffSessionResult(pi.getId(), pi.getStatus(), pi.getClientSecret());
         } catch (CardException e) {
             PaymentIntent pi = e.getStripeError() != null ? e.getStripeError().getPaymentIntent() : null;

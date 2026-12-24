@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
 public final class BulkProductFields {
 
     /** El país de origen es obligatorio y siempre China: sin él, el producto abre su propia línea de aduana. */
-    private static final String ORIGEN_POR_DEFECTO = "CN";
+    private static final String DEFAULT_ORIGIN = "CN";
 
     /** Lo que admite la columna de descripción corta. */
     public static final int MAX_SHORT_DESCRIPTION = 2000;
@@ -40,7 +40,7 @@ public final class BulkProductFields {
     private static final int MAX_SHIP_FROM = 120;
 
     /** Para pasar un importe a porcentaje. */
-    private static final BigDecimal CIEN = new BigDecimal("100");
+    private static final BigDecimal HUNDRED = new BigDecimal("100");
 
     private BulkProductFields() {
     }
@@ -67,26 +67,26 @@ public final class BulkProductFields {
      *       producto nuevo, lo que había es nulo, o sea hereda.
      * </ul>
      */
-    public static void applyWarehouseServices(ProductEntity p, BulkProductDtoIn r, OrigenDeFicha origen) {
-        if (r.getEtiquetadoCny() != null || origen.loRecibidoManda()) {
-            p.setEtiquetadoCny(r.getEtiquetadoCny());
+    public static void applyWarehouseServices(ProductEntity p, BulkProductDtoIn r, SheetOrigin origen) {
+        if (r.getEtiquetadoCny() != null || origen.receivedPrevails()) {
+            p.setLabelingCny(r.getEtiquetadoCny());
         }
-        if (r.getReempaquetadoCny() != null || origen.loRecibidoManda()) {
-            p.setReempaquetadoCny(r.getReempaquetadoCny());
+        if (r.getReempaquetadoCny() != null || origen.receivedPrevails()) {
+            p.setRepackagingCny(r.getReempaquetadoCny());
         }
     }
 
     /** Peso y medidas del paquete: lo que el transportista necesita para cotizar. */
     public static void applyPackageDimensions(ProductEntity p, BulkProductDtoIn r) {
-        applyPackageDimensions(p, r, OrigenDeFicha.CARGA_MANUAL);
+        applyPackageDimensions(p, r, SheetOrigin.CARGA_MANUAL);
     }
 
     /**
      * Por el bus (versión 4) las medidas llegan EXACTAS: un peso que preproducción ya no tiene deja de
      * existir también en producción, en vez de conservar el valor viejo.
      */
-    public static void applyPackageDimensions(ProductEntity p, BulkProductDtoIn r, OrigenDeFicha origen) {
-        if (origen.loRecibidoManda()) {
+    public static void applyPackageDimensions(ProductEntity p, BulkProductDtoIn r, SheetOrigin origen) {
+        if (origen.receivedPrevails()) {
             p.setPackageWeightGrams(r.getPackageWeightGrams());
             p.setLengthMm(r.getLengthMm());
             p.setWidthMm(r.getWidthMm());
@@ -112,7 +112,7 @@ public final class BulkProductFields {
      * decidir si el bulto viaja por un canal restringido.
      */
     public static void applyCustomsFields(ProductEntity p, BulkProductDtoIn r) {
-        applyCustomsFields(p, r, OrigenDeFicha.CARGA_MANUAL);
+        applyCustomsFields(p, r, SheetOrigin.CARGA_MANUAL);
     }
 
     /**
@@ -121,8 +121,8 @@ public final class BulkProductFields {
      * partida o un material que preproducción ya había corregido—. La batería es la excepción
      * obligada: la columna no admite nulo, así que vacío significa {@code NONE}.
      */
-    public static void applyCustomsFields(ProductEntity p, BulkProductDtoIn r, OrigenDeFicha origen) {
-        if (origen.loRecibidoManda()) {
+    public static void applyCustomsFields(ProductEntity p, BulkProductDtoIn r, SheetOrigin origen) {
+        if (origen.receivedPrevails()) {
             p.setCountryOfOrigin(trimOrNull(r.getCountryOfOrigin()));
             p.setHsCode(trimOrNull(r.getHsCode()));
             p.setCustomsMaterial(trimOrNull(r.getCustomsMaterial()));
@@ -133,7 +133,7 @@ public final class BulkProductFields {
         if (has(r.getCountryOfOrigin())) {
             p.setCountryOfOrigin(r.getCountryOfOrigin());
         } else if (!has(p.getCountryOfOrigin())) {
-            p.setCountryOfOrigin(ORIGEN_POR_DEFECTO);
+            p.setCountryOfOrigin(DEFAULT_ORIGIN);
         }
         if (has(r.getHsCode())) {
             p.setHsCode(r.getHsCode());
@@ -161,19 +161,19 @@ public final class BulkProductFields {
      * barrido no le gana a un proceso que escribe encima.
      *
      * <p>Mismo criterio que el nombre del proveedor: el latino GANA. Lo que entra en chino sin nada latino
-     * previo se romaniza al guardarlo ({@link RomanizadorChino#lugar}).
+     * previo se romaniza al guardarlo ({@link ChineseRomanizer#place}).
      */
-    private static boolean pisariaElLatinoConChino(String guardado, String queLlega) {
-        return guardado != null && !guardado.isBlank() && !TIENE_CHINO.matcher(guardado).find()
-                && TIENE_CHINO.matcher(queLlega).find();
+    private static boolean wouldOverwriteLatinWithChinese(String stored, String thatArrives) {
+        return stored != null && !stored.isBlank() && !TIENE_CHINO.matcher(stored).find()
+                && TIENE_CHINO.matcher(thatArrives).find();
     }
 
     public static void applyCommercialFields(ProductEntity p, BulkProductDtoIn r) {
         if (r.getCertifications() != null && !r.getCertifications().isEmpty()) {
             p.setCertifications(r.getCertifications());
         }
-        if (has(r.getShipFrom()) && !pisariaElLatinoConChino(p.getShipFrom(), r.getShipFrom())) {
-            p.setShipFrom(StringUtils.truncate(RomanizadorChino.lugar(r.getShipFrom()), MAX_SHIP_FROM));
+        if (has(r.getShipFrom()) && !wouldOverwriteLatinWithChinese(p.getShipFrom(), r.getShipFrom())) {
+            p.setShipFrom(StringUtils.truncate(ChineseRomanizer.place(r.getShipFrom()), MAX_SHIP_FROM));
         }
         if (r.getLeadTimeDays() != null) {
             p.setLeadTimeDays(r.getLeadTimeDays());
@@ -188,12 +188,12 @@ public final class BulkProductFields {
         // lo que PRE ya validó, pero una carga manual puede traer cualquier cosa.
         if (r.getStockCountries() != null) {
             p.getStockCountries().clear();
-            p.getStockCountries().addAll(PaisesDelProducto.normaliza(r.getStockCountries()));
+            p.getStockCountries().addAll(ProductCountries.normaliza(r.getStockCountries()));
         }
         if (has(r.getVideoUrl())) {
             // cambiarVideoUrl y no setVideoUrl: si la dirección es otra, deja el vídeo en cola para
             // espejarlo y descarta lo que hubiera espejado del anterior.
-            p.cambiarVideoUrl(r.getVideoUrl());
+            p.changeVideoUrl(r.getVideoUrl());
             p.setHasVideo(true);
         }
         if (r.getVideoUrls() != null && !r.getVideoUrls().isEmpty()) {
@@ -260,7 +260,7 @@ public final class BulkProductFields {
      * transportista cotice mal y reclame la diferencia después.
      */
     public static void applyVariantLogistics(ProductEntity p, BulkProductDtoIn r) {
-        applyVariantLogistics(p, r, OrigenDeFicha.CARGA_MANUAL);
+        applyVariantLogistics(p, r, SheetOrigin.CARGA_MANUAL);
     }
 
     /**
@@ -270,17 +270,17 @@ public final class BulkProductFields {
      * perdía en destino. Por el bus, además, el peso llega exacto (lo ausente se vacía) y la variante
      * lleva su {@code active}.
      */
-    public static void applyVariantLogistics(ProductEntity p, BulkProductDtoIn r, OrigenDeFicha origen) {
+    public static void applyVariantLogistics(ProductEntity p, BulkProductDtoIn r, SheetOrigin origen) {
         if (r.getVariants() == null || r.getVariants().isEmpty()) {
             return;
         }
         Map<String, BulkProductDtoIn.BulkVariant> bySku = variantsBySku(r);
-        Map<String, BulkProductDtoIn.BulkVariant> byFirma = variantsByFirma(r);
+        Map<String, BulkProductDtoIn.BulkVariant> bySignature = variantsBySignature(r);
         for (ProductVariantEntity pv : p.getVariants()) {
             BulkProductDtoIn.BulkVariant v = bySku.get(pv.getSku());
             if (v == null) {
-                String firma = FirmaDeVariante.de(pv.getOptions());
-                v = firma.isEmpty() ? null : byFirma.get(firma);
+                String signature = VariantSignature.de(pv.getOptions());
+                v = signature.isEmpty() ? null : bySignature.get(signature);
             }
             if (v != null) {
                 copyVariantLogistics(pv, v, r.getSupplierShipping(), origen);
@@ -297,26 +297,26 @@ public final class BulkProductFields {
      * <p>El producto toma el de su variante más ligera, que es el «desde» de la ficha; la variante, el de la
      * más pesada, para no cobrar de menos el envío. Un peso que ya está no se toca.
      */
-    public static void completaPesos(ProductEntity p) {
+    public static void completeWeights(ProductEntity p) {
         for (ProductVariantEntity v : p.getVariants()) {
-            if (!esPositivo(v.getWeightGrams())) {
-                v.setWeightGrams(pesoDeReferencia(p));
+            if (!isPositive(v.getWeightGrams())) {
+                v.setWeightGrams(referenceWeight(p));
             }
         }
-        if (!esPositivo(p.getWeightGrams())) {
+        if (!isPositive(p.getWeightGrams())) {
             p.setWeightGrams(p.getVariants().stream().map(ProductVariantEntity::getWeightGrams)
-                    .filter(BulkProductFields::esPositivo).min(Integer::compareTo).orElse(p.getPackageWeightGrams()));
+                    .filter(BulkProductFields::isPositive).min(Integer::compareTo).orElse(p.getPackageWeightGrams()));
         }
     }
 
     /** El peso de la variante más pesada y, si ninguna lo tiene, el del producto; nulo si no hay ninguno. */
-    public static Integer pesoDeReferencia(ProductEntity p) {
-        return p.getVariants().stream().map(ProductVariantEntity::getWeightGrams).filter(BulkProductFields::esPositivo)
+    public static Integer referenceWeight(ProductEntity p) {
+        return p.getVariants().stream().map(ProductVariantEntity::getWeightGrams).filter(BulkProductFields::isPositive)
                 .max(Integer::compareTo)
-                .orElse(esPositivo(p.getWeightGrams()) ? p.getWeightGrams() : p.getPackageWeightGrams());
+                .orElse(isPositive(p.getWeightGrams()) ? p.getWeightGrams() : p.getPackageWeightGrams());
     }
 
-    private static boolean esPositivo(Integer valor) {
+    private static boolean isPositive(Integer valor) {
         return valor != null && valor > 0;
     }
 
@@ -371,20 +371,20 @@ public final class BulkProductFields {
         if (r.getSurchargePct() != null) {
             return r.getSurchargePct();
         }
-        BigDecimal importeViejo = r.getSurchargeCny();
-        if (importeViejo == null) {
+        BigDecimal oldAmount = r.getSurchargeCny();
+        if (oldAmount == null) {
             return null;
         }
         // Un cero explícito NO necesita la base para convertirse: cero por ciento de cualquier coste es
         // cero. Sin este atajo, un JSON viejo que borra el recargo mandando 0 y sin precio no lo borraba.
-        if (importeViejo.signum() == 0) {
+        if (oldAmount.signum() == 0) {
             return BigDecimal.ZERO;
         }
         BigDecimal base = r.getPrice();
         if (base == null || base.signum() <= 0) {
             return null;
         }
-        return importeViejo.multiply(CIEN).divide(base, 3, RoundingMode.HALF_UP);
+        return oldAmount.multiply(HUNDRED).divide(base, 3, RoundingMode.HALF_UP);
     }
 
     /**
@@ -400,11 +400,11 @@ public final class BulkProductFields {
      *
      * @param anteriores recargos que tenían los tramos de este producto, por {@code minQty}
      */
-    public static BigDecimal tierSurcharge(Map<Integer, BigDecimal> anteriores, int minQty, BigDecimal delBulk) {
-        if (delBulk != null) {
-            return delBulk;
+    public static BigDecimal tierSurcharge(Map<Integer, BigDecimal> previous, int minQty, BigDecimal fromBulk) {
+        if (fromBulk != null) {
+            return fromBulk;
         }
-        return anteriores != null ? anteriores.get(minQty) : null;
+        return previous != null ? previous.get(minQty) : null;
     }
 
     /** Índice SKU → variante de la fila. Una variante sin SKU no se puede emparejar, así que se descarta. */
@@ -444,24 +444,24 @@ public final class BulkProductFields {
      * Índice firma de opciones → variante de la fila. Si dos variantes de la fila firman igual manda la
      * primera: son la misma combinación y no hay forma de saber cuál es cuál.
      */
-    private static Map<String, BulkProductDtoIn.BulkVariant> variantsByFirma(BulkProductDtoIn r) {
-        Map<String, BulkProductDtoIn.BulkVariant> byFirma = new HashMap<>();
+    private static Map<String, BulkProductDtoIn.BulkVariant> variantsBySignature(BulkProductDtoIn r) {
+        Map<String, BulkProductDtoIn.BulkVariant> bySignature = new HashMap<>();
         for (BulkProductDtoIn.BulkVariant v : r.getVariants()) {
-            String firma = FirmaDeVariante.de(v.getOptionValues());
-            if (!firma.isEmpty()) {
-                byFirma.putIfAbsent(firma, v);
+            String signature = VariantSignature.de(v.getOptionValues());
+            if (!signature.isEmpty()) {
+                bySignature.putIfAbsent(signature, v);
             }
         }
-        return byFirma;
+        return bySignature;
     }
 
     /** Copia campo a campo; cada uno sólo si la fila lo trae, porque un null es "no hablo de esto". */
     private static void copyVariantLogistics(ProductVariantEntity pv, BulkProductDtoIn.BulkVariant v,
-            BulkProductDtoIn.BulkSupplierShipping delProducto, OrigenDeFicha origen) {
+            BulkProductDtoIn.BulkSupplierShipping ofProduct, SheetOrigin origen) {
         if (has(v.getSupplierSkuId())) {
             pv.setSupplierSkuId(v.getSupplierSkuId());
         }
-        if (origen.loRecibidoManda()) {
+        if (origen.receivedPrevails()) {
             // Por el bus el peso y las medidas de la variante son EXACTOS: lo que la variante no tiene en
             // preproducción no puede quedarse con el valor viejo de producción.
             pv.setWeightGrams(v.getWeightGrams());
@@ -479,7 +479,7 @@ public final class BulkProductFields {
         }
         // La del producto PRIMERO y la de la variante encima: la tarifa es del proveedor, así que
         // la variante que no declara la suya hereda la de su producto, y la que la declara manda.
-        copySupplierRate(pv, delProducto);
+        copySupplierRate(pv, ofProduct);
         copySupplierRate(pv, v.getSupplierShipping());
     }
 
@@ -545,7 +545,7 @@ public final class BulkProductFields {
         vv.getTranslations().clear();
         for (Map.Entry<String, String> e : trMap.entrySet()) {
             if (has(e.getKey()) && has(e.getValue())) {
-                String idioma = e.getKey().trim().toLowerCase();
+                String language = e.getKey().trim().toLowerCase();
                 // Si el ORIGINAL chino es un patrón conocido —una talla con su largo interior, un lote
                 // de pares—, manda la forma canónica y no lo que devolvió el traductor. El chino es
                 // uniforme y el traductor no: el mismo «26码内长16.7» llegaba de treinta formas por
@@ -556,10 +556,10 @@ public final class BulkProductFields {
                 //
                 // Y se hace al ENTRAR, no al pintar: en la vista dejaría al buscador, al export y al
                 // bus viendo el texto viejo.
-                String texto = TallaCanonica.para(vv.getValueZh(), idioma)
-                        .orElseGet(() -> TextoTraducido.normaliza(e.getValue(), idioma));
+                String text = CanonicalSize.forTarget(vv.getValueZh(), language)
+                        .orElseGet(() -> TranslatedText.normaliza(e.getValue(), language));
                 vv.getTranslations().add(
-                        VariantValueTranslationEntity.builder().variantValue(vv).language(idioma).value(texto).build());
+                        VariantValueTranslationEntity.builder().variantValue(vv).language(language).value(text).build());
             }
         }
     }
@@ -592,7 +592,7 @@ public final class BulkProductFields {
             existing.setTitle(tr.getTitle().trim());
             boolean chino = "zh".equals(language);
             String shortDesc = chino
-                    ? TextoDeFichaChina.elegir(
+                    ? ChineseProductSheetText.choose(
                             Texts.firstNonBlankOr(null, tr.getShortDescription(), tr.getDescription()),
                             existing.getShortDescription(), tr.getTitle())
                     : Texts.firstNonBlankOr(tr.getTitle(), tr.getShortDescription(), tr.getDescription());
@@ -600,7 +600,7 @@ public final class BulkProductFields {
             existing.setShortDescription(StringUtils.truncate(shortDesc, MAX_SHORT_DESCRIPTION));
             String desc = tr.getDescription() != null ? tr.getDescription().trim() : shortDesc;
             existing.setDescription(
-                    chino ? TextoDeFichaChina.elegir(tr.getDescription(), existing.getDescription(), shortDesc) : desc);
+                    chino ? ChineseProductSheetText.choose(tr.getDescription(), existing.getDescription(), shortDesc) : desc);
         }
     }
 }

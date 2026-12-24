@@ -80,5 +80,5 @@ public class ProductImageEntity extends BaseEntity {
      * después, sobre una imagen que ya se está sirviendo.
      */
     @Column(name = "comprimida_en")
-    private Instant comprimidaEn;
+    private Instant compressedAt;
 }

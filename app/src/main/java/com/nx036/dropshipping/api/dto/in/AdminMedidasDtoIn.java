@@ -14,13 +14,13 @@ import java.util.UUID;
  * @param paquete   medidas del paquete, que son las que cotizan el envío; nulo = no se tocan
  * @param variantes filas cambiadas; nulo o vacío = ninguna
  */
-public record AdminMedidasDtoIn(@Schema(description = "Package dimensions; absent = unchanged") Paquete paquete,
-        @Schema(description = "Changed variants, with their final values") @Size(max = 2000) List<@NotNull Variante> variantes) {
+public record AdminMedidasDtoIn(@Schema(description = "Package dimensions; absent = unchanged") PackageBox paquete,
+        @Schema(description = "Changed variants, with their final values") @Size(max = 2000) List<@NotNull VariantData> variantes) {
 
-    public record Paquete(Integer lengthMm, Integer widthMm, Integer heightMm) {
+    public record PackageBox(Integer lengthMm, Integer widthMm, Integer heightMm) {
     }
 
     /** El peso es obligatorio; una medida nula queda vacía. */
-    public record Variante(UUID id, Integer weightGrams, Integer lengthMm, Integer widthMm, Integer heightMm) {
+    public record VariantData(UUID id, Integer weightGrams, Integer lengthMm, Integer widthMm, Integer heightMm) {
     }
 }

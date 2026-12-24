@@ -24,16 +24,16 @@ public record ProductIngestedEvent(UUID productId, String slug, String source, S
      *         ilegible en el tema no puede convertirse en un reintento eterno, que es justo lo que
      *         se viene a arreglar.
      */
-    public static ProductIngestedEvent desde(Map<String, Object> mensaje) {
-        if (mensaje == null) {
+    public static ProductIngestedEvent from(Map<String, Object> message) {
+        if (message == null) {
             return null;
         }
-        UUID id = uuid(mensaje.get("productId"));
+        UUID id = uuid(message.get("productId"));
         if (id == null) {
             return null;
         }
-        return new ProductIngestedEvent(id, texto(mensaje.get("slug")), texto(mensaje.get("source")),
-                texto(mensaje.get("externalId")));
+        return new ProductIngestedEvent(id, text(message.get("slug")), text(message.get("source")),
+                text(message.get("externalId")));
     }
 
     private static UUID uuid(Object valor) {
@@ -50,7 +50,7 @@ public record ProductIngestedEvent(UUID productId, String slug, String source, S
         }
     }
 
-    private static String texto(Object valor) {
+    private static String text(Object valor) {
         return valor == null ? null : valor.toString();
     }
 }

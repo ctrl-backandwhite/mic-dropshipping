@@ -234,7 +234,7 @@ class UserUseCaseImplTest {
 
     @Test
     @DisplayName("un administrador NO puede cambiarse el rol a sí mismo y quedarse fuera")
-    void changeRole_noSePuedeUnoDegradarASiMismo() {
+    void changeRole_cannotDemoteOneself() {
         // Cambiar de rol revoca TODOS los tokens del usuario para que el rol viejo no siga vivo en el
         // token. Si el administrador se degrada a sí mismo, esa revocación lo expulsa en el acto y ya no
         // puede volver a entrar a deshacerlo: la única salida es tocar la base de datos a mano. Y si era
@@ -245,7 +245,7 @@ class UserUseCaseImplTest {
         // No hace falta preparar el repositorio: el rechazo llega ANTES de cargar a nadie, que es
         // justo lo que se quiere —ni se toca la base ni se revoca ningún token—.
         UUID id = UUID.randomUUID();
-        autenticadoComo(id);
+        authenticatedAs(id);
 
         assertThatThrownBy(() -> useCase.changeRole(id, "user")).isInstanceOf(BusinessException.class)
                 .hasMessageContaining("propio rol");
@@ -256,27 +256,27 @@ class UserUseCaseImplTest {
 
     @Test
     @DisplayName("cambiarle el rol a OTRA persona sigue funcionando igual")
-    void changeRole_aOtroSigueFuncionando() {
-        UUID otro = UUID.randomUUID();
-        User u = User.builder().id(otro).email("u@x.com").role(UserRole.USER).build();
-        when(userRepository.getById(otro)).thenReturn(u);
+    void changeRole_onAnotherUserStillWorks() {
+        UUID other = UUID.randomUUID();
+        User u = User.builder().id(other).email("u@x.com").role(UserRole.USER).build();
+        when(userRepository.getById(other)).thenReturn(u);
         when(userRepository.update(u)).thenReturn(u);
-        autenticadoComo(UUID.randomUUID());
+        authenticatedAs(UUID.randomUUID());
 
-        useCase.changeRole(otro, "admin");
+        useCase.changeRole(other, "admin");
 
         assertThat(u.getRole()).isEqualTo(UserRole.ADMIN);
     }
 
     @org.junit.jupiter.api.AfterEach
-    void limpiarLaSesion() {
+    void clearTheSession() {
         // El contexto de seguridad es un ThreadLocal: sin limpiarlo, la sesión de una prueba se cuela en
         // la siguiente y el resultado depende del orden en que se ejecuten.
         SecurityContextHolder.clearContext();
     }
 
     /** Deja en el contexto de seguridad al usuario indicado, como haría el filtro del token. */
-    private static void autenticadoComo(UUID id) {
+    private static void authenticatedAs(UUID id) {
         SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken(id.toString(), "n/a", List.of()));
     }
@@ -403,15 +403,15 @@ class UserUseCaseImplTest {
     @Test
     @DisplayName("register: un correo ya registrado cuesta lo mismo que uno nuevo (no se enumera por el tiempo)")
     void register_duplicate_still_hashes() {
-        PasswordEncoder contado = mock(PasswordEncoder.class);
-        UserUseCaseImpl conContador = new UserUseCaseImpl(userRepository, resetTokenRepository, userJpaRepository,
-                contado, policy, emailQueueService, auditLogger, userUpdateMapper,
+        PasswordEncoder counted = mock(PasswordEncoder.class);
+        UserUseCaseImpl withCounter = new UserUseCaseImpl(userRepository, resetTokenRepository, userJpaRepository,
+                counted, policy, emailQueueService, auditLogger, userUpdateMapper,
                 mock(com.nx036.dropshipping.infrastructure.persistence.repository.UserAddressRepository.class),
                 jwtRevocationService, webSessionRepository);
         when(userRepository.existsByEmail("user@example.com")).thenReturn(true);
 
-        conContador.register(User.builder().email("user@example.com").build(), "Str0ngP@ssword!");
+        withCounter.register(User.builder().email("user@example.com").build(), "Str0ngP@ssword!");
 
-        verify(contado).encode("Str0ngP@ssword!");
+        verify(counted).encode("Str0ngP@ssword!");
     }
 }

@@ -68,7 +68,7 @@ public class ReviewReportService {
         String cleanComment = comment == null || comment.isBlank() ? null : truncate(comment.trim(), TEXT_MAX);
         // Todo lo que toca entidades perezosas (producto, traducciones) se lee DENTRO de la transacción: fuera,
         // el título del producto lanzaba LazyInitializationException y el aviso nunca salía.
-        Aviso aviso = transactionTemplate.execute(status -> {
+        Notice notice = transactionTemplate.execute(status -> {
             ProductReviewEntity review = reviews.findById(reviewId).filter(ProductReviewEntity::isApproved)
                     .orElseThrow(() -> new NotFoundException("Review"));
             int inserted = reports.insertIfAbsent(reviewId, userId, reason.name(), cleanComment);
@@ -78,22 +78,22 @@ public class ReviewReportService {
             String body = review.getBody() == null
                     ? ""
                     : truncate(review.getBody().replaceAll("\\s+", " "), EXCERPT_MAX);
-            return new Aviso(reviewId.toString(), tituloDe(review.getProduct()), reason.name(), body);
+            return new Notice(reviewId.toString(), tituloDe(review.getProduct()), reason.name(), body);
         });
-        if (aviso != null) {
-            avisaAlEquipo(aviso);
+        if (notice != null) {
+            notifyTeam(notice);
         }
     }
 
     /** Lo que lleva el correo al equipo, ya resuelto: se manda tras confirmar la escritura, sin sesión abierta. */
-    private record Aviso(String reviewId, String productRef, String reason, String excerpt) {
+    private record Notice(String reviewId, String productRef, String reason, String excerpt) {
     }
 
-    private void avisaAlEquipo(Aviso aviso) {
+    private void notifyTeam(Notice notice) {
         try {
-            opsAlertService.reviewReported(aviso.reviewId(), aviso.productRef(), aviso.reason(), aviso.excerpt());
+            opsAlertService.reviewReported(notice.reviewId(), notice.productRef(), notice.reason(), notice.excerpt());
         } catch (RuntimeException e) {
-            log.warn("No se pudo avisar al equipo de la denuncia de la reseña {}: {}", aviso.reviewId(),
+            log.warn("No se pudo avisar al equipo de la denuncia de la reseña {}: {}", notice.reviewId(),
                     e.getMessage());
         }
     }
@@ -130,10 +130,10 @@ public class ReviewReportService {
             Instant now = Instant.now();
             if (action == ReviewReportAction.HIDE_REVIEW) {
                 reviewUseCase.setApproved(report.getReviewId(), false);
-                List<ReviewReportEntity> abiertas = reports.findByReviewIdAndStatus(report.getReviewId(),
+                List<ReviewReportEntity> open = reports.findByReviewIdAndStatus(report.getReviewId(),
                         ReviewReportStatus.OPEN);
-                abiertas.forEach(r -> cierra(r, ReviewReportStatus.ACTIONED, cleanNote, resolvedBy, now));
-                reports.saveAll(abiertas);
+                open.forEach(r -> cierra(r, ReviewReportStatus.ACTIONED, cleanNote, resolvedBy, now));
+                reports.saveAll(open);
             } else {
                 cierra(report, ReviewReportStatus.DISMISSED, cleanNote, resolvedBy, now);
                 reports.save(report);

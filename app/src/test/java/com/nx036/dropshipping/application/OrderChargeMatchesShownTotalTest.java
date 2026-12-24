@@ -15,7 +15,7 @@ import com.nx036.dropshipping.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
-import com.nx036.dropshipping.common.application.service.EfectosTrasCommit;
+import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.model.Order;
@@ -71,10 +71,10 @@ class OrderChargeMatchesShownTotalTest {
 
     /* Importes del pedido real, en céntimos USD. */
     private static final int SUBTOTAL = 5094;
-    private static final int DESCUENTO = 509;
-    private static final int ENVIO = 959;
-    private static final int IMPUESTOS = 1164;
-    private static final int TOTAL = SUBTOTAL - DESCUENTO + ENVIO + IMPUESTOS; // 6708
+    private static final int DISCOUNT = 509;
+    private static final int SHIPPING = 959;
+    private static final int TAXES = 1164;
+    private static final int TOTAL = SUBTOTAL - DISCOUNT + SHIPPING + TAXES; // 6708
 
     private static final BigDecimal USD_A_EUR = new BigDecimal("0.87717");
 
@@ -100,13 +100,13 @@ class OrderChargeMatchesShownTotalTest {
 
     @BeforeEach
     void setUp() {
-        PaymentGateway tarjeta = mock(PaymentGateway.class);
-        when(tarjeta.supports(PaymentMethod.CARD)).thenReturn(true);
-        when(tarjeta.providerName()).thenReturn("stripe");
-        when(tarjeta.initiate(any()))
+        PaymentGateway card = mock(PaymentGateway.class);
+        when(card.supports(PaymentMethod.CARD)).thenReturn(true);
+        when(card.providerName()).thenReturn("stripe");
+        when(card.initiate(any()))
                 .thenReturn(new PaymentGateway.InitiateResult("ref-1", null, null, null, null, null, Map.of()));
 
-        subject = new PaymentUseCaseImpl(List.of(tarjeta), paymentRepository, paymentJpaRepositoryAdapter,
+        subject = new PaymentUseCaseImpl(List.of(card), paymentRepository, paymentJpaRepositoryAdapter,
                 userRepository, orderRepository, walletUseCase,
                 org.mockito.Mockito
                         .mock(com.nx036.dropshipping.infrastructure.integration.stripe.StripeService.class),
@@ -114,7 +114,7 @@ class OrderChargeMatchesShownTotalTest {
                 mock(SubscriptionNotificationService.class), new ObjectMapper(), mock(OrderEmailService.class),
                 currencyRateService, new OrderAmounts(currencyRateService), mock(StockService.class),
                 mock(SupplierPurchaseService.class), mock(OpsAlertService.class), mock(OrderChargeService.class),
-                mock(CartService.class), mock(NotificationUseCase.class), new EfectosTrasCommit(null));
+                mock(CartService.class), mock(NotificationUseCase.class), new AfterCommitEffects(null));
 
         when(currencyRateService.usdTo(any(BigDecimal.class), anyString()))
                 .thenAnswer(inv -> inv.<BigDecimal>getArgument(0).multiply(USD_A_EUR));
@@ -130,7 +130,7 @@ class OrderChargeMatchesShownTotalTest {
         wallet.setUserId(userId);
         when(walletUseCase.getOrCreate(userId)).thenReturn(wallet);
 
-        when(orderRepository.findById(orderId)).thenReturn(Optional.of(pedidoConDescuento()));
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(orderWithDiscount()));
         when(paymentRepository.save(any())).thenAnswer(i -> {
             Payment p = i.getArgument(0);
             if (p.getId() == null) {
@@ -145,7 +145,7 @@ class OrderChargeMatchesShownTotalTest {
     }
 
     /** El pedido de la certificación: 3 uds a 16,98 USD, con su descuento de referido. */
-    private Order pedidoConDescuento() {
+    private Order orderWithDiscount() {
         Order o = new Order();
         o.setId(orderId);
         o.setOrderNumber("NX-CERT");
@@ -153,34 +153,34 @@ class OrderChargeMatchesShownTotalTest {
         o.setStatus(OrderStatus.PENDING);
         o.setCurrency("USD");
         o.setSubtotalCents(SUBTOTAL);
-        o.setDiscountCents(DESCUENTO);
-        o.setShippingCents(ENVIO);
-        o.setTaxCents(IMPUESTOS);
+        o.setDiscountCents(DISCOUNT);
+        o.setShippingCents(SHIPPING);
+        o.setTaxCents(TAXES);
         o.setTotalCents(TOTAL);
         o.setItems(List.of(OrderItem.builder().unitPriceCents(1698).quantity(3).build()));
         return o;
     }
 
     @Test
-    void elImporteEnviadoALaPasarelaLlevaRestadoElDescuento() {
+    void amountSentToTheGatewayHasTheDiscountSubtracted() {
         subject.initiateOrderPayment(orderId, userId, PaymentMethod.CARD, "idem-1");
 
         // Se guarda dos veces: al crear el pago y tras enriquecerlo con la referencia de la pasarela.
         // Interesa el estado final, que es el importe con el que se cobra.
         ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
         verify(paymentRepository, atLeastOnce()).save(captor.capture());
-        BigDecimal cobrado = captor.getValue().getSettlementAmount().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal charged = captor.getValue().getSettlementAmount().setScale(2, RoundingMode.HALF_UP);
 
         // 44,68 (la LÍNEA: 3 × 16,98 = 50,94 $ convertidos) − 4,46 + 8,41 + 10,21 = 58,84 €, que es la
         // cifra que el cliente leyó en el resumen del checkout: la vista previa hace exactamente esta
         // misma cuenta. Redondear el unitario y multiplicarlo (14,89 × 3 = 44,67) daba 58,83 €, un
         // céntimo de menos aquí y hasta un 1,45 % de MÁS con importes pequeños y cantidades grandes.
         // Sin restar el descuento salían 63,30 €.
-        assertThat(cobrado).isEqualByComparingTo(new BigDecimal("58.84"));
+        assertThat(charged).isEqualByComparingTo(new BigDecimal("58.84"));
     }
 
     @Test
-    void elImporteCanonicoEnDolaresEsElTotalDelPedido() {
+    void canonicalDollarAmountIsTheOrderTotal() {
         subject.initiateOrderPayment(orderId, userId, PaymentMethod.CARD, "idem-2");
 
         ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
@@ -190,11 +190,11 @@ class OrderChargeMatchesShownTotalTest {
     }
 
     @Test
-    void sinDescuentoElCobroNoCambia() {
-        Order sinDescuento = pedidoConDescuento();
-        sinDescuento.setDiscountCents(0);
-        sinDescuento.setTotalCents(SUBTOTAL + ENVIO + IMPUESTOS);
-        when(orderRepository.findById(orderId)).thenReturn(Optional.of(sinDescuento));
+    void withoutDiscountTheChargeDoesNotChange() {
+        Order withoutDiscount = orderWithDiscount();
+        withoutDiscount.setDiscountCents(0);
+        withoutDiscount.setTotalCents(SUBTOTAL + SHIPPING + TAXES);
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(withoutDiscount));
 
         subject.initiateOrderPayment(orderId, userId, PaymentMethod.CARD, "idem-3");
 

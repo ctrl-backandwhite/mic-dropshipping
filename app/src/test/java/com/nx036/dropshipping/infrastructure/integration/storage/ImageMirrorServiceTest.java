@@ -46,16 +46,16 @@ class ImageMirrorServiceTest {
     @Mock
     ObjectStorageService storage;
     @Mock
-    com.nx036.dropshipping.infrastructure.persistence.repository.ImagenOrigenEspejadaRepository origenesEspejados;
+    com.nx036.dropshipping.infrastructure.persistence.repository.MirroredSourceImageRepository mirroredSources;
     /**
      * El limitador va de verdad, no simulado: es una clase sin dependencias y lo que hace —dar turno y
      * devolverlo— tiene que ocurrir para que la descarga se intente. Un simulacro devolvería nulo y la
      * prueba mediría otra cosa.
      */
     @org.mockito.Spy
-    LimitadorDeDescargasPorOrigen limitador = new LimitadorDeDescargasPorOrigen(6, 120);
+    PerOriginDownloadLimiter limiter = new PerOriginDownloadLimiter(6, 120);
     @Mock
-    private EspejadoPorEncargo encargos;
+    private OnDemandMirroring requests;
     @InjectMocks
     ImageMirrorService service;
 
@@ -65,7 +65,7 @@ class ImageMirrorServiceTest {
      * llama, y así se comprueba el resultado del lote sin esperas ni relojes.
      */
     @BeforeEach
-    void ejecutarElLoteEnEsteMismoHilo() {
+    void runTheBatchOnThisSameThread() {
         service.orquestador = Runnable::run;
     }
 
@@ -207,7 +207,7 @@ class ImageMirrorServiceTest {
      * de variante. En la ficha se ven los botones de color con el recuadro roto.
      */
     @Test
-    void scheduled_autoHealAlcanzaAMuestrasDeColorYFotosDeVariante() throws Exception {
+    void scheduled_autoHealReachesColorSwatchesAndVariantPhotos() throws Exception {
         setField("mirrorEnabled", true);
         setField("mirrorBatch", 50);
 
@@ -221,9 +221,9 @@ class ImageMirrorServiceTest {
         when(variantValueRepository.findNeedingImageMirror(any(), any())).thenReturn(List.of());
 
         String viva = "https://cdn.example.com/media/ab/viva.jpg";
-        String muerta = "https://cdn.example.com/media/cd/muerta.jpg";
-        when(variantValueRepository.distinctImageCdnUrls(any())).thenReturn(List.of(viva, muerta));
-        when(variantRepository.distinctImageCdnUrls(any())).thenReturn(List.of(muerta));
+        String dead = "https://cdn.example.com/media/cd/muerta.jpg";
+        when(variantValueRepository.distinctImageCdnUrls(any())).thenReturn(List.of(viva, dead));
+        when(variantRepository.distinctImageCdnUrls(any())).thenReturn(List.of(dead));
         when(variantValueRepository.desapuntaImagenes(any())).thenReturn(1);
         when(variantRepository.desapuntaImagenes(any())).thenReturn(1);
 
@@ -231,8 +231,8 @@ class ImageMirrorServiceTest {
 
         // Se devuelve a la cola SOLO la muerta, en las dos tablas. La viva no se toca: desapuntarla
         // dejaría sin foto a un color que se está viendo bien.
-        verify(variantValueRepository).desapuntaImagenes(List.of(muerta));
-        verify(variantRepository).desapuntaImagenes(List.of(muerta));
+        verify(variantValueRepository).desapuntaImagenes(List.of(dead));
+        verify(variantRepository).desapuntaImagenes(List.of(dead));
     }
 
     @Test

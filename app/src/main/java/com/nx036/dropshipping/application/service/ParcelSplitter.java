@@ -44,7 +44,7 @@ public final class ParcelSplitter {
      *              un bulto paga su derecho en la UE, así que el reparto procura juntar las iguales.
      */
     public record Unit(int lineIndex, int weightGrams, int valueCents, int lengthMm, int widthMm, int heightMm,
-            boolean withBattery, String grupo, String clave) {
+            boolean withBattery, String group, String clave) {
 
         /** Unidad sin grupo ni clave: la de los llamantes que solo reparten por peso, valor y unidades. */
         public Unit(int lineIndex, int weightGrams, int valueCents, int lengthMm, int widthMm, int heightMm,
@@ -71,12 +71,12 @@ public final class ParcelSplitter {
      *                          FACTURABLE del bulto —el mayor del real y del volumétrico—, que es el que
      *                          tarifa el transportista. {@code 0} = no se aplica, como antes de la v212.
      */
-    public record Limits(int maxWeightGrams, int maxValueCents, int maxUnitsPerParcel, boolean respetaGrupo,
+    public record Limits(int maxWeightGrams, int maxValueCents, int maxUnitsPerParcel, boolean respectsGroup,
             int volumetricDivisor) {
 
         /** Sin volumétrico: el reparto de siempre, que solo mira el peso real. */
-        public Limits(int maxWeightGrams, int maxValueCents, int maxUnitsPerParcel, boolean respetaGrupo) {
-            this(maxWeightGrams, maxValueCents, maxUnitsPerParcel, respetaGrupo, 0);
+        public Limits(int maxWeightGrams, int maxValueCents, int maxUnitsPerParcel, boolean respectsGroup) {
+            this(maxWeightGrams, maxValueCents, maxUnitsPerParcel, respectsGroup, 0);
         }
 
         /** Con la restricción del almacén: no se mezcla un trozo de un paquete de entrada con otro. */
@@ -85,8 +85,8 @@ public final class ParcelSplitter {
         }
 
         /** Los mismos límites contando el peso volumétrico con ese divisor (0 = sin volumétrico). */
-        public Limits conDivisor(int divisor) {
-            return new Limits(maxWeightGrams, maxValueCents, maxUnitsPerParcel, respetaGrupo, Math.max(0, divisor));
+        public Limits withDivisor(int divisor) {
+            return new Limits(maxWeightGrams, maxValueCents, maxUnitsPerParcel, respectsGroup, Math.max(0, divisor));
         }
 
         public boolean unlimited() {
@@ -98,7 +98,7 @@ public final class ParcelSplitter {
      * Reparte las unidades en bultos que respeten los límites. Devuelve siempre al menos un bulto (aunque
      * el pedido esté vacío) para que el flujo de creación de envío no tenga que tratar el caso especial.
      *
-     * <p>Con {@link Limits#respetaGrupo()} (lo normal), cada grupo —el paquete de entrada al almacén— que no
+     * <p>Con {@link Limits#respectsGroup()} (lo normal), cada grupo —el paquete de entrada al almacén— que no
      * cabe en un bulto se divide en bultos SOLO suyos, y los grupos que caben se juntan ENTEROS. Es lo que el
      * almacén de YunExpress sabe hacer hoy: un paquete → varias guías, o varios paquetes → una guía.
      *
@@ -112,44 +112,44 @@ public final class ParcelSplitter {
         if (limits.unlimited()) {
             return List.of(toBin(new ArrayList<>(units)));
         }
-        Map<String, List<Unit>> grupos = new LinkedHashMap<>();
+        Map<String, List<Unit>> groups = new LinkedHashMap<>();
         for (Unit u : units) {
-            grupos.computeIfAbsent(u.grupo() == null ? "" : u.grupo(), k -> new ArrayList<>()).add(u);
+            groups.computeIfAbsent(u.group() == null ? "" : u.group(), k -> new ArrayList<>()).add(u);
         }
         List<List<Unit>> bins = new ArrayList<>();
-        if (!limits.respetaGrupo() || grupos.size() == 1) {
-            bins.addAll(mejorReparto(units, limits));
+        if (!limits.respectsGroup() || groups.size() == 1) {
+            bins.addAll(bestSplit(units, limits));
         } else {
-            List<List<Unit>> enteros = new ArrayList<>();
-            for (List<Unit> grupo : grupos.values()) {
-                if (cabeEntero(List.of(), grupo, limits)) {
-                    enteros.add(grupo);
+            List<List<Unit>> integers = new ArrayList<>();
+            for (List<Unit> group : groups.values()) {
+                if (fitsWhole(List.of(), group, limits)) {
+                    integers.add(group);
                 } else {
-                    bins.addAll(mejorReparto(grupo, limits));
+                    bins.addAll(bestSplit(group, limits));
                 }
             }
-            bins.addAll(juntaGrupos(enteros, limits));
+            bins.addAll(mergeGroups(integers, limits));
         }
         return bins.stream().map(ParcelSplitter::toBin).toList();
     }
 
     /** El mejor de dos repartos por peso: el de siempre y el que junta las partidas iguales. */
-    private static List<List<Unit>> mejorReparto(List<Unit> units, Limits limits) {
-        List<List<Unit>> porPeso = primeroQueCabe(units, limits, false);
-        List<List<Unit>> porPartida = primeroQueCabe(units, limits, true);
-        if (porPartida.size() != porPeso.size()) {
-            return porPartida.size() < porPeso.size() ? porPartida : porPeso;
+    private static List<List<Unit>> bestSplit(List<Unit> units, Limits limits) {
+        List<List<Unit>> byWeight = firstThatFits(units, limits, false);
+        List<List<Unit>> byTariffLine = firstThatFits(units, limits, true);
+        if (byTariffLine.size() != byWeight.size()) {
+            return byTariffLine.size() < byWeight.size() ? byTariffLine : byWeight;
         }
-        return lineas(porPartida) < lineas(porPeso) ? porPartida : porPeso;
+        return lineas(byTariffLine) < lineas(byWeight) ? byTariffLine : byWeight;
     }
 
     /**
      * First-fit decreciente por peso. Con {@code afinidad}, entre los bultos donde cabe se prefiere uno que
      * ya lleve la misma partida; sin ella, el primero donde quepa.
      */
-    private static List<List<Unit>> primeroQueCabe(List<Unit> units, Limits limits, boolean afinidad) {
-        List<Unit> ordered = afinidad ? porBloquesDePartida(units) : new ArrayList<>(units);
-        if (!afinidad) {
+    private static List<List<Unit>> firstThatFits(List<Unit> units, Limits limits, boolean affinity) {
+        List<Unit> ordered = affinity ? byTariffLineBlocks(units) : new ArrayList<>(units);
+        if (!affinity) {
             ordered.sort(Comparator.comparingInt(Unit::weightGrams).reversed());
         }
         List<List<Unit>> bins = new ArrayList<>();
@@ -157,9 +157,9 @@ public final class ParcelSplitter {
             List<Unit> target = null;
             for (List<Unit> bin : bins) {
                 if (fits(bin, unit, limits) && (target == null
-                        || afinidad && !compartePartida(target, unit) && compartePartida(bin, unit))) {
+                        || affinity && !sharesTariffLine(target, unit) && sharesTariffLine(bin, unit))) {
                     target = bin;
-                    if (!afinidad || compartePartida(bin, unit)) {
+                    if (!affinity || sharesTariffLine(bin, unit)) {
                         break;
                     }
                 }
@@ -185,18 +185,18 @@ public final class ParcelSplitter {
      * Las unidades agrupadas por partida —los bloques más pesados primero, y dentro de cada bloque de más
      * pesada a menos—: así una partida llena su bulto antes de que otra se cuele en él.
      */
-    private static List<Unit> porBloquesDePartida(List<Unit> units) {
-        Map<String, List<Unit>> bloques = new LinkedHashMap<>();
+    private static List<Unit> byTariffLineBlocks(List<Unit> units) {
+        Map<String, List<Unit>> blocks = new LinkedHashMap<>();
         for (Unit u : units) {
-            bloques.computeIfAbsent(u.clave() == null ? "" : u.clave(), k -> new ArrayList<>()).add(u);
+            blocks.computeIfAbsent(u.clave() == null ? "" : u.clave(), k -> new ArrayList<>()).add(u);
         }
-        List<List<Unit>> ordenados = new ArrayList<>(bloques.values());
-        ordenados.sort(Comparator.comparingInt((List<Unit> b) -> sum(b, Unit::weightGrams)).reversed());
+        List<List<Unit>> sorted = new ArrayList<>(blocks.values());
+        sorted.sort(Comparator.comparingInt((List<Unit> b) -> sum(b, Unit::weightGrams)).reversed());
         List<Unit> out = new ArrayList<>(units.size());
-        for (List<Unit> bloque : ordenados) {
-            List<Unit> copia = new ArrayList<>(bloque);
-            copia.sort(Comparator.comparingInt(Unit::weightGrams).reversed());
-            out.addAll(copia);
+        for (List<Unit> block : sorted) {
+            List<Unit> copy = new ArrayList<>(block);
+            copy.sort(Comparator.comparingInt(Unit::weightGrams).reversed());
+            out.addAll(copy);
         }
         return out;
     }
@@ -205,15 +205,15 @@ public final class ParcelSplitter {
      * Junta grupos ENTEROS en bultos, de más pesado a menos; entre los bultos donde cabe un grupo se prefiere
      * el que ya comparte alguna partida con él.
      */
-    private static List<List<Unit>> juntaGrupos(List<List<Unit>> grupos, Limits limits) {
-        List<List<Unit>> ordenados = new ArrayList<>(grupos);
-        ordenados.sort(Comparator.comparingInt((List<Unit> g) -> sum(g, Unit::weightGrams)).reversed());
+    private static List<List<Unit>> mergeGroups(List<List<Unit>> groups, Limits limits) {
+        List<List<Unit>> sorted = new ArrayList<>(groups);
+        sorted.sort(Comparator.comparingInt((List<Unit> g) -> sum(g, Unit::weightGrams)).reversed());
         List<List<Unit>> bins = new ArrayList<>();
-        for (List<Unit> grupo : ordenados) {
+        for (List<Unit> group : sorted) {
             List<Unit> target = null;
             for (List<Unit> bin : bins) {
-                if (cabeEntero(bin, grupo, limits)) {
-                    if (grupo.stream().anyMatch(u -> compartePartida(bin, u))) {
+                if (fitsWhole(bin, group, limits)) {
+                    if (group.stream().anyMatch(u -> sharesTariffLine(bin, u))) {
                         target = bin;
                         break;
                     }
@@ -226,25 +226,25 @@ public final class ParcelSplitter {
                 target = new ArrayList<>();
                 bins.add(target);
             }
-            target.addAll(grupo);
+            target.addAll(group);
         }
         return bins;
     }
 
     /** ¿Cabe el grupo entero en el bulto sin pasarse de ningún límite? */
-    private static boolean cabeEntero(List<Unit> bin, List<Unit> grupo, Limits limits) {
-        if (limits.maxUnitsPerParcel() > 0 && bin.size() + grupo.size() > limits.maxUnitsPerParcel()) {
+    private static boolean fitsWhole(List<Unit> bin, List<Unit> group, Limits limits) {
+        if (limits.maxUnitsPerParcel() > 0 && bin.size() + group.size() > limits.maxUnitsPerParcel()) {
             return false;
         }
         if (limits.maxWeightGrams() > 0
-                && pesoFacturable(bin, grupo, limits.volumetricDivisor()) > limits.maxWeightGrams()) {
+                && pesoFacturable(bin, group, limits.volumetricDivisor()) > limits.maxWeightGrams()) {
             return false;
         }
         return limits.maxValueCents() <= 0
-                || sum(bin, Unit::valueCents) + sum(grupo, Unit::valueCents) <= limits.maxValueCents();
+                || sum(bin, Unit::valueCents) + sum(group, Unit::valueCents) <= limits.maxValueCents();
     }
 
-    private static boolean compartePartida(List<Unit> bin, Unit unit) {
+    private static boolean sharesTariffLine(List<Unit> bin, Unit unit) {
         return unit.clave() != null && bin.stream().anyMatch(u -> unit.clave().equals(u.clave()));
     }
 
@@ -276,22 +276,22 @@ public final class ParcelSplitter {
      * 2.000 g hasta donde llega la tarifa guardada. No se partían y el pedido salía «sin canal
      * admisible». Con {@code divisor <= 0} no hay volumétrico y devuelve el peso real, como antes.
      */
-    public static int pesoFacturable(List<Unit> bin, List<Unit> otras, int divisor) {
+    public static int pesoFacturable(List<Unit> bin, List<Unit> others, int divisor) {
         long real = 0;
         long largo = 0;
-        long ancho = 0;
+        long width = 0;
         long alto = 0;
-        for (List<Unit> parte : List.of(bin, otras)) {
-            for (Unit u : parte) {
+        for (List<Unit> part : List.of(bin, others)) {
+            for (Unit u : part) {
                 real += u.weightGrams();
                 if (u.lengthMm() > 0 && u.widthMm() > 0 && u.heightMm() > 0) {
                     largo = Math.max(largo, u.lengthMm());
-                    ancho = Math.max(ancho, u.widthMm());
+                    width = Math.max(width, u.widthMm());
                     alto += u.heightMm();
                 }
             }
         }
-        long volumetrico = divisor > 0 ? Math.ceilDiv(largo * ancho * alto, divisor) : 0;
+        long volumetrico = divisor > 0 ? Math.ceilDiv(largo * width * alto, divisor) : 0;
         return (int) Math.min(Integer.MAX_VALUE, Math.max(real, volumetrico));
     }
 

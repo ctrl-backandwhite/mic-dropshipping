@@ -47,8 +47,8 @@ public class TranslationService {
     // declarado este listener no llegaba a ejecutarse nunca —fallaba la conversión con cada mensaje—.
     @KafkaListener(topics = "product.ingested", groupId = "nexadrop-translation")
     @Transactional
-    public void onProductIngested(Map<String, Object> mensaje) {
-        ProductIngestedEvent event = ProductIngestedEvent.desde(mensaje);
+    public void onProductIngested(Map<String, Object> message) {
+        ProductIngestedEvent event = ProductIngestedEvent.from(message);
         if (event == null) {
             log.warn("Traducción: mensaje de product.ingested sin identificador utilizable, se ignora");
             return;

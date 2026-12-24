@@ -83,7 +83,7 @@ class Cov08SupplierSearchServiceTest {
     // ─────────────────────── página del listado ───────────────────────
 
     @Test
-    void unaPaginaDelIndiceSeConvierteEnFilasDelListado() {
+    void anIndexPageBecomesListRows() {
         indexResponds(2,
                 hit(ID_1, "Shenzhen Trading",
                         ",\"externalId\":\"E-1\",\"nameZh\":\"深圳\",\"country\":\"CN\",\"city\":\"Shenzhen\","
@@ -104,7 +104,7 @@ class Cov08SupplierSearchServiceTest {
     }
 
     @Test
-    void unProveedorSinValoracionNiAntiguedadNoInventaCeros() {
+    void aSupplierWithoutRatingOrSeniorityDoesNotInventZeros() {
         // Un 0,0 de valoración en la ficha es una afirmación falsa: "no valorado" no es "valorado con 0".
         indexResponds(1, hit(ID_1, "Sin datos", ""));
 
@@ -117,14 +117,14 @@ class Cov08SupplierSearchServiceTest {
     }
 
     @Test
-    void unIndiceVacioDevuelveNadaParaQueElLlamanteUseLaBaseDeDatos() {
+    void anEmptyIndexReturnsNothingSoTheCallerUsesTheDatabase() {
         indexResponds(0);
 
         assertThat(service.pageFromIndex(null, null, null, 0, 20)).isEmpty();
     }
 
     @Test
-    void unErrorDelIndiceNoRompeElListado() {
+    void anIndexErrorDoesNotBreakTheList() {
         responseStatus = 503;
         responseBody = "{\"error\":\"unavailable\"}";
 
@@ -132,27 +132,27 @@ class Cov08SupplierSearchServiceTest {
     }
 
     @Test
-    void unaRespuestaIlegibleNoRompeElListado() {
+    void anUnreadableResponseDoesNotBreakTheList() {
         responseBody = "esto no es json";
 
         assertThat(service.pageFromIndex(null, null, null, 0, 20)).isEmpty();
     }
 
     @Test
-    void siElIndiceNoRespondeSeCaeALaBaseDeDatos() throws IOException {
-        int puertoCerrado;
-        try (ServerSocket libre = new ServerSocket(0)) {
-            puertoCerrado = libre.getLocalPort();
+    void ifTheIndexDoesNotRespondItFallsBackToTheDatabase() throws IOException {
+        int closedPort;
+        try (ServerSocket free = new ServerSocket(0)) {
+            closedPort = free.getLocalPort();
         }
-        SupplierSearchService sinIndice = new SupplierSearchService(new ObjectMapper(),
-                "http://127.0.0.1:" + puertoCerrado, "suppliers");
+        SupplierSearchService withoutIndex = new SupplierSearchService(new ObjectMapper(),
+                "http://127.0.0.1:" + closedPort, "suppliers");
 
-        assertThat(sinIndice.pageFromIndex(null, null, null, 0, 20)).isEmpty();
-        assertThat(sinIndice.listFromIndex(null)).isEmpty();
+        assertThat(withoutIndex.pageFromIndex(null, null, null, 0, 20)).isEmpty();
+        assertThat(withoutIndex.listFromIndex(null)).isEmpty();
     }
 
     @Test
-    void losTresFiltrosViajanJuntosEnLaConsulta() {
+    void theThreeFiltersTravelTogetherInTheQuery() {
         // Si uno se perdiera, el admin vería proveedores que había filtrado fuera.
         indexResponds(1, hit(ID_1, "Uno", ""));
 
@@ -163,7 +163,7 @@ class Cov08SupplierSearchServiceTest {
     }
 
     @Test
-    void sinFiltrosSePideTodoElIndice() {
+    void withoutFiltersTheWholeIndexIsRequested() {
         indexResponds(1, hit(ID_1, "Uno", ""));
 
         service.pageFromIndex("   ", "  ", null, 0, 20);
@@ -172,7 +172,7 @@ class Cov08SupplierSearchServiceTest {
     }
 
     @Test
-    void unNumeroDePaginaNegativoNoSeConvierteEnUnDesplazamientoNegativo() {
+    void aNegativePageNumberDoesNotBecomeANegativeOffset() {
         // Un "from" negativo lo rechaza OpenSearch entero: la página quedaría en blanco.
         indexResponds(1, hit(ID_1, "Uno", ""));
 
@@ -182,7 +182,7 @@ class Cov08SupplierSearchServiceTest {
     }
 
     @Test
-    void lasPaginasSiguientesDesplazanPorElTamanoDePagina() {
+    void followingPagesOffsetByThePageSize() {
         indexResponds(1, hit(ID_1, "Uno", ""));
 
         service.pageFromIndex(null, null, null, 2, 30);
@@ -193,7 +193,7 @@ class Cov08SupplierSearchServiceTest {
     // ─────────────────────── listado completo ───────────────────────
 
     @Test
-    void elListadoCompletoSeOrdenaPorNombreIgnorandoMayusculas() {
+    void theFullListIsSortedByNameIgnoringCase() {
         // El campo name es texto y OpenSearch no lo sabe ordenar; si no se ordenara aquí, el desplegable
         // saldría en el orden arbitrario del índice.
         indexResponds(3, hit(ID_1, "zeta", ""), hit(ID_2, "Alfa", ""),
@@ -205,7 +205,7 @@ class Cov08SupplierSearchServiceTest {
     }
 
     @Test
-    void unaFilaSinIdentificadorValidoSeDescarta() {
+    void aRowWithoutValidIdentifierIsDiscarded() {
         // Sin id no se puede enlazar la ficha; meterla en la lista daría un enlace roto.
         indexResponds(2, "{\"_source\":{\"id\":\"no-es-un-uuid\",\"name\":\"Rota\"}}", hit(ID_1, "Buena", ""));
 
@@ -215,14 +215,14 @@ class Cov08SupplierSearchServiceTest {
     }
 
     @Test
-    void unListadoSinResultadosDejaDecidirALaBaseDeDatos() {
+    void aListWithoutResultsLetsTheDatabaseDecide() {
         responseBody = "{\"hits\":{\"hits\":[]}}";
 
         assertThat(service.listFromIndex(null)).isEmpty();
     }
 
     @Test
-    void elFiltroDeTextoDelListadoBuscaEnNombreYUbicacion() {
+    void theListTextFilterSearchesNameAndLocation() {
         indexResponds(1, hit(ID_1, "Uno", ""));
 
         service.listFromIndex("  textil  ");
@@ -231,7 +231,7 @@ class Cov08SupplierSearchServiceTest {
     }
 
     @Test
-    void unErrorDelIndiceTampocoRompeElListadoCompleto() {
+    void anIndexErrorDoesNotBreakTheFullListEither() {
         responseStatus = 500;
 
         assertThat(service.listFromIndex(null)).isEmpty();

@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import static com.nx036.dropshipping.config.FulfillmentTestUtil.unSoloTransportista;
+import static com.nx036.dropshipping.config.FulfillmentTestUtil.aSingleCarrier;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
@@ -65,7 +65,7 @@ class FulfillmentRetryTest {
         opsAlertService = mock(OpsAlertService.class);
         shipmentRepository = mock(OrderShipmentRepository.class);
         service = new FulfillmentService(orderRepository, mock(OrderTrackingEventRepository.class),
-                unSoloTransportista(provider), mock(UserRepository.class), mock(OrderEmailService.class),
+                aSingleCarrier(provider), mock(UserRepository.class), mock(OrderEmailService.class),
                 new ObjectMapper(), new YunExpressEventCipher(), opsAlertService, shipmentRepository,
                 mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class), readyPurchases(),
                 mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
@@ -79,7 +79,7 @@ class FulfillmentRetryTest {
     }
 
     @Test
-    void unFalloPermanenteSeAbandonaAlPrimerIntentoConElMotivoGuardado() {
+    void aPermanentFailureIsAbandonedOnFirstAttemptWithTheReasonSaved() {
         // "Order rule verification failed" = el bulto no cabe en el canal. Reintentar no lo arregla.
         when(provider.createShipments(any(Order.class))).thenThrow(
                 FulfillmentFailure.from("YunExpress rechazó el envío: 02039171 Weight should not exceed 2KG"));
@@ -94,7 +94,7 @@ class FulfillmentRetryTest {
     }
 
     @Test
-    void unFalloTransitorioProgramaOtroIntento() {
+    void aTransientFailureSchedulesAnotherAttempt() {
         when(provider.createShipments(any(Order.class)))
                 .thenThrow(new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT, "Service execution time-out"));
 
@@ -106,7 +106,7 @@ class FulfillmentRetryTest {
     }
 
     @Test
-    void mientrasCorreLaEsperaNoSeVuelveALlamarAlTransportista() {
+    void theCarrierIsNotCalledAgainWhileWaiting() {
         order.setFulfillmentAttempts(2);
         order.setFulfillmentNextAttemptAt(Instant.now().plus(Duration.ofMinutes(10)));
 
@@ -116,7 +116,7 @@ class FulfillmentRetryTest {
     }
 
     @Test
-    void unEnvioYaAbandonadoNoSeReintentaSolo() {
+    void anAbandonedShipmentIsNotRetriedAutomatically() {
         order.setFulfillmentFailedAt(Instant.now());
 
         service.createShipment(order.getId());
@@ -125,7 +125,7 @@ class FulfillmentRetryTest {
     }
 
     @Test
-    void alTercerFalloTransitorioSeDejaParaElAdminYSeAvisa() {
+    void onTheThirdTransientFailureItIsLeftToTheAdminAndNotified() {
         when(provider.createShipments(any(Order.class)))
                 .thenThrow(new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT, "Service execution time-out"));
 
@@ -143,7 +143,7 @@ class FulfillmentRetryTest {
     }
 
     @Test
-    void entreIntentosSeEsperanDiezMinutos() {
+    void tenMinutesAreWaitedBetweenAttempts() {
         when(provider.createShipments(any(Order.class)))
                 .thenThrow(new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT, "Service execution time-out"));
 
@@ -154,7 +154,7 @@ class FulfillmentRetryTest {
     }
 
     @Test
-    void cuandoElEnvioSeCreaSeBorraElRastroDeLosIntentosFallidos() {
+    void creatingTheShipmentClearsTheTraceOfFailedAttempts() {
         order.setFulfillmentAttempts(3);
         order.setFulfillmentError("Service execution time-out");
         order.setFulfillmentNextAttemptAt(null);
@@ -170,7 +170,7 @@ class FulfillmentRetryTest {
     }
 
     @Test
-    void elReintentoManualDelAdminRehabilitaElEnvio() {
+    void aManualAdminRetryReenablesTheShipment() {
         order.setFulfillmentFailedAt(Instant.now());
         order.setFulfillmentAttempts(8);
 
@@ -182,7 +182,7 @@ class FulfillmentRetryTest {
     }
 
     @Test
-    void clasificaLosCodigosDelTransportista() {
+    void classifiesCarrierCodes() {
         assertThat(FulfillmentFailure.from("... 02039171 Order rule verification failed").isPermanent()).isTrue();
         assertThat(FulfillmentFailure.from("... 02030012 Service execution time-out").isPermanent()).isFalse();
         // Lo desconocido se trata como transitorio: rendirse de más deja envíos sin crear para siempre.

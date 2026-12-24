@@ -31,10 +31,10 @@ class TrackingAdminEndpointsTest {
     private final TrackingController tracking = new TrackingController(fulfillment, scheduler,
             mock(TrackingViewMapper.class));
     private final ShipmentIncidentService incidents = mock(ShipmentIncidentService.class);
-    private final ShipmentIncidentController bandeja = new ShipmentIncidentController(incidents);
+    private final ShipmentIncidentController inbox = new ShipmentIncidentController(incidents);
 
     @Test
-    void sincronizarDesdeElPanelSaltaElFrenoDelTransportista() {
+    void syncingFromThePanelBypassesTheCarrierThrottle() {
         UUID id = UUID.randomUUID();
 
         tracking.sync(id);
@@ -43,44 +43,44 @@ class TrackingAdminEndpointsTest {
     }
 
     @Test
-    void laEtiquetaDevuelveLaUrl() {
+    void theLabelReturnsTheUrl() {
         UUID id = UUID.randomUUID();
         when(fulfillment.shipmentLabel(id, 1)).thenReturn("https://label/1.pdf");
 
-        ResponseEntity<LabelView> respuesta = tracking.label(id, 1);
+        ResponseEntity<LabelView> reply = tracking.label(id, 1);
 
-        assertThat(respuesta.getBody().url()).isEqualTo("https://label/1.pdf");
+        assertThat(reply.getBody().url()).isEqualTo("https://label/1.pdf");
     }
 
     @Test
-    void anularLaGuiaDevuelve204() {
+    void voidingTheWaybillReturns204() {
         UUID id = UUID.randomUUID();
 
-        ResponseEntity<Void> respuesta = tracking.cancelShipment(id, 2);
+        ResponseEntity<Void> reply = tracking.cancelShipment(id, 2);
 
-        assertThat(respuesta.getStatusCode().value()).isEqualTo(204);
+        assertThat(reply.getStatusCode().value()).isEqualTo(204);
         verify(fulfillment).cancelShipmentGuide(id, 2);
     }
 
     @Test
-    void laBandejaPasaLosFiltrosYLaPaginacionAlServicio() {
+    void theInboxPassesFiltersAndPaginationToTheService() {
         IncidentView fila = new IncidentView(UUID.randomUUID(), UUID.randomUUID(), "NX-1", 1, "4PX", "TRK", "FPX_Q_IP",
                 "marca", true, "OPEN", null, null, null, null);
         when(incidents.page("4PX", "OPEN", 1, 10)).thenReturn(new PageImpl<>(List.of(fila)));
 
-        PageResponse<IncidentView> pagina = bandeja.list(1, 10, "4PX", "OPEN").getBody();
+        PageResponse<IncidentView> pagina = inbox.list(1, 10, "4PX", "OPEN").getBody();
 
         assertThat(pagina.items()).containsExactly(fila);
     }
 
     @Test
-    void resolverPasaLaNotaYQuienLoCierra() {
+    void resolvingPassesTheNoteAndWhoClosesIt() {
         UUID id = UUID.randomUUID();
         Authentication auth = mock(Authentication.class);
         when(auth.getName()).thenReturn("admin-7");
 
-        bandeja.resolve(auth, id, new ResolveRequest("hecho"));
-        bandeja.resolve(auth, id, null);
+        inbox.resolve(auth, id, new ResolveRequest("hecho"));
+        inbox.resolve(auth, id, null);
 
         verify(incidents).resolve(id, "hecho", "admin-7");
         verify(incidents).resolve(id, null, "admin-7");

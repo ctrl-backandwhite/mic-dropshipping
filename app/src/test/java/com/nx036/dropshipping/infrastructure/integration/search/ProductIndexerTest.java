@@ -50,7 +50,7 @@ class ProductIndexerTest {
     ProductIndexSchema schema;
     /** El indexador arma su TransactionTemplate con él; el doble basta porque aquí no se prueba la transacción. */
     @Mock
-    org.springframework.transaction.PlatformTransactionManager gestorDeTransacciones;
+    org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     @InjectMocks
     ProductIndexer indexer;

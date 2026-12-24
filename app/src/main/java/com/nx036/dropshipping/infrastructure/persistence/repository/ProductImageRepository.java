@@ -56,7 +56,7 @@ public interface ProductImageRepository extends JpaRepository<ProductImageEntity
     @Query("UPDATE ProductImageEntity i SET i.cdnUrl = :cdnUrl, i.bytes = :bytes, i.hash = :hash, "
             + "i.width = :ancho, i.height = :alto, " + "i.mirrorStatus = :status, i.mirroredAt = :at WHERE i.id = :id")
     void markMirrored(@Param("id") UUID id, @Param("cdnUrl") String cdnUrl, @Param("bytes") Long bytes,
-            @Param("hash") String hash, @Param("ancho") Integer ancho, @Param("alto") Integer alto,
+            @Param("hash") String hash, @Param("ancho") Integer width, @Param("alto") Integer alto,
             @Param("status") MirrorStatus status, @Param("at") Instant at);
 
     /**
@@ -67,9 +67,9 @@ public interface ProductImageRepository extends JpaRepository<ProductImageEntity
      */
     @Modifying
     @Transactional
-    @Query("UPDATE ProductImageEntity i SET i.comprimidaEn = :at, i.cdnUrl = :cdnUrl, i.bytes = :bytes, "
+    @Query("UPDATE ProductImageEntity i SET i.compressedAt = :at, i.cdnUrl = :cdnUrl, i.bytes = :bytes, "
             + "i.hash = :hash WHERE i.id = :id")
-    void marcaComprimida(@Param("id") UUID id, @Param("cdnUrl") String cdnUrl, @Param("bytes") Long bytes,
+    void markCompressed(@Param("id") UUID id, @Param("cdnUrl") String cdnUrl, @Param("bytes") Long bytes,
             @Param("hash") String hash, @Param("at") Instant at);
 
     /**
@@ -85,16 +85,16 @@ public interface ProductImageRepository extends JpaRepository<ProductImageEntity
      */
     @Modifying
     @Transactional
-    @Query("UPDATE ProductImageEntity i SET i.comprimidaEn = :at, i.cdnUrl = :cdnUrl, i.bytes = :bytes, "
+    @Query("UPDATE ProductImageEntity i SET i.compressedAt = :at, i.cdnUrl = :cdnUrl, i.bytes = :bytes, "
             + "i.hash = :hash WHERE i.cdnUrl = :anterior")
-    int reapuntaLasQueCompartianElOriginal(@Param("anterior") String anterior, @Param("cdnUrl") String cdnUrl,
+    int repointThoseSharingOriginal(@Param("anterior") String anterior, @Param("cdnUrl") String cdnUrl,
             @Param("bytes") Long bytes, @Param("hash") String hash, @Param("at") Instant at);
 
     /** Anota que no hay nada que comprimir aquí (ya venía comprimida, o el compresor se rindió). */
     @Modifying
     @Transactional
-    @Query("UPDATE ProductImageEntity i SET i.comprimidaEn = :at WHERE i.id = :id")
-    void marcaSinComprimir(@Param("id") UUID id, @Param("at") Instant at);
+    @Query("UPDATE ProductImageEntity i SET i.compressedAt = :at WHERE i.id = :id")
+    void markUncompressed(@Param("id") UUID id, @Param("at") Instant at);
 
     /**
      * La cola de la segunda pasada: espejadas y todavía sin comprimir.
@@ -104,13 +104,13 @@ public interface ProductImageRepository extends JpaRepository<ProductImageEntity
      */
     @Query("SELECT i FROM ProductImageEntity i WHERE i.mirrorStatus = "
             + "com.nx036.dropshipping.domain.enums.MirrorStatus.MIRRORED "
-            + "AND i.comprimidaEn IS NULL AND i.cdnUrl IS NOT NULL ORDER BY i.createdAt DESC")
-    List<ProductImageEntity> findPendientesDeComprimir(Pageable pageable);
+            + "AND i.compressedAt IS NULL AND i.cdnUrl IS NOT NULL ORDER BY i.createdAt DESC")
+    List<ProductImageEntity> findPendingCompression(Pageable pageable);
 
     /** Cuántas quedan por comprimir. Para saber si la segunda pasada va ganando o perdiendo terreno. */
     @Query("SELECT COUNT(i) FROM ProductImageEntity i WHERE i.mirrorStatus = "
-            + "com.nx036.dropshipping.domain.enums.MirrorStatus.MIRRORED AND i.comprimidaEn IS NULL")
-    long cuentaPendientesDeComprimir();
+            + "com.nx036.dropshipping.domain.enums.MirrorStatus.MIRRORED AND i.compressedAt IS NULL")
+    long countPendingCompression();
 
     /** Cambia solo el estado de mirror (p.ej. a FAILED). */
     @Modifying
@@ -134,9 +134,9 @@ public interface ProductImageRepository extends JpaRepository<ProductImageEntity
     @Modifying
     @Transactional
     @Query("UPDATE ProductImageEntity i SET i.mirrorAttempts = i.mirrorAttempts + 1 WHERE i.id = :id")
-    void anotaIntentoAntesDeProcesar(@Param("id") UUID id);
+    void recordAttemptBeforeProcessing(@Param("id") UUID id);
 
-    /** Marca el fallo SIN sumar intento: ya lo sumó {@link #anotaIntentoAntesDeProcesar}. */
+    /** Marca el fallo SIN sumar intento: ya lo sumó {@link #recordAttemptBeforeProcessing}. */
     @Modifying
     @Transactional
     @Query("UPDATE ProductImageEntity i SET i.mirrorStatus = com.nx036.dropshipping.domain.enums.MirrorStatus.FAILED "
@@ -209,5 +209,5 @@ public interface ProductImageRepository extends JpaRepository<ProductImageEntity
     @Query(value = "UPDATE product_image SET mirror_status = 'PENDING' WHERE id IN ("
             + "SELECT id FROM product_image WHERE mirror_status = 'MIRRORED' AND width IS NULL "
             + "ORDER BY bytes DESC LIMIT :limite)", nativeQuery = true)
-    int reencolarSinComprimir(@Param("limite") int limite);
+    int requeueUncompressed(@Param("limite") int limite);
 }

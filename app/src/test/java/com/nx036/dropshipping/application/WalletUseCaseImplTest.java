@@ -61,11 +61,11 @@ class WalletUseCaseImplTest {
                     if (actual.isEmpty()) {
                         return false;
                     }
-                    long nuevo = actual.get().getBalanceUsdCents() + (long) inv.getArgument(1);
-                    if (nuevo < 0) {
+                    long newOne = actual.get().getBalanceUsdCents() + (long) inv.getArgument(1);
+                    if (newOne < 0) {
                         return false;
                     }
-                    actual.get().setBalanceUsdCents(nuevo);
+                    actual.get().setBalanceUsdCents(newOne);
                     return true;
                 });
         org.mockito.Mockito.lenient().when(walletRepository.currentBalanceCents(any())).thenAnswer(

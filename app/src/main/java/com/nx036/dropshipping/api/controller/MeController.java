@@ -47,7 +47,7 @@ public class MeController implements MeApi {
     public ResponseEntity<List<DeviceSessionService.SessionView>> sessions(Authentication authentication,
             HttpServletRequest request) {
         return ResponseEntity.ok(deviceSessionService.list(UUID.fromString(authentication.getName()),
-                UserTokenService.dispositivoDe(authentication), request));
+                UserTokenService.deviceOf(authentication), request));
     }
 
     /** Revoca (cierra) una sesión/dispositivo del usuario. */

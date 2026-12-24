@@ -69,7 +69,7 @@ class ProductDetailQueryServiceTest {
     }
 
     @Test
-    void losRelacionadosSeConsultanPorCategoriaSinCargarTodoElCatalogo() {
+    void relatedOnesAreQueriedByCategoryWithoutLoadingTheWholeCatalog() {
         when(products.findByCategoryIdAndStatus(any(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(base, product(categoryId, 5.0), product(categoryId, 9.0))));
 
@@ -80,29 +80,29 @@ class ProductDetailQueryServiceTest {
     }
 
     @Test
-    void losRelacionadosVienenOrdenadosPorTendenciaYSinElPropioProducto() {
-        ProductEntity flojo = product(categoryId, 2.0);
-        ProductEntity fuerte = product(categoryId, 9.0);
+    void relatedOnesComeSortedByTrendWithoutTheProductItself() {
+        ProductEntity weak = product(categoryId, 2.0);
+        ProductEntity strong = product(categoryId, 9.0);
         when(products.findByCategoryIdAndStatus(any(), any(), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(flojo, base, fuerte)));
+                .thenReturn(new PageImpl<>(List.of(weak, base, strong)));
 
         List<ProductEntity> related = service.relatedProducts(base.getId(), 8);
 
-        assertThat(related).containsExactly(fuerte, flojo).doesNotContain(base);
+        assertThat(related).containsExactly(strong, weak).doesNotContain(base);
     }
 
     @Test
-    void unProductoSinCategoriaCaeALosVisiblesEnLugarDeQuedarseSinRelacionados() {
-        ProductEntity huerfano = product(null, 1.0);
-        when(products.findById(huerfano.getId())).thenReturn(Optional.of(huerfano));
+    void aProductWithoutCategoryFallsBackToVisibleOnesInsteadOfNoRelated() {
+        ProductEntity orphan = product(null, 1.0);
+        when(products.findById(orphan.getId())).thenReturn(Optional.of(orphan));
         when(products.findVisibleByStatus(any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(product(categoryId, 3.0))));
 
-        assertThat(service.relatedProducts(huerfano.getId(), 8)).hasSize(1);
+        assertThat(service.relatedProducts(orphan.getId(), 8)).hasSize(1);
     }
 
     @Test
-    void lasEspecificacionesCaenAlIdiomaPedidoYLuegoAlBaseCuandoNoHayNada() {
+    void specsFallBackToTheRequestedLanguageThenToBaseWhenThereIsNothing() {
         UUID id = base.getId();
         ProductSpecificationEntity neutral = new ProductSpecificationEntity();
         neutral.setLocale(null);
@@ -113,7 +113,7 @@ class ProductDetailQueryServiceTest {
     }
 
     @Test
-    void lasEspecificacionesCompletanConElIdiomaBaseLasPosicionesSinTraducir() {
+    void specsFillUntranslatedPositionsWithTheBaseLanguage() {
         UUID id = base.getId();
         ProductSpecificationEntity es1 = spec("es", "Tipo de estilo", "Deportivo", 1);
         ProductSpecificationEntity en1 = spec("en", "Style type", "Sporty", 1);
@@ -132,7 +132,7 @@ class ProductDetailQueryServiceTest {
     }
 
     @Test
-    void lasEspecificacionesDeUnIdiomaSinNadaCaenAInglesYCompletanConBase() {
+    void specsOfAnEmptyLanguageFallBackToEnglishAndFillFromBase() {
         UUID id = base.getId();
         ProductSpecificationEntity es1 = spec("es", "Tipo de estilo", "Deportivo", 1);
         ProductSpecificationEntity en1 = spec("en", "Style type", "Sporty", 1);
@@ -156,7 +156,7 @@ class ProductDetailQueryServiceTest {
     }
 
     @Test
-    void elAtributoTraducidoPisaAlNeutralPeroNoSePierdenLosQueSoloSonNeutrales() {
+    void theTranslatedAttributeOverridesTheNeutralButNeutralOnlyOnesAreKept() {
         UUID id = base.getId();
         ProductAttributeEntity color = new ProductAttributeEntity();
         color.setAttrKey("color");

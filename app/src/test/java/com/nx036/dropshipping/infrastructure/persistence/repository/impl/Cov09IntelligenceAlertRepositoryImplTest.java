@@ -66,17 +66,17 @@ class Cov09IntelligenceAlertRepositoryImplTest {
         return captor.getValue();
     }
 
-    private void usuarioExiste(UserEntity user) {
+    private void userExists(UserEntity user) {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
     }
 
     // ---------------------------------------------------------------- dueño de la alerta
 
     @Test
-    void laAlertaSeGuardaColgandoDelUsuarioResueltoPorSuIdentificador() {
+    void theAlertIsSavedUnderTheUserResolvedByItsIdentifier() {
         UserEntity user = new UserEntity();
         user.setId(userId);
-        usuarioExiste(user);
+        userExists(user);
         when(categoryRepository.findById(categoryId)).thenReturn(Optional.empty());
 
         subject.save(model(null, userId, categoryId));
@@ -85,18 +85,18 @@ class Cov09IntelligenceAlertRepositoryImplTest {
     }
 
     @Test
-    void unaAlertaDeUnUsuarioQueNoExisteNoSeGuarda() {
+    void anAlertOfAnUnknownUserIsNotSaved() {
         // Guardarla sin dueño reventaría más tarde contra la columna NOT NULL, lejos de la causa.
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
-        IntelligenceAlert modelo = model(null, userId, null);
+        IntelligenceAlert model = model(null, userId, null);
 
-        assertThatThrownBy(() -> subject.save(modelo)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> subject.save(model)).isInstanceOf(NotFoundException.class);
 
         verify(intelligenceAlertJpaRepositoryAdapter, never()).save(any());
     }
 
     @Test
-    void sinIdentificadorDeUsuarioLaAlertaSeQuedaSinDuenoYNoSeConsultaNada() {
+    void withoutUserIdentifierTheAlertHasNoOwnerAndNothingIsQueried() {
         subject.save(model(null, null, null));
 
         assertThat(guardada().getUser()).isNull();
@@ -106,10 +106,10 @@ class Cov09IntelligenceAlertRepositoryImplTest {
     // ---------------------------------------------------------------- categoría opcional
 
     @Test
-    void unaCategoriaQueYaNoExisteSeToleraYLaAlertaSeGuardaSinElla() {
+    void aCategoryThatNoLongerExistsIsToleratedAndTheAlertIsSavedWithoutIt() {
         UserEntity user = new UserEntity();
         user.setId(userId);
-        usuarioExiste(user);
+        userExists(user);
         when(categoryRepository.findById(categoryId)).thenReturn(Optional.empty());
 
         subject.save(model(null, userId, categoryId));
@@ -118,24 +118,24 @@ class Cov09IntelligenceAlertRepositoryImplTest {
     }
 
     @Test
-    void laCategoriaSeResuelveCuandoExiste() {
+    void theCategoryIsResolvedWhenItExists() {
         UserEntity user = new UserEntity();
         user.setId(userId);
-        usuarioExiste(user);
-        CategoryEntity categoria = new CategoryEntity();
-        categoria.setId(categoryId);
-        when(categoryRepository.findById(categoryId)).thenReturn(Optional.of(categoria));
+        userExists(user);
+        CategoryEntity category = new CategoryEntity();
+        category.setId(categoryId);
+        when(categoryRepository.findById(categoryId)).thenReturn(Optional.of(category));
 
         subject.save(model(null, userId, categoryId));
 
-        assertThat(guardada().getCategory()).isSameAs(categoria);
+        assertThat(guardada().getCategory()).isSameAs(category);
     }
 
     @Test
-    void sinCategoriaNiSeConsultaElCatalogo() {
+    void withoutCategoryTheCatalogIsNotEvenQueried() {
         UserEntity user = new UserEntity();
         user.setId(userId);
-        usuarioExiste(user);
+        userExists(user);
 
         subject.save(model(null, userId, null));
 
@@ -146,64 +146,64 @@ class Cov09IntelligenceAlertRepositoryImplTest {
     // ---------------------------------------------------------------- entidad gestionada
 
     @Test
-    void editarUnaAlertaExistenteReutilizaLaFilaGestionada() {
+    void editingAnExistingAlertReusesTheManagedRow() {
         // Reutilizar la entidad gestionada es lo que hace que sea un UPDATE y no un INSERT duplicado.
         UserEntity user = new UserEntity();
         user.setId(userId);
-        usuarioExiste(user);
-        IntelligenceAlertEntity gestionada = new IntelligenceAlertEntity();
-        gestionada.setId(alertId);
-        when(intelligenceAlertJpaRepositoryAdapter.findById(alertId)).thenReturn(Optional.of(gestionada));
+        userExists(user);
+        IntelligenceAlertEntity managed = new IntelligenceAlertEntity();
+        managed.setId(alertId);
+        when(intelligenceAlertJpaRepositoryAdapter.findById(alertId)).thenReturn(Optional.of(managed));
 
         subject.save(model(alertId, userId, null));
 
-        assertThat(guardada()).isSameAs(gestionada);
+        assertThat(guardada()).isSameAs(managed);
     }
 
     @Test
-    void unaAlertaCuyoIdentificadorYaNoExisteNoSeRecrea() {
+    void anAlertWhoseIdentifierNoLongerExistsIsNotRecreated() {
         // Antes se caía a una entidad limpia: editar una alerta borrada entre medias la RECREABA con otro
         // id, así que el usuario acababa con una copia que ya no era la que tenía delante.
         UserEntity user = new UserEntity();
         user.setId(userId);
-        usuarioExiste(user);
+        userExists(user);
         when(intelligenceAlertJpaRepositoryAdapter.findById(alertId)).thenReturn(Optional.empty());
 
-        IntelligenceAlert modelo = model(alertId, userId, null);
-        assertThatThrownBy(() -> subject.save(modelo)).isInstanceOf(NotFoundException.class);
+        IntelligenceAlert model = model(alertId, userId, null);
+        assertThatThrownBy(() -> subject.save(model)).isInstanceOf(NotFoundException.class);
 
         verify(intelligenceAlertJpaRepositoryAdapter, never()).save(any());
     }
 
     @Test
-    void actualizarEsExactamenteLoMismoQueGuardar() {
+    void updatingIsExactlyTheSameAsSaving() {
         UserEntity user = new UserEntity();
         user.setId(userId);
-        usuarioExiste(user);
-        IntelligenceAlertEntity gestionada = new IntelligenceAlertEntity();
-        gestionada.setId(alertId);
-        when(intelligenceAlertJpaRepositoryAdapter.findById(alertId)).thenReturn(Optional.of(gestionada));
+        userExists(user);
+        IntelligenceAlertEntity managed = new IntelligenceAlertEntity();
+        managed.setId(alertId);
+        when(intelligenceAlertJpaRepositoryAdapter.findById(alertId)).thenReturn(Optional.of(managed));
 
         subject.update(model(alertId, userId, null));
 
-        assertThat(guardada()).isSameAs(gestionada);
+        assertThat(guardada()).isSameAs(managed);
     }
 
     // ---------------------------------------------------------------- lecturas
 
     @Test
-    void elListadoDeAlertasActivasSePideSoloParaEseUsuario() {
+    void theActiveAlertListIsRequestedOnlyForThatUser() {
         // Devolver las de otro usuario filtraría qué vigila la competencia.
-        IntelligenceAlertEntity entidad = new IntelligenceAlertEntity();
-        when(intelligenceAlertJpaRepositoryAdapter.findByUser_IdAndActiveTrue(userId)).thenReturn(List.of(entidad));
-        IntelligenceAlert esperada = model(alertId, userId, null);
-        when(intelligenceAlertEntityMapper.toDomainList(List.of(entidad))).thenReturn(List.of(esperada));
+        IntelligenceAlertEntity entity = new IntelligenceAlertEntity();
+        when(intelligenceAlertJpaRepositoryAdapter.findByUser_IdAndActiveTrue(userId)).thenReturn(List.of(entity));
+        IntelligenceAlert expected = model(alertId, userId, null);
+        when(intelligenceAlertEntityMapper.toDomainList(List.of(entity))).thenReturn(List.of(expected));
 
-        assertThat(subject.findActiveByUser(userId)).containsExactly(esperada);
+        assertThat(subject.findActiveByUser(userId)).containsExactly(expected);
     }
 
     @Test
-    void elListadoCompletoDelegaEnElAdaptador() {
+    void theFullListDelegatesToTheAdapter() {
         when(intelligenceAlertJpaRepositoryAdapter.findAll()).thenReturn(List.of());
         when(intelligenceAlertEntityMapper.toDomainList(List.of())).thenReturn(List.of());
 
@@ -211,14 +211,14 @@ class Cov09IntelligenceAlertRepositoryImplTest {
     }
 
     @Test
-    void pedirUnaAlertaQueNoExisteDevuelveNuloYNoRevienta() {
+    void requestingAnUnknownAlertReturnsNullWithoutCrashing() {
         when(intelligenceAlertJpaRepositoryAdapter.findById(alertId)).thenReturn(Optional.empty());
 
         assertThat(subject.getById(alertId)).isNull();
     }
 
     @Test
-    void borrarYComprobarExistenciaDeleganEnElAdaptador() {
+    void deleteAndExistenceCheckDelegateToTheAdapter() {
         when(intelligenceAlertJpaRepositoryAdapter.existsById(alertId)).thenReturn(true);
 
         subject.delete(alertId);

@@ -61,9 +61,9 @@ class PasswordPolicyTest {
         // ya acotaba el coste; esto evita que un patrón con retroceso vuelva a colarse en la validación.
         String limite = "a1!".repeat(42) + "aa";
         assertThat(limite).hasSize(128);
-        long inicio = System.nanoTime();
+        long start = System.nanoTime();
         assertThatThrownBy(() -> policy.validate(limite)).isInstanceOf(BusinessException.class);
-        assertThat((System.nanoTime() - inicio) / 1_000_000).as("validar 128 caracteres sin mayúscula")
+        assertThat((System.nanoTime() - start) / 1_000_000).as("validar 128 caracteres sin mayúscula")
                 .isLessThan(200L);
     }
 

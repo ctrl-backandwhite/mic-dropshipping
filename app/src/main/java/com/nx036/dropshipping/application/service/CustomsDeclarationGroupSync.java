@@ -3,7 +3,7 @@ package com.nx036.dropshipping.application.service;
 import com.nx036.dropshipping.domain.enums.Hs6DeclarationText;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomsDeclarationGroupEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CustomsDeclarationGroupRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CustomsTernaRow;
+import com.nx036.dropshipping.infrastructure.persistence.repository.CustomsTripleRow;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,7 +40,7 @@ import java.util.Optional;
 public class CustomsDeclarationGroupSync {
 
     /** Separa las tres partes del borrador. Es un punto medio, no un guion: no aparece en los textos. */
-    private static final String SEPARADOR = " · ";
+    private static final String SEPARATOR = " · ";
 
     /** Lo que aguantan {@code ename} y {@code cname} en la tabla. */
     private static final int MAX_DESCRIPCION = 512;
@@ -55,21 +55,21 @@ public class CustomsDeclarationGroupSync {
      */
     @Transactional
     public int sync() {
-        Map<String, Terna> ternas = ternasDelCatalogo();
-        Instant ahora = Instant.now();
-        int creados = 0;
-        for (Terna terna : ternas.values()) {
-            Optional<CustomsDeclarationGroupEntity> existente = groupRepository
-                    .findByHs6AndMaterialAndUsageCode(terna.hs6(), terna.material(), terna.usageCode());
-            if (existente.isEmpty()) {
-                groupRepository.save(borradorDe(terna, ahora));
-                creados++;
+        Map<String, Triple> triples = catalogTriples();
+        Instant now = Instant.now();
+        int created = 0;
+        for (Triple triple : triples.values()) {
+            Optional<CustomsDeclarationGroupEntity> existing = groupRepository
+                    .findByHs6AndMaterialAndUsageCode(triple.hs6(), triple.material(), triple.usageCode());
+            if (existing.isEmpty()) {
+                groupRepository.save(draftOf(triple, now));
+                created++;
             } else {
-                refrescarCuenta(existente.get(), terna.total(), ahora);
+                refreshAccount(existing.get(), triple.total(), now);
             }
         }
-        log.info("Grupos de declaración: {} ternas en el catálogo, {} creadas", ternas.size(), creados);
-        return creados;
+        log.info("Grupos de declaración: {} ternas en el catálogo, {} creadas", triples.size(), created);
+        return created;
     }
 
     /**
@@ -80,19 +80,19 @@ public class CustomsDeclarationGroupSync {
      * más por una diferencia de tecleo. Las filas vienen ordenadas de más productos a menos, así que la
      * grafía que se queda para el borrador es la mayoritaria.
      */
-    private Map<String, Terna> ternasDelCatalogo() {
-        Map<String, Terna> ternas = new LinkedHashMap<>();
-        for (CustomsTernaRow fila : productRepository.customsTernas()) {
+    private Map<String, Triple> catalogTriples() {
+        Map<String, Triple> triples = new LinkedHashMap<>();
+        for (CustomsTripleRow fila : productRepository.customsTriples()) {
             String hs6 = hs6Of(fila.hsCode());
             if (hs6 == null) {
                 continue;
             }
-            Terna terna = new Terna(hs6, CustomsDeclarationGroupService.normalizeKeyPart(fila.material()),
-                    CustomsDeclarationGroupService.normalizeKeyPart(fila.usageCode()), limpio(fila.material()),
-                    limpio(fila.usageCode()), fila.productCount() == null ? 0L : fila.productCount());
-            ternas.merge(terna.clave(), terna, Terna::sumando);
+            Triple triple = new Triple(hs6, CustomsDeclarationGroupService.normalizeKeyPart(fila.material()),
+                    CustomsDeclarationGroupService.normalizeKeyPart(fila.usageCode()), cleaned(fila.material()),
+                    cleaned(fila.usageCode()), fila.productCount() == null ? 0L : fila.productCount());
+            triples.merge(triple.clave(), triple, Triple::addend);
         }
-        return ternas;
+        return triples;
     }
 
     /**
@@ -118,49 +118,49 @@ public class CustomsDeclarationGroupSync {
      * <p>Se mira el TEXTO y no si la partida está en la nomenclatura: quien redacte a mano la
      * descripción de una partida que no conocemos tiene que poder firmarla igual.
      */
-    public static boolean esRellenoSinRedactar(CustomsDeclarationGroupEntity grupo) {
-        String hs6 = grupo.getHs6();
+    public static boolean isUnwrittenPlaceholder(CustomsDeclarationGroupEntity group) {
+        String hs6 = group.getHs6();
         if (hs6 == null || hs6.isBlank()) {
             return false;
         }
-        String ename = grupo.getEname() == null ? "" : grupo.getEname().trim();
+        String ename = group.getEname() == null ? "" : group.getEname().trim();
         return ename.startsWith(enGenerico(hs6));
     }
 
     /** Un grupo nuevo: el borrador, sin firma y por tanto sin agrupar todavía. */
-    private static CustomsDeclarationGroupEntity borradorDe(Terna terna, Instant ahora) {
-        Optional<Hs6DeclarationText> partida = Hs6DeclarationText.byCode(terna.hs6());
-        String enPartida = partida.map(Hs6DeclarationText::ename).orElseGet(() -> enGenerico(terna.hs6()));
-        String zhPartida = partida.map(Hs6DeclarationText::cname).orElseGet(() -> zhGenerico(terna.hs6()));
-        return CustomsDeclarationGroupEntity.builder().hs6(terna.hs6()).material(terna.material())
-                .usageCode(terna.usageCode())
-                .ename(recortada(enPartida + parte(terna.materialCrudo()) + parte(terna.usoCrudo())))
-                .cname(recortada(zhPartida)).productCount(Math.toIntExact(terna.total())).createdAt(ahora)
-                .updatedAt(ahora).build();
+    private static CustomsDeclarationGroupEntity draftOf(Triple triple, Instant now) {
+        Optional<Hs6DeclarationText> tariffLine = Hs6DeclarationText.byCode(triple.hs6());
+        String inTariffLine = tariffLine.map(Hs6DeclarationText::ename).orElseGet(() -> enGenerico(triple.hs6()));
+        String zhTariffLine = tariffLine.map(Hs6DeclarationText::cname).orElseGet(() -> zhGenerico(triple.hs6()));
+        return CustomsDeclarationGroupEntity.builder().hs6(triple.hs6()).material(triple.material())
+                .usageCode(triple.usageCode())
+                .ename(cropped(inTariffLine + part(triple.rawMaterial()) + part(triple.rawUsage())))
+                .cname(cropped(zhTariffLine)).productCount(Math.toIntExact(triple.total())).createdAt(now)
+                .updatedAt(now).build();
     }
 
     /** Lo único que la siembra toca de un grupo que ya existe. Ver el javadoc de la clase. */
-    private void refrescarCuenta(CustomsDeclarationGroupEntity grupo, long total, Instant ahora) {
-        int cuenta = Math.toIntExact(total);
-        if (Objects.equals(grupo.getProductCount(), cuenta)) {
+    private void refreshAccount(CustomsDeclarationGroupEntity group, long total, Instant now) {
+        int account = Math.toIntExact(total);
+        if (Objects.equals(group.getProductCount(), account)) {
             return;
         }
-        grupo.setProductCount(cuenta);
-        grupo.setUpdatedAt(ahora);
-        groupRepository.save(grupo);
+        group.setProductCount(account);
+        group.setUpdatedAt(now);
+        groupRepository.save(group);
     }
 
-    private static String parte(String texto) {
-        return texto.isBlank() ? "" : SEPARADOR + texto;
+    private static String part(String text) {
+        return text.isBlank() ? "" : SEPARATOR + text;
     }
 
-    private static String recortada(String texto) {
-        return texto.length() <= MAX_DESCRIPCION ? texto : texto.substring(0, MAX_DESCRIPCION);
+    private static String cropped(String text) {
+        return text.length() <= MAX_DESCRIPCION ? text : text.substring(0, MAX_DESCRIPCION);
     }
 
     /** Recorta y colapsa espacios, pero <b>respeta las mayúsculas</b>: esto se lee, no se compara. */
-    private static String limpio(String texto) {
-        return texto == null ? "" : texto.trim().replaceAll("\\s+", " ");
+    private static String cleaned(String text) {
+        return text == null ? "" : text.trim().replaceAll("\\s+", " ");
     }
 
     /**
@@ -178,7 +178,7 @@ public class CustomsDeclarationGroupSync {
      *
      * @param materialCrudo el material tal y como lo escribieron: el borrador lo lee una persona
      */
-    private record Terna(String hs6, String material, String usageCode, String materialCrudo, String usoCrudo,
+    private record Triple(String hs6, String material, String usageCode, String rawMaterial, String rawUsage,
             long total) {
 
         String clave() {
@@ -186,8 +186,8 @@ public class CustomsDeclarationGroupSync {
         }
 
         /** Funde otra grafía de la misma terna: se queda con esta redacción y suma los productos. */
-        Terna sumando(Terna otra) {
-            return new Terna(hs6, material, usageCode, materialCrudo, usoCrudo, total + otra.total());
+        Triple addend(Triple other) {
+            return new Triple(hs6, material, usageCode, rawMaterial, rawUsage, total + other.total());
         }
     }
 }

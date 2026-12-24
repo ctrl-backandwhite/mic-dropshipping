@@ -128,13 +128,13 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("un producto nulo no tiene resumen (la lista lo descarta sin reventar)")
-    void unProductoNuloNoTieneResumen() {
+    void aNullProductHasNoSummary() {
         assertThat(mapper.toSummary(null, "es")).isNull();
     }
 
     @Test
     @DisplayName("las unidades disponibles suman SOLO el stock de las variantes activas")
-    void lasUnidadesDisponiblesSumanSoloLasVariantesActivas() {
+    void availableUnitsAddUpOnlyActiveVariants() {
         ProductEntity p = product();
         p.getVariants().add(variant(true, 3));
         p.getVariants().add(variant(true, 5));
@@ -148,7 +148,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("si las variantes no están cargadas, el resumen sale sin unidades en vez de fallar")
-    void siLasVariantesNoEstanCargadasElResumenNoFalla() {
+    void ifVariantsAreNotLoadedTheSummaryDoesNotFail() {
         ProductEntity p = spy(product());
         doThrow(new IllegalStateException("lazy fuera de transacción")).when(p).getVariants();
 
@@ -160,7 +160,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("el resumen usa la primera imagen y prefiere la copia en nuestro CDN")
-    void elResumenPrefiereLaImagenDelCdn() {
+    void theSummaryPrefersTheCdnImage() {
         ProductEntity p = product();
         p.getImages().add(ProductImageEntity.builder().position(0).sourceUrl("https://cbu01.alicdn.com/a.jpg")
                 .cdnUrl("https://cdn.nexadrop.io/a.webp").build());
@@ -171,7 +171,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("el resumen expone el precio ya formateado por el backend")
-    void elResumenExponeElPrecioYaFormateado() {
+    void theSummaryExposesTheFormattedPrice() {
         ProductSummaryView view = mapper.toSummary(product(), "es");
 
         assertThat(view.displayFormatted()).isEqualTo("23,10 €");
@@ -181,7 +181,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("un producto sin la marca de verificado se expone como no verificado")
-    void unProductoSinMarcaDeVerificadoSaleComoNoVerificado() {
+    void aProductWithoutVerifiedFlagShowsAsUnverified() {
         ProductEntity p = product();
         p.setVerified(null);
 
@@ -192,7 +192,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("el título del resumen usa el idioma pedido cuando existe")
-    void elTituloDelResumenUsaElIdiomaPedido() {
+    void theSummaryTitleUsesTheRequestedLanguage() {
         ProductEntity p = product();
         p.getTranslations().add(translation(p, "es", "Vestido rojo"));
         p.getTranslations().add(translation(p, "en", "Red dress"));
@@ -202,7 +202,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("sin traducción propia, el título del resumen cae a inglés antes que al chino")
-    void elTituloDelResumenCaeAInglesAntesQueAlChino() {
+    void theSummaryTitleFallsBackToEnglishBeforeChinese() {
         ProductEntity p = product();
         p.getTranslations().add(translation(p, "en", "Red dress"));
 
@@ -211,7 +211,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("una traducción con el título vacío no cuenta como traducción")
-    void unaTraduccionConTituloVacioNoCuenta() {
+    void aTranslationWithAnEmptyTitleDoesNotCount() {
         ProductEntity p = product();
         p.getTranslations().add(translation(p, "es", "  "));
 
@@ -222,7 +222,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("la ficha NO enseña coste, margen ni desglose a quien no es admin")
-    void laFichaOcultaCosteYMargenAQuienNoEsAdmin() {
+    void theSheetHidesCostAndMarginFromNonAdmins() {
         authenticateAs("OPERATOR");
         ProductEntity p = product();
 
@@ -240,7 +240,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("la ficha enseña coste, margen y desglose SOLO al admin")
-    void laFichaEnsenaCosteYDesgloseSoloAlAdmin() {
+    void theSheetShowsCostAndBreakdownOnlyToAdmin() {
         authenticateAs("ADMIN");
 
         ProductDetailView view = mapper.toDetail(product(), "es", List.of());
@@ -264,13 +264,13 @@ class Cov05ProductMapperTest {
      */
     @Test
     @DisplayName("cada variante lleva SU desglose, no el de la más barata")
-    void cadaVarianteLlevaSuDesglose() {
+    void eachVariantCarriesItsBreakdown() {
         authenticateAs("ADMIN");
         ProductEntity p = product();
         p.getVariants().add(variant(true, 5));
-        PricedAmount caro = new PricedAmount(null, null, new BigDecimal("16.00"), "EUR", "€", "16,00 €", null, null,
+        PricedAmount expensive = new PricedAmount(null, null, new BigDecimal("16.00"), "EUR", "€", "16,00 €", null, null,
                 null, null, null, "12,00 €", "1,20 €", "1,80 €");
-        when(pricingService.priceFor(any(ProductEntity.class), any(ProductVariantEntity.class))).thenReturn(caro);
+        when(pricingService.priceFor(any(ProductEntity.class), any(ProductVariantEntity.class))).thenReturn(expensive);
 
         VariantView v = mapper.toDetail(p, "es", List.of()).variants().getFirst();
 
@@ -286,7 +286,7 @@ class Cov05ProductMapperTest {
      */
     @Test
     @DisplayName("el desglose de la variante no sale del panel")
-    void elDesgloseDeLaVarianteNoSaleDelPanel() {
+    void theVariantBreakdownDoesNotLeaveThePanel() {
         ProductEntity p = product();
         p.getVariants().add(variant(true, 5));
 
@@ -296,19 +296,19 @@ class Cov05ProductMapperTest {
         authenticateAs("ADMIN");
         ProductDetailView deAdmin = mapper.toDetail(p, "es", List.of());
         assertThat(deAdmin.variants().getFirst().desglose()).isNotNull();
-        assertThat(deAdmin.sinDatosInternos().variants().getFirst().desglose()).isNull();
-        assertThat(deAdmin.sinImportesInternos().variants().getFirst().desglose()).isNull();
+        assertThat(deAdmin.withoutInternalData().variants().getFirst().desglose()).isNull();
+        assertThat(deAdmin.withoutInternalAmounts().variants().getFirst().desglose()).isNull();
     }
 
     @Test
     @DisplayName("sin sesión iniciada tampoco se filtra el coste")
-    void sinSesionIniciadaTampocoSeFiltraElCoste() {
+    void withoutASessionTheCostDoesNotLeakEither() {
         assertThat(mapper.toDetail(product(), "es", List.of()).costUsd()).isNull();
     }
 
     @Test
     @DisplayName("la ficha nunca muestra el chino si existe alguna traducción")
-    void laFichaNuncaMuestraElChinoSiHayAlgunaTraduccion() {
+    void theSheetNeverShowsChineseIfAnyTranslationExists() {
         ProductEntity p = product();
         p.getTranslations().add(translation(p, "pt", "Vestido vermelho"));
 
@@ -321,7 +321,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("la ficha cae a inglés antes que a cualquier otro idioma")
-    void laFichaCaeAInglesAntesQueACualquierOtro() {
+    void theSheetFallsBackToEnglishBeforeAnyOther() {
         ProductEntity p = product();
         p.getTranslations().add(translation(p, "pt", "Vestido vermelho"));
         p.getTranslations().add(translation(p, "en", "Red dress"));
@@ -331,7 +331,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("sin ninguna traducción la ficha cae al texto chino de origen")
-    void sinNingunaTraduccionLaFichaCaeAlChino() {
+    void withNoTranslationTheSheetFallsBackToChinese() {
         ProductDetailView view = mapper.toDetail(product(), "es", List.of());
 
         assertThat(view.title()).isEqualTo("连衣裙");
@@ -342,7 +342,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("una ficha sin tramos de precio devuelve la lista vacía, no nula")
-    void unaFichaSinTramosDevuelveListaVacia() {
+    void aSheetWithoutTiersReturnsAnEmptyList() {
         assertThat(mapper.toDetail(product(), "es", null).priceTiers()).isEmpty();
     }
 
@@ -350,7 +350,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("el peso de la variante usa el del bulto cuando existe (es lo que se factura al enviar)")
-    void elPesoDeLaVarianteUsaElDelBulto() {
+    void theVariantWeightUsesTheParcelWeight() {
         ProductVariantEntity v = variant(true, 5);
         v.setWeightGrams(300);
         v.setPackageWeightGrams(520);
@@ -360,7 +360,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("un peso de bulto a cero no sustituye al peso neto")
-    void unPesoDeBultoACeroNoSustituyeAlNeto() {
+    void aZeroParcelWeightDoesNotReplaceTheNetOne() {
         ProductVariantEntity v = variant(true, 5);
         v.setWeightGrams(300);
         v.setPackageWeightGrams(0);
@@ -370,7 +370,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("la imagen de la variante prefiere la copia espejada en nuestro CDN")
-    void laImagenDeLaVariantePrefiereElCdn() {
+    void theVariantImagePrefersTheCdn() {
         ProductVariantEntity v = variant(true, 5);
         v.setImageSourceUrl("https://cbu01.alicdn.com/v.jpg");
         v.setImageCdnUrl("https://cdn.nexadrop.io/v.webp");
@@ -380,7 +380,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("sin copia espejada se muestra la imagen original del proveedor")
-    void sinCopiaEspejadaSeMuestraLaOriginal() {
+    void withoutAMirroredCopyTheOriginalIsShown() {
         ProductVariantEntity v = variant(true, 5);
         v.setImageSourceUrl("https://cbu01.alicdn.com/v.jpg");
         v.setImageCdnUrl("   ");
@@ -390,7 +390,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("la variante de la ficha lleva el precio en la divisa del usuario, no el del proveedor")
-    void laVarianteDeLaFichaLlevaElPrecioEnDivisaDelUsuario() {
+    void theSheetVariantCarriesThePriceInUserCurrency() {
         ProductEntity p = product();
         ProductVariantEntity v = variant(true, 5);
 
@@ -402,7 +402,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("el mapa de opciones de la variante traduce el valor, igual que ya hace el selector")
-    void elMapaDeOpcionesDeLaVarianteTraduceElValor() {
+    void theVariantOptionMapTranslatesTheValue() {
         // BUG real: el carrito mostraba "黑色 / L" en vez de "Negro / L" porque options_json de la
         // variante se servía tal cual (chino crudo) mientras variantOptions[].values[].label ya
         // resolvía la traducción. Evidencia en BD (producto 2026ebay-683840704548): options_json
@@ -411,13 +411,13 @@ class Cov05ProductMapperTest {
         VariantValueEntity color = VariantValueEntity.builder().valueZh("黑色").value("黑色")
                 .translations(new ArrayList<>()).build();
         color.getTranslations().add(VariantValueTranslationEntity.builder().language("es").value("Negro").build());
-        VariantValueEntity talla = VariantValueEntity.builder().valueZh("L").value("L").translations(new ArrayList<>())
+        VariantValueEntity sizeValue = VariantValueEntity.builder().valueZh("L").value("L").translations(new ArrayList<>())
                 .build();
-        talla.getTranslations().add(VariantValueTranslationEntity.builder().language("es").value("L").build());
+        sizeValue.getTranslations().add(VariantValueTranslationEntity.builder().language("es").value("L").build());
         p.getVariantOptions().add(VariantOptionEntity.builder().nameZh("Color").position(0)
                 .values(new ArrayList<>(List.of(color))).build());
         p.getVariantOptions().add(VariantOptionEntity.builder().nameZh("Talla").position(1)
-                .values(new ArrayList<>(List.of(talla))).build());
+                .values(new ArrayList<>(List.of(sizeValue))).build());
         ProductVariantEntity v = variant(true, 5);
         v.setOptions(new LinkedHashMap<>(Map.of("Color", "黑色", "Talla", "L")));
 
@@ -428,7 +428,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("sin traducción para el idioma pedido, la opción de la variante cae al valor crudo, nunca vacío")
-    void sinTraduccionLaOpcionDeLaVarianteCaeAlValorCrudo() {
+    void withoutTranslationTheVariantOptionFallsBackToTheRawValue() {
         ProductEntity p = product();
         VariantValueEntity color = VariantValueEntity.builder().valueZh("黑色").translations(new ArrayList<>()).build();
         p.getVariantOptions().add(VariantOptionEntity.builder().nameZh("Color").position(0)
@@ -443,7 +443,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("una variante sin opciones no revienta al traducir (mapa nulo o vacío)")
-    void unaVarianteSinOpcionesNoRevientaAlTraducir() {
+    void aVariantWithoutOptionsDoesNotBlowUpWhenTranslating() {
         ProductEntity p = product();
         ProductVariantEntity v = variant(true, 5);
 
@@ -454,7 +454,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("el valor de variante usa la traducción del idioma pedido, sin importar mayúsculas")
-    void elValorDeVarianteUsaLaTraduccionDelIdiomaPedido() {
+    void theVariantValueUsesTheRequestedLanguageTranslation() {
         VariantValueEntity value = VariantValueEntity.builder().valueZh("红色").value("Rojo (neutro)").position(0)
                 .translations(new ArrayList<>()).build();
         value.setId(UUID.randomUUID());
@@ -469,7 +469,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("sin traducción del idioma pedido, el valor cae al override neutral")
-    void sinTraduccionElValorCaeAlOverrideNeutral() {
+    void withoutTranslationTheValueFallsBackToTheNeutralOverride() {
         VariantValueEntity value = VariantValueEntity.builder().valueZh("红色").value("Rojo (neutro)")
                 .translations(new ArrayList<>()).build();
         value.getTranslations().add(VariantValueTranslationEntity.builder().language("en").value("Red").build());
@@ -479,7 +479,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("una traducción sin idioma o sin texto no entra en el mapa de traducciones")
-    void unaTraduccionIncompletaNoEntraEnElMapa() {
+    void anIncompleteTranslationDoesNotEnterTheMap() {
         VariantValueEntity value = VariantValueEntity.builder().valueZh("红色").translations(new ArrayList<>()).build();
         value.getTranslations().add(VariantValueTranslationEntity.builder().language(null).value("Sin idioma").build());
         value.getTranslations().add(VariantValueTranslationEntity.builder().language("it").value(null).build());
@@ -492,7 +492,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("la opción sin idioma no resuelve traducciones (compatibilidad heredada)")
-    void laOpcionSinIdiomaNoResuelveTraducciones() {
+    void anOptionWithoutLanguageResolvesNoTranslations() {
         VariantValueEntity value = VariantValueEntity.builder().valueZh("红色").value("Rojo (neutro)").position(0)
                 .translations(new ArrayList<>()).build();
         value.getTranslations().add(VariantValueTranslationEntity.builder().language("es").value("Rojo").build());
@@ -506,7 +506,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("el tramo de precio sale de la MISMA cuenta que el precio que se cobra")
-    void elTramoDePrecioSeTarificaComoElPrecioQueSeCobra() {
+    void thePriceTierIsPricedLikeThePriceCharged() {
         // El tramo tenía su propia fórmula (coste → USD → margen) y se quedaba ahí, sin el IVA ni el
         // envío que sí lleva el precio real: la ficha anunciaba «2+ → 1,99 $» y se cobraban 3,57 $.
         // Ahora pasa por PricingService, que es quien tarifica también la ficha, la variante y el pedido.
@@ -527,14 +527,14 @@ class Cov05ProductMapperTest {
     }
 
     /** PricedAmount con lo único que lee la vista del tramo: importe, divisa y texto formateado. */
-    private static PricedAmount precio(BigDecimal importe, String divisa, String formateado) {
-        return new PricedAmount(null, null, importe, divisa, "€", formateado, null, null, null, null, null, null, null,
+    private static PricedAmount precio(BigDecimal amount, String currency, String formateado) {
+        return new PricedAmount(null, null, amount, currency, "€", formateado, null, null, null, null, null, null, null,
                 null);
     }
 
     @Test
     @DisplayName("el importe del tramo se tarifica con el producto al que pertenece")
-    void elTramoSeTarificaConSuProducto() {
+    void theTierIsPricedWithItsProduct() {
         // El IVA y el envío son del producto, así que el tramo tiene que ir acompañado del suyo: con
         // otro producto saldrían los impuestos de otro país o un envío que no es el de esta pieza.
         ProductEntity p = product();
@@ -552,7 +552,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("el tramo se tarifica con SU recargo, no con el del producto")
-    void elTramoSeTarificaConSuPropioRecargo() {
+    void theTierIsPricedWithItsOwnSurcharge() {
         // El recargo cubre un coste que NO escala con la cantidad -gestion de la compra, manipulado,
         // la parte fija del despacho-. Cobrando el del producto en todos los tramos, quien se lleva
         // diez mil unidades pagaba diez mil veces un cargo que solo se incurre una vez, justo en la
@@ -567,14 +567,14 @@ class Cov05ProductMapperTest {
 
         // El mapper tarifica ESTE producto, con la CANTIDAD MÍNIMA del tramo y la escalera entera:
         // eso es lo suyo. Que dentro se use el recargo del tramo y no el del producto lo comprueba
-        // `RecargoDelPrimerTramoTest` sobre el PricingService de verdad — aquí es un simulacro, y
+        // `FirstTierSurchargeTest` sobre el PricingService de verdad — aquí es un simulacro, y
         // afirmar sobre un simulacro no demuestra que el recargo se cobre.
         verify(pricingService).priceFor(p, null, 200, List.of(tier));
     }
 
     @Test
     @DisplayName("si no se puede tarificar, el tramo usa la divisa de display en vez de quedarse sin ella")
-    void unTramoSinTarifaConservaLaDivisaDeDisplay() {
+    void aTierWithoutRateKeepsTheDisplayCurrency() {
         ProductEntity p = product();
         ProductPriceTierEntity tier = ProductPriceTierEntity.builder().product(p).minQty(1)
                 .unitPrice(new BigDecimal("7.00")).currency("CNY").build();
@@ -593,7 +593,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("la vista de imagen conserva posición, rol y ambas URLs")
-    void laVistaDeImagenConservaPosicionRolYUrls() {
+    void theImageViewKeepsPositionRoleAndUrls() {
         ProductImageEntity img = ProductImageEntity.builder().position(2).role("GALLERY")
                 .sourceUrl("https://cbu01.alicdn.com/a.jpg").cdnUrl("https://cdn.nexadrop.io/a.webp").build();
 
@@ -611,7 +611,7 @@ class Cov05ProductMapperTest {
      * —que es quien decide si sigue existiendo y quién puede verlo—.
      */
     @Test
-    void conElVideoYaEspejadoLaFichaSirveNuestraDireccion() {
+    void withTheVideoMirroredTheSheetServesOurAddress() {
         ProductEntity p = new ProductEntity();
         p.setVideoUrl("https://cloud.video.taobao.com/play/u/1/v.mp4");
         p.setVideoCdnUrl("https://img.nx036.com/video/ab/abcd.mp4");
@@ -624,7 +624,7 @@ class Cov05ProductMapperTest {
      * Alibaba que ninguno, y la ficha se arregla sola en cuanto la cola llega a él.
      */
     @Test
-    void sinEspejarTodaviaSeSirveLaDelProveedor() {
+    void notYetMirroredTheSupplierOneIsServed() {
         ProductEntity p = new ProductEntity();
         p.setVideoUrl("https://cloud.video.taobao.com/play/u/1/v.mp4");
 
@@ -633,7 +633,7 @@ class Cov05ProductMapperTest {
 
     /** Una cadena vacía en la columna del espejo no es una dirección: no puede tapar a la del origen. */
     @Test
-    void unaDireccionEspejadaEnBlancoNoTapaALaDelProveedor() {
+    void aBlankMirroredAddressDoesNotHideTheSupplierOne() {
         ProductEntity p = new ProductEntity();
         p.setVideoUrl("https://cloud.video.taobao.com/play/u/1/v.mp4");
         p.setVideoCdnUrl("   ");
@@ -643,13 +643,13 @@ class Cov05ProductMapperTest {
 
     /** Un producto sin vídeo sigue sin vídeo: ni se inventa una dirección ni revienta. */
     @Test
-    void unProductoSinVideoNoTieneDireccionDeVideo() {
+    void aProductWithoutVideoHasNoVideoAddress() {
         assertThat(ProductMapper.videoUrlOf(new ProductEntity())).isNull();
     }
 
     @Test
     @DisplayName("el catálogo dice que la tienda pone parte del porte cuando el producto lleva bolsa de envío")
-    void elCatalogoDiceQueLaTiendaPoneParteDelPorte() {
+    void theCatalogSaysTheShopCoversPartOfTheFreight() {
         ProductEntity p = product();
         p.setShippingUserCny(new BigDecimal("12.50"));
 
@@ -658,7 +658,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("sin bolsa de envío no lo dice")
-    void sinBolsaDeEnvioNoLoDice() {
+    void withoutShippingBagItDoesNotSaySo() {
         ProductEntity p = product();
         p.setShippingUserCny(null);
 
@@ -672,14 +672,14 @@ class Cov05ProductMapperTest {
      */
     @Test
     @DisplayName("un importe de cero o negativo no cuenta como subvención")
-    void unImporteDeCeroONegativoNoCuenta() {
+    void aZeroOrNegativeAmountDoesNotCount() {
         ProductEntity cero = product();
         cero.setShippingUserCny(BigDecimal.ZERO);
-        ProductEntity negativo = product();
-        negativo.setShippingUserCny(new BigDecimal("-3"));
+        ProductEntity negative = product();
+        negative.setShippingUserCny(new BigDecimal("-3"));
 
         assertThat(mapper.toSummary(cero, "es").shippingCovered()).isFalse();
-        assertThat(mapper.toSummary(negativo, "es").shippingCovered()).isFalse();
+        assertThat(mapper.toSummary(negative, "es").shippingCovered()).isFalse();
     }
 
     /**
@@ -692,7 +692,7 @@ class Cov05ProductMapperTest {
      */
     @Test
     @DisplayName("el resumen lleva el recuento de opiniones, que es lo que permite no inflar la nota")
-    void elResumenLlevaElRecuentoDeOpiniones() {
+    void theSummaryCarriesTheReviewCount() {
         ProductEntity p = product();
         p.setReviewCount(128);
 
@@ -701,7 +701,7 @@ class Cov05ProductMapperTest {
 
     @Test
     @DisplayName("un producto sin ninguna opinión manda cero, no la ausencia del dato")
-    void unProductoSinOpinionesMandaCero() {
+    void aProductWithoutReviewsSendsZero() {
         assertThat(mapper.toSummary(product(), "es").reviewCount()).isZero();
     }
 }

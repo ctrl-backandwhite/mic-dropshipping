@@ -56,15 +56,15 @@ public abstract class BaseIntegration {
     @Autowired(required = false)
     private CacheManager cacheManager;
 
-    /** Su caché de tasas vive fuera del {@link CacheManager}; ver {@link #vaciarCaches()}. */
+    /** Su caché de tasas vive fuera del {@link CacheManager}; ver {@link #clearCaches()}. */
     @Autowired(required = false)
     private CurrencyRateService currencyRateService;
 
-    /** Lo mismo con las reglas de margen y el ajuste MOQ; ver {@link #vaciarCaches()}. */
+    /** Lo mismo con las reglas de margen y el ajuste MOQ; ver {@link #clearCaches()}. */
     @Autowired(required = false)
     private MarginService marginService;
 
-    /** Y con la tarifa del transportista, que gobierna porte y arancel; ver {@link #vaciarCaches()}. */
+    /** Y con la tarifa del transportista, que gobierna porte y arancel; ver {@link #clearCaches()}. */
     @Autowired(required = false)
     private CarrierRateService carrierRateService;
 
@@ -84,8 +84,8 @@ public abstract class BaseIntegration {
         client = WebTestClient.bindToServer().baseUrl("http://localhost:" + port)
                 .responseTimeout(Duration.ofSeconds(30)).build();
         cleanAllTables();
-        sembrarElContratoDeLasLineas();
-        vaciarCaches();
+        seedTheLinesContract();
+        clearCaches();
         if (rateLimitFilter != null) {
             rateLimitFilter.reset();
         }
@@ -126,7 +126,7 @@ public abstract class BaseIntegration {
      * {@link CacheManager}, este método no la ve</b>, y el síntoma no es un fallo claro sino una prueba
      * que pasa sola y falla acompañada.
      */
-    protected void vaciarCaches() {
+    protected void clearCaches() {
         if (currencyRateService != null) {
             currencyRateService.invalidateCache();
         }
@@ -139,8 +139,8 @@ public abstract class BaseIntegration {
         if (cacheManager == null) {
             return;
         }
-        for (String nombre : cacheManager.getCacheNames()) {
-            Cache cache = cacheManager.getCache(nombre);
+        for (String name : cacheManager.getCacheNames()) {
+            Cache cache = cacheManager.getCache(name);
             if (cache != null) {
                 cache.clear();
             }
@@ -159,7 +159,7 @@ public abstract class BaseIntegration {
      * tests insertan sin ella. Un test que quiera un producto sin partida la anula con un
      * {@code UPDATE ... SET hs_code = NULL} tras insertarlo.
      */
-    protected void sembrarElContratoDeLasLineas() {
+    protected void seedTheLinesContract() {
         jdbcTemplate.update("""
                 INSERT INTO carrier_channel_rule (carrier, channel_code, capitulos_admitidos, admite_bateria) VALUES
                 ('YUNEXPRESS', 'FZZXR', '61,62,6401,6402,6404,640520,65', false), ('YUNEXPRESS', 'THPHR', NULL, false),
@@ -172,16 +172,16 @@ public abstract class BaseIntegration {
                 """);
         // Solo se altera la tabla cuando falta: el ALTER pide un cerrojo exclusivo y el trabajo de fondo
         // de la aplicación sigue vivo mientras se limpia.
-        String porDefecto = jdbcTemplate
+        String byDefault = jdbcTemplate
                 .queryForObject("SELECT column_default FROM information_schema.columns WHERE table_name = 'product' "
                         + "AND column_name = 'hs_code' AND table_schema = 'public'", String.class);
-        if (porDefecto == null) {
+        if (byDefault == null) {
             jdbcTemplate.execute("ALTER TABLE product ALTER COLUMN hs_code SET DEFAULT '691200'");
         }
     }
 
     /** Cuántas veces se reintenta el vaciado cuando Postgres corta un interbloqueo. */
-    private static final int INTENTOS_DE_VACIADO = 3;
+    private static final int TRUNCATE_ATTEMPTS = 3;
 
     /** TRUNCATE de todas las tablas de negocio (deja fuera las de Liquibase). */
     protected void cleanAllTables() {
@@ -199,7 +199,7 @@ public abstract class BaseIntegration {
             return;
         }
         String joined = String.join(", ", tables.stream().map(t -> "\"" + t + "\"").toList());
-        vaciaReintentandoElInterbloqueo("TRUNCATE TABLE " + joined + " RESTART IDENTITY CASCADE");
+        truncateRetryingOnDeadlock("TRUNCATE TABLE " + joined + " RESTART IDENTITY CASCADE");
     }
 
     /**
@@ -219,11 +219,11 @@ public abstract class BaseIntegration {
      * <p>Sin esperas por reloj a propósito —la norma del repositorio las prohíbe y aquí no hacen falta:
      * el detector de interbloqueos ya ha esperado su propio plazo antes de contestar.
      */
-    private void vaciaReintentandoElInterbloqueo(String sentencia) {
+    private void truncateRetryingOnDeadlock(String statement) {
         ConcurrencyFailureException ultimo = null;
-        for (int intento = 1; intento <= INTENTOS_DE_VACIADO; intento++) {
+        for (int attempt = 1; attempt <= TRUNCATE_ATTEMPTS; attempt++) {
             try {
-                jdbcTemplate.execute(sentencia);
+                jdbcTemplate.execute(statement);
                 return;
             } catch (ConcurrencyFailureException e) {
                 ultimo = e;

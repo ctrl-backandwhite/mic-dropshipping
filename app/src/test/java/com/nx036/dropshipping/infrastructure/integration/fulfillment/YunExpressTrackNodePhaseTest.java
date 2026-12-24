@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class YunExpressTrackNodePhaseTest {
 
     @Test
-    void losNodosClaveDeclaranSuFase() {
+    void keyNodesDeclareTheirPhase() {
         assertThat(YunExpressTrackNode.PICKED_UP.phase()).isEqualTo(ShipmentPhase.EN_ALMACEN);
         assertThat(YunExpressTrackNode.MAIN_LINE_DEPART.phase()).isEqualTo(ShipmentPhase.EN_TRANSITO);
         assertThat(YunExpressTrackNode.CUSTOMS_PROCESSING.phase()).isEqualTo(ShipmentPhase.EN_ADUANA);
@@ -28,27 +28,27 @@ class YunExpressTrackNodePhaseTest {
      * el bulto quedaba congelado ahí: «ha llegado a tu país» y «en reparto» ya no salían.
      */
     @Test
-    void laTerminalDeCargaEsQueHaLlegadoAlPaisNoQueHayaQueRecogerlo() {
+    void theCargoTerminalMeansItReachedTheCountryNotThatItMustBePickedUp() {
         assertThat(YunExpressTrackNode.PICKUP_CARGO_TERMINAL.phase()).isEqualTo(ShipmentPhase.EN_DESTINO);
         assertThat(YunExpressTrackNode.READY_FOR_PICKUP.phase()).isEqualTo(ShipmentPhase.EN_DESTINO);
     }
 
     @Test
-    void unNodoQueNoDiceNadaDeLaFaseNoLaMueve() {
+    void aNodeThatSaysNothingAboutThePhaseDoesNotMoveIt() {
         assertThat(YunExpressTrackNode.EDD.phase()).isNull();
         assertThat(YunExpressTrackNode.STATUS_UPDATED.phase()).isNull();
         assertThat(YunExpressTrackNode.TRANSIT_DELAY.phase()).isNull();
     }
 
     @Test
-    void ningunNodoEntregadoDeclaraOtraFaseQueEntregado() {
+    void noDeliveredNodeDeclaresAPhaseOtherThanDelivered() {
         // Los dos mapas (estado del pedido y fase) tienen que contar la misma historia.
-        for (YunExpressTrackNode nodo : YunExpressTrackNode.values()) {
-            if (nodo.phase() == ShipmentPhase.ENTREGADO) {
-                assertThat(nodo.status().name()).as(nodo.name()).isEqualTo("DELIVERED");
+        for (YunExpressTrackNode node : YunExpressTrackNode.values()) {
+            if (node.phase() == ShipmentPhase.ENTREGADO) {
+                assertThat(node.status().name()).as(node.name()).isEqualTo("DELIVERED");
             }
-            if (nodo.status().name().equals("DELIVERED")) {
-                assertThat(nodo.phase()).as(nodo.name()).isEqualTo(ShipmentPhase.ENTREGADO);
+            if (node.status().name().equals("DELIVERED")) {
+                assertThat(node.phase()).as(node.name()).isEqualTo(ShipmentPhase.ENTREGADO);
             }
         }
     }

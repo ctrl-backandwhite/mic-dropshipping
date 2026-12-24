@@ -37,20 +37,20 @@ class PaymentAppReturnControllerTest {
 
     @Test
     @DisplayName("el pago aprobado devuelve a la app por su esquema, con el identificador del pago")
-    void elPagoAprobadoDevuelveALaApp() {
-        ResponseEntity<Void> respuesta = controller.appReturn(paymentId, "ok", "cs_test_123");
+    void approvedPaymentReturnsToTheApp() {
+        ResponseEntity<Void> reply = controller.appReturn(paymentId, "ok", "cs_test_123");
 
-        assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.FOUND);
-        assertThat(respuesta.getHeaders().getLocation())
+        assertThat(reply.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(reply.getHeaders().getLocation())
                 .hasToString("nx036://pago/retorno?paymentId=" + paymentId + "&kind=recharge&sessionId=cs_test_123");
     }
 
     @Test
     @DisplayName("salir sin pagar devuelve a la ruta de cancelado, que la app distingue")
-    void salirSinPagarDevuelveACancelado() {
-        ResponseEntity<Void> respuesta = controller.appReturn(paymentId, "cancel", null);
+    void leavingWithoutPayingReturnsToCancelled() {
+        ResponseEntity<Void> reply = controller.appReturn(paymentId, "cancel", null);
 
-        assertThat(respuesta.getHeaders().getLocation())
+        assertThat(reply.getHeaders().getLocation())
                 .hasToString("nx036://pago/cancelado?paymentId=" + paymentId + "&kind=recharge");
     }
 
@@ -60,25 +60,25 @@ class PaymentAppReturnControllerTest {
      */
     @Test
     @DisplayName("el pago de un pedido vuelve diciendo que es un pedido, con su identificador")
-    void elPagoDeUnPedidoVuelveIdentificado() {
+    void orderPaymentReturnsIdentified() {
         UUID orderId = UUID.fromString("99999999-8888-7777-6666-555555555555");
-        PaymentEntity pago = new PaymentEntity();
-        pago.setOrderId(orderId);
-        when(payments.findById(paymentId)).thenReturn(Optional.of(pago));
+        PaymentEntity payment = new PaymentEntity();
+        payment.setOrderId(orderId);
+        when(payments.findById(paymentId)).thenReturn(Optional.of(payment));
 
-        ResponseEntity<Void> respuesta = controller.appReturn(paymentId, "ok", "cs_test_9");
+        ResponseEntity<Void> reply = controller.appReturn(paymentId, "ok", "cs_test_9");
 
-        assertThat(respuesta.getHeaders().getLocation()).hasToString("nx036://pago/retorno?paymentId=" + paymentId
+        assertThat(reply.getHeaders().getLocation()).hasToString("nx036://pago/retorno?paymentId=" + paymentId
                 + "&kind=order&orderId=" + orderId + "&sessionId=cs_test_9");
     }
 
     /** Un estado desconocido se trata como cancelado: nunca se anuncia un cobro que no consta. */
     @Test
     @DisplayName("un estado que no reconocemos se trata como cancelado")
-    void unEstadoDesconocidoSeTrataComoCancelado() {
-        ResponseEntity<Void> respuesta = controller.appReturn(paymentId, "vete-a-saber", null);
+    void anUnknownStatusIsTreatedAsCancelled() {
+        ResponseEntity<Void> reply = controller.appReturn(paymentId, "vete-a-saber", null);
 
-        assertThat(respuesta.getHeaders().getLocation())
+        assertThat(reply.getHeaders().getLocation())
                 .hasToString("nx036://pago/cancelado?paymentId=" + paymentId + "&kind=recharge");
     }
 }

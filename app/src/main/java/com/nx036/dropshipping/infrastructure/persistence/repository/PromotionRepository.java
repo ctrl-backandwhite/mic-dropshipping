@@ -43,7 +43,7 @@ public interface PromotionRepository extends JpaRepository<PromotionEntity, UUID
                and ((p.startsAt > :desde and p.startsAt <= :hasta)
                  or (p.endsAt > :desde and p.endsAt <= :hasta))
             """)
-    long countConCambioDeVigencia(@Param("desde") Instant desde, @Param("hasta") Instant hasta);
+    long countWithValidityChange(@Param("desde") Instant from, @Param("hasta") Instant until);
 
     /** Resuelve un cupón por su código, sin distinguir mayúsculas. */
     @Query("select p from PromotionEntity p where upper(p.code) = upper(:code)")
@@ -55,7 +55,7 @@ public interface PromotionRepository extends JpaRepository<PromotionEntity, UUID
             update PromotionEntity p set p.usedCount = p.usedCount + 1, p.updatedAt = :ahora
              where p.id = :id and (p.maxUses is null or p.usedCount < p.maxUses)
             """)
-    int reservaUso(@Param("id") UUID id, @Param("ahora") Instant ahora);
+    int reserveUse(@Param("id") UUID id, @Param("ahora") Instant now);
 
     /** Devuelve un uso, sin bajar de cero. */
     @Modifying(flushAutomatically = true)
@@ -63,7 +63,7 @@ public interface PromotionRepository extends JpaRepository<PromotionEntity, UUID
             update PromotionEntity p set p.usedCount = p.usedCount - 1, p.updatedAt = :ahora
              where p.id = :id and p.usedCount > 0
             """)
-    int devuelveUso(@Param("id") UUID id, @Param("ahora") Instant ahora);
+    int devuelveUso(@Param("id") UUID id, @Param("ahora") Instant now);
 
     List<PromotionEntity> findAllByOrderByCreatedAtDesc();
 }

@@ -91,22 +91,22 @@ public class UserRepositoryImpl implements UserRepository {
 
     /** Loads the managed entity for an existing id, or starts a fresh one for inserts. */
     @Override
-    public boolean reservaIntentoDeActivacion(UUID id, int maxPorCodigo, int maxAlDia) {
-        Instant ahora = Instant.now();
-        return userJpaRepository.reservaIntentoDeActivacion(id, maxPorCodigo, maxAlDia, ahora,
-                ahora.minus(1, ChronoUnit.DAYS)) == 1;
+    public boolean reserveActivationAttempt(UUID id, int maxPerCode, int maxAlDia) {
+        Instant now = Instant.now();
+        return userJpaRepository.reserveActivationAttempt(id, maxPerCode, maxAlDia, now,
+                now.minus(1, ChronoUnit.DAYS)) == 1;
     }
 
     @Override
-    public boolean reservaIntentoDeBorrado(UUID id, int maxPorCodigo, int maxAlDia) {
-        Instant ahora = Instant.now();
-        return userJpaRepository.reservaIntentoDeBorrado(id, maxPorCodigo, maxAlDia, ahora,
-                ahora.minus(1, ChronoUnit.DAYS)) == 1;
+    public boolean reserveDeletionAttempt(UUID id, int maxPerCode, int maxAlDia) {
+        Instant now = Instant.now();
+        return userJpaRepository.reserveDeletionAttempt(id, maxPerCode, maxAlDia, now,
+                now.minus(1, ChronoUnit.DAYS)) == 1;
     }
 
     @Override
-    public void reiniciaIntentosDeBorrado(UUID id) {
-        userJpaRepository.reiniciaIntentosDeBorrado(id);
+    public void resetDeletionAttempts(UUID id) {
+        userJpaRepository.resetDeletionAttempts(id);
     }
 
     private UserEntity resolveEntity(User model) {

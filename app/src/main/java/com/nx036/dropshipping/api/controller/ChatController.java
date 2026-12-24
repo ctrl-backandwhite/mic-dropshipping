@@ -30,7 +30,7 @@ public class ChatController {
     @PostMapping
     @Operation(summary = "Envía un mensaje al asistente y obtiene su respuesta")
     public ResponseEntity<ChatAnswerDtoOut> ask(@Valid @RequestBody ChatAskDtoIn body) {
-        ChatContext context = new ChatContext(usuarioActual(), body.getLang());
+        ChatContext context = new ChatContext(currentUser(), body.getLang());
         ChatAnswer answer = chatUseCase.ask(body.getConversationId(), body.getMessage(), context);
         return ResponseEntity.ok(ChatAnswerDtoOut.builder().conversationId(answer.conversationId())
                 .reply(answer.reply()).products(answer.products()).degraded(answer.degraded()).reason(answer.reason())
@@ -42,7 +42,7 @@ public class ChatController {
      * del cuerpo de la petición: es lo que impide que una conversación pida los
      * pedidos de otra persona sin más que nombrar su identificador.
      */
-    private UUID usuarioActual() {
+    private UUID currentUser() {
         String subject = SecurityUtils.currentSubject();
         if (subject == null || subject.isBlank()) {
             return null;

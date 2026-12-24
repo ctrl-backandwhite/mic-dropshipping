@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.application.service.FichaParaTiendaExterna;
+import com.nx036.dropshipping.application.service.ExternalShopSheet;
 import com.nx036.dropshipping.application.usecase.impl.ShopConnectionUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.infrastructure.security.crypto.TokenCryptoService;
@@ -48,7 +48,7 @@ class ShopConnectionUseCaseImplTest {
     @Mock
     ShopConnectorRegistry connectorRegistry;
     @Mock
-    FichaParaTiendaExterna fichaParaTienda;
+    ExternalShopSheet shopSheet;
     @Mock
     UserRepository userRepository;
     @Spy
@@ -142,8 +142,8 @@ class ShopConnectionUseCaseImplTest {
         ShopConnector connector = mock(ShopConnector.class);
         when(connectorRegistry.connectorFor(any())).thenReturn(Optional.of(connector));
         when(userRepository.findById(userId)).thenReturn(Optional.of(new UserEntity()));
-        when(fichaParaTienda.preparar(any(), any(), any(), any())).thenReturn(
-                new FichaParaTiendaExterna.Ficha(new ShopProductData("Camisa", "", "", BigDecimal.TEN), null));
+        when(shopSheet.prepare(any(), any(), any(), any())).thenReturn(
+                new ExternalShopSheet.ProductSheet(new ShopProductData("Camisa", "", "", BigDecimal.TEN), null));
         when(connector.shopCurrency(any(), any())).thenReturn(ShopConnector.CurrencyResult.of("EUR"));
         when(connector.push(any(), any(), any())).thenReturn(new ShopConnector.PushResult(true, "remote-123", null));
 

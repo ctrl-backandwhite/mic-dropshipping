@@ -1,14 +1,14 @@
 package com.nx036.dropshipping.infrastructure.security.oauth;
 
-import com.nx036.dropshipping.application.service.AccesoConGoogle;
+import com.nx036.dropshipping.application.service.GoogleSignIn;
 import com.nx036.dropshipping.application.service.DeviceSessionService;
-import com.nx036.dropshipping.application.service.SesionWebService;
+import com.nx036.dropshipping.application.service.WebSessionService;
 import com.nx036.dropshipping.application.service.TotpService;
 import com.nx036.dropshipping.application.usecase.UserUseCase;
-import com.nx036.dropshipping.common.infrastructure.security.GeolocalizacionDelCdn;
+import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.infrastructure.security.jwt.UserTokenService;
-import com.nx036.dropshipping.infrastructure.security.sesion.CookiesDeSesionWeb;
+import com.nx036.dropshipping.infrastructure.security.sesion.WebSessionCookies;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -43,21 +43,21 @@ public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler 
     private final UserTokenService userTokenService;
     private final DeviceSessionService deviceSessionService;
     private final TotpService totpService;
-    private final SesionWebService sesionWebService;
+    private final WebSessionService sesionWebService;
     private final OAuthRedirectResolver redirects;
-    /** Decide si puede creerse la geolocalización del CDN. Ver {@link GeolocalizacionDelCdn}. */
-    private final GeolocalizacionDelCdn cdn;
+    /** Decide si puede creerse la geolocalización del CDN. Ver {@link CdnGeolocation}. */
+    private final CdnGeolocation cdn;
 
     public GoogleOAuth2SuccessHandler(UserUseCase userUseCase, UserTokenService userTokenService,
-            DeviceSessionService deviceSessionService, TotpService totpService, SesionWebService sesionWebService,
-            String frontBaseUrl, GeolocalizacionDelCdn cdn) {
+            DeviceSessionService deviceSessionService, TotpService totpService, WebSessionService sesionWebService,
+            String frontBaseUrl, CdnGeolocation cdn) {
         this(userUseCase, userTokenService, deviceSessionService, totpService, sesionWebService,
                 new OAuthRedirectResolver(frontBaseUrl, ""), cdn);
     }
 
     public GoogleOAuth2SuccessHandler(UserUseCase userUseCase, UserTokenService userTokenService,
-            DeviceSessionService deviceSessionService, TotpService totpService, SesionWebService sesionWebService,
-            OAuthRedirectResolver redirects, GeolocalizacionDelCdn cdn) {
+            DeviceSessionService deviceSessionService, TotpService totpService, WebSessionService sesionWebService,
+            OAuthRedirectResolver redirects, CdnGeolocation cdn) {
         this.cdn = cdn;
         this.userUseCase = userUseCase;
         this.userTokenService = userTokenService;
@@ -102,13 +102,13 @@ public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler 
         // País por IP del CDN para prerrellenar el país del alta social. Solo se usa al CREAR la cuenta;
         // a un usuario ya existente no se le toca el país.
         //
-        // Pasa por `GeolocalizacionDelCdn` y no se lee la cabecera a pelo porque AQUÍ el país queda
+        // Pasa por `CdnGeolocation` y no se lee la cabecera a pelo porque AQUÍ el país queda
         // GRABADO en la ficha, y la ficha es la fuente en la que más se confía luego para el precio.
         // Sin CDN de por medio, quien alcance el origen elegiría el país con el que se registra.
-        AccesoConGoogle.Decision decision = new AccesoConGoogle(userUseCase, totpService).decide(email, firstName,
-                lastName, cdn.paisDeConfianza(request));
+        GoogleSignIn.Decision decision = new GoogleSignIn(userUseCase, totpService).decide(email, firstName,
+                lastName, cdn.trustedCountry(request));
 
-        switch (decision.veredicto()) {
+        switch (decision.verdict()) {
             case VINCULAR -> {
                 // Existing local account: stash the verified email and ask for password confirmation
                 // instead of signing in. The link is completed on the next successful password login.
@@ -137,17 +137,17 @@ public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler 
         log.info("::> [OAUTH2 {}] Login success userId={}", provider, user.getId());
         // Registrar la sesión/dispositivo también en el login social: sin esto, las cuentas que entran por
         // Google/GitHub no aparecían en "Sesiones activas" del perfil (solo lo hacía el login por contraseña).
-        UUID dispositivo = deviceSessionService.recordLogin(user.getId(), request, response);
+        UUID device = deviceSessionService.recordLogin(user.getId(), request, response);
         UserTokenService.Tokens tokens = userTokenService.issue(user.getId(), user.getEmail(), user.getRole().name(),
-                Set.of(user.getRole().authority()), dispositivo);
+                Set.of(user.getRole().authority()), device);
         // El aviso de acceso se emite AQUÍ y no en LoginAuditListener: allí el
         // evento llega antes de que este manejador cree al usuario, así que en un
         // primer acceso con Google no había a quién avisar y el correo se perdía.
         userUseCase.notifyLoginDetected(user.getEmail());
         // Al navegador nunca le llegan los testigos: la web recibe siempre la sesión en su cookie.
         if (target == OAuthClientTarget.WEB) {
-            CookiesDeSesionWeb.pon(response, sesionWebService.abre(user.getId(), dispositivo, tokens));
-            response.sendRedirect(redirects.successConCookie(OAuthClientTargetFilter.consumeNonce(request)));
+            WebSessionCookies.put(response, sesionWebService.abre(user.getId(), device, tokens));
+            response.sendRedirect(redirects.successWithCookie(OAuthClientTargetFilter.consumeNonce(request)));
             return;
         }
         // La app: tokens en el fragmento (#), que no llega al servidor ni a los registros del proxy.

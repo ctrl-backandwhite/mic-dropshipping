@@ -122,8 +122,8 @@ public enum FourPxErrorCode {
     }
 
     /** ¿El mensaje de un fallo ya clasificado lleva este código? Lo usan quienes solo tienen la excepción. */
-    public boolean aparecenEn(String mensaje) {
-        return mensaje != null && mensaje.contains(code);
+    public boolean aparecenEn(String message) {
+        return message != null && message.contains(code);
     }
 
     /**
@@ -140,9 +140,9 @@ public enum FourPxErrorCode {
                 return value;
             }
         }
-        String detalle = response.errorDetail();
+        String detail = response.errorDetail();
         for (FourPxErrorCode value : values()) {
-            if (detalle.contains(value.code)) {
+            if (detail.contains(value.code)) {
                 return value;
             }
         }
@@ -157,8 +157,8 @@ public enum FourPxErrorCode {
      * una incidencia con ellos.
      */
     public static FulfillmentFailure failure(String method, FourPxResponse response) {
-        FourPxErrorCode conocido = of(response);
-        Kind kind = conocido == null ? Kind.TRANSIENT : conocido.kind;
+        FourPxErrorCode known = of(response);
+        Kind kind = known == null ? Kind.TRANSIENT : known.kind;
         return new FulfillmentFailure(kind,
                 "4PX " + method + ": " + humanize(response) + " [" + response.errorDetail() + "]");
     }
@@ -168,9 +168,9 @@ public enum FourPxErrorCode {
      * el motivo exacto sigue en el detalle técnico, así que no se pierde información.
      */
     public static String humanize(FourPxResponse response) {
-        FourPxErrorCode conocido = of(response);
-        if (conocido != null) {
-            return conocido.message;
+        FourPxErrorCode known = of(response);
+        if (known != null) {
+            return known.message;
         }
         return "4PX ha rechazado la operación. Consulta el detalle técnico para ver el motivo exacto.";
     }

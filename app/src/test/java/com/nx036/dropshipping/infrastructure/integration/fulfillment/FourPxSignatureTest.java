@@ -25,26 +25,26 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FourPxSignatureTest {
 
     private static final String APP_KEY = "eb190f3b-0000-0000-0000-000000000000";
-    private static final String SECRETO = "79df01f8-0000-0000-0000-000000000000";
+    private static final String SECRET = "79df01f8-0000-0000-0000-000000000000";
     private static final String TIMESTAMP = "1762680000000";
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
-    void la_cadena_firmada_lleva_los_cinco_comunes_en_orden_alfabetico_y_el_secreto_al_final() {
-        String cadena = FourPxClient.signatureContent(APP_KEY, "json", "ds.xms.order.create", TIMESTAMP, "1.1.0",
-                "{\"a\":1}", SECRETO);
+    void the_signed_string_has_the_five_common_params_sorted_and_the_secret_last() {
+        String chain = FourPxClient.signatureContent(APP_KEY, "json", "ds.xms.order.create", TIMESTAMP, "1.1.0",
+                "{\"a\":1}", SECRET);
 
-        assertThat(cadena).isEqualTo("app_key" + APP_KEY + "formatjson" + "methodds.xms.order.create" + "timestamp"
-                + TIMESTAMP + "v1.1.0" + "{\"a\":1}" + SECRETO);
+        assertThat(chain).isEqualTo("app_key" + APP_KEY + "formatjson" + "methodds.xms.order.create" + "timestamp"
+                + TIMESTAMP + "v1.1.0" + "{\"a\":1}" + SECRET);
     }
 
     @Test
-    void vector_1_cuerpo_simple() {
-        String firma = FourPxClient.md5Hex(FourPxClient.signatureContent(APP_KEY, "json",
-                "ds.xms.logistics_product.getlist", TIMESTAMP, "1.0.0", "{\"transport_mode\":\"5\"}", SECRETO));
+    void vector_1_simple_body() {
+        String signature = FourPxClient.md5Hex(FourPxClient.signatureContent(APP_KEY, "json",
+                "ds.xms.logistics_product.getlist", TIMESTAMP, "1.0.0", "{\"transport_mode\":\"5\"}", SECRET));
 
-        assertThat(firma).isEqualTo("80a567e277bbe926327e7213780d750e");
+        assertThat(signature).isEqualTo("80a567e277bbe926327e7213780d750e");
     }
 
     /**
@@ -53,51 +53,51 @@ class FourPxSignatureTest {
      * UTF-8 falla en producción y pasa el resto de los vectores.
      */
     @Test
-    void vector_2_cuerpo_con_chino_y_acento_se_firma_en_utf8() {
-        String cuerpo = "{\"ref_no\":\"NX036-1-1\",\"declare_product_name_cn\":\"猫碗\",\"city\":\"Alcalá\"}";
-        String cadena = FourPxClient.signatureContent(APP_KEY, "json", "ds.xms.order.create", TIMESTAMP, "1.1.0",
-                cuerpo, SECRETO);
+    void vector_2_body_with_chinese_and_accent_is_signed_as_utf8() {
+        String body = "{\"ref_no\":\"NX036-1-1\",\"declare_product_name_cn\":\"猫碗\",\"city\":\"Alcalá\"}";
+        String chain = FourPxClient.signatureContent(APP_KEY, "json", "ds.xms.order.create", TIMESTAMP, "1.1.0",
+                body, SECRET);
 
-        assertThat(cadena.length()).isNotEqualTo(cadena.getBytes(StandardCharsets.UTF_8).length);
-        assertThat(FourPxClient.md5Hex(cadena)).isEqualTo("587be46f18da2d529fc266a47236f14f");
+        assertThat(chain.length()).isNotEqualTo(chain.getBytes(StandardCharsets.UTF_8).length);
+        assertThat(FourPxClient.md5Hex(chain)).isEqualTo("587be46f18da2d529fc266a47236f14f");
     }
 
     @Test
-    void vector_3_cuerpo_vacio() {
-        String firma = FourPxClient
+    void vector_3_empty_body() {
+        String signature = FourPxClient
                 .md5Hex(FourPxClient.signatureContent("K", "json", "tr.order.tracking.get", "0", "1.0.0", "", "S"));
 
-        assertThat(firma).isEqualTo("1d7926befc717bbcaf8dbc6cf7af7d8c");
+        assertThat(signature).isEqualTo("1d7926befc717bbcaf8dbc6cf7af7d8c");
     }
 
     @Test
-    void un_cuerpo_nulo_firma_igual_que_el_vacio() {
+    void a_null_body_signs_the_same_as_the_empty_one() {
         assertThat(FourPxClient.signatureContent("K", "json", "m", "0", "1.0.0", null, "S"))
                 .isEqualTo(FourPxClient.signatureContent("K", "json", "m", "0", "1.0.0", "", "S"));
     }
 
     @Test
-    void la_firma_es_hexadecimal_minuscula_de_32_caracteres() {
+    void the_signature_is_32_char_lowercase_hex() {
         assertThat(FourPxClient.md5Hex("cualquier cosa")).hasSize(32).matches("[0-9a-f]{32}");
     }
 
     @Test
-    void sin_credenciales_el_cliente_lo_dice() {
-        FourPxClient cliente = new FourPxClient();
-        assertThat(cliente.hasCredentials()).isFalse();
+    void without_credentials_the_client_says_so() {
+        FourPxClient client = new FourPxClient();
+        assertThat(client.hasCredentials()).isFalse();
 
-        set(cliente, "appKey", APP_KEY);
-        assertThat(cliente.hasCredentials()).as("con solo la AppKey no se puede firmar").isFalse();
+        set(client, "appKey", APP_KEY);
+        assertThat(client.hasCredentials()).as("con solo la AppKey no se puede firmar").isFalse();
 
-        set(cliente, "appSecret", "   ");
-        assertThat(cliente.hasCredentials()).as("un secreto en blanco no es un secreto").isFalse();
+        set(client, "appSecret", "   ");
+        assertThat(client.hasCredentials()).as("un secreto en blanco no es un secreto").isFalse();
 
-        set(cliente, "appSecret", SECRETO);
-        assertThat(cliente.hasCredentials()).isTrue();
+        set(client, "appSecret", SECRET);
+        assertThat(client.hasCredentials()).isTrue();
     }
 
     @Test
-    void la_query_omite_los_comunes_vacios_y_codifica_el_resto() {
+    void the_query_omits_empty_common_params_and_encodes_the_rest() {
         Map<String, String> params = new LinkedHashMap<>();
         params.put("method", "ds.xms.order.get");
         params.put("language", "");
@@ -111,7 +111,7 @@ class FourPxSignatureTest {
     // ── El sobre ─────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    void un_sobre_correcto_con_lista_trae_datos() {
+    void a_correct_envelope_with_a_list_has_data() {
         FourPxResponse r = sobre("""
                 {"result":"1","msg":"System processing succeeded","data":[{"logistics_product_code":"QC"}]}""");
 
@@ -129,7 +129,7 @@ class FourPxSignatureTest {
      * la guía, duplica envíos o los pierde.
      */
     @Test
-    void no_existe_no_es_un_error_sino_un_exito_con_la_lista_vacia() {
+    void not_found_is_not_an_error_but_a_success_with_an_empty_list() {
         FourPxResponse r = sobre("""
                 {"data":[],"msg":"System processing succeeded","result":"1"}""");
 
@@ -138,13 +138,13 @@ class FourPxSignatureTest {
     }
 
     @Test
-    void un_objeto_sin_campos_tambien_cuenta_como_sin_datos() {
+    void an_object_without_fields_also_counts_as_no_data() {
         assertThat(sobre("{\"result\":\"1\",\"data\":{}}").hasData()).isFalse();
         assertThat(sobre("{\"result\":\"1\",\"data\":{\"a\":1}}").hasData()).isTrue();
     }
 
     @Test
-    void un_data_ausente_o_nulo_queda_como_nodo_ausente_y_no_como_null() {
+    void missing_or_null_data_stays_a_missing_node_not_null() {
         assertThat(sobre("{\"result\":\"1\"}").data().isMissingNode()).isTrue();
         assertThat(sobre("{\"result\":\"1\",\"data\":null}").data().isMissingNode()).isTrue();
         assertThat(sobre("{\"result\":\"1\",\"data\":\"  \"}").data().isMissingNode()).isTrue();
@@ -153,7 +153,7 @@ class FourPxSignatureTest {
 
     /** Varios ejemplos de su documentación devuelven {@code data} como cadena con JSON dentro. */
     @Test
-    void un_data_que_es_una_cadena_con_json_dentro_se_parsea() {
+    void data_that_is_a_string_with_json_inside_is_parsed() {
         FourPxResponse r = sobre("""
                 {"result":"1","data":"[{\\"4px_tracking_no\\":\\"500112999268\\"}]"}""");
 
@@ -163,7 +163,7 @@ class FourPxSignatureTest {
     }
 
     @Test
-    void un_data_que_es_texto_y_no_json_se_conserva_tal_cual() {
+    void data_that_is_text_and_not_json_is_kept_as_is() {
         FourPxResponse r = sobre("{\"result\":\"1\",\"data\":\"OK\"}");
 
         assertThat(r.data().asText()).isEqualTo("OK");
@@ -171,7 +171,7 @@ class FourPxSignatureTest {
     }
 
     @Test
-    void el_detalle_del_error_junta_el_msg_del_sobre_y_todos_los_errores() {
+    void the_error_detail_joins_the_envelope_msg_and_all_the_errors() {
         FourPxResponse r = sobre("""
                 {"result":"0","msg":"System processing failed","errors":[
                   {"error_code":"DS000007","error_msg":"Ref_no in processing","reference_code":"NX036-1-1"}]}""");
@@ -185,7 +185,7 @@ class FourPxSignatureTest {
 
     /** Un fallo de firma es NUESTRO: reintentarlo solo llena el log. */
     @Test
-    void la_firma_invalida_es_permanente() {
+    void the_invalid_signature_is_permanent() {
         FourPxResponse r = sobre("""
                 {"result":"0","msg":"系统处理失败","errors":[{"error_code":"000012","error_msg":"签名验证错误"}]}""");
 
@@ -196,21 +196,21 @@ class FourPxSignatureTest {
 
     /** {@code DS000007} no es un fallo, es un «ya va»: rendirse aquí deja el envío sin crear. */
     @Test
-    void en_proceso_es_transitorio() {
+    void in_process_is_transient() {
         FourPxResponse r = sobre("{\"result\":\"0\",\"errors\":[{\"error_code\":\"DS000007\"}]}");
 
         assertThat(FourPxErrorCode.failure("ds.xms.order.create", r).isPermanent()).isFalse();
     }
 
     @Test
-    void el_limite_de_ritmo_es_transitorio() {
+    void the_rate_limit_is_transient() {
         FourPxResponse r = sobre("{\"result\":\"0\",\"errors\":[{\"error_code\":\"DS000006\"}]}");
 
         assertThat(FourPxErrorCode.failure("tr.order.tracking.get", r).kind()).isEqualTo(Kind.TRANSIENT);
     }
 
     @Test
-    void los_datos_invalidos_son_permanentes() {
+    void invalid_data_is_permanent() {
         assertThat(FourPxErrorCode.failure("x", sobre("{\"result\":\"0\",\"errors\":[{\"error_code\":\"DS000004\"}]}"))
                 .isPermanent()).isTrue();
         assertThat(FourPxErrorCode.failure("x", sobre("{\"result\":\"0\",\"errors\":[{\"error_code\":\"DS000017\"}]}"))
@@ -222,7 +222,7 @@ class FourPxSignatureTest {
      * deja un envío sin crear que nadie vuelve a intentar.
      */
     @Test
-    void un_codigo_desconocido_se_trata_como_transitorio() {
+    void an_unknown_code_is_treated_as_transient() {
         FourPxResponse r = sobre("{\"result\":\"0\",\"errors\":[{\"error_code\":\"DS099999\"}]}");
 
         assertThat(FourPxErrorCode.of(r)).isNull();
@@ -232,14 +232,14 @@ class FourPxSignatureTest {
 
     /** Los errores del gateway no siempre vienen en {@code errors[]}: a veces solo están en el msg. */
     @Test
-    void un_codigo_que_solo_aparece_en_el_msg_tambien_se_reconoce() {
+    void a_code_that_only_appears_in_the_msg_is_also_recognized() {
         FourPxResponse r = sobre("{\"result\":\"0\",\"msg\":\"error 000012 签名验证错误\"}");
 
         assertThat(FourPxErrorCode.of(r)).isEqualTo(FourPxErrorCode.FIRMA_INVALIDA);
     }
 
     @Test
-    void un_rechazo_sin_motivo_no_revienta_al_humanizarlo() {
+    void a_rejection_without_reason_does_not_crash_when_humanized() {
         FourPxResponse r = sobre("{\"result\":\"0\"}");
 
         assertThat(r.errorCode()).isEmpty();
@@ -249,7 +249,7 @@ class FourPxSignatureTest {
 
     /** El mensaje del fallo lleva la operación, la explicación en español y el literal de 4PX detrás. */
     @Test
-    void el_mensaje_del_fallo_dice_la_operacion_y_conserva_el_texto_de_4px() {
+    void the_failure_message_names_the_operation_and_keeps_the_4px_text() {
         FourPxResponse r = sobre("""
                 {"result":"0","msg":"系统处理失败","errors":[{"error_code":"000012","error_msg":"签名验证错误"}]}""");
 
@@ -259,18 +259,18 @@ class FourPxSignatureTest {
 
     private static FourPxResponse sobre(String json) {
         try {
-            JsonNode nodo = JSON.readTree(json);
-            return FourPxResponse.of(nodo, JSON);
+            JsonNode node = JSON.readTree(json);
+            return FourPxResponse.of(node, JSON);
         } catch (Exception e) {
             throw new IllegalStateException("json de prueba mal formado: " + json, e);
         }
     }
 
-    private static void set(Object destino, String campo, String valor) {
+    private static void set(Object destination, String campo, String valor) {
         try {
-            Field f = destino.getClass().getDeclaredField(campo);
+            Field f = destination.getClass().getDeclaredField(campo);
             f.setAccessible(true);
-            f.set(destino, valor);
+            f.set(destination, valor);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("no se pudo inyectar " + campo, e);
         }

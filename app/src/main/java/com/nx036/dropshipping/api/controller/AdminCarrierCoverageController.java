@@ -82,7 +82,7 @@ public class AdminCarrierCoverageController {
     @Operation(summary = "Transportistas disponibles para declarar cobertura")
     @GetMapping("/carriers")
     public ResponseEntity<List<String>> carriers() {
-        return ResponseEntity.ok(carrierCoverageService.transportistasDisponibles());
+        return ResponseEntity.ok(carrierCoverageService.availableCarriers());
     }
 
     @Operation(summary = "Crear o actualizar la cobertura de un transportista en un país")

@@ -56,7 +56,7 @@ class Cov01AdminUsersListControllerTest {
     /* ============ listado ============ */
 
     @Test
-    void elTotalDelListadoSePideConLosMismosFiltrosQueLaPagina() {
+    void listingTotalIsRequestedWithTheSameFiltersAsThePage() {
         // Si el conteo usara otros filtros, el paginador mostraría páginas que no existen.
         List<User> page = List.of(User.builder().build());
         AdminUserPageDtoOut expected = AdminUserPageDtoOut.builder().items(List.of()).totalElements(87).build();
@@ -73,7 +73,7 @@ class Cov01AdminUsersListControllerTest {
     /* ============ acciones individuales ============ */
 
     @Test
-    void cambiarElRolDelegaConElRolDelCuerpo() {
+    void changingTheRoleDelegatesWithTheBodyRole() {
         User user = User.builder().build();
         AdminUserDtoOut out = AdminUserDtoOut.builder().build();
         when(useCase.changeRole(ID_OK, "OPERATOR")).thenReturn(user);
@@ -86,7 +86,7 @@ class Cov01AdminUsersListControllerTest {
     }
 
     @Test
-    void editarUnUsuarioPasaElParcheYElIndicadorDeActivoPorSeparado() {
+    void editingAUserPassesThePatchAndActiveFlagSeparately() {
         // `active` viaja aparte del parche porque el mapper de actualización ignora los nulos: si fuera
         // parte del parche, desactivar a alguien (false) sería indistinguible de "no tocar".
         AdminUserEditDtoIn body = new AdminUserEditDtoIn("Ana", "Acme", "ES", "es", Boolean.FALSE);
@@ -102,7 +102,7 @@ class Cov01AdminUsersListControllerTest {
     }
 
     @Test
-    void bloquearYDesbloquearDeleganConSusMinutos() {
+    void blockAndUnblockDelegateWithTheirMinutes() {
         User user = User.builder().build();
         when(useCase.lock(ID_OK, 15)).thenReturn(user);
         when(useCase.unlock(ID_OK)).thenReturn(user);
@@ -115,7 +115,7 @@ class Cov01AdminUsersListControllerTest {
     }
 
     @Test
-    void resetearContrasenaYBorrarUsuarioRespondenSinCuerpo() {
+    void resetPasswordAndDeleteUserRespondWithoutBody() {
         ResponseEntity<Void> reset = controller.resetPassword(ID_OK);
         ResponseEntity<Void> deleted = controller.delete(ID_OK);
 
@@ -126,7 +126,7 @@ class Cov01AdminUsersListControllerTest {
     }
 
     @Test
-    void invitarCreaUnUsuarioYDevuelve201() {
+    void inviteCreatesAUserAndReturns201() {
         User invited = User.builder().build();
         when(useCase.inviteUser("nuevo@test.com", "OPERATOR")).thenReturn(invited);
         when(mapper.toAdminDtoOut(invited)).thenReturn(AdminUserDtoOut.builder().build());
@@ -140,7 +140,7 @@ class Cov01AdminUsersListControllerTest {
     /* ============ acciones en lote ============ */
 
     @Test
-    void unUsuarioQueFallaEnUnLoteNoImpideProcesarElResto() {
+    void aFailingUserInABatchDoesNotStopProcessingTheRest() {
         when(useCase.forceActivate(ID_OK)).thenReturn(User.builder().build());
         when(useCase.forceActivate(ID_KO)).thenThrow(new BusinessException("La cuenta está eliminada"));
 
@@ -151,7 +151,7 @@ class Cov01AdminUsersListControllerTest {
     }
 
     @Test
-    void elBloqueoMasivoUsaLos60MinutosPorDefecto() {
+    void bulkBlockUsesTheDefault60Minutes() {
         // Es el mismo plazo que el bloqueo individual del panel: si el lote usara otro, dos rutas de la
         // misma pantalla dejarían al usuario bloqueado tiempos distintos.
         when(useCase.lock(ID_OK, 60)).thenReturn(User.builder().build());
@@ -162,7 +162,7 @@ class Cov01AdminUsersListControllerTest {
     }
 
     @Test
-    void elCambioDeRolMasivoAplicaElMismoRolATodosLosIds() {
+    void bulkRoleChangeAppliesTheSameRoleToAllIds() {
         when(useCase.changeRole(any(), any())).thenReturn(User.builder().build());
 
         ResponseEntity<Map<String, Object>> resp = controller
@@ -174,7 +174,7 @@ class Cov01AdminUsersListControllerTest {
     }
 
     @Test
-    void elDesbloqueoYElBorradoMasivosDeleganEnSuOperacion() {
+    void bulkUnblockAndDeleteDelegateToTheirOperation() {
         when(useCase.unlock(any())).thenReturn(User.builder().build());
 
         controller.bulkUnlock(List.of(ID_OK, ID_KO));
@@ -185,7 +185,7 @@ class Cov01AdminUsersListControllerTest {
     }
 
     @Test
-    void unLoteVacioDevuelveCeroYNoTocaElCasoDeUso() {
+    void anEmptyBatchReturnsZeroAndDoesNotTouchTheUseCase() {
         ResponseEntity<Map<String, Object>> resp = controller.bulkDelete(List.of());
 
         assertThat(resp.getBody()).containsEntry("succeeded", 0).containsEntry("failed", 0);
@@ -194,7 +194,7 @@ class Cov01AdminUsersListControllerTest {
     }
 
     @Test
-    void siFallanTodosLosIdsElLoteReportaCeroAciertosYNoSePierdeNingunMensaje() {
+    void ifAllIdsFailBatchReportsZeroSuccessesAndNoMessageIsLost() {
         doThrow(new BusinessException("Tiene pedidos asociados")).when(useCase).deleteUser(any());
 
         ResponseEntity<Map<String, Object>> resp = controller.bulkDelete(List.of(ID_OK, ID_KO));

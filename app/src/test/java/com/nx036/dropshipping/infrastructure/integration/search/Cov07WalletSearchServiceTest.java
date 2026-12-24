@@ -60,7 +60,7 @@ class Cov07WalletSearchServiceTest {
     }
 
     @Test
-    void laUrlApuntaAlPrimerNodoSinBarrasFinales() {
+    void theUrlPointsToTheFirstNodeWithoutTrailingSlashes() {
         // Varios nodos separados por coma y con barras de más es lo que llega por configuración.
         assertThat(ReflectionTestUtils.getField(service, "searchUrl")).isEqualTo("http://nodo-1:9400/wallets/_search");
     }
@@ -68,14 +68,14 @@ class Cov07WalletSearchServiceTest {
     /* ==================== degradación a base de datos ==================== */
 
     @Test
-    void unaRespuestaDeErrorDelIndiceCaeALaBaseDeDatos() throws Exception {
+    void anIndexErrorResponseFallsBackToTheDatabase() throws Exception {
         respond(503, "{}");
 
         assertThat(service.pageIds(null, null, null, 0, 10)).isEmpty();
     }
 
     @Test
-    void unIndiceSinResultadosCaeALaBaseDeDatos() throws Exception {
+    void anIndexWithoutResultsFallsBackToTheDatabase() throws Exception {
         respond(200, "{\"hits\":{\"total\":{\"value\":0},\"hits\":[]}}");
 
         // Total 0 puede significar "índice aún no poblado": mejor releer de la BD que enseñar vacío.
@@ -83,7 +83,7 @@ class Cov07WalletSearchServiceTest {
     }
 
     @Test
-    void unFalloDeRedCaeALaBaseDeDatos() throws Exception {
+    void aNetworkFailureFallsBackToTheDatabase() throws Exception {
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenThrow(new IOException("nodo caído"));
 
@@ -91,14 +91,14 @@ class Cov07WalletSearchServiceTest {
     }
 
     @Test
-    void unaRespuestaIlegibleCaeALaBaseDeDatos() throws Exception {
+    void anUnreadableResponseFallsBackToTheDatabase() throws Exception {
         respond(200, "esto-no-es-json");
 
         assertThat(service.pageIds(null, null, null, 0, 10)).isEmpty();
     }
 
     @Test
-    void unaInterrupcionSeReemitePeroTambienCaeALaBaseDeDatos() throws Exception {
+    void anInterruptionIsReassertedButAlsoFallsBackToTheDatabase() throws Exception {
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenThrow(new InterruptedException("parada"));
 
@@ -108,7 +108,7 @@ class Cov07WalletSearchServiceTest {
     }
 
     @Test
-    void siNingunIdentificadorEsValidoSeCaeALaBaseDeDatos() throws Exception {
+    void ifNoIdentifierIsValidItFallsBackToTheDatabase() throws Exception {
         respond(200, "{\"hits\":{\"total\":{\"value\":2},\"hits\":[" + "{\"_id\":\"no-es-uuid\"},{\"_id\":\"  \"}]}}");
 
         assertThat(service.pageIds(null, null, null, 0, 10)).isEmpty();
@@ -117,34 +117,34 @@ class Cov07WalletSearchServiceTest {
     /* ==================== página de identificadores ==================== */
 
     @Test
-    void losIdentificadoresSalenDelSourceYSiFaltaDelIdDelDocumento() throws Exception {
-        UUID conSource = UUID.randomUUID();
+    void identifiersComeFromSourceAndIfMissingFromTheDocumentId() throws Exception {
+        UUID withSource = UUID.randomUUID();
         UUID soloId = UUID.randomUUID();
         respond(200, "{\"hits\":{\"total\":{\"value\":42},\"hits\":[" + "{\"_id\":\"otro\",\"_source\":{\"id\":\""
-                + conSource + "\"}}," + "{\"_id\":\"" + soloId + "\"}]}}");
+                + withSource + "\"}}," + "{\"_id\":\"" + soloId + "\"}]}}");
 
         Optional<WalletSearchService.IdPage> page = service.pageIds(null, null, null, 0, 10);
 
         assertThat(page).isPresent();
-        assertThat(page.get().ids()).containsExactly(conSource, soloId);
+        assertThat(page.get().ids()).containsExactly(withSource, soloId);
         // El total es el del filtro completo, no el de la página: es lo que pagina el listado.
         assertThat(page.get().total()).isEqualTo(42L);
     }
 
     @Test
-    void losIdentificadoresQueNoSonUuidSeDescartanSinTumbarLaPagina() throws Exception {
-        UUID valido = UUID.randomUUID();
-        respond(200, "{\"hits\":{\"total\":{\"value\":3},\"hits\":[" + "{\"_id\":\"basura\"},{\"_id\":\"" + valido
+    void nonUuidIdentifiersAreDiscardedWithoutBreakingThePage() throws Exception {
+        UUID valid = UUID.randomUUID();
+        respond(200, "{\"hits\":{\"total\":{\"value\":3},\"hits\":[" + "{\"_id\":\"basura\"},{\"_id\":\"" + valid
                 + "\"}]}}");
 
         assertThat(service.pageIds(null, null, null, 0, 10)).get().extracting(WalletSearchService.IdPage::ids)
-                .isEqualTo(List.of(valido));
+                .isEqualTo(List.of(valid));
     }
 
     /* ==================== consulta enviada al índice ==================== */
 
     @Test
-    void sinFiltrosSePidenTodosLosDocumentosOrdenadosPorFecha() throws Exception {
+    void withoutFiltersAllDocumentsAreRequestedSortedByDate() throws Exception {
         respond(200, "{\"hits\":{\"total\":{\"value\":0},\"hits\":[]}}");
 
         service.pageIds("  ", "  ", null, 3, 20);
@@ -156,7 +156,7 @@ class Cov07WalletSearchServiceTest {
     }
 
     @Test
-    void unaPaginaNegativaSeTrataComoLaPrimera() throws Exception {
+    void aNegativePageIsTreatedAsTheFirst() throws Exception {
         respond(200, "{\"hits\":{\"total\":{\"value\":0},\"hits\":[]}}");
 
         service.pageIds(null, null, null, -5, 20);
@@ -166,7 +166,7 @@ class Cov07WalletSearchServiceTest {
     }
 
     @Test
-    void elEstadoYLaDivisaSeExigenEnMayusculasYALaVez() throws Exception {
+    void statusAndCurrencyAreRequiredInUppercaseAndTogether() throws Exception {
         respond(200, "{\"hits\":{\"total\":{\"value\":0},\"hits\":[]}}");
 
         service.pageIds(null, " activa ", "eur", 0, 10);
@@ -177,7 +177,7 @@ class Cov07WalletSearchServiceTest {
     }
 
     @Test
-    void elTextoDeBusquedaViajaEscapadoYSoloContraCorreoYNombre() throws Exception {
+    void theSearchTextTravelsEscapedAndOnlyAgainstEmailAndName() throws Exception {
         respond(200, "{\"hits\":{\"total\":{\"value\":0},\"hits\":[]}}");
 
         service.pageIds("ana \"la\" jefa", null, null, 0, 10);
@@ -188,7 +188,7 @@ class Cov07WalletSearchServiceTest {
     }
 
     @Test
-    void laPeticionVaAlaUrlDelIndiceComoJson() throws Exception {
+    void theRequestGoesToTheIndexUrlAsJson() throws Exception {
         respond(200, "{\"hits\":{\"total\":{\"value\":0},\"hits\":[]}}");
 
         service.pageIds(null, null, null, 0, 10);

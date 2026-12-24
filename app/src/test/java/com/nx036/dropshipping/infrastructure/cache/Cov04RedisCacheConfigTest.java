@@ -60,19 +60,19 @@ class Cov04RedisCacheConfigTest {
     }
 
     @Test
-    void losDatosQueCambianConElPrecioCaducanEnUnMinuto() {
+    void dataThatChangesWithPriceExpiresInOneMinute() {
         // El listado lleva precio y stock: más de un minuto de retraso ya es enseñar otra cosa.
         assertThat(ttl(CACHE_PRODUCT_LIST)).isEqualTo(Duration.ofSeconds(60));
     }
 
     @Test
-    void laFichaYElResumenDeProductoAguantanMasQueElListado() {
+    void productSheetAndSummaryLastLongerThanTheListing() {
         assertThat(ttl(CACHE_PRODUCT_DETAIL)).isEqualTo(Duration.ofMinutes(5));
         assertThat(ttl(CACHE_PRODUCT_SUMMARY)).isEqualTo(Duration.ofMinutes(2));
     }
 
     @Test
-    void loQueCasiNuncaCambiaSeGuardaMuchoMasTiempo() {
+    void whatHardlyEverChangesIsKeptMuchLonger() {
         assertThat(ttl(CACHE_CATEGORY_TREE)).isEqualTo(Duration.ofMinutes(15));
         assertThat(ttl(CACHE_CATEGORIES_FLAT)).isEqualTo(Duration.ofMinutes(15));
         assertThat(ttl(CACHE_SUPPLIERS_FLAT)).isEqualTo(Duration.ofMinutes(30));
@@ -80,7 +80,7 @@ class Cov04RedisCacheConfigTest {
     }
 
     @Test
-    void redisNoSeInventaUnaCacheQueNadieDeclaro() {
+    void redisDoesNotInventAnUndeclaredCache() {
         // Antes la creaba al vuelo con el plazo por defecto. Ya no, y es lo que hace posible repartir:
         // si Redis se quedara con cualquier nombre, se quedaría también con `search` antes de que
         // Caffeine la viera, y volveríamos al 500 de /api/search que tuvo la caché apagada 15 meses.
@@ -88,52 +88,52 @@ class Cov04RedisCacheConfigTest {
     }
 
     @Test
-    void laBusquedaNoVaARedis() {
+    void searchDoesNotGoToRedis() {
         // `SearchHitDtoOut` lleva un Map<String,Object> con @JsonAnyGetter y sin @JsonAnySetter: se
         // serializa y NO se puede volver a leer. El motivo largo, en RedisCacheConfig#cacheManager.
         assertThat(manager.getCache(CACHE_SEARCH)).isNull();
     }
 
     @Test
-    void laBusquedaSeQuedaEnMemoriaYElRestoVaARedis() {
-        CacheManager compuesto = new RedisCacheConfig().cacheManager(mock(RedisConnectionFactory.class));
+    void searchStaysInMemoryAndTheRestGoesToRedis() {
+        CacheManager composite = new RedisCacheConfig().cacheManager(mock(RedisConnectionFactory.class));
 
-        Cache busqueda = compuesto.getCache(CACHE_SEARCH);
-        Cache listado = compuesto.getCache(CACHE_PRODUCT_LIST);
+        Cache busqueda = composite.getCache(CACHE_SEARCH);
+        Cache listing = composite.getCache(CACHE_PRODUCT_LIST);
 
         assertThat(busqueda).as("la búsqueda").isInstanceOf(CaffeineCache.class);
-        assertThat(listado).as("el listado").isNotInstanceOf(CaffeineCache.class);
+        assertThat(listing).as("el listado").isNotInstanceOf(CaffeineCache.class);
     }
 
     @Test
-    void unaCacheQueNadieDeclaroFallaEnVezDeDejarDeCachearEnSilencio() {
+    void anUndeclaredCacheFailsInsteadOfSilentlyNotCaching() {
         // `setFallbackToNoOpCache(false)` → null, que es un fallo visible. Con un NoOpCache, un error
         // de escritura en el nombre dejaría ese método sin caché y nadie se enteraría.
-        CacheManager compuesto = new RedisCacheConfig().cacheManager(mock(RedisConnectionFactory.class));
+        CacheManager composite = new RedisCacheConfig().cacheManager(mock(RedisConnectionFactory.class));
 
-        assertThat(compuesto.getCache("nombre-mal-escrito")).isNull();
+        assertThat(composite.getCache("nombre-mal-escrito")).isNull();
     }
 
     @Test
-    void lasClavesVanPrefijadasParaNoPisarOtraAplicacionDelMismoRedis() {
+    void keysArePrefixedSoTheyDoNotClashWithAnotherAppInTheSameRedis() {
         assertThat(config(CACHE_PRODUCT_LIST).getKeyPrefixFor(CACHE_PRODUCT_LIST))
                 .isEqualTo("nx036:cache:product-list:");
     }
 
     @Test
-    void nuncaSeCacheaUnNulo() {
+    void nullIsNeverCached() {
         // Un null cacheado deja el producto invisible en el escaparate hasta que caduque la entrada.
         assertThat(config(CACHE_PRODUCT_DETAIL).getAllowCacheNullValues()).isFalse();
     }
 
     @Test
-    void loQueSeCacheaDentroDeUnaTransaccionSoloSeEscribeSiLaTransaccionConfirma() {
+    void entriesCachedInATransactionAreOnlyWrittenIfItCommits() {
         // Sin esto, una escritura que luego se deshace dejaría el dato revertido cacheado para todos.
         assertThat(manager.getCache(CACHE_PRODUCT_DETAIL)).isInstanceOf(TransactionAwareCacheDecorator.class);
     }
 
     @Test
-    void estanDeclaradasTodasLasCachesQueUsaLaAplicacion() {
+    void allCachesUsedByTheApplicationAreDeclared() {
         assertThat(manager.getCacheNames()).contains(CACHE_PRODUCT_DETAIL, CACHE_PRODUCT_SUMMARY, CACHE_PRODUCT_LIST,
                 CACHE_CATEGORY_TREE, CACHE_CATEGORIES_FLAT, CACHE_SUPPLIERS_FLAT, CACHE_CURRENCY_RATES);
 

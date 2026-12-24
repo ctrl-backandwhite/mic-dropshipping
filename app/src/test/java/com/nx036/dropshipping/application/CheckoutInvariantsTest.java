@@ -151,7 +151,7 @@ class CheckoutInvariantsTest {
     private final UUID productId = UUID.fromString("22222222-2222-2222-2222-222222222222");
 
     @BeforeEach
-    void destinoSoportadoPorDefecto() {
+    void destinationSupportedByDefault() {
         // El cerrojo del pedido lee lo mismo que findById: los tests preparan el pedido con findById.
         org.mockito.Mockito.lenient().when(orderRepository.findByIdForUpdate(org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(inv -> orderRepository.findById(inv.getArgument(0)));
@@ -159,7 +159,7 @@ class CheckoutInvariantsTest {
         // null donde el contrato dice que siempre hay dos importes.
         org.mockito.Mockito.lenient().when(productSubsidyService.bagsFor(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(com.nx036.dropshipping.application.service.ProductSubsidyService.Bags.NONE);
-        when(router.algunoLlegaA(anyString())).thenReturn(true);
+        when(router.anyReaches(anyString())).thenReturn(true);
     }
 
     private static AddressInput address(String country) {
@@ -193,7 +193,7 @@ class CheckoutInvariantsTest {
         when(pricingService.priceFor(any(), any(), anyInt(), any()))
                 .thenReturn(new PricingService.PricedAmount(new BigDecimal("10.00"), new BigDecimal("40.00"), null,
                         "USD", "$", null, null, null, null, null, null, null, null, null));
-        when(router.cotizar(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress",
+        when(router.quote(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress",
                 "Standard", 7, 15, "EU", List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
         when(affiliateProgramService.referralDiscountCents(any(), anyLong())).thenReturn(0L);
         CheckoutTotalsService.CheckoutTotals totals = mock(CheckoutTotalsService.CheckoutTotals.class);
@@ -201,9 +201,9 @@ class CheckoutInvariantsTest {
         when(totals.shippingCents()).thenReturn(0);
         when(totals.taxCents()).thenReturn(0);
         when(totals.totalCents(anyInt())).thenReturn(totalCents);
-        when(checkoutTotalsService.computeConTope(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
+        when(checkoutTotalsService.computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
                 any(), any(), any()))
-                .thenAnswer(inv -> new CheckoutTotalsService.ConTope(totals, inv.getArgument(4), null, 1));
+                .thenAnswer(inv -> new CheckoutTotalsService.WithLimit(totals, inv.getArgument(4), null, 1));
         when(orderRepository.save(any())).thenAnswer(i -> {
             Order o = i.getArgument(0);
             if (o.getId() == null) {
@@ -223,14 +223,14 @@ class CheckoutInvariantsTest {
 
     @ParameterizedTest
     @EnumSource(value = ProductStatus.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
-    void unProductoRetiradoDelCatalogoNoSePuedeComprar(ProductStatus retirado) {
+    void aProductWithdrawnFromCatalogCannotBeBought(ProductStatus withdrawn) {
         // El carrito vive en el navegador del cliente: añade hoy, el administrador lo pausa o lo archiva
         // mañana —el proveedor lo dio de baja, se agotó, no puede venderse— y el cliente termina la
         // compra la semana que viene. Sin esta comprobación el pedido se aceptaba y se COBRABA, con el
         // escaparate sin enseñar ya el producto.
         happyPath(4000);
         ProductEntity p = productRepository.findById(productId).orElseThrow();
-        p.setStatus(retirado);
+        p.setStatus(withdrawn);
         MeCheckoutDtoIn req = request("WALLET", null);
         req.setShippingAddressInline(address("ES"));
 
@@ -244,9 +244,9 @@ class CheckoutInvariantsTest {
     // ---------------------------------------------------------------- destino
 
     @Test
-    void noSeCobraSiNoSePuedeEnviarAEseDestino() {
+    void nothingIsChargedIfThatDestinationCannotBeShippedTo() {
         // Cobrar y luego descubrir que no hay transporte deja un reembolso y un cliente enfadado.
-        when(router.algunoLlegaA("XX")).thenReturn(false);
+        when(router.anyReaches("XX")).thenReturn(false);
         MeCheckoutDtoIn req = request("WALLET", null);
         req.setShippingAddressInline(address("XX"));
 
@@ -257,7 +257,7 @@ class CheckoutInvariantsTest {
     }
 
     @Test
-    void sinDireccionDeEnvioNoHayPedido() {
+    void withoutShippingAddressThereIsNoOrder() {
         MeCheckoutDtoIn req = request("WALLET", null);
         req.setShippingAddressInline(null);
 
@@ -266,15 +266,15 @@ class CheckoutInvariantsTest {
     }
 
     @Test
-    void laDireccionGuardadaDeOtroUsuarioNoSePuedeUsar() {
+    void anotherUsersSavedAddressCannotBeUsed() {
         // Devolver 404 y no 403: un 403 confirmaría al atacante que esa dirección existe.
         UUID addressId = UUID.randomUUID();
-        UserEntity otro = new UserEntity();
-        otro.setId(UUID.randomUUID());
-        UserAddressEntity ajena = new UserAddressEntity();
-        ajena.setId(addressId);
-        ajena.setUser(otro);
-        when(userAddressRepository.findById(addressId)).thenReturn(Optional.of(ajena));
+        UserEntity other = new UserEntity();
+        other.setId(UUID.randomUUID());
+        UserAddressEntity foreign = new UserAddressEntity();
+        foreign.setId(addressId);
+        foreign.setUser(other);
+        when(userAddressRepository.findById(addressId)).thenReturn(Optional.of(foreign));
 
         MeCheckoutDtoIn req = request("WALLET", addressId);
 
@@ -283,7 +283,7 @@ class CheckoutInvariantsTest {
     }
 
     @Test
-    void unaDireccionGuardadaQueNoExisteNoCreaPedido() {
+    void aNonexistentSavedAddressCreatesNoOrder() {
         UUID addressId = UUID.randomUUID();
         when(userAddressRepository.findById(addressId)).thenReturn(Optional.empty());
         MeCheckoutDtoIn req = request("WALLET", addressId);
@@ -294,7 +294,7 @@ class CheckoutInvariantsTest {
     // ---------------------------------------------------------------- método de pago
 
     @Test
-    void pagarConSaldoDescuentaElTotalYDejaElPedidoPagado() {
+    void payingWithBalanceDeductsTheTotalAndLeavesTheOrderPaid() {
         happyPath(9540);
 
         Order o = subject.checkout(userId, request("WALLET", null), null);
@@ -304,7 +304,7 @@ class CheckoutInvariantsTest {
     }
 
     @Test
-    void sinIndicarMetodoSePagaConSaldo() {
+    void withoutSpecifyingMethodItPaysWithBalance() {
         happyPath(9540);
 
         subject.checkout(userId, request(null, null), null);
@@ -313,7 +313,7 @@ class CheckoutInvariantsTest {
     }
 
     @Test
-    void conTarjetaElPedidoQuedaPendienteYNoSeTocaElSaldo() {
+    void withCardTheOrderStaysPendingAndBalanceIsUntouched() {
         // El cobro lo cierra la pasarela después; descontar aquí cobraría dos veces.
         happyPath(9540);
 
@@ -324,7 +324,7 @@ class CheckoutInvariantsTest {
     }
 
     @Test
-    void conPaypalYConCriptoElPedidoTambienQuedaPendiente() {
+    void withPaypalAndCryptoTheOrderAlsoStaysPending() {
         happyPath(9540);
 
         assertThat(subject.checkout(userId, request("PAYPAL", null), null).getStatus()).isEqualTo(OrderStatus.PENDING);
@@ -335,26 +335,26 @@ class CheckoutInvariantsTest {
     // ---------------------------------------------------------------- idempotencia
 
     @Test
-    void reintentarElMismoCarritoReutilizaElPedidoSinPagarEnLugarDeDuplicarlo() {
+    void retryingTheSameCartReusesTheUnpaidOrderInsteadOfDuplicating() {
         // Un intento abandonado en la pasarela más un reintento no pueden dejar dos pedidos.
         happyPath(9540);
-        UUID existenteId = UUID.randomUUID();
-        CustomerOrderEntity existente = new CustomerOrderEntity();
-        existente.setId(existenteId);
-        Order pendiente = new Order();
-        pendiente.setId(existenteId);
-        pendiente.setOrderNumber("NX-YA-EXISTE");
-        pendiente.setStatus(OrderStatus.PENDING);
-        pendiente.setTotalCents(9540);
-        pendiente.setSubtotalCents(9540);
-        pendiente.setCurrency("USD");
+        UUID existingId = UUID.randomUUID();
+        CustomerOrderEntity existing = new CustomerOrderEntity();
+        existing.setId(existingId);
+        Order pending = new Order();
+        pending.setId(existingId);
+        pending.setOrderNumber("NX-YA-EXISTE");
+        pending.setStatus(OrderStatus.PENDING);
+        pending.setTotalCents(9540);
+        pending.setSubtotalCents(9540);
+        pending.setCurrency("USD");
         when(orderEntityRepository.findFirstByUserIdAndIdempotencyKeyAndStatusInOrderByCreatedAtDesc(eq(userId),
-                eq("carrito-1"), any())).thenReturn(Optional.of(existente));
-        when(orderRepository.findById(existenteId)).thenReturn(Optional.of(pendiente));
+                eq("carrito-1"), any())).thenReturn(Optional.of(existing));
+        when(orderRepository.findById(existingId)).thenReturn(Optional.of(pending));
 
         Order o = subject.checkout(userId, request("CARD", null), "carrito-1");
 
-        assertThat(o.getId()).isEqualTo(existenteId);
+        assertThat(o.getId()).isEqualTo(existingId);
         // Ni se vuelve a avisar al comprador ni se devenga otra comisión de afiliado por el mismo pedido.
         verify(notificationsPublisher, never()).orderPlaced(any(), anyString(), anyString(), anyString(), anyString(),
                 anyString());
@@ -362,7 +362,7 @@ class CheckoutInvariantsTest {
     }
 
     @Test
-    void unPedidoNuevoSiAvisaAlCompradorYDevengaComision() {
+    void aNewOrderDoesNotifyTheBuyerAndAccruesCommission() {
         happyPath(9540);
         when(orderEntityRepository.findFirstByUserIdAndIdempotencyKeyAndStatusInOrderByCreatedAtDesc(any(), anyString(),
                 any())).thenReturn(Optional.empty());
@@ -375,7 +375,7 @@ class CheckoutInvariantsTest {
     }
 
     @Test
-    void sinClaveDeCarritoCadaIntentoCreaSuPedido() {
+    void withoutCartKeyEachAttemptCreatesItsOrder() {
         // Sin clave no hay forma de saber que es el mismo carrito; se crea uno nuevo.
         happyPath(9540);
 
@@ -388,7 +388,7 @@ class CheckoutInvariantsTest {
     // ---------------------------------------------------------------- comisión de afiliado
 
     @Test
-    void laComisionSeCalculaSobreElImporteDeProductoSinEnvioNiImpuesto() {
+    void commissionIsComputedOnProductAmountWithoutShippingOrTax() {
         // Pagar comisión sobre el envío y el IVA sería pagar por dinero que no es margen.
         happyPath(9540);
 
@@ -401,60 +401,60 @@ class CheckoutInvariantsTest {
     // ---------------------------------------------------------------- un solo pedido sin pagar por comprador
 
     /** Un pedido anterior del comprador, sin pagar, que {@code findById} y la búsqueda por usuario devuelven. */
-    private Order pedidoAnterior(OrderStatus estado) {
-        Order viejo = new Order();
-        viejo.setId(UUID.randomUUID());
-        viejo.setOrderNumber("NX-VIEJO");
-        viejo.setUserId(userId);
-        viejo.setStatus(estado);
-        viejo.setNotes("Dejar en portería");
-        when(orderRepository.findById(viejo.getId())).thenReturn(Optional.of(viejo));
-        when(orderRepository.findIdsByUserIdAndStatusIn(eq(userId), any())).thenReturn(List.of(viejo.getId()));
-        return viejo;
+    private Order previousOrder(OrderStatus status) {
+        Order oldOne = new Order();
+        oldOne.setId(UUID.randomUUID());
+        oldOne.setOrderNumber("NX-VIEJO");
+        oldOne.setUserId(userId);
+        oldOne.setStatus(status);
+        oldOne.setNotes("Dejar en portería");
+        when(orderRepository.findById(oldOne.getId())).thenReturn(Optional.of(oldOne));
+        when(orderRepository.findIdsByUserIdAndStatusIn(eq(userId), any())).thenReturn(List.of(oldOne.getId()));
+        return oldOne;
     }
 
-    private static Payment pagoCripto(PaymentStatus estado) {
+    private static Payment cryptoPayment(PaymentStatus status) {
         Payment p = new Payment();
         p.setId(UUID.randomUUID());
         p.setMethod(PaymentMethod.USDT);
-        p.setStatus(estado);
+        p.setStatus(status);
         return p;
     }
 
     @Test
-    void crearUnPedidoNuevoCancelaEnSilencioElAnteriorSinPagar() {
+    void creatingANewOrderSilentlyCancelsThePreviousUnpaidOne() {
         // PRO, 18-dic-2026: el mismo comprador intentó pagar la misma cesta cuatro veces y quedaron cuatro
         // pedidos en customer_order. Sin esto cada intento abandonado deja un PENDING para siempre.
         happyPath(9540);
-        Order viejo = pedidoAnterior(OrderStatus.PENDING);
+        Order oldOne = previousOrder(OrderStatus.PENDING);
 
-        Order nuevo = subject.checkout(userId, request("PAYPAL", null), "carrito-2");
+        Order newOne = subject.checkout(userId, request("PAYPAL", null), "carrito-2");
 
-        assertThat(viejo.getStatus()).isEqualTo(OrderStatus.CANCELLED);
-        assertThat(viejo.getCancelledAt()).isNotNull();
-        assertThat(viejo.getNotes()).contains("Dejar en portería").contains("Sustituido por " + nuevo.getOrderNumber());
-        assertThat(nuevo.getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(oldOne.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(oldOne.getCancelledAt()).isNotNull();
+        assertThat(oldOne.getNotes()).contains("Dejar en portería").contains("Sustituido por " + newOne.getOrderNumber());
+        assertThat(newOne.getStatus()).isEqualTo(OrderStatus.PENDING);
         // Se anulan sus cobros en curso y se le devuelve el cupón, y NO se avisa a nadie por ello.
-        verify(paymentUseCase).cancelaPagosEnCurso(viejo.getId());
-        verify(promotionService).liberaCanje(viejo.getId());
-        verify(affiliateProgramService).rejectForOrder(viejo.getId());
+        verify(paymentUseCase).cancelPaymentsInProgress(oldOne.getId());
+        verify(promotionService).releaseRedemption(oldOne.getId());
+        verify(affiliateProgramService).rejectForOrder(oldOne.getId());
         verify(orderEmailService, never()).paymentConfirmed(any(), any(), any(), any(), any());
         verify(notificationsPublisher, times(1)).orderPlaced(any(), anyString(), anyString(), anyString(), anyString(),
                 anyString());
     }
 
     @Test
-    void tambienSustituyeAlAnteriorQueEsperabaPagoEnAwaitingPayment() {
+    void alsoReplacesThePreviousOneInAwaitingPayment() {
         happyPath(9540);
-        Order viejo = pedidoAnterior(OrderStatus.AWAITING_PAYMENT);
+        Order oldOne = previousOrder(OrderStatus.AWAITING_PAYMENT);
 
         subject.checkout(userId, request("CARD", null), "carrito-2");
 
-        assertThat(viejo.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(oldOne.getStatus()).isEqualTo(OrderStatus.CANCELLED);
     }
 
     @Test
-    void elPedidoNuevoNuncaSeSustituyeASiMismo() {
+    void theNewOrderNeverReplacesItself() {
         // La búsqueda por usuario devuelve también el recién creado (ya está guardado): si se cancelara,
         // el comprador se quedaría sin pedido que pagar.
         happyPath(9540);
@@ -463,123 +463,123 @@ class CheckoutInvariantsTest {
             return List.of(creado.getId());
         });
 
-        Order nuevo = subject.checkout(userId, request("CARD", null), "carrito-2");
+        Order newOne = subject.checkout(userId, request("CARD", null), "carrito-2");
 
-        assertThat(nuevo.getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(newOne.getStatus()).isEqualTo(OrderStatus.PENDING);
     }
 
     @Test
-    void reutilizarElPedidoPorClaveNoSustituyeNada() {
+    void reusingTheOrderByKeyReplacesNothing() {
         // El reintento del MISMO carrito devuelve el pedido que ya existía: cancelar «los demás» aquí
         // sería tocar pedidos que nadie ha reemplazado.
         happyPath(9540);
-        UUID existenteId = UUID.randomUUID();
-        CustomerOrderEntity existente = new CustomerOrderEntity();
-        existente.setId(existenteId);
-        Order pendiente = new Order();
-        pendiente.setId(existenteId);
-        pendiente.setOrderNumber("NX-YA-EXISTE");
-        pendiente.setStatus(OrderStatus.PENDING);
-        pendiente.setTotalCents(9540);
-        pendiente.setSubtotalCents(9540);
-        pendiente.setCurrency("USD");
+        UUID existingId = UUID.randomUUID();
+        CustomerOrderEntity existing = new CustomerOrderEntity();
+        existing.setId(existingId);
+        Order pending = new Order();
+        pending.setId(existingId);
+        pending.setOrderNumber("NX-YA-EXISTE");
+        pending.setStatus(OrderStatus.PENDING);
+        pending.setTotalCents(9540);
+        pending.setSubtotalCents(9540);
+        pending.setCurrency("USD");
         when(orderEntityRepository.findFirstByUserIdAndIdempotencyKeyAndStatusInOrderByCreatedAtDesc(eq(userId),
-                eq("carrito-1"), any())).thenReturn(Optional.of(existente));
-        when(orderRepository.findById(existenteId)).thenReturn(Optional.of(pendiente));
-        Order otro = pedidoAnterior(OrderStatus.PENDING);
+                eq("carrito-1"), any())).thenReturn(Optional.of(existing));
+        when(orderRepository.findById(existingId)).thenReturn(Optional.of(pending));
+        Order other = previousOrder(OrderStatus.PENDING);
 
         subject.checkout(userId, request("CARD", null), "carrito-1");
 
-        assertThat(otro.getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(other.getStatus()).isEqualTo(OrderStatus.PENDING);
         verify(orderRepository, never()).findIdsByUserIdAndStatusIn(any(), any());
-        verify(paymentUseCase, never()).cancelaPagosEnCurso(any());
+        verify(paymentUseCase, never()).cancelPaymentsInProgress(any());
     }
 
     @Test
-    void unPagoCriptoEnCursoImpideSustituirElPedido() {
+    void aCryptoPaymentInProgressPreventsReplacingTheOrder() {
         // El comprador puede estar enviando el depósito USDT: cerrarle el pedido a mitad perdería el dinero.
         happyPath(9540);
-        Order viejo = pedidoAnterior(OrderStatus.AWAITING_PAYMENT);
-        when(paymentUseCase.listOrderPayments(viejo.getId()))
-                .thenReturn(List.of(pagoCripto(PaymentStatus.REQUIRES_ACTION)));
+        Order oldOne = previousOrder(OrderStatus.AWAITING_PAYMENT);
+        when(paymentUseCase.listOrderPayments(oldOne.getId()))
+                .thenReturn(List.of(cryptoPayment(PaymentStatus.REQUIRES_ACTION)));
 
-        Order nuevo = subject.checkout(userId, request("CARD", null), "carrito-2");
+        Order newOne = subject.checkout(userId, request("CARD", null), "carrito-2");
 
-        assertThat(viejo.getStatus()).isEqualTo(OrderStatus.AWAITING_PAYMENT);
-        assertThat(nuevo.getStatus()).isEqualTo(OrderStatus.PENDING);
-        verify(paymentUseCase, never()).cancelaPagosEnCurso(viejo.getId());
+        assertThat(oldOne.getStatus()).isEqualTo(OrderStatus.AWAITING_PAYMENT);
+        assertThat(newOne.getStatus()).isEqualTo(OrderStatus.PENDING);
+        verify(paymentUseCase, never()).cancelPaymentsInProgress(oldOne.getId());
     }
 
     @Test
-    void unPagoCriptoYaVencidoNoImpideSustituirElPedido() {
+    void anExpiredCryptoPaymentDoesNotPreventReplacingTheOrder() {
         happyPath(9540);
-        Order viejo = pedidoAnterior(OrderStatus.AWAITING_PAYMENT);
-        when(paymentUseCase.listOrderPayments(viejo.getId())).thenReturn(List.of(pagoCripto(PaymentStatus.EXPIRED)));
+        Order oldOne = previousOrder(OrderStatus.AWAITING_PAYMENT);
+        when(paymentUseCase.listOrderPayments(oldOne.getId())).thenReturn(List.of(cryptoPayment(PaymentStatus.EXPIRED)));
 
         subject.checkout(userId, request("CARD", null), "carrito-2");
 
-        assertThat(viejo.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(oldOne.getStatus()).isEqualTo(OrderStatus.CANCELLED);
     }
 
     @Test
-    void unPedidoConPagoYaCobradoNoSeSustituye() {
+    void anOrderWithPaymentAlreadyChargedIsNotReplaced() {
         // cancelaPagosEnCurso dice que ESE pedido ya tiene un cobro (la confirmación acaba de ganar la
         // carrera): cancelarlo dejaría el dinero cobrado sobre un pedido cerrado.
         happyPath(9540);
-        Order viejo = pedidoAnterior(OrderStatus.PENDING);
-        when(paymentUseCase.cancelaPagosEnCurso(viejo.getId())).thenReturn(true);
+        Order oldOne = previousOrder(OrderStatus.PENDING);
+        when(paymentUseCase.cancelPaymentsInProgress(oldOne.getId())).thenReturn(true);
 
         subject.checkout(userId, request("CARD", null), "carrito-2");
 
-        assertThat(viejo.getStatus()).isEqualTo(OrderStatus.PENDING);
-        verify(promotionService, never()).liberaCanje(any());
+        assertThat(oldOne.getStatus()).isEqualTo(OrderStatus.PENDING);
+        verify(promotionService, never()).releaseRedemption(any());
     }
 
     @Test
-    void unFalloSustituyendoAlAnteriorNoTumbaElCheckout() {
+    void aFailureReplacingThePreviousOneDoesNotBreakCheckout() {
         // El pedido nuevo es lo que importa; los viejos los barre la caducidad de 24 h.
         happyPath(9540);
-        Order viejo = pedidoAnterior(OrderStatus.PENDING);
-        when(paymentUseCase.cancelaPagosEnCurso(viejo.getId())).thenThrow(new IllegalStateException("pasarela caída"));
+        Order oldOne = previousOrder(OrderStatus.PENDING);
+        when(paymentUseCase.cancelPaymentsInProgress(oldOne.getId())).thenThrow(new IllegalStateException("pasarela caída"));
 
-        Order nuevo = subject.checkout(userId, request("CARD", null), "carrito-2");
+        Order newOne = subject.checkout(userId, request("CARD", null), "carrito-2");
 
-        assertThat(nuevo.getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(newOne.getStatus()).isEqualTo(OrderStatus.PENDING);
     }
 
     @Test
-    void cancelaSinCobroNoTocaUnPedidoQueYaNoEstaSinPagar() {
-        Order pagado = pedidoAnterior(OrderStatus.PAID);
+    void cancelWithoutChargeDoesNotTouchAnOrderNoLongerUnpaid() {
+        Order paid = previousOrder(OrderStatus.PAID);
 
-        boolean cancelado = subject.cancelaSinCobro(pagado.getId(), "Caducado sin pago");
+        boolean cancelled = subject.cancelWithoutCharge(paid.getId(), "Caducado sin pago");
 
-        assertThat(cancelado).isFalse();
-        assertThat(pagado.getStatus()).isEqualTo(OrderStatus.PAID);
-        verify(paymentUseCase, never()).cancelaPagosEnCurso(any());
+        assertThat(cancelled).isFalse();
+        assertThat(paid.getStatus()).isEqualTo(OrderStatus.PAID);
+        verify(paymentUseCase, never()).cancelPaymentsInProgress(any());
     }
 
     @Test
-    void cancelaSinCobroPoneElMotivoSinBorrarLasNotasDelComprador() {
-        Order viejo = pedidoAnterior(OrderStatus.PENDING);
+    void cancelWithoutChargeAddsTheReasonWithoutErasingBuyerNotes() {
+        Order oldOne = previousOrder(OrderStatus.PENDING);
         when(orderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        assertThat(subject.cancelaSinCobro(viejo.getId(), "Caducado sin pago")).isTrue();
+        assertThat(subject.cancelWithoutCharge(oldOne.getId(), "Caducado sin pago")).isTrue();
 
-        assertThat(viejo.getNotes()).isEqualTo("Dejar en portería | Caducado sin pago");
-        verify(supplierPurchaseService).cancelUnbought(eq(viejo.getId()), anyString());
+        assertThat(oldOne.getNotes()).isEqualTo("Dejar en portería | Caducado sin pago");
+        verify(supplierPurchaseService).cancelUnbought(eq(oldOne.getId()), anyString());
     }
 
     @Test
-    void cancelaSinCobroConNotasLlenasConservaSiempreElMotivo() {
+    void cancelWithoutChargeWithFullNotesAlwaysKeepsTheReason() {
         // La columna admite 2000 caracteres: si las notas del comprador la llenan, lo que se recorta son
         // sus notas, no el motivo; si no, el insert revienta y el pedido no se cancela nunca.
-        Order viejo = pedidoAnterior(OrderStatus.PENDING);
-        viejo.setNotes("x".repeat(2000));
+        Order oldOne = previousOrder(OrderStatus.PENDING);
+        oldOne.setNotes("x".repeat(2000));
         when(orderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        subject.cancelaSinCobro(viejo.getId(), "Caducado sin pago");
+        subject.cancelWithoutCharge(oldOne.getId(), "Caducado sin pago");
 
-        assertThat(viejo.getNotes()).hasSizeLessThanOrEqualTo(2000).endsWith("| Caducado sin pago");
+        assertThat(oldOne.getNotes()).hasSizeLessThanOrEqualTo(2000).endsWith("| Caducado sin pago");
     }
 
     /**
@@ -589,14 +589,14 @@ class CheckoutInvariantsTest {
      * saldo debitado y sin reembolso.
      */
     @Test
-    void cancelaSinCobroNoCierraUnPedidoQueSePagoMientrasTanto() {
-        Order viejo = pedidoAnterior(OrderStatus.PENDING);
-        Order yaPagado = new Order();
-        yaPagado.setId(viejo.getId());
-        yaPagado.setStatus(OrderStatus.PAID);
-        when(orderRepository.findByIdForUpdate(viejo.getId())).thenReturn(Optional.of(yaPagado));
+    void cancelWithoutChargeDoesNotCloseAnOrderPaidMeanwhile() {
+        Order oldOne = previousOrder(OrderStatus.PENDING);
+        Order alreadyPaid = new Order();
+        alreadyPaid.setId(oldOne.getId());
+        alreadyPaid.setStatus(OrderStatus.PAID);
+        when(orderRepository.findByIdForUpdate(oldOne.getId())).thenReturn(Optional.of(alreadyPaid));
 
-        assertThat(subject.cancelaSinCobro(viejo.getId(), "Caducado sin pago")).isFalse();
+        assertThat(subject.cancelWithoutCharge(oldOne.getId(), "Caducado sin pago")).isFalse();
 
         verify(orderRepository, never()).save(any());
         verify(supplierPurchaseService, never()).cancelUnbought(any(), anyString());

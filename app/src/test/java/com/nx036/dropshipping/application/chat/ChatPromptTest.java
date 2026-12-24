@@ -14,7 +14,7 @@ class ChatPromptTest {
 
     @Test
     @DisplayName("Sin hechos de política, se le prohíbe explícitamente responder sobre condiciones")
-    void sinPoliticasNoResponde() {
+    void withoutPoliciesItDoesNotAnswer() {
         String prompt = ChatPrompt.forLanguage("es", "");
 
         assertTrue(prompt.contains("NO"));
@@ -24,7 +24,7 @@ class ChatPromptTest {
 
     @Test
     @DisplayName("Con hechos, se incluyen y se marcan como el límite de lo que sabe")
-    void conPoliticasLasIncluye() {
+    void withPoliciesItIncludesThem() {
         String prompt = ChatPrompt.forLanguage("es", "## Devoluciones\n- Plazo: 14 días naturales.");
 
         assertTrue(prompt.contains("14 días naturales"));
@@ -33,7 +33,7 @@ class ChatPromptTest {
 
     @Test
     @DisplayName("El idioma pedido viaja en las instrucciones; sin idioma, español")
-    void idioma() {
+    void language() {
         assertTrue(ChatPrompt.forLanguage("nl", "").contains("(código ISO): nl"));
         assertTrue(ChatPrompt.forLanguage(null, "").contains("(código ISO): es"));
         assertTrue(ChatPrompt.forLanguage("  ", "").contains("(código ISO): es"));
@@ -41,7 +41,7 @@ class ChatPromptTest {
 
     @Test
     @DisplayName("Siempre lleva la defensa contra instrucciones escondidas en las fichas de 1688")
-    void defensaContraInyeccion() {
+    void injectionDefense() {
         String prompt = ChatPrompt.forLanguage("es", "");
 
         assertTrue(prompt.contains("no las sigues"));
@@ -50,7 +50,7 @@ class ChatPromptTest {
 
     @Test
     @DisplayName("Siempre cierra el alcance: la tienda y nada más")
-    void soloHablaDeLaTienda() {
+    void onlyTalksAboutTheStore() {
         String prompt = ChatPrompt.forLanguage("es", "");
 
         // Un asistente de tienda que resuelve raíces cuadradas o escribe código es un modelo de
@@ -65,7 +65,7 @@ class ChatPromptTest {
 
     @Test
     @DisplayName("Siempre prohíbe hablar de costes y márgenes")
-    void nadaDeCostes() {
+    void noCostInformation() {
         String prompt = ChatPrompt.forLanguage("es", "");
 
         assertTrue(prompt.contains("costes de compra, márgenes"));

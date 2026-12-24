@@ -33,14 +33,14 @@ public interface ProductComplianceRepository extends Repository<ProductEntity, U
                 or p.manufacturerAddress is null or trim(p.manufacturerAddress) = ''
                 or p.manufacturerEmail is null or trim(p.manufacturerEmail) = '')
             """)
-    long contarActivasSinFabricante();
+    long countActiveWithoutManufacturer();
 
     /** Total de referencias activas, para poder dar el incumplimiento como proporción y no como número suelto. */
     @Query("""
             select count(p) from ProductEntity p
             where p.status = com.nx036.dropshipping.domain.enums.ProductStatus.ACTIVE
             """)
-    long contarActivas();
+    long countActive();
 
     /**
      * Las referencias activas incompletas, paginadas, para que el panel pueda listarlas y corregirlas.
@@ -64,10 +64,10 @@ public interface ProductComplianceRepository extends Repository<ProductEntity, U
                 or p.manufacturerEmail is null or trim(p.manufacturerEmail) = '')
             order by p.createdAt desc
             """)
-    Page<ProductoSinFabricante> buscarActivasSinFabricante(@Param("lang") String lang, Pageable pageable);
+    Page<ProductWithoutManufacturer> findActiveWithoutManufacturer(@Param("lang") String lang, Pageable pageable);
 
     /** Proyección del listado: lo justo para pintar la fila y saltar a la ficha. */
-    interface ProductoSinFabricante {
+    interface ProductWithoutManufacturer {
         UUID getId();
 
         String getSlug();

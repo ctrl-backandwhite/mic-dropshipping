@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.application.service.AvisoEnElIdioma;
+import com.nx036.dropshipping.application.service.LocalizedNotice;
 import com.nx036.dropshipping.application.service.SubscriptionNotificationService;
 import com.nx036.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nx036.dropshipping.domain.enums.SubscriptionCancelReminderEmailLabel;
@@ -72,7 +72,7 @@ class Cov10SubscriptionNotificationServiceTest {
     }
 
     @Test
-    void unIdDeSuscripcionVacioNiSiquieraConsultaLaBaseDeDatos() {
+    void anEmptySubscriptionIdDoesNotEvenQueryTheDatabase() {
         service.planPaymentFailed(null);
         service.planPaymentFailed("  ");
         // Stripe manda literalmente la cadena "null" cuando el evento no lleva suscripción asociada.
@@ -82,7 +82,7 @@ class Cov10SubscriptionNotificationServiceTest {
     }
 
     @Test
-    void unaSuscripcionQueNoGestionamosSePasaPorAlto() {
+    void aSubscriptionWeDoNotManageIsSkipped() {
         when(customerSubscriptionRepository.findByStripeSubscriptionId("sub_ajena")).thenReturn(Optional.empty());
 
         service.planPaymentFailed("sub_ajena");
@@ -92,7 +92,7 @@ class Cov10SubscriptionNotificationServiceTest {
     }
 
     @Test
-    void unaSuscripcionSinDuenoNoGeneraAvisoHuerfano() {
+    void aSubscriptionWithoutOwnerGeneratesNoOrphanNotice() {
         when(customerSubscriptionRepository.findByStripeSubscriptionId("sub_1"))
                 .thenReturn(Optional.of(CustomerSubscription.builder().userId(null).build()));
 
@@ -102,7 +102,7 @@ class Cov10SubscriptionNotificationServiceTest {
     }
 
     @Test
-    void elDuenoRecibeCampanaYCorreoConElEnlaceASuPerfil() {
+    void theOwnerGetsBellAndEmailWithTheLinkToTheirProfile() {
         UUID userId = UUID.randomUUID();
         when(customerSubscriptionRepository.findByStripeSubscriptionId("sub_1"))
                 .thenReturn(Optional.of(CustomerSubscription.builder().userId(userId).build()));
@@ -111,11 +111,11 @@ class Cov10SubscriptionNotificationServiceTest {
 
         service.planPaymentFailed("sub_1");
 
-        ArgumentCaptor<PlatformNotification> aviso = ArgumentCaptor.forClass(PlatformNotification.class);
-        verify(notificationRepository).save(aviso.capture());
-        assertThat(aviso.getValue().getUserId()).isEqualTo(userId);
-        assertThat(aviso.getValue().getEventType()).isEqualTo("PLAN_PAYMENT_FAILED");
-        assertThat(aviso.getValue().getChannel()).isEqualTo("IN_APP");
+        ArgumentCaptor<PlatformNotification> notice = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(notice.capture());
+        assertThat(notice.getValue().getUserId()).isEqualTo(userId);
+        assertThat(notice.getValue().getEventType()).isEqualTo("PLAN_PAYMENT_FAILED");
+        assertThat(notice.getValue().getChannel()).isEqualTo("IN_APP");
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
@@ -126,7 +126,7 @@ class Cov10SubscriptionNotificationServiceTest {
     }
 
     @Test
-    void siLaCampanaFallaElCorreoSeEnviaIgual() {
+    void ifTheBellFailsTheEmailIsStillSent() {
         UUID userId = UUID.randomUUID();
         when(customerSubscriptionRepository.findByStripeSubscriptionId("sub_1"))
                 .thenReturn(Optional.of(CustomerSubscription.builder().userId(userId).build()));
@@ -141,7 +141,7 @@ class Cov10SubscriptionNotificationServiceTest {
     }
 
     @Test
-    void sinCorreoDelUsuarioNoSeIntentaEnviarNada() {
+    void withoutUserEmailNothingIsSent() {
         UUID userId = UUID.randomUUID();
         when(customerSubscriptionRepository.findByStripeSubscriptionId("sub_1"))
                 .thenReturn(Optional.of(CustomerSubscription.builder().userId(userId).build()));
@@ -154,7 +154,7 @@ class Cov10SubscriptionNotificationServiceTest {
     }
 
     @Test
-    void unUsuarioBorradoNoRompeElProcesadoDelWebhook() {
+    void aDeletedUserDoesNotBreakWebhookProcessing() {
         UUID userId = UUID.randomUUID();
         when(customerSubscriptionRepository.findByStripeSubscriptionId("sub_1"))
                 .thenReturn(Optional.of(CustomerSubscription.builder().userId(userId).build()));
@@ -165,7 +165,7 @@ class Cov10SubscriptionNotificationServiceTest {
     }
 
     @Test
-    void siLaColaDeCorreoFallaElWebhookNoSeCae() {
+    void ifTheEmailQueueFailsTheWebhookDoesNotCrash() {
         UUID userId = UUID.randomUUID();
         when(customerSubscriptionRepository.findByStripeSubscriptionId("sub_1"))
                 .thenReturn(Optional.of(CustomerSubscription.builder().userId(userId).build()));
@@ -180,28 +180,28 @@ class Cov10SubscriptionNotificationServiceTest {
 
     /** El aviso se escribe en el idioma del dueño, pero se lee en el de la pantalla. */
     @Test
-    void losTresAvisosDelPlanSeLeenEnElIdiomaDeLaPantalla() {
+    void theThreePlanNoticesAreReadInTheScreenLanguage() {
         UUID userId = UUID.randomUUID();
         when(customerSubscriptionRepository.findByStripeSubscriptionId("sub_1"))
                 .thenReturn(Optional.of(CustomerSubscription.builder().userId(userId).build()));
         when(userRepository.findById(userId)).thenReturn(
                 Optional.of(UserEntity.builder().email("c@example.com").displayName("Ana").language("es").build()));
-        Instant fecha = Instant.parse("2027-01-15T00:00:00Z");
+        Instant date = Instant.parse("2027-01-15T00:00:00Z");
 
         service.planPaymentFailed("sub_1");
-        service.planCancelReminder(userId, "STARTER", fecha);
-        service.planActivated(userId, "STARTER", fecha, true);
+        service.planCancelReminder(userId, "STARTER", date);
+        service.planActivated(userId, "STARTER", date, true);
 
-        ArgumentCaptor<PlatformNotification> avisos = ArgumentCaptor.forClass(PlatformNotification.class);
-        verify(notificationRepository, times(3)).save(avisos.capture());
-        List<PlatformNotification> leidos = new AvisoEnElIdioma(mock(ProductRepository.class),
-                mock(CategoryRepository.class)).en("de", avisos.getAllValues());
-        assertThat(leidos).extracting(PlatformNotification::getTitle).containsExactly(
+        ArgumentCaptor<PlatformNotification> notices = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository, times(3)).save(notices.capture());
+        List<PlatformNotification> read = new LocalizedNotice(mock(ProductRepository.class),
+                mock(CategoryRepository.class)).en("de", notices.getAllValues());
+        assertThat(read).extracting(PlatformNotification::getTitle).containsExactly(
                 ServiceNoticeLabel.PLANFAIL_TITLE.of("de"), SubscriptionCancelReminderEmailLabel.TITLE.of("de"),
                 SubscriptionEmailLabel.TITLE.of("de"));
-        assertThat(leidos.get(1).getBody()).contains("15/01/2027").doesNotContain("{");
-        assertThat(leidos.get(2).getBody()).contains("Ana", "15/01/2027").doesNotContain("{");
-        assertThat(leidos).extracting(PlatformNotification::getBody).doesNotContainAnyElementsOf(
-                avisos.getAllValues().stream().map(PlatformNotification::getBody).toList());
+        assertThat(read.get(1).getBody()).contains("15/01/2027").doesNotContain("{");
+        assertThat(read.get(2).getBody()).contains("Ana", "15/01/2027").doesNotContain("{");
+        assertThat(read).extracting(PlatformNotification::getBody).doesNotContainAnyElementsOf(
+                notices.getAllValues().stream().map(PlatformNotification::getBody).toList());
     }
 }

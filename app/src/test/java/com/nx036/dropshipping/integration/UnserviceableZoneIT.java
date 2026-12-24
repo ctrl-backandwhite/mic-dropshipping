@@ -30,8 +30,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class UnserviceableZoneIT extends BaseIntegration {
 
-    /** El fichero que de verdad se despliega. Ver {@link #reponerLaListaDelTransportista()}. */
-    private static final String MIGRACION = "db/changelog/schema-v143-destinos-no-servibles.sql";
+    /** El fichero que de verdad se despliega. Ver {@link #restoreTheCarrierList()}. */
+    private static final String MIGRATION = "db/changelog/schema-v143-destinos-no-servibles.sql";
 
     @Autowired
     private UnserviceableZoneService zones;
@@ -46,15 +46,15 @@ class UnserviceableZoneIT extends BaseIntegration {
      * que se ejecuta tal cual.
      */
     @BeforeEach
-    void reponerLaListaDelTransportista() throws IOException {
-        String sql = new String(new ClassPathResource(MIGRACION).getInputStream().readAllBytes(),
+    void restoreTheCarrierList() throws IOException {
+        String sql = new String(new ClassPathResource(MIGRATION).getInputStream().readAllBytes(),
                 StandardCharsets.UTF_8);
         jdbcTemplate.execute(sql);
     }
 
     @Test
     @DisplayName("España: Baleares, Canarias, Ceuta y Melilla no se sirven")
-    void espanaExcluyeIslasYCiudadesAutonomas() {
+    void spainExcludesIslandsAndAutonomousCities() {
         assertThat(zones.isUnserviceable("ES", "07001")).as("Palma de Mallorca").isTrue();
         assertThat(zones.isUnserviceable("ES", "35001")).as("Las Palmas de Gran Canaria").isTrue();
         assertThat(zones.isUnserviceable("ES", "38001")).as("Santa Cruz de Tenerife").isTrue();
@@ -64,7 +64,7 @@ class UnserviceableZoneIT extends BaseIntegration {
 
     @Test
     @DisplayName("España: la península sí se sirve")
-    void espanaPeninsularSeSirve() {
+    void mainlandSpainIsServed() {
         assertThat(zones.isUnserviceable("ES", "28001")).as("Madrid").isFalse();
         assertThat(zones.isUnserviceable("ES", "08001")).as("Barcelona").isFalse();
         assertThat(zones.isUnserviceable("ES", "50004")).as("Zaragoza").isFalse();
@@ -73,7 +73,7 @@ class UnserviceableZoneIT extends BaseIntegration {
 
     @Test
     @DisplayName("Portugal: Azores y Madeira no se sirven, en el formato con guion que usa el país")
-    void portugalExcluyeArchipielagos() {
+    void portugalExcludesArchipelagos() {
         // El código postal portugués es NNNN-NNN. Al quitarle el guion queda un número de siete cifras,
         // así que el rango tiene que estar sembrado en ESE formato o la exclusión no atrapa nada.
         assertThat(zones.isUnserviceable("PT", "9500-321")).as("Ponta Delgada (Azores)").isTrue();
@@ -84,7 +84,7 @@ class UnserviceableZoneIT extends BaseIntegration {
 
     @Test
     @DisplayName("Francia: el ultramar entero queda fuera; la metrópoli no")
-    void franciaExcluyeElUltramar() {
+    void franceExcludesOverseasTerritories() {
         assertThat(zones.isUnserviceable("FR", "97110")).as("Guadalupe").isTrue();
         assertThat(zones.isUnserviceable("FR", "97400")).as("Reunión").isTrue();
         assertThat(zones.isUnserviceable("FR", "98713")).as("Polinesia Francesa").isTrue();
@@ -94,7 +94,7 @@ class UnserviceableZoneIT extends BaseIntegration {
 
     @Test
     @DisplayName("Austria: los rangos con cero a la izquierda atrapan el código postal de cuatro cifras")
-    void austriaComparaPorNumeroYNoPorTexto() {
+    void austriaComparesByNumberNotByText() {
         // Los rangos austriacos se sembraron con cinco cifras ('01500'), y el país usa cuatro ('1500').
         // Comparados como texto no coincidirían nunca; como número, sí.
         assertThat(zones.isUnserviceable("AT", "1500")).isTrue();
@@ -103,7 +103,7 @@ class UnserviceableZoneIT extends BaseIntegration {
 
     @Test
     @DisplayName("ante la duda no se bloquea: sin código postal, o con uno que no se puede comparar")
-    void anteLaDudaSeDejaPasar() {
+    void whenInDoubtItIsLetThrough() {
         // Impedir una compra por falta de dato es peor que el caso que se intenta evitar.
         assertThat(zones.isUnserviceable("ES", null)).isFalse();
         assertThat(zones.isUnserviceable("ES", "")).isFalse();
@@ -113,7 +113,7 @@ class UnserviceableZoneIT extends BaseIntegration {
 
     @Test
     @DisplayName("la migración ha cargado la lista completa del transportista")
-    void laListaEstaSembrada() {
+    void theListIsSeeded() {
         Integer total = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM carrier_unserviceable_zone", Integer.class);
         assertThat(total).as("los 635 rangos de la lista 不可到地区清单").isGreaterThan(600);
 

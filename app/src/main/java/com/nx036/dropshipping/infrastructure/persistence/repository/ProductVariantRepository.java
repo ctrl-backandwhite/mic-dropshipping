@@ -34,7 +34,7 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariantEn
     @Modifying
     @Transactional
     @Query("UPDATE ProductVariantEntity v SET v.imageCdnUrl = :nueva WHERE v.imageCdnUrl = :anterior")
-    int reapuntaImagenesQueCompartianElOriginal(@Param("anterior") String anterior, @Param("nueva") String nueva);
+    int repointImagesSharingOriginal(@Param("anterior") String anterior, @Param("nueva") String newOne);
 
     @Query("SELECT DISTINCT v.imageCdnUrl FROM ProductVariantEntity v WHERE v.imageCdnUrl LIKE :publicPrefix")
     List<String> distinctImageCdnUrls(@Param("publicPrefix") String publicPrefix);

@@ -189,11 +189,11 @@ public class OrderRepositoryImpl implements OrderRepository {
         // El plan de envío dividido se guarda al crear el pedido y no cambia después.
         if (model.getShippingGroups() != null && !model.getShippingGroups().isEmpty()
                 && entity.getShippingGroups().isEmpty()) {
-            for (OrderShippingGroup grupo : model.getShippingGroups()) {
+            for (OrderShippingGroup group : model.getShippingGroups()) {
                 entity.getShippingGroups()
-                        .add(OrderShippingGroupEntity.builder().order(entity).clase(grupo.clase())
-                                .carrier(grupo.carrier()).channelCode(grupo.channelCode())
-                                .channelName(grupo.channelName()).amountCents(grupo.amountCents()).build());
+                        .add(OrderShippingGroupEntity.builder().order(entity).itemClass(group.itemClass())
+                                .carrier(group.carrier()).channelCode(group.channelCode())
+                                .channelName(group.channelName()).amountCents(group.amountCents()).build());
             }
         }
     }

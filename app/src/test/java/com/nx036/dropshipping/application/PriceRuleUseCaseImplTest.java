@@ -6,7 +6,7 @@ import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.enums.MarginType;
 import com.nx036.dropshipping.domain.model.PriceRule;
 import com.nx036.dropshipping.domain.repository.PriceRuleRepository;
-import com.nx036.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
+import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -29,7 +29,7 @@ class PriceRuleUseCaseImplTest {
     PriceRuleUpdateMapper priceRuleUpdateMapper;
     /** Una regla de margen cambia el precio en TODAS las réplicas, no solo en la que atendió el PUT. */
     @Mock
-    InvalidacionDePreciosEntreReplicas invalidacion;
+    CrossReplicaPriceInvalidation invalidation;
     @InjectMocks
     PriceRuleUseCaseImpl useCase;
 
@@ -42,7 +42,7 @@ class PriceRuleUseCaseImplTest {
 
         assertThat(saved.getId()).isNotNull();
         verify(priceRuleRepository).save(model);
-        verify(invalidacion).invalidarEnTodasTrasCommit();
+        verify(invalidation).invalidateEverywhereAfterCommit();
     }
 
     @Test
@@ -65,11 +65,11 @@ class PriceRuleUseCaseImplTest {
 
         verify(priceRuleUpdateMapper).updateFromModel(incoming, existing);
         verify(priceRuleRepository).update(existing);
-        verify(invalidacion).invalidarEnTodasTrasCommit();
+        verify(invalidation).invalidateEverywhereAfterCommit();
     }
 
     @Test
-    void toggle_setActive_delete_avisanATodasLasReplicas() {
+    void toggle_setActive_delete_notifyAllReplicas() {
         UUID id = UUID.randomUUID();
         PriceRule existing = PriceRule.builder().id(id).active(true).build();
         when(priceRuleRepository.getById(id)).thenReturn(existing);
@@ -80,6 +80,6 @@ class PriceRuleUseCaseImplTest {
         useCase.delete(id);
 
         verify(priceRuleRepository).delete(id);
-        verify(invalidacion, org.mockito.Mockito.times(3)).invalidarEnTodasTrasCommit();
+        verify(invalidation, org.mockito.Mockito.times(3)).invalidateEverywhereAfterCommit();
     }
 }

@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.domain.enums;
 
-import com.nx036.dropshipping.common.domain.enums.Idiomas;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 
 /**
  * Textos de los emails transaccionales del pedido (despachado, entregado, reembolso, actualización de
@@ -219,7 +219,7 @@ public enum OrderEmailLabel {
 
         /** Texto del idioma pedido; el español hace de respaldo para cualquier idioma no soportado. */
         public String forLanguage(String lang) {
-            return switch (Idiomas.corto(lang)) {
+            return switch (Languages.shortened(lang)) {
                 case "en" -> en;
                 case "pt" -> pt;
                 case "zh" -> zh;

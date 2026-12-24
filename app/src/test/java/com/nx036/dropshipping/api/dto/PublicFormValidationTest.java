@@ -31,29 +31,29 @@ class PublicFormValidationTest {
     }
 
     @Test
-    void contactoValidoNoTieneViolaciones() {
+    void validContactHasNoViolations() {
         assertThat(v.validate(new ContactRequest("Ana", "ana@ejemplo.com", "Hola", "un mensaje"))).isEmpty();
     }
 
     @Test
-    void contactoRechazaEmailMalFormadoYCamposObligatoriosVacios() {
+    void contactRejectsMalformedEmailAndEmptyRequiredFields() {
         assertThat(v.validate(new ContactRequest("", "no-es-un-email", null, ""))).isNotEmpty();
     }
 
     @Test
-    void contactoRechazaMensajeOversized() {
+    void contactRejectsOversizedMessage() {
         assertThat(v.validate(new ContactRequest("Ana", "ana@ejemplo.com", null, "x".repeat(5001))))
                 .anyMatch(c -> c.getPropertyPath().toString().equals("message"));
     }
 
     @Test
-    void boletinAltaExigeEmailConForma() {
+    void newsletterSignupRequiresWellFormedEmail() {
         assertThat(v.validate(new NewsletterRequests.Subscribe("ana@ejemplo.com"))).isEmpty();
         assertThat(v.validate(new NewsletterRequests.Subscribe("malo"))).isNotEmpty();
     }
 
     @Test
-    void boletinBajaExigeToken() {
+    void newsletterUnsubscribeRequiresToken() {
         assertThat(v.validate(new NewsletterRequests.Unsubscribe("un-token"))).isEmpty();
         assertThat(v.validate(new NewsletterRequests.Unsubscribe(""))).isNotEmpty();
     }

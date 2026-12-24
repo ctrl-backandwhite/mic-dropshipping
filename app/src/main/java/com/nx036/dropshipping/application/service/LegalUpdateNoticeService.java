@@ -63,11 +63,11 @@ public class LegalUpdateNoticeService {
 
     @EventListener(ApplicationReadyEvent.class)
     @Transactional
-    public void avisarSiCambioLaVersion() {
+    public void notifyIfVersionChanged() {
         if (!notifyOnChange || legalVersion == null || legalVersion.isBlank()) {
             return;
         }
-        avisarDeVersion(legalVersion);
+        notifyVersion(legalVersion);
     }
 
     /**
@@ -78,39 +78,39 @@ public class LegalUpdateNoticeService {
      * @return a cuántas cuentas se ha encolado; 0 si esa versión ya estaba avisada.
      */
     @Transactional
-    public int avisarDeVersion(String version) {
-        if (version == null || version.isBlank() || yaAvisada(version)) {
+    public int notifyVersion(String version) {
+        if (version == null || version.isBlank() || alreadyNotified(version)) {
             return 0;
         }
         // TODAS las cuentas activas, no la audiencia de marketing: quien rechazó la publicidad no ha
         // renunciado a enterarse de que cambian las condiciones que le vinculan.
-        List<UserEntity> audiencia = userRepository.findByActiveTrueAndDeletedAtIsNull();
+        List<UserEntity> audience = userRepository.findByActiveTrueAndDeletedAtIsNull();
 
-        marcarAvisada(version, audiencia.size());
-        int encolados = 0;
-        for (UserEntity user : audiencia) {
-            if (encolar(user, version)) {
-                encolados++;
+        markNotified(version, audience.size());
+        int enqueued = 0;
+        for (UserEntity user : audience) {
+            if (enqueue(user, version)) {
+                enqueued++;
             }
         }
         log.info("::> [LEGAL] textos legales en versión {} — aviso encolado a {} de {} cuentas activas", version,
-                encolados, audiencia.size());
-        return encolados;
+                enqueued, audience.size());
+        return enqueued;
     }
 
     /** ¿Ya se avisó de esta versión? La tabla es lo único que distingue un cambio real de un reinicio. */
-    private boolean yaAvisada(String version) {
+    private boolean alreadyNotified(String version) {
         Integer n = jdbcTemplate.queryForObject("SELECT count(*) FROM legal_version_notice WHERE version = ?",
                 Integer.class, version);
         return n != null && n > 0;
     }
 
-    private void marcarAvisada(String version, int destinatarios) {
+    private void markNotified(String version, int recipients) {
         jdbcTemplate.update("INSERT INTO legal_version_notice (version, recipients) VALUES (?, ?)"
-                + " ON CONFLICT (version) DO NOTHING", version, destinatarios);
+                + " ON CONFLICT (version) DO NOTHING", version, recipients);
     }
 
-    private boolean encolar(UserEntity user, String version) {
+    private boolean enqueue(UserEntity user, String version) {
         if (user.getEmail() == null || user.getEmail().isBlank() || user.getDeletedAt() != null) {
             return false;
         }

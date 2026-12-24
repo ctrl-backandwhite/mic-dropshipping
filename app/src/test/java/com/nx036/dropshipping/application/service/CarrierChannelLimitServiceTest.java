@@ -41,10 +41,10 @@ import static org.mockito.Mockito.when;
 class CarrierChannelLimitServiceTest {
 
     /** El nombre con el que YunExpress se identifica como transportista. */
-    private static final String NOMBRE_YUN = "YUNEXPRESS";
+    private static final String YUN_NAME = "YUNEXPRESS";
 
-    private static final String ROPA = "FZZXR";
-    private static final String CARGA_GENERAL = "THPHR";
+    private static final String CLOTHING = "FZZXR";
+    private static final String GENERAL_CARGO = "THPHR";
     private static final String SANDBOX = "BPA";
 
     @Mock
@@ -53,7 +53,7 @@ class CarrierChannelLimitServiceTest {
     private CarrierChannelLimitService service;
 
     @BeforeEach
-    void configuracionGlobalDelSandbox() {
+    void sandboxGlobalConfiguration() {
         service = new CarrierChannelLimitService(repository);
         // Los valores que hoy vienen de las variables de entorno: son el último recurso.
         ReflectionTestUtils.setField(service, "maxParcelWeightGramsGlobal", 2000);
@@ -61,11 +61,11 @@ class CarrierChannelLimitServiceTest {
     }
 
     /** Fila de la tabla tal y como la siembra la migración. */
-    private static CarrierChannelLimitEntity fila(String canal, String pais, int pesoMaximo, int divisor) {
+    private static CarrierChannelLimitEntity fila(String canal, String pais, int maxWeight, int divisor) {
         CarrierChannelLimitEntity e = new CarrierChannelLimitEntity();
         e.setChannelCode(canal);
         e.setCountryCode(pais);
-        e.setMaxWeightGrams(pesoMaximo);
+        e.setMaxWeightGrams(maxWeight);
         e.setVolumetricDivisor(divisor);
         e.setMinBillableGrams(0);
         e.setMaxLengthMm(600);
@@ -77,17 +77,17 @@ class CarrierChannelLimitServiceTest {
     }
 
     private void hayFila(String canal, String pais, CarrierChannelLimitEntity fila) {
-        when(repository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(NOMBRE_YUN, canal,
+        when(repository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(YUN_NAME, canal,
                 pais)).thenReturn(Optional.ofNullable(fila));
     }
 
     @Test
     @DisplayName("la fila exacta del país manda sobre el comodín del canal")
-    void laFilaExactaDelPaisManda() {
-        hayFila(ROPA, "DK", fila(ROPA, "DK", 15000, 0));
-        hayFila(ROPA, "*", fila(ROPA, "*", 30000, 0));
+    void theExactCountryRowWins() {
+        hayFila(CLOTHING, "DK", fila(CLOTHING, "DK", 15000, 0));
+        hayFila(CLOTHING, "*", fila(CLOTHING, "*", 30000, 0));
 
-        ChannelLimit limite = service.resolve(NOMBRE_YUN, ROPA, "DK");
+        ChannelLimit limite = service.resolve(YUN_NAME, CLOTHING, "DK");
 
         assertThat(limite.maxWeightGrams()).as("Dinamarca solo admite 15 kg en la línea de ropa").isEqualTo(15000);
         assertThat(limite.origen()).isEqualTo(Origen.EXACTA);
@@ -95,11 +95,11 @@ class CarrierChannelLimitServiceTest {
 
     @Test
     @DisplayName("sin fila del país se usa el comodín del canal")
-    void sinFilaDelPaisSeUsaElComodinDelCanal() {
-        hayFila(ROPA, "ES", null);
-        hayFila(ROPA, "*", fila(ROPA, "*", 30000, 0));
+    void withoutCountryRowTheChannelWildcardIsUsed() {
+        hayFila(CLOTHING, "ES", null);
+        hayFila(CLOTHING, "*", fila(CLOTHING, "*", 30000, 0));
 
-        ChannelLimit limite = service.resolve(NOMBRE_YUN, ROPA, "ES");
+        ChannelLimit limite = service.resolve(YUN_NAME, CLOTHING, "ES");
 
         assertThat(limite.maxWeightGrams()).isEqualTo(30000);
         assertThat(limite.origen()).isEqualTo(Origen.CANAL);
@@ -107,13 +107,13 @@ class CarrierChannelLimitServiceTest {
 
     @Test
     @DisplayName("el canal del sandbox, que no está en la tabla, conserva la configuración global")
-    void elCanalDelSandboxConservaLaConfiguracionGlobal() {
+    void theSandboxChannelKeepsTheGlobalConfiguration() {
         // BPA no se sembró: no existe en producción. Si la resolución no cayera a la configuración, el
         // entorno de pruebas dejaría de partir los pedidos y sus guías de 2 kg empezarían a rechazarse.
         hayFila(SANDBOX, "ES", null);
         hayFila(SANDBOX, "*", null);
 
-        ChannelLimit limite = service.resolve(NOMBRE_YUN, SANDBOX, "ES");
+        ChannelLimit limite = service.resolve(YUN_NAME, SANDBOX, "ES");
 
         assertThat(limite.maxWeightGrams()).isEqualTo(2000);
         assertThat(limite.volumetricDivisor()).isEqualTo(6000);
@@ -122,11 +122,11 @@ class CarrierChannelLimitServiceTest {
 
     @Test
     @DisplayName("sin canal conocido no se consulta la tabla: se responde con la configuración")
-    void sinCanalConocidoNoSeConsultaLaTabla() {
+    void withoutKnownChannelTheTableIsNotQueried() {
         // Hay puntos del flujo donde todavía no se ha elegido canal. Preguntar por un canal vacío solo
         // gastaría una consulta para no encontrar nada.
-        assertThat(service.resolve(NOMBRE_YUN, null, "ES").origen()).isEqualTo(Origen.GLOBAL);
-        assertThat(service.resolve(NOMBRE_YUN, "   ", "ES").origen()).isEqualTo(Origen.GLOBAL);
+        assertThat(service.resolve(YUN_NAME, null, "ES").origen()).isEqualTo(Origen.GLOBAL);
+        assertThat(service.resolve(YUN_NAME, "   ", "ES").origen()).isEqualTo(Origen.GLOBAL);
 
         verify(repository, never()).findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(anyString(),
                 anyString(), anyString());
@@ -134,15 +134,15 @@ class CarrierChannelLimitServiceTest {
 
     @Test
     @DisplayName("una fila desactivada no cuenta y se sigue bajando por la cadena")
-    void unaFilaDesactivadaNoCuenta() {
+    void aDisabledRowDoesNotCount() {
         // Desactivar una excepción es la forma de volver al valor del canal sin borrar el dato ni perder
         // de dónde salía.
-        CarrierChannelLimitEntity apagada = fila(ROPA, "DK", 15000, 0);
-        apagada.setActive(false);
-        hayFila(ROPA, "DK", apagada);
-        hayFila(ROPA, "*", fila(ROPA, "*", 30000, 0));
+        CarrierChannelLimitEntity disabled = fila(CLOTHING, "DK", 15000, 0);
+        disabled.setActive(false);
+        hayFila(CLOTHING, "DK", disabled);
+        hayFila(CLOTHING, "*", fila(CLOTHING, "*", 30000, 0));
 
-        ChannelLimit limite = service.resolve(NOMBRE_YUN, ROPA, "DK");
+        ChannelLimit limite = service.resolve(YUN_NAME, CLOTHING, "DK");
 
         assertThat(limite.maxWeightGrams()).isEqualTo(30000);
         assertThat(limite.origen()).isEqualTo(Origen.CANAL);
@@ -150,31 +150,31 @@ class CarrierChannelLimitServiceTest {
 
     @Test
     @DisplayName("el país se busca sin distinguir mayúsculas ni espacios sobrantes")
-    void elPaisSeNormalizaAntesDeBuscar() {
-        hayFila(ROPA, "DK", fila(ROPA, "DK", 15000, 0));
+    void theCountryIsNormalizedBeforeSearching() {
+        hayFila(CLOTHING, "DK", fila(CLOTHING, "DK", 15000, 0));
 
-        assertThat(service.resolve(NOMBRE_YUN, " fzzxr ", " dk ").maxWeightGrams()).isEqualTo(15000);
+        assertThat(service.resolve(YUN_NAME, " fzzxr ", " dk ").maxWeightGrams()).isEqualTo(15000);
     }
 
     @Test
     @DisplayName("divisor 0 significa que el canal NO aplica peso volumétrico")
-    void elDivisorCeroSignificaSinVolumetrico() {
+    void aZeroDivisorMeansNoVolumetricWeight() {
         // La ficha de la línea de ropa lo dice literalmente: «所有国家：包裹实际重量不计材积». Tratar el 0
         // como «usa el divisor por defecto» facturaría un peso que el transportista no cobra.
-        hayFila(ROPA, "*", fila(ROPA, "*", 30000, 0));
-        hayFila(CARGA_GENERAL, "*", fila(CARGA_GENERAL, "*", 30000, 8000));
+        hayFila(CLOTHING, "*", fila(CLOTHING, "*", 30000, 0));
+        hayFila(GENERAL_CARGO, "*", fila(GENERAL_CARGO, "*", 30000, 8000));
 
-        assertThat(service.resolve(NOMBRE_YUN, ROPA, null).aplicaVolumetrico()).isFalse();
-        assertThat(service.resolve(NOMBRE_YUN, CARGA_GENERAL, null).aplicaVolumetrico()).isTrue();
-        assertThat(service.resolve(NOMBRE_YUN, CARGA_GENERAL, null).volumetricDivisor()).isEqualTo(8000);
+        assertThat(service.resolve(YUN_NAME, CLOTHING, null).aplicaVolumetrico()).isFalse();
+        assertThat(service.resolve(YUN_NAME, GENERAL_CARGO, null).aplicaVolumetrico()).isTrue();
+        assertThat(service.resolve(YUN_NAME, GENERAL_CARGO, null).volumetricDivisor()).isEqualTo(8000);
     }
 
     @Test
     @DisplayName("sin país se salta la búsqueda exacta y se va directo al comodín del canal")
-    void sinPaisSeVaDirectoAlComodin() {
-        hayFila(ROPA, "*", fila(ROPA, "*", 30000, 0));
+    void withoutCountryItGoesStraightToTheWildcard() {
+        hayFila(CLOTHING, "*", fila(CLOTHING, "*", 30000, 0));
 
-        assertThat(service.resolve(NOMBRE_YUN, ROPA, null).origen()).isEqualTo(Origen.CANAL);
-        assertThat(service.resolve(NOMBRE_YUN, ROPA, "").origen()).isEqualTo(Origen.CANAL);
+        assertThat(service.resolve(YUN_NAME, CLOTHING, null).origen()).isEqualTo(Origen.CANAL);
+        assertThat(service.resolve(YUN_NAME, CLOTHING, "").origen()).isEqualTo(Origen.CANAL);
     }
 }

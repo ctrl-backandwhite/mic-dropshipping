@@ -36,7 +36,7 @@ class YunExpressChannelFilterTest {
     }
 
     /** Lo que cotiza España a 0,5 kg, con sus precios reales. */
-    private static List<RateOption> espana() {
+    private static List<RateOption> spain() {
         return List.of(canal("FZZXR", "55.00"), // línea de ropa
                 canal("FZZXR-AMZ", "55.00"), // ✗ exige IOSS de Amazon
                 canal("CNDWA", "57.00"), // ✗ postal, DAP
@@ -47,8 +47,8 @@ class YunExpressChannelFilterTest {
 
     @Test
     @DisplayName("con IVA prepagado descarta los postales y los de Amazon")
-    void descartaLosIncompatiblesConElPrepago() {
-        List<RateOption> ofrecibles = YunExpressFulfillmentService.deliverableRates(espana(), true);
+    void discardsThoseIncompatibleWithPrepayment() {
+        List<RateOption> ofrecibles = YunExpressFulfillmentService.deliverableRates(spain(), true);
 
         assertThat(ofrecibles).extracting(RateOption::productCode).containsExactly("FZZXR", "THPHR", "BKPHR")
                 .doesNotContain("CNDWA", "EUB-SZ", "FZZXR-AMZ");
@@ -56,8 +56,8 @@ class YunExpressChannelFilterTest {
 
     @Test
     @DisplayName("el más barato que queda es el que se cobra")
-    void elMasBaratoUtilizableEsElPrimero() {
-        List<RateOption> ofrecibles = YunExpressFulfillmentService.deliverableRates(espana(), true);
+    void theCheapestUsableOneIsFirst() {
+        List<RateOption> ofrecibles = YunExpressFulfillmentService.deliverableRates(spain(), true);
 
         // 55,00 de FZZXR y no los 55,00 del -AMZ ni los 56,00 del postal.
         assertThat(ofrecibles).first().extracting(RateOption::productCode, RateOption::amount).containsExactly("FZZXR",
@@ -66,18 +66,18 @@ class YunExpressChannelFilterTest {
 
     @Test
     @DisplayName("sin IVA prepagado se ofrecen todos, también los postales")
-    void fueraDelPrepagoNoSeDescartaNada() {
+    void outsidePrepaymentNothingIsDiscarded() {
         // En un destino DDU el impuesto lo paga el destinatario en cualquier canal: quitar los postales
         // solo encarecería el envío sin ganar nada.
-        List<RateOption> ofrecibles = YunExpressFulfillmentService.deliverableRates(espana(), false);
+        List<RateOption> ofrecibles = YunExpressFulfillmentService.deliverableRates(spain(), false);
 
         assertThat(ofrecibles).hasSize(6);
     }
 
     @Test
     @DisplayName("las opciones salen ordenadas de más barata a más cara")
-    void vienenOrdenadasPorPrecio() {
-        List<RateOption> ofrecibles = YunExpressFulfillmentService.deliverableRates(espana(), true);
+    void theyComeSortedByPrice() {
+        List<RateOption> ofrecibles = YunExpressFulfillmentService.deliverableRates(spain(), true);
 
         assertThat(ofrecibles).extracting(RateOption::productCode, o -> o.amount().toPlainString())
                 .containsExactly(tuple("FZZXR", "55.00"), tuple("THPHR", "57.50"), tuple("BKPHR", "66.00"));
@@ -85,17 +85,17 @@ class YunExpressChannelFilterTest {
 
     @Test
     @DisplayName("si no queda ningún canal utilizable la lista es vacía, no nula")
-    void sinCanalesUtilizablesDevuelveVacio() {
+    void withoutUsableChannelsReturnsEmpty() {
         // Es lo que pasa hoy en Argentina: su único canal es el postal. Devolver vacío deja que el
         // llamante caiga a la tabla de zonas en vez de reventar.
-        List<RateOption> soloPostales = List.of(canal("CNDWA", "103.95"), canal("EUB-SZ", "110.00"));
+        List<RateOption> postalOnly = List.of(canal("CNDWA", "103.95"), canal("EUB-SZ", "110.00"));
 
-        assertThat(YunExpressFulfillmentService.deliverableRates(soloPostales, true)).isEmpty();
+        assertThat(YunExpressFulfillmentService.deliverableRates(postalOnly, true)).isEmpty();
     }
 
     @Test
     @DisplayName("una lista vacía o nula no revienta")
-    void toleraLaAusenciaDeTarifas() {
+    void toleratesMissingRates() {
         assertThat(YunExpressFulfillmentService.deliverableRates(List.of(), true)).isEmpty();
         assertThat(YunExpressFulfillmentService.deliverableRates(null, true)).isEmpty();
     }

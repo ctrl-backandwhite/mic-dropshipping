@@ -50,7 +50,7 @@ class ProductViewHistoryServiceTest {
 
     @Test
     @DisplayName("registrar una visita anota usuario, producto y momento")
-    void registrarUnaVisitaAnotaElMomento() {
+    void recordingAVisitNotesTheMoment() {
         UUID userId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
         when(productRepository.existsById(productId)).thenReturn(true);
@@ -58,9 +58,9 @@ class ProductViewHistoryServiceTest {
 
         service.record(userId, productId);
 
-        ArgumentCaptor<Instant> momento = ArgumentCaptor.forClass(Instant.class);
-        verify(viewRepository).registrarVisita(eq(userId), eq(productId), momento.capture(), any(), any(), any());
-        assertThat(momento.getValue()).isBetween(antes.minusSeconds(5), Instant.now().plusSeconds(5));
+        ArgumentCaptor<Instant> moment = ArgumentCaptor.forClass(Instant.class);
+        verify(viewRepository).registerVisit(eq(userId), eq(productId), moment.capture(), any(), any(), any());
+        assertThat(moment.getValue()).isBetween(antes.minusSeconds(5), Instant.now().plusSeconds(5));
     }
 
     /**
@@ -69,13 +69,13 @@ class ProductViewHistoryServiceTest {
      */
     @Test
     @DisplayName("no se registra la visita a un producto que no existe")
-    void noSeRegistraUnProductoInexistente() {
+    void aNonexistentProductIsNotRecorded() {
         UUID productId = UUID.randomUUID();
         when(productRepository.existsById(productId)).thenReturn(false);
 
         assertThatThrownBy(() -> service.record(UUID.randomUUID(), productId)).isInstanceOf(NotFoundException.class);
 
-        verify(viewRepository, never()).registrarVisita(any(), any(), any(), any(), any(), any());
+        verify(viewRepository, never()).registerVisit(any(), any(), any(), any(), any(), any());
     }
 
     /**
@@ -84,15 +84,15 @@ class ProductViewHistoryServiceTest {
      */
     @Test
     @DisplayName("el historial se lee acotado, no entero")
-    void elHistorialSeLeeAcotado() {
+    void theHistoryIsReadBounded() {
         UUID userId = UUID.randomUUID();
-        UUID visto = UUID.randomUUID();
-        when(viewRepository.findProductIdsByUserId(eq(userId), any())).thenReturn(List.of(visto));
+        UUID seen = UUID.randomUUID();
+        when(viewRepository.findProductIdsByUserId(eq(userId), any())).thenReturn(List.of(seen));
 
-        assertThat(service.viewedProductIds(userId)).containsExactly(visto);
+        assertThat(service.viewedProductIds(userId)).containsExactly(seen);
 
         verify(viewRepository).findProductIdsByUserId(eq(userId),
-                eq(Limit.of(ProductViewHistoryService.MAX_HISTORIAL)));
+                eq(Limit.of(ProductViewHistoryService.MAX_HISTORY)));
     }
 
     /**
@@ -104,7 +104,7 @@ class ProductViewHistoryServiceTest {
      */
     @Test
     @DisplayName("al pasar de cincuenta, la visita nueva empuja fuera a la más antigua")
-    void alPasarDeCincuentaSeEmpujaFueraLaMasAntigua() {
+    void goingOverFiftyPushesOutTheOldest() {
         UUID userId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
         when(productRepository.existsById(productId)).thenReturn(true);
@@ -113,17 +113,17 @@ class ProductViewHistoryServiceTest {
 
         // Primero se anota la visita y DESPUÉS se poda: al revés, la ficha recién abierta podría ser la
         // que se borra cuando el historial está justo en el tope.
-        InOrder enOrden = inOrder(viewRepository);
-        enOrden.verify(viewRepository).registrarVisita(eq(userId), eq(productId), any(Instant.class), any(), any(),
+        InOrder inOrder = inOrder(viewRepository);
+        inOrder.verify(viewRepository).registerVisit(eq(userId), eq(productId), any(Instant.class), any(), any(),
                 any());
-        enOrden.verify(viewRepository).podarExcedente(userId, 50);
+        inOrder.verify(viewRepository).pruneExcess(userId, 50);
     }
 
     /** Cincuenta, el número acordado. Va aquí para que cambiarlo sea una decisión, no un descuido. */
     @Test
     @DisplayName("el historial guarda cincuenta fichas por usuario")
-    void elHistorialGuardaCincuentaFichas() {
-        assertThat(ProductViewHistoryService.MAX_HISTORIAL).isEqualTo(50);
+    void theHistoryKeepsFiftyProductSheets() {
+        assertThat(ProductViewHistoryService.MAX_HISTORY).isEqualTo(50);
     }
 
     /**
@@ -138,18 +138,18 @@ class ProductViewHistoryServiceTest {
      */
     @Test
     @DisplayName("la visita guarda el precio que vio el usuario, calculado en el servidor")
-    void laVisitaGuardaElPrecioQueVioElUsuario() {
+    void theVisitStoresThePriceTheUserSaw() {
         UUID userId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
-        ProductEntity producto = new ProductEntity();
-        producto.setId(productId);
+        ProductEntity product = new ProductEntity();
+        product.setId(productId);
         when(productRepository.existsById(productId)).thenReturn(true);
-        when(productRepository.findById(productId)).thenReturn(java.util.Optional.of(producto));
-        when(pricingService.priceFor(producto)).thenReturn(precioDe("28.26", "EUR", "28,26 €"));
+        when(productRepository.findById(productId)).thenReturn(java.util.Optional.of(product));
+        when(pricingService.priceFor(product)).thenReturn(priceOf("28.26", "EUR", "28,26 €"));
 
         service.record(userId, productId);
 
-        verify(viewRepository).registrarVisita(eq(userId), eq(productId), any(Instant.class),
+        verify(viewRepository).registerVisit(eq(userId), eq(productId), any(Instant.class),
                 eq(new BigDecimal("28.26")), eq("EUR"), eq("28,26 €"));
     }
 
@@ -162,39 +162,39 @@ class ProductViewHistoryServiceTest {
      */
     @Test
     @DisplayName("un fallo al calcular el precio no impide anotar la visita")
-    void unFalloAlCalcularElPrecioNoImpideAnotarLaVisita() {
+    void aPriceCalculationFailureDoesNotPreventRecordingTheVisit() {
         UUID userId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
-        ProductEntity producto = new ProductEntity();
-        producto.setId(productId);
+        ProductEntity product = new ProductEntity();
+        product.setId(productId);
         when(productRepository.existsById(productId)).thenReturn(true);
-        when(productRepository.findById(productId)).thenReturn(java.util.Optional.of(producto));
-        when(pricingService.priceFor(producto)).thenThrow(new IllegalStateException("sin tipo de cambio"));
+        when(productRepository.findById(productId)).thenReturn(java.util.Optional.of(product));
+        when(pricingService.priceFor(product)).thenThrow(new IllegalStateException("sin tipo de cambio"));
 
         service.record(userId, productId);
 
-        verify(viewRepository).registrarVisita(eq(userId), eq(productId), any(Instant.class), isNull(), isNull(),
+        verify(viewRepository).registerVisit(eq(userId), eq(productId), any(Instant.class), isNull(), isNull(),
                 isNull());
     }
 
     /** La retención acordada con el dueño del producto: 90 días, ni el historial ni el correo más allá. */
     @Test
     @DisplayName("la purga borra lo anterior a los 90 días")
-    void laPurgaBorraLoAnteriorALosNoventaDias() {
+    void thePurgeDeletesEntriesOlderThanNinetyDays() {
         when(viewRepository.deleteByViewedAtBefore(any(Instant.class))).thenReturn(7);
-        Instant ahora = Instant.now();
+        Instant now = Instant.now();
 
         assertThat(service.purgeExpired()).isEqualTo(7);
 
         ArgumentCaptor<Instant> limite = ArgumentCaptor.forClass(Instant.class);
         verify(viewRepository).deleteByViewedAtBefore(limite.capture());
-        Duration retencion = Duration.between(limite.getValue(), ahora);
-        assertThat(retencion).isBetween(Duration.ofDays(90).minusMinutes(1), Duration.ofDays(90).plusMinutes(1));
+        Duration retention = Duration.between(limite.getValue(), now);
+        assertThat(retention).isBetween(Duration.ofDays(90).minusMinutes(1), Duration.ofDays(90).plusMinutes(1));
     }
 
     /** Un precio ya resuelto, con lo único que el historial necesita: importe, moneda y su formato. */
-    private static PricedAmount precioDe(String importe, String moneda, String formateado) {
-        return new PricedAmount(null, null, new BigDecimal(importe), moneda, "€", formateado, null, null, null, null,
+    private static PricedAmount priceOf(String amount, String currency, String formateado) {
+        return new PricedAmount(null, null, new BigDecimal(amount), currency, "€", formateado, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 

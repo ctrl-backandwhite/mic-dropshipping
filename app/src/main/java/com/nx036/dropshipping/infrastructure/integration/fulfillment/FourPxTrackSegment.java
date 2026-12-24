@@ -21,7 +21,7 @@ import com.nx036.dropshipping.domain.enums.ShipmentPhase;
  * paso, borraría «despachado en aduana de exportación» del seguimiento del comprador, que es
  * justamente el hito que quiere ver. Quién es quién lo dice {@link FourPxCustomsIssue}.
  *
- * <p>Lo que sí aporta el tramo es el <b>sesgo</b>: {@link #esIncidenciaPorDefecto()} marca los dos
+ * <p>Lo que sí aporta el tramo es el <b>sesgo</b>: {@link #isIncidentByDefault()} marca los dos
  * donde un código que no conocemos vale más tratarlo como problema que como hito, porque un hito
  * guardado le manda un correo a quien compró y nadie quiere enterarse por correo de que la aduana
  * china ha decomisado su pedido.
@@ -75,25 +75,25 @@ public enum FourPxTrackSegment {
             "Envío cerrado o destruido en origen");
 
     /** Prefijo que llevan todos sus códigos de trayectoria. */
-    private static final String PREFIJO = "FPX_";
+    private static final String PREFIX = "FPX_";
 
-    private final char letra;
+    private final char letter;
     private final OrderStatus status;
     private final ShipmentPhase phase;
-    private final boolean incidenciaPorDefecto;
+    private final boolean incidentByDefault;
     private final String descripcion;
 
-    FourPxTrackSegment(char letra, OrderStatus status, ShipmentPhase phase, boolean incidenciaPorDefecto,
+    FourPxTrackSegment(char letter, OrderStatus status, ShipmentPhase phase, boolean incidentByDefault,
             String descripcion) {
-        this.letra = letra;
+        this.letter = letter;
         this.status = status;
         this.phase = phase;
-        this.incidenciaPorDefecto = incidenciaPorDefecto;
+        this.incidentByDefault = incidentByDefault;
         this.descripcion = descripcion;
     }
 
-    public char letra() {
-        return letra;
+    public char letter() {
+        return letter;
     }
 
     /** A qué estado del pedido corresponde este tramo. */
@@ -114,14 +114,14 @@ public enum FourPxTrackSegment {
      * ¿Un código de este tramo que no esté catalogado hay que tratarlo como problema?
      *
      * <p><b>No es «este tramo es una incidencia»</b>: eso lo decide el código completo en
-     * {@link FourPxCustomsIssue#esIncidencia(String)}. Esto es el sesgo para lo desconocido, y está a
+     * {@link FourPxCustomsIssue#isIncident(String)}. Esto es el sesgo para lo desconocido, y está a
      * cierto solo en los dos tramos de excepción. El motivo de inclinarlo hacia el problema: un hito
      * guardado le manda un correo al comprador con el texto literal del transportista, así que
      * equivocarse hacia «que lo mire un administrador» cuesta un aviso de más, y equivocarse hacia el
      * otro lado le cuenta a quien compró que su paquete está retenido en la aduana china.
      */
-    public boolean esIncidenciaPorDefecto() {
-        return incidenciaPorDefecto;
+    public boolean isIncidentByDefault() {
+        return incidentByDefault;
     }
 
     /** Descripción en español del tramo, para cuando 4PX no manda texto del evento. */
@@ -144,13 +144,13 @@ public enum FourPxTrackSegment {
             return null;
         }
         String codigo = businessLinkCode.trim().toUpperCase();
-        if (!codigo.startsWith(PREFIJO) || codigo.length() <= PREFIJO.length()) {
+        if (!codigo.startsWith(PREFIX) || codigo.length() <= PREFIX.length()) {
             return null;
         }
-        char letra = codigo.charAt(PREFIJO.length());
-        for (FourPxTrackSegment segmento : values()) {
-            if (segmento.letra == letra) {
-                return segmento;
+        char letter = codigo.charAt(PREFIX.length());
+        for (FourPxTrackSegment segment : values()) {
+            if (segment.letter == letter) {
+                return segment;
             }
         }
         return null;

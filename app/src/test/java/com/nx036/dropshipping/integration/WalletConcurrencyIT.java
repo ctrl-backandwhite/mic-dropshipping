@@ -39,9 +39,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class WalletConcurrencyIT extends PersistenceITBase {
 
-    private static final long SALDO_INICIAL = 2000L;
-    private static final long IMPORTE = 1446L;
-    private static final int HILOS = 8;
+    private static final long INITIAL_BALANCE = 2000L;
+    private static final long AMOUNT = 1446L;
+    private static final int THREADS = 8;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -54,53 +54,53 @@ class WalletConcurrencyIT extends PersistenceITBase {
 
     @Test
     @DisplayName("ocho débitos simultáneos con saldo para uno: solo prospera uno y el saldo nunca queda negativo")
-    void ochoDebitosSimultaneosSoloCobranUno() throws Exception {
-        UUID[] ids = prepararWalletConSaldo();
+    void eightSimultaneousDebitsOnlyChargeOne() throws Exception {
+        UUID[] ids = prepareWalletWithBalance();
         UUID userId = ids[0];
         UUID walletId = ids[1];
 
-        List<Callable<Boolean>> intentos = new ArrayList<>();
-        for (int i = 0; i < HILOS; i++) {
-            intentos.add(() -> debitarSiAlcanza(userId));
+        List<Callable<Boolean>> attempts = new ArrayList<>();
+        for (int i = 0; i < THREADS; i++) {
+            attempts.add(() -> debitIfSufficient(userId));
         }
 
-        ExecutorService pool = Executors.newFixedThreadPool(HILOS);
-        List<Future<Boolean>> futuros = pool.invokeAll(intentos);
-        int prosperaron = 0;
-        for (Future<Boolean> f : futuros) {
+        ExecutorService pool = Executors.newFixedThreadPool(THREADS);
+        List<Future<Boolean>> futures = pool.invokeAll(attempts);
+        int succeeded = 0;
+        for (Future<Boolean> f : futures) {
             if (Boolean.TRUE.equals(f.get())) {
-                prosperaron++;
+                succeeded++;
             }
         }
         pool.shutdown();
 
-        Long saldoFinal = jdbc.queryForObject("SELECT balance_usd_cents FROM wallet WHERE id = ?", Long.class,
+        Long finalBalance = jdbc.queryForObject("SELECT balance_usd_cents FROM wallet WHERE id = ?", Long.class,
                 walletId);
 
-        assertThat(prosperaron).as("con %d de saldo y débitos de %d, solo puede prosperar uno", SALDO_INICIAL, IMPORTE)
+        assertThat(succeeded).as("con %d de saldo y débitos de %d, solo puede prosperar uno", INITIAL_BALANCE, AMOUNT)
                 .isEqualTo(1);
-        assertThat(saldoFinal).as("el saldo tiene que reflejar exactamente el único débito aplicado")
-                .isEqualTo(SALDO_INICIAL - IMPORTE);
+        assertThat(finalBalance).as("el saldo tiene que reflejar exactamente el único débito aplicado")
+                .isEqualTo(INITIAL_BALANCE - AMOUNT);
     }
 
     @Test
     @DisplayName("el saldo nunca queda en negativo aunque se lancen muchos más débitos de los que caben")
-    void elSaldoNuncaQuedaNegativo() throws Exception {
-        UUID[] ids = prepararWalletConSaldo();
+    void theBalanceNeverGoesNegative() throws Exception {
+        UUID[] ids = prepareWalletWithBalance();
         UUID userId = ids[0];
         UUID walletId = ids[1];
 
-        ExecutorService pool = Executors.newFixedThreadPool(HILOS);
-        List<Callable<Boolean>> intentos = new ArrayList<>();
+        ExecutorService pool = Executors.newFixedThreadPool(THREADS);
+        List<Callable<Boolean>> attempts = new ArrayList<>();
         for (int i = 0; i < 32; i++) {
-            intentos.add(() -> debitarSiAlcanza(userId));
+            attempts.add(() -> debitIfSufficient(userId));
         }
-        pool.invokeAll(intentos);
+        pool.invokeAll(attempts);
         pool.shutdown();
 
-        Long saldoFinal = jdbc.queryForObject("SELECT balance_usd_cents FROM wallet WHERE id = ?", Long.class,
+        Long finalBalance = jdbc.queryForObject("SELECT balance_usd_cents FROM wallet WHERE id = ?", Long.class,
                 walletId);
-        assertThat(saldoFinal).as("el saldo no puede bajar de cero en ningún caso").isGreaterThanOrEqualTo(0L);
+        assertThat(finalBalance).as("el saldo no puede bajar de cero en ningún caso").isGreaterThanOrEqualTo(0L);
     }
 
     /**
@@ -108,15 +108,15 @@ class WalletConcurrencyIT extends PersistenceITBase {
      * con un leer-comprobar-escribir, esta prueba se cae. Atacar la base por libre solo demostraría que
      * PostgreSQL sabe hacer un UPDATE condicional, que nunca estuvo en duda.
      */
-    private boolean debitarSiAlcanza(UUID userId) {
+    private boolean debitIfSufficient(UUID userId) {
         // Cada hilo abre SU transacción, igual que cada petición HTTP en producción. Es justo lo que hace
         // aparecer el problema: varias transacciones vivas a la vez sobre el mismo saldo.
         TransactionTemplate tx = new TransactionTemplate(txManager);
-        return Boolean.TRUE.equals(tx.execute(estado -> walletJpa.applyBalanceDelta(userId, -IMPORTE) == 1));
+        return Boolean.TRUE.equals(tx.execute(status -> walletJpa.applyBalanceDelta(userId, -AMOUNT) == 1));
     }
 
     /** Usuario y wallet mínimos creados a mano: la prueba va sobre el movimiento del saldo, no sobre el alta. */
-    private UUID[] prepararWalletConSaldo() {
+    private UUID[] prepareWalletWithBalance() {
         UUID userId = UUID.randomUUID();
         UUID walletId = UUID.randomUUID();
         jdbc.update(
@@ -126,7 +126,7 @@ class WalletConcurrencyIT extends PersistenceITBase {
         jdbc.update(
                 "INSERT INTO wallet (id, user_id, balance_usd_cents, hold_usd_cents, currency_default,"
                         + " status, created_at, updated_at) VALUES (?, ?, ?, 0, 'USD', 'ACTIVE', now(), now())",
-                walletId, userId, SALDO_INICIAL);
+                walletId, userId, INITIAL_BALANCE);
         return new UUID[]{userId, walletId};
     }
 }

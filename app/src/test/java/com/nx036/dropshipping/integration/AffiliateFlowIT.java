@@ -47,40 +47,40 @@ class AffiliateFlowIT extends BaseIntegration {
 
     /* ---------------------------- Rutas reales del API ---------------------------- */
 
-    private static final String ME_AFILIADO = "/api/me/affiliate";
-    private static final String ME_AFILIADO_JOIN = "/api/me/affiliate/join";
-    private static final String ME_AFILIADO_BIND = "/api/me/affiliate/bind";
-    private static final String ME_AFILIADO_PERFIL_COBRO = "/api/me/affiliate/payout-profile";
-    private static final String ME_AFILIADO_SOLICITAR_PAGO = "/api/me/affiliate/payout-request";
-    private static final String ME_AFILIADO_CODIGOS = "/api/me/affiliate/codes";
+    private static final String ME_AFFILIATE = "/api/me/affiliate";
+    private static final String ME_AFFILIATE_JOIN = "/api/me/affiliate/join";
+    private static final String ME_AFFILIATE_BIND = "/api/me/affiliate/bind";
+    private static final String ME_AFFILIATE_PAYOUT_PROFILE = "/api/me/affiliate/payout-profile";
+    private static final String ME_AFFILIATE_REQUEST_PAYOUT = "/api/me/affiliate/payout-request";
+    private static final String ME_AFFILIATE_CODES = "/api/me/affiliate/codes";
     private static final String TRACK = "/api/affiliate/track";
     private static final String CHECKOUT = "/api/me/orders/checkout";
-    private static final String ADMIN_AFILIADOS = "/api/admin/affiliates";
-    private static final String ADMIN_AFILIADO_ESTADO = "/api/admin/affiliates/%s/status";
+    private static final String ADMIN_AFFILIATES = "/api/admin/affiliates";
+    private static final String ADMIN_AFFILIATE_STATUS = "/api/admin/affiliates/%s/status";
     private static final String ADMIN_CONFIG = "/api/admin/affiliates/config";
-    private static final String ADMIN_APROBAR_VENCIDAS = "/api/admin/affiliates/approve-due";
-    private static final String ADMIN_PAGOS_PENDIENTES = "/api/admin/affiliates/payouts/pending";
-    private static final String ADMIN_APROBAR_PAGO = "/api/admin/affiliates/payouts/%s/approve";
-    private static final String ADMIN_CATEGORIAS = "/api/admin/catalog/categories";
-    private static final String ADMIN_CREAR_PRODUCTO = "/api/admin/catalog/products/create";
-    private static final String ADMIN_REEMBOLSAR = "/api/admin/orders/%s/refund";
-    private static final String ADMIN_CANCELAR = "/api/admin/orders/%s/cancel";
+    private static final String ADMIN_APPROVE_DUE = "/api/admin/affiliates/approve-due";
+    private static final String ADMIN_PENDING_PAYOUTS = "/api/admin/affiliates/payouts/pending";
+    private static final String ADMIN_APPROVE_PAYOUT = "/api/admin/affiliates/payouts/%s/approve";
+    private static final String ADMIN_CATEGORIES = "/api/admin/catalog/categories";
+    private static final String ADMIN_CREATE_PRODUCT = "/api/admin/catalog/products/create";
+    private static final String ADMIN_REFUND = "/api/admin/orders/%s/refund";
+    private static final String ADMIN_CANCEL = "/api/admin/orders/%s/cancel";
 
-    private static final ParameterizedTypeReference<List<Map<String, Object>>> LISTA_JSON = new ParameterizedTypeReference<>() {
+    private static final ParameterizedTypeReference<List<Map<String, Object>>> JSON_LIST = new ParameterizedTypeReference<>() {
     };
-    private static final TypeReference<Map<String, Object>> MAPA_JSON = new TypeReference<>() {
+    private static final TypeReference<Map<String, Object>> JSON_MAP = new TypeReference<>() {
     };
 
-    private static final int NO_PROCESABLE = 422;
+    private static final int UNPROCESSABLE = 422;
     /** Porcentaje por defecto del programa: comisión del afiliado Y descuento del comprador. */
-    private static final BigDecimal DIEZ_POR_CIENTO = new BigDecimal("10");
-    private static final String CONTRASENA = "Cert-2026!";
-    private static final String IBAN_VALIDO = "ES9121000418450200051332";
-    private static final String CAMPO_ESTADO = "status";
-    private static final String CAMPO_IMPORTE_CENTS = "amountCents";
-    private static final String CAMPO_METODO = "method";
-    private static final String CAMPO_CODIGO = "code";
-    private static final String CAMPO_TOKEN_VISITANTE = "visitorToken";
+    private static final BigDecimal TEN_PERCENT = new BigDecimal("10");
+    private static final String PASSWORD = "Cert-2026!";
+    private static final String VALID_IBAN = "ES9121000418450200051332";
+    private static final String STATUS_FIELD = "status";
+    private static final String AMOUNT_CENTS_FIELD = "amountCents";
+    private static final String METHOD_FIELD = "method";
+    private static final String CODE_FIELD = "code";
+    private static final String VISITOR_TOKEN_FIELD = "visitorToken";
 
     @Autowired
     private CurrencyRateService currencyRateService;
@@ -97,12 +97,12 @@ class AffiliateFlowIT extends BaseIntegration {
     @Autowired
     private ObjectMapper objectMapper;
 
-    private UUID afiliadoId;
-    private String afiliadoToken;
+    private UUID affiliateId;
+    private String affiliateToken;
     private UUID compradorId;
     private String compradorToken;
     private String adminToken;
-    private UUID productoId;
+    private UUID productId;
 
     /**
      * Escenario de partida. Dos detalles que no son adorno:
@@ -117,7 +117,7 @@ class AffiliateFlowIT extends BaseIntegration {
      * </ul>
      */
     @BeforeEach
-    void prepararEscenario() {
+    void prepareScenario() {
         currencyRateService.applyBulkSync(Map.of("CNY", new BigDecimal("7.00")));
         marginService.invalidateCache();
         jdbcTemplate
@@ -125,18 +125,18 @@ class AffiliateFlowIT extends BaseIntegration {
                         + " per_kg_cents, eta_min_days, eta_max_days)"
                         + " VALUES (?, 'YUNEXPRESS', 'ES', 'España', 'EU', 499, 350, 8, 18)", UUID.randomUUID());
 
-        afiliadoId = crearUsuario("afiliado-" + UUID.randomUUID() + "@example.com", "USER");
-        afiliadoToken = jwt.userToken(afiliadoId, "afiliado@example.com", "USER");
-        compradorId = crearUsuario("comprador-" + UUID.randomUUID() + "@example.com", "USER");
+        affiliateId = createUser("afiliado-" + UUID.randomUUID() + "@example.com", "USER");
+        affiliateToken = jwt.userToken(affiliateId, "afiliado@example.com", "USER");
+        compradorId = createUser("comprador-" + UUID.randomUUID() + "@example.com", "USER");
         compradorToken = jwt.userToken(compradorId, "comprador@example.com", "USER");
-        adminToken = jwt.userToken(crearUsuario("admin-" + UUID.randomUUID() + "@example.com", "ADMIN"),
+        adminToken = jwt.userToken(createUser("admin-" + UUID.randomUUID() + "@example.com", "ADMIN"),
                 "admin@example.com", "ADMIN");
 
-        productoId = crearProductoComprable();
+        productId = createPurchasableProduct();
         // Monedero abierto y con fondos para los dos. Se abre a mano y NO con el alta manual del panel
         // porque esa vía exige que el monedero YA exista (ver elPagoPorWalletExigeMonederoAbierto).
-        sembrarMonedero(compradorId, 1_000_000L);
-        sembrarMonedero(afiliadoId, 1_000_000L);
+        seedWallet(compradorId, 1_000_000L);
+        seedWallet(affiliateId, 1_000_000L);
     }
 
     /* ============================== Alta, código y comisión ============================== */
@@ -151,48 +151,48 @@ class AffiliateFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("alta, código de referido y comisión al comprar: importes exactos al céntimo")
-    void altaCodigoYComisionExacta() {
-        Map<String, Object> panel = json(HttpMethod.POST, ME_AFILIADO_JOIN, afiliadoToken, null, 200);
-        assertThat(panel.get(CAMPO_ESTADO)).as("nace PENDIENTE: hasta que el admin no aprueba no gana nada")
+    void signupCodeAndExactCommission() {
+        Map<String, Object> panel = json(HttpMethod.POST, ME_AFFILIATE_JOIN, affiliateToken, null, 200);
+        assertThat(panel.get(STATUS_FIELD)).as("nace PENDIENTE: hasta que el admin no aprueba no gana nada")
                 .isEqualTo("PENDING");
         assertThat(panel.get("joined")).isEqualTo(true);
 
-        String codigo = codigoPrincipal(panel);
+        String codigo = mainCode(panel);
         assertThat(codigo).as("el alta genera un código de referido").isNotBlank();
-        UUID afiliadoEntidadId = UUID.fromString(String.valueOf(panel.get("id")));
+        UUID affiliateEntityId = UUID.fromString(String.valueOf(panel.get("id")));
 
-        aprobarAfiliado(afiliadoEntidadId);
-        atribuirCompradorAlCodigo(codigo);
+        approveAffiliate(affiliateEntityId);
+        attributeBuyerToCode(codigo);
 
-        UUID pedidoId = comprar(compradorToken, 1, null);
+        UUID orderId = buy(compradorToken, 1, null);
 
-        long subtotal = importeDelPedido(pedidoId, "subtotal_cents");
-        long descuento = importeDelPedido(pedidoId, "discount_cents");
+        long subtotal = orderAmount(orderId, "subtotal_cents");
+        long discount = orderAmount(orderId, "discount_cents");
         assertThat(subtotal).as("70 CNY a 7,00 CNY/USD = 10,00 USD = 1.000 céntimos").isEqualTo(1_000L);
-        assertThat(descuento).as("descuento del comprador: 10 %% de %d", subtotal)
-                .isEqualTo(porcentaje(subtotal, DIEZ_POR_CIENTO));
+        assertThat(discount).as("descuento del comprador: 10 %% de %d", subtotal)
+                .isEqualTo(percentage(subtotal, TEN_PERCENT));
 
-        long baseEsperada = subtotal - descuento;
-        long comisionEsperada = porcentaje(baseEsperada, DIEZ_POR_CIENTO);
-        assertThat(comisionEsperada).as("10 % de 900 = 90 céntimos").isEqualTo(90L);
+        long expectedBase = subtotal - discount;
+        long expectedCommission = percentage(expectedBase, TEN_PERCENT);
+        assertThat(expectedCommission).as("10 % de 900 = 90 céntimos").isEqualTo(90L);
 
-        Map<String, Object> panelTrasLaVenta = json(HttpMethod.GET, ME_AFILIADO, afiliadoToken, null, 200);
-        Map<String, Object> estadisticas = mapa(panelTrasLaVenta, "stats");
-        assertThat(numero(estadisticas, "conversions")).isEqualTo(1L);
-        assertThat(numero(estadisticas, "pendingCents")).as("la comisión nace PENDIENTE por el importe exacto")
-                .isEqualTo(comisionEsperada);
-        assertThat(numero(estadisticas, "approvedCents")).isZero();
-        assertThat(numero(estadisticas, "paidCents")).isZero();
+        Map<String, Object> dashboardAfterSale = json(HttpMethod.GET, ME_AFFILIATE, affiliateToken, null, 200);
+        Map<String, Object> statistics = mapa(dashboardAfterSale, "stats");
+        assertThat(number(statistics, "conversions")).isEqualTo(1L);
+        assertThat(number(statistics, "pendingCents")).as("la comisión nace PENDIENTE por el importe exacto")
+                .isEqualTo(expectedCommission);
+        assertThat(number(statistics, "approvedCents")).isZero();
+        assertThat(number(statistics, "paidCents")).isZero();
 
-        List<Map<String, Object>> comisiones = lista(panelTrasLaVenta, "recentCommissions");
-        assertThat(comisiones).hasSize(1);
-        Map<String, Object> comision = comisiones.get(0);
-        assertThat(numero(comision, CAMPO_IMPORTE_CENTS)).isEqualTo(comisionEsperada);
-        assertThat(numero(comision, "baseAmountCents")).as("la comisión se calcula sobre lo realmente cobrado")
-                .isEqualTo(baseEsperada);
-        assertThat(new BigDecimal(String.valueOf(comision.get("percentage")))).isEqualByComparingTo(DIEZ_POR_CIENTO);
-        assertThat(comision.get(CAMPO_ESTADO)).isEqualTo("PENDING");
-        assertThat(comision.get("orderId")).isEqualTo(pedidoId.toString());
+        List<Map<String, Object>> commissions = lista(dashboardAfterSale, "recentCommissions");
+        assertThat(commissions).hasSize(1);
+        Map<String, Object> commission = commissions.get(0);
+        assertThat(number(commission, AMOUNT_CENTS_FIELD)).isEqualTo(expectedCommission);
+        assertThat(number(commission, "baseAmountCents")).as("la comisión se calcula sobre lo realmente cobrado")
+                .isEqualTo(expectedBase);
+        assertThat(new BigDecimal(String.valueOf(commission.get("percentage")))).isEqualByComparingTo(TEN_PERCENT);
+        assertThat(commission.get(STATUS_FIELD)).isEqualTo("PENDING");
+        assertThat(commission.get("orderId")).isEqualTo(orderId.toString());
     }
 
     /**
@@ -202,49 +202,49 @@ class AffiliateFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("un pedido genera UNA sola comisión aunque se repita el checkout")
-    void unPedidoGeneraUnaSolaComision() {
-        String codigo = darDeAltaYAprobarAfiliado();
-        atribuirCompradorAlCodigo(codigo);
+    void anOrderGeneratesOnlyOneCommission() {
+        String codigo = signUpAndApproveAffiliate();
+        attributeBuyerToCode(codigo);
 
         String clave = "checkout-repetido";
-        UUID primero = comprar(compradorToken, 1, clave);
-        UUID segundo = comprar(compradorToken, 1, clave);
+        UUID primero = buy(compradorToken, 1, clave);
+        UUID segundo = buy(compradorToken, 1, clave);
 
         assertThat(segundo).as("el reintento devuelve EL MISMO pedido").isEqualTo(primero);
-        assertThat(conversionesDelPedido(primero)).as("una sola conversión apuntada").isEqualTo(1L);
-        assertThat(numeroDeComisiones(afiliadoId)).as("y una sola comisión").isEqualTo(1L);
-        assertThat(numero(mapa(json(HttpMethod.GET, ME_AFILIADO, afiliadoToken, null, 200), "stats"), "pendingCents"))
+        assertThat(orderConversions(primero)).as("una sola conversión apuntada").isEqualTo(1L);
+        assertThat(commissionCount(affiliateId)).as("y una sola comisión").isEqualTo(1L);
+        assertThat(number(mapa(json(HttpMethod.GET, ME_AFFILIATE, affiliateToken, null, 200), "stats"), "pendingCents"))
                 .isEqualTo(90L);
     }
 
     /** Dos pedidos distintos SÍ generan dos comisiones: el contrapeso del caso anterior. */
     @Test
     @DisplayName("dos pedidos distintos generan dos comisiones y la suma es exacta")
-    void dosPedidosGeneranDosComisiones() {
-        String codigo = darDeAltaYAprobarAfiliado();
-        atribuirCompradorAlCodigo(codigo);
+    void twoOrdersGenerateTwoCommissions() {
+        String codigo = signUpAndApproveAffiliate();
+        attributeBuyerToCode(codigo);
 
-        comprar(compradorToken, 1, null);
-        comprar(compradorToken, 2, null);
+        buy(compradorToken, 1, null);
+        buy(compradorToken, 2, null);
 
         // Pedido de 2 unidades: subtotal 2.000, descuento 200, base 1.800, comisión 180.
-        assertThat(numeroDeComisiones(afiliadoId)).isEqualTo(2L);
-        assertThat(numero(mapa(json(HttpMethod.GET, ME_AFILIADO, afiliadoToken, null, 200), "stats"), "pendingCents"))
+        assertThat(commissionCount(affiliateId)).isEqualTo(2L);
+        assertThat(number(mapa(json(HttpMethod.GET, ME_AFFILIATE, affiliateToken, null, 200), "stats"), "pendingCents"))
                 .as("90 + 180").isEqualTo(270L);
     }
 
     /** El porcentaje PROPIO del afiliado manda sobre el del programa, y se redondea al céntimo. */
     @Test
     @DisplayName("la comisión usa el porcentaje propio del afiliado cuando lo tiene")
-    void laComisionUsaElPorcentajePropioDelAfiliado() {
-        String codigo = darDeAltaYAprobarAfiliado();
-        jdbcTemplate.update("UPDATE affiliate SET commission_percent_override = 7.500 WHERE user_id = ?", afiliadoId);
-        atribuirCompradorAlCodigo(codigo);
+    void theCommissionUsesTheAffiliatesOwnPercentage() {
+        String codigo = signUpAndApproveAffiliate();
+        jdbcTemplate.update("UPDATE affiliate SET commission_percent_override = 7.500 WHERE user_id = ?", affiliateId);
+        attributeBuyerToCode(codigo);
 
-        comprar(compradorToken, 1, null);
+        buy(compradorToken, 1, null);
 
         // Base 900 al 7,5 % = 67,5 → 68 céntimos (HALF_UP). Es el redondeo que decide si se regala o se roba.
-        assertThat(numero(mapa(json(HttpMethod.GET, ME_AFILIADO, afiliadoToken, null, 200), "stats"), "pendingCents"))
+        assertThat(number(mapa(json(HttpMethod.GET, ME_AFFILIATE, affiliateToken, null, 200), "stats"), "pendingCents"))
                 .as("7,5 %% de 900 = 67,5 → 68 al redondear al alza").isEqualTo(68L);
     }
 
@@ -261,20 +261,20 @@ class AffiliateFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("la comisión de un pedido mínimo redondea al céntimo más cercano")
-    void laComisionDeUnPedidoMinimoRedondeaAlCentimo() {
-        String codigo = darDeAltaYAprobarAfiliado();
-        UUID pedidoDeMedioCentimo = comprar(compradorToken, 1, null);
-        UUID pedidoDeCuatroDecimas = comprar(compradorToken, 2, null);
-        atribuirCompradorAlCodigo(codigo);
-        UUID afiliadoEntidadId = idDeAfiliado(afiliadoId);
+    void theCommissionOfAMinimalOrderRoundsToTheCent() {
+        String codigo = signUpAndApproveAffiliate();
+        UUID halfCentOrder = buy(compradorToken, 1, null);
+        UUID fourTenthsOrder = buy(compradorToken, 2, null);
+        attributeBuyerToCode(codigo);
+        UUID affiliateEntityId = affiliateIdOf(affiliateId);
 
-        affiliateProgramService.onOrderPlaced(pedidoDeMedioCentimo, compradorId, 5L, "USD");
-        affiliateProgramService.onOrderPlaced(pedidoDeCuatroDecimas, compradorId, 4L, "USD");
+        affiliateProgramService.onOrderPlaced(halfCentOrder, compradorId, 5L, "USD");
+        affiliateProgramService.onOrderPlaced(fourTenthsOrder, compradorId, 4L, "USD");
 
-        List<Long> importes = jdbcTemplate.queryForList(
+        List<Long> amounts = jdbcTemplate.queryForList(
                 "SELECT amount_cents FROM affiliate_commission" + " WHERE affiliate_id = ? ORDER BY amount_cents DESC",
-                Long.class, afiliadoEntidadId);
-        assertThat(importes).as("10 % de 5 = 0,5 → 1; 10 % de 4 = 0,4 → 0").containsExactly(1L, 0L);
+                Long.class, affiliateEntityId);
+        assertThat(amounts).as("10 % de 5 = 0,5 → 1; 10 % de 4 = 0,4 → 0").containsExactly(1L, 0L);
     }
 
     /**
@@ -283,15 +283,15 @@ class AffiliateFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("el autorreferido no genera comisión ni descuento")
-    void elAutorreferidoNoGeneraComisionNiDescuento() {
-        String codigo = darDeAltaYAprobarAfiliado();
-        atribuirUsuarioAlCodigo(codigo, afiliadoToken);
+    void selfReferralGeneratesNeitherCommissionNorDiscount() {
+        String codigo = signUpAndApproveAffiliate();
+        attributeUserToCode(codigo, affiliateToken);
 
-        UUID pedidoId = comprar(afiliadoToken, 1, null);
+        UUID orderId = buy(affiliateToken, 1, null);
 
-        assertThat(importeDelPedido(pedidoId, "discount_cents")).as("con tu propio código no hay descuento").isZero();
-        assertThat(conversionesDelPedido(pedidoId)).as("ni conversión").isZero();
-        assertThat(numeroDeComisiones(afiliadoId)).as("ni comisión").isZero();
+        assertThat(orderAmount(orderId, "discount_cents")).as("con tu propio código no hay descuento").isZero();
+        assertThat(orderConversions(orderId)).as("ni conversión").isZero();
+        assertThat(commissionCount(affiliateId)).as("ni comisión").isZero();
     }
 
     /**
@@ -300,30 +300,30 @@ class AffiliateFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("un afiliado pendiente de aprobación no atribuye clics ni genera comisión ni descuento")
-    void elAfiliadoPendienteNoGeneraNada() {
-        Map<String, Object> panel = json(HttpMethod.POST, ME_AFILIADO_JOIN, afiliadoToken, null, 200);
-        String codigo = codigoPrincipal(panel);
+    void aPendingAffiliateGeneratesNothing() {
+        Map<String, Object> panel = json(HttpMethod.POST, ME_AFFILIATE_JOIN, affiliateToken, null, 200);
+        String codigo = mainCode(panel);
 
-        Map<String, Object> clic = json(HttpMethod.POST, TRACK, null, Map.of("ref", codigo), 200);
-        assertThat(clic.get("attributed")).as("un afiliado sin aprobar no atribuye el clic").isEqualTo(false);
+        Map<String, Object> click = json(HttpMethod.POST, TRACK, null, Map.of("ref", codigo), 200);
+        assertThat(click.get("attributed")).as("un afiliado sin aprobar no atribuye el clic").isEqualTo(false);
 
-        json(HttpMethod.POST, ME_AFILIADO_BIND, compradorToken,
-                Map.of(CAMPO_TOKEN_VISITANTE, String.valueOf(clic.get(CAMPO_TOKEN_VISITANTE))), 204);
-        UUID pedidoId = comprar(compradorToken, 1, null);
+        json(HttpMethod.POST, ME_AFFILIATE_BIND, compradorToken,
+                Map.of(VISITOR_TOKEN_FIELD, String.valueOf(click.get(VISITOR_TOKEN_FIELD))), 204);
+        UUID orderId = buy(compradorToken, 1, null);
 
-        assertThat(importeDelPedido(pedidoId, "discount_cents")).isZero();
-        assertThat(conversionesDelPedido(pedidoId)).isZero();
-        assertThat(numeroDeComisiones(afiliadoId)).isZero();
+        assertThat(orderAmount(orderId, "discount_cents")).isZero();
+        assertThat(orderConversions(orderId)).isZero();
+        assertThat(commissionCount(affiliateId)).isZero();
     }
 
     /** Un código que no existe no atribuye nada y, sobre todo, no rompe la página de destino. */
     @Test
     @DisplayName("un código de referido inexistente no atribuye nada")
-    void codigoInexistenteNoAtribuye() {
-        Map<String, Object> clic = json(HttpMethod.POST, TRACK, null, Map.of("ref", "codigo-que-no-existe"), 200);
+    void aNonexistentCodeAttributesNothing() {
+        Map<String, Object> click = json(HttpMethod.POST, TRACK, null, Map.of("ref", "codigo-que-no-existe"), 200);
 
-        assertThat(clic.get("attributed")).isEqualTo(false);
-        assertThat(clic.get(CAMPO_TOKEN_VISITANTE)).as("aun así devuelve token, para no romper el escaparate")
+        assertThat(click.get("attributed")).isEqualTo(false);
+        assertThat(click.get(VISITOR_TOKEN_FIELD)).as("aun así devuelve token, para no romper el escaparate")
                 .isNotNull();
     }
 
@@ -332,35 +332,35 @@ class AffiliateFlowIT extends BaseIntegration {
     /** Si el pedido se REEMBOLSA, la comisión se anula: no se paga una venta que se ha devuelto. */
     @Test
     @DisplayName("la comisión se anula si el pedido se reembolsa")
-    void laComisionSeAnulaSiElPedidoSeReembolsa() {
-        String codigo = darDeAltaYAprobarAfiliado();
-        atribuirCompradorAlCodigo(codigo);
-        UUID pedidoId = comprar(compradorToken, 1, null);
-        assertThat(numero(mapa(json(HttpMethod.GET, ME_AFILIADO, afiliadoToken, null, 200), "stats"), "pendingCents"))
+    void theCommissionIsVoidedIfTheOrderIsRefunded() {
+        String codigo = signUpAndApproveAffiliate();
+        attributeBuyerToCode(codigo);
+        UUID orderId = buy(compradorToken, 1, null);
+        assertThat(number(mapa(json(HttpMethod.GET, ME_AFFILIATE, affiliateToken, null, 200), "stats"), "pendingCents"))
                 .isEqualTo(90L);
 
-        json(HttpMethod.POST, String.format(ADMIN_REEMBOLSAR, pedidoId), adminToken, null, 200);
+        json(HttpMethod.POST, String.format(ADMIN_REFUND, orderId), adminToken, null, 200);
 
-        assertThat(estadoDeLaComision(afiliadoId)).isEqualTo("REJECTED");
-        Map<String, Object> estadisticas = mapa(json(HttpMethod.GET, ME_AFILIADO, afiliadoToken, null, 200), "stats");
-        assertThat(numero(estadisticas, "pendingCents")).as("la comisión anulada deja de estar pendiente").isZero();
-        assertThat(numero(estadisticas, "approvedCents")).isZero();
-        assertThat(gananciasAcumuladas(afiliadoId)).as("y las ganancias acumuladas vuelven a cero").isZero();
+        assertThat(commissionStatus(affiliateId)).isEqualTo("REJECTED");
+        Map<String, Object> statistics = mapa(json(HttpMethod.GET, ME_AFFILIATE, affiliateToken, null, 200), "stats");
+        assertThat(number(statistics, "pendingCents")).as("la comisión anulada deja de estar pendiente").isZero();
+        assertThat(number(statistics, "approvedCents")).isZero();
+        assertThat(accumulatedEarnings(affiliateId)).as("y las ganancias acumuladas vuelven a cero").isZero();
     }
 
     /** Y lo mismo si se CANCELA: la comisión sigue al pedido, no al revés. */
     @Test
     @DisplayName("la comisión se anula si el pedido se cancela")
-    void laComisionSeAnulaSiElPedidoSeCancela() {
-        String codigo = darDeAltaYAprobarAfiliado();
-        atribuirCompradorAlCodigo(codigo);
-        UUID pedidoId = comprar(compradorToken, 1, null);
+    void theCommissionIsVoidedIfTheOrderIsCancelled() {
+        String codigo = signUpAndApproveAffiliate();
+        attributeBuyerToCode(codigo);
+        UUID orderId = buy(compradorToken, 1, null);
 
-        json(HttpMethod.POST, String.format(ADMIN_CANCELAR, pedidoId), adminToken, null, 200);
+        json(HttpMethod.POST, String.format(ADMIN_CANCEL, orderId), adminToken, null, 200);
 
-        assertThat(estadoDeLaComision(afiliadoId)).isEqualTo("REJECTED");
-        assertThat(gananciasAcumuladas(afiliadoId)).isZero();
-        assertThat(numero(mapa(json(HttpMethod.GET, ME_AFILIADO, afiliadoToken, null, 200), "stats"), "pendingCents"))
+        assertThat(commissionStatus(affiliateId)).isEqualTo("REJECTED");
+        assertThat(accumulatedEarnings(affiliateId)).isZero();
+        assertThat(number(mapa(json(HttpMethod.GET, ME_AFFILIATE, affiliateToken, null, 200), "stats"), "pendingCents"))
                 .isZero();
     }
 
@@ -373,22 +373,22 @@ class AffiliateFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("una retirada por encima del saldo aprobado se rechaza")
-    void retiradaPorEncimaDelSaldoAprobadoSeRechaza() {
-        String codigo = darDeAltaYAprobarAfiliado();
-        atribuirCompradorAlCodigo(codigo);
-        comprar(compradorToken, 1, null);
+    void withdrawalAboveApprovedBalanceIsRejected() {
+        String codigo = signUpAndApproveAffiliate();
+        attributeBuyerToCode(codigo);
+        buy(compradorToken, 1, null);
         // El monedero del afiliado NACE con fondos (los siembra el escenario), así que lo que prueba que
         // no se ha pagado nada no es que el saldo sea cero, sino que sea EL MISMO de antes: comparar
         // contra cero solo comprobaba cómo está sembrado el escenario.
-        long saldoAntes = saldoDeLaWallet(afiliadoId);
+        long balanceBefore = walletBalance(affiliateId);
 
         // La comisión existe pero está PENDIENTE (aún no vencida): no hay nada aprobado que liquidar.
-        Map<String, Object> error = json(HttpMethod.POST, ME_AFILIADO_SOLICITAR_PAGO, afiliadoToken,
-                Map.of(CAMPO_METODO, "WALLET", CAMPO_IMPORTE_CENTS, 99_999_999L), NO_PROCESABLE);
+        Map<String, Object> error = json(HttpMethod.POST, ME_AFFILIATE_REQUEST_PAYOUT, affiliateToken,
+                Map.of(METHOD_FIELD, "WALLET", AMOUNT_CENTS_FIELD, 99_999_999L), UNPROCESSABLE);
 
         assertThat(String.valueOf(error.get("message"))).isNotBlank();
-        assertThat(pagosDelAfiliado(afiliadoId)).as("una solicitud rechazada no deja pago abierto").isZero();
-        assertThat(saldoDeLaWallet(afiliadoId)).as("y no se abona nada").isEqualTo(saldoAntes);
+        assertThat(affiliatePayouts(affiliateId)).as("una solicitud rechazada no deja pago abierto").isZero();
+        assertThat(walletBalance(affiliateId)).as("y no se abona nada").isEqualTo(balanceBefore);
     }
 
     /**
@@ -397,19 +397,19 @@ class AffiliateFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("la retirada por wallet abona el importe exacto y marca las comisiones como pagadas")
-    void laRetiradaPorWalletAbonaElImporteExacto() {
-        long comision = generarComisionAprobada();
-        assertThat(comision).isEqualTo(90L);
-        long saldoAntes = saldoDeLaWallet(afiliadoId);
+    void aWalletWithdrawalCreditsTheExactAmount() {
+        long commission = generateApprovedCommission();
+        assertThat(commission).isEqualTo(90L);
+        long balanceBefore = walletBalance(affiliateId);
 
-        UUID pagoId = solicitarPago("WALLET");
-        json(HttpMethod.POST, String.format(ADMIN_APROBAR_PAGO, pagoId), adminToken, Map.of("reference", ""), 200);
+        UUID payoutId = requestPayout("WALLET");
+        json(HttpMethod.POST, String.format(ADMIN_APPROVE_PAYOUT, payoutId), adminToken, Map.of("reference", ""), 200);
 
-        assertThat(saldoDeLaWallet(afiliadoId)).as("abonado EXACTAMENTE el importe aprobado")
-                .isEqualTo(saldoAntes + comision);
-        assertThat(estadoDeLaComision(afiliadoId)).isEqualTo("PAID");
-        assertThat(numero(mapa(json(HttpMethod.GET, ME_AFILIADO, afiliadoToken, null, 200), "stats"), "paidCents"))
-                .isEqualTo(comision);
+        assertThat(walletBalance(affiliateId)).as("abonado EXACTAMENTE el importe aprobado")
+                .isEqualTo(balanceBefore + commission);
+        assertThat(commissionStatus(affiliateId)).isEqualTo("PAID");
+        assertThat(number(mapa(json(HttpMethod.GET, ME_AFFILIATE, affiliateToken, null, 200), "stats"), "paidCents"))
+                .isEqualTo(commission);
     }
 
     /**
@@ -419,62 +419,62 @@ class AffiliateFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("la retirada por transferencia no toca el saldo de la wallet")
-    void laRetiradaPorTransferenciaNoTocaLaWallet() {
-        generarComisionAprobada();
-        long saldoAntes = saldoDeLaWallet(afiliadoId);
-        configurarDatosDeCobro();
+    void aBankTransferWithdrawalDoesNotTouchTheWallet() {
+        generateApprovedCommission();
+        long balanceBefore = walletBalance(affiliateId);
+        setUpPayoutDetails();
 
-        UUID pagoId = solicitarPago("BANK");
-        json(HttpMethod.POST, String.format(ADMIN_APROBAR_PAGO, pagoId), adminToken,
+        UUID payoutId = requestPayout("BANK");
+        json(HttpMethod.POST, String.format(ADMIN_APPROVE_PAYOUT, payoutId), adminToken,
                 Map.of("reference", "TRF-2026-0001"), 200);
 
-        assertThat(saldoDeLaWallet(afiliadoId)).as("el pago externo NO abona la wallet").isEqualTo(saldoAntes);
-        assertThat(estadoDeLaComision(afiliadoId)).as("pero la comisión sí queda liquidada").isEqualTo("PAID");
+        assertThat(walletBalance(affiliateId)).as("el pago externo NO abona la wallet").isEqualTo(balanceBefore);
+        assertThat(commissionStatus(affiliateId)).as("pero la comisión sí queda liquidada").isEqualTo("PAID");
         assertThat(jdbcTemplate.queryForObject("SELECT paid_reference FROM affiliate_payout WHERE id = ?", String.class,
-                pagoId)).as("con la referencia de la transferencia anotada").isEqualTo("TRF-2026-0001");
+                payoutId)).as("con la referencia de la transferencia anotada").isEqualTo("TRF-2026-0001");
         assertThat(jdbcTemplate.queryForObject("SELECT wallet_tx_id FROM affiliate_payout WHERE id = ?", UUID.class,
-                pagoId)).as("y sin apunte de monedero asociado").isNull();
+                payoutId)).as("y sin apunte de monedero asociado").isNull();
     }
 
     /** Lo mismo por PayPal: se registra el pago, no se toca el monedero. */
     @Test
     @DisplayName("la retirada por PayPal tampoco toca el saldo de la wallet")
-    void laRetiradaPorPayPalNoTocaLaWallet() {
-        generarComisionAprobada();
-        long saldoAntes = saldoDeLaWallet(afiliadoId);
-        configurarDatosDeCobro();
+    void aPayPalWithdrawalDoesNotTouchTheWallet() {
+        generateApprovedCommission();
+        long balanceBefore = walletBalance(affiliateId);
+        setUpPayoutDetails();
 
-        UUID pagoId = solicitarPago("PAYPAL");
-        json(HttpMethod.POST, String.format(ADMIN_APROBAR_PAGO, pagoId), adminToken,
+        UUID payoutId = requestPayout("PAYPAL");
+        json(HttpMethod.POST, String.format(ADMIN_APPROVE_PAYOUT, payoutId), adminToken,
                 Map.of("reference", "PP-2026-0001"), 200);
 
-        assertThat(saldoDeLaWallet(afiliadoId)).isEqualTo(saldoAntes);
-        assertThat(estadoDeLaComision(afiliadoId)).isEqualTo("PAID");
+        assertThat(walletBalance(affiliateId)).isEqualTo(balanceBefore);
+        assertThat(commissionStatus(affiliateId)).isEqualTo("PAID");
     }
 
     /** Sin datos bancarios configurados no se puede pedir el cobro por transferencia. */
     @Test
     @DisplayName("pedir el cobro por transferencia sin datos bancarios se rechaza")
-    void cobroPorTransferenciaSinDatosSeRechaza() {
-        generarComisionAprobada();
+    void bankTransferPayoutWithoutDetailsIsRejected() {
+        generateApprovedCommission();
 
-        Map<String, Object> error = json(HttpMethod.POST, ME_AFILIADO_SOLICITAR_PAGO, afiliadoToken,
-                Map.of(CAMPO_METODO, "BANK"), NO_PROCESABLE);
+        Map<String, Object> error = json(HttpMethod.POST, ME_AFFILIATE_REQUEST_PAYOUT, affiliateToken,
+                Map.of(METHOD_FIELD, "BANK"), UNPROCESSABLE);
 
-        assertThat(error.get(CAMPO_CODIGO)).isEqualTo("PAYOUT_DETAILS_MISSING");
-        assertThat(pagosDelAfiliado(afiliadoId)).isZero();
+        assertThat(error.get(CODE_FIELD)).isEqualTo("PAYOUT_DETAILS_MISSING");
+        assertThat(affiliatePayouts(affiliateId)).isZero();
     }
 
     /** Dos solicitudes seguidas no abren dos pagos: la segunda choca con la que ya está en cola. */
     @Test
     @DisplayName("una segunda solicitud de pago con otra pendiente se rechaza")
-    void segundaSolicitudDePagoSeRechaza() {
-        generarComisionAprobada();
-        solicitarPago("WALLET");
+    void aSecondPayoutRequestIsRejected() {
+        generateApprovedCommission();
+        requestPayout("WALLET");
 
-        json(HttpMethod.POST, ME_AFILIADO_SOLICITAR_PAGO, afiliadoToken, Map.of(CAMPO_METODO, "WALLET"), NO_PROCESABLE);
+        json(HttpMethod.POST, ME_AFFILIATE_REQUEST_PAYOUT, affiliateToken, Map.of(METHOD_FIELD, "WALLET"), UNPROCESSABLE);
 
-        assertThat(pagosDelAfiliado(afiliadoId)).as("sigue habiendo un solo pago").isEqualTo(1L);
+        assertThat(affiliatePayouts(affiliateId)).as("sigue habiendo un solo pago").isEqualTo(1L);
     }
 
     /**
@@ -483,17 +483,17 @@ class AffiliateFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("aprobar dos veces el mismo pago no abona dos veces")
-    void aprobarDosVecesElMismoPagoNoAbonaDosVeces() {
-        long comision = generarComisionAprobada();
-        long saldoAntes = saldoDeLaWallet(afiliadoId);
-        UUID pagoId = solicitarPago("WALLET");
+    void approvingTheSamePayoutTwiceDoesNotCreditTwice() {
+        long commission = generateApprovedCommission();
+        long balanceBefore = walletBalance(affiliateId);
+        UUID payoutId = requestPayout("WALLET");
 
-        json(HttpMethod.POST, String.format(ADMIN_APROBAR_PAGO, pagoId), adminToken, Map.of("reference", ""), 200);
-        json(HttpMethod.POST, String.format(ADMIN_APROBAR_PAGO, pagoId), adminToken, Map.of("reference", ""), 200);
+        json(HttpMethod.POST, String.format(ADMIN_APPROVE_PAYOUT, payoutId), adminToken, Map.of("reference", ""), 200);
+        json(HttpMethod.POST, String.format(ADMIN_APPROVE_PAYOUT, payoutId), adminToken, Map.of("reference", ""), 200);
 
-        assertThat(saldoDeLaWallet(afiliadoId)).as("abonado UNA vez").isEqualTo(saldoAntes + comision);
+        assertThat(walletBalance(affiliateId)).as("abonado UNA vez").isEqualTo(balanceBefore + commission);
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM wallet_transaction t JOIN wallet w"
-                + " ON w.id = t.wallet_id WHERE w.user_id = ? AND t.kind = 'DEPOSIT'", Long.class, afiliadoId))
+                + " ON w.id = t.wallet_id WHERE w.user_id = ? AND t.kind = 'DEPOSIT'", Long.class, affiliateId))
                 .as("y un solo apunte de abono").isEqualTo(1L);
     }
 
@@ -516,15 +516,15 @@ class AffiliateFlowIT extends BaseIntegration {
     @Test
     @Disabled("DEFECTO: el pago por wallet a un afiliado sin monedero abierto responde 404 y no se paga")
     @DisplayName("el pago por wallet abre el monedero del afiliado si aún no lo tiene")
-    void elPagoPorWalletExigeMonederoAbierto() {
-        jdbcTemplate.update("DELETE FROM wallet WHERE user_id = ?", afiliadoId);
-        long comision = generarComisionAprobada();
-        UUID pagoId = solicitarPago("WALLET");
+    void walletPayoutRequiresAnOpenWallet() {
+        jdbcTemplate.update("DELETE FROM wallet WHERE user_id = ?", affiliateId);
+        long commission = generateApprovedCommission();
+        UUID payoutId = requestPayout("WALLET");
 
-        json(HttpMethod.POST, String.format(ADMIN_APROBAR_PAGO, pagoId), adminToken, Map.of("reference", ""), 200);
+        json(HttpMethod.POST, String.format(ADMIN_APPROVE_PAYOUT, payoutId), adminToken, Map.of("reference", ""), 200);
 
-        assertThat(saldoDeLaWallet(afiliadoId)).as("el afiliado tiene que cobrar aunque no hubiera abierto monedero")
-                .isEqualTo(comision);
+        assertThat(walletBalance(affiliateId)).as("el afiliado tiene que cobrar aunque no hubiera abierto monedero")
+                .isEqualTo(commission);
     }
 
     /* ============================== Autorización cruzada ============================== */
@@ -536,53 +536,53 @@ class AffiliateFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("un afiliado no puede ver ni tocar lo de otro")
-    void unAfiliadoNoPuedeTocarLoDeOtro() {
-        String codigo = darDeAltaYAprobarAfiliado();
-        UUID afiliadoEntidadId = idDeAfiliado(afiliadoId);
-        UUID codigoId = idDelCodigo(codigo);
-        atribuirCompradorAlCodigo(codigo);
-        comprar(compradorToken, 1, null);
+    void anAffiliateCannotTouchAnothersData() {
+        String codigo = signUpAndApproveAffiliate();
+        UUID affiliateEntityId = affiliateIdOf(affiliateId);
+        UUID codeId = codeIdOf(codigo);
+        attributeBuyerToCode(codigo);
+        buy(compradorToken, 1, null);
 
         // El panel de administración es exclusivo del administrador.
-        peticion(HttpMethod.GET, ADMIN_AFILIADOS, compradorToken, null, null).expectStatus().isForbidden();
-        peticion(HttpMethod.POST, String.format(ADMIN_AFILIADO_ESTADO, afiliadoEntidadId), compradorToken,
-                Map.of(CAMPO_ESTADO, "SUSPENDED"), null).expectStatus().isForbidden();
-        peticion(HttpMethod.POST, ADMIN_APROBAR_VENCIDAS, compradorToken, null, null).expectStatus().isForbidden();
+        peticion(HttpMethod.GET, ADMIN_AFFILIATES, compradorToken, null, null).expectStatus().isForbidden();
+        peticion(HttpMethod.POST, String.format(ADMIN_AFFILIATE_STATUS, affiliateEntityId), compradorToken,
+                Map.of(STATUS_FIELD, "SUSPENDED"), null).expectStatus().isForbidden();
+        peticion(HttpMethod.POST, ADMIN_APPROVE_DUE, compradorToken, null, null).expectStatus().isForbidden();
 
         // El código de otro no se puede apagar.
-        json(HttpMethod.POST, ME_AFILIADO_CODIGOS + "/" + codigoId + "/toggle?active=false", compradorToken, null, 404);
+        json(HttpMethod.POST, ME_AFFILIATE_CODES + "/" + codeId + "/toggle?active=false", compradorToken, null, 404);
         assertThat(jdbcTemplate.queryForObject("SELECT active FROM affiliate_referral_code WHERE id = ?", Boolean.class,
-                codigoId)).as("el código del dueño sigue encendido").isTrue();
+                codeId)).as("el código del dueño sigue encendido").isTrue();
 
         // Y el panel de cada uno solo enseña lo suyo.
-        Map<String, Object> panelDelComprador = json(HttpMethod.GET, ME_AFILIADO, compradorToken, null, 200);
-        assertThat(numero(mapa(panelDelComprador, "stats"), "pendingCents")).as("el comprador no ve comisión ajena")
+        Map<String, Object> buyerDashboard = json(HttpMethod.GET, ME_AFFILIATE, compradorToken, null, 200);
+        assertThat(number(mapa(buyerDashboard, "stats"), "pendingCents")).as("el comprador no ve comisión ajena")
                 .isZero();
-        assertThat(lista(panelDelComprador, "recentCommissions")).isEmpty();
+        assertThat(lista(buyerDashboard, "recentCommissions")).isEmpty();
     }
 
     /** Sin cuenta no hay panel de afiliado ni solicitud de cobro. */
     @Test
     @DisplayName("sin autenticar no se accede al área de afiliado")
-    void sinAutenticarNoHayAreaDeAfiliado() {
-        client.get().uri(ME_AFILIADO).exchange().expectStatus().isUnauthorized();
-        client.post().uri(ME_AFILIADO_JOIN).exchange().expectStatus().isUnauthorized();
-        client.post().uri(ME_AFILIADO_SOLICITAR_PAGO).exchange().expectStatus().isUnauthorized();
+    void unauthenticatedThereIsNoAffiliateArea() {
+        client.get().uri(ME_AFFILIATE).exchange().expectStatus().isUnauthorized();
+        client.post().uri(ME_AFFILIATE_JOIN).exchange().expectStatus().isUnauthorized();
+        client.post().uri(ME_AFFILIATE_REQUEST_PAYOUT).exchange().expectStatus().isUnauthorized();
     }
 
     /** El perfil de cobro se lee con el IBAN ENMASCARADO: los datos bancarios no se devuelven enteros. */
     @Test
     @DisplayName("el perfil de cobro devuelve el IBAN enmascarado")
-    void elPerfilDeCobroDevuelveElIbanEnmascarado() {
-        darDeAltaYAprobarAfiliado();
-        configurarDatosDeCobro();
+    void thePayoutProfileReturnsTheMaskedIban() {
+        signUpAndApproveAffiliate();
+        setUpPayoutDetails();
 
-        Map<String, Object> perfil = json(HttpMethod.GET, ME_AFILIADO_PERFIL_COBRO, afiliadoToken, null, 200);
+        Map<String, Object> profile = json(HttpMethod.GET, ME_AFFILIATE_PAYOUT_PROFILE, affiliateToken, null, 200);
 
-        assertThat(String.valueOf(perfil.get("bankIbanMasked"))).isEqualTo("****1332");
-        assertThat(perfil.get("hasBank")).isEqualTo(true);
-        assertThat(perfil.toString()).as("el IBAN completo no puede viajar en la respuesta")
-                .doesNotContain(IBAN_VALIDO);
+        assertThat(String.valueOf(profile.get("bankIbanMasked"))).isEqualTo("****1332");
+        assertThat(profile.get("hasBank")).isEqualTo(true);
+        assertThat(profile.toString()).as("el IBAN completo no puede viajar en la respuesta")
+                .doesNotContain(VALID_IBAN);
     }
 
     /*-
@@ -592,27 +592,27 @@ class AffiliateFlowIT extends BaseIntegration {
      */
     @Test
     @DisplayName("los datos de cobro se guardan cifrados y el administrador los lee en claro")
-    void losDatosDeCobroSeGuardanCifradosYElAdminLosLee() {
-        generarComisionAprobada();
-        configurarDatosDeCobro();
-        solicitarPago("BANK");
+    void payoutDetailsAreStoredEncryptedAndTheAdminReadsThem() {
+        generateApprovedCommission();
+        setUpPayoutDetails();
+        requestPayout("BANK");
 
-        Map<String, Object> afiliado = jdbcTemplate.queryForMap(
-                "SELECT bank_holder, bank_iban, paypal_email FROM affiliate WHERE user_id = ?", afiliadoId);
+        Map<String, Object> affiliate = jdbcTemplate.queryForMap(
+                "SELECT bank_holder, bank_iban, paypal_email FROM affiliate WHERE user_id = ?", affiliateId);
         // Un cobro por banco copia al pago solo los datos bancarios; el email de PayPal no viaja.
-        Map<String, Object> pago = jdbcTemplate.queryForMap(
-                "SELECT dest_holder, dest_iban FROM affiliate_payout WHERE affiliate_id = ?", idDeAfiliado(afiliadoId));
-        for (Map<String, Object> fila : List.of(afiliado, pago)) {
+        Map<String, Object> payment = jdbcTemplate.queryForMap(
+                "SELECT dest_holder, dest_iban FROM affiliate_payout WHERE affiliate_id = ?", affiliateIdOf(affiliateId));
+        for (Map<String, Object> fila : List.of(affiliate, payment)) {
             assertThat(fila.values()).as("cada dato de cobro guardado va cifrado")
                     .allSatisfy(valor -> assertThat(String.valueOf(valor)).startsWith("gcm:").doesNotContain("1332")
                             .doesNotContain("example.com"));
         }
 
-        List<Map<String, Object>> pendientes = client.get().uri(ADMIN_PAGOS_PENDIENTES)
+        List<Map<String, Object>> pendingOnes = client.get().uri(ADMIN_PENDING_PAYOUTS)
                 .header(HttpHeaders.AUTHORIZATION, bearer(adminToken)).exchange().expectStatus().isOk()
-                .expectBody(LISTA_JSON).returnResult().getResponseBody();
-        assertThat(pendientes).singleElement().satisfies(p -> {
-            assertThat(p.get("destIban")).isEqualTo(IBAN_VALIDO);
+                .expectBody(JSON_LIST).returnResult().getResponseBody();
+        assertThat(pendingOnes).singleElement().satisfies(p -> {
+            assertThat(p.get("destIban")).isEqualTo(VALID_IBAN);
             assertThat(p.get("destHolder")).isEqualTo("Afiliado Certificación");
         });
     }
@@ -620,32 +620,32 @@ class AffiliateFlowIT extends BaseIntegration {
     /** Cambiar los datos de cobro exige la contraseña: sin ella, un token robado desviaría el dinero. */
     @Test
     @DisplayName("cambiar los datos de cobro sin la contraseña correcta se rechaza")
-    void cambiarDatosDeCobroSinContrasenaSeRechaza() {
-        darDeAltaYAprobarAfiliado();
-        fijarContrasena(afiliadoId);
+    void changingPayoutDetailsWithoutPasswordIsRejected() {
+        signUpAndApproveAffiliate();
+        setPassword(affiliateId);
 
-        Map<String, Object> peticionSinClave = new HashMap<>();
-        peticionSinClave.put("bankHolder", "Ladrón");
-        peticionSinClave.put("iban", IBAN_VALIDO);
-        peticionSinClave.put("password", "no-es-la-buena");
-        json(HttpMethod.PUT, ME_AFILIADO_PERFIL_COBRO, afiliadoToken, peticionSinClave, NO_PROCESABLE);
+        Map<String, Object> requestWithoutKey = new HashMap<>();
+        requestWithoutKey.put("bankHolder", "Ladrón");
+        requestWithoutKey.put("iban", VALID_IBAN);
+        requestWithoutKey.put("password", "no-es-la-buena");
+        json(HttpMethod.PUT, ME_AFFILIATE_PAYOUT_PROFILE, affiliateToken, requestWithoutKey, UNPROCESSABLE);
 
         assertThat(jdbcTemplate.queryForObject("SELECT bank_iban FROM affiliate WHERE user_id = ?", String.class,
-                afiliadoId)).as("los datos bancarios no se han tocado").isNull();
+                affiliateId)).as("los datos bancarios no se han tocado").isNull();
     }
 
     /* ============================== Utilidades ============================== */
 
-    private UUID crearUsuario(String email, String rol) {
+    private UUID createUser(String email, String role) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO users (id, email, role, active, created_at, updated_at)"
-                + " VALUES (?, ?, ?, true, now(), now())", id, email, rol);
+                + " VALUES (?, ?, ?, true, now(), now())", id, email, role);
         return id;
     }
 
     /** Contraseña conocida para las operaciones que la exigen (cambio de datos de cobro). */
-    private void fijarContrasena(UUID userId) {
-        jdbcTemplate.update("UPDATE users SET password_hash = ? WHERE id = ?", passwordEncoder.encode(CONTRASENA),
+    private void setPassword(UUID userId) {
+        jdbcTemplate.update("UPDATE users SET password_hash = ? WHERE id = ?", passwordEncoder.encode(PASSWORD),
                 userId);
     }
 
@@ -653,34 +653,34 @@ class AffiliateFlowIT extends BaseIntegration {
      * Producto comprable por el camino real del panel: categoría + producto con precio, envío, IVA,
      * imagen y una variante con existencias. 70 CNY a 7,00 CNY/USD son exactamente 10,00 USD.
      */
-    private UUID crearProductoComprable() {
+    private UUID createPurchasableProduct() {
         String slug = "cert-afiliados";
-        peticion(HttpMethod.POST, ADMIN_CATEGORIAS, adminToken,
+        peticion(HttpMethod.POST, ADMIN_CATEGORIES, adminToken,
                 Map.of("slug", slug, "position", 0, "nameTranslations", Map.of("es", "Certificación")), null)
                 .expectStatus().is2xxSuccessful();
 
-        Map<String, Object> producto = new HashMap<>();
-        producto.put("categorySlug", slug);
-        producto.put("supplierName", "Proveedor de certificación");
-        producto.put("titleEs", "Producto de certificación");
-        producto.put("externalId", "cert-" + UUID.randomUUID());
-        producto.put("price", new BigDecimal("70.00"));
-        producto.put("shippingCny", BigDecimal.ZERO);
-        producto.put("ivaCny", BigDecimal.ZERO);
-        producto.put("imageUrls", List.of("https://example.com/certificacion.jpg"));
-        producto.put("weightGrams", 500);
+        Map<String, Object> product = new HashMap<>();
+        product.put("categorySlug", slug);
+        product.put("supplierName", "Proveedor de certificación");
+        product.put("titleEs", "Producto de certificación");
+        product.put("externalId", "cert-" + UUID.randomUUID());
+        product.put("price", new BigDecimal("70.00"));
+        product.put("shippingCny", BigDecimal.ZERO);
+        product.put("ivaCny", BigDecimal.ZERO);
+        product.put("imageUrls", List.of("https://example.com/certificacion.jpg"));
+        product.put("weightGrams", 500);
         // Con su partida: sin ella ningún canal admite el producto y no se cotiza el envío.
-        producto.put("hsCode", "691200");
-        producto.put("moq", 1);
-        producto.put("variants", List
+        product.put("hsCode", "691200");
+        product.put("moq", 1);
+        product.put("variants", List
                 .of(Map.of("sku", "CERT-1", "price", new BigDecimal("70.00"), "stock", 500, "optionValues", Map.of())));
 
-        return peticion(HttpMethod.POST, ADMIN_CREAR_PRODUCTO, adminToken, producto, null).expectStatus()
+        return peticion(HttpMethod.POST, ADMIN_CREATE_PRODUCT, adminToken, product, null).expectStatus()
                 .is2xxSuccessful().expectBody(UUID.class).returnResult().getResponseBody();
     }
 
     /** Monedero abierto con saldo de partida: el alta del monedero no es lo que se certifica aquí. */
-    private void sembrarMonedero(UUID userId, long centimos) {
+    private void seedWallet(UUID userId, long centimos) {
         jdbcTemplate.update(
                 "INSERT INTO wallet (id, user_id, balance_usd_cents, hold_usd_cents, currency_default,"
                         + " status, created_at, updated_at) VALUES (?, ?, ?, 0, 'USD', 'ACTIVE', now(), now())",
@@ -688,54 +688,54 @@ class AffiliateFlowIT extends BaseIntegration {
     }
 
     /** Alta + aprobación del afiliado; devuelve su código de referido ya operativo. */
-    private String darDeAltaYAprobarAfiliado() {
-        Map<String, Object> panel = json(HttpMethod.POST, ME_AFILIADO_JOIN, afiliadoToken, null, 200);
-        aprobarAfiliado(UUID.fromString(String.valueOf(panel.get("id"))));
-        return codigoPrincipal(panel);
+    private String signUpAndApproveAffiliate() {
+        Map<String, Object> panel = json(HttpMethod.POST, ME_AFFILIATE_JOIN, affiliateToken, null, 200);
+        approveAffiliate(UUID.fromString(String.valueOf(panel.get("id"))));
+        return mainCode(panel);
     }
 
-    private void aprobarAfiliado(UUID afiliadoEntidadId) {
-        peticion(HttpMethod.POST, String.format(ADMIN_AFILIADO_ESTADO, afiliadoEntidadId), adminToken,
-                Map.of(CAMPO_ESTADO, "ACTIVE"), null).expectStatus().isNoContent();
+    private void approveAffiliate(UUID affiliateEntityId) {
+        peticion(HttpMethod.POST, String.format(ADMIN_AFFILIATE_STATUS, affiliateEntityId), adminToken,
+                Map.of(STATUS_FIELD, "ACTIVE"), null).expectStatus().isNoContent();
     }
 
-    private String codigoPrincipal(Map<String, Object> panel) {
-        List<Map<String, Object>> codigos = lista(panel, "codes");
-        assertThat(codigos).as("el afiliado tiene al menos un código").isNotEmpty();
-        return String.valueOf(codigos.get(0).get(CAMPO_CODIGO));
+    private String mainCode(Map<String, Object> panel) {
+        List<Map<String, Object>> codes = lista(panel, "codes");
+        assertThat(codes).as("el afiliado tiene al menos un código").isNotEmpty();
+        return String.valueOf(codes.get(0).get(CODE_FIELD));
     }
 
     /** Clic en el enlace del afiliado + identificación del comprador: la atribución completa. */
-    private void atribuirCompradorAlCodigo(String codigo) {
-        atribuirUsuarioAlCodigo(codigo, compradorToken);
+    private void attributeBuyerToCode(String codigo) {
+        attributeUserToCode(codigo, compradorToken);
     }
 
-    private void atribuirUsuarioAlCodigo(String codigo, String token) {
-        Map<String, Object> clic = json(HttpMethod.POST, TRACK, null, Map.of("ref", codigo), 200);
-        assertThat(clic.get("attributed")).as("un afiliado activo sí atribuye el clic").isEqualTo(true);
-        json(HttpMethod.POST, ME_AFILIADO_BIND, token,
-                Map.of(CAMPO_TOKEN_VISITANTE, String.valueOf(clic.get(CAMPO_TOKEN_VISITANTE))), 204);
+    private void attributeUserToCode(String codigo, String token) {
+        Map<String, Object> click = json(HttpMethod.POST, TRACK, null, Map.of("ref", codigo), 200);
+        assertThat(click.get("attributed")).as("un afiliado activo sí atribuye el clic").isEqualTo(true);
+        json(HttpMethod.POST, ME_AFFILIATE_BIND, token,
+                Map.of(VISITOR_TOKEN_FIELD, String.valueOf(click.get(VISITOR_TOKEN_FIELD))), 204);
     }
 
     /** Compra real por el checkout con saldo del monedero; devuelve el identificador del pedido. */
-    private UUID comprar(String token, int unidades, String claveIdempotencia) {
-        Map<String, Object> direccion = new HashMap<>();
-        direccion.put("fullName", "Cliente Certificación");
-        direccion.put("phone", "+34600000001");
-        direccion.put("email", "cliente@example.com");
-        direccion.put("line1", "Gran Vía 1");
-        direccion.put("city", "Madrid");
-        direccion.put("postalCode", "28013");
-        direccion.put("country", "ES");
+    private UUID buy(String token, int unidades, String idempotencyKey) {
+        Map<String, Object> address = new HashMap<>();
+        address.put("fullName", "Cliente Certificación");
+        address.put("phone", "+34600000001");
+        address.put("email", "cliente@example.com");
+        address.put("line1", "Gran Vía 1");
+        address.put("city", "Madrid");
+        address.put("postalCode", "28013");
+        address.put("country", "ES");
 
-        Map<String, Object> cuerpo = new HashMap<>();
-        cuerpo.put("shippingAddressInline", direccion);
-        cuerpo.put("items", List.of(Map.of("productId", productoId.toString(), "quantity", unidades)));
-        cuerpo.put("paymentMethod", "WALLET");
+        Map<String, Object> body = new HashMap<>();
+        body.put("shippingAddressInline", address);
+        body.put("items", List.of(Map.of("productId", productId.toString(), "quantity", unidades)));
+        body.put("paymentMethod", "WALLET");
 
-        Map<String, Object> pedido = json(HttpMethod.POST, CHECKOUT, token, cuerpo, 201, claveIdempotencia);
-        assertThat(pedido.get(CAMPO_ESTADO)).as("con saldo, el pedido queda PAGADO en el acto").isEqualTo("PAID");
-        return UUID.fromString(String.valueOf(pedido.get("id")));
+        Map<String, Object> order = json(HttpMethod.POST, CHECKOUT, token, body, 201, idempotencyKey);
+        assertThat(order.get(STATUS_FIELD)).as("con saldo, el pedido queda PAGADO en el acto").isEqualTo("PAID");
+        return UUID.fromString(String.valueOf(order.get("id")));
     }
 
     /**
@@ -743,129 +743,129 @@ class AffiliateFlowIT extends BaseIntegration {
      * allá del periodo de devolución y el administrador lanza la aprobación de las vencidas. Se baja
      * además el mínimo de pago del programa para que la retirada sea posible con importes de prueba.
      */
-    private long generarComisionAprobada() {
-        String codigo = darDeAltaYAprobarAfiliado();
-        atribuirCompradorAlCodigo(codigo);
-        comprar(compradorToken, 1, null);
+    private long generateApprovedCommission() {
+        String codigo = signUpAndApproveAffiliate();
+        attributeBuyerToCode(codigo);
+        buy(compradorToken, 1, null);
 
         json(HttpMethod.PUT, ADMIN_CONFIG, adminToken, Map.of("minPayoutCents", 1L), 200);
         jdbcTemplate.update("UPDATE affiliate_commission SET created_at = now() - interval '60 days'");
         // El plazo corre desde la ENTREGA: un apunte viejo de un pedido sin entregar aún se puede devolver.
-        assertThat(numero(json(HttpMethod.POST, ADMIN_APROBAR_VENCIDAS, adminToken, null, 200), "approved"))
+        assertThat(number(json(HttpMethod.POST, ADMIN_APPROVE_DUE, adminToken, null, 200), "approved"))
                 .as("sin entregar no se aprueba").isZero();
         jdbcTemplate.update("UPDATE customer_order SET delivered_at = now() - interval '60 days'");
-        Map<String, Object> resultado = json(HttpMethod.POST, ADMIN_APROBAR_VENCIDAS, adminToken, null, 200);
-        assertThat(numero(resultado, "approved")).as("una comisión vencida pasa a aprobada").isEqualTo(1L);
+        Map<String, Object> result = json(HttpMethod.POST, ADMIN_APPROVE_DUE, adminToken, null, 200);
+        assertThat(number(result, "approved")).as("una comisión vencida pasa a aprobada").isEqualTo(1L);
 
-        Long aprobado = jdbcTemplate.queryForObject(
+        Long approved = jdbcTemplate.queryForObject(
                 "SELECT sum(amount_cents) FROM affiliate_commission c"
                         + " JOIN affiliate a ON a.id = c.affiliate_id WHERE a.user_id = ? AND c.status = 'APPROVED'",
-                Long.class, afiliadoId);
-        return aprobado == null ? 0L : aprobado;
+                Long.class, affiliateId);
+        return approved == null ? 0L : approved;
     }
 
     /** Datos de cobro (banco y PayPal) por el endpoint real, que exige la contraseña de la cuenta. */
-    private void configurarDatosDeCobro() {
-        fijarContrasena(afiliadoId);
-        Map<String, Object> perfil = new HashMap<>();
-        perfil.put("bankHolder", "Afiliado Certificación");
-        perfil.put("iban", IBAN_VALIDO);
-        perfil.put("bic", "CAIXESBBXXX");
-        perfil.put("paypalEmail", "afiliado@example.com");
-        perfil.put("preferredMethod", "BANK");
-        perfil.put("password", CONTRASENA);
-        json(HttpMethod.PUT, ME_AFILIADO_PERFIL_COBRO, afiliadoToken, perfil, 200);
+    private void setUpPayoutDetails() {
+        setPassword(affiliateId);
+        Map<String, Object> profile = new HashMap<>();
+        profile.put("bankHolder", "Afiliado Certificación");
+        profile.put("iban", VALID_IBAN);
+        profile.put("bic", "CAIXESBBXXX");
+        profile.put("paypalEmail", "afiliado@example.com");
+        profile.put("preferredMethod", "BANK");
+        profile.put("password", PASSWORD);
+        json(HttpMethod.PUT, ME_AFFILIATE_PAYOUT_PROFILE, affiliateToken, profile, 200);
     }
 
-    private UUID solicitarPago(String metodo) {
-        Map<String, Object> solicitud = json(HttpMethod.POST, ME_AFILIADO_SOLICITAR_PAGO, afiliadoToken,
-                Map.of(CAMPO_METODO, metodo), 200);
-        assertThat(solicitud.get(CAMPO_ESTADO)).isEqualTo("REQUESTED");
+    private UUID requestPayout(String method) {
+        Map<String, Object> payoutRequest = json(HttpMethod.POST, ME_AFFILIATE_REQUEST_PAYOUT, affiliateToken,
+                Map.of(METHOD_FIELD, method), 200);
+        assertThat(payoutRequest.get(STATUS_FIELD)).isEqualTo("REQUESTED");
 
-        List<Map<String, Object>> pendientes = client.get().uri(ADMIN_PAGOS_PENDIENTES)
+        List<Map<String, Object>> pendingOnes = client.get().uri(ADMIN_PENDING_PAYOUTS)
                 .header(HttpHeaders.AUTHORIZATION, bearer(adminToken)).exchange().expectStatus().isOk()
-                .expectBody(LISTA_JSON).returnResult().getResponseBody();
-        assertThat(pendientes).as("el pago aparece en la bandeja del administrador").hasSize(1);
-        return UUID.fromString(String.valueOf(pendientes.get(0).get("id")));
+                .expectBody(JSON_LIST).returnResult().getResponseBody();
+        assertThat(pendingOnes).as("el pago aparece en la bandeja del administrador").hasSize(1);
+        return UUID.fromString(String.valueOf(pendingOnes.get(0).get("id")));
     }
 
     /* ---------------------------- Lecturas de la base ---------------------------- */
 
-    private long importeDelPedido(UUID pedidoId, String columna) {
-        Long valor = jdbcTemplate.queryForObject("SELECT " + columna + " FROM customer_order WHERE id = ?", Long.class,
-                pedidoId);
+    private long orderAmount(UUID orderId, String column) {
+        Long valor = jdbcTemplate.queryForObject("SELECT " + column + " FROM customer_order WHERE id = ?", Long.class,
+                orderId);
         return valor == null ? 0L : valor;
     }
 
-    private long conversionesDelPedido(UUID pedidoId) {
+    private long orderConversions(UUID orderId) {
         Long total = jdbcTemplate.queryForObject("SELECT count(*) FROM affiliate_conversion WHERE order_id = ?",
-                Long.class, pedidoId);
+                Long.class, orderId);
         return total == null ? 0L : total;
     }
 
-    private long numeroDeComisiones(UUID userId) {
+    private long commissionCount(UUID userId) {
         Long total = jdbcTemplate.queryForObject("SELECT count(*) FROM affiliate_commission c"
                 + " JOIN affiliate a ON a.id = c.affiliate_id WHERE a.user_id = ?", Long.class, userId);
         return total == null ? 0L : total;
     }
 
-    private String estadoDeLaComision(UUID userId) {
+    private String commissionStatus(UUID userId) {
         return jdbcTemplate.queryForObject("SELECT c.status FROM affiliate_commission c"
                 + " JOIN affiliate a ON a.id = c.affiliate_id WHERE a.user_id = ?", String.class, userId);
     }
 
-    private long gananciasAcumuladas(UUID userId) {
+    private long accumulatedEarnings(UUID userId) {
         Long valor = jdbcTemplate.queryForObject("SELECT earnings_usd_cents FROM affiliate WHERE user_id = ?",
                 Long.class, userId);
         return valor == null ? 0L : valor;
     }
 
-    private long pagosDelAfiliado(UUID userId) {
+    private long affiliatePayouts(UUID userId) {
         Long total = jdbcTemplate.queryForObject("SELECT count(*) FROM affiliate_payout p"
                 + " JOIN affiliate a ON a.id = p.affiliate_id WHERE a.user_id = ?", Long.class, userId);
         return total == null ? 0L : total;
     }
 
-    private long saldoDeLaWallet(UUID userId) {
-        Long saldo = jdbcTemplate.queryForObject(
+    private long walletBalance(UUID userId) {
+        Long balance = jdbcTemplate.queryForObject(
                 "SELECT coalesce(max(balance_usd_cents), 0) FROM wallet" + " WHERE user_id = ?", Long.class, userId);
-        return saldo == null ? 0L : saldo;
+        return balance == null ? 0L : balance;
     }
 
-    private UUID idDeAfiliado(UUID userId) {
+    private UUID affiliateIdOf(UUID userId) {
         return jdbcTemplate.queryForObject("SELECT id FROM affiliate WHERE user_id = ?", UUID.class, userId);
     }
 
-    private UUID idDelCodigo(String codigo) {
+    private UUID codeIdOf(String codigo) {
         return jdbcTemplate.queryForObject("SELECT id FROM affiliate_referral_code WHERE code = ?", UUID.class, codigo);
     }
 
     /* ---------------------------- Cálculo y transporte ---------------------------- */
 
     /** Mismo redondeo que usa el programa: porcentaje sobre céntimos, HALF_UP al céntimo. */
-    private long porcentaje(long centimos, BigDecimal porcentaje) {
-        return BigDecimal.valueOf(centimos).multiply(porcentaje)
+    private long percentage(long centimos, BigDecimal percentage) {
+        return BigDecimal.valueOf(centimos).multiply(percentage)
                 .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP).longValue();
     }
 
-    private long numero(Map<String, Object> cuerpo, String campo) {
-        Object valor = cuerpo.get(campo);
+    private long number(Map<String, Object> body, String campo) {
+        Object valor = body.get(campo);
         assertThat(valor).as("el campo %s tiene que venir en la respuesta", campo).isNotNull();
         return ((Number) valor).longValue();
     }
 
     @SuppressWarnings("unchecked")
-    private Map<String, Object> mapa(Map<String, Object> cuerpo, String campo) {
-        return (Map<String, Object>) cuerpo.get(campo);
+    private Map<String, Object> mapa(Map<String, Object> body, String campo) {
+        return (Map<String, Object>) body.get(campo);
     }
 
     @SuppressWarnings("unchecked")
-    private List<Map<String, Object>> lista(Map<String, Object> cuerpo, String campo) {
-        return (List<Map<String, Object>>) cuerpo.get(campo);
+    private List<Map<String, Object>> lista(Map<String, Object> body, String campo) {
+        return (List<Map<String, Object>>) body.get(campo);
     }
 
-    private Map<String, Object> json(HttpMethod metodo, String uri, String token, Object cuerpo, int estadoEsperado) {
-        return json(metodo, uri, token, cuerpo, estadoEsperado, null);
+    private Map<String, Object> json(HttpMethod method, String uri, String token, Object body, int expectedStatus) {
+        return json(method, uri, token, body, expectedStatus, null);
     }
 
     /**
@@ -873,32 +873,32 @@ class AffiliateFlowIT extends BaseIntegration {
      * mano a propósito: repetir la llamada para "releer" el cuerpo duplicaría el movimiento de dinero,
      * que es justo lo que esta clase persigue.
      */
-    private Map<String, Object> json(HttpMethod metodo, String uri, String token, Object cuerpo, int estadoEsperado,
-            String claveIdempotencia) {
-        byte[] bytes = peticion(metodo, uri, token, cuerpo, claveIdempotencia).expectStatus().isEqualTo(estadoEsperado)
+    private Map<String, Object> json(HttpMethod method, String uri, String token, Object body, int expectedStatus,
+            String idempotencyKey) {
+        byte[] bytes = peticion(method, uri, token, body, idempotencyKey).expectStatus().isEqualTo(expectedStatus)
                 .expectBody().returnResult().getResponseBody();
         if (bytes == null || bytes.length == 0) {
             return Map.of(); // 204 y demás respuestas sin cuerpo
         }
         try {
-            return objectMapper.readValue(bytes, MAPA_JSON);
+            return objectMapper.readValue(bytes, JSON_MAP);
         } catch (JacksonException e) {
             // Jackson 3 lanza JacksonException (no comprobada); IOException ya no aparece en la firma.
             throw new IllegalStateException("respuesta no interpretable como JSON en " + uri, e);
         }
     }
 
-    private WebTestClient.ResponseSpec peticion(HttpMethod metodo, String uri, String token, Object cuerpo,
-            String claveIdempotencia) {
-        WebTestClient.RequestBodySpec spec = client.method(metodo).uri(uri).contentType(MediaType.APPLICATION_JSON);
+    private WebTestClient.ResponseSpec peticion(HttpMethod method, String uri, String token, Object body,
+            String idempotencyKey) {
+        WebTestClient.RequestBodySpec spec = client.method(method).uri(uri).contentType(MediaType.APPLICATION_JSON);
         if (token != null) {
             spec = spec.header(HttpHeaders.AUTHORIZATION, bearer(token));
         }
         {
             // Clave SIEMPRE: los endpoints de dinero la exigen. Nueva por llamada salvo reenvío explícito.
             spec = spec.header("Idempotency-Key",
-                    claveIdempotencia != null ? claveIdempotencia : UUID.randomUUID().toString());
+                    idempotencyKey != null ? idempotencyKey : UUID.randomUUID().toString());
         }
-        return cuerpo == null ? spec.exchange() : spec.bodyValue(cuerpo).exchange();
+        return body == null ? spec.exchange() : spec.bodyValue(body).exchange();
     }
 }

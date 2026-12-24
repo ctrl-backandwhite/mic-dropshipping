@@ -58,29 +58,29 @@ class Cov02MeAffiliateControllerTest {
     private Authentication auth;
 
     private MeAffiliateController controller;
-    private AffiliateEntity afiliado;
+    private AffiliateEntity affiliate;
     private AffiliateProgramConfigEntity config;
-    private List<AffiliateCommissionEntity> comisiones;
-    private List<AffiliatePayoutEntity> cobros;
+    private List<AffiliateCommissionEntity> commissions;
+    private List<AffiliatePayoutEntity> charges;
 
     @BeforeEach
     void setUp() {
         controller = new MeAffiliateController(service, new AffiliateViewMapper());
         when(auth.getName()).thenReturn(USER_ID.toString());
 
-        afiliado = AffiliateEntity.builder().code("ana01").status("ACTIVE").build();
-        afiliado.setId(UUID.randomUUID());
+        affiliate = AffiliateEntity.builder().code("ana01").status("ACTIVE").build();
+        affiliate.setId(UUID.randomUUID());
         config = AffiliateProgramConfigEntity.builder().defaultPercent(new BigDecimal("10.000"))
                 .attributionWindowDays(30).returnPeriodDays(14).minPayoutCents(5000).currency("EUR").build();
-        comisiones = new ArrayList<>();
-        cobros = new ArrayList<>();
+        commissions = new ArrayList<>();
+        charges = new ArrayList<>();
 
-        when(service.getOrCreateForUser(USER_ID)).thenReturn(afiliado);
+        when(service.getOrCreateForUser(USER_ID)).thenReturn(affiliate);
         when(service.config()).thenReturn(config);
-        when(service.listCodes(afiliado.getId())).thenReturn(List.of(codigo("ana01", 7)));
-        when(service.conversionsForAffiliate(afiliado.getId())).thenReturn(List.of());
-        when(service.commissionsForAffiliate(afiliado.getId())).thenAnswer(inv -> comisiones);
-        when(service.payoutsForAffiliate(afiliado.getId())).thenAnswer(inv -> cobros);
+        when(service.listCodes(affiliate.getId())).thenReturn(List.of(codigo("ana01", 7)));
+        when(service.conversionsForAffiliate(affiliate.getId())).thenReturn(List.of());
+        when(service.commissionsForAffiliate(affiliate.getId())).thenAnswer(inv -> commissions);
+        when(service.payoutsForAffiliate(affiliate.getId())).thenAnswer(inv -> charges);
     }
 
     private static AffiliateReferralCodeEntity codigo(String code, int clicks) {
@@ -90,9 +90,9 @@ class Cov02MeAffiliateControllerTest {
         return c;
     }
 
-    private static AffiliateCommissionEntity comision(String estado, long cents) {
+    private static AffiliateCommissionEntity commission(String status, long cents) {
         AffiliateCommissionEntity c = AffiliateCommissionEntity.builder().amountCents(cents).currency("EUR")
-                .percentage(new BigDecimal("10.000")).status(estado).conversionId(UUID.randomUUID()).build();
+                .percentage(new BigDecimal("10.000")).status(status).conversionId(UUID.randomUUID()).build();
         c.setId(UUID.randomUUID());
         c.setCreatedAt(Instant.parse("2026-01-01T00:00:00Z"));
         return c;
@@ -101,10 +101,10 @@ class Cov02MeAffiliateControllerTest {
     /* ============ cuadro de mando ============ */
 
     @Test
-    void elCuadroDeMandoSumaLasComisionesPorEstado() {
-        comisiones.add(comision("PENDING", 1000));
-        comisiones.add(comision("APPROVED", 2000));
-        comisiones.add(comision("PAID", 500));
+    void theDashboardSumsCommissionsByStatus() {
+        commissions.add(commission("PENDING", 1000));
+        commissions.add(commission("APPROVED", 2000));
+        commissions.add(commission("PAID", 500));
 
         AffiliateDashboardView vista = controller.dashboard(auth).getBody();
 
@@ -116,7 +116,7 @@ class Cov02MeAffiliateControllerTest {
     }
 
     @Test
-    void sinAceptarLosTerminosElAfiliadoNoFiguraComoUnido() {
+    void withoutAcceptingTheTermsTheAffiliateDoesNotShowAsJoined() {
         AffiliateDashboardView vista = controller.dashboard(auth).getBody();
 
         assertThat(vista).isNotNull();
@@ -124,9 +124,9 @@ class Cov02MeAffiliateControllerTest {
     }
 
     @Test
-    void unirseAlProgramaRegistraLaAceptacionYDevuelveElCuadroDeMando() {
+    void joiningTheProgramRecordsAcceptanceAndReturnsTheDashboard() {
         // Sin la marca de aceptación no hay consentimiento explícito de las condiciones del programa.
-        afiliado.setAcceptedTermsAt(Instant.now());
+        affiliate.setAcceptedTermsAt(Instant.now());
 
         AffiliateDashboardView vista = controller.join(auth).getBody();
 
@@ -136,8 +136,8 @@ class Cov02MeAffiliateControllerTest {
     }
 
     @Test
-    void elPorcentajeParticularDelAfiliadoManadaSobreElDelPrograma() {
-        afiliado.setCommissionPercentOverride(new BigDecimal("25.000"));
+    void theAffiliatesOwnPercentageOverridesTheProgramOne() {
+        affiliate.setCommissionPercentOverride(new BigDecimal("25.000"));
 
         AffiliateDashboardView vista = controller.dashboard(auth).getBody();
 
@@ -146,7 +146,7 @@ class Cov02MeAffiliateControllerTest {
     }
 
     @Test
-    void sinPorcentajeParticularSeMuestraElDelPrograma() {
+    void withoutAnOwnPercentageTheProgramOneIsShown() {
         AffiliateDashboardView vista = controller.dashboard(auth).getBody();
 
         assertThat(vista).isNotNull();
@@ -154,8 +154,8 @@ class Cov02MeAffiliateControllerTest {
     }
 
     @Test
-    void noSePuedePedirElCobroSiNoSeLlegaAlMinimo() {
-        comisiones.add(comision("APPROVED", 4999));
+    void thePayoutCannotBeRequestedBelowTheMinimum() {
+        commissions.add(commission("APPROVED", 4999));
 
         AffiliateDashboardView vista = controller.dashboard(auth).getBody();
 
@@ -165,8 +165,8 @@ class Cov02MeAffiliateControllerTest {
     }
 
     @Test
-    void alLlegarAlMinimoSeHabilitaLaPeticionDeCobro() {
-        comisiones.add(comision("APPROVED", 5000));
+    void reachingTheMinimumEnablesThePayoutRequest() {
+        commissions.add(commission("APPROVED", 5000));
 
         AffiliateDashboardView vista = controller.dashboard(auth).getBody();
 
@@ -175,12 +175,12 @@ class Cov02MeAffiliateControllerTest {
     }
 
     @Test
-    void conUnCobroYaSolicitadoNoSePuedePedirOtro() {
+    void withAPayoutAlreadyRequestedAnotherCannotBeRequested() {
         // Dos peticiones abiertas del mismo afiliado pagarían dos veces las mismas comisiones.
-        comisiones.add(comision("APPROVED", 20000));
-        AffiliatePayoutEntity pendiente = AffiliatePayoutEntity.builder().affiliateId(afiliado.getId())
+        commissions.add(commission("APPROVED", 20000));
+        AffiliatePayoutEntity pending = AffiliatePayoutEntity.builder().affiliateId(affiliate.getId())
                 .amountCents(20000).currency("EUR").status("REQUESTED").method("WALLET").build();
-        cobros.add(pendiente);
+        charges.add(pending);
 
         AffiliateDashboardView vista = controller.dashboard(auth).getBody();
 
@@ -190,9 +190,9 @@ class Cov02MeAffiliateControllerTest {
     }
 
     @Test
-    void unCobroYaPagadoNoBloqueaLaSiguientePeticion() {
-        comisiones.add(comision("APPROVED", 20000));
-        cobros.add(AffiliatePayoutEntity.builder().affiliateId(afiliado.getId()).amountCents(9000).currency("EUR")
+    void anAlreadyPaidPayoutDoesNotBlockTheNextRequest() {
+        commissions.add(commission("APPROVED", 20000));
+        charges.add(AffiliatePayoutEntity.builder().affiliateId(affiliate.getId()).amountCents(9000).currency("EUR")
                 .status("PAID").method("BANK").build());
 
         AffiliateDashboardView vista = controller.dashboard(auth).getBody();
@@ -203,10 +203,10 @@ class Cov02MeAffiliateControllerTest {
     }
 
     @Test
-    void elCuadroDeMandoSoloMuestraLasVeinteComisionesMasRecientes() {
+    void theDashboardOnlyShowsTheTwentyMostRecentCommissions() {
         // La vista del cliente no puede arrastrar el historial completo en cada carga.
         for (int i = 0; i < 25; i++) {
-            comisiones.add(comision("PAID", 100));
+            commissions.add(commission("PAID", 100));
         }
 
         AffiliateDashboardView vista = controller.dashboard(auth).getBody();
@@ -217,16 +217,16 @@ class Cov02MeAffiliateControllerTest {
     }
 
     @Test
-    void losClicsNuncaPuedenSerMenosQueLasConversiones() {
+    void clicksCanNeverBeFewerThanConversions() {
         // Dato heredado: contadores de clic a 0 con comisiones cobradas ("0 clics pero pagado").
-        AffiliateConversionEntity conv1 = AffiliateConversionEntity.builder().affiliateId(afiliado.getId())
+        AffiliateConversionEntity conv1 = AffiliateConversionEntity.builder().affiliateId(affiliate.getId())
                 .baseAmountCents(1000).currency("EUR").build();
         conv1.setId(UUID.randomUUID());
-        AffiliateConversionEntity conv2 = AffiliateConversionEntity.builder().affiliateId(afiliado.getId())
+        AffiliateConversionEntity conv2 = AffiliateConversionEntity.builder().affiliateId(affiliate.getId())
                 .baseAmountCents(2000).currency("EUR").build();
         conv2.setId(UUID.randomUUID());
-        when(service.listCodes(afiliado.getId())).thenReturn(List.of(codigo("ana01", 0)));
-        when(service.conversionsForAffiliate(afiliado.getId())).thenReturn(List.of(conv1, conv2));
+        when(service.listCodes(affiliate.getId())).thenReturn(List.of(codigo("ana01", 0)));
+        when(service.conversionsForAffiliate(affiliate.getId())).thenReturn(List.of(conv1, conv2));
 
         AffiliateDashboardView vista = controller.dashboard(auth).getBody();
 
@@ -238,21 +238,21 @@ class Cov02MeAffiliateControllerTest {
     /* ============ cobro y perfil ============ */
 
     @Test
-    void pedirCobroSinCuerpoUsaLaCarteraComoMetodoPorDefecto() {
-        AffiliatePayoutEntity creado = AffiliatePayoutEntity.builder().affiliateId(afiliado.getId()).amountCents(9000)
+    void requestingPayoutWithoutBodyUsesWalletAsDefaultMethod() {
+        AffiliatePayoutEntity creado = AffiliatePayoutEntity.builder().affiliateId(affiliate.getId()).amountCents(9000)
                 .currency("EUR").status("REQUESTED").method("WALLET").build();
         creado.setId(UUID.randomUUID());
         when(service.requestPayout(USER_ID, "WALLET")).thenReturn(creado);
 
-        Map<String, Object> cuerpo = controller.requestPayout(auth, null).getBody();
+        Map<String, Object> body = controller.requestPayout(auth, null).getBody();
 
-        assertThat(cuerpo).containsEntry("status", "REQUESTED").containsEntry("method", "WALLET");
+        assertThat(body).containsEntry("status", "REQUESTED").containsEntry("method", "WALLET");
         verify(service).requestPayout(USER_ID, "WALLET");
     }
 
     @Test
-    void pedirCobroConMetodoNuloEnElCuerpoTambienCaeEnCartera() {
-        AffiliatePayoutEntity creado = AffiliatePayoutEntity.builder().affiliateId(afiliado.getId()).amountCents(9000)
+    void requestingPayoutWithNullMethodInBodyAlsoFallsBackToWallet() {
+        AffiliatePayoutEntity creado = AffiliatePayoutEntity.builder().affiliateId(affiliate.getId()).amountCents(9000)
                 .currency("EUR").status("REQUESTED").method("WALLET").build();
         creado.setId(UUID.randomUUID());
         when(service.requestPayout(USER_ID, "WALLET")).thenReturn(creado);
@@ -263,21 +263,21 @@ class Cov02MeAffiliateControllerTest {
     }
 
     @Test
-    void pedirCobroRespetaElMetodoElegido() {
-        AffiliatePayoutEntity creado = AffiliatePayoutEntity.builder().affiliateId(afiliado.getId()).amountCents(9000)
+    void requestingPayoutRespectsTheChosenMethod() {
+        AffiliatePayoutEntity creado = AffiliatePayoutEntity.builder().affiliateId(affiliate.getId()).amountCents(9000)
                 .currency("EUR").status("REQUESTED").method("BANK").build();
         creado.setId(UUID.randomUUID());
         when(service.requestPayout(USER_ID, "BANK")).thenReturn(creado);
 
-        Map<String, Object> cuerpo = controller.requestPayout(auth, new PayoutRequest("BANK")).getBody();
+        Map<String, Object> body = controller.requestPayout(auth, new PayoutRequest("BANK")).getBody();
 
-        assertThat(cuerpo).containsEntry("method", "BANK");
+        assertThat(body).containsEntry("method", "BANK");
     }
 
     @Test
-    void actualizarElPerfilDeCobroDevuelveElPerfilYaGuardado() {
-        PayoutProfileView guardado = new PayoutProfileView("BANK", "Ana", "ES** **** 1234", "BIC", null, true, false);
-        when(service.getPayoutProfile(USER_ID)).thenReturn(guardado);
+    void updatingThePayoutProfileReturnsTheSavedProfile() {
+        PayoutProfileView stored = new PayoutProfileView("BANK", "Ana", "ES** **** 1234", "BIC", null, true, false);
+        when(service.getPayoutProfile(USER_ID)).thenReturn(stored);
         PayoutProfileUpdateRequest req = new PayoutProfileUpdateRequest("Ana", "ES1234", "BIC", null, "BANK", "clave");
 
         PayoutProfileView vista = controller.updatePayoutProfile(auth, req).getBody();
@@ -289,20 +289,20 @@ class Cov02MeAffiliateControllerTest {
     }
 
     @Test
-    void consultarElPerfilDeCobroUsaSiempreElUsuarioDelToken() {
-        PayoutProfileView perfil = new PayoutProfileView("WALLET", null, null, null, null, false, false);
-        when(service.getPayoutProfile(USER_ID)).thenReturn(perfil);
+    void readingThePayoutProfileAlwaysUsesTheTokenUser() {
+        PayoutProfileView profile = new PayoutProfileView("WALLET", null, null, null, null, false, false);
+        when(service.getPayoutProfile(USER_ID)).thenReturn(profile);
 
-        assertThat(controller.payoutProfile(auth).getBody()).isSameAs(perfil);
+        assertThat(controller.payoutProfile(auth).getBody()).isSameAs(profile);
         verify(service).getPayoutProfile(USER_ID);
     }
 
     /* ============ códigos y vinculación ============ */
 
     @Test
-    void crearUnCodigoLoAsociaAlAfiliadoDelUsuarioAutenticado() {
-        AffiliateReferralCodeEntity nuevo = codigo("ana02", 0);
-        when(service.addCode(afiliado.getId(), "Instagram")).thenReturn(nuevo);
+    void creatingACodeLinksItToTheAuthenticatedUsersAffiliate() {
+        AffiliateReferralCodeEntity newOne = codigo("ana02", 0);
+        when(service.addCode(affiliate.getId(), "Instagram")).thenReturn(newOne);
 
         ReferralCodeView vista = controller.addCode(auth, new AddCodeRequest("Instagram")).getBody();
 
@@ -313,33 +313,33 @@ class Cov02MeAffiliateControllerTest {
     }
 
     @Test
-    void desactivarUnCodigoDevuelveSuNuevoEstado() {
-        AffiliateReferralCodeEntity desactivado = AffiliateReferralCodeEntity.builder().code("ana01").label("Principal")
+    void deactivatingACodeReturnsItsNewStatus() {
+        AffiliateReferralCodeEntity deactivated = AffiliateReferralCodeEntity.builder().code("ana01").label("Principal")
                 .active(false).clicks(3).build();
-        desactivado.setId(UUID.randomUUID());
-        when(service.setCodeActive(USER_ID, desactivado.getId(), false)).thenReturn(desactivado);
+        deactivated.setId(UUID.randomUUID());
+        when(service.setCodeActive(USER_ID, deactivated.getId(), false)).thenReturn(deactivated);
 
-        ReferralCodeView vista = controller.toggle(auth, desactivado.getId(), false).getBody();
+        ReferralCodeView vista = controller.toggle(auth, deactivated.getId(), false).getBody();
 
         assertThat(vista).isNotNull();
         assertThat(vista.active()).isFalse();
     }
 
     @Test
-    void elCodigoDeOtroAfiliadoNoSePuedeApagar() {
+    void anotherAffiliatesCodeCannotBeDisabled() {
         // El sujeto sale del token y el servicio comprueba propiedad: sin eso bastaba conocer un
         // identificador de código para apagar el enlace de otro y cortarle las comisiones futuras.
-        UUID codigoAjeno = UUID.randomUUID();
-        when(service.setCodeActive(USER_ID, codigoAjeno, false)).thenThrow(new NotFoundException("Code not found"));
+        UUID foreignCode = UUID.randomUUID();
+        when(service.setCodeActive(USER_ID, foreignCode, false)).thenThrow(new NotFoundException("Code not found"));
 
-        assertThatThrownBy(() -> controller.toggle(auth, codigoAjeno, false)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> controller.toggle(auth, foreignCode, false)).isInstanceOf(NotFoundException.class);
     }
 
     @Test
-    void vincularLaCookieAnonimaNoDevuelveCuerpo() {
-        ResponseEntity<Void> respuesta = controller.bind(auth, new BindRequest("visitor-token-1"));
+    void linkingTheAnonymousCookieReturnsNoBody() {
+        ResponseEntity<Void> reply = controller.bind(auth, new BindRequest("visitor-token-1"));
 
-        assertThat(respuesta.getStatusCode().value()).isEqualTo(204);
+        assertThat(reply.getStatusCode().value()).isEqualTo(204);
         verify(service).bindVisitorToUser("visitor-token-1", USER_ID);
     }
 }

@@ -59,21 +59,21 @@ class Cov03TotpBackupCodesTest {
     @Mock
     ObjectMapper mapper;
     @Mock
-    com.nx036.dropshipping.application.service.Reautenticacion reautenticacion;
+    com.nx036.dropshipping.application.service.Reauthentication reauthentication;
 
     @InjectMocks
     TotpService service;
 
     private final UUID userId = UUID.randomUUID();
 
-    private static TotpSecretEntity registro(boolean activo) {
-        return TotpSecretEntity.builder().userId(UUID.randomUUID()).secretEnc("enc").enabled(activo).build();
+    private static TotpSecretEntity registro(boolean active) {
+        return TotpSecretEntity.builder().userId(UUID.randomUUID()).secretEnc("enc").enabled(active).build();
     }
 
     /* ==================== activación ==================== */
 
     @Test
-    void activarElSegundoFactorExigeUnCodigoValidoYEntregaDiezCodigosDeRespaldo() throws Exception {
+    void enablingTheSecondFactorNeedsAValidCodeAndGivesTenBackupCodes() throws Exception {
         TotpSecretEntity rec = registro(false);
         when(repo.findById(userId)).thenReturn(Optional.of(rec));
         when(crypto.decrypt("enc")).thenReturn(SECRET);
@@ -89,7 +89,7 @@ class Cov03TotpBackupCodesTest {
     }
 
     @Test
-    void losCodigosDeRespaldoNuncaSeGuardanEnClaro() throws Exception {
+    void backupCodesAreNeverStoredInPlainText() throws Exception {
         // Si se guardaran tal cual, quien leyera la tabla entraría en cualquier cuenta con 2FA.
         TotpSecretEntity rec = registro(false);
         when(repo.findById(userId)).thenReturn(Optional.of(rec));
@@ -105,7 +105,7 @@ class Cov03TotpBackupCodesTest {
     }
 
     @Test
-    void noSePuedeActivarDosVecesElSegundoFactor() {
+    void theSecondFactorCannotBeEnabledTwice() {
         when(repo.findById(userId)).thenReturn(Optional.of(registro(true)));
 
         assertThatThrownBy(() -> service.verifyAndEnable(userId, "123456", "good", null))
@@ -113,7 +113,7 @@ class Cov03TotpBackupCodesTest {
     }
 
     @Test
-    void noSePuedeActivarSinHaberPedidoAntesElCodigoQr() {
+    void itCannotBeEnabledWithoutRequestingTheQrCodeFirst() {
         when(repo.findById(userId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.verifyAndEnable(userId, "123456", "good", null))
@@ -121,41 +121,41 @@ class Cov03TotpBackupCodesTest {
     }
 
     @Test
-    void repetirLaPreparacionReutilizaLaMismaFilaYDejaElSegundoFactorApagado() {
+    void repeatingSetupReusesTheRowAndLeavesTheSecondFactorOff() {
         // Crear una fila nueva por cada QR dejaría secretos huérfanos y podría activar el que no es.
-        TotpSecretEntity previo = registro(false);
+        TotpSecretEntity previous = registro(false);
         when(userRepo.findById(userId)).thenReturn(Optional.of(UserEntity.builder().email("u@x.com").build()));
-        when(repo.findById(userId)).thenReturn(Optional.of(previo));
+        when(repo.findById(userId)).thenReturn(Optional.of(previous));
         when(crypto.encrypt(anyString())).thenReturn("enc2");
 
         TotpService.SetupResult res = service.setup(userId, "good", null);
 
         assertThat(res.otpauthUrl()).contains("digits=6").contains("period=30").contains("u%40x.com");
-        assertThat(previo.getSecretEnc()).isEqualTo("enc2");
-        assertThat(previo.isEnabled()).isFalse();
-        verify(repo).save(previo);
+        assertThat(previous.getSecretEnc()).isEqualTo("enc2");
+        assertThat(previous.isEnabled()).isFalse();
+        verify(repo).save(previous);
     }
 
     /* ==================== códigos de respaldo ==================== */
 
     @Test
-    void unCodigoDeRespaldoSoloSirveUnaVez() throws Exception {
+    void aBackupCodeWorksOnlyOnce() throws Exception {
         String codigo = "ABCDE-FGHIJ";
         String hash = new BCryptPasswordEncoder(10).encode(codigo);
         TotpSecretEntity rec = registro(true);
         rec.setRecoveryCodesHash("[\"" + hash + "\"]");
         when(repo.findByIdForUpdate(userId)).thenReturn(Optional.of(rec));
-        List<String> guardados = new ArrayList<>(List.of(hash));
-        when(mapper.readValue(anyString(), eq(List.class))).thenReturn(guardados);
+        List<String> stored = new ArrayList<>(List.of(hash));
+        when(mapper.readValue(anyString(), eq(List.class))).thenReturn(stored);
         when(mapper.writeValueAsString(any())).thenReturn("[null]");
 
         assertThat(service.consumeBackupCode(userId, codigo)).isTrue();
-        assertThat(guardados).containsExactly((String) null); // el hash se anula al gastarse
+        assertThat(stored).containsExactly((String) null); // el hash se anula al gastarse
         assertThat(service.consumeBackupCode(userId, codigo)).isFalse();
     }
 
     @Test
-    void sinSegundoFactorActivoLosCodigosDeRespaldoNoValen() {
+    void withoutAnActiveSecondFactorBackupCodesDoNotWork() {
         when(repo.findById(userId)).thenReturn(Optional.empty());
         assertThat(service.consumeBackupCode(userId, "ABCDE-FGHIJ")).isFalse();
 
@@ -164,7 +164,7 @@ class Cov03TotpBackupCodesTest {
     }
 
     @Test
-    void sinCodigosGeneradosTodaviaNoSePuedeConsumirNinguno() {
+    void withNoCodesGeneratedYetNoneCanBeConsumed() {
         TotpSecretEntity rec = registro(true);
         rec.setRecoveryCodesHash(null);
         when(repo.findById(userId)).thenReturn(Optional.of(rec));
@@ -174,7 +174,7 @@ class Cov03TotpBackupCodesTest {
     }
 
     @Test
-    void unaListaDeCodigosCorruptaSeRechazaSinTumbarElLogin() throws Exception {
+    void aCorruptCodeListIsRejectedWithoutBreakingLogin() throws Exception {
         // Es la puerta de entrada de alguien que ya no tiene el móvil: un JSON roto no puede propagarse
         // como error 500 del login.
         TotpSecretEntity rec = registro(true);
@@ -186,21 +186,21 @@ class Cov03TotpBackupCodesTest {
     }
 
     @Test
-    void regenerarLosCodigosInvalidaLosAnterioresYEntregaDiezNuevos() throws Exception {
+    void regeneratingCodesInvalidatesThePreviousOnesAndGivesTenNew() throws Exception {
         TotpSecretEntity rec = registro(true);
         rec.setRecoveryCodesHash("[\"viejo\"]");
         when(repo.findById(userId)).thenReturn(Optional.of(rec));
         when(mapper.writeValueAsString(any())).thenReturn("[\"nuevo\"]");
 
-        List<String> codigos = service.regenerateBackupCodes(userId, "good", null);
+        List<String> codes = service.regenerateBackupCodes(userId, "good", null);
 
-        assertThat(codigos).hasSize(10).doesNotHaveDuplicates();
+        assertThat(codes).hasSize(10).doesNotHaveDuplicates();
         assertThat(rec.getRecoveryCodesHash()).isEqualTo("[\"nuevo\"]");
         verify(repo).save(rec);
     }
 
     @Test
-    void noSePuedenRegenerarCodigosSiElSegundoFactorNoEstaActivo() {
+    void codesCannotBeRegeneratedIfTheSecondFactorIsNotActive() {
         when(repo.findById(userId)).thenReturn(Optional.of(registro(false)));
         assertThatThrownBy(() -> service.regenerateBackupCodes(userId, "good", null))
                 .isInstanceOf(BusinessException.class);
@@ -213,7 +213,7 @@ class Cov03TotpBackupCodesTest {
     /* ==================== estado y desactivación ==================== */
 
     @Test
-    void elEstadoDelSegundoFactorSeLeeDelRegistroYNoSeSuponeActivo() {
+    void secondFactorStatusIsReadFromTheRecordAndNotAssumedActive() {
         when(repo.findById(userId)).thenReturn(Optional.empty());
         assertThat(service.isEnabled(userId)).isFalse();
 
@@ -225,7 +225,7 @@ class Cov03TotpBackupCodesTest {
     }
 
     @Test
-    void desactivarBorraElSecretoParaQueNoQuedeUtilizable() {
+    void disablingErasesTheSecretSoItIsNoLongerUsable() {
         service.disable(userId);
 
         verify(repo).deleteById(userId);
@@ -257,11 +257,11 @@ class Cov03TotpBackupCodesTest {
     }
 
     private static byte[] base32Decode(String s) {
-        String limpio = s.toUpperCase().replaceAll("[^A-Z2-7]", "");
+        String cleaned = s.toUpperCase().replaceAll("[^A-Z2-7]", "");
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         int bits = 0;
         int value = 0;
-        for (char c : limpio.toCharArray()) {
+        for (char c : cleaned.toCharArray()) {
             int idx = BASE32.indexOf(c);
             if (idx < 0) {
                 continue;

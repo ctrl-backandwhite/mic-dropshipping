@@ -18,7 +18,7 @@ import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.DomainException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
-import com.nx036.dropshipping.common.application.service.EfectosTrasCommit;
+import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
@@ -118,7 +118,7 @@ class PaymentInitiationTest {
                 auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
                 stockService, mock(SupplierPurchaseService.class), opsAlertService, mock(OrderChargeService.class),
-                mock(CartService.class), mock(NotificationUseCase.class), new EfectosTrasCommit(null));
+                mock(CartService.class), mock(NotificationUseCase.class), new AfterCommitEffects(null));
     }
 
     /** Pedido de 2 × 40,00 $ + 10,00 $ de envío + 5,40 $ de impuesto = 95,40 $. */
@@ -178,7 +178,7 @@ class PaymentInitiationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"CANCELLED", "REFUNDED", "PAID", "FORWARDED", "SHIPPED", "DELIVERED"})
-    void soloSeCobraUnPedidoPorPagar(String status) {
+    void onlyAnOrderAwaitingPaymentIsCharged(String status) {
         order(OrderStatus.valueOf(status), 9540);
 
         assertThatThrownBy(() -> subject.initiateOrderPayment(orderId, userId, PaymentMethod.CARD, "k1"))
@@ -188,7 +188,7 @@ class PaymentInitiationTest {
     }
 
     @Test
-    void noSeCobraPorDebajoDelMinimoDeLaPasarela() {
+    void noChargeBelowTheGatewayMinimum() {
         // Por debajo de 1,00 $ Stripe cobra más de comisión que el importe; el intento sólo genera ruido.
         order(OrderStatus.AWAITING_PAYMENT, 99);
 
@@ -197,13 +197,13 @@ class PaymentInitiationTest {
     }
 
     @Test
-    void sinMetodoDePagoNoSeLlegaAConsultarElPedido() {
+    void withoutPaymentMethodTheOrderIsNotEvenQueried() {
         assertThatThrownBy(() -> subject.initiateOrderPayment(orderId, userId, null, "k1"))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("paymentMethod required");
     }
 
     @Test
-    void noSeCobraUnPedidoDeUnUsuarioQueNoExiste() {
+    void anOrderOfANonexistentUserIsNotCharged() {
         order(OrderStatus.AWAITING_PAYMENT, 9540);
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
 
@@ -214,7 +214,7 @@ class PaymentInitiationTest {
     }
 
     @Test
-    void unPedidoInexistenteNoAbreUnCobro() {
+    void aMissingOrderOpensNoCharge() {
         when(orderRepository.findById(orderId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> subject.initiateOrderPayment(orderId, userId, PaymentMethod.CARD, "k1"))
@@ -224,16 +224,16 @@ class PaymentInitiationTest {
     // ------------------------------------------------------------ idempotencia
 
     @Test
-    void reintentarConLaMismaClaveDevuelveElCobroYaAbiertoSinLlamarALaPasarela() {
+    void retryingWithSameKeyReturnsTheOpenChargeWithoutCallingGateway() {
         // Sin esto, un doble clic en "Pagar" abre dos sesiones de cobro para el mismo pedido.
-        Payment ya = new Payment();
-        ya.setId(UUID.randomUUID());
+        Payment existing = new Payment();
+        existing.setId(UUID.randomUUID());
         // De quién es el cobro importa: la reutilización por clave es solo para quien lo abrió.
-        ya.setUserId(userId);
-        ya.setStatus(PaymentStatus.REQUIRES_ACTION);
-        when(paymentRepository.findByIdempotencyKey("k1")).thenReturn(Optional.of(ya));
+        existing.setUserId(userId);
+        existing.setStatus(PaymentStatus.REQUIRES_ACTION);
+        when(paymentRepository.findByIdempotencyKey("k1")).thenReturn(Optional.of(existing));
 
-        assertThat(useCase().initiateOrderPayment(orderId, userId, PaymentMethod.CARD, "k1")).isSameAs(ya);
+        assertThat(useCase().initiateOrderPayment(orderId, userId, PaymentMethod.CARD, "k1")).isSameAs(existing);
 
         verify(gateway, never()).initiate(any());
         verify(paymentRepository, never()).save(any());
@@ -242,7 +242,7 @@ class PaymentInitiationTest {
     // ------------------------------------------------------------ importe y divisa
 
     @Test
-    void elImporteACobrarSeSumaLineaALineaMasEnvioEImpuesto() {
+    void amountToChargeIsSummedLineByLinePlusShippingAndTax() {
         CurrencyHolder.set("USD");
         order(OrderStatus.AWAITING_PAYMENT, 9540);
         happyGateway();
@@ -255,7 +255,7 @@ class PaymentInitiationTest {
     }
 
     @Test
-    void conTarjetaYNavegandoEnEurosSeLiquidaEnEurosYNoEnDolares() {
+    void cardWhileBrowsingInEurosSettlesInEurosNotDollars() {
         CurrencyHolder.set("EUR");
         order(OrderStatus.AWAITING_PAYMENT, 9540);
         happyGateway();
@@ -269,7 +269,7 @@ class PaymentInitiationTest {
     }
 
     @Test
-    void conCriptoSeLiquidaEnUsdtIndependientementeDeLaDivisaQueSeNavegue() {
+    void cryptoSettlesInUsdtWhateverTheBrowsingCurrency() {
         CurrencyHolder.set("EUR");
         order(OrderStatus.AWAITING_PAYMENT, 9540);
         happyGateway();
@@ -281,7 +281,7 @@ class PaymentInitiationTest {
     }
 
     @Test
-    void conOtraDivisaDistintaDeEuroSeLiquidaEnDolares() {
+    void nonEuroCurrencySettlesInDollars() {
         CurrencyHolder.set("GBP");
         order(OrderStatus.AWAITING_PAYMENT, 9540);
         happyGateway();
@@ -293,7 +293,7 @@ class PaymentInitiationTest {
     // ------------------------------------------------------------ fallo de la pasarela
 
     @Test
-    void siLaPasarelaNoAbreElCobroSeAvisaAlResponsableYNoSeSilenciaElError() {
+    void ifGatewayDoesNotOpenTheChargeOwnerIsAlertedAndErrorNotSwallowed() {
         // Un fallo aquí no lo arregla el cliente: ese método de pago no está cobrando y se pierden ventas.
         CurrencyHolder.set("USD");
         order(OrderStatus.AWAITING_PAYMENT, 9540);

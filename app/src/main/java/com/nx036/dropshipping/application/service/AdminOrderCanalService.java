@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.domain.enums.ClaseDeBulto;
-import com.nx036.dropshipping.domain.enums.MotivoCanalNoAdmisible;
+import com.nx036.dropshipping.domain.enums.ParcelClass;
+import com.nx036.dropshipping.domain.enums.InadmissibleChannelReason;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
-import com.nx036.dropshipping.domain.enums.TipoDeLinea;
+import com.nx036.dropshipping.domain.enums.LineType;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentItemEntity;
@@ -17,7 +17,7 @@ import java.util.UUID;
 
 /**
  * Lo que el panel necesita saber del canal de un pedido, calculado con la MISMA función que cotiza y emite
- * ({@link CanalDelEnvio}): quién lo lleva, por qué línea, qué bultos salieron por qué canal y si hoy
+ * ({@link ShipmentChannel}): quién lo lleva, por qué línea, qué bultos salieron por qué canal y si hoy
  * podría salir.
  *
  * <p>Antes la ficha enseñaba el nombre O el código del canal, nunca los dos, no enseñaba el canal real de
@@ -37,8 +37,8 @@ public class AdminOrderCanalService {
      * @param motivo      por qué no, o nulo si es admisible
      * @param detalle     el motivo escrito para una persona
      */
-    public record CanalDelPedido(TipoDeLinea tipoDeLinea, boolean admisible, MotivoCanalNoAdmisible motivo,
-            String detalle) {
+    public record OrderChannel(LineType lineType, boolean admissible, InadmissibleChannelReason reason,
+            String detail) {
     }
 
     /**
@@ -46,28 +46,28 @@ public class AdminOrderCanalService {
      *
      * @param coincideConElCanal el canal del bulto es el del pedido; falso es lo que hay que ver
      */
-    public record BultoDelPedido(int sequenceNo, String carrier, String productCode, String trackingNumber,
-            String waybillNumber, String status, int weightGrams, int declaredValueCents, boolean coincideConElCanal) {
+    public record OrderParcel(int sequenceNo, String carrier, String productCode, String trackingNumber,
+            String waybillNumber, String status, int weightGrams, int declaredValueCents, boolean matchesChannel) {
     }
 
-    private final CanalDelEnvio canal;
-    private final OrderShipmentRepository bultos;
-    private final com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentItemRepository contenidos;
+    private final ShipmentChannel canal;
+    private final OrderShipmentRepository parcels;
+    private final com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentItemRepository contents;
 
     /** El canal del pedido y si hoy podría salir por él. */
-    public CanalDelPedido de(Order pedido) {
-        CanalDelEnvio.Verificacion verificacion = canal.verificaPedido(pedido);
-        return new CanalDelPedido(canal.tipoDeLinea(pedido), verificacion.admisible(), verificacion.motivo(),
-                verificacion.detalle());
+    public OrderChannel de(Order order) {
+        ShipmentChannel.Verification verificacion = canal.verifyOrder(order);
+        return new OrderChannel(canal.lineType(order), verificacion.admissible(), verificacion.reason(),
+                verificacion.detail());
     }
 
     /** Los bultos emitidos del pedido, en orden, cada uno con su canal real. */
     @Transactional(readOnly = true)
-    public List<BultoDelPedido> bultosDe(Order pedido) {
-        return bultos.findByOrderIdOrderBySequenceNoAsc(pedido.getId()).stream()
-                .map(b -> new BultoDelPedido(b.getSequenceNo(), b.getCarrier(), b.getProductCode(),
+    public List<OrderParcel> parcelsOf(Order order) {
+        return parcels.findByOrderIdOrderBySequenceNoAsc(order.getId()).stream()
+                .map(b -> new OrderParcel(b.getSequenceNo(), b.getCarrier(), b.getProductCode(),
                         b.getTrackingNumber(), b.getWaybillNumber(), b.getStatus(), b.getWeightGrams(),
-                        b.getDeclaredValueCents(), mismoCanal(pedido, b, claseDe(pedido, b))))
+                        b.getDeclaredValueCents(), sameChannel(order, b, classOf(order, b))))
                 .toList();
     }
 
@@ -78,22 +78,22 @@ public class AdminOrderCanalService {
      * por un canal que hoy no admitiría su mercancía llenaría el filtro de ruido y taparía lo que sí se
      * puede arreglar.
      */
-    public boolean tieneProblemaDeCanal(Order pedido) {
-        if (pedido.getStatus() == OrderStatus.CANCELLED || pedido.getStatus() == OrderStatus.REFUNDED
-                || (pedido.getTrackingNumber() != null && !pedido.getTrackingNumber().isBlank())) {
+    public boolean hasChannelProblem(Order order) {
+        if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.REFUNDED
+                || (order.getTrackingNumber() != null && !order.getTrackingNumber().isBlank())) {
             return false;
         }
-        return !canal.verificaPedido(pedido).admisible();
+        return !canal.verifyOrder(order).admissible();
     }
 
     /** La clase del bulto según lo que lleva; nula si el pedido no es dividido o no se puede saber. */
-    private ClaseDeBulto claseDe(Order pedido, OrderShipmentEntity bulto) {
-        if (pedido.getShippingGroups() == null || pedido.getShippingGroups().isEmpty() || bulto.getId() == null) {
+    private ParcelClass classOf(Order order, OrderShipmentEntity parcel) {
+        if (order.getShippingGroups() == null || order.getShippingGroups().isEmpty() || parcel.getId() == null) {
             return null;
         }
-        List<UUID> lineas = contenidos.findByShipmentId(bulto.getId()).stream()
+        List<UUID> lineas = contents.findByShipmentId(parcel.getId()).stream()
                 .map(OrderShipmentItemEntity::getOrderItemId).toList();
-        return lineas.isEmpty() ? null : canal.claseDeLineas(pedido, lineas);
+        return lineas.isEmpty() ? null : canal.classOfLines(order, lineas);
     }
 
     /**
@@ -101,16 +101,16 @@ public class AdminOrderCanalService {
      * bolsos salga por la línea de batería es una discrepancia aunque esa línea sea un canal del pedido. Si la clase no
      * se puede saber, vale el canal de cualquiera de los grupos.
      */
-    private static boolean mismoCanal(Order pedido, OrderShipmentEntity bulto, ClaseDeBulto clase) {
-        if (bulto.getProductCode() == null) {
+    private static boolean sameChannel(Order order, OrderShipmentEntity parcel, ParcelClass itemClass) {
+        if (parcel.getProductCode() == null) {
             return false;
         }
-        String emitido = bulto.getProductCode().trim();
-        if (pedido.getShippingGroups() != null && !pedido.getShippingGroups().isEmpty()) {
-            return pedido.getShippingGroups().stream().filter(g -> clase == null || g.clase() == clase)
+        String emitido = parcel.getProductCode().trim();
+        if (order.getShippingGroups() != null && !order.getShippingGroups().isEmpty()) {
+            return order.getShippingGroups().stream().filter(g -> itemClass == null || g.itemClass() == itemClass)
                     .anyMatch(g -> g.channelCode() != null && g.channelCode().trim().equalsIgnoreCase(emitido));
         }
-        return pedido.getShippingChannelCode() != null
-                && pedido.getShippingChannelCode().trim().equalsIgnoreCase(emitido);
+        return order.getShippingChannelCode() != null
+                && order.getShippingChannelCode().trim().equalsIgnoreCase(emitido);
     }
 }

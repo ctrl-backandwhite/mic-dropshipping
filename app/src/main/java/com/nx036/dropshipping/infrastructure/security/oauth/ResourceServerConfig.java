@@ -73,7 +73,7 @@ public class ResourceServerConfig {
             String issuer) {
         NimbusJwtDecoder decoder = (NimbusJwtDecoder) OAuth2AuthorizationServerConfiguration.jwtDecoder(jwkSource);
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer),
-                new RevocacionDelSujeto(revocation)));
+                new SubjectRevocation(revocation)));
         return decoder;
     }
 }

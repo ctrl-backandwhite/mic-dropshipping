@@ -122,7 +122,7 @@ class Cov09InboundShopWebhookControllerTest {
     // ---------------------------------------------------------------- autenticación
 
     @Test
-    void unaTiendaDesconocidaNoPuedeMeterPedidos() {
+    void anUnknownStoreCannotPushOrders() {
         when(shopRepo.findById(shopId)).thenReturn(Optional.empty());
         byte[] raw = bytes("{}");
 
@@ -130,7 +130,7 @@ class Cov09InboundShopWebhookControllerTest {
     }
 
     @Test
-    void sinSecretoConfiguradoLaTiendaNoPuedeFirmarNadaYSeRechaza() {
+    void withoutConfiguredSecretTheStoreCannotSignAnythingAndIsRejected() {
         // Sin secreto no hay nada contra lo que verificar: aceptar el pedido sería aceptarlo sin firma.
         shop(null);
         byte[] raw = bytes(canonico());
@@ -142,7 +142,7 @@ class Cov09InboundShopWebhookControllerTest {
     }
 
     @Test
-    void unaFirmaQueNoCuadraConElCuerpoNoCreaPedido() {
+    void aSignatureNotMatchingTheBodyCreatesNoOrder() {
         shop(SECRET);
         byte[] raw = bytes(canonico());
 
@@ -155,7 +155,7 @@ class Cov09InboundShopWebhookControllerTest {
     // ---------------------------------------------------------------- cuerpos que no se entienden
 
     @Test
-    void unCuerpoQueNoEsUnObjetoJsonSeRechazaConPeticionIncorrecta() {
+    void aBodyThatIsNotAJsonObjectIsRejectedAsBadRequest() {
         // Una lista o un número suelto no se pueden recorrer por clave: mejor 400 que reventar al leer.
         shop(SECRET);
 
@@ -164,7 +164,7 @@ class Cov09InboundShopWebhookControllerTest {
     }
 
     @Test
-    void unPedidoSinLineasSeRechaza() {
+    void anOrderWithoutLinesIsRejected() {
         shop(SECRET);
 
         ResponseEntity<OrderView> res = post("{\"shippingAddress\":{\"city\":\"Madrid\"}}", null);
@@ -174,7 +174,7 @@ class Cov09InboundShopWebhookControllerTest {
     }
 
     @Test
-    void unPedidoConLaListaDeLineasVaciaSeRechaza() {
+    void anOrderWithAnEmptyLineListIsRejected() {
         shop(SECRET);
 
         assertThat(post("{\"items\":[],\"shippingAddress\":{\"city\":\"Madrid\"}}", null).getStatusCode().value())
@@ -182,7 +182,7 @@ class Cov09InboundShopWebhookControllerTest {
     }
 
     @Test
-    void unPedidoSinDireccionDeEnvioSeRechazaAntesDeCrearlo() {
+    void anOrderWithoutShippingAddressIsRejectedBeforeCreatingIt() {
         // Dejarlo pasar solo aplaza el fallo hasta que el transportista pide destinatario: ya está cobrado.
         shop(SECRET);
 
@@ -194,7 +194,7 @@ class Cov09InboundShopWebhookControllerTest {
     }
 
     @Test
-    void unaLineaConUnSkuQueNoSabemosMapearDevuelveNoProcesable() {
+    void aLineWithASkuWeCannotMapReturnsUnprocessable() {
         // 422 y no 400: el cuerpo es correcto, lo que no sabemos es a qué producto nuestro corresponde.
         shop(SECRET);
         when(listingRepo.findByShopConnection_IdAndRemoteProductId(shopId, "SKU-DESCONOCIDO"))
@@ -211,7 +211,7 @@ class Cov09InboundShopWebhookControllerTest {
     }
 
     @Test
-    void unaLineaSinNingunIdentificadorDeProductoDevuelveNoProcesable() {
+    void aLineWithoutAnyProductIdentifierReturnsUnprocessable() {
         shop(SECRET);
 
         ResponseEntity<OrderView> res = post("""
@@ -224,7 +224,7 @@ class Cov09InboundShopWebhookControllerTest {
     // ---------------------------------------------------------------- pedido aceptado
 
     @Test
-    void unPedidoCanonicoFirmadoSeCreaAnombreDelDuenoDeLaTienda() {
+    void aSignedCanonicalOrderIsCreatedOnBehalfOfTheStoreOwner() {
         // El pedido tiene que quedar en la cuenta del dueño de la conexión, no huérfano.
         shop(SECRET);
         when(listingRepo.findByShopConnection_IdAndProduct_Id(shopId, productId))
@@ -241,7 +241,7 @@ class Cov09InboundShopWebhookControllerTest {
     }
 
     @Test
-    void laClaveDeIdempotenciaMandaSobreElIdDelPayload() {
+    void theIdempotencyKeyTakesPrecedenceOverThePayloadId() {
         // Es la que la tienda reenvía al reintentar: usar la del cuerpo duplicaría el pedido.
         shop(SECRET);
         when(listingRepo.findByShopConnection_IdAndProduct_Id(shopId, productId))
@@ -258,7 +258,7 @@ class Cov09InboundShopWebhookControllerTest {
     }
 
     @Test
-    void sinClaveDeIdempotenciaSeUsaElIdentificadorDelPayload() {
+    void withoutIdempotencyKeyThePayloadIdentifierIsUsed() {
         shop(SECRET);
         when(listingRepo.findByShopConnection_IdAndProduct_Id(shopId, productId))
                 .thenReturn(Optional.of(mock(ShopProductListingEntity.class)));
@@ -274,7 +274,7 @@ class Cov09InboundShopWebhookControllerTest {
     }
 
     @Test
-    void sinIdentificadorDeNingunTipoSeSintetizaUno() {
+    void withoutAnyIdentifierOneIsSynthesized() {
         shop(SECRET);
         when(listingRepo.findByShopConnection_IdAndProduct_Id(shopId, productId))
                 .thenReturn(Optional.of(mock(ShopProductListingEntity.class)));
@@ -287,7 +287,7 @@ class Cov09InboundShopWebhookControllerTest {
     }
 
     @Test
-    void elFormatoShopifySeLeeIgualQueElCanonico() {
+    void theShopifyFormatIsReadLikeTheCanonicalOne() {
         // line_items/shipping_address/zip/address1/country_code son la misma información con otra clave.
         shop(SECRET);
         ProductEntity product = new ProductEntity();
@@ -313,7 +313,7 @@ class Cov09InboundShopWebhookControllerTest {
     }
 
     @Test
-    void unSkuSinListadoSeResuelvePorElIdentificadorExternoDelCatalogo() {
+    void aSkuWithoutListingIsResolvedByTheCatalogExternalId() {
         shop(SECRET);
         ProductEntity product = new ProductEntity();
         product.setId(productId);
@@ -332,7 +332,7 @@ class Cov09InboundShopWebhookControllerTest {
     // ---------------------------------------------------------------- auto-listado (DROP-548)
 
     @Test
-    void unProductoVendidoQueNoEstabaPublicadoSeAutoListaEnLaTienda() {
+    void aSoldProductThatWasNotPublishedIsAutoListedInTheStore() {
         // Si no, el contador de "productos publicados" se queda a 0 mientras hay ventas reales.
         shop(SECRET);
         ProductEntity product = new ProductEntity();
@@ -349,7 +349,7 @@ class Cov09InboundShopWebhookControllerTest {
     }
 
     @Test
-    void unProductoYaPublicadoNoSeVuelveAListar() {
+    void anAlreadyPublishedProductIsNotListedAgain() {
         shop(SECRET);
         when(listingRepo.findByShopConnection_IdAndProduct_Id(shopId, productId))
                 .thenReturn(Optional.of(mock(ShopProductListingEntity.class)));
@@ -360,7 +360,7 @@ class Cov09InboundShopWebhookControllerTest {
     }
 
     @Test
-    void siElProductoNoExisteEnElCatalogoNoSeCreaListadoAlguno() {
+    void ifTheProductIsNotInTheCatalogNoListingIsCreated() {
         shop(SECRET);
         when(listingRepo.findByShopConnection_IdAndProduct_Id(shopId, productId)).thenReturn(Optional.empty());
         when(productRepo.findById(productId)).thenReturn(Optional.empty());
@@ -372,7 +372,7 @@ class Cov09InboundShopWebhookControllerTest {
 
     /** La misma petición reenviada tal cual da la MISMA referencia: con una al azar creaba otro pedido. */
     @Test
-    void sinIdentificadorElMismoCuerpoDaSiempreLaMismaReferencia() {
+    void withoutIdentifierTheSameBodyAlwaysGivesTheSameReference() {
         shop(SECRET);
         when(listingRepo.findByShopConnection_IdAndProduct_Id(shopId, productId))
                 .thenReturn(Optional.of(mock(ShopProductListingEntity.class)));

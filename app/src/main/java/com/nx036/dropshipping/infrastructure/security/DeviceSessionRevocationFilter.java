@@ -2,7 +2,7 @@ package com.nx036.dropshipping.infrastructure.security;
 
 import com.nx036.dropshipping.application.service.DeviceSessionService;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
-import com.nx036.dropshipping.common.infrastructure.security.IdiomaDeLaPeticion;
+import com.nx036.dropshipping.common.infrastructure.security.RequestLanguage;
 import com.nx036.dropshipping.infrastructure.security.jwt.UserTokenService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -36,7 +36,7 @@ public class DeviceSessionRevocationFilter extends OncePerRequestFilter {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         boolean authenticated = auth != null && auth.isAuthenticated()
                 && !(auth instanceof AnonymousAuthenticationToken);
-        if (authenticated && estaRevocado(auth, request)) {
+        if (authenticated && isRevoked(auth, request)) {
             // NO se invalida la sesión aquí. Se hacía, y rompía cualquier OTRA petición que la
             // compartiera: una ficha de producto lanza cinco a la vez, y las que ya estaban en vuelo
             // reventaban al terminar con «Session was invalidated». El daño no acababa ahí — el
@@ -53,7 +53,7 @@ public class DeviceSessionRevocationFilter extends OncePerRequestFilter {
             response.setContentType("application/json;charset=UTF-8");
             String code = ErrorCode.SESSION_REVOKED.name();
             response.getWriter().write("{\"code\":\"" + code + "\",\"message\":\""
-                    + ErrorCode.localize(code, IdiomaDeLaPeticion.de(request)) + "\"}");
+                    + ErrorCode.localize(code, RequestLanguage.de(request)) + "\"}");
             return;
         }
         chain.doFilter(request, response);
@@ -63,10 +63,10 @@ public class DeviceSessionRevocationFilter extends OncePerRequestFilter {
      * Manda el dispositivo que va FIRMADO en el testigo. La cookie y la cabecera las pone el cliente, así que solo se
      * miran con los testigos que no lo llevan: los emitidos antes del 22-dic-2026, que caducan a los 14 días.
      */
-    private boolean estaRevocado(Authentication auth, HttpServletRequest request) {
-        UUID dispositivo = UserTokenService.dispositivoDe(auth);
-        return dispositivo == null
+    private boolean isRevoked(Authentication auth, HttpServletRequest request) {
+        UUID device = UserTokenService.deviceOf(auth);
+        return device == null
                 ? deviceSessionService.isRevoked(request)
-                : deviceSessionService.estaCerrado(dispositivo);
+                : deviceSessionService.isClosed(device);
     }
 }

@@ -3,11 +3,11 @@ package com.nx036.dropshipping.infrastructure.security;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.infrastructure.security.ClientIpResolver;
-import com.nx036.dropshipping.common.infrastructure.security.GeolocalizacionDelCdn;
-import com.nx036.dropshipping.common.infrastructure.security.IdiomaDeLaPeticion;
-import com.nx036.dropshipping.common.infrastructure.security.RutaDeLaPeticion;
+import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
+import com.nx036.dropshipping.common.infrastructure.security.RequestLanguage;
+import com.nx036.dropshipping.common.infrastructure.security.RequestPath;
 import com.nx036.dropshipping.common.infrastructure.security.ratelimit.BucketFactory;
-import com.nx036.dropshipping.common.infrastructure.security.ratelimit.CubosEnMemoria;
+import com.nx036.dropshipping.common.infrastructure.security.ratelimit.InMemoryBuckets;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.ConsumptionProbe;
 import jakarta.servlet.FilterChain;
@@ -107,7 +107,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
      * la propia compilación, y con 100 peticiones por minuto no le caben más de unas quince fichas: el
      * resto se prerenderizaba con una página de error dentro y el build terminaba en verde.
      */
-    private static final String CABECERA_DE_COMPILACION = "X-Prerender-Token";
+    private static final String BUILD_HEADER = "X-Prerender-Token";
 
     /**
      * El testigo que trae esa compilación. VACÍO por defecto, o sea apagado: un entorno que no compila
@@ -122,15 +122,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private long buildCapacity = 1200;
 
     /** Techo de webhooks entrantes por IP, holgado: una plataforma manda los de muchas tiendas desde pocas. */
-    private static final int WEBHOOKS_POR_IP = 600;
+    private static final int WEBHOOKS_PER_IP = 600;
 
     private static final Pattern RESENA_POST = Pattern.compile("^/api/catalog/products/[^/]+/reviews$");
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /** Cubos en memoria de ESTA réplica: con tope y caducidad, para que nadie los haga crecer sin fin. */
-    private final CubosEnMemoria buckets = new CubosEnMemoria();
+    private final InMemoryBuckets buckets = new InMemoryBuckets();
     private final Supplier<JwtDecoder> decodificador;
-    private final GeolocalizacionDelCdn cdn;
+    private final CdnGeolocation cdn;
 
     /**
      * Inyección por constructor (java:S6813). Va anotado porque hay más constructores: con varios y ninguno
@@ -139,11 +139,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
      */
     @Autowired
     public RateLimitFilter(BucketFactory bucketFactory, ObjectProvider<JwtDecoder> decodificador,
-            GeolocalizacionDelCdn cdn) {
+            CdnGeolocation cdn) {
         this(bucketFactory, (Supplier<JwtDecoder>) decodificador::getIfAvailable, cdn);
     }
 
-    RateLimitFilter(BucketFactory bucketFactory, Supplier<JwtDecoder> decodificador, GeolocalizacionDelCdn cdn) {
+    RateLimitFilter(BucketFactory bucketFactory, Supplier<JwtDecoder> decodificador, CdnGeolocation cdn) {
         this.bucketFactory = bucketFactory;
         this.decodificador = decodificador;
         this.cdn = cdn;
@@ -151,7 +151,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     /** Sin factoría ni verificación de testigos: cubos propios y todo por IP. Lo usan las pruebas del filtro. */
     public RateLimitFilter() {
-        this(null, () -> null, new GeolocalizacionDelCdn());
+        this(null, () -> null, new CdnGeolocation());
     }
 
     @Override
@@ -161,19 +161,19 @@ public class RateLimitFilter extends OncePerRequestFilter {
             chain.doFilter(req, res);
             return;
         }
-        String path = RutaDeLaPeticion.de(req);
+        String path = RequestPath.de(req);
 
         // Freno BARATO y previo al cuerpo de la publicación de reseñas; luego sigue el flujo normal.
-        if (esPublicacionDeResena(req, path) && !aplicaFrenoPrevioDeResenas(req, res)) {
+        if (esPublicacionDeResena(req, path) && !applyReviewPreThrottle(req, res)) {
             return;
         }
 
         // El testigo solo se mira donde decide algo (socios y cupos por persona) y solo vale si la firma es
         // nuestra: un Bearer inventado lo escribe cualquiera y estrenaría un cubo en cada petición.
-        TestigoVerificado testigo = dependeDelTestigo(path) ? testigoVerificado(req).orElse(null) : null;
-        String plan = testigo != null && PAID.equalsIgnoreCase(testigo.plan()) ? PAID : SANDBOX;
+        VerifiedToken token = dependsOnToken(path) ? verifiedToken(req).orElse(null) : null;
+        String plan = token != null && PAID.equalsIgnoreCase(token.plan()) ? PAID : SANDBOX;
 
-        RateRule rule = esCompilacionInterna(req, path)
+        RateRule rule = isInternalBuild(req, path)
                 ? new RateRule("build.prerender", Scope.IP, buildCapacity, Duration.ofMinutes(1))
                 : ruleFor(path, plan);
         if (rule == null) {
@@ -182,11 +182,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
         // El identificador de tienda lo escribe quien llama: primero el cupo de su IP, y solo si pasa se le abre (o
         // se le cuenta) el cubo de la tienda. Así inventar identificadores no da cupo ni claves sin fin.
-        if (rule.scope == Scope.PATH_SEG_3 && !pasaElCupoDeWebhooksPorIp(req, res)) {
+        if (rule.scope == Scope.PATH_SEG_3 && !passesWebhookQuotaPerIp(req, res)) {
             return;
         }
-        String key = clave(rule, principal(req, path, rule, testigo));
-        ConsumptionProbe probe = consumir(key, rule);
+        String key = clave(rule, principal(req, path, rule, token));
+        ConsumptionProbe probe = consume(key, rule);
         long resetSeconds = Math.max(0, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
         res.setHeader("RateLimit-Limit", String.valueOf(rule.capacity));
         res.setHeader("RateLimit-Remaining", String.valueOf(Math.max(0, probe.getRemainingTokens())));
@@ -200,14 +200,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
     }
 
-    private boolean pasaElCupoDeWebhooksPorIp(HttpServletRequest req, HttpServletResponse res) throws IOException {
-        RateRule regla = new RateRule("inbound.shop.ip", Scope.IP, WEBHOOKS_POR_IP, Duration.ofMinutes(1));
-        ConsumptionProbe probe = consumir(clave(regla, "ip:" + clientIp(req)), regla);
+    private boolean passesWebhookQuotaPerIp(HttpServletRequest req, HttpServletResponse res) throws IOException {
+        RateRule rule = new RateRule("inbound.shop.ip", Scope.IP, WEBHOOKS_PER_IP, Duration.ofMinutes(1));
+        ConsumptionProbe probe = consume(clave(rule, "ip:" + clientIp(req)), rule);
         if (probe.isConsumed()) {
             return true;
         }
-        res.setHeader("X-RateLimit-Policy", regla.name);
-        rechaza(res, regla, probe);
+        res.setHeader("X-RateLimit-Policy", rule.name);
+        rechaza(res, rule, probe);
         return false;
     }
 
@@ -224,11 +224,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
      * Gasta un token del cubo de {@code key}. Usa el cupo distribuido (Redis, compartido entre réplicas) y,
      * si falla, DEGRADA al cubo local en lugar de abrir sin freno.
      */
-    private ConsumptionProbe consumir(String key, RateRule rule) {
+    private ConsumptionProbe consume(String key, RateRule rule) {
         try {
             Bucket bucket = bucketFactory != null
                     ? bucketFactory.resolve(key, rule.capacity, rule.period)
-                    : cuboLocal(key, rule);
+                    : localBucket(key, rule);
             return bucket.tryConsumeAndReturnRemaining(1);
         } catch (RuntimeException e) {
             // El cupo distribuido (Redis) ha fallado. NO se deja pasar sin freno —eso abriría la fuerza
@@ -237,7 +237,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // por réplica (más laxo con varias réplicas), pero SIGUE habiendo límite y el sitio no se cae.
             log.warn("::> [RATELIMIT] cupo distribuido no disponible para '{}', se degrada al cubo local: {}",
                     rule.name, e.toString());
-            return cuboLocal(key, rule).tryConsumeAndReturnRemaining(1);
+            return localBucket(key, rule).tryConsumeAndReturnRemaining(1);
         }
     }
 
@@ -253,27 +253,27 @@ public class RateLimitFilter extends OncePerRequestFilter {
      *
      * @return {@code false} si respondió 429 y la petición no debe seguir
      */
-    private boolean aplicaFrenoPrevioDeResenas(HttpServletRequest req, HttpServletResponse res) throws IOException {
-        RateRule regla = new RateRule("review.ip.pre", Scope.IP, 30, Duration.ofHours(1));
-        ConsumptionProbe probe = consumir(clave(regla, "ip:" + clientIp(req)), regla);
+    private boolean applyReviewPreThrottle(HttpServletRequest req, HttpServletResponse res) throws IOException {
+        RateRule rule = new RateRule("review.ip.pre", Scope.IP, 30, Duration.ofHours(1));
+        ConsumptionProbe probe = consume(clave(rule, "ip:" + clientIp(req)), rule);
         if (probe.isConsumed()) {
             return true;
         }
         long retryAfter = Math.max(1, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
         String code = ErrorCode.REVIEW_RATE_LIMITED.name();
-        Map<String, Object> cuerpo = new LinkedHashMap<>();
-        cuerpo.put("code", code);
-        cuerpo.put("message", ErrorCode.localize(code, IdiomaDeLaPeticion.de(req)));
-        cuerpo.put("details", List.of());
-        cuerpo.put("timestamp", ZonedDateTime.now(ZoneOffset.UTC).toString());
-        cuerpo.put("policy", regla.name);
-        cuerpo.put("retryAfterSeconds", retryAfter);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("code", code);
+        body.put("message", ErrorCode.localize(code, RequestLanguage.de(req)));
+        body.put("details", List.of());
+        body.put("timestamp", ZonedDateTime.now(ZoneOffset.UTC).toString());
+        body.put("policy", rule.name);
+        body.put("retryAfterSeconds", retryAfter);
         res.setStatus(429);
         res.setHeader("Retry-After", String.valueOf(retryAfter));
-        res.setHeader("X-RateLimit-Policy", regla.name);
+        res.setHeader("X-RateLimit-Policy", rule.name);
         res.setContentType("application/json");
         res.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        res.getWriter().write(JSON.writeValueAsString(cuerpo));
+        res.getWriter().write(JSON.writeValueAsString(body));
         return false;
     }
 
@@ -282,8 +282,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
      * la red de seguridad cuando el distribuido (Redis) falla: degradar aquí mantiene el freno por réplica
      * —el mismo que corre PRO sin RATELIMIT_REDIS— en lugar de abrir del todo.
      */
-    private Bucket cuboLocal(String key, RateRule rule) {
-        return buckets.cubo(key, rule.capacity, rule.period);
+    private Bucket localBucket(String key, RateRule rule) {
+        return buckets.bucket(key, rule.capacity, rule.period);
     }
 
     /**
@@ -381,7 +381,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
         // Public API used by the web SPA (catalog browse + navegación) — per IP. Anti-clonado: frena el
         // volcado masivo del catálogo/fichas sin molestar a un humano (una página son ~3-5 llamadas).
-        if (esCaminoDeEscaparate(path))
+        if (isStorefrontPath(path))
             return new RateRule("storefront.web", Scope.IP, 100, Duration.ofMinutes(1));
 
         return null;
@@ -392,7 +392,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
      * de la compilación— y por eso está aquí: si las dos listas se escribieran por separado acabarían
      * discrepando, y la que se quedara corta sería justamente la que decide qué se exime.
      */
-    private boolean esCaminoDeEscaparate(String path) {
+    private boolean isStorefrontPath(String path) {
         return path.startsWith("/api/catalog/") || path.startsWith("/api/search") || path.startsWith("/api/shipping/")
                 || path.startsWith("/api/currency/") || path.startsWith("/api/languages")
                 || path.startsWith("/api/warehouses") || path.startsWith("/api/academy/")
@@ -417,22 +417,22 @@ public class RateLimitFilter extends OncePerRequestFilter {
      * carácter distinto, y esa diferencia de tiempo es medible: se puede adivinar el testigo letra a
      * letra.
      */
-    private boolean esCompilacionInterna(HttpServletRequest req, String path) {
+    private boolean isInternalBuild(HttpServletRequest req, String path) {
         if (buildToken == null || buildToken.isBlank() || !"GET".equalsIgnoreCase(req.getMethod())) {
             return false;
         }
-        String presentado = req.getHeader(CABECERA_DE_COMPILACION);
-        if (presentado == null) {
+        String presented = req.getHeader(BUILD_HEADER);
+        if (presented == null) {
             return false;
         }
-        return MessageDigest.isEqual(presentado.getBytes(StandardCharsets.UTF_8),
-                buildToken.getBytes(StandardCharsets.UTF_8)) && esCaminoDeEscaparate(path);
+        return MessageDigest.isEqual(presented.getBytes(StandardCharsets.UTF_8),
+                buildToken.getBytes(StandardCharsets.UTF_8)) && isStorefrontPath(path);
     }
 
     /** A quién se le cuenta. Sin testigo verificado, a la IP: es lo único que quien llama no elige. */
-    private String principal(HttpServletRequest req, String path, RateRule rule, TestigoVerificado testigo) {
+    private String principal(HttpServletRequest req, String path, RateRule rule, VerifiedToken token) {
         return switch (rule.scope) {
-            case PARTNER -> testigo != null ? "client:" + testigo.sub() : "ip:" + clientIp(req);
+            case PARTNER -> token != null ? "client:" + token.sub() : "ip:" + clientIp(req);
             case PATH_SEG_3 -> {
                 String[] segs = path.split("/");
                 yield segs.length > 5 ? "shop:" + segs[5] : "ip:" + clientIp(req);
@@ -444,22 +444,22 @@ public class RateLimitFilter extends OncePerRequestFilter {
     /** Clave de longitud fija: el identificador viene de fuera y no decide cuánto ocupa en memoria o en Redis. */
     private static String clave(RateRule rule, String principal) {
         try {
-            byte[] resumen = MessageDigest.getInstance("SHA-256").digest(principal.getBytes(StandardCharsets.UTF_8));
-            return rule.name + ":" + rule.capacity + ":" + HexFormat.of().formatHex(resumen);
+            byte[] summary = MessageDigest.getInstance("SHA-256").digest(principal.getBytes(StandardCharsets.UTF_8));
+            return rule.name + ":" + rule.capacity + ":" + HexFormat.of().formatHex(summary);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
     }
 
-    private static boolean dependeDelTestigo(String path) {
+    private static boolean dependsOnToken(String path) {
         return path.startsWith("/api/v1/partner/") || "/api/chat".equals(path)
                 || "/api/catalog/cart-suggestions".equals(path);
     }
 
-    private record TestigoVerificado(String sub, String plan) {
+    private record VerifiedToken(String sub, String plan) {
     }
 
-    private Optional<TestigoVerificado> testigoVerificado(HttpServletRequest req) {
+    private Optional<VerifiedToken> verifiedToken(HttpServletRequest req) {
         String auth = req.getHeader("Authorization");
         JwtDecoder decoder = decodificador.get();
         if (auth == null || !auth.startsWith("Bearer ") || decoder == null) {
@@ -469,7 +469,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             Jwt jwt = decoder.decode(auth.substring(7));
             return jwt.getSubject() == null
                     ? Optional.empty()
-                    : Optional.of(new TestigoVerificado(jwt.getSubject(), jwt.getClaimAsString("plan")));
+                    : Optional.of(new VerifiedToken(jwt.getSubject(), jwt.getClaimAsString("plan")));
         } catch (JwtException e) {
             return Optional.empty();
         }
@@ -488,7 +488,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 planTiered("partner.orders.write", "/api/v1/partner/orders/**", PER_CLIENT_ID_JWT_SUB),
                 planTiered("partner.shop.sync", "/api/v1/partner/shop/**", PER_CLIENT_ID_JWT_SUB),
                 policy("inbound.shop", "/api/v1/integrations/shops/{id}/**", "per shopConnection id", 240, "1m"),
-                policy("inbound.shop.ip", "/api/v1/integrations/shops/**", PER_IP, WEBHOOKS_POR_IP, "1m"),
+                policy("inbound.shop.ip", "/api/v1/integrations/shops/**", PER_IP, WEBHOOKS_PER_IP, "1m"),
                 policy("storefront", "/api/v1/rate-limits, /api/v1/invoices", PER_IP, 60, "1m"),
                 policy("storefront.web", "/api/catalog/**, /api/search, ... (navegación pública)", PER_IP, 100, "1m"),
                 policy("review.ip.pre", "POST /api/catalog/products/{id}/reviews (antes del cuerpo)", PER_IP, 30, "1h"),

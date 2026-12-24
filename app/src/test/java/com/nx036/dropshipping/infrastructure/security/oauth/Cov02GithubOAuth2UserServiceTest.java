@@ -70,117 +70,117 @@ class Cov02GithubOAuth2UserServiceTest {
         return b.build();
     }
 
-    private static OAuth2UserRequest peticion(ClientRegistration registro) {
+    private static OAuth2UserRequest peticion(ClientRegistration record) {
         OAuth2AccessToken token = new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, TOKEN, Instant.now(),
                 Instant.now().plusSeconds(3600));
-        return new OAuth2UserRequest(registro, token);
+        return new OAuth2UserRequest(record, token);
     }
 
-    private void delegaEn(Map<String, Object> atributos) {
-        OAuth2User usuario = new DefaultOAuth2User(List.of(new SimpleGrantedAuthority("ROLE_USER")), atributos, "id");
-        when(delegate.loadUser(any(OAuth2UserRequest.class))).thenReturn(usuario);
+    private void delegatesTo(Map<String, Object> attributes) {
+        OAuth2User user = new DefaultOAuth2User(List.of(new SimpleGrantedAuthority("ROLE_USER")), attributes, "id");
+        when(delegate.loadUser(any(OAuth2UserRequest.class))).thenReturn(user);
     }
 
-    private void githubResponde(String json) {
+    private void githubReplies(String json) {
         github.expect(requestTo(EMAILS_URL)).andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + TOKEN))
                 .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
     }
 
     @Test
-    void conOtroProveedorElPerfilSeDevuelveIntacto() {
+    void withAnotherProviderTheProfileIsReturnedUntouched() {
         // Google ya trae email verificado en el propio perfil: aquí no se toca nada.
-        delegaEn(Map.of("id", 42, "email", "ana@gmail.com"));
+        delegatesTo(Map.of("id", 42, "email", "ana@gmail.com"));
 
-        OAuth2User usuario = service.loadUser(peticion(registro("google", "sub")));
+        OAuth2User user = service.loadUser(peticion(registro("google", "sub")));
 
-        assertThat(usuario.<Object>getAttribute("email")).isEqualTo("ana@gmail.com");
-        assertThat(usuario.<Object>getAttribute("email_verified")).isNull();
+        assertThat(user.<Object>getAttribute("email")).isEqualTo("ana@gmail.com");
+        assertThat(user.<Object>getAttribute("email_verified")).isNull();
     }
 
     @Test
-    void seEligeElCorreoPrimarioVerificadoAunqueHayaOtrosVerificados() {
-        delegaEn(Map.of("id", 42, "login", "ana"));
-        githubResponde("""
+    void theVerifiedPrimaryEmailIsChosenEvenIfOthersAreVerified() {
+        delegatesTo(Map.of("id", 42, "login", "ana"));
+        githubReplies("""
                 [{"email":"otro@nx.com","primary":false,"verified":true},
                  {"email":"principal@nx.com","primary":true,"verified":true}]
                 """);
 
-        OAuth2User usuario = service.loadUser(peticion(registro("github", "id")));
+        OAuth2User user = service.loadUser(peticion(registro("github", "id")));
 
-        assertThat(usuario.<Object>getAttribute("email")).isEqualTo("principal@nx.com");
-        assertThat(usuario.<Object>getAttribute("email_verified")).isEqualTo(Boolean.TRUE);
+        assertThat(user.<Object>getAttribute("email")).isEqualTo("principal@nx.com");
+        assertThat(user.<Object>getAttribute("email_verified")).isEqualTo(Boolean.TRUE);
         github.verify();
     }
 
     @Test
-    void sinPrimarioValeCualquierCorreoVerificado() {
+    void withoutAPrimaryAnyVerifiedEmailWorks() {
         // Hay cuentas de GitHub sin correo marcado como primario; sin este respaldo el alta fallaría.
-        delegaEn(Map.of("id", 42));
-        githubResponde("""
+        delegatesTo(Map.of("id", 42));
+        githubReplies("""
                 [{"email":"sinverificar@nx.com","primary":true,"verified":false},
                  {"email":"verificado@nx.com","primary":false,"verified":true}]
                 """);
 
-        OAuth2User usuario = service.loadUser(peticion(registro("github", "id")));
+        OAuth2User user = service.loadUser(peticion(registro("github", "id")));
 
-        assertThat(usuario.<Object>getAttribute("email")).isEqualTo("verificado@nx.com");
-        assertThat(usuario.<Object>getAttribute("email_verified")).isEqualTo(Boolean.TRUE);
+        assertThat(user.<Object>getAttribute("email")).isEqualTo("verificado@nx.com");
+        assertThat(user.<Object>getAttribute("email_verified")).isEqualTo(Boolean.TRUE);
     }
 
     @Test
-    void sinNingunCorreoVerificadoSeUsaElPublicoPeroMarcadoComoNoVerificado() {
+    void withNoVerifiedEmailThePublicOneIsUsedButMarkedUnverified() {
         // El manejador de éxito rechaza los no verificados: la marca es la que evita el alta.
-        delegaEn(Map.of("id", 42, "email", "publico@nx.com"));
-        githubResponde("""
+        delegatesTo(Map.of("id", 42, "email", "publico@nx.com"));
+        githubReplies("""
                 [{"email":"sinverificar@nx.com","primary":true,"verified":false}]
                 """);
 
-        OAuth2User usuario = service.loadUser(peticion(registro("github", "id")));
+        OAuth2User user = service.loadUser(peticion(registro("github", "id")));
 
-        assertThat(usuario.<Object>getAttribute("email")).isEqualTo("publico@nx.com");
-        assertThat(usuario.<Object>getAttribute("email_verified")).isEqualTo(Boolean.FALSE);
+        assertThat(user.<Object>getAttribute("email")).isEqualTo("publico@nx.com");
+        assertThat(user.<Object>getAttribute("email_verified")).isEqualTo(Boolean.FALSE);
     }
 
     @Test
-    void siGithubNoRespondeSeCaeAlCorreoPublicoSinRomperElLogin() {
-        delegaEn(Map.of("id", 42, "email", "publico@nx.com"));
+    void ifGithubDoesNotRespondThePublicEmailIsUsedWithoutBreakingLogin() {
+        delegatesTo(Map.of("id", 42, "email", "publico@nx.com"));
         github.expect(requestTo(EMAILS_URL)).andRespond(withServerError());
 
-        OAuth2User usuario = service.loadUser(peticion(registro("github", "id")));
+        OAuth2User user = service.loadUser(peticion(registro("github", "id")));
 
-        assertThat(usuario.<Object>getAttribute("email")).isEqualTo("publico@nx.com");
-        assertThat(usuario.<Object>getAttribute("email_verified")).isEqualTo(Boolean.FALSE);
+        assertThat(user.<Object>getAttribute("email")).isEqualTo("publico@nx.com");
+        assertThat(user.<Object>getAttribute("email_verified")).isEqualTo(Boolean.FALSE);
     }
 
     @Test
-    void sinCorreoNiVerificadoNiPublicoElAtributoQuedaNuloYNoVerificado() {
-        delegaEn(Map.of("id", 42));
-        githubResponde("[]");
+    void withNoVerifiedNorPublicEmailTheAttributeIsNullAndUnverified() {
+        delegatesTo(Map.of("id", 42));
+        githubReplies("[]");
 
-        OAuth2User usuario = service.loadUser(peticion(registro("github", "id")));
+        OAuth2User user = service.loadUser(peticion(registro("github", "id")));
 
-        assertThat(usuario.<Object>getAttribute("email")).isNull();
-        assertThat(usuario.<Object>getAttribute("email_verified")).isEqualTo(Boolean.FALSE);
+        assertThat(user.<Object>getAttribute("email")).isNull();
+        assertThat(user.<Object>getAttribute("email_verified")).isEqualTo(Boolean.FALSE);
     }
 
     @Test
-    void siElRegistroNoDeclaraAtributoDeNombreSeUsaIdComoRespaldo() {
+    void ifTheRegistrationDeclaresNoNameAttributeIdIsTheFallback() {
         // Sin respaldo, un registro mal configurado haría reventar el constructor de DefaultOAuth2User.
-        delegaEn(Map.of("id", 42));
-        githubResponde("[]");
+        delegatesTo(Map.of("id", 42));
+        githubReplies("[]");
 
-        OAuth2User usuario = service.loadUser(peticion(registro("github", null)));
+        OAuth2User user = service.loadUser(peticion(registro("github", null)));
 
-        assertThat(usuario.getName()).isEqualTo("42");
+        assertThat(user.getName()).isEqualTo("42");
     }
 
     @Test
-    void lasAutoridadesDelDelegadoSeConservan() {
-        delegaEn(Map.of("id", 42));
-        githubResponde("[]");
+    void theDelegateAuthoritiesAreKept() {
+        delegatesTo(Map.of("id", 42));
+        githubReplies("[]");
 
-        OAuth2User usuario = service.loadUser(peticion(registro("github", "id")));
+        OAuth2User user = service.loadUser(peticion(registro("github", "id")));
 
-        assertThat(usuario.getAuthorities()).extracting(Object::toString).containsExactly("ROLE_USER");
+        assertThat(user.getAuthorities()).extracting(Object::toString).containsExactly("ROLE_USER");
     }
 }

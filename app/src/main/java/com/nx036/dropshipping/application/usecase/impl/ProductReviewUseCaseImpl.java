@@ -80,31 +80,31 @@ public class ProductReviewUseCaseImpl implements ProductReviewUseCase {
     /**
      * No lleva {@code @Transactional}: las fotos se recodifican y se suben ANTES de abrir la transacción, para
      * no tener una conexión de la base retenida mientras se gasta CPU. Lo único transaccional es la
-     * escritura ({@link #persistir}).
+     * escritura ({@link #persist}).
      */
     @Override
-    public ProductReview create(UUID productId, ProductReview review, UUID userId, List<byte[]> fotos) {
+    public ProductReview create(UUID productId, ProductReview review, UUID userId, List<byte[]> photos) {
         if (!productRepo.existsById(productId)) {
             throw new NotFoundException("Product");
         }
         // Comprobación barata ANTES de tocar las fotos: un duplicado no cuesta CPU ni disco. La definitiva,
         // la que cubre la carrera de dos POST a la vez, se repite dentro de la transacción y bajo cerrojo.
         if (productReviewRepository.existsCustomerReview(productId, userId)) {
-            throw yaExiste();
+            throw alreadyExists();
         }
-        List<StoredReviewImage> guardadas = reviewImageStore.guardar(fotos);
-        return transactionTemplate.execute(status -> persistir(productId, review, userId, guardadas));
+        List<StoredReviewImage> storedOnes = reviewImageStore.save(photos);
+        return transactionTemplate.execute(status -> persist(productId, review, userId, storedOnes));
     }
 
-    private ProductReview persistir(UUID productId, ProductReview review, UUID userId,
-            List<StoredReviewImage> guardadas) {
+    private ProductReview persist(UUID productId, ProductReview review, UUID userId,
+            List<StoredReviewImage> storedOnes) {
         // Cerrojo por (producto, usuario) hasta el final de la transacción: dos POST simultáneos del mismo
         // usuario se serializan, y el segundo ve ya la reseña del primero. Sin índice único a propósito: en
         // PRE/PRO puede haber duplicados antiguos y la migración reventaría el arranque.
         jdbcTemplate.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> {
         }, productId + ":" + userId);
         if (productReviewRepository.existsCustomerReview(productId, userId)) {
-            throw yaExiste();
+            throw alreadyExists();
         }
         ProductEntity product = productRepo.findById(productId).orElseThrow(() -> new NotFoundException("Product"));
         // La reseña se ATA al usuario autenticado y el nombre/país los pone el SERVIDOR desde su perfil,
@@ -124,10 +124,10 @@ public class ProductReviewUseCaseImpl implements ProductReviewUseCase {
                         : "es")
                 // Escrita en la plataforma, no importada del proveedor. Sin compra verificada asociada aún.
                 .helpfulCount(0).verifiedPurchase(false).source(ReviewSource.CUSTOMER).approved(true).build();
-        for (int i = 0; i < guardadas.size(); i++) {
-            StoredReviewImage foto = guardadas.get(i);
-            entity.getImages().add(ProductReviewImageEntity.builder().review(entity).cdnUrl(foto.url())
-                    .width(foto.width()).height(foto.height()).position(i).build());
+        for (int i = 0; i < storedOnes.size(); i++) {
+            StoredReviewImage photo = storedOnes.get(i);
+            entity.getImages().add(ProductReviewImageEntity.builder().review(entity).cdnUrl(photo.url())
+                    .width(photo.width()).height(photo.height()).position(i).build());
         }
         ProductReviewEntity saved = reviewJpa.save(entity);
         recalcularValoracion(product);
@@ -148,11 +148,11 @@ public class ProductReviewUseCaseImpl implements ProductReviewUseCase {
     @Transactional
     public void hideImage(UUID reviewId, UUID imageId) {
         ProductReviewEntity entity = reviewJpa.findById(reviewId).orElseThrow(() -> new NotFoundException("Review"));
-        ProductReviewImageEntity foto = entity.getImages().stream().filter(i -> imageId.equals(i.getId())).findFirst()
+        ProductReviewImageEntity photo = entity.getImages().stream().filter(i -> imageId.equals(i.getId())).findFirst()
                 .orElseThrow(() -> new NotFoundException("Review image"));
         // Solo se marca: la fila queda y el objeto NO se borra del almacén. Lo nombra el hash del contenido y
         // puede compartirlo otra fila; borrarlo dejaría a esa otra apuntando a un objeto que no existe.
-        foto.setHidden(true);
+        photo.setHidden(true);
         reviewJpa.save(entity);
     }
 
@@ -168,7 +168,7 @@ public class ProductReviewUseCaseImpl implements ProductReviewUseCase {
         productRepo.save(product);
     }
 
-    private static ConflictException yaExiste() {
+    private static ConflictException alreadyExists() {
         return new ConflictException("REVIEW_ALREADY_EXISTS", List.of("El usuario ya reseñó este producto"));
     }
 }

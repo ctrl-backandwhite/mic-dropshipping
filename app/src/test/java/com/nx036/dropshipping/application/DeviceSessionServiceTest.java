@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.DeviceSessionService;
-import com.nx036.dropshipping.common.infrastructure.security.GeolocalizacionDelCdn;
+import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserSessionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserSessionRepository;
 import jakarta.servlet.http.Cookie;
@@ -48,10 +48,10 @@ class DeviceSessionServiceTest {
 
     /* Identificadores de dispositivo con la forma real: UUID sin guiones. El servicio descarta
      * cualquier otra cosa, porque el valor lo controla el cliente y acaba en la cabecera Set-Cookie. */
-    private static final String TOKEN_EXISTENTE = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
-    private static final String TOKEN_OTRO = "9988776655443322110011223344aabb";
-    private static final String TOKEN_UNO = "0123456789abcdef0123456789abcdef";
-    private static final String TOKEN_AJENO = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
+    private static final String EXISTING_TOKEN = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
+    private static final String OTHER_TOKEN = "9988776655443322110011223344aabb";
+    private static final String TOKEN_ONE = "0123456789abcdef0123456789abcdef";
+    private static final String FOREIGN_TOKEN = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
     private static final String TOKEN_ACTUAL = "ffeeddccbbaa00998877665544332211";
 
     @Mock
@@ -60,7 +60,7 @@ class DeviceSessionServiceTest {
     com.nx036.dropshipping.infrastructure.persistence.repository.WebSessionRepository webSessionRepository;
 
     @Spy
-    GeolocalizacionDelCdn cdn;
+    CdnGeolocation cdn;
 
     @InjectMocks
     DeviceSessionService service;
@@ -112,14 +112,14 @@ class DeviceSessionServiceTest {
     }
 
     @Test
-    void recordLogin_reutilizaLaFilaDelDispositivoYConservaSuIdentificador() {
+    void recordLogin_reusesTheDeviceRowAndKeepsItsIdentifier() {
         UUID userId = UUID.randomUUID();
-        UserSessionEntity existing = session(UUID.randomUUID(), userId, TOKEN_EXISTENTE,
+        UserSessionEntity existing = session(UUID.randomUUID(), userId, EXISTING_TOKEN,
                 Instant.now().minusSeconds(3600), null);
-        HttpServletRequest req = requestWith(TOKEN_EXISTENTE, "Mozilla/5.0 (iPhone) Safari", "2.2.2.2");
+        HttpServletRequest req = requestWith(EXISTING_TOKEN, "Mozilla/5.0 (iPhone) Safari", "2.2.2.2");
         when(req.getHeader("X-Forwarded-For")).thenReturn(null);
         HttpServletResponse res = mock(HttpServletResponse.class);
-        when(repository.findByDeviceToken(TOKEN_EXISTENTE)).thenReturn(Optional.of(existing));
+        when(repository.findByDeviceToken(EXISTING_TOKEN)).thenReturn(Optional.of(existing));
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service.recordLogin(userId, req, res);
@@ -128,21 +128,21 @@ class DeviceSessionServiceTest {
         verify(repository).save(captor.capture());
         UserSessionEntity saved = captor.getValue();
         assertThat(saved).isSameAs(existing);
-        assertThat(saved.getDeviceToken()).isEqualTo(TOKEN_EXISTENTE);
+        assertThat(saved.getDeviceToken()).isEqualTo(EXISTING_TOKEN);
         assertThat(saved.getRevokedAt()).isNull();
         assertThat(saved.getDevice()).isEqualTo("Safari · iOS");
-        verify(res).addHeader(eq("Set-Cookie"), contains(TOKEN_EXISTENTE));
+        verify(res).addHeader(eq("Set-Cookie"), contains(EXISTING_TOKEN));
     }
 
     @Test
     void recordLogin_rotatesTokenWhenCookieBelongsToAnotherUser() {
         UUID userId = UUID.randomUUID();
         UUID otherUser = UUID.randomUUID();
-        UserSessionEntity foreign = session(UUID.randomUUID(), otherUser, TOKEN_AJENO, Instant.now(), null);
-        HttpServletRequest req = requestWith(TOKEN_AJENO, "Mozilla/5.0 (Android) Chrome", "3.3.3.3");
+        UserSessionEntity foreign = session(UUID.randomUUID(), otherUser, FOREIGN_TOKEN, Instant.now(), null);
+        HttpServletRequest req = requestWith(FOREIGN_TOKEN, "Mozilla/5.0 (Android) Chrome", "3.3.3.3");
         when(req.getHeader("X-Forwarded-For")).thenReturn(null);
         HttpServletResponse res = mock(HttpServletResponse.class);
-        when(repository.findByDeviceToken(TOKEN_AJENO)).thenReturn(Optional.of(foreign));
+        when(repository.findByDeviceToken(FOREIGN_TOKEN)).thenReturn(Optional.of(foreign));
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service.recordLogin(userId, req, res);
@@ -152,12 +152,12 @@ class DeviceSessionServiceTest {
         UserSessionEntity saved = captor.getValue();
         // a fresh row for the current user with a rotated token (not the foreign one)
         assertThat(saved.getUserId()).isEqualTo(userId);
-        assertThat(saved.getDeviceToken()).isNotEqualTo(TOKEN_AJENO);
+        assertThat(saved.getDeviceToken()).isNotEqualTo(FOREIGN_TOKEN);
         assertThat(saved).isNotSameAs(foreign);
     }
 
     @Test
-    void recordLogin_anotaLaIpQueAnadioElProxyYNoLaQueEscribioElCliente() {
+    void recordLogin_recordsTheIpAddedByTheProxyNotTheOneWrittenByTheClient() {
         UUID userId = UUID.randomUUID();
         HttpServletRequest req = requestWith(null, "Firefox", "127.0.0.1");
         when(req.getHeader("X-Forwarded-For")).thenReturn("10.0.0.1, 203.0.113.7");
@@ -177,7 +177,7 @@ class DeviceSessionServiceTest {
         UUID currentId = UUID.randomUUID();
         UUID otherId = UUID.randomUUID();
         UserSessionEntity current = session(currentId, userId, TOKEN_ACTUAL, Instant.now(), null);
-        UserSessionEntity other = session(otherId, userId, TOKEN_OTRO, Instant.now().minusSeconds(60), null);
+        UserSessionEntity other = session(otherId, userId, OTHER_TOKEN, Instant.now().minusSeconds(60), null);
         when(repository.findByUserIdAndRevokedAtIsNullOrderByLastSeenAtDesc(userId))
                 .thenReturn(List.of(current, other));
         HttpServletRequest req = requestWith(TOKEN_ACTUAL, "Chrome", "1.1.1.1");
@@ -196,14 +196,14 @@ class DeviceSessionServiceTest {
      * demás se cerraba la suya. Lo encontró sec_sesion.py el 22-dic-2026.
      */
     @Test
-    void list_elEquipoActualSaleDelTestigoYNoDeLaCookie() {
+    void list_theCurrentDeviceComesFromTheTokenNotTheCookie() {
         UUID userId = UUID.randomUUID();
         UserSessionEntity este = session(UUID.randomUUID(), userId, TOKEN_ACTUAL, Instant.now(), null);
-        UserSessionEntity otro = session(UUID.randomUUID(), userId, TOKEN_OTRO, Instant.now(), null);
-        when(repository.findByUserIdAndRevokedAtIsNullOrderByLastSeenAtDesc(userId)).thenReturn(List.of(este, otro));
+        UserSessionEntity other = session(UUID.randomUUID(), userId, OTHER_TOKEN, Instant.now(), null);
+        when(repository.findByUserIdAndRevokedAtIsNullOrderByLastSeenAtDesc(userId)).thenReturn(List.of(este, other));
 
         List<DeviceSessionService.SessionView> views = service.list(userId, este.getId(),
-                requestWith(TOKEN_OTRO, "Chrome", "1.1.1.1"));
+                requestWith(OTHER_TOKEN, "Chrome", "1.1.1.1"));
 
         assertThat(views).extracting(DeviceSessionService.SessionView::current).containsExactly(true, false);
     }
@@ -211,7 +211,7 @@ class DeviceSessionServiceTest {
     @Test
     void list_marksNoneCurrentWhenNoDeviceCookie() {
         UUID userId = UUID.randomUUID();
-        UserSessionEntity s = session(UUID.randomUUID(), userId, TOKEN_UNO, Instant.now(), null);
+        UserSessionEntity s = session(UUID.randomUUID(), userId, TOKEN_ONE, Instant.now(), null);
         when(repository.findByUserIdAndRevokedAtIsNullOrderByLastSeenAtDesc(userId)).thenReturn(List.of(s));
         HttpServletRequest req = requestWith(null, "Chrome", "1.1.1.1");
 
@@ -225,7 +225,7 @@ class DeviceSessionServiceTest {
     void revoke_setsRevokedAtAndSavesWhenSessionBelongsToUser() {
         UUID userId = UUID.randomUUID();
         UUID sessionId = UUID.randomUUID();
-        UserSessionEntity owned = session(sessionId, userId, TOKEN_UNO, Instant.now(), null);
+        UserSessionEntity owned = session(sessionId, userId, TOKEN_ONE, Instant.now(), null);
         when(repository.findById(sessionId)).thenReturn(Optional.of(owned));
 
         service.revoke(userId, sessionId);
@@ -238,7 +238,7 @@ class DeviceSessionServiceTest {
     void revoke_noOpWhenSessionBelongsToAnotherUser() {
         UUID userId = UUID.randomUUID();
         UUID sessionId = UUID.randomUUID();
-        UserSessionEntity foreign = session(sessionId, UUID.randomUUID(), TOKEN_UNO, Instant.now(), null);
+        UserSessionEntity foreign = session(sessionId, UUID.randomUUID(), TOKEN_ONE, Instant.now(), null);
         when(repository.findById(sessionId)).thenReturn(Optional.of(foreign));
 
         service.revoke(userId, sessionId);
@@ -268,19 +268,19 @@ class DeviceSessionServiceTest {
 
     @Test
     void isRevoked_trueWhenSessionForCookieIsRevoked() {
-        UserSessionEntity revoked = session(UUID.randomUUID(), UUID.randomUUID(), TOKEN_UNO, Instant.now(),
+        UserSessionEntity revoked = session(UUID.randomUUID(), UUID.randomUUID(), TOKEN_ONE, Instant.now(),
                 Instant.now());
-        when(repository.findByDeviceToken(TOKEN_UNO)).thenReturn(Optional.of(revoked));
-        HttpServletRequest req = requestWith(TOKEN_UNO, "Chrome", "1.1.1.1");
+        when(repository.findByDeviceToken(TOKEN_ONE)).thenReturn(Optional.of(revoked));
+        HttpServletRequest req = requestWith(TOKEN_ONE, "Chrome", "1.1.1.1");
 
         assertThat(service.isRevoked(req)).isTrue();
     }
 
     @Test
     void isRevoked_falseWhenSessionForCookieIsActive() {
-        UserSessionEntity active = session(UUID.randomUUID(), UUID.randomUUID(), TOKEN_UNO, Instant.now(), null);
-        when(repository.findByDeviceToken(TOKEN_UNO)).thenReturn(Optional.of(active));
-        HttpServletRequest req = requestWith(TOKEN_UNO, "Chrome", "1.1.1.1");
+        UserSessionEntity active = session(UUID.randomUUID(), UUID.randomUUID(), TOKEN_ONE, Instant.now(), null);
+        when(repository.findByDeviceToken(TOKEN_ONE)).thenReturn(Optional.of(active));
+        HttpServletRequest req = requestWith(TOKEN_ONE, "Chrome", "1.1.1.1");
 
         assertThat(service.isRevoked(req)).isFalse();
     }
@@ -304,7 +304,7 @@ class DeviceSessionServiceTest {
             "'NX036/0.1.0 (Android 14; sdk_gphone64_x86_64)',                          'App NX036 · Android'",
             "'NX036/0.1.0 (iOS 17.4; iPhone15,2)',                                      'App NX036 · iOS'",
             "'algo-que-no-reconocemos/1.0',                                             'Navegador'"})
-    void recordLogin_nombraElDispositivoSegunElOrdenDeComprobacion(String userAgent, String expected) {
+    void recordLogin_namesTheDeviceAccordingToTheCheckOrder(String userAgent, String expected) {
         HttpServletRequest req = requestWith(null, userAgent, "9.9.9.9");
         when(req.getHeader("X-Forwarded-For")).thenReturn(null);
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -322,21 +322,21 @@ class DeviceSessionServiceTest {
      * ninguna salía marcada como el propio teléfono.
      */
     @Test
-    void recordLogin_reutilizaLaFilaCuandoElDispositivoLlegaPorCabecera() {
+    void recordLogin_reusesTheRowWhenTheDeviceArrivesByHeader() {
         HttpServletRequest req = requestWith(null, "NX036/0.1.0 (Android 14)", "9.9.9.9");
-        when(req.getHeader(DeviceSessionService.DEVICE_HEADER)).thenReturn(TOKEN_EXISTENTE);
+        when(req.getHeader(DeviceSessionService.DEVICE_HEADER)).thenReturn(EXISTING_TOKEN);
         when(req.getHeader("X-Forwarded-For")).thenReturn(null);
         UUID userId = UUID.randomUUID();
-        UserSessionEntity existente = UserSessionEntity.builder().userId(userId).deviceToken(TOKEN_EXISTENTE)
+        UserSessionEntity existing = UserSessionEntity.builder().userId(userId).deviceToken(EXISTING_TOKEN)
                 .createdAt(Instant.now()).build();
-        when(repository.findByDeviceToken(TOKEN_EXISTENTE)).thenReturn(Optional.of(existente));
+        when(repository.findByDeviceToken(EXISTING_TOKEN)).thenReturn(Optional.of(existing));
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service.recordLogin(userId, req, mock(HttpServletResponse.class));
 
         ArgumentCaptor<UserSessionEntity> captor = ArgumentCaptor.forClass(UserSessionEntity.class);
         verify(repository).save(captor.capture());
-        assertThat(captor.getValue().getDeviceToken()).isEqualTo(TOKEN_EXISTENTE);
+        assertThat(captor.getValue().getDeviceToken()).isEqualTo(EXISTING_TOKEN);
         assertThat(captor.getValue().getDevice()).isEqualTo("App NX036 · Android");
     }
 
@@ -346,68 +346,68 @@ class DeviceSessionServiceTest {
      * que el aparato volvía a darse de alta en cada entrada y la lista crecía sin parar.
      */
     @Test
-    void recordLogin_adoptaElIdentificadorDeLaCabeceraLaPrimeraVez() {
+    void recordLogin_adoptsTheHeaderIdentifierTheFirstTime() {
         HttpServletRequest req = requestWith(null, "NX036/0.1.0 (Android 14)", "9.9.9.9");
-        when(req.getHeader(DeviceSessionService.DEVICE_HEADER)).thenReturn(TOKEN_UNO);
+        when(req.getHeader(DeviceSessionService.DEVICE_HEADER)).thenReturn(TOKEN_ONE);
         when(req.getHeader("X-Forwarded-For")).thenReturn(null);
-        when(repository.findByDeviceToken(TOKEN_UNO)).thenReturn(Optional.empty());
+        when(repository.findByDeviceToken(TOKEN_ONE)).thenReturn(Optional.empty());
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service.recordLogin(UUID.randomUUID(), req, mock(HttpServletResponse.class));
 
         ArgumentCaptor<UserSessionEntity> captor = ArgumentCaptor.forClass(UserSessionEntity.class);
         verify(repository).save(captor.capture());
-        assertThat(captor.getValue().getDeviceToken()).isEqualTo(TOKEN_UNO);
+        assertThat(captor.getValue().getDeviceToken()).isEqualTo(TOKEN_ONE);
     }
 
     /** Si el identificador ya es de OTRA cuenta no se adopta: se emite uno nuevo y no se toca su fila. */
     @Test
-    void recordLogin_noAdoptaUnIdentificadorQueYaEsDeOtraCuenta() {
+    void recordLogin_doesNotAdoptAnIdentifierAlreadyBelongingToAnotherAccount() {
         HttpServletRequest req = requestWith(null, "NX036/0.1.0 (Android 14)", "9.9.9.9");
-        when(req.getHeader(DeviceSessionService.DEVICE_HEADER)).thenReturn(TOKEN_AJENO);
+        when(req.getHeader(DeviceSessionService.DEVICE_HEADER)).thenReturn(FOREIGN_TOKEN);
         when(req.getHeader("X-Forwarded-For")).thenReturn(null);
-        when(repository.findByDeviceToken(TOKEN_AJENO)).thenReturn(Optional.of(UserSessionEntity.builder()
-                .userId(UUID.randomUUID()).deviceToken(TOKEN_AJENO).createdAt(Instant.now()).build()));
+        when(repository.findByDeviceToken(FOREIGN_TOKEN)).thenReturn(Optional.of(UserSessionEntity.builder()
+                .userId(UUID.randomUUID()).deviceToken(FOREIGN_TOKEN).createdAt(Instant.now()).build()));
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service.recordLogin(UUID.randomUUID(), req, mock(HttpServletResponse.class));
 
         ArgumentCaptor<UserSessionEntity> captor = ArgumentCaptor.forClass(UserSessionEntity.class);
         verify(repository).save(captor.capture());
-        assertThat(captor.getValue().getDeviceToken()).isNotEqualTo(TOKEN_AJENO);
+        assertThat(captor.getValue().getDeviceToken()).isNotEqualTo(FOREIGN_TOKEN);
     }
 
     /** El navegador SÍ recibe la cookie de vuelta, así que ahí el identificador lo sigue emitiendo el servidor. */
     @Test
-    void recordLogin_desdeElNavegadorElIdentificadorLoSigueEmitiendoElServidor() {
-        HttpServletRequest req = requestWith(TOKEN_UNO, "Mozilla/5.0 (Windows NT) Chrome/120", "9.9.9.9");
+    void recordLogin_fromTheBrowserTheIdentifierIsStillIssuedByTheServer() {
+        HttpServletRequest req = requestWith(TOKEN_ONE, "Mozilla/5.0 (Windows NT) Chrome/120", "9.9.9.9");
         when(req.getHeader("X-Forwarded-For")).thenReturn(null);
-        when(repository.findByDeviceToken(TOKEN_UNO)).thenReturn(Optional.empty());
+        when(repository.findByDeviceToken(TOKEN_ONE)).thenReturn(Optional.empty());
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service.recordLogin(UUID.randomUUID(), req, mock(HttpServletResponse.class));
 
         ArgumentCaptor<UserSessionEntity> captor = ArgumentCaptor.forClass(UserSessionEntity.class);
         verify(repository).save(captor.capture());
-        assertThat(captor.getValue().getDeviceToken()).isNotEqualTo(TOKEN_UNO);
+        assertThat(captor.getValue().getDeviceToken()).isNotEqualTo(TOKEN_ONE);
     }
 
     /** La cabecera manda sobre la cookie cuando llegan las dos. */
     @Test
-    void recordLogin_laCabeceraGanaALaCookie() {
-        HttpServletRequest req = requestWith(TOKEN_OTRO, "NX036/0.1.0 (iOS 17.4)", "9.9.9.9");
-        when(req.getHeader(DeviceSessionService.DEVICE_HEADER)).thenReturn(TOKEN_EXISTENTE);
+    void recordLogin_theHeaderBeatsTheCookie() {
+        HttpServletRequest req = requestWith(OTHER_TOKEN, "NX036/0.1.0 (iOS 17.4)", "9.9.9.9");
+        when(req.getHeader(DeviceSessionService.DEVICE_HEADER)).thenReturn(EXISTING_TOKEN);
         when(req.getHeader("X-Forwarded-For")).thenReturn(null);
         UUID userId = UUID.randomUUID();
-        when(repository.findByDeviceToken(TOKEN_EXISTENTE)).thenReturn(Optional.of(UserSessionEntity.builder()
-                .userId(userId).deviceToken(TOKEN_EXISTENTE).createdAt(Instant.now()).build()));
+        when(repository.findByDeviceToken(EXISTING_TOKEN)).thenReturn(Optional.of(UserSessionEntity.builder()
+                .userId(userId).deviceToken(EXISTING_TOKEN).createdAt(Instant.now()).build()));
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service.recordLogin(userId, req, mock(HttpServletResponse.class));
 
         ArgumentCaptor<UserSessionEntity> captor = ArgumentCaptor.forClass(UserSessionEntity.class);
         verify(repository).save(captor.capture());
-        assertThat(captor.getValue().getDeviceToken()).isEqualTo(TOKEN_EXISTENTE);
+        assertThat(captor.getValue().getDeviceToken()).isEqualTo(EXISTING_TOKEN);
     }
 
     /**
@@ -415,43 +415,43 @@ class DeviceSessionServiceTest {
      * se descarta entera, igual que se hacía con la cookie.
      */
     @Test
-    void recordLogin_ignoraUnaCabeceraConFormaExtrana() {
-        HttpServletRequest req = requestWith(TOKEN_EXISTENTE, "Mozilla/5.0 (Windows NT) Chrome/120", "9.9.9.9");
+    void recordLogin_ignoresAHeaderWithAStrangeShape() {
+        HttpServletRequest req = requestWith(EXISTING_TOKEN, "Mozilla/5.0 (Windows NT) Chrome/120", "9.9.9.9");
         when(req.getHeader(DeviceSessionService.DEVICE_HEADER)).thenReturn("no-es-un-identificador\r\nSet-Cookie: x=1");
         when(req.getHeader("X-Forwarded-For")).thenReturn(null);
         UUID userId = UUID.randomUUID();
-        when(repository.findByDeviceToken(TOKEN_EXISTENTE)).thenReturn(Optional.of(UserSessionEntity.builder()
-                .userId(userId).deviceToken(TOKEN_EXISTENTE).createdAt(Instant.now()).build()));
+        when(repository.findByDeviceToken(EXISTING_TOKEN)).thenReturn(Optional.of(UserSessionEntity.builder()
+                .userId(userId).deviceToken(EXISTING_TOKEN).createdAt(Instant.now()).build()));
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service.recordLogin(userId, req, mock(HttpServletResponse.class));
 
         ArgumentCaptor<UserSessionEntity> captor = ArgumentCaptor.forClass(UserSessionEntity.class);
         verify(repository).save(captor.capture());
-        assertThat(captor.getValue().getDeviceToken()).isEqualTo(TOKEN_EXISTENTE);
+        assertThat(captor.getValue().getDeviceToken()).isEqualTo(EXISTING_TOKEN);
     }
 
     /** Sin esto, cerrar la sesión del móvil desde la lista no la echaba de verdad. */
     @Test
-    void isRevoked_miraTambienLaCabecera() {
+    void isRevoked_alsoChecksTheHeader() {
         HttpServletRequest req = requestWith(null, "NX036/0.1.0 (Android 14)", "9.9.9.9");
-        when(req.getHeader(DeviceSessionService.DEVICE_HEADER)).thenReturn(TOKEN_EXISTENTE);
-        when(repository.findByDeviceToken(TOKEN_EXISTENTE)).thenReturn(
-                Optional.of(UserSessionEntity.builder().deviceToken(TOKEN_EXISTENTE).revokedAt(Instant.now()).build()));
+        when(req.getHeader(DeviceSessionService.DEVICE_HEADER)).thenReturn(EXISTING_TOKEN);
+        when(repository.findByDeviceToken(EXISTING_TOKEN)).thenReturn(
+                Optional.of(UserSessionEntity.builder().deviceToken(EXISTING_TOKEN).revokedAt(Instant.now()).build()));
 
         assertThat(service.isRevoked(req)).isTrue();
     }
 
     /** Y la lista tiene que marcar como «esta» la sesión que llega por cabecera. */
     @Test
-    void list_marcaComoActualLaSesionQueLlegaPorCabecera() {
+    void list_marksAsCurrentTheSessionArrivingByHeader() {
         HttpServletRequest req = requestWith(null, "NX036/0.1.0 (Android 14)", "9.9.9.9");
         when(req.getHeader(DeviceSessionService.DEVICE_HEADER)).thenReturn(TOKEN_ACTUAL);
         UUID userId = UUID.randomUUID();
         when(repository.findByUserIdAndRevokedAtIsNullOrderByLastSeenAtDesc(userId)).thenReturn(List.of(
                 UserSessionEntity.builder().id(UUID.randomUUID()).userId(userId).deviceToken(TOKEN_ACTUAL)
                         .device("App NX036 · Android").createdAt(Instant.now()).lastSeenAt(Instant.now()).build(),
-                UserSessionEntity.builder().id(UUID.randomUUID()).userId(userId).deviceToken(TOKEN_OTRO)
+                UserSessionEntity.builder().id(UUID.randomUUID()).userId(userId).deviceToken(OTHER_TOKEN)
                         .device("Chrome · Windows").createdAt(Instant.now()).lastSeenAt(Instant.now()).build()));
 
         List<DeviceSessionService.SessionView> vistas = service.list(userId, null, req);
@@ -460,7 +460,7 @@ class DeviceSessionServiceTest {
     }
 
     @Test
-    void recordLogin_sinIdentificadorDelNavegadorElDispositivoSeMarcaComoDesconocido() {
+    void recordLogin_withoutBrowserIdentifierTheDeviceIsMarkedUnknown() {
         HttpServletRequest req = requestWith(null, null, "9.9.9.9");
         when(req.getHeader("X-Forwarded-For")).thenReturn(null);
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -477,66 +477,66 @@ class DeviceSessionServiceTest {
      * apuntan a ella— volverían a valer para quien los tuviera.
      */
     @Test
-    void recordLogin_trasCerrarElDispositivoEstrenaFilaYNoReabreLaVieja() {
+    void recordLogin_afterClosingTheDeviceItGetsANewRowAndDoesNotReopenTheOldOne() {
         UUID userId = UUID.randomUUID();
-        UserSessionEntity cerrada = session(UUID.randomUUID(), userId, TOKEN_EXISTENTE, Instant.now(), Instant.now());
-        HttpServletRequest req = requestWith(TOKEN_EXISTENTE, "Chrome", "1.1.1.1");
-        when(repository.findByDeviceToken(TOKEN_EXISTENTE)).thenReturn(Optional.of(cerrada));
+        UserSessionEntity closed = session(UUID.randomUUID(), userId, EXISTING_TOKEN, Instant.now(), Instant.now());
+        HttpServletRequest req = requestWith(EXISTING_TOKEN, "Chrome", "1.1.1.1");
+        when(repository.findByDeviceToken(EXISTING_TOKEN)).thenReturn(Optional.of(closed));
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service.recordLogin(userId, req, mock(HttpServletResponse.class));
 
         ArgumentCaptor<UserSessionEntity> captor = ArgumentCaptor.forClass(UserSessionEntity.class);
         verify(repository).save(captor.capture());
-        verify(repository).delete(cerrada);
-        assertThat(captor.getValue()).isNotSameAs(cerrada);
-        assertThat(captor.getValue().getDeviceToken()).isEqualTo(TOKEN_EXISTENTE);
+        verify(repository).delete(closed);
+        assertThat(captor.getValue()).isNotSameAs(closed);
+        assertThat(captor.getValue().getDeviceToken()).isEqualTo(EXISTING_TOKEN);
         assertThat(captor.getValue().getRevokedAt()).isNull();
     }
 
     @Test
     @org.junit.jupiter.api.DisplayName("solo cuenta como recién identificado un dispositivo propio, abierto y de hace poco")
     void recienIdentificado() {
-        UUID dueno = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
         UUID id = UUID.randomUUID();
-        UserSessionEntity sesion = UserSessionEntity.builder().userId(dueno).deviceToken("t")
+        UserSessionEntity sesion = UserSessionEntity.builder().userId(owner).deviceToken("t")
                 .authenticatedAt(java.time.Instant.now()).build();
         when(repository.findById(id)).thenReturn(Optional.of(sesion));
-        java.time.Duration margen = java.time.Duration.ofMinutes(15);
+        java.time.Duration margin = java.time.Duration.ofMinutes(15);
 
-        assertThat(service.recienIdentificado(dueno, id, margen)).isTrue();
-        assertThat(service.recienIdentificado(UUID.randomUUID(), id, margen)).isFalse();
+        assertThat(service.recienIdentificado(owner, id, margin)).isTrue();
+        assertThat(service.recienIdentificado(UUID.randomUUID(), id, margin)).isFalse();
 
         sesion.setRevokedAt(java.time.Instant.now());
-        assertThat(service.recienIdentificado(dueno, id, margen)).isFalse();
+        assertThat(service.recienIdentificado(owner, id, margin)).isFalse();
 
         sesion.setRevokedAt(null);
         sesion.setAuthenticatedAt(null);
-        assertThat(service.recienIdentificado(dueno, id, margen)).isFalse();
-        assertThat(service.recienIdentificado(dueno, id, margen)).isFalse();
+        assertThat(service.recienIdentificado(owner, id, margin)).isFalse();
+        assertThat(service.recienIdentificado(owner, id, margin)).isFalse();
     }
 
     @Test
     @org.junit.jupiter.api.DisplayName("un acceso de verdad vale 15 minutos para los cambios delicados, ni uno más")
-    void accesoRealCaducaALosQuinceMinutos() {
-        UUID dueno = UUID.randomUUID();
+    void realAccessExpiresAfterFifteenMinutes() {
+        UUID owner = UUID.randomUUID();
         UUID id = UUID.randomUUID();
         when(repository.save(any())).thenAnswer(i -> {
             UserSessionEntity fila = i.getArgument(0);
             fila.setId(id);
             return fila;
         });
-        service.recordLogin(dueno, new org.springframework.mock.web.MockHttpServletRequest(),
+        service.recordLogin(owner, new org.springframework.mock.web.MockHttpServletRequest(),
                 new org.springframework.mock.web.MockHttpServletResponse());
         org.mockito.ArgumentCaptor<UserSessionEntity> fila = org.mockito.ArgumentCaptor
                 .forClass(UserSessionEntity.class);
         org.mockito.Mockito.verify(repository).save(fila.capture());
         when(repository.findById(id)).thenReturn(Optional.of(fila.getValue()));
-        java.time.Duration margen = java.time.Duration.ofMinutes(15);
+        java.time.Duration margin = java.time.Duration.ofMinutes(15);
 
-        assertThat(service.recienIdentificado(dueno, id, margen)).isTrue();
+        assertThat(service.recienIdentificado(owner, id, margin)).isTrue();
 
-        fila.getValue().setAuthenticatedAt(java.time.Instant.now().minus(margen));
-        assertThat(service.recienIdentificado(dueno, id, margen)).isFalse();
+        fila.getValue().setAuthenticatedAt(java.time.Instant.now().minus(margin));
+        assertThat(service.recienIdentificado(owner, id, margin)).isFalse();
     }
 }

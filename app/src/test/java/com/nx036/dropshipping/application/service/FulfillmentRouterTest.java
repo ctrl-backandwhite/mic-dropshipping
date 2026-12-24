@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.domain.enums.MotivoSinEnvio;
+import com.nx036.dropshipping.domain.enums.NoShippingReason;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
@@ -42,73 +42,73 @@ import static org.mockito.Mockito.when;
  */
 class FulfillmentRouterTest {
 
-    private static final String PAIS = "ES";
+    private static final String COUNTRY = "ES";
 
     private final FulfillmentProvider yunexpress = mock(FulfillmentProvider.class);
     private final FulfillmentProvider segundo = mock(FulfillmentProvider.class);
     /** Con canales de relleno admitidos: casi todas las pruebas inventan códigos y no van de la regla. */
-    private final CarrierEligibilityService elegibilidad = new CarrierEligibilityService(
-            ContratoDePrueba.conLasLineasContratadasYLibres("YUNEXPRESS", "SEGUNDO"));
+    private final CarrierEligibilityService eligibility = new CarrierEligibilityService(
+            TestContract.withTheContractedAndUnrestrictedLines("YUNEXPRESS", "SEGUNDO"));
 
-    private FulfillmentRouter enrutador;
+    private FulfillmentRouter router;
 
     /** Una camiseta: partida 6109, textil, admitida por la línea de ropa. */
-    private static ProductEntity camiseta() {
+    private static ProductEntity tshirt() {
         ProductEntity p = new ProductEntity();
         p.setHsCode("610910");
         return p;
     }
 
     /** Una taza: partida 6912, cerámica. La línea de ropa no la acepta. */
-    private static ProductEntity taza() {
+    private static ProductEntity mug() {
         ProductEntity p = new ProductEntity();
         p.setHsCode("691200");
         return p;
     }
 
     /** Un producto al que le falta la partida arancelaria. */
-    private static ProductEntity sinPartida() {
+    private static ProductEntity withoutTariffLine() {
         return new ProductEntity();
     }
 
     @BeforeEach
-    void dosTransportistasQueCotizan() {
-        enrutador = new FulfillmentRouter(List.of(yunexpress, segundo), elegibilidad, 5);
-        lenient().when(yunexpress.nombre()).thenReturn("YUNEXPRESS");
-        lenient().when(segundo.nombre()).thenReturn("SEGUNDO");
+    void twoQuotingCarriers() {
+        router = new FulfillmentRouter(List.of(yunexpress, segundo), eligibility, 5);
+        lenient().when(yunexpress.name()).thenReturn("YUNEXPRESS");
+        lenient().when(segundo.name()).thenReturn("SEGUNDO");
         lenient().when(yunexpress.isSupported(anyString())).thenReturn(true);
         lenient().when(segundo.isSupported(anyString())).thenReturn(true);
         lenient().when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("FZZXR", "Apparel line", 785, 5, 8),
+                .thenReturn(quote(new ShippingOption("FZZXR", "Apparel line", 785, 5, 8),
                         new ShippingOption("THPHR", "Global line", 900, 6, 10)));
         lenient().when(segundo.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("1868922929754472449", "YunExpress Ordinary", 767, 8, 15),
+                .thenReturn(quote(new ShippingOption("1868922929754472449", "YunExpress Ordinary", 767, 8, 15),
                         new ShippingOption("1564849338719199233", "Segundo Ordinary", 883, 4, 8)));
     }
 
-    private static ShippingQuote cotizacion(ShippingOption... opciones) {
-        return new ShippingQuote(true, PAIS, opciones[0].amountUsdCents(), "Transportista", "Standard",
+    private static ShippingQuote quote(ShippingOption... opciones) {
+        return new ShippingQuote(true, COUNTRY, opciones[0].amountUsdCents(), "Transportista", "Standard",
                 opciones[0].etaMinDays(), opciones[0].etaMaxDays(), "EU", List.of(opciones));
     }
 
-    private List<ShippingOption> opcionesPara(List<ProductEntity> productos) {
-        return enrutador.cotizar(PAIS, FulfillmentProvider.ParcelSpec.ofWeight(500), productos).options();
+    private List<ShippingOption> optionsFor(List<ProductEntity> products) {
+        return router.quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500), products).options();
     }
 
     // ------------------------------------------------------------------ la lista fundida
 
     @Test
     @DisplayName("con los dos cotizando, sale una sola lista ordenada de más barata a más cara")
-    void fundeLasDosListasPorPrecio() {
-        List<ShippingOption> opciones = opcionesPara(List.of(camiseta()));
+    void mergesBothListsByPrice() {
+        List<ShippingOption> opciones = optionsFor(List.of(tshirt()));
 
         assertThat(opciones).extracting(ShippingOption::amountUsdCents).containsExactly(767, 785, 883, 900);
     }
 
     @Test
     @DisplayName("cada opción lleva escrito su transportista, o no se sabría a quién pedirle la guía")
-    void cadaOpcionSabeDeQuienEs() {
-        List<ShippingOption> opciones = opcionesPara(List.of(camiseta()));
+    void eachOptionKnowsWhoseItIs() {
+        List<ShippingOption> opciones = optionsFor(List.of(tshirt()));
 
         assertThat(opciones).extracting(ShippingOption::carrier).containsExactly("SEGUNDO", "YUNEXPRESS", "SEGUNDO",
                 "YUNEXPRESS");
@@ -116,11 +116,11 @@ class FulfillmentRouterTest {
 
     @Test
     @DisplayName("a igual precio se ofrece antes la que llega antes")
-    void aIgualPrecioGanaElPlazoCorto() {
+    void atEqualPriceTheShorterLeadTimeWins() {
         when(segundo.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("rapida", "Segundo Fast", 785, 3, 5)));
+                .thenReturn(quote(new ShippingOption("rapida", "Segundo Fast", 785, 3, 5)));
 
-        List<ShippingOption> opciones = opcionesPara(List.of(camiseta()));
+        List<ShippingOption> opciones = optionsFor(List.of(tshirt()));
 
         assertThat(opciones.get(0).code())
                 .as("mismo precio que la línea de ropa (785) pero llega en 5 días en vez de en 8").isEqualTo("rapida");
@@ -130,8 +130,8 @@ class FulfillmentRouterTest {
 
     @Test
     @DisplayName("si el pedido no es ropa, la línea de ropa no se ofrece; las demás sí")
-    void unPedidoQueNoEsRopaPierdeLaLineaDeRopa() {
-        List<ShippingOption> opciones = opcionesPara(List.of(taza()));
+    void aNonClothingOrderLosesTheClothingLine() {
+        List<ShippingOption> opciones = optionsFor(List.of(mug()));
 
         assertThat(opciones).extracting(ShippingOption::code)
                 .as("FZZXR solo admite textil: ofrecerla para una taza acaba en guía rechazada").doesNotContain("FZZXR")
@@ -140,8 +140,8 @@ class FulfillmentRouterTest {
 
     @Test
     @DisplayName("un pedido que mezcla ropa y otra cosa tampoco puede ir por la línea de ropa")
-    void elPedidoMixtoPierdeLaLineaDeRopa() {
-        List<ShippingOption> opciones = opcionesPara(List.of(camiseta(), taza()));
+    void theMixedOrderLosesTheClothingLine() {
+        List<ShippingOption> opciones = optionsFor(List.of(tshirt(), mug()));
 
         assertThat(opciones).extracting(ShippingOption::code).doesNotContain("FZZXR");
     }
@@ -150,10 +150,10 @@ class FulfillmentRouterTest {
 
     @Test
     @DisplayName("si un transportista falla, se sigue vendiendo con el otro")
-    void unTransportistaCaidoNoSeLlevaLaVenta() {
+    void aDownCarrierDoesNotLoseTheSale() {
         when(segundo.quote(anyString(), any())).thenThrow(new IllegalStateException("SEGUNDO no responde"));
 
-        List<ShippingOption> opciones = opcionesPara(List.of(camiseta()));
+        List<ShippingOption> opciones = optionsFor(List.of(tshirt()));
 
         assertThat(opciones).extracting(ShippingOption::code)
                 .as("quedarse sin opciones porque un proveedor está caído es perder la venta por nada")
@@ -162,22 +162,22 @@ class FulfillmentRouterTest {
 
     @Test
     @DisplayName("si fallan los dos, el checkout sigue en pie y sin opciones")
-    void conLosDosCaidosNoSeRompeElCheckout() {
+    void withBothDownCheckoutDoesNotBreak() {
         when(yunexpress.quote(anyString(), any())).thenThrow(new IllegalStateException("caído"));
         when(segundo.quote(anyString(), any())).thenThrow(new IllegalStateException("caído"));
 
-        ShippingQuote cotizacion = enrutador.cotizar(PAIS, FulfillmentProvider.ParcelSpec.ofWeight(500),
-                List.of(camiseta()));
+        ShippingQuote cotizacion = router.quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500),
+                List.of(tshirt()));
 
         assertThat(cotizacion.options()).isEmpty();
     }
 
     @Test
     @DisplayName("a un transportista que no cubre el destino no se le pregunta")
-    void noSePreguntaAQuienNoLlegaAlDestino() {
-        when(segundo.isSupported(PAIS)).thenReturn(false);
+    void carriersNotServingTheDestinationAreNotAsked() {
+        when(segundo.isSupported(COUNTRY)).thenReturn(false);
 
-        opcionesPara(List.of(camiseta()));
+        optionsFor(List.of(tshirt()));
 
         verify(segundo, never()).quote(anyString(), any());
         verify(yunexpress).quote(anyString(), any());
@@ -187,16 +187,16 @@ class FulfillmentRouterTest {
 
     @Test
     @DisplayName("dos opciones con el MISMO plazo se ofrecen una vez, la más barata")
-    void noSeRepiteElMismoPlazo() {
+    void theSameLeadTimeIsNotRepeated() {
         // Al cliente le da igual quién lleve el paquete: mira cuánto cuesta y cuándo llega. Si dos
         // opciones prometen lo mismo, la cara no le aporta nada — solo le hace elegir entre dos cosas
         // que para él son idénticas, y deja la tienda con pinta de estar cobrando de más.
         when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("FZZXR", "Apparel line", 850, 8, 15)));
+                .thenReturn(quote(new ShippingOption("FZZXR", "Apparel line", 850, 8, 15)));
         when(segundo.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("1868922929754472449", "YunExpress Ordinary", 767, 8, 15)));
+                .thenReturn(quote(new ShippingOption("1868922929754472449", "YunExpress Ordinary", 767, 8, 15)));
 
-        List<ShippingOption> opciones = opcionesPara(List.of(camiseta()));
+        List<ShippingOption> opciones = optionsFor(List.of(tshirt()));
 
         assertThat(opciones).hasSize(1);
         assertThat(opciones.get(0).amountUsdCents()).as("mismo plazo, precios distintos: se queda la barata")
@@ -206,18 +206,18 @@ class FulfillmentRouterTest {
 
     @Test
     @DisplayName("el nombre parecido NO basta para fundir: lo que manda es el plazo")
-    void elNombreNoDecide() {
+    void theNameDoesNotDecide() {
         // Medido el 19-ago-2026 con tarifas reales para España: lo que SEGUNDO revende como «YunExpress
         // Ordinary» tarda 8-15 días, mientras que la línea FZZXR contratada directamente tarda 5-8. NO
         // son el mismo servicio: SEGUNDO es más barato porque vende uno más lento. Fundirlas por el nombre
         // —que menciona a YunExpress en las dos— le quitaría al cliente la opción rápida, que además
         // es la más barata de su tramo.
         when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("FZZXR", "YunExpress Apparel", 1079, 5, 8)));
+                .thenReturn(quote(new ShippingOption("FZZXR", "YunExpress Apparel", 1079, 5, 8)));
         when(segundo.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("1868922929754472449", "YunExpress Ordinary", 960, 8, 15)));
+                .thenReturn(quote(new ShippingOption("1868922929754472449", "YunExpress Ordinary", 960, 8, 15)));
 
-        List<ShippingOption> opciones = opcionesPara(List.of(camiseta()));
+        List<ShippingOption> opciones = optionsFor(List.of(tshirt()));
 
         assertThat(opciones).as("plazos distintos son servicios distintos, aunque el nombre se parezca").hasSize(2);
         assertThat(opciones.get(0).amountUsdCents()).isEqualTo(960);
@@ -225,15 +225,15 @@ class FulfillmentRouterTest {
 
     @Test
     @DisplayName("misma línea vendida por los dos al mismo plazo: gana la barata, venga de quien venga")
-    void ganaLaBarataSeaDeQuienSea() {
+    void theCheapestWinsWhoeverItBelongsTo() {
         // Y al revés que en el caso anterior: si el directo es el barato, se queda el directo. La regla
         // es el precio, no el transportista.
         when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("FZZXR", "Apparel line", 700, 5, 8)));
+                .thenReturn(quote(new ShippingOption("FZZXR", "Apparel line", 700, 5, 8)));
         when(segundo.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("otra", "Segundo Ordinary", 900, 5, 8)));
+                .thenReturn(quote(new ShippingOption("otra", "Segundo Ordinary", 900, 5, 8)));
 
-        List<ShippingOption> opciones = opcionesPara(List.of(camiseta()));
+        List<ShippingOption> opciones = optionsFor(List.of(tshirt()));
 
         assertThat(opciones).hasSize(1);
         assertThat(opciones.get(0).carrier()).isEqualTo("YUNEXPRESS");
@@ -243,8 +243,8 @@ class FulfillmentRouterTest {
     // ------------------------------------------------------------------ cuántas se le enseñan
 
     /** Ocho canales con plazos distintos —para que la deduplicación por plazo no se lleve ninguno—. */
-    private static ShippingQuote ochoCanales() {
-        return cotizacion(new ShippingOption("c900", "Canal 900", 900, 1, 2),
+    private static ShippingQuote eightChannels() {
+        return quote(new ShippingOption("c900", "Canal 900", 900, 1, 2),
                 new ShippingOption("c800", "Canal 800", 800, 2, 3), new ShippingOption("c700", "Canal 700", 700, 3, 4),
                 new ShippingOption("c600", "Canal 600", 600, 4, 5), new ShippingOption("c500", "Canal 500", 500, 5, 6),
                 new ShippingOption("c400", "Canal 400", 400, 6, 7), new ShippingOption("c300", "Canal 300", 300, 7, 8),
@@ -253,30 +253,30 @@ class FulfillmentRouterTest {
 
     @Test
     @DisplayName("de una lista larga solo se le ofrecen al cliente las cinco más baratas")
-    void soloLasCincoMasBaratas() {
+    void onlyTheFiveCheapest() {
         // Con quince opciones —lo que devuelve SEGUNDO para España— la pantalla se vuelve un catálogo y el
         // cliente abandona. Se le enseña un abanico corto, y el criterio del recorte es el precio.
         when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("cara", "Canal caro", 1500, 10, 12)));
-        when(segundo.quote(anyString(), any())).thenReturn(ochoCanales());
+                .thenReturn(quote(new ShippingOption("cara", "Canal caro", 1500, 10, 12)));
+        when(segundo.quote(anyString(), any())).thenReturn(eightChannels());
 
-        List<ShippingOption> opciones = opcionesPara(List.of(camiseta()));
+        List<ShippingOption> opciones = optionsFor(List.of(tshirt()));
 
         assertThat(opciones).extracting(ShippingOption::amountUsdCents).containsExactly(200, 300, 400, 500, 600);
     }
 
     @Test
     @DisplayName("el recorte se queda con las baratas, no con las que respondieron primero")
-    void elRecorteEsPorPrecioNoPorOrdenDeLlegada() {
+    void trimmingIsByPriceNotByArrivalOrder() {
         // Si el transportista que contesta antes trae las caras, sus opciones NO pueden desplazar a las
         // baratas del otro: el recorte va después de ordenar, nunca sobre la lista sin ordenar.
-        when(yunexpress.quote(anyString(), any())).thenReturn(cotizacion(new ShippingOption("y1", "Cara 1", 2000, 1, 3),
+        when(yunexpress.quote(anyString(), any())).thenReturn(quote(new ShippingOption("y1", "Cara 1", 2000, 1, 3),
                 new ShippingOption("y2", "Cara 2", 2100, 2, 4), new ShippingOption("y3", "Cara 3", 2200, 3, 5),
                 new ShippingOption("y4", "Cara 4", 2300, 4, 6), new ShippingOption("y5", "Cara 5", 2400, 5, 7)));
         when(segundo.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("barata", "Barata", 300, 9, 14)));
+                .thenReturn(quote(new ShippingOption("barata", "Barata", 300, 9, 14)));
 
-        List<ShippingOption> opciones = opcionesPara(List.of(camiseta()));
+        List<ShippingOption> opciones = optionsFor(List.of(tshirt()));
 
         assertThat(opciones).hasSize(5);
         assertThat(opciones.get(0).code()).isEqualTo("barata");
@@ -285,37 +285,37 @@ class FulfillmentRouterTest {
 
     @Test
     @DisplayName("con menos opciones que el tope se ofrecen todas")
-    void conPocasOpcionesNoSeRecortaNada() {
-        List<ShippingOption> opciones = opcionesPara(List.of(camiseta()));
+    void withFewOptionsNothingIsTrimmed() {
+        List<ShippingOption> opciones = optionsFor(List.of(tshirt()));
 
         assertThat(opciones).hasSize(4);
     }
 
     @Test
     @DisplayName("la cotización que se publica sigue siendo la de la opción más barata de todas")
-    void laCabeceraSigueSiendoLaMasBarata() {
+    void theHeadlineRemainsTheCheapest() {
         // El recorte no puede mover el importe que el resto del checkout ya usaba: la más barata
         // sobrevive siempre al recorte, porque el recorte empieza justo por ella.
         when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("cara", "Canal caro", 1500, 10, 12)));
-        when(segundo.quote(anyString(), any())).thenReturn(ochoCanales());
+                .thenReturn(quote(new ShippingOption("cara", "Canal caro", 1500, 10, 12)));
+        when(segundo.quote(anyString(), any())).thenReturn(eightChannels());
 
-        ShippingQuote cotizacion = enrutador.cotizar(PAIS, FulfillmentProvider.ParcelSpec.ofWeight(500),
-                List.of(camiseta()));
+        ShippingQuote cotizacion = router.quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500),
+                List.of(tshirt()));
 
         assertThat(cotizacion.options().get(0).amountUsdCents()).isEqualTo(200);
     }
 
     @Test
     @DisplayName("un tope de cero deja pasar todas: es la vía de escape para depurar")
-    void unTopeDeCeroNoRecorta() {
-        FulfillmentRouter sinTope = new FulfillmentRouter(List.of(yunexpress, segundo), elegibilidad, 0);
+    void aCapOfZeroDoesNotTrim() {
+        FulfillmentRouter uncapped = new FulfillmentRouter(List.of(yunexpress, segundo), eligibility, 0);
         when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("cara", "Canal caro", 1500, 10, 12)));
-        when(segundo.quote(anyString(), any())).thenReturn(ochoCanales());
+                .thenReturn(quote(new ShippingOption("cara", "Canal caro", 1500, 10, 12)));
+        when(segundo.quote(anyString(), any())).thenReturn(eightChannels());
 
-        List<ShippingOption> opciones = sinTope
-                .cotizar(PAIS, FulfillmentProvider.ParcelSpec.ofWeight(500), List.of(camiseta())).options();
+        List<ShippingOption> opciones = uncapped
+                .quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500), List.of(tshirt())).options();
 
         assertThat(opciones).hasSize(9);
     }
@@ -324,142 +324,142 @@ class FulfillmentRouterTest {
 
     @Test
     @DisplayName("con batería en el bulto desaparecen las líneas 普货 y queda la que la admite")
-    void conBateriaSoloQuedaLaLineaQueLaAdmite() {
+    void withBatteryOnlyTheLineThatAllowsItRemains() {
         // Lo que se rompía: `THPHR` es 特惠普货 y se ofrecía igual para un reloj con pila. La pareja con
         // batería es `THZXR`. El transportista rechaza el bulto al recibirlo, con el pedido cobrado.
         when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("THPHR", "Global line", 900, 6, 10),
+                .thenReturn(quote(new ShippingOption("THPHR", "Global line", 900, 6, 10),
                         new ShippingOption("THZXR", "Battery", 950, 2, 25)));
         when(segundo.quote(anyString(), any())).thenReturn(null);
 
-        List<ShippingOption> opciones = enrutador
-                .cotizar(PAIS, new FulfillmentProvider.ParcelSpec(500, 0, 0, 0, true), List.of(taza())).options();
+        List<ShippingOption> opciones = router
+                .quote(COUNTRY, new FulfillmentProvider.ParcelSpec(500, 0, 0, 0, true), List.of(mug())).options();
 
         assertThat(opciones).extracting(ShippingOption::code).containsExactly("THZXR");
     }
 
     @Test
     @DisplayName("un transportista sin ninguna línea que admita la mercancía no se ofrece, ni su precio")
-    void sinLineasValidasElTransportistaNoCuenta() {
+    void aCarrierWithoutValidLinesDoesNotCount() {
         // 4PX a un destino donde solo tiene líneas 普货, con un bulto con batería. Antes su cotización
         // volvía «soportada» y sin opciones: la cabecera —importe y plazo— seguía viva y el checkout
         // cobraba ese porte sin ningún canal por el que despachar.
-        FulfillmentProvider cuatroPx = mock(FulfillmentProvider.class);
-        when(cuatroPx.nombre()).thenReturn("FOURPX");
-        when(cuatroPx.isSupported(anyString())).thenReturn(true);
-        when(cuatroPx.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("QC", "Standard", 400, 15, 17)));
-        FulfillmentRouter soloCuatroPx = new FulfillmentRouter(List.of(cuatroPx), elegibilidad, 5);
+        FulfillmentProvider fourPx = mock(FulfillmentProvider.class);
+        when(fourPx.name()).thenReturn("FOURPX");
+        when(fourPx.isSupported(anyString())).thenReturn(true);
+        when(fourPx.quote(anyString(), any()))
+                .thenReturn(quote(new ShippingOption("QC", "Standard", 400, 15, 17)));
+        FulfillmentRouter onlyFourPx = new FulfillmentRouter(List.of(fourPx), eligibility, 5);
 
-        ShippingQuote cotizado = soloCuatroPx.cotizar(PAIS, new FulfillmentProvider.ParcelSpec(500, 0, 0, 0, true),
-                List.of(taza()));
+        ShippingQuote quoted = onlyFourPx.quote(COUNTRY, new FulfillmentProvider.ParcelSpec(500, 0, 0, 0, true),
+                List.of(mug()));
 
-        assertThat(cotizado.supported()).as("nadie puede llevarlo: el destino no se sirve para ESTE pedido").isFalse();
-        assertThat(cotizado.options()).isEmpty();
-        assertThat(cotizado.amountUsdCents()).isZero();
+        assertThat(quoted.supported()).as("nadie puede llevarlo: el destino no se sirve para ESTE pedido").isFalse();
+        assertThat(quoted.options()).isEmpty();
+        assertThat(quoted.amountUsdCents()).isZero();
     }
 
     // ------------------------------------------------------------------ lo que no se sabe, no pasa
 
     @Test
     @DisplayName("un pedido con un producto sin partida no cotiza por ningún canal, y dice por qué")
-    void unProductoSinPartidaNoCotiza() {
+    void aProductWithoutHsCodeIsNotQuoted() {
         // Lo que se rompía: por una línea general la partida vacía no se miraba, el checkout cobraba y
         // la guía fallaba después en la declaración de aduana, con el dinero ya recibido.
-        ShippingQuote cotizacion = enrutador.cotizar(PAIS, FulfillmentProvider.ParcelSpec.ofWeight(500),
-                List.of(camiseta(), sinPartida()));
+        ShippingQuote cotizacion = router.quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500),
+                List.of(tshirt(), withoutTariffLine()));
 
         assertThat(cotizacion.supported()).isFalse();
         assertThat(cotizacion.options()).isEmpty();
-        assertThat(cotizacion.blockedReason()).isEqualTo(MotivoSinEnvio.PRODUCTO_SIN_PARTIDA);
+        assertThat(cotizacion.blockedReason()).isEqualTo(NoShippingReason.PRODUCTO_SIN_PARTIDA);
         verify(yunexpress, never()).quote(anyString(), any());
         verify(segundo, never()).quote(anyString(), any());
     }
 
     @Test
     @DisplayName("si ninguna línea admite la mercancía, el motivo es que no hay canal admisible")
-    void sinCanalAdmisibleSeDiceAsi() {
+    void noAdmissibleChannelIsReportedAsSuch() {
         when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("FZZXR", "Apparel line", 785, 5, 8)));
+                .thenReturn(quote(new ShippingOption("FZZXR", "Apparel line", 785, 5, 8)));
         when(segundo.quote(anyString(), any())).thenReturn(null);
 
-        ShippingQuote cotizacion = enrutador.cotizar(PAIS, FulfillmentProvider.ParcelSpec.ofWeight(500),
-                List.of(taza()));
+        ShippingQuote cotizacion = router.quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500),
+                List.of(mug()));
 
         assertThat(cotizacion.supported()).isFalse();
-        assertThat(cotizacion.blockedReason()).isEqualTo(MotivoSinEnvio.SIN_CANAL_ADMISIBLE);
+        assertThat(cotizacion.blockedReason()).isEqualTo(NoShippingReason.SIN_CANAL_ADMISIBLE);
     }
 
     @Test
     @DisplayName("un canal que el contrato no conoce no se ofrece aunque el transportista lo cotice")
-    void unCanalSinReglaNoSeOfrece() {
+    void aChannelWithoutRuleIsNotOffered() {
         when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("CANAL_NUEVO", "Sin sembrar", 500, 3, 5),
+                .thenReturn(quote(new ShippingOption("CANAL_NUEVO", "Sin sembrar", 500, 3, 5),
                         new ShippingOption("THPHR", "Global", 900, 6, 10)));
         when(segundo.quote(anyString(), any())).thenReturn(null);
         // Aquí el contrato es el estricto: las doce líneas reales y nada más.
-        FulfillmentRouter estricto = new FulfillmentRouter(List.of(yunexpress, segundo),
-                new CarrierEligibilityService(ContratoDePrueba.conLasLineasContratadas()), 5);
+        FulfillmentRouter strict = new FulfillmentRouter(List.of(yunexpress, segundo),
+                new CarrierEligibilityService(TestContract.withTheContractedLines()), 5);
 
-        List<ShippingOption> opciones = estricto
-                .cotizar(PAIS, FulfillmentProvider.ParcelSpec.ofWeight(500), List.of(taza())).options();
+        List<ShippingOption> opciones = strict
+                .quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500), List.of(mug())).options();
 
         assertThat(opciones).extracting(ShippingOption::code).containsExactly("THPHR");
     }
 
     @Test
     @DisplayName("la cotización de reserva por tabla de zonas no es comprable: no trae opciones ni se ofrece")
-    void laCotizacionDeReservaNoEsComprable() {
+    void theFallbackQuoteCannotBeBought() {
         // Lo que se rompía: sin opciones el filtro de mercancía no se aplicaba, y la tarifa de la tabla de
         // zonas llegaba al checkout como si fuera un envío contratable. Con ella se creaba un pedido sin
         // canal que al despachar caía en el transportista por defecto, sin mirar qué llevaba.
         when(yunexpress.quote(anyString(), any()))
-                .thenReturn(new ShippingQuote(true, PAIS, 1200, "YUNEXPRESS", "YUNEXPRESS", 8, 15, "EU"));
+                .thenReturn(new ShippingQuote(true, COUNTRY, 1200, "YUNEXPRESS", "YUNEXPRESS", 8, 15, "EU"));
         when(segundo.quote(anyString(), any())).thenReturn(null);
 
-        ShippingQuote cotizacion = enrutador.cotizar(PAIS, FulfillmentProvider.ParcelSpec.ofWeight(500),
-                List.of(camiseta()));
+        ShippingQuote cotizacion = router.quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500),
+                List.of(tshirt()));
 
         assertThat(cotizacion.supported()).as("no hay ningún canal por el que despachar").isFalse();
         assertThat(cotizacion.options()).isEmpty();
-        assertThat(cotizacion.blockedReason()).isEqualTo(MotivoSinEnvio.SIN_CANAL_ADMISIBLE);
+        assertThat(cotizacion.blockedReason()).isEqualTo(NoShippingReason.SIN_CANAL_ADMISIBLE);
     }
 
     @Test
     @DisplayName("sin batería en la cesta no se ofrece la línea de batería si hay otra que la lleve")
-    void sinBateriaNoSeOfreceLaLineaDeBateria() {
+    void withoutBatteryTheBatteryLineIsNotOffered() {
         // Decisión del titular (19-nov-2026). `THZXR` admite batería pero no la exige, así que para una
         // camiseta era admisible y salía en el checkout rotulada «Mercancía con batería»: una opción más
         // cara que al comprador le hacía dudar de qué estaba comprando.
         when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("THPHR", "Global line", 900, 6, 10),
+                .thenReturn(quote(new ShippingOption("THPHR", "Global line", 900, 6, 10),
                         new ShippingOption("THZXR", "Battery", 950, 2, 25)));
         when(segundo.quote(anyString(), any())).thenReturn(null);
 
-        assertThat(opcionesPara(List.of(taza()))).extracting(ShippingOption::code).containsExactly("THPHR");
+        assertThat(optionsFor(List.of(mug()))).extracting(ShippingOption::code).containsExactly("THPHR");
     }
 
     @Test
     @DisplayName("si la línea de batería es la ÚNICA que llega al destino, se ofrece aunque la cesta no la lleve")
-    void laLineaDeBateriaSeOfreceSiEsLaUnica() {
+    void theBatteryLineIsOfferedIfItIsTheOnlyOne() {
         // Medido en PRE el 19-nov-2026: a Chile y a Malta, `THZXR` es la única línea para mercancía
         // general. Retirarla sin más dejaba a esos dos destinos sin envío, que es perder la venta.
         when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("THZXR", "Battery", 950, 2, 25)));
+                .thenReturn(quote(new ShippingOption("THZXR", "Battery", 950, 2, 25)));
         when(segundo.quote(anyString(), any())).thenReturn(null);
 
-        assertThat(opcionesPara(List.of(taza()))).extracting(ShippingOption::code).containsExactly("THZXR");
+        assertThat(optionsFor(List.of(mug()))).extracting(ShippingOption::code).containsExactly("THZXR");
     }
 
     @Test
     @DisplayName("la línea de batería de un transportista se retira si OTRO transportista lleva la cesta sin ella")
-    void laAlternativaPuedeSerDeOtroTransportista() {
+    void theAlternativeMayBeFromAnotherCarrier() {
         when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("THZXR", "Battery", 950, 2, 25)));
+                .thenReturn(quote(new ShippingOption("THZXR", "Battery", 950, 2, 25)));
         when(segundo.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("1564849338719199233", "Segundo Ordinary", 990, 4, 8)));
+                .thenReturn(quote(new ShippingOption("1564849338719199233", "Segundo Ordinary", 990, 4, 8)));
 
-        assertThat(opcionesPara(List.of(taza()))).extracting(ShippingOption::code)
+        assertThat(optionsFor(List.of(mug()))).extracting(ShippingOption::code)
                 .containsExactly("1564849338719199233");
     }
 
@@ -470,17 +470,17 @@ class FulfillmentRouterTest {
      * los relojes con pila. Cotiza lo mismo para cualquier bulto; quien decide qué línea admite cada mercancía es
      * el contrato.
      */
-    private FulfillmentRouter soloYunExpressConLineasReales() {
-        CarrierEligibilityService contrato = new CarrierEligibilityService(ContratoDePrueba.conLasLineasContratadas());
+    private FulfillmentRouter onlyYunExpressWithRealLines() {
+        CarrierEligibilityService contract = new CarrierEligibilityService(TestContract.withTheContractedLines());
         lenient().when(yunexpress.admiteEnvioDividido()).thenReturn(true);
         lenient().when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("THPHR", "Global general", 600, 6, 10),
+                .thenReturn(quote(new ShippingOption("THPHR", "Global general", 600, 6, 10),
                         new ShippingOption("ZBZXRPH", "Economy general", 650, 7, 12),
                         new ShippingOption("THZXR", "Global battery", 990, 5, 8)));
-        return new FulfillmentRouter(List.of(yunexpress), contrato, 5);
+        return new FulfillmentRouter(List.of(yunexpress), contract, 5);
     }
 
-    private static ProductEntity bolso() {
+    private static ProductEntity bag() {
         ProductEntity p = new ProductEntity();
         p.setHsCode("420222");
         p.setBatteryType("NONE");
@@ -491,7 +491,7 @@ class FulfillmentRouterTest {
         return p;
     }
 
-    private static ProductEntity relojConPila() {
+    private static ProductEntity watchWithBattery() {
         ProductEntity p = new ProductEntity();
         p.setHsCode("910211");
         p.setBatteryType("BUTTON_CELL");
@@ -503,24 +503,24 @@ class FulfillmentRouterTest {
     }
 
     /** El carrito del caso real: dos bolsos y dos relojes. */
-    private static ParcelAggregator carritoDeBolsosYRelojes(ProductEntity bolso, ProductEntity reloj) {
+    private static ParcelAggregator cartOfBagsAndWatches(ProductEntity bag, ProductEntity clock) {
         ParcelAggregator parcel = new ParcelAggregator();
-        parcel.add(bolso, null, 2, 3000);
-        parcel.add(reloj, null, 2, 1500);
+        parcel.add(bag, null, 2, 3000);
+        parcel.add(clock, null, 2, 1500);
         return parcel;
     }
 
-    private static final ParcelAggregator.Topes TOPES = new ParcelAggregator.Topes(2000, 0, 8000);
+    private static final ParcelAggregator.Limits TOPES = new ParcelAggregator.Limits(2000, 0, 8000);
 
-    private ShippingQuote cotizaMixto(FulfillmentRouter router, ProductEntity bolso, ProductEntity reloj) {
-        ParcelAggregator parcel = carritoDeBolsosYRelojes(bolso, reloj);
-        return router.cotizarMixto(PAIS, parcel.bultos(TOPES), parcel.bultosPorClase(TOPES), List.of(bolso, reloj));
+    private ShippingQuote quotesMixed(FulfillmentRouter router, ProductEntity bag, ProductEntity clock) {
+        ParcelAggregator parcel = cartOfBagsAndWatches(bag, clock);
+        return router.quoteMixed(COUNTRY, parcel.parcels(TOPES), parcel.parcelsByClass(TOPES), List.of(bag, clock));
     }
 
     @Test
     @DisplayName("un carrito con bolsos y relojes con pila ofrece las combinadas Y la línea común")
-    void elMixtoOfreceLaCombinadaYLaComun() {
-        ShippingQuote quote = cotizaMixto(soloYunExpressConLineasReales(), bolso(), relojConPila());
+    void theMixedOrderOffersTheCombinedAndTheCommonOption() {
+        ShippingQuote quote = quotesMixed(onlyYunExpressWithRealLines(), bag(), watchWithBattery());
 
         assertThat(quote.supported()).isTrue();
         assertThat(quote.options()).extracting(ShippingOption::code)
@@ -531,121 +531,121 @@ class FulfillmentRouterTest {
 
     @Test
     @DisplayName("la combinada suma los importes, toma el plazo del bulto más lento y lleva sus dos componentes")
-    void laCombinadaSumaYTomaElPlazoMasLento() {
-        ShippingOption combinada = cotizaMixto(soloYunExpressConLineasReales(), bolso(), relojConPila()).options()
+    void theCombinedOptionSumsAndTakesTheSlowestLeadTime() {
+        ShippingOption combined = quotesMixed(onlyYunExpressWithRealLines(), bag(), watchWithBattery()).options()
                 .getFirst();
 
-        assertThat(combinada.lineType()).isEqualTo(com.nx036.dropshipping.domain.enums.TipoDeLinea.MIXTA);
-        assertThat(combinada.esMixta()).isTrue();
-        assertThat(combinada.carrier()).isEqualTo("YUNEXPRESS");
-        assertThat(combinada.amountUsdCents()).isEqualTo(600 + 990);
-        assertThat(combinada.etaMinDays()).isEqualTo(6);
-        assertThat(combinada.etaMaxDays()).isEqualTo(10);
-        assertThat(combinada.componentes()).extracting(ShippingOption::code).containsExactly("THPHR", "THZXR");
+        assertThat(combined.lineType()).isEqualTo(com.nx036.dropshipping.domain.enums.LineType.MIXTA);
+        assertThat(combined.isMixed()).isTrue();
+        assertThat(combined.carrier()).isEqualTo("YUNEXPRESS");
+        assertThat(combined.amountUsdCents()).isEqualTo(600 + 990);
+        assertThat(combined.etaMinDays()).isEqualTo(6);
+        assertThat(combined.etaMaxDays()).isEqualTo(10);
+        assertThat(combined.components()).extracting(ShippingOption::code).containsExactly("THPHR", "THZXR");
     }
 
     @Test
     @DisplayName("la combinada sobrevive al filtro por plazo aunque otra línea común prometa lo mismo")
-    void laCombinadaNoLaBorraElFiltroPorPlazo() {
+    void theLeadTimeFilterDoesNotRemoveTheCombinedOption() {
         // THZXR común (5-8 d) y la combinada THPHR+THZXR (6-10 d) no comparten plazo; pero si la común cae en el
         // mismo plazo que la combinada, la combinada tiene que seguir ofrecida: es otra cosa (dos guías).
-        FulfillmentRouter router = soloYunExpressConLineasReales();
+        FulfillmentRouter router = onlyYunExpressWithRealLines();
         when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("THPHR", "Global general", 600, 5, 8),
+                .thenReturn(quote(new ShippingOption("THPHR", "Global general", 600, 5, 8),
                         new ShippingOption("THZXR", "Global battery", 400, 5, 8)));
 
-        ShippingQuote quote = cotizaMixto(router, bolso(), relojConPila());
+        ShippingQuote quote = quotesMixed(router, bag(), watchWithBattery());
 
         assertThat(quote.options()).extracting(ShippingOption::code).contains("THPHR+THZXR", "THZXR");
     }
 
     @Test
     @DisplayName("con el recorte de opciones se queda al menos una combinada y una común")
-    void elRecorteGarantizaUnaDeCadaFamilia() {
-        CarrierEligibilityService contrato = new CarrierEligibilityService(ContratoDePrueba.conLasLineasContratadas());
+    void trimmingKeepsOneOfEachFamily() {
+        CarrierEligibilityService contract = new CarrierEligibilityService(TestContract.withTheContractedLines());
         lenient().when(yunexpress.admiteEnvioDividido()).thenReturn(true);
         lenient().when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("THPHR", "Global general", 600, 6, 10),
+                .thenReturn(quote(new ShippingOption("THPHR", "Global general", 600, 6, 10),
                         new ShippingOption("ZBZXRPH", "Economy general", 650, 7, 12),
                         new ShippingOption("DHZXRPH", "Express general", 700, 4, 6),
                         new ShippingOption("THZXR", "Global battery", 990, 5, 8)));
         // Solo caben 2: por precio saldrían las dos combinadas más baratas (1590, 1640) y la común (1980) quedaría
         // fuera; el recorte tiene que dejarla.
-        FulfillmentRouter router = new FulfillmentRouter(List.of(yunexpress), contrato, 2);
+        FulfillmentRouter router = new FulfillmentRouter(List.of(yunexpress), contract, 2);
 
-        ShippingQuote quote = cotizaMixto(router, bolso(), relojConPila());
+        ShippingQuote quote = quotesMixed(router, bag(), watchWithBattery());
 
         assertThat(quote.options()).hasSize(2);
-        assertThat(quote.options()).anyMatch(ShippingOption::esMixta).anyMatch(o -> !o.esMixta());
+        assertThat(quote.options()).anyMatch(ShippingOption::isMixed).anyMatch(o -> !o.isMixed());
     }
 
     @Test
     @DisplayName("no combina dos transportistas distintos: el régimen fiscal es del transportista")
-    void noCombinaTransportistasDistintos() {
+    void doesNotCombineDifferentCarriers() {
         // YunExpress solo lleva la pila; el segundo solo lleva lo general. Sin una línea de cada clase del MISMO
         // transportista no hay combinada: mezclar dos no tendría un régimen fiscal único.
-        CarrierEligibilityService contrato = new CarrierEligibilityService(
-                ContratoDePrueba.conLasLineasContratadasYLibres("SEGUNDO"));
+        CarrierEligibilityService contract = new CarrierEligibilityService(
+                TestContract.withTheContractedAndUnrestrictedLines("SEGUNDO"));
         lenient().when(yunexpress.admiteEnvioDividido()).thenReturn(true);
         lenient().when(segundo.admiteEnvioDividido()).thenReturn(true);
         when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("THZXR", "Global battery", 990, 5, 8)));
+                .thenReturn(quote(new ShippingOption("THZXR", "Global battery", 990, 5, 8)));
         when(segundo.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("G2", "Segundo general", 300, 4, 8)));
-        FulfillmentRouter router = new FulfillmentRouter(List.of(yunexpress, segundo), contrato, 5);
+                .thenReturn(quote(new ShippingOption("G2", "Segundo general", 300, 4, 8)));
+        FulfillmentRouter router = new FulfillmentRouter(List.of(yunexpress, segundo), contract, 5);
 
-        ShippingQuote quote = cotizaMixto(router, bolso(), relojConPila());
+        ShippingQuote quote = quotesMixed(router, bag(), watchWithBattery());
 
-        assertThat(quote.options()).noneMatch(ShippingOption::esMixta);
+        assertThat(quote.options()).noneMatch(ShippingOption::isMixed);
     }
 
     @Test
     @DisplayName("un transportista que no emite pedidos divididos no recibe combinadas")
-    void sinSoporteDeEnvioDivididoNoHayCombinadas() {
-        FulfillmentRouter router = soloYunExpressConLineasReales();
+    void withoutSplitShipmentSupportThereAreNoCombinedOptions() {
+        FulfillmentRouter router = onlyYunExpressWithRealLines();
         when(yunexpress.admiteEnvioDividido()).thenReturn(false);
 
-        ShippingQuote quote = cotizaMixto(router, bolso(), relojConPila());
+        ShippingQuote quote = quotesMixed(router, bag(), watchWithBattery());
 
-        assertThat(quote.options()).noneMatch(ShippingOption::esMixta);
+        assertThat(quote.options()).noneMatch(ShippingOption::isMixed);
         assertThat(quote.options()).extracting(ShippingOption::code).containsExactly("THZXR");
     }
 
     @Test
     @DisplayName("una combinada nunca une una línea consigo misma: eso ya es el envío junto")
-    void noCombinaLaMismaLineaConsigoMisma() {
-        FulfillmentRouter router = soloYunExpressConLineasReales();
+    void doesNotCombineALineWithItself() {
+        FulfillmentRouter router = onlyYunExpressWithRealLines();
         when(yunexpress.quote(anyString(), any()))
-                .thenReturn(cotizacion(new ShippingOption("THZXR", "Global battery", 990, 5, 8)));
+                .thenReturn(quote(new ShippingOption("THZXR", "Global battery", 990, 5, 8)));
 
-        ShippingQuote quote = cotizaMixto(router, bolso(), relojConPila());
+        ShippingQuote quote = quotesMixed(router, bag(), watchWithBattery());
 
         assertThat(quote.options()).extracting(ShippingOption::code).containsExactly("THZXR");
     }
 
     @Test
     @DisplayName("sin partida arancelaria en algún producto no se cotiza, como siempre")
-    void sinPartidaNoSeCotiza() {
-        FulfillmentRouter router = soloYunExpressConLineasReales();
-        ProductEntity sinHs = bolso();
-        sinHs.setHsCode(null);
+    void withoutHsCodeThereIsNoQuote() {
+        FulfillmentRouter router = onlyYunExpressWithRealLines();
+        ProductEntity withoutHs = bag();
+        withoutHs.setHsCode(null);
 
-        ShippingQuote quote = cotizaMixto(router, sinHs, relojConPila());
+        ShippingQuote quote = quotesMixed(router, withoutHs, watchWithBattery());
 
         assertThat(quote.supported()).isFalse();
-        assertThat(quote.blockedReason()).isEqualTo(MotivoSinEnvio.PRODUCTO_SIN_PARTIDA);
+        assertThat(quote.blockedReason()).isEqualTo(NoShippingReason.PRODUCTO_SIN_PARTIDA);
     }
 
     // ------------------------------------------------------------------ peso facturable
 
     @Test
     @DisplayName("el peso facturable lo dice el transportista de la línea, y sin él vale lo que pesa el bulto")
-    void elPesoFacturableEsElDelTransportista() {
-        FulfillmentProvider.ParcelSpec bulto = FulfillmentProvider.ParcelSpec.ofWeight(500);
-        when(yunexpress.pesoFacturable(bulto, "THPHR", PAIS)).thenReturn(1900);
+    void theChargeableWeightIsTheCarriers() {
+        FulfillmentProvider.ParcelSpec parcel = FulfillmentProvider.ParcelSpec.ofWeight(500);
+        when(yunexpress.pesoFacturable(parcel, "THPHR", COUNTRY)).thenReturn(1900);
 
-        assertThat(enrutador.pesoFacturable("yunexpress", "THPHR", PAIS, bulto)).isEqualTo(1900);
-        assertThat(enrutador.pesoFacturable("OTRO", "THPHR", PAIS, bulto)).isEqualTo(500);
-        assertThat(enrutador.pesoFacturable(null, "THPHR", PAIS, bulto)).isEqualTo(500);
+        assertThat(router.pesoFacturable("yunexpress", "THPHR", COUNTRY, parcel)).isEqualTo(1900);
+        assertThat(router.pesoFacturable("OTRO", "THPHR", COUNTRY, parcel)).isEqualTo(500);
+        assertThat(router.pesoFacturable(null, "THPHR", COUNTRY, parcel)).isEqualTo(500);
     }
 }

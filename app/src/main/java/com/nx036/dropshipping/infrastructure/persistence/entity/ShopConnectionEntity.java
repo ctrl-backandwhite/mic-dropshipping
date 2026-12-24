@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.persistence.entity;
 
 import com.nx036.dropshipping.common.infrastructure.persistence.entity.BaseEntity;
-import com.nx036.dropshipping.infrastructure.security.crypto.MetadatosDeTiendaConverter;
+import com.nx036.dropshipping.infrastructure.security.crypto.ShopMetadataConverter;
 import jakarta.persistence.*;
 import jakarta.persistence.Convert;
 import lombok.*;
@@ -48,7 +48,7 @@ public class ShopConnectionEntity extends BaseEntity {
     private String lastSyncMessage;
 
     /** JSON en una columna {@code jsonb}; el secreto con el que firma la tienda va cifrado dentro. */
-    @Convert(converter = MetadatosDeTiendaConverter.class)
+    @Convert(converter = ShopMetadataConverter.class)
     @ColumnTransformer(write = "?::jsonb")
     @Column(columnDefinition = "jsonb")
     @Builder.Default

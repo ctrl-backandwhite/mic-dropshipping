@@ -172,7 +172,7 @@ class OrderEntityMapperTest {
      * de la ficha china era —«A56银刚绿面【仿机械】»—: equivocarse es comprar otro artículo (PRE, 5-dic-2026).
      */
     @Test
-    void laEtiquetaDelProveedorConservaElTextoOriginalAunqueHayaTraduccion() {
+    void supplierLabelKeepsTheOriginalTextEvenWithTranslation() {
         Map<String, String> opts = new LinkedHashMap<>();
         opts.put("Color", "A56银刚绿面【仿机械】");
         opts.put("Talla", "均码");
@@ -189,7 +189,7 @@ class OrderEntityMapperTest {
 
     /** 1688 manda a veces el separador escapado para HTML; en el panel se pintaría «&gt;» literal. */
     @Test
-    void laEtiquetaDelProveedorDeshaceElEscapadoYSaltaLosValoresVacios() {
+    void supplierLabelUnescapesAndSkipsEmptyValues() {
         Map<String, String> opts = new LinkedHashMap<>();
         opts.put("Color", "红色&gt;S");
         opts.put("Talla", "  ");
@@ -200,16 +200,16 @@ class OrderEntityMapperTest {
     }
 
     @Test
-    void laEtiquetaDelProveedorEsNulaSinVarianteOSinOpciones() {
+    void supplierLabelIsNullWithoutVariantOrOptions() {
         assertThat(mapper.supplierVariantLabel(null)).isNull();
-        ProductVariantEntity sinOpciones = new ProductVariantEntity();
-        assertThat(mapper.supplierVariantLabel(sinOpciones)).isNull();
-        sinOpciones.setOptions(Map.of());
-        assertThat(mapper.supplierVariantLabel(sinOpciones)).isNull();
+        ProductVariantEntity withoutOptions = new ProductVariantEntity();
+        assertThat(mapper.supplierVariantLabel(withoutOptions)).isNull();
+        withoutOptions.setOptions(Map.of());
+        assertThat(mapper.supplierVariantLabel(withoutOptions)).isNull();
     }
 
     @Test
-    void laLineaDelPedidoLlevaLaVarianteDelProveedorYSuSkuDe1688() {
+    void orderLineCarriesTheSupplierVariantAndIts1688Sku() {
         Map<String, String> opts = new LinkedHashMap<>();
         opts.put("Color", "黑色");
         ProductVariantEntity v = new ProductVariantEntity();

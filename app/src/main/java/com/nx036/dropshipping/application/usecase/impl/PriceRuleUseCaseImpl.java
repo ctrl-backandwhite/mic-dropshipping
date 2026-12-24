@@ -5,7 +5,7 @@ import com.nx036.dropshipping.application.usecase.PriceRuleUseCase;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.PriceRule;
 import com.nx036.dropshipping.domain.repository.PriceRuleRepository;
-import com.nx036.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
+import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -19,7 +19,7 @@ import java.util.UUID;
  * Pricing-rule use case. Operates on the {@link PriceRule} model and delegates persistence to the domain port.
  *
  * <p>Cada cambio de regla vacía, tras el commit, las cachés con precio y las reglas de margen de TODAS las
- * réplicas ({@link InvalidacionDePreciosEntreReplicas#invalidarEnTodasTrasCommit()}). Antes solo se vaciaba la
+ * réplicas ({@link CrossReplicaPriceInvalidation#invalidateEverywhereAfterCommit()}). Antes solo se vaciaba la
  * réplica que atendía la petición: en PRE, con dos réplicas, una regla nueva tardó unos 7 minutos en verse en la
  * otra (16-dic-2026). Tampoco se vaciaba la portada, que lleva precios dentro.
  */
@@ -30,13 +30,13 @@ public class PriceRuleUseCaseImpl implements PriceRuleUseCase {
 
     private final PriceRuleRepository priceRuleRepository;
     private final PriceRuleUpdateMapper priceRuleUpdateMapper;
-    private final InvalidacionDePreciosEntreReplicas invalidacion;
+    private final CrossReplicaPriceInvalidation invalidation;
 
     @Override
     @Transactional
     public PriceRule save(PriceRule model) {
         PriceRule saved = priceRuleRepository.save(model);
-        invalidacion.invalidarEnTodasTrasCommit();
+        invalidation.invalidateEverywhereAfterCommit();
         log.info("::> [PRICING] Price rule created id={}", saved.getId());
         return saved;
     }
@@ -72,7 +72,7 @@ public class PriceRuleUseCaseImpl implements PriceRuleUseCase {
         PriceRule existing = requireById(id);
         priceRuleUpdateMapper.updateFromModel(model, existing);
         PriceRule saved = priceRuleRepository.update(existing);
-        invalidacion.invalidarEnTodasTrasCommit();
+        invalidation.invalidateEverywhereAfterCommit();
         log.info("::> [PRICING] Price rule updated id={}", id);
         return saved;
     }
@@ -83,7 +83,7 @@ public class PriceRuleUseCaseImpl implements PriceRuleUseCase {
         PriceRule existing = requireById(id);
         existing.setActive(!existing.isActive());
         PriceRule saved = priceRuleRepository.update(existing);
-        invalidacion.invalidarEnTodasTrasCommit();
+        invalidation.invalidateEverywhereAfterCommit();
         log.info("::> [PRICING] Price rule {} -> active={}", id, saved.isActive());
         return saved;
     }
@@ -94,7 +94,7 @@ public class PriceRuleUseCaseImpl implements PriceRuleUseCase {
         PriceRule existing = requireById(id);
         existing.setActive(active);
         PriceRule saved = priceRuleRepository.update(existing);
-        invalidacion.invalidarEnTodasTrasCommit();
+        invalidation.invalidateEverywhereAfterCommit();
         log.info("::> [PRICING] Price rule {} -> active={}", id, saved.isActive());
         return saved;
     }
@@ -104,7 +104,7 @@ public class PriceRuleUseCaseImpl implements PriceRuleUseCase {
     public void delete(UUID id) {
         requireById(id);
         priceRuleRepository.delete(id);
-        invalidacion.invalidarEnTodasTrasCommit();
+        invalidation.invalidateEverywhereAfterCommit();
         log.info("::> [PRICING] Price rule deleted id={}", id);
     }
 }

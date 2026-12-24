@@ -62,21 +62,21 @@ class Cov09CurrencyLayerAdapterTest {
 
     /** Cuerpo que devolverá la API en la siguiente llamada. */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private void responde(Map<String, Object> body) {
+    private void responds(Map<String, Object> body) {
         when(responseSpec.bodyToMono(Map.class)).thenReturn((Mono) Mono.just(body));
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private void respondeVacio() {
+    private void respondsEmpty() {
         when(responseSpec.bodyToMono(Map.class)).thenReturn((Mono) Mono.empty());
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private void respondeConFallo() {
+    private void respondsWithFailure() {
         when(responseSpec.bodyToMono(Map.class)).thenReturn((Mono) Mono.error(new IllegalStateException("API caída")));
     }
 
-    private static Map<String, Object> cuerpo(boolean success, Map<String, Object> quotes) {
+    private static Map<String, Object> body(boolean success, Map<String, Object> quotes) {
         Map<String, Object> body = new HashMap<>();
         body.put("success", success);
         if (quotes != null) {
@@ -88,7 +88,7 @@ class Cov09CurrencyLayerAdapterTest {
     // ---------------------------------------------------------------- sin clave configurada
 
     @Test
-    void sinClaveDeApiElJobNoLlamaANadieYConservaLasTasasSembradas() {
+    void withoutApiKeyTheJobCallsNobodyAndKeepsTheSeededRates() {
         ReflectionTestUtils.setField(subject, "accessKey", "  ");
 
         subject.scheduledSync();
@@ -98,7 +98,7 @@ class Cov09CurrencyLayerAdapterTest {
     }
 
     @Test
-    void sinClaveDeApiLaConsultaDirectaDevuelveVacioSinSalirARed() {
+    void withoutApiKeyTheDirectQueryReturnsEmptyWithoutGoingToTheNetwork() {
         ReflectionTestUtils.setField(subject, "accessKey", null);
 
         assertThat(subject.fetchLive()).isEmpty();
@@ -109,7 +109,7 @@ class Cov09CurrencyLayerAdapterTest {
     // ---------------------------------------------------------------- lectura de cotizaciones
 
     @Test
-    void soloSeQuedanLasCotizacionesContraElDolar() {
+    void onlyQuotesAgainstTheDollarAreKept() {
         // La cuenta gratuita cotiza siempre contra USD (USDEUR=0,92) y eso es justo lo que guardamos como
         // rate_vs_usd; cualquier par cruzado (EURGBP) no encaja en ese modelo y se descarta.
         Map<String, Object> quotes = new LinkedHashMap<>();
@@ -117,7 +117,7 @@ class Cov09CurrencyLayerAdapterTest {
         quotes.put("USDGBP", 0.79);
         quotes.put("EURGBP", 0.86);
         quotes.put("USDX", 1.0);
-        responde(cuerpo(true, quotes));
+        responds(body(true, quotes));
 
         Map<String, BigDecimal> out = subject.fetchLive();
 
@@ -126,30 +126,30 @@ class Cov09CurrencyLayerAdapterTest {
     }
 
     @Test
-    void lasClavesEnMinusculasSeNormalizanAMayusculas() {
-        responde(cuerpo(true, Map.of("usdcop", 4123.45)));
+    void lowercaseKeysAreNormalizedToUppercase() {
+        responds(body(true, Map.of("usdcop", 4123.45)));
 
         assertThat(subject.fetchLive()).containsOnlyKeys("COP");
     }
 
     @Test
-    void unaRespuestaSinExitoNoDevuelveTasas() {
+    void anUnsuccessfulResponseReturnsNoRates() {
         // Aceptar un cuerpo con success:false traería cotizaciones a medias o de error.
-        responde(cuerpo(false, Map.of("USDEUR", 0.92)));
+        responds(body(false, Map.of("USDEUR", 0.92)));
 
         assertThat(subject.fetchLive()).isEmpty();
     }
 
     @Test
-    void unaRespuestaSinCuerpoNoDevuelveTasas() {
-        respondeVacio();
+    void aResponseWithoutBodyReturnsNoRates() {
+        respondsEmpty();
 
         assertThat(subject.fetchLive()).isEmpty();
     }
 
     @Test
-    void unaRespuestaCorrectaPeroSinCotizacionesNoDevuelveTasas() {
-        responde(cuerpo(true, null));
+    void aSuccessfulResponseWithoutQuotesReturnsNoRates() {
+        responds(body(true, null));
 
         assertThat(subject.fetchLive()).isEmpty();
     }
@@ -157,8 +157,8 @@ class Cov09CurrencyLayerAdapterTest {
     // ---------------------------------------------------------------- job programado
 
     @Test
-    void elJobAplicaLasTasasObtenidas() {
-        responde(cuerpo(true, Map.of("USDEUR", 0.92)));
+    void theJobAppliesTheRatesObtained() {
+        responds(body(true, Map.of("USDEUR", 0.92)));
 
         subject.scheduledSync();
 
@@ -166,10 +166,10 @@ class Cov09CurrencyLayerAdapterTest {
     }
 
     @Test
-    void siLaApiFallaElJobNoRevientaYNoAplicaNada() {
+    void ifTheApiFailsTheJobDoesNotCrashOrApplyAnything() {
         // Es un job programado: una excepción aquí quedaría solo en el log del scheduler, y peor aún,
         // aplicar un mapa a medias dejaría precios convertidos con tasas inventadas.
-        respondeConFallo();
+        respondsWithFailure();
 
         assertThatCode(() -> subject.scheduledSync()).doesNotThrowAnyException();
 

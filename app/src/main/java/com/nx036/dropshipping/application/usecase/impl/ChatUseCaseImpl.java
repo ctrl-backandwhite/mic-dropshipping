@@ -53,9 +53,9 @@ public class ChatUseCaseImpl implements ChatUseCase {
     private static final String CLAVE = "chat:conv:";
     /** Conversación sin sesión: no existe hoy —el endpoint exige token— pero la clave lo contempla. */
     private static final String ANONIMO = "anon";
-    private static final String CUPO = "chat:cupo:";
+    private static final String QUOTA = "chat:cupo:";
     /** Turnos guardados: seis intercambios. Suficiente para el hilo, acotado para el gasto. */
-    private static final int MAX_TURNOS = 12;
+    private static final int MAX_TURNS = 12;
 
     private final ChatProvider provider;
     private final Map<String, ChatTool> tools;
@@ -96,25 +96,25 @@ public class ChatUseCaseImpl implements ChatUseCase {
         if (!provider.available()) {
             return new ChatAnswer(id, null, List.of(), true, null, 0, ChatAnswer.UNAVAILABLE);
         }
-        if (cupoAgotado(context)) {
+        if (quotaExhausted(context)) {
             return new ChatAnswer(id, null, List.of(), true, null, 0, ChatAnswer.QUOTA);
         }
 
-        List<ChatMessage> historial = cargarHistorial(clave(id, context));
+        List<ChatMessage> history = loadHistory(clave(id, context));
         List<ChatMessage> conversacion = new ArrayList<>();
-        conversacion.add(ChatMessage.system(ChatPrompt.forLanguage(context.language(), policies.hechos())));
-        conversacion.addAll(historial);
+        conversacion.add(ChatMessage.system(ChatPrompt.forLanguage(context.language(), policies.done())));
+        conversacion.addAll(history);
         conversacion.add(ChatMessage.user(message));
 
-        List<ChatToolSpec> disponibles = tools.values().stream().filter(t -> t.allowedFor(context)).map(ChatTool::spec)
+        List<ChatToolSpec> availableOnes = tools.values().stream().filter(t -> t.allowedFor(context)).map(ChatTool::spec)
                 .toList();
 
-        Set<ChatProductRef> productos = new LinkedHashSet<>();
+        Set<ChatProductRef> products = new LinkedHashSet<>();
         Busqueda busqueda = new Busqueda();
         try {
-            String texto = conversar(conversacion, disponibles, context, productos, busqueda);
-            guardarHistorial(clave(id, context), historial, message, texto);
-            return new ChatAnswer(id, texto, List.copyOf(productos), false, busqueda.consulta, busqueda.total,
+            String text = converse(conversacion, availableOnes, context, products, busqueda);
+            saveHistory(clave(id, context), history, message, text);
+            return new ChatAnswer(id, text, List.copyOf(products), false, busqueda.query, busqueda.total,
                     ChatAnswer.OK);
         } catch (ChatProviderException e) {
             // Se degrada en vez de devolver un error: quien está a punto de comprar
@@ -127,7 +127,7 @@ public class ChatUseCaseImpl implements ChatUseCase {
 
     /** Lo último que buscó la conversación, para que el escaparate pueda repetirlo en su rejilla. */
     private static final class Busqueda {
-        private String consulta;
+        private String query;
         private long total;
     }
 
@@ -139,11 +139,11 @@ public class ChatUseCaseImpl implements ChatUseCase {
      * asistente, y el freno por minuto del filtro de peticiones sigue en pie. Es una decisión
      * consciente —proteger el servicio por delante de la factura—, y por eso se registra.
      */
-    private boolean cupoAgotado(ChatContext context) {
+    private boolean quotaExhausted(ChatContext context) {
         String dia = LocalDate.now(ZoneOffset.UTC).toString();
         try {
-            Long global = redis.opsForValue().increment(CUPO + "global:" + dia);
-            expirarAlDiaSiguiente(CUPO + "global:" + dia, global);
+            Long global = redis.opsForValue().increment(QUOTA + "global:" + dia);
+            expireNextDay(QUOTA + "global:" + dia, global);
             if (global != null && global > dailyLimitGlobal) {
                 log.error("Cupo diario GLOBAL del asistente agotado ({} mensajes): queda apagado hasta mañana",
                         dailyLimitGlobal);
@@ -152,10 +152,10 @@ public class ChatUseCaseImpl implements ChatUseCase {
             if (context.userId() == null) {
                 return false;
             }
-            String clave = CUPO + "user:" + context.userId() + ':' + dia;
-            Long delUsuario = redis.opsForValue().increment(clave);
-            expirarAlDiaSiguiente(clave, delUsuario);
-            if (delUsuario != null && delUsuario > dailyLimitPerUser) {
+            String clave = QUOTA + "user:" + context.userId() + ':' + dia;
+            Long ofUser = redis.opsForValue().increment(clave);
+            expireNextDay(clave, ofUser);
+            if (ofUser != null && ofUser > dailyLimitPerUser) {
                 log.warn("Cupo diario agotado para {}: {} mensajes", context.userId(), dailyLimitPerUser);
                 return true;
             }
@@ -167,7 +167,7 @@ public class ChatUseCaseImpl implements ChatUseCase {
     }
 
     /** Solo al crear el contador: reponerle el plazo en cada mensaje lo volvería eterno. */
-    private void expirarAlDiaSiguiente(String clave, Long valor) {
+    private void expireNextDay(String clave, Long valor) {
         if (valor != null && valor == 1L) {
             redis.expire(clave, Duration.ofHours(36));
         }
@@ -188,18 +188,18 @@ public class ChatUseCaseImpl implements ChatUseCase {
     }
 
     /** Pregunta y resuelve herramientas hasta que el modelo tenga algo que decir. */
-    private String conversar(List<ChatMessage> conversacion, List<ChatToolSpec> disponibles, ChatContext context,
-            Set<ChatProductRef> productos, Busqueda busqueda) {
+    private String converse(List<ChatMessage> conversacion, List<ChatToolSpec> availableOnes, ChatContext context,
+            Set<ChatProductRef> products, Busqueda busqueda) {
         for (int ronda = 0; ronda < maxToolRounds; ronda++) {
-            ChatReply reply = provider.reply(conversacion, disponibles);
+            ChatReply reply = provider.reply(conversacion, availableOnes);
             if (!reply.wantsTools()) {
                 return reply.text();
             }
             conversacion.add(ChatMessage.assistant(reply.text(), reply.toolCalls()));
             for (ChatToolCall call : reply.toolCalls()) {
-                String resultado = ejecutar(call, context);
-                recogerProductos(resultado, productos, busqueda);
-                conversacion.add(ChatMessage.toolResult(call.id(), resultado));
+                String result = execute(call, context);
+                collectProducts(result, products, busqueda);
+                conversacion.add(ChatMessage.toolResult(call.id(), result));
             }
         }
         // Agotadas las rondas se pide un cierre sin herramientas: es preferible una
@@ -207,14 +207,14 @@ public class ChatUseCaseImpl implements ChatUseCase {
         return provider.reply(conversacion, List.of()).text();
     }
 
-    private String ejecutar(ChatToolCall call, ChatContext context) {
+    private String execute(ChatToolCall call, ChatContext context) {
         ChatTool tool = tools.get(call.name());
         if (tool == null || !tool.allowedFor(context)) {
             return "{\"error\":\"herramienta no disponible\"}";
         }
         try {
-            JsonNode argumentos = mapper.readTree(call.argumentsJson());
-            return tool.execute(argumentos, context);
+            JsonNode arguments = mapper.readTree(call.argumentsJson());
+            return tool.execute(arguments, context);
         } catch (Exception e) {
             // El fallo de una herramienta se le cuenta al modelo, no se propaga: así
             // puede disculparse o probar otra vía en lugar de tumbar la conversación.
@@ -223,19 +223,19 @@ public class ChatUseCaseImpl implements ChatUseCase {
         }
     }
 
-    private void recogerProductos(String resultadoJson, Set<ChatProductRef> productos, Busqueda busqueda) {
+    private void collectProducts(String resultJson, Set<ChatProductRef> products, Busqueda busqueda) {
         try {
-            JsonNode root = mapper.readTree(resultadoJson);
+            JsonNode root = mapper.readTree(resultJson);
             // Solo las búsquedas de catálogo traen `consulta`; un pedido o una condición de envío
             // no tienen nada que repetir en la rejilla, y ahí esto se queda a nulo.
             if (root.hasNonNull("consulta")) {
-                busqueda.consulta = root.get("consulta").asText();
+                busqueda.query = root.get("consulta").asText();
                 busqueda.total = root.path("total").asLong(0);
             }
             for (JsonNode item : root.path("items")) {
                 String slug = item.path("slug").asText(null);
                 if (slug != null) {
-                    productos.add(new ChatProductRef(slug, item.path("titulo").asText(null),
+                    products.add(new ChatProductRef(slug, item.path("titulo").asText(null),
                             item.path("mainImage").asText(null)));
                 }
             }
@@ -244,20 +244,20 @@ public class ChatUseCaseImpl implements ChatUseCase {
         }
     }
 
-    private List<ChatMessage> cargarHistorial(String clave) {
+    private List<ChatMessage> loadHistory(String clave) {
         try {
-            String crudo = redis.opsForValue().get(clave);
-            if (crudo == null || crudo.isBlank()) {
+            String raw = redis.opsForValue().get(clave);
+            if (raw == null || raw.isBlank()) {
                 return new ArrayList<>();
             }
-            List<ChatMessage> turnos = new ArrayList<>();
-            for (JsonNode turno : mapper.readTree(crudo)) {
-                ChatRole role = ChatRole.ASSISTANT.apiValue().equals(turno.path("r").asText())
+            List<ChatMessage> turns = new ArrayList<>();
+            for (JsonNode turn : mapper.readTree(raw)) {
+                ChatRole role = ChatRole.ASSISTANT.apiValue().equals(turn.path("r").asText())
                         ? ChatRole.ASSISTANT
                         : ChatRole.USER;
-                turnos.add(new ChatMessage(role, turno.path("c").asText(""), null, List.of()));
+                turns.add(new ChatMessage(role, turn.path("c").asText(""), null, List.of()));
             }
-            return turnos;
+            return turns;
         } catch (Exception e) {
             // Sin historial se conversa igual, solo que sin memoria del hilo. Que Redis
             // esté caído no puede impedir vender.
@@ -266,21 +266,21 @@ public class ChatUseCaseImpl implements ChatUseCase {
         }
     }
 
-    private void guardarHistorial(String clave, List<ChatMessage> previos, String pregunta, String respuesta) {
+    private void saveHistory(String clave, List<ChatMessage> previousOnes, String question, String reply) {
         try {
             ArrayNode array = mapper.createArrayNode();
-            List<ChatMessage> turnos = new ArrayList<>(previos);
-            turnos.add(ChatMessage.user(pregunta));
-            if (respuesta != null && !respuesta.isBlank()) {
-                turnos.add(ChatMessage.assistant(respuesta, List.of()));
+            List<ChatMessage> turns = new ArrayList<>(previousOnes);
+            turns.add(ChatMessage.user(question));
+            if (reply != null && !reply.isBlank()) {
+                turns.add(ChatMessage.assistant(reply, List.of()));
             }
-            List<ChatMessage> recientes = turnos.size() <= MAX_TURNOS
-                    ? turnos
-                    : turnos.subList(turnos.size() - MAX_TURNOS, turnos.size());
-            for (ChatMessage turno : recientes) {
+            List<ChatMessage> recent = turns.size() <= MAX_TURNS
+                    ? turns
+                    : turns.subList(turns.size() - MAX_TURNS, turns.size());
+            for (ChatMessage turn : recent) {
                 ObjectNode node = array.addObject();
-                node.put("r", turno.role().apiValue());
-                node.put("c", turno.content());
+                node.put("r", turn.role().apiValue());
+                node.put("c", turn.content());
             }
             redis.opsForValue().set(clave, array.toString(), Duration.ofMinutes(historyTtlMinutes));
         } catch (Exception e) {

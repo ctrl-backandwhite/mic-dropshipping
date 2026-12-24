@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class SourcingStageTest {
 
     @Test
-    void cadaEstadoDeCompraDaSuEtapa() {
+    void eachPurchaseStatusGivesItsStage() {
         assertThat(SourcingStage.from(SupplierPurchaseStatus.PENDING)).isEqualTo(SourcingStage.PENDING);
         assertThat(SourcingStage.from(SupplierPurchaseStatus.PURCHASED)).isEqualTo(SourcingStage.PURCHASED);
         assertThat(SourcingStage.from(SupplierPurchaseStatus.IN_TRANSIT)).isEqualTo(SourcingStage.TO_WAREHOUSE);
@@ -17,12 +17,12 @@ class SourcingStageTest {
     }
 
     @Test
-    void reempaquetadoParaElCompradorSigueSiendoEnElAlmacen() {
+    void repackedIsStillInTheWarehouseForTheBuyer() {
         assertThat(SourcingStage.from(SupplierPurchaseStatus.PACKED)).isEqualTo(SourcingStage.AT_WAREHOUSE);
     }
 
     @Test
-    void unaCompraCanceladaNoTieneEtapa() {
+    void aCancelledPurchaseHasNoStage() {
         assertThatThrownBy(() -> SourcingStage.from(SupplierPurchaseStatus.CANCELLED))
                 .isInstanceOf(IllegalArgumentException.class);
     }

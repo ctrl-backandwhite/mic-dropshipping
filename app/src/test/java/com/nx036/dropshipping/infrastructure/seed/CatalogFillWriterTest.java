@@ -103,43 +103,43 @@ class CatalogFillWriterTest {
     /* ============ en qué idioma se guarda cada texto ============ */
 
     /** El título tal cual lo manda el proveedor: ideogramas y cifras, ni una letra latina. */
-    private static final String TITULO_CHINO = "破洞牛仔裤男春季2025浅色修身弹力九分裤";
+    private static final String CHINESE_TITLE = "破洞牛仔裤男春季2025浅色修身弹力九分裤";
 
-    private static String titulo(ProductEntity p, String lang) {
+    private static String title(ProductEntity p, String lang) {
         return p.getTranslations().stream().filter(t -> lang.equals(t.getLanguage()))
                 .map(ProductTranslationEntity::getTitle).findFirst().orElse(null);
     }
 
     @Test
-    void write_guardaElTituloChinoSoloEnLaTraduccionChina_cuandoLaFilaVieneUnicamenteEnChino() {
+    void write_storesChineseTitleOnlyInChineseTranslation_whenRowIsChineseOnly() {
         // La fila que destapó el fallo: el JSON traía translations {"zh": {...}} y nada más. El importador
         // asciende ese título a canónico para poder validar la fila, así que llega aquí en los cuatro
         // huecos; si el escritor los guardara todos, el catálogo mostraría el título chino también a quien
         // navega en español, inglés o portugués.
         ProductEntity p = stubProduct("954159512484", "-954159512484");
 
-        writer.write(req("954159512484", TITULO_CHINO), TITULO_CHINO, TITULO_CHINO, TITULO_CHINO, TITULO_CHINO,
-                TITULO_CHINO, TITULO_CHINO, TITULO_CHINO, TITULO_CHINO, null);
+        writer.write(req("954159512484", CHINESE_TITLE), CHINESE_TITLE, CHINESE_TITLE, CHINESE_TITLE, CHINESE_TITLE,
+                CHINESE_TITLE, CHINESE_TITLE, CHINESE_TITLE, CHINESE_TITLE, null);
 
         assertThat(p.getTranslations()).extracting(ProductTranslationEntity::getLanguage).containsExactly("zh");
-        assertThat(titulo(p, "zh")).isEqualTo(TITULO_CHINO);
+        assertThat(title(p, "zh")).isEqualTo(CHINESE_TITLE);
     }
 
     @Test
-    void write_dejaCadaIdiomaConSuTexto_cuandoLaFilaTraeEspanolYChino() {
+    void write_keepsEachLanguageWithItsText_whenRowHasSpanishAndChinese() {
         ProductEntity p = stubProduct("954159512484", "-954159512484");
 
-        writer.write(req("954159512484", TITULO_CHINO), "Vaqueros rotos de hombre", "Ripped jeans for men",
-                "Calças rasgadas de homem", TITULO_CHINO, "desc es", "desc en", "desc pt", "desc zh", null);
+        writer.write(req("954159512484", CHINESE_TITLE), "Vaqueros rotos de hombre", "Ripped jeans for men",
+                "Calças rasgadas de homem", CHINESE_TITLE, "desc es", "desc en", "desc pt", "desc zh", null);
 
-        assertThat(titulo(p, "es")).isEqualTo("Vaqueros rotos de hombre");
-        assertThat(titulo(p, "en")).isEqualTo("Ripped jeans for men");
-        assertThat(titulo(p, "pt")).isEqualTo("Calças rasgadas de homem");
-        assertThat(titulo(p, "zh")).isEqualTo(TITULO_CHINO);
+        assertThat(title(p, "es")).isEqualTo("Vaqueros rotos de hombre");
+        assertThat(title(p, "en")).isEqualTo("Ripped jeans for men");
+        assertThat(title(p, "pt")).isEqualTo("Calças rasgadas de homem");
+        assertThat(title(p, "zh")).isEqualTo(CHINESE_TITLE);
     }
 
     @Test
-    void write_reflejaElEspanolEnLosDemasIdiomas_cuandoLaFilaSoloTraeEspanol() {
+    void write_mirrorsSpanishToOtherLanguages_whenRowHasOnlySpanish() {
         // Con español y sin más idiomas, el importador manda el mismo texto en los cuatro huecos y el
         // escritor lo guarda tal cual: un título latino es un apaño legible mientras llega la traducción,
         // y es justo lo que el arreglo del chino NO debe romper.
@@ -151,13 +151,13 @@ class CatalogFillWriterTest {
 
         assertThat(p.getTranslations()).extracting(ProductTranslationEntity::getLanguage)
                 .containsExactlyInAnyOrder("es", "en", "pt", "zh");
-        assertThat(titulo(p, "es")).isEqualTo("Vaqueros rotos de hombre");
-        assertThat(titulo(p, "en")).isEqualTo("Vaqueros rotos de hombre");
-        assertThat(titulo(p, "pt")).isEqualTo("Vaqueros rotos de hombre");
+        assertThat(title(p, "es")).isEqualTo("Vaqueros rotos de hombre");
+        assertThat(title(p, "en")).isEqualTo("Vaqueros rotos de hombre");
+        assertThat(title(p, "pt")).isEqualTo("Vaqueros rotos de hombre");
     }
 
     @Test
-    void write_conservaLaTraduccionEspanolaYaEscrita_alReimportarUnaFilaSoloEnChino() {
+    void write_keepsExistingSpanishTranslation_onReimportingAChineseOnlyRow() {
         // Reimportar es la operación normal (el UPSERT por externalId conserva favoritos y pedidos). Si al
         // descartar el chino se vaciara la fila del español, una traducción escrita a mano en el panel se
         // perdería en la siguiente carga del mismo producto.
@@ -165,23 +165,23 @@ class CatalogFillWriterTest {
         p.getTranslations().add(ProductTranslationEntity.builder().product(p).language("es")
                 .title("Vaqueros rotos de hombre").description("Escrito a mano").build());
 
-        writer.write(req("954159512484", TITULO_CHINO), TITULO_CHINO, TITULO_CHINO, TITULO_CHINO, TITULO_CHINO,
-                TITULO_CHINO, TITULO_CHINO, TITULO_CHINO, TITULO_CHINO, null);
+        writer.write(req("954159512484", CHINESE_TITLE), CHINESE_TITLE, CHINESE_TITLE, CHINESE_TITLE, CHINESE_TITLE,
+                CHINESE_TITLE, CHINESE_TITLE, CHINESE_TITLE, CHINESE_TITLE, null);
 
-        assertThat(titulo(p, "es")).isEqualTo("Vaqueros rotos de hombre");
-        assertThat(titulo(p, "zh")).isEqualTo(TITULO_CHINO);
+        assertThat(title(p, "es")).isEqualTo("Vaqueros rotos de hombre");
+        assertThat(title(p, "zh")).isEqualTo(CHINESE_TITLE);
     }
 
     @Test
-    void write_guardaEnEspanolUnTituloTraducidoConAlgunIdeogramaSuelto() {
+    void write_storesAsSpanishATranslatedTitleWithAStrayIdeogram() {
         // Los volcados de 1688 cuelan ideogramas dentro de textos ya traducidos. Ese título es español y
         // tiene que guardarse como tal: descartarlo por un carácter dejaría al producto sin nombre.
         ProductEntity p = stubProduct("954159512484", "-954159512484");
 
-        writer.write(req("954159512484", TITULO_CHINO), "Sandalias de tacón 露趾", "Open toe sandals",
-                "Sandálias de salto", TITULO_CHINO, "desc es", "desc en", "desc pt", "desc zh", null);
+        writer.write(req("954159512484", CHINESE_TITLE), "Sandalias de tacón 露趾", "Open toe sandals",
+                "Sandálias de salto", CHINESE_TITLE, "desc es", "desc en", "desc pt", "desc zh", null);
 
-        assertThat(titulo(p, "es")).isEqualTo("Sandalias de tacón 露趾");
+        assertThat(title(p, "es")).isEqualTo("Sandalias de tacón 露趾");
     }
 
     /* ============ la ficha china no guarda la basura de 1688 ============ */
@@ -193,24 +193,24 @@ class CatalogFillWriterTest {
     }
 
     @Test
-    void write_usaElTituloChinoCuandoLaDescripcionChinaEsElWidgetDe1688() {
+    void write_usesChineseTitleWhenChineseDescriptionIsThe1688Widget() {
         ProductEntity p = stubProduct("954159512484", "-954159512484");
 
-        writer.write(req("954159512484", TITULO_CHINO), "Vaqueros", "Jeans", "Calças", TITULO_CHINO, "desc es",
+        writer.write(req("954159512484", CHINESE_TITLE), "Vaqueros", "Jeans", "Calças", CHINESE_TITLE, "desc es",
                 "desc en", "desc pt", WIDGET, null);
 
-        assertThat(fila(p, "zh").getDescription()).isEqualTo(TITULO_CHINO);
-        assertThat(fila(p, "zh").getShortDescription()).isEqualTo(TITULO_CHINO);
+        assertThat(fila(p, "zh").getDescription()).isEqualTo(CHINESE_TITLE);
+        assertThat(fila(p, "zh").getShortDescription()).isEqualTo(CHINESE_TITLE);
         assertThat(fila(p, "es").getDescription()).isEqualTo("desc es");
     }
 
     @Test
-    void write_noPisaUnaDescripcionChinaBuenaConBasura() {
+    void write_doesNotOverwriteAGoodChineseDescriptionWithGarbage() {
         ProductEntity p = stubProduct("954159512484", "-954159512484");
-        p.getTranslations().add(ProductTranslationEntity.builder().product(p).language("zh").title(TITULO_CHINO)
+        p.getTranslations().add(ProductTranslationEntity.builder().product(p).language("zh").title(CHINESE_TITLE)
                 .description("浅色修身弹力，适合春季穿着。").build());
 
-        writer.write(req("954159512484", TITULO_CHINO), "Vaqueros", "Jeans", "Calças", TITULO_CHINO, "desc es",
+        writer.write(req("954159512484", CHINESE_TITLE), "Vaqueros", "Jeans", "Calças", CHINESE_TITLE, "desc es",
                 "desc en", "desc pt", "null null null", null);
 
         assertThat(fila(p, "zh").getDescription()).isEqualTo("浅色修身弹力，适合春季穿着。");
@@ -218,7 +218,7 @@ class CatalogFillWriterTest {
 
     /** Sin título en chino no hay reserva: nada es mejor que el JSON de un widget. */
     @Test
-    void write_sinTituloChinoNoGuardaLaBasura() {
+    void write_withoutChineseTitleDoesNotStoreGarbage() {
         ProductEntity p = stubProduct("954159512484", "-954159512484");
 
         writer.write(req("954159512484", "Vaqueros"), "Vaqueros", "Jeans", "Calças", "Vaqueros", "desc es", "desc en",

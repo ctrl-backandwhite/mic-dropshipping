@@ -19,7 +19,7 @@ class SmtpFailureClassifierTest {
                     + "451 4.7.1 Ratelimit \"hostinger_out_ratelimit\" exceeded for key \"RL9\"",
             "421 4.7.0 Try again later, closing connection", "450 4.2.1 Mailbox temporarily unavailable",
             "452 4.5.3 Too many recipients", "Connection timed out"})
-    void losFallosTemporalesSeReintentan(String message) {
+    void temporaryFailuresAreRetried(String message) {
         assertThat(SmtpFailureClassifier.classify(new RuntimeException(message)))
                 .isEqualTo(SmtpFailureClassifier.Kind.TRANSIENT);
     }
@@ -27,19 +27,19 @@ class SmtpFailureClassifierTest {
     @ParameterizedTest
     @ValueSource(strings = {"550 5.1.1 <no@existe.com>: Recipient address rejected: User unknown",
             "553 5.7.1 Sender address rejected", "554 5.7.1 Message rejected as spam"})
-    void losFallosPermanentesSeDescartan(String message) {
+    void permanentFailuresAreDiscarded(String message) {
         assertThat(SmtpFailureClassifier.classify(new RuntimeException(message)))
                 .isEqualTo(SmtpFailureClassifier.Kind.PERMANENT);
     }
 
     @Test
-    void unErrorSinCodigoNiPistasSeTrataComoTemporalParaNoPerderElCorreo() {
+    void anErrorWithoutCodeOrCluesIsTreatedAsTemporaryToNotLoseTheEmail() {
         assertThat(SmtpFailureClassifier.classify(new IllegalStateException("algo raro pasó")))
                 .isEqualTo(SmtpFailureClassifier.Kind.TRANSIENT);
     }
 
     @Test
-    void elMensajePuedeVenirEnUnaCausaAnidada() {
+    void theMessageCanComeInANestedCause() {
         Throwable root = new IllegalStateException("450 4.2.0 greylisted");
         Throwable wrapper = new RuntimeException("fallo al enviar", root);
 
@@ -47,7 +47,7 @@ class SmtpFailureClassifierTest {
     }
 
     @Test
-    void unaCadenaDeCausasCiclicaNoCuelgaLaClasificacion() {
+    void aCyclicCauseChainDoesNotHangTheClassification() {
         RuntimeException a = new RuntimeException("550 5.0.0 rejected");
         RuntimeException b = new RuntimeException("wrapper", a);
         a.initCause(b); // ciclo deliberado

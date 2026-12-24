@@ -38,7 +38,7 @@ parte distinto que la cotización, `computeConTope` recotiza (ya lo hacía por e
 
 Con solo esto, 2 bolsos + 2 relojes salen en 2 bultos (`[2 bolsos]`, `[2 relojes]`) que `THZXR` cotiza.
 
-### 2. Reparto por clase (B2) — `RepartoPorClase`
+### 2. Reparto por clase (B2) — `SplitByClass`
 
 Función pura: separa las unidades con batería y sin ella, aplica `ParcelSplitter.split` a cada clase (con los límites de SU
 canal) y devuelve primero los bultos generales y después los de batería. Orden fijo = `sequenceNo` estable entre reintentos.
@@ -69,9 +69,9 @@ compuesto sin cambios. `OrderUseCaseImpl.anotaElEnvio` guarda los grupos (códig
 
 ### 5. Cobro (B5) — `CheckoutTotalsService`
 
-`Envio` lleva el `PlanDeEnvio` (transportista + canal general + canal de batería; nulo = junto). `computeConTope`:
+`Envio` lleva el `ShippingPlan` (transportista + canal general + canal de batería; nulo = junto). `computeConTope`:
 
-- reparte con `RepartoPorClase` cuando hay plan (y pide a la aduana los límites de cada canal);
+- reparte con `SplitByClass` cuando hay plan (y pide a la aduana los límites de cada canal);
 - comprueba `rechazoPorValor` con la línea de CADA grupo (`CarrierContractService.rechazoPorValor` también entiende el código
   compuesto);
 - recotiza si el reparto cambia, y casa la opción por código compuesto (`opcionDe`).
@@ -81,16 +81,16 @@ El régimen fiscal no cambia (mismo transportista). Derechos de 5 € por partid
 
 ### 6. Emisión (B6) — `YunExpressFulfillmentService`
 
-Con plan dividido, `splitOrder` usa `RepartoPorClase` con los límites de cada canal; `channelFor(order, bin)` da el canal de la
+Con plan dividido, `splitOrder` usa `SplitByClass` con los límites de cada canal; `channelFor(order, bin)` da el canal de la
 clase del bulto (en `product_code` de la guía y de `order_shipment`); `tarifasDeLosBultos` tarifa cada bulto por el suyo;
-`CanalDelEnvio.exige/verifica(pedido, emisor, bulto, canal)` comprueba cada bulto contra SU canal; `verificaPedido` mira cada
+`ShipmentChannel.exige/verifica(pedido, emisor, bulto, canal)` comprueba cada bulto contra SU canal; `verificaPedido` mira cada
 clase contra su grupo. El plazo del pedido es el del bulto más lento (`FulfillmentService`). `AdminOrderCanalService` ya no marca
-como discrepancia que el bulto de batería salga por la línea del grupo de batería, y `CanalDelEnvio.tipoDeLinea` devuelve
+como discrepancia que el bulto de batería salga por la línea del grupo de batería, y `ShipmentChannel.tipoDeLinea` devuelve
 `MIXTA` para un pedido dividido.
 
 ## Contrato de la API
 
-- `lineType` de una opción puede ser **`MIXTA`** (nuevo valor del enum `TipoDeLinea`). El front debe traducirlo («Dos líneas:
+- `lineType` de una opción puede ser **`MIXTA`** (nuevo valor del enum `LineType`). El front debe traducirlo («Dos líneas:
   general + batería») a los ocho idiomas.
 - El `code` de una opción mixta es compuesto, `GENERAL+BATERIA` (`THPHR+THZXR`). El cliente lo devuelve tal cual en
   `shippingOptionCode` junto con `shippingCarrier`; no hay que interpretarlo.
@@ -105,24 +105,24 @@ como discrepancia que el bulto de batería salga por la línea del grupo de bate
 
 ## Pruebas
 
-`ParcelSplitterTest` (volumen), `RepartoPorClaseTest`, `FulfillmentRouterTest` (mixto), `ShippingQuoteServiceTest`,
-`CheckoutTotalsPlanDivididoTest`, `YunExpressPedidoDivididoTest`, `CanalDelEnvioTest`, `GruposDeSalidaMixtoTest` y la IT
-`EnvioMixtoIT` (cotización → pedido → `order_shipping_group` por HTTP y con Postgres real; clase propia porque necesita un
+`ParcelSplitterTest` (volumen), `SplitByClassTest`, `FulfillmentRouterTest` (mixto), `ShippingQuoteServiceTest`,
+`CheckoutTotalsSplitPlanTest`, `YunExpressSplitOrderTest`, `ShipmentChannelTest`, `MixedDispatchGroupsTest` y la IT
+`MixedShippingIT` (cotización → pedido → `order_shipping_group` por HTTP y con Postgres real; clase propia porque necesita un
 transportista doble con canales reales, que `CheckoutFlowIT` —con el simulado— no tiene).
 
 ## Revisión de seguridad (19-dic-2026)
 
 - **Proveedor que cruza las dos clases → no se ofrece la división** (decisión del titular). Con un proveedor que cruza las clases
   (A: bolso + reloj) y otro con solo mercancía general (B: bolso), el reparto por clase dejaría un pedido de almacén `mixto`
-  («varios paquetes → varias guías», que el almacén no prepara). `RepartoPorClase.dejaPedidoMixto` lo detecta reutilizando
-  `GruposDeSalida.agrupa` (un paquete de entrada por proveedor, `Unit.grupo`); `ParcelAggregator.admiteDivision` lo aplica en la
+  («varios paquetes → varias guías», que el almacén no prepara). `SplitByClass.dejaPedidoMixto` lo detecta reutilizando
+  `DispatchGroups.agrupa` (un paquete de entrada por proveedor, `Unit.grupo`); `ParcelAggregator.admiteDivision` lo aplica en la
   cotización (no se generan combinadas: solo el envío junto) y `ShippingOptionResolver.exigeLaCombinadaPedida` en el cobro y en la
   vista previa: un código compuesto que la cotización no ofrece se rechaza con `SHIPPING_NOT_AVAILABLE`, no cae a otra opción.
 - **`computeConTope` falla cerrado:** si al recotizar desaparece la opción elegida, ya no se cae a «la más barata». Se exige el mismo
   código y transportista (y, en una combinada, los mismos componentes); si no, `SHIPPING_NOT_AVAILABLE`.
 - **La vista previa conserva la otra familia** de opciones (combinadas / envío junto) cuando la recotización solo trae la elegida.
-- **`coincideConElCanal`** compara el bulto con el canal del grupo de SU clase (la clase sale de lo que lleva: `CanalDelEnvio.claseDeLineas`).
-- **Margen conocido del tope de valor declarado.** `RepartoPorTopeDeclarado.aplica` atribuye el porte a cada bulto por su PESO (la
+- **`coincideConElCanal`** compara el bulto con el canal del grupo de SU clase (la clase sale de lo que lleva: `ShipmentChannel.claseDeLineas`).
+- **Margen conocido del tope de valor declarado.** `SplitByDeclaredCap.aplica` atribuye el porte a cada bulto por su PESO (la
   tarifa por bulto solo se conoce al cotizar, y la función tiene que ser idéntica en el cobro y en la emisión); el valor declarado
   final de la guía lo reparte por tarifa de su canal. Un bulto puede quedar, por esa diferencia, algo por encima o por debajo del
   tope respecto de lo que decidió el reparto. No se cambia el contrato de la función: sería pasarle tarifas que el cobro no tiene
@@ -131,6 +131,6 @@ transportista doble con canales reales, que `CheckoutFlowIT` —con el simulado�
 ## Limitaciones abiertas
 
 - **Pedido de almacén `mixto` en el envío junto.** El reparto de siempre (sin clases) no se ha tocado; el caso cruzado solo se evita
-  en la combinada. Caracterizado en `GruposDeSalidaMixtoTest`.
+  en la combinada. Caracterizado en `MixedDispatchGroupsTest`.
 - 4PX no recibe combinadas (`admiteEnvioDividido()` falso): emite con un único canal por pedido.
 - El panel de pedidos no pinta aún los grupos (`order_shipping_group`); las guías sí llevan su `productCode`.

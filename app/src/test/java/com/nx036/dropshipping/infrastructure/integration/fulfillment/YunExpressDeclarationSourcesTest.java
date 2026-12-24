@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
-import com.nx036.dropshipping.application.service.DeclaracionDelPedido;
+import com.nx036.dropshipping.application.service.OrderDeclaration;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService.ParcelDeclaration;
@@ -45,15 +45,15 @@ class YunExpressDeclarationSourcesTest {
     @Mock
     ProductRepository productRepository;
 
-    private DeclaracionDelPedido declaracion() {
-        DeclaracionDelPedido d = new DeclaracionDelPedido(productRepository, new CustomsDutyLinesService(null));
+    private OrderDeclaration declaration() {
+        OrderDeclaration d = new OrderDeclaration(productRepository, new CustomsDutyLinesService(null));
         ReflectionTestUtils.setField(d, "storefrontBaseUrl", "https://nx036.test/");
         return d;
     }
 
     private YunExpressFulfillmentService service() {
         return new YunExpressFulfillmentService(null, null, null, new CustomsDutyLinesService(null), productRepository,
-                null, null, null, null, declaracion(), null);
+                null, null, null, null, declaration(), null);
     }
 
     private final UUID productId = UUID.randomUUID();
@@ -97,7 +97,7 @@ class YunExpressDeclarationSourcesTest {
     // ---------------------------------------------------------------- nombre chino
 
     @Test
-    void elNombreChinoSaleDeLaTraduccionZhYNoDelTituloConTextoLatino() {
+    void theChineseNameComesFromTheZhTranslationNotTheTitleWithLatinText() {
         // El bug real: title_zh contiene español, y mandarlo hace que YunExpress rechace la guía con
         // "CName : 必填，且不得为纯数字或纯字母".
         ProductEntity p = product();
@@ -108,7 +108,7 @@ class YunExpressDeclarationSourcesTest {
     }
 
     @Test
-    void siElPedidoYaGuardoElChinoSeUsaEseYNoSeMiraElProducto() {
+    void ifTheOrderAlreadyStoredTheChineseItIsUsedAndTheProductIgnored() {
         // La foto del pedido manda: reeditar el producto no debe cambiar la guía de una venta pasada.
         ProductEntity p = product();
         p.setTranslations(List.of(translation("zh", "编辑后的名称")));
@@ -119,7 +119,7 @@ class YunExpressDeclarationSourcesTest {
     }
 
     @Test
-    void unChinoGuardadoEnElPedidoPeroEnLatinoSeIgnoraYSeBuscaElDeVerdad() {
+    void aStoredChineseInLatinScriptIsIgnoredAndTheRealOneIsSought() {
         ProductEntity p = product();
         p.setTranslations(List.of(translation("zh", "男士石英手表")));
         OrderItem it = item();
@@ -129,7 +129,7 @@ class YunExpressDeclarationSourcesTest {
     }
 
     @Test
-    void sinNingunNombreChinoValidoElCampoQuedaVacioYLoDetectaElChequeoDeHuecos() {
+    void withoutAnyValidChineseNameTheFieldIsEmptyAndTheGapCheckCatchesIt() {
         // Vale más una guía que no sale que una que sale mal: el hueco se detecta ANTES de despachar.
         ProductEntity p = product();
         p.setTitleZh("Reloj de pulsera");
@@ -144,16 +144,16 @@ class YunExpressDeclarationSourcesTest {
     // ---------------------------------------------------------------- nombre inglés
 
     @Test
-    void elNombreInglesPrefiereLaFotoDelPedidoLuegoLaTraduccionYPorUltimoElTituloGuardado() {
+    void theEnglishNamePrefersTheOrderSnapshotThenTranslationThenStoredTitle() {
         ProductEntity p = product();
         p.setTranslations(List.of(translation("en", "Men's quartz watch")));
 
-        OrderItem conFoto = item();
-        conFoto.setProductTitles(Map.of("en", "Watch as sold"));
-        assertThat(declare(orderWith(conFoto)).eName()).isEqualTo("Watch as sold");
+        OrderItem withPhoto = item();
+        withPhoto.setProductTitles(Map.of("en", "Watch as sold"));
+        assertThat(declare(orderWith(withPhoto)).eName()).isEqualTo("Watch as sold");
 
-        OrderItem sinFoto = item();
-        assertThat(declare(orderWith(sinFoto)).eName()).isEqualTo("Men's quartz watch");
+        OrderItem withoutPhoto = item();
+        assertThat(declare(orderWith(withoutPhoto)).eName()).isEqualTo("Men's quartz watch");
 
         OrderItem soloSnapshot = item();
         soloSnapshot.setTitleSnapshot("Reloj vendido");
@@ -162,7 +162,7 @@ class YunExpressDeclarationSourcesTest {
     }
 
     @Test
-    void unNombreInglesEnBlancoEnElPedidoNoTapaLaTraduccionBuena() {
+    void aBlankEnglishNameInTheOrderDoesNotHideTheGoodTranslation() {
         ProductEntity p = product();
         p.setTranslations(List.of(translation("en", "Men's quartz watch")));
         OrderItem it = item();
@@ -174,7 +174,7 @@ class YunExpressDeclarationSourcesTest {
     // ---------------------------------------------------------------- peso
 
     @Test
-    void elPesoSaleDeLaVarianteCompradaYNoDelProductoGenerico() {
+    void theWeightComesFromThePurchasedVariantNotTheGenericProduct() {
         // Un mismo producto pesa distinto según la talla o el modelo; declarar el del producto hace que
         // el transportista cotice mal y reclame la diferencia después.
         ProductEntity p = product();
@@ -191,7 +191,7 @@ class YunExpressDeclarationSourcesTest {
     }
 
     @Test
-    void siLaVarianteNoTraePesoDeEmbalajeSeUsaElSuyoPropioYLuegoElDelProducto() {
+    void withoutPackagingWeightTheVariantOwnWeightIsUsedThenTheProducts() {
         ProductEntity p = product();
         p.setPackageWeightGrams(500);
         UUID variantId = UUID.randomUUID();
@@ -204,14 +204,14 @@ class YunExpressDeclarationSourcesTest {
 
         assertThat(declare(orderWith(it)).unitWeightKg()).isEqualTo(0.25);
 
-        ProductVariantEntity sinPeso = new ProductVariantEntity();
-        sinPeso.setId(variantId);
-        p.setVariants(List.of(sinPeso));
+        ProductVariantEntity withoutWeight = new ProductVariantEntity();
+        withoutWeight.setId(variantId);
+        p.setVariants(List.of(withoutWeight));
         assertThat(declare(orderWith(it)).unitWeightKg()).isEqualTo(0.5);
     }
 
     @Test
-    void unPesoCeroSeDeclaraComoCeroYLoDetectaElChequeoDeHuecos() {
+    void aZeroWeightIsDeclaredAsZeroAndTheGapCheckCatchesIt() {
         // Un bulto a 0 kg es un error de datos, no un envío gratis: hay que verlo antes de despachar.
         product();
 
@@ -223,7 +223,7 @@ class YunExpressDeclarationSourcesTest {
 
     // ---------------------------------------------------------------- PID de la UE y URL de venta
 
-    private ProductVariantEntity varianteConPid(ProductEntity p, UUID variantId, String externalId,
+    private ProductVariantEntity variantWithPid(ProductEntity p, UUID variantId, String externalId,
             String supplierSkuId, String barcode) {
         ProductVariantEntity v = new ProductVariantEntity();
         v.setId(variantId);
@@ -235,12 +235,12 @@ class YunExpressDeclarationSourcesTest {
     }
 
     @Test
-    void losPidSalenDelExternalIdDelProductoYDeLaVarianteCompradaYElSpidDelBarcodeValido() {
+    void pidsComeFromTheProductAndVariantExternalIdAndSpidFromValidBarcode() {
         ProductEntity p = product();
         p.setSource("1688");
         p.setExternalId("1000019252366");
         UUID variantId = UUID.randomUUID();
-        varianteConPid(p, variantId, "6115376535433", "7654321", "4006381333931");
+        variantWithPid(p, variantId, "6115376535433", "7654321", "4006381333931");
         OrderItem it = item();
         it.setVariantId(variantId);
 
@@ -252,12 +252,12 @@ class YunExpressDeclarationSourcesTest {
     }
 
     @Test
-    void sinSupplierSkuElNsPidSeQuedaEnElOfferId() {
+    void withoutSupplierSkuTheNsPidStaysAtTheOfferId() {
         ProductEntity p = product();
         p.setSource("1688");
         p.setExternalId("1000019252366");
         UUID variantId = UUID.randomUUID();
-        varianteConPid(p, variantId, "6115376535433", null, "123");
+        variantWithPid(p, variantId, "6115376535433", null, "123");
         OrderItem it = item();
         it.setVariantId(variantId);
 
@@ -268,7 +268,7 @@ class YunExpressDeclarationSourcesTest {
     }
 
     @Test
-    void laSalesUrlEsLaFichaDeLaTiendaYNuncaLaDe1688() {
+    void theSalesUrlIsTheShopProductPageAndNeverThe1688One() {
         // Mandar la URL de 1688 revela al proveedor y no es la URL de venta que pide la aduana.
         ProductEntity p = product();
         p.setSlug("reloj-cuarzo-1000019252366");
@@ -283,7 +283,7 @@ class YunExpressDeclarationSourcesTest {
     }
 
     @Test
-    void sinSlugLaSalesUrlVaVaciaYNoSeCaeALaDe1688() {
+    void withoutSlugTheSalesUrlIsEmptyAndDoesNotFallBackToThe1688One() {
         ProductEntity p = product();
         p.setSlug(null);
         OrderItem it = item();
@@ -293,7 +293,7 @@ class YunExpressDeclarationSourcesTest {
     }
 
     @Test
-    void lasLineasSinProductoNoLlevanPidNiUrl() {
+    void linesWithoutProductCarryNoPidOrUrl() {
         OrderItem it = new OrderItem();
         it.setQuantity(1);
         it.setUnitPriceCents(999);
@@ -309,7 +309,7 @@ class YunExpressDeclarationSourcesTest {
     // ---------------------------------------------------------------- importe y cantidad
 
     @Test
-    void elValorDeclaradoEsElPrecioUnitarioPagadoEnLaDivisaDelPedido() {
+    void theDeclaredValueIsTheUnitPricePaidInTheOrderCurrency() {
         product();
         Order o = orderWith(item());
         o.setCurrency("eur");
@@ -322,7 +322,7 @@ class YunExpressDeclarationSourcesTest {
     }
 
     @Test
-    void sinDivisaEnElPedidoSeDeclaraEnDolares() {
+    void withoutCurrencyInTheOrderItIsDeclaredInDollars() {
         product();
         Order o = orderWith(item());
         o.setCurrency(null);
@@ -331,7 +331,7 @@ class YunExpressDeclarationSourcesTest {
     }
 
     @Test
-    void unaCantidadCeroSeDeclaraComoUnaUnidad() {
+    void aZeroQuantityIsDeclaredAsOneUnit() {
         // La aduana no admite cantidad 0; una línea existe, luego va al menos una unidad.
         product();
         OrderItem it = item();
@@ -341,7 +341,7 @@ class YunExpressDeclarationSourcesTest {
     }
 
     @Test
-    void unaLineaSinProductoEnCatalogoSeDeclaraConLoQueGuardoElPedido() {
+    void aLineWithoutCatalogProductIsDeclaredWithWhatTheOrderStored() {
         // El producto puede haberse borrado después de la venta; la guía tiene que poder emitirse igual.
         OrderItem it = new OrderItem();
         it.setProductId(null);

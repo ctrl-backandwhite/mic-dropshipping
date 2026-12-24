@@ -1,11 +1,11 @@
 package com.nx036.dropshipping.api;
 
-import com.nx036.dropshipping.api.dto.CatalogDtos.AnuncioBusFallidoView;
+import com.nx036.dropshipping.api.dto.CatalogDtos.FailedBusAnnouncementView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.CustomsAuditView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestCategoryRequest;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestProductRequest;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestSupplierRequest;
-import com.nx036.dropshipping.api.dto.CatalogDtos.MedidasDelPaqueteView;
+import com.nx036.dropshipping.api.dto.CatalogDtos.PackageMeasuresView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductImageView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
@@ -107,11 +107,11 @@ public interface AdminCatalogApi {
 
     @Operation(summary = "Get the package dimensions of a product (the ones used to quote shipping)")
     @GetMapping("/products/{id}/medidas")
-    MedidasDelPaqueteView medidasDelPaquete(@PathVariable UUID id);
+    PackageMeasuresView packageMeasures(@PathVariable UUID id);
 
     @Operation(summary = "Set weight and dimensions of the given variants, and the package dimensions (all or nothing)")
     @PutMapping("/products/{id}/medidas")
-    ProductDetailView actualizaMedidas(@PathVariable UUID id, @Valid @RequestBody AdminMedidasDtoIn req,
+    ProductDetailView updateMeasures(@PathVariable UUID id, @Valid @RequestBody AdminMedidasDtoIn req,
             @RequestParam(defaultValue = "es") String lang);
 
     /**
@@ -151,12 +151,12 @@ public interface AdminCatalogApi {
             + "compressed. Only images saved before the compressor existed are picked, heaviest first. "
             + "Returns how many were requeued and how many remain, so it can be run batch by batch.")
     @PostMapping("/imagenes/comprimir-historico")
-    ResponseEntity<Map<String, Object>> comprimirHistoricoDeImagenes(@RequestParam(defaultValue = "200") int limite);
+    ResponseEntity<Map<String, Object>> compressImageBacklog(@RequestParam(defaultValue = "200") int limite);
 
     @Operation(summary = "How much of the image backlog is left to compress ({pendientes, enCola}), so the "
             + "panel can chain batches without piling them up")
     @GetMapping("/imagenes/comprimir-historico/estado")
-    ResponseEntity<Map<String, Object>> estadoDeCompresionDeImagenes();
+    ResponseEntity<Map<String, Object>> imageCompressionStatus();
 
     @Operation(summary = "Status of the background reindex ({running, indexed}) so the panel can poll it")
     @GetMapping("/reindex/status")
@@ -297,7 +297,7 @@ public interface AdminCatalogApi {
             + "answers immediately because the announcement is deferred, so a failure no longer fits in that "
             + "response: this is where the admin panel sees it.")
     @GetMapping("/bus/anuncios-fallidos")
-    ResponseEntity<List<AnuncioBusFallidoView>> anunciosAlBusFallidos();
+    ResponseEntity<List<FailedBusAnnouncementView>> failedBusAnnouncements();
 
     @Operation(summary = "Re-announce verified products to the catalogue bus, by external id and/or 'changed since "
             + "their last announcement', capped per call. For changes made by direct SQL, which the automatic "
@@ -307,7 +307,7 @@ public interface AdminCatalogApi {
 
     @Operation(summary = "Put the given-up announcements back in the queue and reset their attempt counter")
     @PostMapping("/bus/anuncios-fallidos/reintentar")
-    ResponseEntity<Map<String, Integer>> reintentarAnunciosAlBusFallidos();
+    ResponseEntity<Map<String, Integer>> retryFailedBusAnnouncements();
 
     @Operation(summary = "Bulk-create categories from a JSON array")
     @PostMapping("/categories/bulk")

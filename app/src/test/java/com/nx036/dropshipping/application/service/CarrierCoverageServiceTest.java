@@ -38,24 +38,24 @@ import static org.mockito.Mockito.when;
 class CarrierCoverageServiceTest {
 
     @Mock
-    CarrierShippingZoneRepository repositorio;
+    CarrierShippingZoneRepository repository;
 
     private CarrierCoverageService service;
 
     /** Dos transportistas con nombre, uno de ellos apagado — que sigue teniendo nombre. */
     @BeforeEach
-    void preparar() {
+    void prepare() {
         FulfillmentProvider yunExpress = provider("YUNEXPRESS");
         FulfillmentProvider fourPx = provider("FOURPX");
-        service = new CarrierCoverageService(repositorio, List.of(yunExpress, fourPx));
-        when(repositorio.save(any())).thenAnswer(i -> i.getArgument(0));
+        service = new CarrierCoverageService(repository, List.of(yunExpress, fourPx));
+        when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
     }
 
-    private FulfillmentProvider provider(String nombre) {
+    private FulfillmentProvider provider(String name) {
         return new FulfillmentProvider() {
             @Override
-            public String nombre() {
-                return nombre;
+            public String name() {
+                return name;
             }
 
             @Override
@@ -103,10 +103,10 @@ class CarrierCoverageServiceTest {
      * seguiría sin servirse, porque nadie consulta nunca ese nombre de transportista.
      */
     @Test
-    void unTransportistaQueNoExisteNoPuedeTenerCobertura() {
+    void aNonexistentCarrierCannotHaveCoverage() {
         assertThatThrownBy(() -> service.upsert(entrada("FOURPEX", "KE"))).isInstanceOf(BusinessException.class)
                 .hasMessageContaining("no existe").hasMessageContaining("FOURPX");
-        verify(repositorio, never()).save(any());
+        verify(repository, never()).save(any());
     }
 
     /**
@@ -114,13 +114,13 @@ class CarrierCoverageServiceTest {
      * habilitaría destinos que no sirve.
      */
     @Test
-    void elComodinDePaisNoValeParaLaCobertura() {
+    void theCountryWildcardIsNotValidForCoverage() {
         assertThatThrownBy(() -> service.upsert(entrada("FOURPX", "*"))).isInstanceOf(BusinessException.class)
                 .hasMessageContaining("país a país");
     }
 
     @Test
-    void unCodigoDePaisQueNoEsIsoDosNoEntra() {
+    void aCountryCodeThatIsNotIsoTwoIsNotAccepted() {
         assertThatThrownBy(() -> service.upsert(entrada("FOURPX", "KEN"))).isInstanceOf(BusinessException.class)
                 .hasMessageContaining("ISO-2");
         assertThatThrownBy(() -> service.upsert(entrada("FOURPX", "K1"))).isInstanceOf(BusinessException.class)
@@ -129,12 +129,12 @@ class CarrierCoverageServiceTest {
 
     /** Un plazo al revés prometería al comprador una fecha imposible y rompería el orden del checkout. */
     @Test
-    void unPlazoDelRevesNoSeGuarda() {
-        CarrierShippingZoneEntity alReves = entrada("FOURPX", "KE");
-        alReves.setEtaMinDays(20);
-        alReves.setEtaMaxDays(7);
+    void aReversedDeliveryWindowIsNotSaved() {
+        CarrierShippingZoneEntity reversed = entrada("FOURPX", "KE");
+        reversed.setEtaMinDays(20);
+        reversed.setEtaMaxDays(7);
 
-        assertThatThrownBy(() -> service.upsert(alReves)).isInstanceOf(BusinessException.class)
+        assertThatThrownBy(() -> service.upsert(reversed)).isInstanceOf(BusinessException.class)
                 .hasMessageContaining("mínimo");
     }
 
@@ -143,36 +143,36 @@ class CarrierCoverageServiceTest {
      * plataforma entiende por vacío, y bloquearlo impediría dar de alta un destino aún sin medir.
      */
     @Test
-    void unPlazoMaximoSinDatoSiSeGuarda() {
-        CarrierShippingZoneEntity sinPlazo = entrada("FOURPX", "KE");
-        sinPlazo.setEtaMinDays(7);
-        sinPlazo.setEtaMaxDays(0);
+    void aMissingMaximumDeliveryTimeIsSaved() {
+        CarrierShippingZoneEntity withoutDeliveryTime = entrada("FOURPX", "KE");
+        withoutDeliveryTime.setEtaMinDays(7);
+        withoutDeliveryTime.setEtaMaxDays(0);
 
-        assertThat(service.upsert(sinPlazo).getEtaMaxDays()).isZero();
+        assertThat(service.upsert(withoutDeliveryTime).getEtaMaxDays()).isZero();
     }
 
     // ---------------------------------------------------------------- lo que sí hace
 
     @Test
-    void elTransportistaYElPaisSeNormalizanAMayusculas() {
-        CarrierShippingZoneEntity guardada = service.upsert(entrada("fourpx", "ke"));
+    void carrierAndCountryAreUppercased() {
+        CarrierShippingZoneEntity stored = service.upsert(entrada("fourpx", "ke"));
 
-        assertThat(guardada.getCarrier()).isEqualTo("FOURPX");
-        assertThat(guardada.getCountryCode()).isEqualTo("KE");
+        assertThat(stored.getCarrier()).isEqualTo("FOURPX");
+        assertThat(stored.getCountryCode()).isEqualTo("KE");
     }
 
     /** Guardar sobre una pareja que ya existe la SUSTITUYE, no crea una segunda fila. */
     @Test
-    void guardarSobreUnDestinoExistenteLoActualiza() {
-        CarrierShippingZoneEntity existente = entrada("FOURPX", "KE");
-        existente.setEnabled(false);
-        when(repositorio.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase("FOURPX", "KE"))
-                .thenReturn(Optional.of(existente));
+    void savingOverAnExistingDestinationUpdatesIt() {
+        CarrierShippingZoneEntity existing = entrada("FOURPX", "KE");
+        existing.setEnabled(false);
+        when(repository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase("FOURPX", "KE"))
+                .thenReturn(Optional.of(existing));
 
-        CarrierShippingZoneEntity guardada = service.upsert(entrada("FOURPX", "KE"));
+        CarrierShippingZoneEntity stored = service.upsert(entrada("FOURPX", "KE"));
 
-        assertThat(guardada).isSameAs(existente);
-        assertThat(guardada.isEnabled()).isTrue();
+        assertThat(stored).isSameAs(existing);
+        assertThat(stored.isEnabled()).isTrue();
     }
 
     /**
@@ -180,32 +180,32 @@ class CarrierCoverageServiceTest {
      * que existe esta pantalla.
      */
     @Test
-    void encenderUnDestinoNuevoEsUnaSolaEscritura() {
-        when(repositorio.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(anyString(), anyString()))
+    void enablingANewDestinationIsASingleWrite() {
+        when(repository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(anyString(), anyString()))
                 .thenReturn(Optional.empty());
 
         assertThat(service.upsert(entrada("FOURPX", "NG")).isEnabled()).isTrue();
-        verify(repositorio).save(any());
+        verify(repository).save(any());
     }
 
     /** Un «hecho» sobre una pareja mal escrita dejaría al admin creyendo que retiró un destino. */
     @Test
-    void borrarLoQueNoExisteDiceQueNoHabiaNada() {
-        when(repositorio.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(anyString(), anyString()))
+    void deletingAMissingOneSaysThereWasNothing() {
+        when(repository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(anyString(), anyString()))
                 .thenReturn(Optional.empty());
 
         assertThat(service.delete("FOURPX", "ZZ")).isFalse();
-        verify(repositorio, never()).delete(any());
+        verify(repository, never()).delete(any());
     }
 
     @Test
-    void borrarUnDestinoQueExisteLoRetira() {
-        CarrierShippingZoneEntity existente = entrada("FOURPX", "KE");
-        when(repositorio.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase("FOURPX", "KE"))
-                .thenReturn(Optional.of(existente));
+    void deletingAnExistingDestinationRemovesIt() {
+        CarrierShippingZoneEntity existing = entrada("FOURPX", "KE");
+        when(repository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase("FOURPX", "KE"))
+                .thenReturn(Optional.of(existing));
 
         assertThat(service.delete("fourpx", "ke")).isTrue();
-        verify(repositorio).delete(existente);
+        verify(repository).delete(existing);
     }
 
     /**
@@ -214,7 +214,7 @@ class CarrierCoverageServiceTest {
      * encenderlo.
      */
     @Test
-    void laListaDeTransportistasSaleDeLosQueExistenAunqueEstenApagados() {
-        assertThat(service.transportistasDisponibles()).containsExactly("FOURPX", "YUNEXPRESS");
+    void theCarrierListComesFromExistingOnesEvenIfOff() {
+        assertThat(service.availableCarriers()).containsExactly("FOURPX", "YUNEXPRESS");
     }
 }

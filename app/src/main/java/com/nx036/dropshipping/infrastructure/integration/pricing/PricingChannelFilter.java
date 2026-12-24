@@ -2,7 +2,7 @@ package com.nx036.dropshipping.infrastructure.integration.pricing;
 
 import com.nx036.dropshipping.common.application.service.PricingChannelHolder;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
-import com.nx036.dropshipping.common.infrastructure.security.RutaDeLaPeticion;
+import com.nx036.dropshipping.common.infrastructure.security.RequestPath;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,7 +27,7 @@ public class PricingChannelFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
-        String path = RutaDeLaPeticion.de(req);
+        String path = RequestPath.de(req);
         boolean integration = path.startsWith("/api/v1/partner/") || path.startsWith("/api/v1/integrations/");
         try {
             if (integration) {

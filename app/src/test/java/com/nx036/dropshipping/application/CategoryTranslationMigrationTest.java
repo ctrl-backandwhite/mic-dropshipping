@@ -36,22 +36,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CategoryTranslationMigrationTest {
 
     private static final Path CHANGELOG = Path.of("src/main/resources/db/changelog");
-    private static final Path MIGRACION = CHANGELOG.resolve("schema-v160-categorias-chino.sql");
+    private static final Path MIGRATION = CHANGELOG.resolve("schema-v160-categorias-chino.sql");
     private static final Path MAESTRO = CHANGELOG.resolve("db.changelog-master.yaml");
 
     /** Los ocho idiomas del catálogo: los mismos que tiene cada producto en {@code product_translation}. */
-    private static final Set<String> IDIOMAS = new TreeSet<>(Set.of("es", "en", "pt", "zh", "fr", "de", "it", "nl"));
+    private static final Set<String> LANGUAGES = new TreeSet<>(Set.of("es", "en", "pt", "zh", "fr", "de", "it", "nl"));
 
     /** Los siete que le faltaban a la categoría de botas de hombre; el chino lo pone el cambio anterior. */
-    private static final Set<String> DE_LA_HUERFANA = new TreeSet<>(Set.of("es", "en", "pt", "fr", "de", "it", "nl"));
+    private static final Set<String> OF_THE_ORPHAN = new TreeSet<>(Set.of("es", "en", "pt", "fr", "de", "it", "nl"));
 
-    private String migracion() throws IOException {
-        return Files.readString(MIGRACION, StandardCharsets.UTF_8);
+    private String migration() throws IOException {
+        return Files.readString(MIGRATION, StandardCharsets.UTF_8);
     }
 
     @Test
     @DisplayName("la migración está incluida en el maestro, o no se aplicaría en ningún entorno")
-    void incluidaEnElMaestro() throws IOException {
+    void includedInTheMasterChangelog() throws IOException {
         assertThat(Files.readString(MAESTRO, StandardCharsets.UTF_8))
                 .contains("db/changelog/schema-v160-categorias-chino.sql");
     }
@@ -59,7 +59,7 @@ class CategoryTranslationMigrationTest {
     @Test
     @DisplayName("el chino se rellena desde name_zh, que es donde ya estaba el nombre")
     void elChinoSaleDeNameZh() throws IOException {
-        String sql = migracion();
+        String sql = migration();
 
         assertThat(sql).contains("INSERT INTO category_translation").contains("'zh'").contains("c.name_zh");
         // Sin este filtro, una categoría sin nombre chino entraría con el nombre vacío, que es peor que
@@ -69,36 +69,36 @@ class CategoryTranslationMigrationTest {
 
     @Test
     @DisplayName("es repetible: aplicarla dos veces no duplica ni pisa lo que ya hay")
-    void esRepetible() throws IOException {
-        List<String> inserciones = List.of(migracion().split("INSERT INTO category_translation"));
+    void isRepeatable() throws IOException {
+        List<String> inserts = List.of(migration().split("INSERT INTO category_translation"));
 
-        assertThat(inserciones).hasSizeGreaterThan(1);
-        assertThat(inserciones.subList(1, inserciones.size()))
-                .allSatisfy(bloque -> assertThat(bloque).contains("ON CONFLICT (category_id, language) DO NOTHING"));
+        assertThat(inserts).hasSizeGreaterThan(1);
+        assertThat(inserts.subList(1, inserts.size()))
+                .allSatisfy(block -> assertThat(block).contains("ON CONFLICT (category_id, language) DO NOTHING"));
     }
 
     @Test
     @DisplayName("la categoría que se cargó sin nombre recibe los siete idiomas que le faltaban")
-    void laHuerfanaRecibeSusIdiomas() throws IOException {
-        String sql = migracion();
+    void theOrphanGetsItsLanguages() throws IOException {
+        String sql = migration();
 
         assertThat(sql).contains("c.slug = 'moda-cal-31'");
         Matcher m = Pattern.compile("\\('([a-z]{2})', '").matcher(sql);
-        Set<String> encontrados = new TreeSet<>();
+        Set<String> foundOnes = new TreeSet<>();
         while (m.find()) {
-            encontrados.add(m.group(1));
+            foundOnes.add(m.group(1));
         }
-        assertThat(encontrados).isEqualTo(DE_LA_HUERFANA);
+        assertThat(foundOnes).isEqualTo(OF_THE_ORPHAN);
     }
 
     @Test
     @DisplayName("entre los dos cambios se cubren los ocho idiomas del catálogo, ni uno menos")
-    void cubreLosOchoIdiomas() throws IOException {
-        String sql = migracion();
-        Set<String> cubiertos = new TreeSet<>(DE_LA_HUERFANA);
-        cubiertos.add("zh");
+    void coversTheEightLanguages() throws IOException {
+        String sql = migration();
+        Set<String> covered = new TreeSet<>(OF_THE_ORPHAN);
+        covered.add("zh");
 
-        assertThat(cubiertos).isEqualTo(IDIOMAS);
-        assertThat(IDIOMAS).allSatisfy(idioma -> assertThat(sql).contains("'" + idioma + "'"));
+        assertThat(covered).isEqualTo(LANGUAGES);
+        assertThat(LANGUAGES).allSatisfy(language -> assertThat(sql).contains("'" + language + "'"));
     }
 }

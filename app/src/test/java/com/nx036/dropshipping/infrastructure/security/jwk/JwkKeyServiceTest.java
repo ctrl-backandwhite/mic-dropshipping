@@ -71,9 +71,9 @@ class JwkKeyServiceTest {
      * es que la pública no viene vacía y que dos entidades tienen `kid` distinto, y el `kid` se
      * sortea aparte. Compartir el material de clave no cambia ninguna aserción.
      */
-    private static final KeyPair PAR_RSA = generarParRsa();
+    private static final KeyPair RSA_KEY_PAIR = generateRsaKeyPair();
 
-    private static KeyPair generarParRsa() {
+    private static KeyPair generateRsaKeyPair() {
         try {
             KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA");
             gen.initialize(2048);
@@ -86,7 +86,7 @@ class JwkKeyServiceTest {
     /** Construye una entidad con un par RSA real, cifrando la privada igual que producción. */
     private JwkKeyEntity buildKeyEntity(boolean active, Instant createdAt) {
         try {
-            KeyPair pair = PAR_RSA;
+            KeyPair pair = RSA_KEY_PAIR;
             String privB64 = Base64.getEncoder().encodeToString(pair.getPrivate().getEncoded());
             JwkKeyEntity entity = JwkKeyEntity.builder().kid(UUID.randomUUID().toString())
                     .publicKey(Base64.getEncoder().encodeToString(pair.getPublic().getEncoded()))

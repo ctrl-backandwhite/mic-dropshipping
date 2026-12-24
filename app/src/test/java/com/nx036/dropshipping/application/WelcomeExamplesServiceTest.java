@@ -58,27 +58,27 @@ class WelcomeExamplesServiceTest {
         return p;
     }
 
-    private void sinAjusteManual() {
+    private void withoutManualSetting() {
         when(settingRepository.findById((short) 1)).thenReturn(Optional.empty());
     }
 
     @Test
-    void eligeDosDeLaMismaPartidaYUnoDeOtra() {
-        sinAjusteManual();
-        ProductEntity camiseta1 = producto("610990", "Knitted polyester and cotton");
-        ProductEntity camiseta2 = producto("610990", "Knitted polyester and cotton");
-        ProductEntity camiseta3 = producto("610990", "Knitted polyester and cotton");
-        ProductEntity zapatilla = producto("640411", "Textile upper and rubber sole");
+    void picksTwoFromTheSameTariffLineAndOneFromAnother() {
+        withoutManualSetting();
+        ProductEntity tshirt1 = producto("610990", "Knitted polyester and cotton");
+        ProductEntity tshirt2 = producto("610990", "Knitted polyester and cotton");
+        ProductEntity tshirt3 = producto("610990", "Knitted polyester and cotton");
+        ProductEntity sneaker = producto("640411", "Textile upper and rubber sole");
         when(productRepository.findWelcomeExampleCandidates(any(), any(Pageable.class)))
-                .thenReturn(List.of(camiseta1, camiseta2, camiseta3, zapatilla));
+                .thenReturn(List.of(tshirt1, tshirt2, tshirt3, sneaker));
 
-        List<ProductEntity> elegidos = service.examples();
+        List<ProductEntity> chosenOnes = service.examples();
 
-        assertThat(elegidos).hasSize(3);
+        assertThat(chosenOnes).hasSize(3);
         // Dos de la partida más poblada...
-        assertThat(service.dutyGroupOf(elegidos.get(0))).isEqualTo(service.dutyGroupOf(elegidos.get(1)));
+        assertThat(service.dutyGroupOf(chosenOnes.get(0))).isEqualTo(service.dutyGroupOf(chosenOnes.get(1)));
         // ...y el tercero de otra: es el que hace subir el arancel al añadirlo, que es la mitad de la lección.
-        assertThat(service.dutyGroupOf(elegidos.get(2))).isNotEqualTo(service.dutyGroupOf(elegidos.get(0)));
+        assertThat(service.dutyGroupOf(chosenOnes.get(2))).isNotEqualTo(service.dutyGroupOf(chosenOnes.get(0)));
     }
 
     /**
@@ -86,39 +86,39 @@ class WelcomeExamplesServiceTest {
      * comprador se va a encontrar de verdad al navegar.
      */
     @Test
-    void laParejaSaleDeLaPartidaConMasProductos() {
-        sinAjusteManual();
-        ProductEntity raro = producto("420222", "Synthetic leather");
-        ProductEntity comun1 = producto("620443", "Polyester woven fabric");
-        ProductEntity comun2 = producto("620443", "Polyester woven fabric");
+    void thePairComesFromTheTariffLineWithMostProducts() {
+        withoutManualSetting();
+        ProductEntity rare = producto("420222", "Synthetic leather");
+        ProductEntity common1 = producto("620443", "Polyester woven fabric");
+        ProductEntity common2 = producto("620443", "Polyester woven fabric");
         // El raro va primero en la lista; aun así la pareja tiene que formarse con los comunes.
         when(productRepository.findWelcomeExampleCandidates(any(), any(Pageable.class)))
-                .thenReturn(List.of(raro, comun1, comun2));
+                .thenReturn(List.of(rare, common1, common2));
 
-        List<ProductEntity> elegidos = service.examples();
+        List<ProductEntity> chosenOnes = service.examples();
 
-        assertThat(service.dutyGroupOf(elegidos.get(0))).contains("620443");
-        assertThat(service.dutyGroupOf(elegidos.get(1))).contains("620443");
-        assertThat(service.dutyGroupOf(elegidos.get(2))).contains("420222");
+        assertThat(service.dutyGroupOf(chosenOnes.get(0))).contains("620443");
+        assertThat(service.dutyGroupOf(chosenOnes.get(1))).contains("620443");
+        assertThat(service.dutyGroupOf(chosenOnes.get(2))).contains("420222");
     }
 
     @Test
-    void loQueFijaElAdminMandaSobreLaEleccionAutomatica() {
+    void whatTheAdminPinsPrevailsOverAutomaticSelection() {
         ProductEntity a = producto("610990", "Knitted");
         ProductEntity b = producto("610990", "Knitted");
         ProductEntity c = producto("640411", "Textile");
-        WelcomeExampleSettingEntity ajuste = new WelcomeExampleSettingEntity();
-        ajuste.setId((short) 1);
-        ajuste.setProductId1(a.getId());
-        ajuste.setProductId2(b.getId());
-        ajuste.setProductId3(c.getId());
-        when(settingRepository.findById((short) 1)).thenReturn(Optional.of(ajuste));
+        WelcomeExampleSettingEntity adjustment = new WelcomeExampleSettingEntity();
+        adjustment.setId((short) 1);
+        adjustment.setProductId1(a.getId());
+        adjustment.setProductId2(b.getId());
+        adjustment.setProductId3(c.getId());
+        when(settingRepository.findById((short) 1)).thenReturn(Optional.of(adjustment));
         when(productRepository.findAllById(anyList())).thenReturn(List.of(c, a, b));
 
-        List<ProductEntity> elegidos = service.examples();
+        List<ProductEntity> chosenOnes = service.examples();
 
         // En el orden que grabó el admin, no en el que los devuelva la consulta.
-        assertThat(elegidos).containsExactly(a, b, c);
+        assertThat(chosenOnes).containsExactly(a, b, c);
     }
 
     /**
@@ -126,57 +126,57 @@ class WelcomeExamplesServiceTest {
      * bloque, porque quedarse con dos de tres rompería el emparejamiento de partidas que el admin montó.
      */
     @Test
-    void siUnFijadoDejaDeEstarDisponibleSeVuelveALaAutomatica() {
+    void ifAPinnedOneBecomesUnavailableItFallsBackToAutomatic() {
         ProductEntity a = producto("610990", "Knitted");
         ProductEntity b = producto("610990", "Knitted");
-        ProductEntity automatico1 = producto("620443", "Woven");
-        ProductEntity automatico2 = producto("620443", "Woven");
-        ProductEntity automatico3 = producto("420222", "Leather");
-        WelcomeExampleSettingEntity ajuste = new WelcomeExampleSettingEntity();
-        ajuste.setId((short) 1);
-        ajuste.setProductId1(a.getId());
-        ajuste.setProductId2(b.getId());
-        ajuste.setProductId3(UUID.randomUUID()); // este ya no existe
-        when(settingRepository.findById((short) 1)).thenReturn(Optional.of(ajuste));
+        ProductEntity automatic1 = producto("620443", "Woven");
+        ProductEntity automatic2 = producto("620443", "Woven");
+        ProductEntity automatic3 = producto("420222", "Leather");
+        WelcomeExampleSettingEntity adjustment = new WelcomeExampleSettingEntity();
+        adjustment.setId((short) 1);
+        adjustment.setProductId1(a.getId());
+        adjustment.setProductId2(b.getId());
+        adjustment.setProductId3(UUID.randomUUID()); // este ya no existe
+        when(settingRepository.findById((short) 1)).thenReturn(Optional.of(adjustment));
         when(productRepository.findAllById(anyList())).thenReturn(List.of(a, b));
         when(productRepository.findWelcomeExampleCandidates(any(), any(Pageable.class)))
-                .thenReturn(List.of(automatico1, automatico2, automatico3));
+                .thenReturn(List.of(automatic1, automatic2, automatic3));
 
-        List<ProductEntity> elegidos = service.examples();
+        List<ProductEntity> chosenOnes = service.examples();
 
-        assertThat(elegidos).containsExactly(automatico1, automatico2, automatico3);
+        assertThat(chosenOnes).containsExactly(automatic1, automatic2, automatic3);
     }
 
     /** Un producto retirado tampoco vale aunque siga en la tabla: la guía solo enseña lo comprable. */
     @Test
-    void unFijadoQueYaNoEstaActivoNoSeUsa() {
-        ProductEntity retirado = producto("610990", "Knitted");
-        retirado.setStatus(ProductStatus.DRAFT);
-        WelcomeExampleSettingEntity ajuste = new WelcomeExampleSettingEntity();
-        ajuste.setId((short) 1);
-        ajuste.setProductId1(retirado.getId());
-        when(settingRepository.findById((short) 1)).thenReturn(Optional.of(ajuste));
-        when(productRepository.findAllById(anyList())).thenReturn(List.of(retirado));
-        ProductEntity vivo = producto("620443", "Woven");
-        when(productRepository.findWelcomeExampleCandidates(any(), any(Pageable.class))).thenReturn(List.of(vivo));
+    void aPinnedOneNoLongerActiveIsNotUsed() {
+        ProductEntity withdrawn = producto("610990", "Knitted");
+        withdrawn.setStatus(ProductStatus.DRAFT);
+        WelcomeExampleSettingEntity adjustment = new WelcomeExampleSettingEntity();
+        adjustment.setId((short) 1);
+        adjustment.setProductId1(withdrawn.getId());
+        when(settingRepository.findById((short) 1)).thenReturn(Optional.of(adjustment));
+        when(productRepository.findAllById(anyList())).thenReturn(List.of(withdrawn));
+        ProductEntity live = producto("620443", "Woven");
+        when(productRepository.findWelcomeExampleCandidates(any(), any(Pageable.class))).thenReturn(List.of(live));
 
-        assertThat(service.examples()).containsExactly(vivo);
+        assertThat(service.examples()).containsExactly(live);
     }
 
     /** Sin catálogo declarable no hay ejemplos, pero tampoco excepción: la guía sabe pintar menos de tres. */
     @Test
-    void sinCandidatosDevuelveVacioSinReventar() {
-        sinAjusteManual();
+    void withoutCandidatesReturnsEmptyWithoutBlowingUp() {
+        withoutManualSetting();
         when(productRepository.findWelcomeExampleCandidates(any(), any(Pageable.class))).thenReturn(List.of());
 
         assertThat(service.examples()).isEmpty();
     }
 
     @Test
-    void fijarConListaVaciaDevuelveElControlALaEleccionAutomatica() {
+    void pinningAnEmptyListReturnsControlToAutomaticSelection() {
         when(settingRepository.findById((short) 1)).thenReturn(Optional.empty());
 
-        service.fijar(List.of(), "admin@nx036.local");
+        service.pin(List.of(), "admin@nx036.local");
 
         ArgumentCaptor<WelcomeExampleSettingEntity> captor = ArgumentCaptor.forClass(WelcomeExampleSettingEntity.class);
         verify(settingRepository).save(captor.capture());

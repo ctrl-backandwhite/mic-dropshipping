@@ -47,11 +47,11 @@ class Cov02StripeServiceTest {
     private static final String PLATFORM_ENV = "test";
 
     private StripeService service;
-    private String apiKeyPrevia;
+    private String previousApiKey;
 
     @BeforeEach
     void setUp() {
-        apiKeyPrevia = Stripe.apiKey;
+        previousApiKey = Stripe.apiKey;
         service = new StripeService();
         ReflectionTestUtils.setField(service, "enabled", true);
         ReflectionTestUtils.setField(service, "secretKey", "sk_test_123");
@@ -64,13 +64,13 @@ class Cov02StripeServiceTest {
     @AfterEach
     void tearDown() {
         // Stripe.apiKey es global del SDK: se restaura para no contaminar al resto de la suite.
-        Stripe.apiKey = apiKeyPrevia;
+        Stripe.apiKey = previousApiKey;
     }
 
     /* ============ interruptor de configuración ============ */
 
     @Test
-    void sinClaveSecretaStripeQuedaDesactivadoAunqueEsteHabilitado() {
+    void withoutASecretKeyStripeIsDisabledEvenIfEnabled() {
         // Un despliegue con la variable a medias no debe intentar cobrar contra Stripe.
         ReflectionTestUtils.setField(service, "secretKey", "   ");
 
@@ -80,7 +80,7 @@ class Cov02StripeServiceTest {
     }
 
     @Test
-    void conClaveSecretaSeConfiguraElSdkYQuedaHabilitado() {
+    void withASecretKeyTheSdkIsConfiguredAndEnabled() {
         service.init();
 
         assertThat(service.isEnabled()).isTrue();
@@ -88,7 +88,7 @@ class Cov02StripeServiceTest {
     }
 
     @Test
-    void laClavePublicaNuncaEsNulaParaElFrontend() {
+    void thePublicKeyIsNeverNullForTheFrontend() {
         assertThat(service.publishableKey()).isEqualTo("pk_test_123");
 
         ReflectionTestUtils.setField(service, "publishableKey", null);
@@ -96,7 +96,7 @@ class Cov02StripeServiceTest {
     }
 
     @Test
-    void elWebhookSoloSeConsideraConfiguradoSiHaySecreto() {
+    void theWebhookIsOnlyConsideredConfiguredWithASecret() {
         assertThat(service.webhookConfigured()).isTrue();
 
         ReflectionTestUtils.setField(service, "webhookSecret", "  ");
@@ -106,16 +106,16 @@ class Cov02StripeServiceTest {
     /* ============ checkout alojado ============ */
 
     @Test
-    void elCheckoutAlojadoMarcaElCobroComoDePlanYDevuelveElIdDeSesion() throws Exception {
+    void hostedCheckoutMarksTheChargeAsPlanAndReturnsTheSessionId() throws Exception {
         Session sesion = mock(Session.class);
         ArgumentCaptor<SessionCreateParams> captor = ArgumentCaptor.forClass(SessionCreateParams.class);
         try (MockedStatic<Session> s = mockStatic(Session.class)) {
             s.when(() -> Session.create(any(SessionCreateParams.class))).thenReturn(sesion);
 
-            Session resultado = service.createCheckoutSession("cliente@nx.com", "price_1", "https://nx036.com/ok",
+            Session result = service.createCheckoutSession("cliente@nx.com", "price_1", "https://nx036.com/ok",
                     "https://nx036.com/ko");
 
-            assertThat(resultado).isSameAs(sesion);
+            assertThat(result).isSameAs(sesion);
             s.verify(() -> Session.create(captor.capture()));
             Map<String, Object> raw = captor.getValue().toMap();
             assertThat(raw).containsEntry("mode", "subscription").containsEntry("customer_email", "cliente@nx.com")
@@ -132,88 +132,88 @@ class Cov02StripeServiceTest {
     /* ============ tarjeta guardada ============ */
 
     @Test
-    void fijarLaTarjetaPorDefectoLaEscribeEnLosAjustesDeFacturacion() throws Exception {
-        Customer cliente = mock(Customer.class);
+    void settingTheDefaultCardWritesItToTheInvoiceSettings() throws Exception {
+        Customer client = mock(Customer.class);
         ArgumentCaptor<CustomerUpdateParams> captor = ArgumentCaptor.forClass(CustomerUpdateParams.class);
         try (MockedStatic<Customer> c = mockStatic(Customer.class)) {
-            c.when(() -> Customer.retrieve("cus_1")).thenReturn(cliente);
+            c.when(() -> Customer.retrieve("cus_1")).thenReturn(client);
 
             service.setDefaultPaymentMethod("cus_1", "pm_9");
 
-            verify(cliente).update(captor.capture());
+            verify(client).update(captor.capture());
             @SuppressWarnings("unchecked")
-            Map<String, Object> ajustes = (Map<String, Object>) captor.getValue().toMap().get("invoice_settings");
-            assertThat(ajustes).containsEntry("default_payment_method", "pm_9");
+            Map<String, Object> settings = (Map<String, Object>) captor.getValue().toMap().get("invoice_settings");
+            assertThat(settings).containsEntry("default_payment_method", "pm_9");
         }
     }
 
     @Test
-    void desvincularUnaTarjetaLaDesconectaDelCliente() throws Exception {
-        PaymentMethod tarjeta = mock(PaymentMethod.class);
+    void unlinkingACardDetachesItFromTheCustomer() throws Exception {
+        PaymentMethod card = mock(PaymentMethod.class);
         try (MockedStatic<PaymentMethod> pm = mockStatic(PaymentMethod.class)) {
-            pm.when(() -> PaymentMethod.retrieve("pm_9")).thenReturn(tarjeta);
+            pm.when(() -> PaymentMethod.retrieve("pm_9")).thenReturn(card);
 
             service.detachPaymentMethod("pm_9");
 
-            verify(tarjeta).detach();
+            verify(card).detach();
         }
     }
 
     @Test
-    void sinAjustesDeFacturacionNoHayTarjetaPorDefecto() throws Exception {
-        Customer cliente = mock(Customer.class);
-        when(cliente.getInvoiceSettings()).thenReturn(null);
+    void withoutInvoiceSettingsThereIsNoDefaultCard() throws Exception {
+        Customer client = mock(Customer.class);
+        when(client.getInvoiceSettings()).thenReturn(null);
         try (MockedStatic<Customer> c = mockStatic(Customer.class)) {
-            c.when(() -> Customer.retrieve("cus_1")).thenReturn(cliente);
+            c.when(() -> Customer.retrieve("cus_1")).thenReturn(client);
 
             assertThat(service.defaultPaymentMethodId("cus_1")).isNull();
         }
     }
 
     @Test
-    void siHayTarjetaPorDefectoEsLaQueCobra() throws Exception {
-        Customer cliente = mock(Customer.class);
-        Customer.InvoiceSettings ajustes = new Customer.InvoiceSettings();
-        ajustes.setDefaultPaymentMethod("pm_default");
-        when(cliente.getInvoiceSettings()).thenReturn(ajustes);
+    void ifThereIsADefaultCardItIsTheOneCharged() throws Exception {
+        Customer client = mock(Customer.class);
+        Customer.InvoiceSettings settings = new Customer.InvoiceSettings();
+        settings.setDefaultPaymentMethod("pm_default");
+        when(client.getInvoiceSettings()).thenReturn(settings);
         try (MockedStatic<Customer> c = mockStatic(Customer.class)) {
-            c.when(() -> Customer.retrieve("cus_1")).thenReturn(cliente);
+            c.when(() -> Customer.retrieve("cus_1")).thenReturn(client);
 
             assertThat(service.defaultOrFirstCardId("cus_1")).isEqualTo("pm_default");
         }
     }
 
     @Test
-    void sinTarjetaPorDefectoSeCobraLaPrimeraGuardada() throws Exception {
+    void withoutADefaultCardTheFirstSavedOneIsCharged() throws Exception {
         // El usuario guardó tarjeta pero nunca marcó cuál es la principal: la suscripción no puede
         // quedarse sin medio de cobro por ese detalle.
-        Customer cliente = mock(Customer.class);
-        Customer.InvoiceSettings ajustes = new Customer.InvoiceSettings();
-        ajustes.setDefaultPaymentMethod("   ");
-        when(cliente.getInvoiceSettings()).thenReturn(ajustes);
-        PaymentMethod primera = mock(PaymentMethod.class);
-        when(primera.getId()).thenReturn("pm_primera");
-        PaymentMethodCollection coleccion = mock(PaymentMethodCollection.class);
-        when(coleccion.getData()).thenReturn(List.of(primera));
+        Customer client = mock(Customer.class);
+        Customer.InvoiceSettings settings = new Customer.InvoiceSettings();
+        settings.setDefaultPaymentMethod("   ");
+        when(client.getInvoiceSettings()).thenReturn(settings);
+        PaymentMethod first = mock(PaymentMethod.class);
+        when(first.getId()).thenReturn("pm_primera");
+        PaymentMethodCollection collection = mock(PaymentMethodCollection.class);
+        when(collection.getData()).thenReturn(List.of(first));
         try (MockedStatic<Customer> c = mockStatic(Customer.class);
                 MockedStatic<PaymentMethod> pm = mockStatic(PaymentMethod.class)) {
-            c.when(() -> Customer.retrieve("cus_1")).thenReturn(cliente);
-            pm.when(() -> PaymentMethod.list(any(PaymentMethodListParams.class))).thenReturn(coleccion);
+            c.when(() -> Customer.retrieve("cus_1")).thenReturn(client);
+            pm.when(() -> PaymentMethod.list(any(PaymentMethodListParams.class))).thenReturn(collection);
 
             assertThat(service.defaultOrFirstCardId("cus_1")).isEqualTo("pm_primera");
         }
     }
 
     @Test
-    void sinNingunaTarjetaGuardadaNoHayMedioDeCobro() throws Exception {
-        Customer cliente = mock(Customer.class);
-        when(cliente.getInvoiceSettings()).thenReturn(null);
-        PaymentMethodCollection vacia = mock(PaymentMethodCollection.class);
-        when(vacia.getData()).thenReturn(List.of());
+    void withNoSavedCardThereIsNoPaymentMethod() throws Exception {
+        Customer client = mock(Customer.class);
+        when(client.getInvoiceSettings()).thenReturn(null);
+        PaymentMethodCollection empty = mock(PaymentMethodCollection.class);
+        when(empty.getData()).thenReturn(List.of());
         try (MockedStatic<Customer> c = mockStatic(Customer.class);
                 MockedStatic<PaymentMethod> pm = mockStatic(PaymentMethod.class)) {
-            c.when(() -> Customer.retrieve("cus_1")).thenReturn(cliente);
-            pm.when(() -> PaymentMethod.list(any(PaymentMethodListParams.class))).thenReturn(vacia);
+            c.when(() -> Customer.retrieve("cus_1")).thenReturn(client);
+            pm.when(() -> PaymentMethod.list(any(PaymentMethodListParams.class))).thenReturn(empty);
 
             assertThat(service.defaultOrFirstCardId("cus_1")).isNull();
         }
@@ -222,7 +222,7 @@ class Cov02StripeServiceTest {
     /* ============ ciclo de vida de la suscripción ============ */
 
     @Test
-    void cambiarDePlanSustituyeLaLineaExistenteConProrrateo() throws Exception {
+    void changingPlanReplacesTheExistingItemWithProration() throws Exception {
         // Añadir una línea nueva en vez de reemplazar la actual cobraría los dos planes a la vez.
         SubscriptionItem linea = mock(SubscriptionItem.class);
         when(linea.getId()).thenReturn("si_1");
@@ -230,19 +230,19 @@ class Cov02StripeServiceTest {
         when(lineas.getData()).thenReturn(List.of(linea));
         Subscription actual = mock(Subscription.class);
         when(actual.getItems()).thenReturn(lineas);
-        Subscription actualizada = mock(Subscription.class);
-        when(actualizada.getId()).thenReturn("sub_1");
-        when(actualizada.getStatus()).thenReturn("active");
-        when(actual.update(any(SubscriptionUpdateParams.class))).thenReturn(actualizada);
+        Subscription updated = mock(Subscription.class);
+        when(updated.getId()).thenReturn("sub_1");
+        when(updated.getStatus()).thenReturn("active");
+        when(actual.update(any(SubscriptionUpdateParams.class))).thenReturn(updated);
         ArgumentCaptor<SubscriptionUpdateParams> captor = ArgumentCaptor.forClass(SubscriptionUpdateParams.class);
         try (MockedStatic<Subscription> s = mockStatic(Subscription.class)) {
             s.when(() -> Subscription.retrieve("sub_1")).thenReturn(actual);
 
-            StripeService.SubResult resultado = service.changeSubscriptionPrice("sub_1", "price_2", "PRO",
+            StripeService.SubResult result = service.changeSubscriptionPrice("sub_1", "price_2", "PRO",
                     SubscriptionUpdateParams.ProrationBehavior.ALWAYS_INVOICE);
 
-            assertThat(resultado.id()).isEqualTo("sub_1");
-            assertThat(resultado.status()).isEqualTo("active");
+            assertThat(result.id()).isEqualTo("sub_1");
+            assertThat(result.status()).isEqualTo("active");
             verify(actual).update(captor.capture());
             Map<String, Object> raw = captor.getValue().toMap();
             assertThat(raw).containsEntry("proration_behavior", "always_invoice");
@@ -254,19 +254,19 @@ class Cov02StripeServiceTest {
     }
 
     @Test
-    void cancelarAlFinalDelPeriodoNoCortaElServicioYaPagado() throws Exception {
+    void cancellingAtPeriodEndDoesNotCutTheAlreadyPaidService() throws Exception {
         Subscription actual = mock(Subscription.class);
-        Subscription actualizada = mock(Subscription.class);
-        when(actualizada.getId()).thenReturn("sub_1");
-        when(actualizada.getStatus()).thenReturn("active");
-        when(actual.update(any(SubscriptionUpdateParams.class))).thenReturn(actualizada);
+        Subscription updated = mock(Subscription.class);
+        when(updated.getId()).thenReturn("sub_1");
+        when(updated.getStatus()).thenReturn("active");
+        when(actual.update(any(SubscriptionUpdateParams.class))).thenReturn(updated);
         ArgumentCaptor<SubscriptionUpdateParams> captor = ArgumentCaptor.forClass(SubscriptionUpdateParams.class);
         try (MockedStatic<Subscription> s = mockStatic(Subscription.class)) {
             s.when(() -> Subscription.retrieve("sub_1")).thenReturn(actual);
 
-            StripeService.SubResult resultado = service.cancelSubscription("sub_1", true);
+            StripeService.SubResult result = service.cancelSubscription("sub_1", true);
 
-            assertThat(resultado.status()).isEqualTo("active");
+            assertThat(result.status()).isEqualTo("active");
             verify(actual).update(captor.capture());
             assertThat(captor.getValue().toMap()).containsEntry("cancel_at_period_end", Boolean.TRUE);
             verify(actual, never()).cancel();
@@ -274,18 +274,18 @@ class Cov02StripeServiceTest {
     }
 
     @Test
-    void cancelarDeInmediatoCortaLaSuscripcionEnElActo() throws Exception {
+    void cancellingImmediatelyEndsTheSubscriptionAtOnce() throws Exception {
         Subscription actual = mock(Subscription.class);
-        Subscription cancelada = mock(Subscription.class);
-        when(cancelada.getId()).thenReturn("sub_1");
-        when(cancelada.getStatus()).thenReturn("canceled");
-        when(actual.cancel()).thenReturn(cancelada);
+        Subscription cancelled = mock(Subscription.class);
+        when(cancelled.getId()).thenReturn("sub_1");
+        when(cancelled.getStatus()).thenReturn("canceled");
+        when(actual.cancel()).thenReturn(cancelled);
         try (MockedStatic<Subscription> s = mockStatic(Subscription.class)) {
             s.when(() -> Subscription.retrieve("sub_1")).thenReturn(actual);
 
-            StripeService.SubResult resultado = service.cancelSubscription("sub_1", false);
+            StripeService.SubResult result = service.cancelSubscription("sub_1", false);
 
-            assertThat(resultado.status()).isEqualTo("canceled");
+            assertThat(result.status()).isEqualTo("canceled");
             verify(actual).cancel();
         }
     }
@@ -293,25 +293,25 @@ class Cov02StripeServiceTest {
     /* ============ facturas ============ */
 
     @Test
-    void laFacturaExtraeDescripcionYPeriodoDeSuPrimeraLinea() throws Exception {
-        InvoiceLineItem.Period periodo = new InvoiceLineItem.Period();
-        periodo.setStart(1000L);
-        periodo.setEnd(2000L);
+    void theInvoiceTakesDescriptionAndPeriodFromItsFirstLine() throws Exception {
+        InvoiceLineItem.Period period = new InvoiceLineItem.Period();
+        period.setStart(1000L);
+        period.setEnd(2000L);
         InvoiceLineItem linea = mock(InvoiceLineItem.class);
         when(linea.getDescription()).thenReturn("Plan PRO — MONTHLY");
-        when(linea.getPeriod()).thenReturn(periodo);
+        when(linea.getPeriod()).thenReturn(period);
         InvoiceLineItemCollection lineas = mock(InvoiceLineItemCollection.class);
         when(lineas.getData()).thenReturn(List.of(linea));
-        Invoice factura = mock(Invoice.class);
-        when(factura.getLines()).thenReturn(lineas);
-        when(factura.getSubtotal()).thenReturn(2000L);
-        when(factura.getTax()).thenReturn(420L);
-        when(factura.getCustomerName()).thenReturn("Ana");
-        when(factura.getCustomerEmail()).thenReturn("ana@nx.com");
-        InvoiceCollection coleccion = mock(InvoiceCollection.class);
-        when(coleccion.getData()).thenReturn(List.of(factura));
+        Invoice invoice = mock(Invoice.class);
+        when(invoice.getLines()).thenReturn(lineas);
+        when(invoice.getSubtotal()).thenReturn(2000L);
+        when(invoice.getTax()).thenReturn(420L);
+        when(invoice.getCustomerName()).thenReturn("Ana");
+        when(invoice.getCustomerEmail()).thenReturn("ana@nx.com");
+        InvoiceCollection collection = mock(InvoiceCollection.class);
+        when(collection.getData()).thenReturn(List.of(invoice));
         try (MockedStatic<Invoice> inv = mockStatic(Invoice.class)) {
-            inv.when(() -> Invoice.list(any(InvoiceListParams.class))).thenReturn(coleccion);
+            inv.when(() -> Invoice.list(any(InvoiceListParams.class))).thenReturn(collection);
 
             StripeService.InvoiceInfo info = service.listInvoices("cus_1", 5).get(0);
 
@@ -326,16 +326,16 @@ class Cov02StripeServiceTest {
     }
 
     @Test
-    void unaFacturaSinLineasNiImportesNoRompeElHistorial() throws Exception {
+    void anInvoiceWithoutLinesOrAmountsDoesNotBreakTheHistory() throws Exception {
         // Las facturas de importe 0 (prueba gratuita) llegan con subtotal/impuesto nulos.
-        Invoice factura = mock(Invoice.class);
-        when(factura.getLines()).thenReturn(null);
-        when(factura.getSubtotal()).thenReturn(null);
-        when(factura.getTax()).thenReturn(null);
-        InvoiceCollection coleccion = mock(InvoiceCollection.class);
-        when(coleccion.getData()).thenReturn(List.of(factura));
+        Invoice invoice = mock(Invoice.class);
+        when(invoice.getLines()).thenReturn(null);
+        when(invoice.getSubtotal()).thenReturn(null);
+        when(invoice.getTax()).thenReturn(null);
+        InvoiceCollection collection = mock(InvoiceCollection.class);
+        when(collection.getData()).thenReturn(List.of(invoice));
         try (MockedStatic<Invoice> inv = mockStatic(Invoice.class)) {
-            inv.when(() -> Invoice.list(any(InvoiceListParams.class))).thenReturn(coleccion);
+            inv.when(() -> Invoice.list(any(InvoiceListParams.class))).thenReturn(collection);
 
             List<StripeService.InvoiceInfo> infos = service.listInvoices("cus_1", 5);
 
@@ -348,13 +348,13 @@ class Cov02StripeServiceTest {
     }
 
     @Test
-    void elLimiteDeFacturasNuncaBajaDeUna() throws Exception {
+    void theInvoiceLimitNeverDropsBelowOne() throws Exception {
         // Pedir "0 facturas" a Stripe es un error de parámetro: se sube a 1 antes de llamar.
-        InvoiceCollection coleccion = mock(InvoiceCollection.class);
-        when(coleccion.getData()).thenReturn(List.of());
+        InvoiceCollection collection = mock(InvoiceCollection.class);
+        when(collection.getData()).thenReturn(List.of());
         ArgumentCaptor<InvoiceListParams> captor = ArgumentCaptor.forClass(InvoiceListParams.class);
         try (MockedStatic<Invoice> inv = mockStatic(Invoice.class)) {
-            inv.when(() -> Invoice.list(any(InvoiceListParams.class))).thenReturn(coleccion);
+            inv.when(() -> Invoice.list(any(InvoiceListParams.class))).thenReturn(collection);
 
             service.listInvoices("cus_1", 0);
 

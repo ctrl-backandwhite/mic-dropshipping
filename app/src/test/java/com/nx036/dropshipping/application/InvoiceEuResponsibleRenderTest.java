@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.CountryTaxService;
-import com.nx036.dropshipping.application.service.EtiquetaDeVariante;
+import com.nx036.dropshipping.application.service.VariantLabel;
 import com.nx036.dropshipping.application.service.EuComplianceService;
 import com.nx036.dropshipping.application.service.EuComplianceService.ResponsiblePersonView;
 import com.nx036.dropshipping.application.service.InvoiceService;
@@ -74,13 +74,13 @@ class InvoiceEuResponsibleRenderTest {
         service = new InvoiceService(engine, currency, compliance, new OrderAmounts(currency),
                 mock(PaymentJpaRepositoryAdapter.class), mock(ProductRepository.class),
                 mock(ProductVariantRepository.class), mock(ObjectStorageService.class), mock(OrderChargeService.class),
-                mock(EtiquetaDeVariante.class), mock(CountryTaxService.class));
+                mock(VariantLabel.class), mock(CountryTaxService.class));
         ReflectionTestUtils.setField(service, "issuerLegalName", "NX036 Dropshipping S.L.");
         ReflectionTestUtils.setField(service, "issuerTaxId", "B12345678");
         ReflectionTestUtils.setField(service, "issuerEmail", "facturacion@example.com");
     }
 
-    private static ResponsiblePersonView operador() {
+    private static ResponsiblePersonView operator() {
         return new ResponsiblePersonView("Jesus Enrique Finol Finol", "Calle Castelví 7, 1D", "50004", "Zaragoza",
                 "Zaragoza", "ES", "jfinol02@gmail.com", null, "IMPORTER", "Importador", true, true);
     }
@@ -92,16 +92,16 @@ class InvoiceEuResponsibleRenderTest {
                 .shippingCountry("ES").placedAt(Instant.parse("2026-07-15T10:30:00Z")).build();
     }
 
-    private String facturaEn(String locale) {
+    private String invoiceIn(String locale) {
         return service.renderHtml(pedido(), locale, "https://pagos.example.com/f/1");
     }
 
     @Test
     @DisplayName("con operador publicable, la factura imprime nombre, dirección completa y correo")
-    void imprimeLosDatosDelArticulo163() {
-        when(compliance.publishedResponsible(anyString())).thenReturn(Optional.of(operador()));
+    void printsArticle163Data() {
+        when(compliance.publishedResponsible(anyString())).thenReturn(Optional.of(operator()));
 
-        String html = facturaEn("es");
+        String html = invoiceIn("es");
 
         assertThat(html).contains("Jesus Enrique Finol Finol");
         // La dirección tiene que salir COMPLETA: sin código postal no permite contactar, que es lo que la
@@ -115,12 +115,12 @@ class InvoiceEuResponsibleRenderTest {
 
     @Test
     @DisplayName("sin operador publicable, la factura sale igual pero SIN el bloque")
-    void sinOperadorLaFacturaNoSeRompe() {
+    void withoutOperatorTheInvoiceDoesNotBreak() {
         // Es el estado de un entorno recién levantado. La factura tiene que emitirse igualmente: dejar al
         // cliente sin su documento por una configuración incompleta sería peor que la falta en sí.
         when(compliance.publishedResponsible(anyString())).thenReturn(Optional.empty());
 
-        String html = facturaEn("es");
+        String html = invoiceIn("es");
 
         assertThat(html).contains("NX-100");
         assertThat(html).doesNotContain("Operador económico responsable en la UE");
@@ -133,21 +133,21 @@ class InvoiceEuResponsibleRenderTest {
             "de,Verantwortlicher Wirtschaftsakteur in der EU", "it,Operatore economico responsabile nell",
             "nl,Verantwoordelijke marktdeelnemer in de EU"})
     @DisplayName("el bloque se imprime en el idioma de la factura")
-    void tituloTraducidoEnLaFactura(String lang, String esperado) {
+    void translatedTitleOnTheInvoice(String lang, String expected) {
         // La factura se emite en el idioma con el que el comprador navega: un bloque legal en otra lengua
         // no cumple su propósito, que es que pueda identificar y contactar al responsable.
         //
         // Francés e italiano se comprueban hasta antes del apóstrofo (l'UE, nell'UE) porque Thymeleaf lo
         // escapa a &#39; en la salida: buscar el literal con apóstrofo fallaría por el escapado, no porque
         // el texto no esté.
-        when(compliance.publishedResponsible(anyString())).thenReturn(Optional.of(operador()));
+        when(compliance.publishedResponsible(anyString())).thenReturn(Optional.of(operator()));
 
-        assertThat(facturaEn(lang)).contains(esperado);
+        assertThat(invoiceIn(lang)).contains(expected);
     }
 
     @Test
     @DisplayName("la dirección de una línea junta calle, código postal, ciudad y país")
-    void direccionEnUnaLinea() {
-        assertThat(operador().formattedAddress()).isEqualTo("Calle Castelví 7, 1D, 50004 Zaragoza (ES)");
+    void addressOnOneLine() {
+        assertThat(operator().formattedAddress()).isEqualTo("Calle Castelví 7, 1D, 50004 Zaragoza (ES)");
     }
 }
