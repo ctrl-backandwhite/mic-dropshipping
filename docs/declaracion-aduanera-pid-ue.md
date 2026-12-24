@@ -28,8 +28,8 @@ omite; si lo que es de relleno es el `externalId` del producto, el PID queda vac
 coma. Si un campo pasara de **2350 caracteres**, la línea fusionada se parte en tantas como haga falta;
 cada trozo conserva su cantidad y su valor (el total declarado no cambia).
 
-`Linea.urlVenta` sigue siendo la URL del proveedor y solo la usa 4PX (que no entra en la UE y no se toca);
-`Linea.salesUrl` es la ficha de la tienda y es la que viaja en YunExpress.
+`Line.sourceUrl` sigue siendo la URL del proveedor y solo la usa 4PX (que no entra en la UE y no se toca);
+`Line.salesUrl` es la ficha de la tienda y es la que viaja en YunExpress.
 
 ## Declaración por bulto
 

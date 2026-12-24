@@ -11,6 +11,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Predicate;
@@ -32,6 +33,9 @@ class ModuleArchitectureTest {
      */
     private static final int APPLICATION_TO_INFRASTRUCTURE = 125;
     private static final int APPLICATION_TO_API = 76;
+
+    /** Pares que ya se llamaban igual antes de partir el backend: `CatalogDtos` y `StorefrontViews`. */
+    private static final Set<String> SAME_NAME_BEFORE = Set.of("CategoryView", "SupplierView", "VariantView");
 
     private static List<String> modules;
     private static JavaClasses classes;
@@ -83,6 +87,17 @@ class ModuleArchitectureTest {
     void theApplicationLayerDoesNotGetMoreCoupled() {
         assertThat(origins(from("application", "infrastructure"))).hasSize(APPLICATION_TO_INFRASTRUCTURE);
         assertThat(origins(from("application", "api"))).hasSize(APPLICATION_TO_API);
+    }
+
+    @Test
+    @DisplayName("Dos DTO no se llaman igual: la documentación de la API los mezclaría en uno")
+    void noTwoDtosShareTheirSimpleName() {
+        Map<String, Long> times = classes.stream().filter(c -> c.getPackageName().contains(".dto"))
+                .filter(c -> !c.isAnonymousClass() && !c.getSimpleName().endsWith("Builder"))
+                .collect(Collectors.groupingBy(JavaClass::getSimpleName, Collectors.counting()));
+        assertThat(times).hasSizeGreaterThan(200);
+        times.values().removeIf(n -> n == 1);
+        assertThat(times.keySet()).isEqualTo(SAME_NAME_BEFORE);
     }
 
     private static Predicate<Dependency> from(String layer, String target) {

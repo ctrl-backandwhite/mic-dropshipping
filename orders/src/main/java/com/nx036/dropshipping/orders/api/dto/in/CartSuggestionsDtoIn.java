@@ -17,13 +17,13 @@ public class CartSuggestionsDtoIn {
     @Valid
     @NotNull
     @Size(max = 50)
-    private List<Line> items;
+    private List<SuggestionItem> items;
 
     @Size(max = 8)
     private String lang;
 
     @Data
-    public static class Line {
+    public static class SuggestionItem {
 
         @NotNull
         private UUID productId;

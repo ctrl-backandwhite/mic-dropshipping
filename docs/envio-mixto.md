@@ -85,7 +85,7 @@ Con plan dividido, `splitOrder` usa `SplitByClass` con los límites de cada cana
 clase del bulto (en `product_code` de la guía y de `order_shipment`); `tarifasDeLosBultos` tarifa cada bulto por el suyo;
 `ShipmentChannel.exige/verifica(pedido, emisor, bulto, canal)` comprueba cada bulto contra SU canal; `verificaPedido` mira cada
 clase contra su grupo. El plazo del pedido es el del bulto más lento (`FulfillmentService`). `AdminOrderChannelService` ya no marca
-como discrepancia que el bulto de batería salga por la línea del grupo de batería, y `ShipmentChannel.tipoDeLinea` devuelve
+como discrepancia que el bulto de batería salga por la línea del grupo de batería, y `ShipmentChannel.lineType` devuelve
 `MIXTA` para un pedido dividido.
 
 ## Contrato de la API

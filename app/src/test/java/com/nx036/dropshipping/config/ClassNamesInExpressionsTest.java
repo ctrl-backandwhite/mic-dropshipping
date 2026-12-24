@@ -113,10 +113,12 @@ class ClassNamesInExpressionsTest {
             Cacheable cached = method.getAnnotation(Cacheable.class);
             Query query = method.getAnnotation(Query.class);
             Stream<MatchResult> named = Stream.concat(
-                    cached == null ? Stream.empty()
+                    cached == null
+                            ? Stream.empty()
                             : ARGUMENT.matcher(cached.key() + cached.condition() + cached.unless()).results(),
                     // Lo que va entre comillas es dato, no parámetro.
-                    query == null ? Stream.empty()
+                    query == null
+                            ? Stream.empty()
                             : QUERY_PARAMETER.matcher(query.value().replaceAll("'[^']*'", "''")).results());
             for (String name : named.map(m -> m.group(1)).filter(n -> !SPRING_VARIABLES.contains(n)).toList()) {
                 found++;
