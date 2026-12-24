@@ -502,6 +502,11 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
                 .map(s -> s.toUpperCase(Locale.ROOT)).collect(Collectors.toSet());
     }
 
+    @Override
+    public int pesoFacturable(ParcelSpec parcel, String canal, String countryCode) {
+        return chargeableWeightGrams(parcel, canal, countryCode);
+    }
+
     /**
      * Peso FACTURABLE del bulto: el mayor entre el real y el volumétrico, y nunca por debajo del mínimo
      * del canal.

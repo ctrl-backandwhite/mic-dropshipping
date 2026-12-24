@@ -204,6 +204,11 @@ public interface FulfillmentProvider {
     /** Cotiza el envío de un bulto a un destino; {@link ShippingQuote#unsupported} si no cubre. */
     ShippingQuote quote(String countryCode, ParcelSpec parcel);
 
+    /** Lo que ese canal FACTURA por el bulto, en gramos: el peso real o el volumétrico, según su contrato. */
+    default int pesoFacturable(ParcelSpec parcel, String canal, String countryCode) {
+        return parcel.weightGrams();
+    }
+
     /**
      * Cotización solo por peso, sin dimensiones ni batería. Se factura por el peso real, así que el
      * importe puede quedarse corto frente al repeso del transportista en un bulto voluminoso: usar la

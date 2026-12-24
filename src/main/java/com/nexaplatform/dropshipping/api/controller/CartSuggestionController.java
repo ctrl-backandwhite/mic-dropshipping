@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.api.controller;
 
 import com.nexaplatform.dropshipping.api.dto.in.CartSuggestionsDtoIn;
+import com.nexaplatform.dropshipping.api.dto.out.CartParcelDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.CartSuggestionDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.CartSuggestionsDtoOut;
 import com.nexaplatform.dropshipping.application.service.CartSuggestionService;
@@ -16,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** Qué añadir al carrito sin pagar más aduana ni apenas más envío. */
+/** Cuánto pesa el paquete del carrito y qué se le puede añadir sin apenas pagar más. */
 @RestController
 @RequestMapping("/api/catalog/cart-suggestions")
 @RequiredArgsConstructor
@@ -33,13 +34,24 @@ public class CartSuggestionController {
                 .toList();
         CartSuggestionService.Sugerencias resultado = suggestions.para(carrito, body.getLang());
         return ResponseEntity.ok(CartSuggestionsDtoOut.builder().gramosLibres(resultado.gramosLibres())
-                .otroBultoFormatted(resultado.otroBultoFormatted())
+                .otroBultoFormatted(resultado.otroBultoFormatted()).parcel(paquete(resultado.paquete()))
                 .items(resultado.items().stream()
                         .map(s -> CartSuggestionDtoOut.builder().id(s.id()).slug(s.slug()).title(s.title())
                                 .image(s.image()).dutyExtraFormatted(s.dutyExtraFormatted())
                                 .shippingExtraFormatted(s.shippingExtraFormatted())
-                                .shippingAloneFormatted(s.shippingAloneFormatted()).motivo(s.motivo()).build())
+                                .shippingAloneFormatted(s.shippingAloneFormatted()).motivo(s.motivo())
+                                .weightGrams(s.pesoGramos()).hasVariants(s.conVariantes()).shippingEffect(s.efecto())
+                                .shippingDeltaFormatted(s.diferenciaFormatted())
+                                .dutyDeltaFormatted(s.arancelExtraFormatted()).build())
                         .toList())
                 .build());
+    }
+
+    private static CartParcelDtoOut paquete(CartSuggestionService.Paquete p) {
+        return p == null
+                ? null
+                : CartParcelDtoOut.builder().weightGrams(p.pesoGramos()).parcels(p.bultos()).freeGrams(p.gramosLibres())
+                        .capacityGrams(p.capacidadGramos()).freeShipping(p.envioGratis())
+                        .shippingFormatted(p.envioFormatted()).sameCostGrams(p.gramosSinPagarMas()).build();
     }
 }

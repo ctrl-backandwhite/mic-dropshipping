@@ -23,4 +23,7 @@ public class CartSuggestionsDtoOut {
 
     /** Lo que costaría de aduana ese segundo bulto, ya formateado. */
     String otroBultoFormatted;
+
+    /** Cómo va el paquete: peso, sitio y envío. Nulo si el carrito no se puede enviar o cotizar. */
+    CartParcelDtoOut parcel;
 }

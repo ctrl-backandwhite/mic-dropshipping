@@ -309,6 +309,7 @@ class FourPxFulfillmentServiceTest {
 
             // 40 x 30 x 20 cm = 24.000 cm³ / 6000 = 4 kg
             assertThat(service.chargeableWeightGrams(voluminoso, "A6", "KE")).isEqualTo(4000);
+            assertThat(service.pesoFacturable(voluminoso, "A6", "KE")).isEqualTo(4000);
         }
     }
 

@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.api.dto.out;
 
+import com.nexaplatform.dropshipping.application.service.CartSuggestionService;
 import lombok.Builder;
 import lombok.Value;
 
@@ -26,4 +27,19 @@ public class CartSuggestionDtoOut {
 
     /** Por qué se sugiere: DUTY (no suma arancel) o SHIPPING (viaja en el mismo paquete). */
     String motivo;
+
+    /** Lo que pesa, con su variante más pesada. */
+    Integer weightGrams;
+
+    /** Hay que elegir talla o color antes de añadirlo. */
+    boolean hasVariants;
+
+    /** Qué pasa con lo que se PAGA de envío: SIGUE_GRATIS, QUEDA_GRATIS, IGUAL, SUBE o BAJA. */
+    CartSuggestionService.EfectoEnElEnvio shippingEffect;
+
+    /** Cuánto sube o baja ese pago. Nulo si no cambia. */
+    String shippingDeltaFormatted;
+
+    /** Lo que sube el arancel que se PAGA. Nulo si no sube. */
+    String dutyDeltaFormatted;
 }

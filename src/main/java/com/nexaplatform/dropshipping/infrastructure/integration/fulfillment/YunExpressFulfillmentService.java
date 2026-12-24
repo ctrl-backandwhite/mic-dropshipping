@@ -524,6 +524,11 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         return chargeableWeightGrams(parcel, null, null);
     }
 
+    @Override
+    public int pesoFacturable(ParcelSpec parcel, String canal, String countryCode) {
+        return chargeableWeightGrams(parcel, canal, countryCode);
+    }
+
     /**
      * Peso FACTURABLE del bulto en gramos: el mayor entre el peso real y el volumétrico
      * ({@code L×W×H cm / divisor}), que es como tarifa el transportista, y nunca por debajo del mínimo
@@ -1492,8 +1497,8 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * </ul>
      */
     static boolean declaraIoss(CustomsValuation valuation) {
-        return valuation != null && UnionEuropea.contiene(valuation.countryCode())
-                && valuation.taxMode() == TaxMode.DDP && !valuation.deMinimisExceeded();
+        return valuation != null && UnionEuropea.contiene(valuation.countryCode()) && valuation.taxMode() == TaxMode.DDP
+                && !valuation.deMinimisExceeded();
     }
 
     /** Destinatario a partir del snapshot de dirección del pedido. */

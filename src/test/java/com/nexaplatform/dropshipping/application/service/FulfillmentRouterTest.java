@@ -635,4 +635,17 @@ class FulfillmentRouterTest {
         assertThat(quote.supported()).isFalse();
         assertThat(quote.blockedReason()).isEqualTo(MotivoSinEnvio.PRODUCTO_SIN_PARTIDA);
     }
+
+    // ------------------------------------------------------------------ peso facturable
+
+    @Test
+    @DisplayName("el peso facturable lo dice el transportista de la línea, y sin él vale lo que pesa el bulto")
+    void elPesoFacturableEsElDelTransportista() {
+        FulfillmentProvider.ParcelSpec bulto = FulfillmentProvider.ParcelSpec.ofWeight(500);
+        when(yunexpress.pesoFacturable(bulto, "THPHR", PAIS)).thenReturn(1900);
+
+        assertThat(enrutador.pesoFacturable("yunexpress", "THPHR", PAIS, bulto)).isEqualTo(1900);
+        assertThat(enrutador.pesoFacturable("OTRO", "THPHR", PAIS, bulto)).isEqualTo(500);
+        assertThat(enrutador.pesoFacturable(null, "THPHR", PAIS, bulto)).isEqualTo(500);
+    }
 }

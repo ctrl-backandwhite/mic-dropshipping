@@ -210,4 +210,13 @@ class YunExpressLimitePorCanalTest {
         assertThat(service().chargeableWeightGrams(ParcelSpec.ofWeight(10), ROPA, "US")).isEqualTo(30);
         assertThat(service().chargeableWeightGrams(ParcelSpec.ofWeight(500), ROPA, "US")).isEqualTo(500);
     }
+
+    /** El carrito enseña este peso: tiene que ser el que cobra la línea elegida, no otro. */
+    @Test
+    void elPesoQueSeEnsenaEsElQueFacturaLaLinea() {
+        FulfillmentProvider.ParcelSpec voluminoso = new FulfillmentProvider.ParcelSpec(800, 400, 300, 200, false);
+
+        assertThat(service().pesoFacturable(voluminoso, ROPA, "ES")).as("la ropa va por peso real").isEqualTo(800);
+        assertThat(service().pesoFacturable(voluminoso, CARGA_GENERAL, "ES")).as("24.000 cm3 / 8000").isEqualTo(3000);
+    }
 }

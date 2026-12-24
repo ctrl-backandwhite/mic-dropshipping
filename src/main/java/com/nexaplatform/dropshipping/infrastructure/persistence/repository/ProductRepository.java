@@ -125,6 +125,28 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
     long countVisibleByStatus(@Param("status") ProductStatus status);
 
     /**
+     * Productos que caben en el hueco de un paquete y se pueden añadir de uno en uno: visibles, con partida, con
+     * peso y con pedido mínimo de una unidad. Los más vendidos primero.
+     *
+     * <p>El peso es el de la ficha; el de cada variante lo comprueba quien llama, que ya las carga.
+     */
+    @Query("""
+            SELECT p FROM ProductEntity p
+            WHERE p.status = :status
+              AND p.moq <= 1
+              AND p.hsCode IS NOT NULL AND p.hsCode <> ''
+              AND p.weightGrams > 0 AND p.weightGrams <= :gramos
+              AND (:admiteBateria = true OR UPPER(p.batteryType) = 'NONE')
+              AND p.id NOT IN :excluidos
+              AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
+            ORDER BY p.monthlySales DESC, p.id ASC
+            """)
+    List<ProductEntity> findQueCabenEnElPaquete(@Param("status") ProductStatus status, @Param("gramos") int gramos,
+            @Param("admiteBateria") boolean admiteBateria, @Param("excluidos") Collection<UUID> excluidos,
+            Pageable pageable);
+
+    /**
      * Candidatos para los ejemplos de la guía de bienvenida: productos que el cliente puede comprar de
      * verdad y que se pueden declarar y pesar.
      *

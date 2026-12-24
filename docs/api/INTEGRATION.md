@@ -408,6 +408,46 @@ Reglas que cierran en falso (lo que no se sabe, no pasa):
 - Un producto sin partida arancelaria no cotiza por ningún canal.
 - La tarifa de reserva por tabla de zonas (sin canal) ya no se ofrece.
 
+### 5.5 bis El peso del carrito y qué añadirle: `POST /api/catalog/cart-suggestions` (24-dic-2026, alpha.20)
+
+Exige sesión y admite 20 peticiones por minuto. **Es orientativo**: con 401, 429 o cualquier error, el carrito se pinta igual y el
+bloque no aparece. El país es el de quien compra y la moneda, la de `X-Currency`; el importe definitivo sale al cotizar el envío
+con la dirección (5.5).
+
+```json
+{ "lang": "es", "items": [ { "productId": "…", "variantId": "…", "quantity": 1 } ] }
+```
+
+`parcel` describe el paquete tal y como va. Es nulo si el carrito está vacío, no se puede enviar o no se pudo cotizar.
+
+| Campo | Qué es |
+|---|---|
+| `weightGrams` | Lo que factura el transportista por todos los paquetes: el peso real o el volumétrico, según la línea |
+| `parcels` | En cuántos paquetes sale |
+| `freeGrams` | Lo que cabe en el paquete con más sitio |
+| `capacityGrams` | Lo que admite un paquete (2000) |
+| `freeShipping` | La subvención cubre el envío entero |
+| `shippingFormatted` | Lo que se paga de envío, ya formateado |
+| `sameCostGrams` | Lo que se puede añadir por el mismo precio. Nulo donde cada gramo cuenta (España) o el envío ya es gratis |
+
+`items` trae como mucho tres productos, cada uno comprobado contra el cálculo del pago:
+
+| Campo | Qué es |
+|---|---|
+| `id`, `slug`, `title`, `image` | El producto |
+| `weightGrams` | Lo que pesa su variante más pesada |
+| `hasVariants` | Hay que elegir talla o color antes de añadirlo |
+| `shippingEffect` | Qué pasa con el envío que se paga: `SIGUE_GRATIS`, `QUEDA_GRATIS`, `IGUAL`, `SUBE` o `BAJA` |
+| `shippingDeltaFormatted` | Cuánto sube o baja, sin signo. Nulo si no cambia |
+| `dutyDeltaFormatted` | Cuánto sube el arancel que se paga. Nulo si no sube |
+| `motivo` | `DUTY` si comparte línea de aduana con el carrito y no suma arancel; `SHIPPING` si no |
+| `dutyExtraFormatted` | Cero cuando `motivo` es `DUTY`; nulo si no |
+| `shippingExtraFormatted` | Lo que sube la tarifa del transportista, sin contar la subvención |
+| `shippingAloneFormatted` | Lo que costaría enviarlo suelto. Solo con `motivo` `SHIPPING` |
+
+`gramosLibres` y `otroBultoFormatted` son de antes y solo vienen donde hay arancel por partida: el sitio libre y lo que costaría de
+aduana abrir otro paquete.
+
 ### 5.6 Panel de administración: el canal de cada pedido
 
 Contrato de `GET /api/admin/orders` y `GET /api/admin/orders/{id}` (rol admin). Un pedido no emite su guía si su

@@ -106,6 +106,29 @@ public class CarrierRateService {
         return tarifaPara(carrier, canal, pais, gramosFacturables).map(t -> calcula(t, gramosFacturables));
     }
 
+    /** Hasta dónde se busca el final de un escalón: los que hay son de 10 y de 100 g. */
+    private static final int ESCALON_MAXIMO = 100;
+
+    /**
+     * Cuántos gramos más admite el bulto por EXACTAMENTE el mismo precio. Cero donde cada gramo cuenta (España).
+     *
+     * <p>Solo es positivo donde el transportista tarifa en escalera (Emiratos, de 100 en 100 g) o por debajo de su
+     * mínimo facturable. Se pregunta a la propia tarifa en vez de suponer el tamaño del escalón: prometer «sin pagar
+     * más» donde no es cierto sería enseñar un importe y cobrar otro.
+     */
+    public int gramosAlMismoPrecio(String carrier, String canal, String pais, int gramosFacturables) {
+        BigDecimal actual = fleteRmb(carrier, canal, pais, gramosFacturables).orElse(null);
+        if (actual == null) {
+            return 0;
+        }
+        int libres = 0;
+        while (libres < ESCALON_MAXIMO && fleteRmb(carrier, canal, pais, gramosFacturables + libres + 1)
+                .filter(f -> f.compareTo(actual) == 0).isPresent()) {
+            libres++;
+        }
+        return libres;
+    }
+
     /**
      * La fila que aplica a ese peso: el primer tramo cuyo techo lo alcanza.
      *

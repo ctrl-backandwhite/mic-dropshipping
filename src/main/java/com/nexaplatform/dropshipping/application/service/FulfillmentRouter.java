@@ -72,6 +72,12 @@ public class FulfillmentRouter {
         return transportistas.stream().anyMatch(t -> t.isSupported(pais));
     }
 
+    /** Lo que factura por ese bulto el canal de un transportista, en gramos; sin transportista conocido, lo que pesa. */
+    public int pesoFacturable(String carrier, String canal, String pais, FulfillmentProvider.ParcelSpec bulto) {
+        return transportistas.stream().filter(t -> t.nombre().equalsIgnoreCase(carrier)).findFirst()
+                .map(t -> t.pesoFacturable(bulto, canal, pais)).orElse(bulto.weightGrams());
+    }
+
     /**
      * Los países a los que llega CUALQUIER transportista, sin repetir y ordenados por nombre.
      *

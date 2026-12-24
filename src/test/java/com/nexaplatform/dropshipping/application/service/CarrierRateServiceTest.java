@@ -226,4 +226,32 @@ class CarrierRateServiceTest {
         assertThat(servicio.tramosDe(NOMBRE_YUN, "", "FZZXR")).isEmpty();
         assertThat(servicio.canalesDe(NOMBRE_YUN, null)).isEmpty();
     }
+
+    // ------------------------------------------------------------------ lo que cabe por el mismo precio
+
+    @ParameterizedTest(name = "de {0} g caben {1} más sin pagar otro escalón")
+    @CsvSource({"70, 30", "100, 0", "101, 99", "160, 40"})
+    @DisplayName("donde se tarifa a escalones de 100 g, dice cuánto falta para el siguiente")
+    void loQueFaltaParaElEscalon(int gramos, int esperado) {
+        CarrierRateEntity emiratos = tarifa("THPHR", 18, 74, 0);
+        emiratos.setCountryCode("AE");
+        emiratos.setEscalonGramos(100);
+        when(repository.findByActivoTrue()).thenReturn(List.of(emiratos));
+        servicio.invalida();
+
+        assertThat(servicio.gramosAlMismoPrecio(NOMBRE_YUN, "THPHR", "AE", gramos)).isEqualTo(esperado);
+    }
+
+    @Test
+    @DisplayName("bajo el mínimo facturable, lo que falta hasta él también es gratis")
+    void hastaElMinimoFacturableNoSePagaMas() {
+        assertThat(servicio.gramosAlMismoPrecio(NOMBRE_YUN, "ZBZXRPH", "ES", 40)).isEqualTo(60);
+    }
+
+    @Test
+    @DisplayName("en España cada gramo cuenta: no se promete sitio gratis")
+    void enUnaRectaNoHayEscalon() {
+        assertThat(servicio.gramosAlMismoPrecio(NOMBRE_YUN, "THPHR", "ES", 70)).isZero();
+        assertThat(servicio.gramosAlMismoPrecio(NOMBRE_YUN, "THPHR", "JP", 70)).as("sin tarifa medida").isZero();
+    }
 }

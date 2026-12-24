@@ -4,6 +4,18 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.20] — 2026-12-24
+
+- **El carrito sabe cuánto pesa su paquete y qué cabe en él.** `POST /api/catalog/cart-suggestions` devuelve además `parcel` (peso
+  que se factura, paquetes, sitio libre, envío que se paga y gramos que caben por el mismo precio), y de cada sugerencia, su peso,
+  si hay que elegir talla o color y cuánto sube o baja el envío y el arancel que se pagan. Los campos de antes no cambian.
+- Cada sugerencia se comprueba pasando el carrito, con ella dentro, por el cálculo del pago. Se descarta la que abre otro paquete,
+  quita el envío gratis, acerca el pedido a los 150 €, lleva batería si el carrito no la lleva o no cabe en alguna de sus tallas.
+- Ya se sugiere también donde no hay arancel por partida y cuando el carrito no tiene grupo arancelario aprobado.
+- El hueco del paquete tiene en cuenta la variante elegida y el volumen; antes salía mayor que el real.
+- No cambia ningún precio ni ningún cobro.
+- `docs/api/INTEGRATION.md` documenta la ruta, que no figuraba.
+
 ## [0.1.0-alpha.19] — 2026-12-24
 
 - **Ningún producto entra sin partida arancelaria o sin peso.** La carga masiva y el alta manual rechazan esa ficha antes de
