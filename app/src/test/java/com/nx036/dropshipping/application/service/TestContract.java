@@ -41,7 +41,8 @@ final class TestContract {
      * admite, sin esto no ofrecerían nada. Las doce reales siguen mandando con su regla verdadera.
      */
     static CarrierContractService withTheContractedAndUnrestrictedLines(String... unrestrictedCarriers) {
-        return withTheContractedAndUnrestrictedLines(mock(CarrierDestinationTermsRepository.class), unrestrictedCarriers);
+        return withTheContractedAndUnrestrictedLines(mock(CarrierDestinationTermsRepository.class),
+                unrestrictedCarriers);
     }
 
     /** Las doce líneas reales con las condiciones de destino que la prueba monte en {@code condiciones}. */
@@ -49,8 +50,8 @@ final class TestContract {
         return withTheContractedAndUnrestrictedLines(conditions);
     }
 
-    private static CarrierContractService withTheContractedAndUnrestrictedLines(CarrierDestinationTermsRepository conditions,
-            String... unrestrictedCarriers) {
+    private static CarrierContractService withTheContractedAndUnrestrictedLines(
+            CarrierDestinationTermsRepository conditions, String... unrestrictedCarriers) {
         Map<String, CarrierChannelRuleEntity> rows = new HashMap<>();
         put(rows, "YUNEXPRESS", "FZZXR", "61,62,6401,6402,6404,640520,65", false);
         put(rows, "YUNEXPRESS", "THPHR", null, false);

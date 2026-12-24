@@ -51,8 +51,7 @@ public class StartupWarmup implements HealthIndicator {
     private final AtomicBoolean terminado;
 
     @Autowired
-    public StartupWarmup(CatalogWarmer precalentador,
-            @Value("${nexadrop.arranque.calentar:true}") boolean active,
+    public StartupWarmup(CatalogWarmer precalentador, @Value("${nexadrop.arranque.calentar:true}") boolean active,
             @Value("${nexadrop.arranque.calentar-max-segundos:120}") long capSeconds) {
         this(precalentador, active, Duration.ofSeconds(capSeconds), Clock.systemUTC());
     }

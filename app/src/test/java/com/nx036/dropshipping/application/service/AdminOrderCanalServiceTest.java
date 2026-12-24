@@ -2,8 +2,8 @@ package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.application.service.AdminOrderCanalService.OrderChannel;
 import com.nx036.dropshipping.domain.enums.InadmissibleChannelReason;
-import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.LineType;
+import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentRepository;
@@ -63,8 +63,8 @@ class AdminOrderCanalServiceTest {
     @Test
     @DisplayName("un pedido sin canal NO es admisible y dice por qué: la fila se pinta, no desaparece")
     void anOrderWithoutChannel() {
-        when(canal.verifyOrder(any()))
-                .thenReturn(new ShipmentChannel.Verification(false, InadmissibleChannelReason.SIN_CANAL, "no anota canal"));
+        when(canal.verifyOrder(any())).thenReturn(
+                new ShipmentChannel.Verification(false, InadmissibleChannelReason.SIN_CANAL, "no anota canal"));
         when(canal.lineType(any())).thenReturn(LineType.DESCONOCIDA);
 
         OrderChannel vista = service.de(pedido("YUNEXPRESS", null, OrderStatus.PAID, null));
@@ -140,25 +140,23 @@ class AdminOrderCanalServiceTest {
         Order o = pedido("YUNEXPRESS", "THPHR", OrderStatus.SHIPPED, "T1");
         o.setShippingGroups(new java.util.ArrayList<>(List.of(
                 new com.nx036.dropshipping.domain.model.OrderShippingGroup(
-                        com.nx036.dropshipping.domain.enums.ParcelClass.GENERAL, "YUNEXPRESS", "THPHR", "g",
-                        600),
+                        com.nx036.dropshipping.domain.enums.ParcelClass.GENERAL, "YUNEXPRESS", "THPHR", "g", 600),
                 new com.nx036.dropshipping.domain.model.OrderShippingGroup(
-                        com.nx036.dropshipping.domain.enums.ParcelClass.BATERIA, "YUNEXPRESS", "THZXR", "b",
-                        990))));
+                        com.nx036.dropshipping.domain.enums.ParcelClass.BATERIA, "YUNEXPRESS", "THZXR", "b", 990))));
         UUID idGeneral = UUID.randomUUID();
         UUID batteryId = UUID.randomUUID();
         OrderShipmentEntity bagsGroup = OrderShipmentEntity.builder().id(idGeneral).sequenceNo(1).productCode("THZXR")
                 .build();
-        OrderShipmentEntity watchesGroup = OrderShipmentEntity.builder().id(batteryId).sequenceNo(2).productCode("THZXR")
-                .build();
+        OrderShipmentEntity watchesGroup = OrderShipmentEntity.builder().id(batteryId).sequenceNo(2)
+                .productCode("THZXR").build();
         when(parcels.findByOrderIdOrderBySequenceNoAsc(o.getId())).thenReturn(List.of(bagsGroup, watchesGroup));
         UUID bagLine = UUID.randomUUID();
         UUID watchLine = UUID.randomUUID();
-        when(contents.findByShipmentId(idGeneral)).thenReturn(
-                List.of(com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentItemEntity
+        when(contents.findByShipmentId(idGeneral))
+                .thenReturn(List.of(com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentItemEntity
                         .builder().orderItemId(bagLine).quantity(2).build()));
-        when(contents.findByShipmentId(batteryId)).thenReturn(
-                List.of(com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentItemEntity
+        when(contents.findByShipmentId(batteryId))
+                .thenReturn(List.of(com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentItemEntity
                         .builder().orderItemId(watchLine).quantity(2).build()));
         when(canal.classOfLines(any(), org.mockito.ArgumentMatchers.argThat(c -> c != null && c.contains(bagLine))))
                 .thenReturn(com.nx036.dropshipping.domain.enums.ParcelClass.GENERAL);
@@ -168,7 +166,6 @@ class AdminOrderCanalServiceTest {
         var vistas = service.parcelsOf(o);
 
         // El bulto de bolsos salió por THZXR (línea de batería): NO es la de su clase, aunque THZXR sea un canal del pedido.
-        assertThat(vistas).extracting(AdminOrderCanalService.OrderParcel::matchesChannel).containsExactly(false,
-                true);
+        assertThat(vistas).extracting(AdminOrderCanalService.OrderParcel::matchesChannel).containsExactly(false, true);
     }
 }

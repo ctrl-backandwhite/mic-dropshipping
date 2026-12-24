@@ -33,12 +33,21 @@ public enum EmailColor {
     /** Separador entre filas de una caja de detalle: más suave que el borde. */
     SEPARADOR("#f0f2f5"),
     /** Fondo de la caja de detalle (resumen de pedido, código). */
-    CAJA("#fafafb"), TEXTO("#1f2937"), TEXTO_SECUNDARIO("#636d80"), TEXTO_TENUE("#6b7280"),
+    CAJA("#fafafb"),
+    TEXTO("#1f2937"),
+    TEXTO_SECUNDARIO("#636d80"),
+    TEXTO_TENUE("#6b7280"),
     /** Botón principal y logo. */
-    PRIMARIO("#1f2937"), SOBRE_PRIMARIO("#ffffff"), DESCUENTO("#047857"), PAGADA_FONDO("#d1fae5"), PAGADA_TEXTO(
-            "#065f46"), PENDIENTE_FONDO("#fef3c7"), PENDIENTE_TEXTO("#92400e"),
+    PRIMARIO("#1f2937"),
+    SOBRE_PRIMARIO("#ffffff"),
+    DESCUENTO("#047857"),
+    PAGADA_FONDO("#d1fae5"),
+    PAGADA_TEXTO("#065f46"),
+    PENDIENTE_FONDO("#fef3c7"),
+    PENDIENTE_TEXTO("#92400e"),
     /** Insignia de la factura anulada (pedido cancelado o reembolsado). */
-    ANULADA_FONDO("#fee2e2"), ANULADA_TEXTO("#991b1b");
+    ANULADA_FONDO("#fee2e2"),
+    ANULADA_TEXTO("#991b1b");
 
     private final String hex;
 

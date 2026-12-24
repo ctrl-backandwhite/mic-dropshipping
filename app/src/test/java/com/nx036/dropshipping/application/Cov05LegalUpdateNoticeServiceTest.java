@@ -92,8 +92,7 @@ class Cov05LegalUpdateNoticeServiceTest {
         // Este es el caso que motiva el método propio del repositorio. Con la audiencia de marketing, el
         // usuario que rechazó las campañas se quedaba sin enterarse de que cambian sus condiciones.
         newVersion();
-        when(userRepository.findByActiveTrueAndDeletedAtIsNull())
-                .thenReturn(List.of(user("rechaza@test", "es", true)));
+        when(userRepository.findByActiveTrueAndDeletedAtIsNull()).thenReturn(List.of(user("rechaza@test", "es", true)));
 
         service.notifyIfVersionChanged();
 

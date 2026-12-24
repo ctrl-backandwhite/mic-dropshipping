@@ -171,8 +171,8 @@ class OrderSavesTheCarrierTest {
                         new BigDecimal("10.00"), "USD", "$", null, null, null, null, null, null, null, null, null));
 
         when(router.anyReaches(anyString())).thenReturn(true);
-        when(router.quote(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 767,
-                "Transportista", "Standard", 8, 15, "EU", List.of(DE_SEGUNDO, DE_YUNEXPRESS)));
+        when(router.quote(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 767, "Transportista",
+                "Standard", 8, 15, "EU", List.of(DE_SEGUNDO, DE_YUNEXPRESS)));
         when(affiliateProgramService.referralDiscountCents(any(), anyLong())).thenReturn(0L);
 
         CheckoutTotalsService.CheckoutTotals totals = mock(CheckoutTotalsService.CheckoutTotals.class);
@@ -311,8 +311,8 @@ class OrderSavesTheCarrierTest {
     private void twoCarriersWithTheSameCode() {
         ShippingOption parcelOneEvent = new ShippingOption("QC", "Standard", 500, 8, 15, "SEGUNDO");
         ShippingOption ofAnother = new ShippingOption("QC", "Standard", 900, 5, 8, "YUNEXPRESS");
-        when(router.quote(anyString(), any(), anyList())).thenReturn(
-                new ShippingQuote(true, "ES", 500, "Transportista", "Standard", 8, 15, "EU", List.of(parcelOneEvent, ofAnother)));
+        when(router.quote(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 500, "Transportista",
+                "Standard", 8, 15, "EU", List.of(parcelOneEvent, ofAnother)));
     }
 
     /** El porte base con el que el pedido calculó sus totales: el de la opción que se resolvió. */
@@ -354,8 +354,7 @@ class OrderSavesTheCarrierTest {
     void aCarrierNotOfferingTheCodeFallsBackToTheCheapest() {
         buyChoosing(DE_YUNEXPRESS.code(), "SEGUNDO");
 
-        assertThat(stored.getShippingCarrier()).as("FZZXR es de YunExpress; SEGUNDO no lo ofrece")
-                .isEqualTo("SEGUNDO");
+        assertThat(stored.getShippingCarrier()).as("FZZXR es de YunExpress; SEGUNDO no lo ofrece").isEqualTo("SEGUNDO");
         assertThat(stored.getShippingChannelCode()).isEqualTo(DE_SEGUNDO.code());
     }
 }

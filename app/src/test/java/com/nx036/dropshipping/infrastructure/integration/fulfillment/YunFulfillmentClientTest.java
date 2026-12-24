@@ -410,7 +410,8 @@ class YunFulfillmentClientTest {
                 + "<faultcode>SOAP-ENV:Server</faultcode><faultstring>Allowed memory size of 134217728 bytes exhausted"
                 + " (tried to allocate 4096 bytes)</faultstring></SOAP-ENV:Fault></SOAP-ENV:Body></SOAP-ENV:Envelope>";
 
-        assertThatThrownBy(() -> client.queryOrder("YF08949261207000001")).isInstanceOf(WarehouseUnreachableException.class)
+        assertThatThrownBy(() -> client.queryOrder("YF08949261207000001"))
+                .isInstanceOf(WarehouseUnreachableException.class)
                 .hasMessageContaining("Allowed memory size of 134217728 bytes exhausted");
     }
 

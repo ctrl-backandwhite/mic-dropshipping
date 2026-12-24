@@ -142,8 +142,9 @@ abstract class EmailITSupport extends BaseIntegration {
     protected MimeMessage onlyEmailFor(String recipient) {
         List<MimeMessage> itsOwnOnes = emailsFor(recipient);
         if (itsOwnOnes.size() != 1) {
-            throw new AssertionError("Se esperaba exactamente 1 correo para " + recipient + " y hay " + itsOwnOnes.size()
-                    + " (asuntos: " + itsOwnOnes.stream().map(EmailITSupport::subjectOf).toList() + ")");
+            throw new AssertionError(
+                    "Se esperaba exactamente 1 correo para " + recipient + " y hay " + itsOwnOnes.size() + " (asuntos: "
+                            + itsOwnOnes.stream().map(EmailITSupport::subjectOf).toList() + ")");
         }
         return itsOwnOnes.get(0);
     }

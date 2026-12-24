@@ -371,8 +371,8 @@ class CatalogUseCaseImplTest {
     void bulkUpdateSurcharge_marksTheCertifiedOnesInASingleStatement() {
         when(jdbcTemplate.update("UPDATE product SET surcharge_pct = ?, updated_at = now()", new BigDecimal("2.00")))
                 .thenReturn(3);
-        when(busCatalogo.getIfAvailable()).thenReturn(
-                mock(com.nx036.dropshipping.infrastructure.integration.bus.CatalogoBusService.class));
+        when(busCatalogo.getIfAvailable())
+                .thenReturn(mock(com.nx036.dropshipping.infrastructure.integration.bus.CatalogoBusService.class));
 
         int n = useCase.bulkUpdateSurcharge(null, null, new BigDecimal("2.00"));
 

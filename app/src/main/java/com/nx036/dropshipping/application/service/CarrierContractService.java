@@ -228,7 +228,8 @@ public class CarrierContractService {
             return aCentimos(amount);
         }
         if (currencies.find(currency.trim()).isEmpty()) {
-            log.warn("Tope de valor del transportista en una divisa sin cotización ({}): no se puede evaluar", currency);
+            log.warn("Tope de valor del transportista en una divisa sin cotización ({}): no se puede evaluar",
+                    currency);
             return 0;
         }
         return aCentimos(currencies.toUsd(amount, currency.trim()));

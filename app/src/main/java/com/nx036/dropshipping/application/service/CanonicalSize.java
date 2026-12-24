@@ -89,9 +89,9 @@ public final class CanonicalSize {
     private static final Pattern BUNDLE_OF_PAIRS = Pattern.compile("一手拍\\d+双");
 
     /** Las palabras de cada idioma: talla, largo interior y «aproximadamente». */
-    private static final Map<String, String[]> WORDS = Map.of("es",
-            new String[]{"Talla", "largo interior", "aprox."}, "en", new String[]{"Size", "inner length", "approx."},
-            "pt", new String[]{"Tamanho", "comprimento interno", "aprox."}, "fr",
+    private static final Map<String, String[]> WORDS = Map.of("es", new String[]{"Talla", "largo interior", "aprox."},
+            "en", new String[]{"Size", "inner length", "approx."}, "pt",
+            new String[]{"Tamanho", "comprimento interno", "aprox."}, "fr",
             new String[]{"Taille", "longueur intérieure", "env."}, "de", new String[]{"Größe", "Innenlänge", "ca."},
             "it", new String[]{"Taglia", "lunghezza interna", "circa"}, "nl",
             new String[]{"Maat", "binnenlengte", "ca."});

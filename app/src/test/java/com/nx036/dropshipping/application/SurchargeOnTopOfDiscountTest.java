@@ -93,7 +93,8 @@ class SurchargeOnTopOfDiscountTest {
     @Test
     @DisplayName("con campaña viva, subir el recargo sigue subiendo el precio")
     void raisingTheSurchargeMovesThePriceEvenWithACampaign() {
-        BigDecimal withEightPointSix = withCampaign.priceFor(productFromTheSheet(new BigDecimal("8.600"))).displayAmount();
+        BigDecimal withEightPointSix = withCampaign.priceFor(productFromTheSheet(new BigDecimal("8.600")))
+                .displayAmount();
         BigDecimal withTwenty = withCampaign.priceFor(productFromTheSheet(new BigDecimal("20.000"))).displayAmount();
 
         // Con el 8,6 % el precio base es 27,92 (20 + 1 + 5,20 + 1,72) y la campaña de treinta puntos se

@@ -65,8 +65,8 @@ class CatalogBusConsumerTest {
     @Test
     @DisplayName("Una categoría raíz se aplica con su código y sus idiomas")
     void rootCategory() {
-        consumidor.receiveCategory(json(
-                PublishedCategory.de("moda-mujer", Map.of("es", "Mujer", "en", "Women", "zh", "女装"), null, true)));
+        consumidor.receiveCategory(
+                json(PublishedCategory.de("moda-mujer", Map.of("es", "Mujer", "en", "Women", "zh", "女装"), null, true)));
 
         ArgumentCaptor<Map<String, String>> names = ArgumentCaptor.captor();
         verify(catalogo).applyCategoryFromBus(eq("moda-mujer"), isNull(), eq("女装"), eq(true), names.capture());
@@ -117,8 +117,7 @@ class CatalogBusConsumerTest {
     void eventVersionReachesTheImporter() {
         // Qué se rompería: un mensaje de la v3 que sigue en el tema (retiene 30 días) se trataría como v4 y
         // vaciaría campos que esa ficha simplemente no traía.
-        String old = json(CertifiedProduct.de(ficha())).replace("\"version\":" + BusEvent.VERSION,
-                "\"version\":3");
+        String old = json(CertifiedProduct.de(ficha())).replace("\"version\":" + BusEvent.VERSION, "\"version\":3");
 
         consumidor.receiveProduct(old);
 
@@ -204,8 +203,7 @@ class CatalogBusConsumerTest {
     @Test
     @DisplayName("Un mensaje ilegible se registra entero y no se da por procesado")
     void unreadableMessage() {
-        assertThatThrownBy(() -> consumidor.receiveProduct("no soy json"))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> consumidor.receiveProduct("no soy json")).isInstanceOf(IllegalArgumentException.class);
     }
 
     private BulkProductDtoIn ficha() {

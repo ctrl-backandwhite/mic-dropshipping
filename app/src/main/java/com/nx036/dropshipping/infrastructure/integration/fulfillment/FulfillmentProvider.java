@@ -125,8 +125,8 @@ public interface FulfillmentProvider {
      *
      * @param phase fase del bulto según el último hito (o la última incidencia), {@code null} si no se sabe
      */
-    record TrackingSnapshot(OrderStatus currentStatus, List<TrackingStep> steps, boolean withoutData, ShipmentPhase phase,
-            List<TrackingIncident> incidents) {
+    record TrackingSnapshot(OrderStatus currentStatus, List<TrackingStep> steps, boolean withoutData,
+            ShipmentPhase phase, List<TrackingIncident> incidents) {
 
         /** Instantánea con datos y sin fase ni incidencias (lo que devolvían los transportistas antes). */
         public TrackingSnapshot(OrderStatus currentStatus, List<TrackingStep> steps) {

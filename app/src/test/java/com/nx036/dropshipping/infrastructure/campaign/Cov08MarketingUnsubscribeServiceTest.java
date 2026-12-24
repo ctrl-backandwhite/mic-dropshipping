@@ -88,8 +88,8 @@ class Cov08MarketingUnsubscribeServiceTest {
 
     @Test
     void aTokenSignedWithAnotherSecretIsNotValid() {
-        MarketingUnsubscribeService otherEnvironment = new MarketingUnsubscribeService(userRepository, new HmacVerifier(),
-                "otro-secreto");
+        MarketingUnsubscribeService otherEnvironment = new MarketingUnsubscribeService(userRepository,
+                new HmacVerifier(), "otro-secreto");
         String foreignToken = otherEnvironment.tokenFor(userId);
 
         assertThat(service.unsubscribe(foreignToken)).isEmpty();

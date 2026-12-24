@@ -11,5 +11,6 @@ package com.nx036.dropshipping.common.domain.enums;
  * </ul>
  */
 public enum PriceRuleChannel {
-    STOREFRONT, INTEGRATION
+    STOREFRONT,
+    INTEGRATION
 }

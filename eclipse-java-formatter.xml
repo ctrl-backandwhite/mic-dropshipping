@@ -11,6 +11,8 @@
     <setting id="org.eclipse.jdt.core.formatter.use_tabs_only_for_leading_indentations" value="false"/>
     <setting id="org.eclipse.jdt.core.formatter.indent_empty_lines" value="false"/>
     <setting id="org.eclipse.jdt.core.formatter.join_wrapped_lines" value="true"/>
+    <!-- Cada constante de un enum en su línea: sin esto, los textos en 8 idiomas salían en escalera e ilegibles. -->
+    <setting id="org.eclipse.jdt.core.formatter.alignment_for_enum_constants" value="49"/>
     <setting id="org.eclipse.jdt.core.formatter.number_of_empty_lines_to_preserve" value="1"/>
     <setting id="org.eclipse.jdt.core.formatter.blank_lines_before_package" value="0"/>
     <setting id="org.eclipse.jdt.core.formatter.blank_lines_after_package" value="1"/>

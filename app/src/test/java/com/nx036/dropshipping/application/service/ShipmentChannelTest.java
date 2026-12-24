@@ -301,11 +301,11 @@ class ShipmentChannelTest {
     /** El pedido del caso real: una camiseta (general) y un reloj con pila, con su plan dividido guardado. */
     private static Order splitOrder() {
         Order p = pedido("YUNEXPRESS", "THPHR", TSHIRT, WATCH);
-        p.setShippingGroups(new ArrayList<>(List.of(new com.nx036.dropshipping.domain.model.OrderShippingGroup(
-                com.nx036.dropshipping.domain.enums.ParcelClass.GENERAL, "YUNEXPRESS", "THPHR", "g", 600),
+        p.setShippingGroups(new ArrayList<>(List.of(
                 new com.nx036.dropshipping.domain.model.OrderShippingGroup(
-                        com.nx036.dropshipping.domain.enums.ParcelClass.BATERIA, "YUNEXPRESS", "THZXR", "b",
-                        990))));
+                        com.nx036.dropshipping.domain.enums.ParcelClass.GENERAL, "YUNEXPRESS", "THPHR", "g", 600),
+                new com.nx036.dropshipping.domain.model.OrderShippingGroup(
+                        com.nx036.dropshipping.domain.enums.ParcelClass.BATERIA, "YUNEXPRESS", "THZXR", "b", 990))));
         return p;
     }
 
@@ -337,8 +337,7 @@ class ShipmentChannelTest {
     void thePlanComesFromTheOrderGroups() {
         assertThat(ShippingPlan.de(splitOrder().getShippingGroups()))
                 .isEqualTo(new ShippingPlan("YUNEXPRESS", "THPHR", "THZXR"));
-        assertThat(ShippingPlan.de(new ArrayList<com.nx036.dropshipping.domain.model.OrderShippingGroup>()))
-                .isNull();
+        assertThat(ShippingPlan.de(new ArrayList<com.nx036.dropshipping.domain.model.OrderShippingGroup>())).isNull();
         assertThat(ShippingPlan.de((List<com.nx036.dropshipping.domain.model.OrderShippingGroup>) null)).isNull();
         assertThat(ShippingPlan.de((com.nx036.dropshipping.domain.model.ShippingOption) null)).isNull();
         assertThat(ShippingPlan

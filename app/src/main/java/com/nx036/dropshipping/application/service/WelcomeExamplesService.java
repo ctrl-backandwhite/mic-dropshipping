@@ -94,9 +94,8 @@ public class WelcomeExamplesService {
         }
         // Stream.of y no List.of: el admin puede haber fijado solo uno o dos, y List.of no admite nulos
         // —revienta con NullPointerException antes de llegar a filtrarlos—.
-        List<UUID> ids = Stream
-                .of(adjustment.get().getProductId1(), adjustment.get().getProductId2(), adjustment.get().getProductId3())
-                .filter(Objects::nonNull).toList();
+        List<UUID> ids = Stream.of(adjustment.get().getProductId1(), adjustment.get().getProductId2(),
+                adjustment.get().getProductId3()).filter(Objects::nonNull).toList();
         if (ids.isEmpty()) {
             return List.of();
         }

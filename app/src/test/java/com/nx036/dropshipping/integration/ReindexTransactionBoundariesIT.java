@@ -77,8 +77,8 @@ class ReindexTransactionBoundariesIT extends BaseIntegration {
     void doesNotHoldTheTransactionWhileTalkingToOpenSearch() {
         productIndexer.reindexAll();
 
-        assertThat(liveTransactionWhileIndexing).as("se esperaban tres llamadas a OpenSearch, una por producto sembrado")
-                .hasSize(3);
+        assertThat(liveTransactionWhileIndexing)
+                .as("se esperaban tres llamadas a OpenSearch, una por producto sembrado").hasSize(3);
         assertThat(liveTransactionWhileIndexing)
                 .as("cada llamada a OpenSearch bloquea la conexión de Postgres mientras dura; si ocurre "
                         + "dentro de una transacción, esa transacción retiene sus cerrojos durante toda "
@@ -104,8 +104,7 @@ class ReindexTransactionBoundariesIT extends BaseIntegration {
                     + "iva_cny, created_at, updated_at, ingested_at) "
                     + "VALUES (?, ?, ?, '1688', ?, ?, ?, 'ACTIVE', ?, 'CNY', 4.5, 0, 10, 1, 'CN', false, false, "
                     + "false, 1, 1, 5, 1, ?, ?, ?)", id, "tx-producto-" + i, "EXT-TX-" + i, supplier, category,
-                    "产品 " + i, new BigDecimal("10.00"), Timestamp.from(now), Timestamp.from(now),
-                    Timestamp.from(now));
+                    "产品 " + i, new BigDecimal("10.00"), Timestamp.from(now), Timestamp.from(now), Timestamp.from(now));
             // Colección perezosa: es justo lo que obligaba a mantener la sesión abierta durante el barrido.
             jdbcTemplate.update("INSERT INTO product_translation (id, product_id, language, title, description) "
                     + "VALUES (gen_random_uuid(), ?, 'es', ?, ?)", id, "Producto " + i, "Descripción " + i);

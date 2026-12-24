@@ -20,8 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class ShippingOptionChoiceTest {
 
-    private static final List<ShippingOption> QUOTED = List.of(
-            new ShippingOption("FZZXR", "Apparel line", 785, 5, 8),
+    private static final List<ShippingOption> QUOTED = List.of(new ShippingOption("FZZXR", "Apparel line", 785, 5, 8),
             new ShippingOption("THPHR", "Global line", 821, 6, 10));
 
     private static ShippingQuote quote() {
@@ -58,8 +57,8 @@ class ShippingOptionChoiceTest {
     @DisplayName("sin opciones cotizadas no hay elección posible")
     void noOptionsReturnsNull() {
         // Tarifa de la tabla de zonas: no hay canales entre los que elegir.
-        ShippingQuote withoutOptions = new ShippingQuote(true, "ES", 750, "Standard Shipping", "Standard Shipping", 5, 12,
-                "EU");
+        ShippingQuote withoutOptions = new ShippingQuote(true, "ES", 750, "Standard Shipping", "Standard Shipping", 5,
+                12, "EU");
 
         assertThat(ShippingOptionResolver.resolve(withoutOptions, "THPHR", null)).isNull();
         assertThat(ShippingOptionResolver.resolve(withoutOptions, null, null)).isNull();
@@ -90,8 +89,7 @@ class ShippingOptionChoiceTest {
     void theSameCodeIsDistinguishedFromTheOtherCarrier() {
         // Lo que se rompía: casar solo por código devolvía siempre la primera —la más barata—. Elegir la
         // de YunExpress cobraba la de SEGUNDO, y el paquete salía por quien nadie había elegido.
-        ShippingOption chosen = ShippingOptionResolver.resolve(withTheSameCodeInTwoCarriers(), "QC",
-                "YUNEXPRESS");
+        ShippingOption chosen = ShippingOptionResolver.resolve(withTheSameCodeInTwoCarriers(), "QC", "YUNEXPRESS");
 
         assertThat(chosen.carrier()).isEqualTo("YUNEXPRESS");
         assertThat(chosen.amountUsdCents()).isEqualTo(900);
@@ -100,8 +98,9 @@ class ShippingOptionChoiceTest {
     @Test
     @DisplayName("el transportista se compara sin distinguir mayúsculas ni espacios")
     void theCarrierIsComparedCaseInsensitively() {
-        assertThat(ShippingOptionResolver.resolve(withTheSameCodeInTwoCarriers(), " qc ", " yunexpress ")
-                .amountUsdCents()).isEqualTo(900);
+        assertThat(
+                ShippingOptionResolver.resolve(withTheSameCodeInTwoCarriers(), " qc ", " yunexpress ").amountUsdCents())
+                .isEqualTo(900);
     }
 
     @Test

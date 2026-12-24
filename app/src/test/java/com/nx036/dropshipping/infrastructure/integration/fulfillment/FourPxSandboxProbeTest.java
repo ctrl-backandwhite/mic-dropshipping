@@ -98,8 +98,7 @@ class FourPxSandboxProbeTest {
      */
     @Test
     void anOrderThatDoesNotExistArrivesAsSuccessWithAnEmptyList() {
-        FourPxResponse reply = client().call("ds.xms.order.get", "1.1.0",
-                new FourPxRequests.GetOrder(MADE_UP_REF));
+        FourPxResponse reply = client().call("ds.xms.order.get", "1.1.0", new FourPxRequests.GetOrder(MADE_UP_REF));
 
         assertThat(reply.ok()).as("«no existe» llega como fallo, no como éxito vacío").isTrue();
         assertThat(reply.hasData()).as("devolvió datos de un pedido que no existe").isFalse();

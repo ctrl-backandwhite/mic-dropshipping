@@ -231,7 +231,7 @@ class PercentageSurchargeTest {
 
     private static ProductPriceTierEntity tramo(ProductEntity p, int minQty, BigDecimal unitPrice,
             BigDecimal surchargePct) {
-        return ProductPriceTierEntity.builder().product(p).minQty(minQty).unitPrice(unitPrice).surchargePct(surchargePct)
-                .build();
+        return ProductPriceTierEntity.builder().product(p).minQty(minQty).unitPrice(unitPrice)
+                .surchargePct(surchargePct).build();
     }
 }

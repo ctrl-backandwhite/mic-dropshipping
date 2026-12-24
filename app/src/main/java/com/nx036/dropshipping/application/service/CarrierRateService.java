@@ -181,8 +181,7 @@ public class CarrierRateService {
      * aquí, la suma de varios bultos se separaría del importe real por acumulación de decimales.
      */
     private BigDecimal calcula(CarrierRateEntity rate, int grams) {
-        int facturables = Math.max(Math.max(subeAlEscalon(grams, rate.getStepGrams()), 1),
-                rate.getMinGrams());
+        int facturables = Math.max(Math.max(subeAlEscalon(grams, rate.getStepGrams()), 1), rate.getMinGrams());
         BigDecimal kg = BigDecimal.valueOf(facturables).divide(BigDecimal.valueOf(1000), 6, RoundingMode.HALF_UP);
         return rate.getRegistrationRmb().add(rate.getPricePerKgRmb().multiply(kg)).setScale(2, RoundingMode.HALF_UP);
     }

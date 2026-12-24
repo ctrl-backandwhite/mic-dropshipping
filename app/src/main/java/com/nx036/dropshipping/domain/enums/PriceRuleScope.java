@@ -6,5 +6,11 @@ package com.nx036.dropshipping.domain.enums;
  * que una categoría concreta) y antes de GLOBAL.
  */
 public enum PriceRuleScope {
-    VARIANT, PRODUCT, PRODUCT_GROUP, SUPPLIER, CATEGORY, CATEGORY_GROUP, GLOBAL
+    VARIANT,
+    PRODUCT,
+    PRODUCT_GROUP,
+    SUPPLIER,
+    CATEGORY,
+    CATEGORY_GROUP,
+    GLOBAL
 }

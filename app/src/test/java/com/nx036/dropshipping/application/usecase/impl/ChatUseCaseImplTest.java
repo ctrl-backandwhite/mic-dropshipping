@@ -217,8 +217,7 @@ class ChatUseCaseImplTest {
     @DisplayName("Una herramienta que el modelo se inventa no rompe la conversación")
     void unknownTool() {
         FakeProvider supplier = new FakeProvider();
-        supplier.dash
-                .add(new ChatReply(null, List.of(new ChatToolCall("call_1", "herramienta_que_no_existe", "{}"))));
+        supplier.dash.add(new ChatReply(null, List.of(new ChatToolCall("call_1", "herramienta_que_no_existe", "{}"))));
         supplier.dash.add(new ChatReply("Disculpa, no puedo con eso.", List.of()));
 
         ChatAnswer answer = useCase(supplier, List.of(new FakeTool())).ask(null, "haz algo", context);

@@ -1,16 +1,16 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.application.service.WarehouseStaffNotifier;
 import com.nx036.dropshipping.application.service.PackOrderExportService;
 import com.nx036.dropshipping.application.service.SupplierPurchaseService;
+import com.nx036.dropshipping.application.service.WarehouseStaffNotifier;
 import com.nx036.dropshipping.application.service.YunfulfillmentPackOrderService;
-import com.nx036.dropshipping.domain.enums.WarehouseStatus;
 import com.nx036.dropshipping.domain.enums.PackOrderRegistrationStatus;
 import com.nx036.dropshipping.domain.enums.SupplierPurchaseStatus;
+import com.nx036.dropshipping.domain.enums.WarehouseStatus;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseUnreachableException;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseOrderStatus;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentSyncScheduler;
+import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseOrderStatus;
+import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseUnreachableException;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PackOrderRegistrationEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity;
@@ -108,8 +108,7 @@ class WarehouseTrackingTest {
 
     private static WarehouseOrderStatus estado(WarehouseStatus e, Map<String, Instant> arrivals, Instant packed,
             Instant outbound, List<String> incidents) {
-        return new WarehouseOrderStatus(e, e == null ? "9" : e.codigo(), arrivals, packed, outbound, incidents,
-                1750L);
+        return new WarehouseOrderStatus(e, e == null ? "9" : e.codigo(), arrivals, packed, outbound, incidents, 1750L);
     }
 
     private static Map<String, Instant> llegadas(Object... pares) {
@@ -126,7 +125,8 @@ class WarehouseTrackingTest {
 
     @Test
     void receivingAParcelMovesThePurchaseToInWarehouseAndNotifiesBuyerOnce() {
-        theWarehouseResponds(estado(WarehouseStatus.PENDIENTE_DE_ENVIO, llegadas("SF1", ARRIVED), null, null, List.of()));
+        theWarehouseResponds(
+                estado(WarehouseStatus.PENDIENTE_DE_ENVIO, llegadas("SF1", ARRIVED), null, null, List.of()));
 
         service.trackOrder(reg);
         service.trackOrder(reg);
@@ -145,8 +145,8 @@ class WarehouseTrackingTest {
     void withSeveralParcelsOnlyTheArrivedOneIsMarked() {
         purchases = List.of(compra("SF1", SupplierPurchaseStatus.IN_TRANSIT),
                 compra("SF2", SupplierPurchaseStatus.IN_TRANSIT));
-        theWarehouseResponds(estado(WarehouseStatus.PENDIENTE_DE_ENVIO, llegadas("SF1", ARRIVED, "SF2", null), null, null,
-                List.of()));
+        theWarehouseResponds(estado(WarehouseStatus.PENDIENTE_DE_ENVIO, llegadas("SF1", ARRIVED, "SF2", null), null,
+                null, List.of()));
 
         service.trackOrder(reg);
 
@@ -160,8 +160,8 @@ class WarehouseTrackingTest {
     void aPurchaseAlreadyMarkedByAdminDoesNotGoBackNorGetTouchedAgain() {
         purchases = List.of(compra("SF1", SupplierPurchaseStatus.PACKED),
                 compra("SF2", SupplierPurchaseStatus.AT_WAREHOUSE));
-        theWarehouseResponds(estado(WarehouseStatus.PENDIENTE_DE_ENVIO, llegadas("SF1", ARRIVED, "SF2", ARRIVED), null, null,
-                List.of()));
+        theWarehouseResponds(estado(WarehouseStatus.PENDIENTE_DE_ENVIO, llegadas("SF1", ARRIVED, "SF2", ARRIVED), null,
+                null, List.of()));
 
         service.trackOrder(reg);
 
@@ -174,7 +174,8 @@ class WarehouseTrackingTest {
     @Test
     void aCancelledPurchaseIsUntouchedEvenIfTheWarehouseSaysItArrived() {
         purchases = List.of(compra("SF1", SupplierPurchaseStatus.CANCELLED));
-        theWarehouseResponds(estado(WarehouseStatus.PENDIENTE_DE_ENVIO, llegadas("SF1", ARRIVED), null, null, List.of()));
+        theWarehouseResponds(
+                estado(WarehouseStatus.PENDIENTE_DE_ENVIO, llegadas("SF1", ARRIVED), null, null, List.of()));
 
         service.trackOrder(reg);
 
@@ -279,7 +280,8 @@ class WarehouseTrackingTest {
 
     @Test
     void ifTheWarehouseDoesNotRespondNoStatusChangesAndSinceWhenIsNoted() {
-        when(client.queryOrder(any())).thenThrow(new WarehouseUnreachableException("Allowed memory size exhausted", null));
+        when(client.queryOrder(any()))
+                .thenThrow(new WarehouseUnreachableException("Allowed memory size exhausted", null));
 
         service.trackOrder(reg);
         Instant first = reg.getCheckFailingSince();
@@ -377,8 +379,9 @@ class WarehouseTrackingTest {
     // ---------------------------------------------------------------- pedidos repartidos en varios grupos
 
     private PackOrderRegistrationEntity anotherGroup(int group, PackOrderRegistrationStatus status, Instant departed) {
-        return PackOrderRegistrationEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID).dispatchGroup(group).status(status)
-                .orderCode("OTRO" + group).outboundAt(departed).createdAt(Instant.now()).updatedAt(Instant.now()).build();
+        return PackOrderRegistrationEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID).dispatchGroup(group)
+                .status(status).orderCode("OTRO" + group).outboundAt(departed).createdAt(Instant.now())
+                .updatedAt(Instant.now()).build();
     }
 
     @Test

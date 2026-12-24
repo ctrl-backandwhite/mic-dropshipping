@@ -30,8 +30,7 @@ public class PromotionWatcher {
     /** Hasta dónde se ha mirado. La primera vez es el arranque: lo anterior ya se cargó con la caché vacía. */
     private Instant ultimaRevision;
 
-    public PromotionWatcher(PromotionRepository promotions, CrossReplicaPriceInvalidation invalidation,
-            Clock clock) {
+    public PromotionWatcher(PromotionRepository promotions, CrossReplicaPriceInvalidation invalidation, Clock clock) {
         this.promotions = promotions;
         this.invalidation = invalidation;
         this.clock = clock;

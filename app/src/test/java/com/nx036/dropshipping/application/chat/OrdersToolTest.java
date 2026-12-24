@@ -79,8 +79,7 @@ class OrdersToolTest {
                         pedido("NX-5", now.minusSeconds(80), OrderStatus.PAID),
                         pedido("NX-6", now.minusSeconds(70), OrderStatus.PAID)));
 
-        JsonNode output = mapper
-                .readTree(tool.execute(mapper.createObjectNode(), new ChatContext(whoAsks, "es")));
+        JsonNode output = mapper.readTree(tool.execute(mapper.createObjectNode(), new ChatContext(whoAsks, "es")));
 
         assertEquals(5, output.get("pedidos").size());
         assertEquals("NX-6", output.get("pedidos").get(0).get("numero").asText());
@@ -93,8 +92,7 @@ class OrdersToolTest {
         Mockito.when(orders.listMyOrders(whoAsks))
                 .thenReturn(List.of(pedido("NX-9", Instant.parse("2026-08-20T09:00:00Z"), OrderStatus.SHIPPED)));
 
-        JsonNode output = mapper
-                .readTree(tool.execute(mapper.createObjectNode(), new ChatContext(whoAsks, "es")));
+        JsonNode output = mapper.readTree(tool.execute(mapper.createObjectNode(), new ChatContext(whoAsks, "es")));
         JsonNode one = output.get("pedidos").get(0);
 
         assertEquals("YTNX-9", one.get("seguimiento").asText());
@@ -109,8 +107,7 @@ class OrdersToolTest {
     void noOrders() throws Exception {
         Mockito.when(orders.listMyOrders(whoAsks)).thenReturn(List.of());
 
-        JsonNode output = mapper
-                .readTree(tool.execute(mapper.createObjectNode(), new ChatContext(whoAsks, "es")));
+        JsonNode output = mapper.readTree(tool.execute(mapper.createObjectNode(), new ChatContext(whoAsks, "es")));
 
         assertTrue(output.get("pedidos").isEmpty());
     }

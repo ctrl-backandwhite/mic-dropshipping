@@ -231,8 +231,7 @@ public class VideoMirrorService {
             return;
         }
         List<ProductEntity> candidates = productRepository.findVideosFailedForRetry(retryMaxAttempts, retryBatch);
-        List<UUID> readyOnes = candidates.stream().filter(p -> waitElapsed(p, now)).map(ProductEntity::getId)
-                .toList();
+        List<UUID> readyOnes = candidates.stream().filter(p -> waitElapsed(p, now)).map(ProductEntity::getId).toList();
         if (readyOnes.isEmpty()) {
             return;
         }
@@ -379,8 +378,8 @@ public class VideoMirrorService {
         for (int salto = 0; salto <= maxHops; salto++) {
             URI uri = URI.create(actual);
             PublicHttpUrl.assertPublic(uri);
-            HttpResponse<byte[]> res = http.send(HttpRequest.newBuilder(uri).header("User-Agent", BROWSER)
-                    .timeout(DOWNLOAD_TIMEOUT).GET().build(),
+            HttpResponse<byte[]> res = http.send(
+                    HttpRequest.newBuilder(uri).header("User-Agent", BROWSER).timeout(DOWNLOAD_TIMEOUT).GET().build(),
                     BoundedBody.fullBytes(maxBytes, DOWNLOAD_TIMEOUT));
             if (res.statusCode() / 100 == 3) {
                 String destination = res.headers().firstValue("location").orElse(null);

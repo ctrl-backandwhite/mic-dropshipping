@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.domain.enums.ParcelClass;
 import com.nx036.dropshipping.domain.enums.InadmissibleChannelReason;
 import com.nx036.dropshipping.domain.enums.LineType;
+import com.nx036.dropshipping.domain.enums.ParcelClass;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentFailure;

@@ -102,8 +102,8 @@ class Cov09AffiliateViewMapperTest {
         // Un valor negativo en la configuración pondría la fecha de aprobación ANTES de la propia comisión.
         Instant created = Instant.parse("2026-01-01T00:00:00Z");
 
-        CommissionView view = subject.toCommissionView(commission("PENDING", 500L, UUID.randomUUID(), created), Map.of(),
-                -30);
+        CommissionView view = subject.toCommissionView(commission("PENDING", 500L, UUID.randomUUID(), created),
+                Map.of(), -30);
 
         assertThat(view.approvesAt()).isEqualTo(created);
     }

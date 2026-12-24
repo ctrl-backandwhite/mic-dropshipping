@@ -197,10 +197,10 @@ class FulfillmentPhaseNoticeTest {
     @Test
     @DisplayName("una incidencia del seguimiento se pasa al servicio de incidencias")
     void incidentsAreRecorded() {
-        FulfillmentProvider.TrackingIncident incident = new FulfillmentProvider.TrackingIncident("FPX_Y_X",
-                "destruido", false, "texto", Instant.parse("2026-07-05T09:00:00Z"));
-        when(provider.track(eq(WAYBILL), any(), eq(COUNTRY))).thenReturn(new TrackingSnapshot(OrderStatus.SHIPPED, List.of(),
-                false, ShipmentPhase.INCIDENCIA, List.of(incident)));
+        FulfillmentProvider.TrackingIncident incident = new FulfillmentProvider.TrackingIncident("FPX_Y_X", "destruido",
+                false, "texto", Instant.parse("2026-07-05T09:00:00Z"));
+        when(provider.track(eq(WAYBILL), any(), eq(COUNTRY))).thenReturn(new TrackingSnapshot(OrderStatus.SHIPPED,
+                List.of(), false, ShipmentPhase.INCIDENCIA, List.of(incident)));
 
         service.pollEvents(order.getId());
 

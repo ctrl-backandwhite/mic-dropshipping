@@ -145,12 +145,12 @@ class CheckoutCartEmptiedTest {
     void setUp() {
         subject = new OrderUseCaseImpl(orderRepository, orderEntityRepository, productRepository, variantRepository,
                 userRepository, shopConnectionRepository, userAddressRepository, webhooks, walletUseCase,
-                notificationsPublisher,
-                mock(com.nx036.dropshipping.application.usecase.NotificationUseCase.class), pricingService,
-                tiers, affiliateProgramService, stockService, paymentUseCase, mock(OrderChargeService.class),
-                orderEmailService, router, mock(FulfillmentProviderSelector.class), checkoutTotalsService,
-                subsidies(), new CustomsDutyLinesService(null), mock(UnserviceableZoneService.class),
-                operatorCommissionService, promotionService, supplierPurchaseService,
+                notificationsPublisher, mock(com.nx036.dropshipping.application.usecase.NotificationUseCase.class),
+                pricingService, tiers, affiliateProgramService, stockService, paymentUseCase,
+                mock(OrderChargeService.class), orderEmailService, router, mock(FulfillmentProviderSelector.class),
+                checkoutTotalsService, subsidies(), new CustomsDutyLinesService(null),
+                mock(UnserviceableZoneService.class), operatorCommissionService, promotionService,
+                supplierPurchaseService,
                 mock(com.nx036.dropshipping.application.service.CustomsDeclarationGroupService.class),
                 trackingRepository, orderIndexer, orderSearchService, cartService);
 

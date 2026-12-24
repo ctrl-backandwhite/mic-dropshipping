@@ -301,8 +301,9 @@ public class InvoiceService {
         BigDecimal customsDuty = conv(OrderAmounts.chargedDutyCents(o), cur);
         BigDecimal tax = conv(o.getTaxCents(), cur);
         BigDecimal discount = conv(o.getDiscountCents(), cur);
-        int purchaseCents = o.getPurchaseDiscountCents() == null ? 0 : Math.min(o.getPurchaseDiscountCents(),
-                o.getDiscountCents());
+        int purchaseCents = o.getPurchaseDiscountCents() == null
+                ? 0
+                : Math.min(o.getPurchaseDiscountCents(), o.getDiscountCents());
         BigDecimal purchaseDiscount = conv(purchaseCents, cur);
         // Total = subtotal − DESCUENTO de referido + envío + IVA. total_cents del pedido ya resta el
         // descuento, así que esto coincide con lo cobrado.

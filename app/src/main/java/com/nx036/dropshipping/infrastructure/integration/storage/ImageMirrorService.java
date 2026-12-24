@@ -956,8 +956,8 @@ public class ImageMirrorService {
             Instant now = Instant.now();
             mirroredSources.save(MirroredSourceImageEntity.builder().urlHash(hashDeUrl(url))
                     .sourceUrl(url.length() > 800 ? url.substring(0, 800) : url).cdnUrl(s.url()).bytes(s.bytes())
-                    .hash(s.hash()).width(integerOrNull(s.width())).height(integerOrNull(s.alto())).compressed(compressed)
-                    .createdAt(now).usedAt(now).timesUsed(1).build());
+                    .hash(s.hash()).width(integerOrNull(s.width())).height(integerOrNull(s.alto()))
+                    .compressed(compressed).createdAt(now).usedAt(now).timesUsed(1).build());
         } catch (RuntimeException e) {
             log.debug("No se pudo recordar el origen {}: {}", url, e.toString());
         }

@@ -58,8 +58,7 @@ public class JwtRevocationService {
     private final ConcurrentHashMap<String, Long> fallback = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Long> usedJtis = new ConcurrentHashMap<>();
 
-    public JwtRevocationService(@Autowired(required = false) StringRedisTemplate redis,
-            StoredRevocations storedOnes) {
+    public JwtRevocationService(@Autowired(required = false) StringRedisTemplate redis, StoredRevocations storedOnes) {
         this.redis = redis;
         this.storedOnes = storedOnes;
         if (redis == null) {

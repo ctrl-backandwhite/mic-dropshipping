@@ -48,8 +48,7 @@ class NoticeInboxIT extends BaseIntegration {
     }
 
     private int cuenta(UUID user) {
-        return jdbcTemplate.queryForObject("SELECT count(*) FROM notification WHERE user_id = ?", Integer.class,
-                user);
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM notification WHERE user_id = ?", Integer.class, user);
     }
 
     private int titled(String titulo) {

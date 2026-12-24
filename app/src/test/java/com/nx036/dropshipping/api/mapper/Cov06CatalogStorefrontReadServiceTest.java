@@ -446,7 +446,8 @@ class Cov06CatalogStorefrontReadServiceTest {
         when(productMapper.toSummary(eq(cheap), eq("es"), any()))
                 .thenReturn(summary("barato", new BigDecimal("10.00")));
         when(pricingService.priceFor(expensive)).thenReturn(precio(new BigDecimal("90.00")));
-        when(productMapper.toSummary(eq(expensive), eq("es"), any())).thenReturn(summary("caro", new BigDecimal("90.00")));
+        when(productMapper.toSummary(eq(expensive), eq("es"), any()))
+                .thenReturn(summary("caro", new BigDecimal("90.00")));
         when(pricingService.priceFor(withoutPrice)).thenReturn(precio(null));
         when(productMapper.toSummary(eq(withoutPrice), eq("es"), any())).thenReturn(summary("sin-precio", null));
 

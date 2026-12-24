@@ -73,8 +73,8 @@ public class CrossReplicaPriceInvalidation implements MessageListener {
     static final String CANAL = "nexadrop:precio:invalidado";
 
     /** Fichas, listados y portada: llevan dentro el precio, pero también el texto y las fotos. */
-    static final List<String> SHEET_CACHES = List.of(CACHE_PRODUCT_DETAIL, CACHE_PRODUCT_SUMMARY,
-            CACHE_PRODUCT_LIST, CACHE_HOME_SECTIONS);
+    static final List<String> SHEET_CACHES = List.of(CACHE_PRODUCT_DETAIL, CACHE_PRODUCT_SUMMARY, CACHE_PRODUCT_LIST,
+            CACHE_HOME_SECTIONS);
 
     /** Más productos que estos de una vez y sale mejor tirar todos los precios que recorrer la caché buscándolos. */
     static final int SINGLE_PRODUCTS_LIMIT = 200;

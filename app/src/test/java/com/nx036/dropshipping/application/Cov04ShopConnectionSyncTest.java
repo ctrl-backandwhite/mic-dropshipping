@@ -311,8 +311,7 @@ class Cov04ShopConnectionSyncTest {
         ShopProductListing existing = listing(productId);
         existing.setStatus("LISTED");
         existing.setRemoteProductId("remote-viejo");
-        when(listingRepository.findByShopConnectionIdAndProductId(shopId, productId))
-                .thenReturn(Optional.of(existing));
+        when(listingRepository.findByShopConnectionIdAndProductId(shopId, productId)).thenReturn(Optional.of(existing));
         when(connector.push(any(), anyString(), any()))
                 .thenReturn(new ShopConnector.PushResult(false, null, "422 título duplicado"));
 

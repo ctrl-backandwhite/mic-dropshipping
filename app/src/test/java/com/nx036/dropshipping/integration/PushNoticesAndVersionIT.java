@@ -151,9 +151,8 @@ class PushNoticesAndVersionIT extends BaseIntegration {
     @Test
     void validationRejectsInconsistentInputWith400() {
         String admin = jwt.userToken(UUID.randomUUID(), "admin@nx036.test", "ADMIN");
-        for (Map<String, Object> bad : List.of(versionBody(8, 9, URL), versionBody(-1, 0, URL),
-                versionBody(8, -1, URL), versionBody(8, 0, "http://play.google.com/x"),
-                versionBody(8, 0, "javascript:alert(1)"))) {
+        for (Map<String, Object> bad : List.of(versionBody(8, 9, URL), versionBody(-1, 0, URL), versionBody(8, -1, URL),
+                versionBody(8, 0, "http://play.google.com/x"), versionBody(8, 0, "javascript:alert(1)"))) {
             client.put().uri("/api/admin/app/version").header("Authorization", bearer(admin))
                     .contentType(MediaType.APPLICATION_JSON).bodyValue(bad).exchange().expectStatus().isBadRequest();
         }

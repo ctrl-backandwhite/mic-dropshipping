@@ -92,8 +92,7 @@ class ReauthenticationTest {
     @Test
     @DisplayName("sin contraseña y con la sesión vieja se pide confirmar")
     void oldSession() {
-        rechaza(() -> reauthentication.requirePasswordOrRecentSession(userId, " ", device),
-                ErrorCode.REAUTH_REQUIRED);
+        rechaza(() -> reauthentication.requirePasswordOrRecentSession(userId, " ", device), ErrorCode.REAUTH_REQUIRED);
         verify(userUseCase, never()).recordFailedLogin(any());
     }
 

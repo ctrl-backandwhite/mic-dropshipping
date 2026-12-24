@@ -24,16 +24,16 @@ import com.nx036.dropshipping.api.dto.out.CatalogImageDtoOut;
 import com.nx036.dropshipping.api.dto.out.CatalogPriceTierDtoOut;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nx036.dropshipping.api.mapper.ProductListFilters;
+import com.nx036.dropshipping.application.service.AppHiddenCategories;
 import com.nx036.dropshipping.application.service.CatalogDutyBadgeService;
 import com.nx036.dropshipping.application.service.CatalogDutyBadgeService.DutyBadge;
-import com.nx036.dropshipping.application.service.AppHiddenCategories;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.EuComplianceService.ProductComplianceView;
+import com.nx036.dropshipping.application.service.GuestShowcase;
 import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.ProductDetailQueryService;
-import com.nx036.dropshipping.application.service.GuestShowcase;
 import com.nx036.dropshipping.application.usecase.CatalogUseCase;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
@@ -849,8 +849,7 @@ class Cov03StorefrontCatalogControllerTest {
         SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken("yo", "x", List.of()));
 
-        assertThat(controller.searchByImage(new ImageSearchRequest(null, "https://x/y.jpg", orders), "es"))
-                .hasSize(24);
+        assertThat(controller.searchByImage(new ImageSearchRequest(null, "https://x/y.jpg", orders), "es")).hasSize(24);
     }
 
     @Test
@@ -1010,8 +1009,7 @@ class Cov03StorefrontCatalogControllerTest {
     @Test
     void theSheetByExternalOfferDoesNotRevealTheSupplierEither() {
         UUID id = UUID.randomUUID();
-        when(catalogUseCase.getProductByExternal("1688", "993114937459", "es"))
-                .thenReturn(sheetWithSupplierData(id));
+        when(catalogUseCase.getProductByExternal("1688", "993114937459", "es")).thenReturn(sheetWithSupplierData(id));
 
         ProductDetailView forAnyone = controller.detailByExternal("1688", "993114937459", "es");
 
@@ -1058,8 +1056,8 @@ class Cov03StorefrontCatalogControllerTest {
                 List.of(new CatalogDtos.ProductImageView(UUID.randomUUID(), 0, "MAIN", DE_1688, OURS),
                         new CatalogDtos.ProductImageView(UUID.randomUUID(), 1, "GALLERY", DE_1688, null)),
                 List.of(new CatalogDtos.VariantOptionView(UUID.randomUUID(), "颜色", "Color", 0,
-                        List.of(new CatalogDtos.VariantValueView(UUID.randomUUID(), "黑", null, "Negro", OURS,
-                                DE_1688, 0, Map.of()),
+                        List.of(new CatalogDtos.VariantValueView(UUID.randomUUID(), "黑", null, "Negro", OURS, DE_1688,
+                                0, Map.of()),
                                 new CatalogDtos.VariantValueView(UUID.randomUUID(), "白", null, "Blanco", DE_1688,
                                         DE_1688, 1, Map.of())))),
                 List.of(new CatalogDtos.VariantView(UUID.randomUUID(), "S1", "Negro", BigDecimal.ONE, "1 €", 5, DE_1688,
@@ -1167,7 +1165,8 @@ class Cov03StorefrontCatalogControllerTest {
     void theManufacturerStaysInTheLegalBlock() {
         ProductComplianceView withoutManufacturer = new ProductComplianceView(null, null, null, false, List.of(), null);
 
-        assertThat(withoutManufacturer.withManufacturer("Wenzhou Senjiang").manufacturerName()).isEqualTo("Wenzhou Senjiang");
+        assertThat(withoutManufacturer.withManufacturer("Wenzhou Senjiang").manufacturerName())
+                .isEqualTo("Wenzhou Senjiang");
         ProductComplianceView withItsOwn = new ProductComplianceView("Otro", null, null, false, List.of(), null);
         assertThat(withItsOwn.withManufacturer("Wenzhou Senjiang").manufacturerName()).isEqualTo("Otro");
     }

@@ -138,13 +138,13 @@ class OrderLineSnapshotTest {
     private OrderUseCaseImpl useCase() {
         return new OrderUseCaseImpl(orderRepository, orderEntityRepository, productRepository, variantRepository,
                 userRepository, shopConnectionRepository, userAddressRepository, webhooks, walletUseCase,
-                notificationsPublisher,
-                mock(com.nx036.dropshipping.application.usecase.NotificationUseCase.class), pricingService,
-                tiers, affiliateProgramService, stockService, paymentUseCase, mock(OrderChargeService.class),
-                orderEmailService, router, mock(FulfillmentProviderSelector.class), checkoutTotalsService,
-                subsidies(), new CustomsDutyLinesService(null), mock(UnserviceableZoneService.class),
-                operatorCommissionService, promotionService, supplierPurchaseService, declarationGroups,
-                trackingRepository, orderIndexer, orderSearchService, mock(CartService.class));
+                notificationsPublisher, mock(com.nx036.dropshipping.application.usecase.NotificationUseCase.class),
+                pricingService, tiers, affiliateProgramService, stockService, paymentUseCase,
+                mock(OrderChargeService.class), orderEmailService, router, mock(FulfillmentProviderSelector.class),
+                checkoutTotalsService, subsidies(), new CustomsDutyLinesService(null),
+                mock(UnserviceableZoneService.class), operatorCommissionService, promotionService,
+                supplierPurchaseService, declarationGroups, trackingRepository, orderIndexer, orderSearchService,
+                mock(CartService.class));
     }
 
     private ProductEntity product() {

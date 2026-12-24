@@ -42,7 +42,8 @@ public interface ProductViewRepository extends JpaRepository<ProductViewEntity, 
                 precio_visto_formateado = EXCLUDED.precio_visto_formateado
             """, nativeQuery = true)
     void registerVisit(@Param("userId") UUID userId, @Param("productId") UUID productId, @Param("now") Instant now,
-            @Param("precio") BigDecimal price, @Param("moneda") String currency, @Param("formateado") String formateado);
+            @Param("precio") BigDecimal price, @Param("moneda") String currency,
+            @Param("formateado") String formateado);
 
     /**
      * El historial del usuario con el PRECIO QUE VIO, de la visita más reciente a la más antigua.

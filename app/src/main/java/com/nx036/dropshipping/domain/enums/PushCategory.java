@@ -11,7 +11,8 @@ package com.nx036.dropshipping.domain.enums;
  */
 public enum PushCategory {
 
-    MARKETING, PEDIDO;
+    MARKETING,
+    PEDIDO;
 
     private static final String ORDER_PREFIX = "ORDER_";
     private static final String AFFILIATE_PREFIX = "AFFILIATE_";

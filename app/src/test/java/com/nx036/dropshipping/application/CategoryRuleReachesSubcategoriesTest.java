@@ -142,8 +142,7 @@ class CategoryRuleReachesSubcategoriesTest {
         supplier.setId(UUID.randomUUID());
         p.setSupplier(supplier);
         MarginService s = service(regla(PriceRuleScope.CATEGORY, sneakers, "60"),
-                regla(PriceRuleScope.SUPPLIER, supplier.getId(), "40"),
-                regla(PriceRuleScope.PRODUCT, p.getId(), "20"));
+                regla(PriceRuleScope.SUPPLIER, supplier.getId(), "40"), regla(PriceRuleScope.PRODUCT, p.getId(), "20"));
 
         assertThat(pct(s, p)).isEqualByComparingTo("20");
     }

@@ -298,8 +298,8 @@ public class SupplierPurchaseService {
             }
             int parcels = purchaseRepository.findByOrderId(p.getOrderId()).size();
             out.add(new PurchaseView(p, order != null ? order.getOrderNumber() : null,
-                    order != null ? String.join(", ", waybills.de(order)) : null, parcels, supplierName, lines, quantities,
-                    order != null ? order.getCurrency() : null,
+                    order != null ? String.join(", ", waybills.de(order)) : null, parcels, supplierName, lines,
+                    quantities, order != null ? order.getCurrency() : null,
                     order != null && order.getStatus() != null ? order.getStatus().name() : null,
                     toBuyer(buyers.get(p.getOrderId()), buyerPurchases.get(p.getId()))));
         }

@@ -145,8 +145,8 @@ public class OrderDeclaration {
         }
         List<List<OrderDeclaredValue.Unit>> unidades = new ArrayList<>();
         for (ParcelSplitter.Bin bin : parcels) {
-            unidades.add(bin.units().stream().map(
-                    u -> new OrderDeclaredValue.Unit(u.weightGrams(), u.valueCents(), keys[u.lineIndex()]))
+            unidades.add(bin.units().stream()
+                    .map(u -> new OrderDeclaredValue.Unit(u.weightGrams(), u.valueCents(), keys[u.lineIndex()]))
                     .toList());
         }
         OrderDeclaredValue.ChargedAmounts chargedOnes = OrderDeclaredValue.charged(order.getChargedFreightCents(),
@@ -288,8 +288,8 @@ public class OrderDeclaration {
         List<String> gaps = new ArrayList<>();
         for (Linea linea : lineas) {
             String who = linea.sku() != null ? linea.sku() : linea.nameEn();
-            for (CustomsDataCheck.CustomsField campo : CustomsDataCheck.missingInLine(linea.nameEn(),
-                    linea.localName(), linea.tariffLine(), linea.unitWeightKg(), linea.unitAmount())) {
+            for (CustomsDataCheck.CustomsField campo : CustomsDataCheck.missingInLine(linea.nameEn(), linea.localName(),
+                    linea.tariffLine(), linea.unitWeightKg(), linea.unitAmount())) {
                 gaps.add("sin " + campo.label() + ": " + who);
             }
         }
@@ -447,7 +447,9 @@ public class OrderDeclaration {
 
     /** Qué medida del paquete se está pidiendo; el producto manda sobre la variante. */
     private enum Measure {
-        LARGO, ANCHO, ALTO
+        LARGO,
+        ANCHO,
+        ALTO
     }
 
     private static int measure(ProductEntity product, ProductVariantEntity variant, Measure which) {
@@ -490,8 +492,7 @@ public class OrderDeclaration {
             this.template = template;
         }
 
-        private Accumulator sum(int quantity, long valorCents, ProductIdentifiers.Ids pid,
-                String especificacion) {
+        private Accumulator sum(int quantity, long valorCents, ProductIdentifiers.Ids pid, String especificacion) {
             contributions.add(new Contribution(quantity, valorCents, pid, especificacion));
             return this;
         }
@@ -516,8 +517,8 @@ public class OrderDeclaration {
             // mayor), de modo que partir una línea por sus PID no cambia lo que se declara.
             long[] totales = declaredOne == null
                     ? null
-                    : OrderDeclaredValue.splitProportionally(declaredOne.totalCents(),
-                            chunks.stream().mapToLong(t -> t.stream().mapToLong(Contribution::valorCents).sum()).toArray());
+                    : OrderDeclaredValue.splitProportionally(declaredOne.totalCents(), chunks.stream()
+                            .mapToLong(t -> t.stream().mapToLong(Contribution::valorCents).sum()).toArray());
             List<Linea> out = new ArrayList<>();
             for (int i = 0; i < chunks.size(); i++) {
                 out.add(linea(chunks.get(i), totales == null ? null : totales[i]));
@@ -528,8 +529,8 @@ public class OrderDeclaration {
         private static boolean fits(List<Contribution> chunk, Contribution newOne) {
             List<Contribution> withIt = new ArrayList<>(chunk);
             withIt.add(newOne);
-            return ProductIdentifiers.joinedLength(
-                    withIt.stream().map(a -> a.pid().mpid()).toList()) <= ProductIdentifiers.MAX_CAMPO
+            return ProductIdentifiers
+                    .joinedLength(withIt.stream().map(a -> a.pid().mpid()).toList()) <= ProductIdentifiers.MAX_CAMPO
                     && ProductIdentifiers.joinedLength(
                             withIt.stream().map(a -> a.pid().nspid()).toList()) <= ProductIdentifiers.MAX_CAMPO
                     && ProductIdentifiers.joinedLength(
@@ -551,8 +552,8 @@ public class OrderDeclaration {
                     template.material(), template.uso(), template.sku(), template.saleUrl(),
                     ProductIdentifiers.une(chunk.stream().map(a -> a.pid().mpid()).toList()),
                     ProductIdentifiers.une(chunk.stream().map(a -> a.pid().nspid()).toList()),
-                    ProductIdentifiers.une(chunk.stream().map(a -> a.pid().spid()).toList()),
-                    template.salesUrl(), template.manufacturer(), especificacionComun(chunk));
+                    ProductIdentifiers.une(chunk.stream().map(a -> a.pid().spid()).toList()), template.salesUrl(),
+                    template.manufacturer(), especificacionComun(chunk));
         }
 
         /** La especificacion solo se declara si TODAS las unidades fusionadas comparten la misma. */

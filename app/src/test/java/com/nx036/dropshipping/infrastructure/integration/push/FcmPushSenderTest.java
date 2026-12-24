@@ -77,8 +77,7 @@ class FcmPushSenderTest {
     }
 
     private static UserDevice dispositivo(String token) {
-        return UserDevice.builder().id(UUID.randomUUID()).userId(USER).pushToken(token).platform("android")
-                .build();
+        return UserDevice.builder().id(UUID.randomUUID()).userId(USER).pushToken(token).platform("android").build();
     }
 
     private void answerError(String token, int status, String body) {
@@ -92,15 +91,14 @@ class FcmPushSenderTest {
     @DisplayName("éxito: un mensaje por testigo, data-only con title/message/body/channelId y prioridad alta")
     void successWithTheContractShape() {
         when(devices.ofUser(USER)).thenReturn(List.of(dispositivo("tok-1"), dispositivo("tok-2")));
-        Map<String, Object> payloadData = Map.of("avisoId", "a1", "eventType", "ORDER_PAID", "target", "ORDER", "orderId",
-                "o1");
+        Map<String, Object> payloadData = Map.of("avisoId", "a1", "eventType", "ORDER_PAID", "target", "ORDER",
+                "orderId", "o1");
 
         sender.reparte(USER, "Pago confirmado", "Hemos recibido el pago", payloadData);
 
         assertThat(requests).hasSize(2);
         RequestData first = requests.stream()
-                .filter(p -> "tok-1".equals(p.body().path("message").path("token").asText())).findFirst()
-                .orElseThrow();
+                .filter(p -> "tok-1".equals(p.body().path("message").path("token").asText())).findFirst().orElseThrow();
         assertThat(first.path()).isEqualTo("/v1/projects/nx036-fc8b0/messages:send");
         assertThat(first.autorizacion()).isEqualTo("Bearer token-de-acceso");
         JsonNode message = first.body().path("message");
@@ -123,8 +121,7 @@ class FcmPushSenderTest {
     void returnsTheAcceptedOnes() {
         answerError("malo", 500, "{}");
 
-        int aceptados = sender.splitByDevices(List.of(dispositivo("bueno"), dispositivo("malo")), "t", "c",
-                Map.of());
+        int aceptados = sender.splitByDevices(List.of(dispositivo("bueno"), dispositivo("malo")), "t", "c", Map.of());
 
         assertThat(aceptados).isEqualTo(1);
     }
@@ -137,8 +134,7 @@ class FcmPushSenderTest {
                         {"error":{"code":404,"message":"Requested entity was not found.","status":"NOT_FOUND",
                          "details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}""");
 
-        int aceptados = sender.splitByDevices(List.of(dispositivo("muerto"), dispositivo("vivo")), "t", "c",
-                Map.of());
+        int aceptados = sender.splitByDevices(List.of(dispositivo("muerto"), dispositivo("vivo")), "t", "c", Map.of());
 
         verify(devices).retiraToken("muerto");
         verify(devices, never()).retiraToken("vivo");

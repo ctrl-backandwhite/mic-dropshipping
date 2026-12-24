@@ -11,8 +11,8 @@ import com.nx036.dropshipping.application.usecase.CatalogUseCase;
 import com.nx036.dropshipping.application.usecase.impl.CatalogUseCaseImpl;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
-import com.nx036.dropshipping.infrastructure.integration.bus.CatalogoBusService;
 import com.nx036.dropshipping.infrastructure.integration.bus.BusEvent;
+import com.nx036.dropshipping.infrastructure.integration.bus.CatalogoBusService;
 import com.nx036.dropshipping.infrastructure.integration.search.CategoryIndexer;
 import com.nx036.dropshipping.infrastructure.integration.search.ProductIndexer;
 import com.nx036.dropshipping.infrastructure.integration.storage.ImageMirrorService;
@@ -385,8 +385,8 @@ class CatalogBusProductSheetTest {
     /** La categoría desactivada en origen se desactiva en destino, y puede volver a la raíz. */
     @Test
     void theBusCategoryRespectsActiveAndCanReturnToRoot() {
-        CategoryEntity existing = CategoryEntity.builder().slug("moda-x").active(true).externalId("1688-42")
-                .position(7).icon("tag").parent(category).build();
+        CategoryEntity existing = CategoryEntity.builder().slug("moda-x").active(true).externalId("1688-42").position(7)
+                .icon("tag").parent(category).build();
         when(categoryRepository.findBySlug("moda-x")).thenReturn(Optional.of(existing));
         when(categoryRepository.save(any(CategoryEntity.class))).thenAnswer(i -> i.getArgument(0));
 

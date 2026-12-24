@@ -120,8 +120,7 @@ class SupportAndContactByLanguageTest {
         UUID ticketId = UUID.randomUUID();
         when(tickets.getById(ticketId)).thenReturn(
                 SupportTicket.builder().id(ticketId).userId(client).subject("Paket fehlt").status("OPEN").build());
-        when(users.getById(client))
-                .thenReturn(User.builder().id(client).role(UserRole.USER).language("de").build());
+        when(users.getById(client)).thenReturn(User.builder().id(client).role(UserRole.USER).language("de").build());
         when(replies.save(any(SupportTicketReplyEntity.class))).thenAnswer(i -> {
             SupportTicketReplyEntity e = i.getArgument(0);
             e.setId(UUID.randomUUID());
@@ -165,8 +164,8 @@ class SupportAndContactByLanguageTest {
 
         service.submit("Pedro", "pedro@example.com", "Encomenda", "Onde está?");
 
-        verify(email).enqueue(eq("pedro@example.com"), eq("Recebemos a sua mensagem — NX036"),
-                eq("emails/contact-ack"), any(Map.class));
+        verify(email).enqueue(eq("pedro@example.com"), eq("Recebemos a sua mensagem — NX036"), eq("emails/contact-ack"),
+                any(Map.class));
     }
 
     @Test

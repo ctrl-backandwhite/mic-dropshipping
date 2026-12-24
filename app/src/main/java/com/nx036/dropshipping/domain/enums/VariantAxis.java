@@ -24,21 +24,27 @@ import java.util.Optional;
  */
 public enum VariantAxis {
 
-    COLOR("Color", "颜色", "颜色分类"), TALLA("Talla", "尺码", "鞋码"), TAMANO("Tamaño", "尺寸"), LONGITUD("Longitud (cm)",
-            "长度(CM)", "长度（CM）", "长度"), ALTURA_RECOMENDADA("Altura recomendada", "适合身高", "建议身高"),
+    COLOR("Color", "颜色", "颜色分类"),
+    TALLA("Talla", "尺码", "鞋码"),
+    TAMANO("Tamaño", "尺寸"),
+    LONGITUD("Longitud (cm)", "长度(CM)", "长度（CM）", "长度"),
+    ALTURA_RECOMENDADA("Altura recomendada", "适合身高", "建议身高"),
     // «规格» y «尺寸规格» viven aquí y no en TAMANO desde el 11-oct-2026. Estaban en los dos
     // sitios a la vez —el enum decía «Tamaño» y el barrido «Medidas»— y el mismo eje acababa con
     // un nombre u otro según quién lo hubiera tocado: 22 fichas decían «Medidas» y 20 «Tamaño»
     // para el MISMO «尺寸规格». Desde entonces el barrido LEE este enum, así que no pueden volver
     // a separarse.
-    MEDIDAS("Medidas", "尺寸规格表", "规格", "尺寸规格"), ESTAMPADO("Estampado", "花型",
-            "图案"), TALLA_CALCETIN_INFANTIL("Talla de calcetín infantil", "童袜尺码", "袜码"),
+    MEDIDAS("Medidas", "尺寸规格表", "规格", "尺寸规格"),
+    ESTAMPADO("Estampado", "花型", "图案"),
+    TALLA_CALCETIN_INFANTIL("Talla de calcetín infantil", "童袜尺码", "袜码"),
     // Los tres de abajo se añadieron el 8-oct-2026: eran el único chino que quedaba en los nombres de
     // eje de PRE y PRO —86, 8 y 1 ejes—. No los traía el importador de ropa; entran con bolsos
     // (capacidad), ropa de cama (medidas) y bisutería (pureza del metal).
-    CAPACIDAD("Capacidad", "容量"), MEDIDAS_LARGO_ANCHO("Medidas (largo x ancho en cm)", "规格（长*宽cm）",
-            "规格(长*宽cm)"), PUREZA("Pureza",
-                    "纯度"), MODELO("Modelo", "款式", "型号"), FORMATO_PRODUCTO("Formato del producto", "产品规格");
+    CAPACIDAD("Capacidad", "容量"),
+    MEDIDAS_LARGO_ANCHO("Medidas (largo x ancho en cm)", "规格（长*宽cm）", "规格(长*宽cm)"),
+    PUREZA("Pureza", "纯度"),
+    MODELO("Modelo", "款式", "型号"),
+    FORMATO_PRODUCTO("Formato del producto", "产品规格");
 
     private final String canonical;
     private final String[] enChino;

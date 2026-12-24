@@ -96,8 +96,7 @@ class ReviewReportIT extends BaseIntegration {
     @Test
     @DisplayName("denunciar crea una fila OPEN y avisa al equipo UNA vez; repetirla no duplica ni vuelve a avisar")
     void idempotent() {
-        report(review, reporterToken, Map.of("reason", "OFFENSIVE", "comment", "Insulta")).expectStatus()
-                .isNoContent();
+        report(review, reporterToken, Map.of("reason", "OFFENSIVE", "comment", "Insulta")).expectStatus().isNoContent();
         report(review, reporterToken, Map.of("reason", "SPAM")).expectStatus().isNoContent();
 
         assertThat(reports()).isEqualTo(1);
@@ -156,8 +155,8 @@ class ReviewReportIT extends BaseIntegration {
         report(review, "Bearer " + jwt.userToken(other, "otro@nx036.test", "USER"), Map.of("reason", "SPAM"))
                 .expectStatus().isNoContent();
 
-        client.get().uri("/api/admin/reviews/reports").header("Authorization", reporterToken).exchange()
-                .expectStatus().isForbidden();
+        client.get().uri("/api/admin/reviews/reports").header("Authorization", reporterToken).exchange().expectStatus()
+                .isForbidden();
         client.get().uri("/api/admin/reviews/reports?status=OPEN&page=0&size=1").header("Authorization", tokenAdmin)
                 .exchange().expectStatus().isOk().expectBody().jsonPath("$.totalElements").isEqualTo(2)
                 .jsonPath("$.totalPages").isEqualTo(2).jsonPath("$.items.length()").isEqualTo(1)
@@ -187,8 +186,7 @@ class ReviewReportIT extends BaseIntegration {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM review_report WHERE status = 'ACTIONED' AND resolved_by IS NOT NULL", Long.class))
                 .isEqualTo(2);
-        assertThat(
-                jdbcTemplate.queryForObject("SELECT review_count FROM product WHERE id = ?", Integer.class, product))
+        assertThat(jdbcTemplate.queryForObject("SELECT review_count FROM product WHERE id = ?", Integer.class, product))
                 .isZero();
         client.get().uri("/api/admin/reviews/reports?status=OPEN").header("Authorization", tokenAdmin).exchange()
                 .expectBody().jsonPath("$.totalElements").isEqualTo(0);

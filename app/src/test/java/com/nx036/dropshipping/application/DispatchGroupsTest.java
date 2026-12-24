@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.DispatchGroups;
-import com.nx036.dropshipping.application.service.DispatchGroups.Parcel;
 import com.nx036.dropshipping.application.service.DispatchGroups.Group;
+import com.nx036.dropshipping.application.service.DispatchGroups.Parcel;
 import com.nx036.dropshipping.domain.enums.PackServiceType;
 import com.nx036.dropshipping.domain.enums.SupplierPurchaseStatus;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity;
@@ -56,8 +56,8 @@ class DispatchGroupsTest {
         SupplierPurchaseEntity x = compra("SF1");
         Map<UUID, UUID> linePurchase = Map.of(LINE_X, x.getId(), LINE_Y, x.getId());
 
-        List<Group> groups = DispatchGroups.agrupa(List.of(x), linePurchase, List
-                .of(bulto(1, "YT1", LINE_X, 2, LINE_Y, 1), bulto(2, "YT2", LINE_Y, 3), bulto(3, "YT3", LINE_X, 1)));
+        List<Group> groups = DispatchGroups.agrupa(List.of(x), linePurchase,
+                List.of(bulto(1, "YT1", LINE_X, 2, LINE_Y, 1), bulto(2, "YT2", LINE_Y, 3), bulto(3, "YT3", LINE_X, 1)));
 
         assertThat(groups).hasSize(1);
         Group g = groups.get(0);

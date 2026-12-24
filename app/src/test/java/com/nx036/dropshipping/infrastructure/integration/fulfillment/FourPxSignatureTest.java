@@ -55,8 +55,8 @@ class FourPxSignatureTest {
     @Test
     void vector_2_body_with_chinese_and_accent_is_signed_as_utf8() {
         String body = "{\"ref_no\":\"NX036-1-1\",\"declare_product_name_cn\":\"猫碗\",\"city\":\"Alcalá\"}";
-        String chain = FourPxClient.signatureContent(APP_KEY, "json", "ds.xms.order.create", TIMESTAMP, "1.1.0",
-                body, SECRET);
+        String chain = FourPxClient.signatureContent(APP_KEY, "json", "ds.xms.order.create", TIMESTAMP, "1.1.0", body,
+                SECRET);
 
         assertThat(chain.length()).isNotEqualTo(chain.getBytes(StandardCharsets.UTF_8).length);
         assertThat(FourPxClient.md5Hex(chain)).isEqualTo("587be46f18da2d529fc266a47236f14f");

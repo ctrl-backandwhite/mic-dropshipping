@@ -116,8 +116,7 @@ public class UserTokenService {
 
     private static Refresh refresh(Jwt jwt) {
         String device = jwt.getClaimAsString(DEVICE);
-        return new Refresh(UUID.fromString(jwt.getSubject()),
-                device == null ? null : UUID.fromString(device));
+        return new Refresh(UUID.fromString(jwt.getSubject()), device == null ? null : UUID.fromString(device));
     }
 
     /** Firma, caducidad, tipo y revocación. */

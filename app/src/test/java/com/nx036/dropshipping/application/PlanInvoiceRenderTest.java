@@ -1,12 +1,12 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.CountryTaxService;
-import com.nx036.dropshipping.application.service.VariantLabel;
 import com.nx036.dropshipping.application.service.EuComplianceService;
 import com.nx036.dropshipping.application.service.InvoiceService;
 import com.nx036.dropshipping.application.service.InvoiceService.PlanInvoiceData;
 import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.OrderChargeService;
+import com.nx036.dropshipping.application.service.VariantLabel;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.integration.storage.ObjectStorageService;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
@@ -109,16 +109,16 @@ class PlanInvoiceRenderTest {
     @Test
     void anInvoiceWithoutPeriodOrDateIsStillIssued() {
         // Stripe no siempre manda periodo; la factura tiene que salir de todas formas.
-        PlanInvoiceData withoutData = new PlanInvoiceData("F-2026-0002", null, 1000, 0, 1000, null, null, null, null, null,
-                null, false, null);
+        PlanInvoiceData withoutData = new PlanInvoiceData("F-2026-0002", null, 1000, 0, 1000, null, null, null, null,
+                null, null, false, null);
 
         assertThat(service.renderPlanInvoicePdf(withoutData, null)).isNotEmpty();
     }
 
     @Test
     void withoutCurrencyItIsInvoicedInDollars() {
-        PlanInvoiceData withoutCurrency = new PlanInvoiceData("F-2026-0003", "  ", 1000, 0, 1000, "Plan", null, null, null,
-                "Cliente", "c@example.com", true, null);
+        PlanInvoiceData withoutCurrency = new PlanInvoiceData("F-2026-0003", "  ", 1000, 0, 1000, "Plan", null, null,
+                null, "Cliente", "c@example.com", true, null);
 
         assertThat(htmlOf(withoutCurrency, "en")).isNotEmpty();
     }

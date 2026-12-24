@@ -170,8 +170,7 @@ class Cov10AffiliateSearchServiceTest {
 
     @Test
     void aPageWithoutAnyValidIdAlsoFallsBackToTheDatabase() {
-        reply
-                .set("{\"hits\":{\"total\":{\"value\":5},\"hits\":[" + "{\"_id\":\"no-es-un-uuid\",\"_source\":{}}]}}");
+        reply.set("{\"hits\":{\"total\":{\"value\":5},\"hits\":[" + "{\"_id\":\"no-es-un-uuid\",\"_source\":{}}]}}");
 
         assertThat(service.pageIds(null, null, 0, 25)).isEmpty();
     }

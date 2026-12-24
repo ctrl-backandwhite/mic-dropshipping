@@ -186,8 +186,7 @@ class LineRoundingIT extends BaseIntegration {
 
         // Sin cantidad que multiplicar no hay redondeo que multiplicar: unitario e importe coinciden.
         assertThat(importe(cart.get("items").get(0).get("unitFormatted").asText())).isEqualByComparingTo("0.14");
-        assertThat(importe(cart.get("items").get(0).get("lineTotalFormatted").asText()))
-                .isEqualByComparingTo("0.14");
+        assertThat(importe(cart.get("items").get(0).get("lineTotalFormatted").asText())).isEqualByComparingTo("0.14");
     }
 
     @Test
@@ -277,9 +276,8 @@ class LineRoundingIT extends BaseIntegration {
         String body = """
                 {"country":"%s","region":null,"items":[{"productId":"%s","quantity":%d}]}
                 """.formatted(COUNTRY, productId, quantity);
-        return client.post().uri(QUOTE).header(HttpHeaders.AUTHORIZATION, bearer(token))
-                .header(CURRENCY_HEADER, "EUR").contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange()
-                .expectStatus().isOk();
+        return client.post().uri(QUOTE).header(HttpHeaders.AUTHORIZATION, bearer(token)).header(CURRENCY_HEADER, "EUR")
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange().expectStatus().isOk();
     }
 
     private WebTestClient.ResponseSpec checkout(int quantity) {
@@ -332,11 +330,9 @@ class LineRoundingIT extends BaseIntegration {
     /* ---------- Siembra ---------- */
 
     private void seedCurrency(String codigo, String name, String symbol, String locale, String rate) {
-        jdbcTemplate.update(
-                "INSERT INTO currency_rate (id, code, name, symbol, locale, rate_vs_usd, active)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, ?, ?::numeric, TRUE) ON CONFLICT (code) DO UPDATE"
-                        + " SET rate_vs_usd = EXCLUDED.rate_vs_usd, active = TRUE",
-                codigo, name, symbol, locale, rate);
+        jdbcTemplate.update("INSERT INTO currency_rate (id, code, name, symbol, locale, rate_vs_usd, active)"
+                + " VALUES (gen_random_uuid(), ?, ?, ?, ?, ?::numeric, TRUE) ON CONFLICT (code) DO UPDATE"
+                + " SET rate_vs_usd = EXCLUDED.rate_vs_usd, active = TRUE", codigo, name, symbol, locale, rate);
     }
 
     private void insertUser(UUID id, String email) {

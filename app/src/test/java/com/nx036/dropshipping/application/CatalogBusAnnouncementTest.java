@@ -94,9 +94,8 @@ class CatalogBusAnnouncementTest {
         p.setVariants(new ArrayList<>(List.of(v)));
         when(productJpaRepository.findById(productId)).thenReturn(Optional.of(p));
 
-        useCase.updateMeasures(productId,
-                new AdminMedidasDtoIn(null, List.of(new AdminMedidasDtoIn.VariantData(v.getId(), 395, null, null, null))),
-                "es");
+        useCase.updateMeasures(productId, new AdminMedidasDtoIn(null,
+                List.of(new AdminMedidasDtoIn.VariantData(v.getId(), 395, null, null, null))), "es");
 
         assertThat(p.getBusStatus()).isEqualTo(BusAnnouncementStatus.PENDIENTE);
         verify(priceInvalidation).invalidateProductAfterCommit(productId);
@@ -231,7 +230,8 @@ class CatalogBusAnnouncementTest {
 
         List<FailedBusAnnouncementView> vista = useCase.failedBusAnnouncements();
 
-        assertThat(vista).extracting(FailedBusAnnouncementView::estado).containsExactly("FALLIDO", "RECHAZADO_EN_DESTINO");
+        assertThat(vista).extracting(FailedBusAnnouncementView::estado).containsExactly("FALLIDO",
+                "RECHAZADO_EN_DESTINO");
         assertThat(vista.get(0).error()).startsWith("ADUANA_INCOMPLETA");
     }
 }

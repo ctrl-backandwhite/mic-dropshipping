@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.application.service.OrderDeclaredValue.Parcel;
 import com.nx036.dropshipping.application.service.OrderDeclaredValue.ChargedAmounts;
 import com.nx036.dropshipping.application.service.OrderDeclaredValue.Entry;
+import com.nx036.dropshipping.application.service.OrderDeclaredValue.Parcel;
 import com.nx036.dropshipping.application.service.OrderDeclaredValue.Unit;
 import org.junit.jupiter.api.Test;
 
@@ -21,8 +21,8 @@ class OrderDeclaredValueTest {
         return new Unit(peso, valor, clave);
     }
 
-    private static Entry entrada(List<List<Unit>> parcels, List<Integer> rates, int discount, int porte,
-            int duty, boolean withAdditions) {
+    private static Entry entrada(List<List<Unit>> parcels, List<Integer> rates, int discount, int porte, int duty,
+            boolean withAdditions) {
         return new Entry(parcels, rates, discount, porte, duty, withAdditions);
     }
 
@@ -191,14 +191,13 @@ class OrderDeclaredValueTest {
     // ── Unidades netas (19-dic-2026): lo que miden los topes y la franquicia ───────────────────────────────
 
     private static com.nx036.dropshipping.application.service.ParcelSplitter.Unit unidad(int linea, int valor) {
-        return new com.nx036.dropshipping.application.service.ParcelSplitter.Unit(linea, 100, valor, 0, 0, 0,
-                false);
+        return new com.nx036.dropshipping.application.service.ParcelSplitter.Unit(linea, 100, valor, 0, 0, 0, false);
     }
 
     @org.junit.jupiter.api.Test
     void netUnitsShareTheDiscountAndSumToGoodsMinusDiscount() {
-        var netUnits = OrderDeclaredValue
-                .netUnits(java.util.List.of(unidad(0, 1000), unidad(0, 1000), unidad(1, 1000)), 500);
+        var netUnits = OrderDeclaredValue.netUnits(java.util.List.of(unidad(0, 1000), unidad(0, 1000), unidad(1, 1000)),
+                500);
 
         assertThat(netUnits).extracting(u -> u.valueCents()).containsExactly(833, 833, 834);
         assertThat(netUnits.stream().mapToInt(u -> u.valueCents()).sum()).isEqualTo(3000 - 500);
@@ -230,8 +229,7 @@ class OrderDeclaredValueTest {
 
         var parcels = java.util.List.of(java.util.List.of(new OrderDeclaredValue.Unit(100, 1001, "A"),
                 new OrderDeclaredValue.Unit(100, 777, "B"), new OrderDeclaredValue.Unit(100, 333, "C")));
-        var declared = OrderDeclaredValue
-                .reparte(new OrderDeclaredValue.Entry(parcels, null, 501, 0, 0, false)).get(0);
+        var declared = OrderDeclaredValue.reparte(new OrderDeclaredValue.Entry(parcels, null, 501, 0, 0, false)).get(0);
 
         assertThat(netUnits.get(0).valueCents()).isEqualTo((int) declared.de("A").totalCents());
         assertThat(netUnits.get(1).valueCents()).isEqualTo((int) declared.de("B").totalCents());

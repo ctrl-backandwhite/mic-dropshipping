@@ -24,8 +24,7 @@ public record ShippingPlan(String carrier, String canalGeneral, String canalBate
         if (opcion == null || !opcion.isMixed()) {
             return null;
         }
-        return new ShippingPlan(opcion.carrier(), opcion.components().get(0).code(),
-                opcion.components().get(1).code());
+        return new ShippingPlan(opcion.carrier(), opcion.components().get(0).code(), opcion.components().get(1).code());
     }
 
     /** El plan guardado en un pedido; {@code null} si no tiene los dos grupos (envío junto, o pedido anterior). */

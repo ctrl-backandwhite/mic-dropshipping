@@ -130,8 +130,7 @@ public class FcmPushSender {
     /**
      * Manda el aviso a esos dispositivos. Devuelve cuántos ha ACEPTADO Firebase (0 con el envío apagado).
      */
-    public int splitByDevices(List<UserDevice> destinations, String titulo, String body,
-            Map<String, Object> data) {
+    public int splitByDevices(List<UserDevice> destinations, String titulo, String body, Map<String, Object> data) {
         if (!isActive() || destinations == null || destinations.isEmpty()) {
             return 0;
         }

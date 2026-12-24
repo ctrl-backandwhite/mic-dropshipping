@@ -134,7 +134,8 @@ class CatalogStorefrontSearchTest {
         when(productRepository.searchStorefrontByIds(any(), any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any())).thenReturn(List.of(expensive, cheap));
         doReturn(precio(new BigDecimal("50"))).when(pricingService).priceFor(eq(expensive));
-        doReturn(summary(expensive, new BigDecimal("50"))).when(productMapper).toSummary(eq(expensive), anyString(), any());
+        doReturn(summary(expensive, new BigDecimal("50"))).when(productMapper).toSummary(eq(expensive), anyString(),
+                any());
         doReturn(precio(new BigDecimal("5"))).when(pricingService).priceFor(eq(cheap));
         doReturn(summary(cheap, new BigDecimal("5"))).when(productMapper).toSummary(eq(cheap), anyString(), any());
 
@@ -159,8 +160,7 @@ class CatalogStorefrontSearchTest {
                 any(), any(), any())).thenReturn(List.of(lowCost, costeAlto));
         // El del coste MÁS BAJO se vende MÁS CARO (margen distinto) → ordenar por coste daría el orden inverso.
         doReturn(precio(new BigDecimal("99"))).when(pricingService).priceFor(eq(lowCost));
-        doReturn(summary(lowCost, new BigDecimal("99"))).when(productMapper).toSummary(eq(lowCost), anyString(),
-                any());
+        doReturn(summary(lowCost, new BigDecimal("99"))).when(productMapper).toSummary(eq(lowCost), anyString(), any());
         doReturn(precio(new BigDecimal("20"))).when(pricingService).priceFor(eq(costeAlto));
         doReturn(summary(costeAlto, new BigDecimal("20"))).when(productMapper).toSummary(eq(costeAlto), anyString(),
                 any());
@@ -223,8 +223,8 @@ class CatalogStorefrontSearchTest {
                 .id(group).hs6("620443").material("POLYESTER").usageCode("DRESS").build()));
         when(productRepository.idsForCustomsTriple(ProductStatus.ACTIVE, "620443", "POLYESTER", "DRESS", null))
                 .thenReturn(List.of(dress.getId()));
-        when(productRepository.searchStorefrontByIds(eq(ProductStatus.ACTIVE), eq(List.of(dress.getId())), any(),
-                any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(List.of(dress));
+        when(productRepository.searchStorefrontByIds(eq(ProductStatus.ACTIVE), eq(List.of(dress.getId())), any(), any(),
+                any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(List.of(dress));
 
         PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", byGroup(group), null);
 

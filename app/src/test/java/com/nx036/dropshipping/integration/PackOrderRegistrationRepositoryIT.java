@@ -60,8 +60,8 @@ class PackOrderRegistrationRepositoryIT extends BaseIntegration {
         repository.saveAndFlush(segundo);
         repository.saveAndFlush(row(order, PackOrderRegistrationStatus.REGISTERED));
 
-        assertThat(repository.findByOrderIdOrderByDispatchGroupAsc(order)).extracting(PackOrderRegistrationEntity::getDispatchGroup)
-                .containsExactly(1, 2);
+        assertThat(repository.findByOrderIdOrderByDispatchGroupAsc(order))
+                .extracting(PackOrderRegistrationEntity::getDispatchGroup).containsExactly(1, 2);
     }
 
     @Test

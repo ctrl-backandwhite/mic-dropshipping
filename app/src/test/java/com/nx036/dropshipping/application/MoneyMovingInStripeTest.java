@@ -14,8 +14,8 @@ import com.nx036.dropshipping.application.usecase.CustomerSubscriptionUseCase;
 import com.nx036.dropshipping.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
-import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
+import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.Payment;
@@ -75,9 +75,9 @@ class MoneyMovingInStripeTest {
         scenario = new PaymentUseCaseImpl(List.<PaymentGateway>of(), payments, mock(PaymentJpaRepositoryAdapter.class),
                 mock(UserRepository.class), orders, mock(WalletUseCase.class), mock(StripeService.class),
                 mock(AuditLogger.class), mock(PartnerPlanSyncService.class), mock(CustomerSubscriptionUseCase.class),
-                mock(SubscriptionNotificationService.class), new ObjectMapper(), mock(OrderEmailService.class), currencies,
-                new OrderAmounts(currencies), mock(StockService.class), mock(SupplierPurchaseService.class), notices,
-                mock(OrderChargeService.class), mock(CartService.class), mock(NotificationUseCase.class),
+                mock(SubscriptionNotificationService.class), new ObjectMapper(), mock(OrderEmailService.class),
+                currencies, new OrderAmounts(currencies), mock(StockService.class), mock(SupplierPurchaseService.class),
+                notices, mock(OrderChargeService.class), mock(CartService.class), mock(NotificationUseCase.class),
                 new AfterCommitEffects(null));
     }
 

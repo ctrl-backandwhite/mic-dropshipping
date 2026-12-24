@@ -128,9 +128,9 @@ class PromotionAnnouncedByLanguageTest {
         UUID hans = UUID.randomUUID();
         UUID anotherGerman = UUID.randomUUID();
         UUID withoutLanguage = UUID.randomUUID();
-        when(users.findAll()).thenReturn(
-                List.of(User.builder().id(ana).language("es").build(), User.builder().id(hans).language("de").build(),
-                        User.builder().id(anotherGerman).language("DE").build(), User.builder().id(withoutLanguage).build()));
+        when(users.findAll()).thenReturn(List.of(User.builder().id(ana).language("es").build(),
+                User.builder().id(hans).language("de").build(), User.builder().id(anotherGerman).language("DE").build(),
+                User.builder().id(withoutLanguage).build()));
         AtomicInteger calls = new AtomicInteger();
 
         int n = impl.broadcast(lang -> {

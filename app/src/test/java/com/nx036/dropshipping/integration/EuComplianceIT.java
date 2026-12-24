@@ -174,8 +174,8 @@ class EuComplianceIT extends BaseIntegration {
         @Test
         @DisplayName("la advertencia del padre alcanza al producto de la categoría hija")
         void areInheritedFromTheParent() {
-            createWarning(parentCategory, "ELECTRICAL_SAFETY", Map.of("es",
-                    "Aparato eléctrico: no sumergir en agua.", "fr", "Appareil électrique : ne pas immerger."));
+            createWarning(parentCategory, "ELECTRICAL_SAFETY", Map.of("es", "Aparato eléctrico: no sumergir en agua.",
+                    "fr", "Appareil électrique : ne pas immerger."));
 
             client.get().uri("/api/catalog/products/" + productSlug + "?lang=es").exchange().expectStatus().isOk()
                     .expectBody().jsonPath("$.compliance.safetyWarnings.length()").isEqualTo(1)
@@ -185,8 +185,8 @@ class EuComplianceIT extends BaseIntegration {
         @Test
         @DisplayName("se muestran en el idioma del comprador")
         void inTheBuyerLanguage() {
-            createWarning(parentCategory, "ELECTRICAL_SAFETY", Map.of("es",
-                    "Aparato eléctrico: no sumergir en agua.", "fr", "Appareil électrique : ne pas immerger."));
+            createWarning(parentCategory, "ELECTRICAL_SAFETY", Map.of("es", "Aparato eléctrico: no sumergir en agua.",
+                    "fr", "Appareil électrique : ne pas immerger."));
 
             client.get().uri("/api/catalog/products/" + productSlug + "?lang=fr").exchange().expectStatus().isOk()
                     .expectBody().jsonPath("$.compliance.safetyWarnings[0]")
@@ -198,8 +198,7 @@ class EuComplianceIT extends BaseIntegration {
         void fallsBackToSpanishIfTheTranslationIsMissing() {
             // Una advertencia que no se muestra es peor que una en otro idioma: la primera deja al
             // comprador sin el aviso, la segunda al menos se lo da.
-            createWarning(parentCategory, "ELECTRICAL_SAFETY",
-                    Map.of("es", "Aparato eléctrico: no sumergir en agua."));
+            createWarning(parentCategory, "ELECTRICAL_SAFETY", Map.of("es", "Aparato eléctrico: no sumergir en agua."));
 
             client.get().uri("/api/catalog/products/" + productSlug + "?lang=nl").exchange().expectStatus().isOk()
                     .expectBody().jsonPath("$.compliance.safetyWarnings[0]")
@@ -367,8 +366,8 @@ class EuComplianceIT extends BaseIntegration {
     }
 
     private void saveOperator(boolean enabled, String postalCode) {
-        client.put().uri(ADMIN_PATH + "?lang=es").header("Authorization", admin())
-                .bodyValue(body(enabled, postalCode)).exchange().expectStatus().isOk();
+        client.put().uri(ADMIN_PATH + "?lang=es").header("Authorization", admin()).bodyValue(body(enabled, postalCode))
+                .exchange().expectStatus().isOk();
     }
 
     private void createWarning(UUID category, String codigo, Map<String, String> texts) {

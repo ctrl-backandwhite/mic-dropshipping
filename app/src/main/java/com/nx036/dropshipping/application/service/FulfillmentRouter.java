@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.domain.enums.NoShippingReason;
 import com.nx036.dropshipping.domain.enums.LineType;
+import com.nx036.dropshipping.domain.enums.NoShippingReason;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
@@ -93,8 +93,10 @@ public class FulfillmentRouter {
                 }
             }
         }
-        return byCountry.values().stream().sorted(Comparator.comparing(FulfillmentProvider.SupportedCountry::countryName,
-                Comparator.nullsLast(String::compareToIgnoreCase))).toList();
+        return byCountry.values().stream()
+                .sorted(Comparator.comparing(FulfillmentProvider.SupportedCountry::countryName,
+                        Comparator.nullsLast(String::compareToIgnoreCase)))
+                .toList();
     }
 
     /**
@@ -236,8 +238,8 @@ public class FulfillmentRouter {
             }
         }
         List<ShippingOption> mixedOnes = combine(generalOnes.stream()
-                .filter(o -> o.carrier() != null && divisibleOnes.contains(o.carrier().toUpperCase(Locale.ROOT))).toList(),
-                deBateria.opciones());
+                .filter(o -> o.carrier() != null && divisibleOnes.contains(o.carrier().toUpperCase(Locale.ROOT)))
+                .toList(), deBateria.opciones());
         List<ShippingOption> comunes = ofJoint.opciones();
         List<ShippingOption> candidates = sort(concat(withoutRepeatedLines(comunes), withoutRepeatedLines(mixedOnes)));
         List<ShippingOption> ofrecibles = withOneOfEachFamily(cheapest(candidates), candidates);
@@ -257,8 +259,7 @@ public class FulfillmentRouter {
     private record Reply(List<ShippingOption> opciones, String zone) {
     }
 
-    private Reply opcionesDe(String pais, List<FulfillmentProvider.ParcelSpec> parcels,
-            List<ProductEntity> products) {
+    private Reply opcionesDe(String pais, List<FulfillmentProvider.ParcelSpec> parcels, List<ProductEntity> products) {
         List<ShippingOption> allOnes = new ArrayList<>();
         String zone = null;
         if (parcels != null && !parcels.isEmpty()) {
@@ -356,10 +357,12 @@ public class FulfillmentRouter {
             for (ShippingOption previousOne : accumulated.values()) {
                 ShippingOption other = deEste.get(previousOne.code());
                 if (other != null) {
-                    next.put(previousOne.code(), new ShippingOption(previousOne.code(), previousOne.name(),
-                            Math.addExact(previousOne.amountUsdCents(), other.amountUsdCents()),
-                            Math.max(previousOne.etaMinDays(), other.etaMinDays()),
-                            Math.max(previousOne.etaMaxDays(), other.etaMaxDays()), previousOne.carrier(), previousOne.lineType()));
+                    next.put(previousOne.code(),
+                            new ShippingOption(previousOne.code(), previousOne.name(),
+                                    Math.addExact(previousOne.amountUsdCents(), other.amountUsdCents()),
+                                    Math.max(previousOne.etaMinDays(), other.etaMinDays()),
+                                    Math.max(previousOne.etaMaxDays(), other.etaMaxDays()), previousOne.carrier(),
+                                    previousOne.lineType()));
                 }
             }
             accumulated = next;
@@ -380,8 +383,8 @@ public class FulfillmentRouter {
      * <p>Devuelve {@code null} si no puede o no debe usarse, y <b>nunca propaga su fallo</b>: perder las
      * opciones de un transportista es una molestia; perder también las del otro es perder la venta.
      */
-    private ShippingQuote quoteWith(FulfillmentProvider carrier, String pais,
-            FulfillmentProvider.ParcelSpec parcel, List<ProductEntity> products) {
+    private ShippingQuote quoteWith(FulfillmentProvider carrier, String pais, FulfillmentProvider.ParcelSpec parcel,
+            List<ProductEntity> products) {
         try {
             if (!carrier.isSupported(pais)) {
                 return null;
@@ -395,8 +398,8 @@ public class FulfillmentRouter {
                 // saltaba el filtro de mercancía y llegaba al checkout como si fuese contratable; con
                 // ella nacía un pedido sin canal que al despachar caía en el transportista por defecto,
                 // sin mirar qué llevaba. Sin canal por el que despachar no hay nada que vender.
-                log.warn("{} solo cotiza a {} por su tabla de zonas, sin ningún canal: no se ofrece",
-                        carrier.name(), pais);
+                log.warn("{} solo cotiza a {} por su tabla de zonas, sin ningún canal: no se ofrece", carrier.name(),
+                        pais);
                 return null;
             }
             List<ShippingOption> admitidas = new ArrayList<>();
@@ -406,8 +409,8 @@ public class FulfillmentRouter {
                     // Se sella aquí: el transportista construye sus opciones sin saber con qué nombre
                     // se le conoce dentro de la plataforma, y sin ese sello no se sabría a quién pedirle
                     // la guía cuando el cliente elija.
-                    admitidas.add(opcion.with(carrier.name())
-                            .withLine(eligibility.lineType(carrier.name(), opcion.code())));
+                    admitidas.add(
+                            opcion.with(carrier.name()).withLine(eligibility.lineType(carrier.name(), opcion.code())));
                 }
             }
             if (admitidas.isEmpty()) {
@@ -416,8 +419,9 @@ public class FulfillmentRouter {
                 // checkout cobraba ese porte sin ningún canal por el que despachar después.
                 return null;
             }
-            return new ShippingQuote(itsOwn.supported(), itsOwn.countryCode(), itsOwn.amountUsdCents(), itsOwn.carrier(),
-                    itsOwn.serviceName(), itsOwn.etaMinDays(), itsOwn.etaMaxDays(), itsOwn.zone(), admitidas);
+            return new ShippingQuote(itsOwn.supported(), itsOwn.countryCode(), itsOwn.amountUsdCents(),
+                    itsOwn.carrier(), itsOwn.serviceName(), itsOwn.etaMinDays(), itsOwn.etaMaxDays(), itsOwn.zone(),
+                    admitidas);
         } catch (RuntimeException e) {
             log.warn("El transportista {} no pudo cotizar a {}: {}", carrier.name(), pais, e.getMessage());
             return null;
@@ -475,8 +479,8 @@ public class FulfillmentRouter {
      */
     private static List<ShippingOption> sort(List<ShippingOption> opciones) {
         List<ShippingOption> sorted = new ArrayList<>(opciones);
-        sorted.sort(Comparator.comparingInt(ShippingOption::amountUsdCents)
-                .thenComparingInt(ShippingOption::etaMaxDays).thenComparingInt(ShippingOption::etaMinDays));
+        sorted.sort(Comparator.comparingInt(ShippingOption::amountUsdCents).thenComparingInt(ShippingOption::etaMaxDays)
+                .thenComparingInt(ShippingOption::etaMinDays));
         return sorted;
     }
 

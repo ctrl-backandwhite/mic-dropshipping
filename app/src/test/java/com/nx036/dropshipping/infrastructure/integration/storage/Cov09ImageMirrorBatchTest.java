@@ -307,8 +307,8 @@ class Cov09ImageMirrorBatchTest {
         vv.setId(UUID.randomUUID());
         when(variantRepository.findNeedingImageMirror(any(), any())).thenReturn(List.of());
         when(variantValueRepository.findNeedingImageMirror(any(), any())).thenReturn(List.of(vv));
-        when(mirroredSources.findById(any())).thenReturn(Optional.of(
-                MirroredSourceImageEntity.builder().urlHash("h").cdnUrl("https://cdn.example.com/a.webp").build()));
+        when(mirroredSources.findById(any())).thenReturn(Optional
+                .of(MirroredSourceImageEntity.builder().urlHash("h").cdnUrl("https://cdn.example.com/a.webp").build()));
 
         service.mirrorVariantImagesBatch(10);
 

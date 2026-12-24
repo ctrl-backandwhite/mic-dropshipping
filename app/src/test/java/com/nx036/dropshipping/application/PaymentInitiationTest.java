@@ -17,8 +17,8 @@ import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.DomainException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
+import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
@@ -113,8 +113,7 @@ class PaymentInitiationTest {
     private PaymentUseCaseImpl useCase() {
         return new PaymentUseCaseImpl(List.of(gateway), paymentRepository, paymentJpaRepositoryAdapter, userRepository,
                 orderRepository, walletUseCase,
-                org.mockito.Mockito
-                        .mock(com.nx036.dropshipping.infrastructure.integration.stripe.StripeService.class),
+                org.mockito.Mockito.mock(com.nx036.dropshipping.infrastructure.integration.stripe.StripeService.class),
                 auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
                 stockService, mock(SupplierPurchaseService.class), opsAlertService, mock(OrderChargeService.class),

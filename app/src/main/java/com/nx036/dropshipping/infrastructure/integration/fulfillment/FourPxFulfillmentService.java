@@ -1,15 +1,15 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.nx036.dropshipping.application.service.ShipmentChannel;
 import com.nx036.dropshipping.application.service.CarrierChannelLimitService;
 import com.nx036.dropshipping.application.service.CarrierChannelLimitService.ChannelLimit;
 import com.nx036.dropshipping.application.service.CarrierRateService;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
 import com.nx036.dropshipping.application.service.OrderDeclaration;
-import com.nx036.dropshipping.application.service.ParcelSplitter;
 import com.nx036.dropshipping.application.service.OrderDeclaredValue;
+import com.nx036.dropshipping.application.service.ParcelSplitter;
+import com.nx036.dropshipping.application.service.ShipmentChannel;
 import com.nx036.dropshipping.common.domain.enums.EuropeanUnion;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.ShipmentPhase;
@@ -329,8 +329,8 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         if (!opciones.isEmpty()) {
             // Sin elección explícita se cobra la primera, que es la más barata.
             ShippingOption cheapest = opciones.getFirst();
-            return new ShippingQuote(true, zone.getCountryCode(), cheapest.amountUsdCents(), CARRIER_NAME,
-                    CARRIER_NAME, cheapest.etaMinDays(), cheapest.etaMaxDays(), zone.getZone(), opciones);
+            return new ShippingQuote(true, zone.getCountryCode(), cheapest.amountUsdCents(), CARRIER_NAME, CARRIER_NAME,
+                    cheapest.etaMinDays(), cheapest.etaMaxDays(), zone.getZone(), opciones);
         }
         // Último recurso: la tarifa de reserva de la cobertura. Así el checkout nunca se queda sin
         // respuesta, que es lo que dejaría la venta sin cerrar.
@@ -361,8 +361,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
                 continue;
             }
             int facturables = chargeableWeightGrams(parcel, canal, countryCode);
-            CarrierRateEntity rate = carrierRateService.rateFor(NAME, canal, countryCode, facturables)
-                    .orElse(null);
+            CarrierRateEntity rate = carrierRateService.rateFor(NAME, canal, countryCode, facturables).orElse(null);
             BigDecimal rmb = carrierRateService.freightRmb(NAME, canal, countryCode, facturables).orElse(null);
             if (rate == null || rmb == null) {
                 continue;
@@ -371,8 +370,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
             if (cents == null) {
                 continue;
             }
-            out.add(new ShippingOption(canal, rate.getChannelName(), cents, rate.getMinDays(),
-                    rate.getMaxDays()));
+            out.add(new ShippingOption(canal, rate.getChannelName(), cents, rate.getMinDays(), rate.getMaxDays()));
         }
         out.sort(Comparator.comparingInt(ShippingOption::amountUsdCents));
         return out;
@@ -726,8 +724,9 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         // la consulta posterior lo completa. Sin este respaldo el pedido se quedaría sin número.
         String lastMile = numeros.path("logistics_channel_no").asText("");
         String tracking = !lastMile.isBlank() ? lastMile : (!itsNumber.isBlank() ? itsNumber : waybill);
-        return new FulfillmentResult(CARRIER_NAME, tracking, !waybill.isBlank() ? waybill : itsNumber, etaMax, sequenceNo,
-                parcel.spec().weightGrams(), (int) valor.valorCents(), canal, contentOf(parcel), declaredOne);
+        return new FulfillmentResult(CARRIER_NAME, tracking, !waybill.isBlank() ? waybill : itsNumber, etaMax,
+                sequenceNo, parcel.spec().weightGrams(), (int) valor.valorCents(), canal, contentOf(parcel),
+                declaredOne);
     }
 
     /** Qué líneas del pedido —y cuántas unidades de cada una— viajan en este bulto. */
@@ -766,7 +765,8 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
                 parcel.spec().hasDimensions() ? cm(parcel.spec().lengthMm()) : null,
                 parcel.spec().hasDimensions() ? cm(parcel.spec().widthMm()) : null,
                 parcel.spec().hasDimensions() ? cm(parcel.spec().heightMm()) : null,
-                inTargetCurrency((int) valor.valorCents(), currency), currency, parcel.spec().withBattery() ? SI : NO, declaredOnes);
+                inTargetCurrency((int) valor.valorCents(), currency), currency, parcel.spec().withBattery() ? SI : NO,
+                declaredOnes);
         // El IOSS solo viaja a la UE, en DDP y bajo la franquicia: la misma regla que YunExpress.
         String ioss = YunExpressFulfillmentService.declaraIoss(valuation) ? iossNumberOrNull() : null;
         return new FourPxRequests.CreateOrder(refNo, BUSINESS_TYPE, dutyTypeDe(destination), CARGO_TYPE_OTHER,
@@ -1035,8 +1035,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * puede usar esta cuenta. Sirve también para el panel de salud del transportista.
      */
     public List<SupportedCountry> logisticsProducts() {
-        FourPxResponse reply = llama(Metodo.CANALES,
-                new FourPxRequests.LogisticsProducts(TRANSPORT_MODE_LIANYOUTONG));
+        FourPxResponse reply = llama(Metodo.CANALES, new FourPxRequests.LogisticsProducts(TRANSPORT_MODE_LIANYOUTONG));
         List<SupportedCountry> out = new ArrayList<>();
         for (JsonNode canal : reply.data()) {
             out.add(new SupportedCountry(canal.path("logistics_product_code").asText(""),
@@ -1367,8 +1366,8 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
                     BigDecimal.valueOf(l.unitWeightKg()), null, null, l.sku(), l.saleUrl(), null, null, null));
         }
         FourPxRequests.Party a = recipientOf(order);
-        DeclaredReceiver recipient = new DeclaredReceiver(a.firstName(), a.lastName(), a.country(), a.state(),
-                a.city(), lineasDeDireccion(a), a.postCode(), a.phone(), a.email());
+        DeclaredReceiver recipient = new DeclaredReceiver(a.firstName(), a.lastName(), a.country(), a.state(), a.city(),
+                lineasDeDireccion(a), a.postCode(), a.phone(), a.email());
         return new ShipmentDeclaration(recipient, lineas);
     }
 

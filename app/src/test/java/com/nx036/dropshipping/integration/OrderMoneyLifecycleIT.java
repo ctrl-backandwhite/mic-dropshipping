@@ -444,8 +444,7 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
                 .as("el segundo intento se rechaza por la máquina de estados").isEqualTo(422);
 
         assertThat(operatorCommissions(operatorId)).isEqualTo(1);
-        assertThat(((Number) operatorEarnings(operator).get("totalCommissionCnyCents")).longValue())
-                .isEqualTo(442L);
+        assertThat(((Number) operatorEarnings(operator).get("totalCommissionCnyCents")).longValue()).isEqualTo(442L);
     }
 
     @Test

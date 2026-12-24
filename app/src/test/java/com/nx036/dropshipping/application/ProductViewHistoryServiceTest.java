@@ -91,8 +91,7 @@ class ProductViewHistoryServiceTest {
 
         assertThat(service.viewedProductIds(userId)).containsExactly(seen);
 
-        verify(viewRepository).findProductIdsByUserId(eq(userId),
-                eq(Limit.of(ProductViewHistoryService.MAX_HISTORY)));
+        verify(viewRepository).findProductIdsByUserId(eq(userId), eq(Limit.of(ProductViewHistoryService.MAX_HISTORY)));
     }
 
     /**
@@ -149,8 +148,8 @@ class ProductViewHistoryServiceTest {
 
         service.record(userId, productId);
 
-        verify(viewRepository).registerVisit(eq(userId), eq(productId), any(Instant.class),
-                eq(new BigDecimal("28.26")), eq("EUR"), eq("28,26 €"));
+        verify(viewRepository).registerVisit(eq(userId), eq(productId), any(Instant.class), eq(new BigDecimal("28.26")),
+                eq("EUR"), eq("28,26 €"));
     }
 
     /**

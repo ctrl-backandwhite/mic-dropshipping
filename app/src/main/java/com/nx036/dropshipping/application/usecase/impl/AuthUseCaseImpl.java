@@ -14,17 +14,17 @@ import com.nx036.dropshipping.api.dto.in.UpdateProfileDtoIn;
 import com.nx036.dropshipping.api.dto.out.LoginDtoOut;
 import com.nx036.dropshipping.api.dto.out.MeDtoOut;
 import com.nx036.dropshipping.api.dto.out.RegisterDtoOut;
-import com.nx036.dropshipping.api.exception.GoogleSignInRejectedException;
 import com.nx036.dropshipping.api.exception.AccountNotActivatedException;
+import com.nx036.dropshipping.api.exception.GoogleSignInRejectedException;
 import com.nx036.dropshipping.api.exception.TwoFactorInvalidException;
 import com.nx036.dropshipping.api.exception.TwoFactorRequiredException;
 import com.nx036.dropshipping.api.mapper.UserDtoMapper;
-import com.nx036.dropshipping.application.service.GoogleSignIn;
 import com.nx036.dropshipping.application.service.CountryCurrencyService;
 import com.nx036.dropshipping.application.service.DeviceSessionService;
+import com.nx036.dropshipping.application.service.GoogleSignIn;
 import com.nx036.dropshipping.application.service.Reauthentication;
-import com.nx036.dropshipping.application.service.WebSessionService;
 import com.nx036.dropshipping.application.service.TotpService;
+import com.nx036.dropshipping.application.service.WebSessionService;
 import com.nx036.dropshipping.application.usecase.AuthUseCase;
 import com.nx036.dropshipping.application.usecase.UserUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
@@ -34,8 +34,8 @@ import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.infrastructure.integration.payment.PaymentClientFilter;
 import com.nx036.dropshipping.infrastructure.security.jwt.UserTokenService;
-import com.nx036.dropshipping.infrastructure.security.oauth.GoogleOAuth2SuccessHandler;
 import com.nx036.dropshipping.infrastructure.security.oauth.GoogleIdTokenVerifier;
+import com.nx036.dropshipping.infrastructure.security.oauth.GoogleOAuth2SuccessHandler;
 import com.nx036.dropshipping.infrastructure.security.sesion.WebSessionCookies;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -176,8 +176,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
     @Override
     public LoginDtoOut loginWithGoogle(GoogleIdTokenDtoIn req, HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
-        GoogleIdTokenVerifier.GoogleIdentity google = googleIdTokenVerifier.verifica(req.getIdToken(),
-                req.getNonce());
+        GoogleIdTokenVerifier.GoogleIdentity google = googleIdTokenVerifier.verifica(req.getIdToken(), req.getNonce());
         GoogleSignIn.Decision decision = new GoogleSignIn(userUseCase, totpService).decide(google.email(),
                 google.name(), google.lastName(), cdn.trustedCountry(httpRequest));
         switch (decision.verdict()) {

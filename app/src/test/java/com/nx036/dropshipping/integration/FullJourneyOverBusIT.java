@@ -189,9 +189,8 @@ class FullJourneyOverBusIT extends BaseIntegration {
 
         verify(busMock).send(eq("catalogo.descartes"), eq(EXTERNAL_ID), any());
         // El rechazo va a descartes (el KafkaTemplate del bus es un simulacro) y el producto sigue como estaba.
-        assertThat(
-                jdbcTemplate.queryForObject("SELECT hs_code FROM product WHERE id = ?", String.class, destinationProduct))
-                .isEqualTo("111111");
+        assertThat(jdbcTemplate.queryForObject("SELECT hs_code FROM product WHERE id = ?", String.class,
+                destinationProduct)).isEqualTo("111111");
         assertThat(cuenta("product_review", "source = 'SUPPLIER'")).isEqualTo(1);
     }
 
@@ -241,8 +240,8 @@ class FullJourneyOverBusIT extends BaseIntegration {
         return p;
     }
 
-    private static ProductVariantEntity preVariant(ProductEntity p, String color, String sizeValue, String sku, int peso,
-            boolean active) {
+    private static ProductVariantEntity preVariant(ProductEntity p, String color, String sizeValue, String sku,
+            int peso, boolean active) {
         Map<String, String> opts = new LinkedHashMap<>();
         opts.put("Color", color);
         opts.put("Talla", sizeValue);

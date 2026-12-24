@@ -14,8 +14,8 @@ import com.nx036.dropshipping.application.usecase.CustomerSubscriptionUseCase;
 import com.nx036.dropshipping.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
-import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
+import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.model.Order;
@@ -106,10 +106,9 @@ class OrderChargeMatchesShownTotalTest {
         when(card.initiate(any()))
                 .thenReturn(new PaymentGateway.InitiateResult("ref-1", null, null, null, null, null, Map.of()));
 
-        subject = new PaymentUseCaseImpl(List.of(card), paymentRepository, paymentJpaRepositoryAdapter,
-                userRepository, orderRepository, walletUseCase,
-                org.mockito.Mockito
-                        .mock(com.nx036.dropshipping.infrastructure.integration.stripe.StripeService.class),
+        subject = new PaymentUseCaseImpl(List.of(card), paymentRepository, paymentJpaRepositoryAdapter, userRepository,
+                orderRepository, walletUseCase,
+                org.mockito.Mockito.mock(com.nx036.dropshipping.infrastructure.integration.stripe.StripeService.class),
                 auditLogger, mock(PartnerPlanSyncService.class), mock(CustomerSubscriptionUseCase.class),
                 mock(SubscriptionNotificationService.class), new ObjectMapper(), mock(OrderEmailService.class),
                 currencyRateService, new OrderAmounts(currencyRateService), mock(StockService.class),

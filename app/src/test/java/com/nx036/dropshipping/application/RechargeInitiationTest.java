@@ -16,8 +16,8 @@ import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
+import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
 import com.nx036.dropshipping.domain.model.Payment;
@@ -104,8 +104,7 @@ class RechargeInitiationTest {
     void buildSubject() {
         subject = new PaymentUseCaseImpl(List.of(gateway), paymentRepository, paymentJpaRepositoryAdapter,
                 userRepository, orderRepository, walletUseCase,
-                org.mockito.Mockito
-                        .mock(com.nx036.dropshipping.infrastructure.integration.stripe.StripeService.class),
+                org.mockito.Mockito.mock(com.nx036.dropshipping.infrastructure.integration.stripe.StripeService.class),
                 auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
                 stockService, mock(SupplierPurchaseService.class), opsAlertService, mock(OrderChargeService.class),
@@ -237,7 +236,8 @@ class RechargeInitiationTest {
         existing.setStatus(PaymentStatus.REQUIRES_ACTION);
         when(paymentRepository.findByIdempotencyKey("k1")).thenReturn(Optional.of(existing));
 
-        assertThat(subject.initiateRecharge(userId, PaymentMethod.CARD, 5000L, null, null, "k1", null)).isSameAs(existing);
+        assertThat(subject.initiateRecharge(userId, PaymentMethod.CARD, 5000L, null, null, "k1", null))
+                .isSameAs(existing);
 
         verify(gateway, never()).initiate(any());
         verify(paymentRepository, never()).save(any());

@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.infrastructure.security.oauth;
 
-import com.nx036.dropshipping.application.service.GoogleSignIn;
 import com.nx036.dropshipping.application.service.DeviceSessionService;
-import com.nx036.dropshipping.application.service.WebSessionService;
+import com.nx036.dropshipping.application.service.GoogleSignIn;
 import com.nx036.dropshipping.application.service.TotpService;
+import com.nx036.dropshipping.application.service.WebSessionService;
 import com.nx036.dropshipping.application.usecase.UserUseCase;
 import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
 import com.nx036.dropshipping.domain.model.User;
@@ -105,8 +105,8 @@ public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler 
         // Pasa por `CdnGeolocation` y no se lee la cabecera a pelo porque AQUÍ el país queda
         // GRABADO en la ficha, y la ficha es la fuente en la que más se confía luego para el precio.
         // Sin CDN de por medio, quien alcance el origen elegiría el país con el que se registra.
-        GoogleSignIn.Decision decision = new GoogleSignIn(userUseCase, totpService).decide(email, firstName,
-                lastName, cdn.trustedCountry(request));
+        GoogleSignIn.Decision decision = new GoogleSignIn(userUseCase, totpService).decide(email, firstName, lastName,
+                cdn.trustedCountry(request));
 
         switch (decision.verdict()) {
             case VINCULAR -> {

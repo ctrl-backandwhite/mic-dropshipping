@@ -18,11 +18,11 @@ import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
 import com.nx036.dropshipping.domain.repository.UserRepository;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.PartialShipmentException;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.FulfillmentResult;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingSnapshot;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingStep;
+import com.nx036.dropshipping.infrastructure.integration.fulfillment.PartialShipmentException;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunExpressEventCipher;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentItemEntity;
@@ -326,7 +326,8 @@ class Cov08FulfillmentShipmentsTest {
         order.setTrackingNumber("YT-1");
         OrderShipmentEntity withWaybill = shipment(1, "WB-1", "YT-1");
         OrderShipmentEntity withoutWaybill = shipment(2, null, "YT-2");
-        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(withWaybill, withoutWaybill));
+        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId()))
+                .thenReturn(List.of(withWaybill, withoutWaybill));
         when(provider.track(eq("WB-1"), any(), eq("ES"))).thenReturn(snapshot(OrderStatus.DELIVERED, "Entregado"));
         when(provider.track(eq("YT-2"), any(), eq("ES"))).thenReturn(snapshot(OrderStatus.DELIVERED, "Entregado"));
 
@@ -555,8 +556,8 @@ class Cov08FulfillmentShipmentsTest {
         when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(one, dos));
         when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId())).thenReturn(List.of());
         when(trackingViewMapper.toEventViews(anyList())).thenReturn(List.of());
-        when(shipmentItemRepository.findByShipmentIdIn(anyCollection())).thenReturn(List.of(
-                OrderShipmentItemEntity.builder().shipmentId(one.getId()).orderItemId(lineId).quantity(2).build()));
+        when(shipmentItemRepository.findByShipmentIdIn(anyCollection())).thenReturn(List
+                .of(OrderShipmentItemEntity.builder().shipmentId(one.getId()).orderItemId(lineId).quantity(2).build()));
 
         ArgumentCaptor<List<FulfillmentService.ParcelItemView>> captor = ArgumentCaptor.forClass(List.class);
         when(trackingViewMapper.toShipmentView(any(), anyList(), captor.capture(), any(), any(), any(), any()))

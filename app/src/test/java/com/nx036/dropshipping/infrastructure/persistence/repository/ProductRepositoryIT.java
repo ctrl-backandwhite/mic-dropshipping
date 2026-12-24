@@ -563,8 +563,8 @@ class ProductRepositoryIT extends PersistenceITBase {
         em.clear();
 
         List<String> foundOnes = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE,
-                List.of(visible.getId(), withoutImage.getId(), paused.getId()), null, null, null, null, null, null, null,
-                null, null, null).stream().map(ProductEntity::getSlug).toList();
+                List.of(visible.getId(), withoutImage.getId(), paused.getId()), null, null, null, null, null, null,
+                null, null, null, null).stream().map(ProductEntity::getSlug).toList();
 
         assertThat(foundOnes).containsExactly("visible");
     }
@@ -588,12 +588,12 @@ class ProductRepositoryIT extends PersistenceITBase {
         em.clear();
         List<UUID> ids = List.of(verificado.getId(), unverified.getId());
 
-        List<String> onlyUnverified = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null,
-                null, null, null, null, null, false, null).stream().map(ProductEntity::getSlug).toList();
-        List<String> onlyVerified = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null,
-                null, null, null, null, null, true, null).stream().map(ProductEntity::getSlug).toList();
-        List<String> withoutVideo = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null, null, null,
-                false, null, null, null, null).stream().map(ProductEntity::getSlug).toList();
+        List<String> onlyUnverified = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null, null,
+                null, null, null, null, false, null).stream().map(ProductEntity::getSlug).toList();
+        List<String> onlyVerified = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null, null,
+                null, null, null, null, true, null).stream().map(ProductEntity::getSlug).toList();
+        List<String> withoutVideo = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null, null,
+                null, false, null, null, null, null).stream().map(ProductEntity::getSlug).toList();
 
         assertThat(onlyUnverified).containsExactly("sin-verificar");
         assertThat(onlyVerified).containsExactly("verificado");

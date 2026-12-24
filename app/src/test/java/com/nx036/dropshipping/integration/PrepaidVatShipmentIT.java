@@ -402,8 +402,7 @@ class PrepaidVatShipmentIT extends BaseIntegration {
      * @param servicioDePrepago código que hay que pedirle al transportista, o {@code null} si el canal ya
      *                          va DDP por contrato y no hay que pedirle nada
      */
-    private void seedRule(String pais, String taxMode, boolean carrierPrepays,
-            String prepaymentService) {
+    private void seedRule(String pais, String taxMode, boolean carrierPrepays, String prepaymentService) {
         jdbcTemplate.update(
                 "INSERT INTO country_customs_rule (id, country_code, tax_mode,"
                         + " de_minimis_amount, de_minimis_currency, over_threshold_policy, handling_fee_cents,"

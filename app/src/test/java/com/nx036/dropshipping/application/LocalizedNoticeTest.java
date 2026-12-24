@@ -113,8 +113,7 @@ class LocalizedNoticeTest {
     /** Un identificador de categoría roto en un aviso viejo no puede dejar al usuario sin bandeja. */
     @Test
     void aMalformedPayloadDoesNotBreakTheInbox() {
-        Map<String, Object> data = Map.of("groups",
-                List.of("basura", Map.of("categoryId", "no-es-uuid", "name", "X")));
+        Map<String, Object> data = Map.of("groups", List.of("basura", Map.of("categoryId", "no-es-uuid", "name", "X")));
 
         assertThat(lee("es", aviso("VIEWED_PRODUCTS", data)).getPayload().toString()).contains("X");
         assertThat(lee("es", aviso("VIEWED_PRODUCTS", Map.of("otra", 1))).getPayload()).containsEntry("otra", 1);

@@ -43,8 +43,8 @@ class InvoiceIdentifiesTheIssuerByItsEinTest {
         // Las que había antes. Si alguna vuelve, es que alguien tradujo el EIN sin saber que no se
         // traduce — o que el emisor cambió y esta prueba se quedó atrás; en los dos casos hay que mirar.
         for (String language : LANGUAGES) {
-            assertThat(InvoiceLabel.TAX_ID.of(language)).as("etiqueta en %s", language).doesNotContain("NIF", "VAT", "TVA",
-                    "USt", "IVA", "Btw", "增值税");
+            assertThat(InvoiceLabel.TAX_ID.of(language)).as("etiqueta en %s", language).doesNotContain("NIF", "VAT",
+                    "TVA", "USt", "IVA", "Btw", "增值税");
         }
     }
 }

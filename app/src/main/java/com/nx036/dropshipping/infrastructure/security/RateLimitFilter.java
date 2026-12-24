@@ -2,8 +2,8 @@ package com.nx036.dropshipping.infrastructure.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
-import com.nx036.dropshipping.common.infrastructure.security.ClientIpResolver;
 import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
+import com.nx036.dropshipping.common.infrastructure.security.ClientIpResolver;
 import com.nx036.dropshipping.common.infrastructure.security.RequestLanguage;
 import com.nx036.dropshipping.common.infrastructure.security.RequestPath;
 import com.nx036.dropshipping.common.infrastructure.security.ratelimit.BucketFactory;
@@ -138,8 +138,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
      * pide tarde: el filtro nace con el contenedor de servlets, antes que las claves de firma.
      */
     @Autowired
-    public RateLimitFilter(BucketFactory bucketFactory, ObjectProvider<JwtDecoder> decodificador,
-            CdnGeolocation cdn) {
+    public RateLimitFilter(BucketFactory bucketFactory, ObjectProvider<JwtDecoder> decodificador, CdnGeolocation cdn) {
         this(bucketFactory, (Supplier<JwtDecoder>) decodificador::getIfAvailable, cdn);
     }
 
@@ -518,7 +517,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private enum Scope {
-        IP, PARTNER, PATH_SEG_3
+        IP,
+        PARTNER,
+        PATH_SEG_3
     }
 
     private record RateRule(String name, Scope scope, long capacity, Duration period) {

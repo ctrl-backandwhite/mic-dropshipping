@@ -56,8 +56,7 @@ class CapsWithPurchaseDiscountTest {
                 .perArticleFeeAmount(new BigDecimal("5")).perArticleFeeCurrency("USD").handlingFeeCents(0)
                 .handlingPercentBps(0).overThresholdSurchargeCents(0).dutyRateBps(0).active(true).build();
         when(rules.findByCountryCodeIgnoreCase(anyString())).thenReturn(Optional.of(es));
-        service = new CheckoutTotalsService(taxes, customs, carriers, contract,
-                new CustomsDutyLinesService(null));
+        service = new CheckoutTotalsService(taxes, customs, carriers, contract, new CustomsDutyLinesService(null));
         when(carriers.named(any())).thenReturn(Optional.empty());
         when(contract.rejectionByValue(any(), any(), any(), anyInt())).thenReturn(Optional.empty());
         when(contract.thatRejectValue(any(), any(), anyInt())).thenReturn(List.of());

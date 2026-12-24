@@ -20,8 +20,8 @@ import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.DomainException;
 import com.nx036.dropshipping.common.api.exception.ErrorMessages;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
+import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.common.infrastructure.integration.payment.PaymentClientHolder;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
@@ -98,8 +98,8 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     /** Código de ErrorCode: el pedido está cancelado o sustituido y ya no admite cobro (HTTP 409). */
     private static final String ORDER_NOT_PAYABLE = "ORDER_NOT_PAYABLE";
     /** Pagos que esperan al comprador: el único estado en el que un pedido cerrado puede anularlos. */
-    private static final List<PaymentStatus> PAYMENTS_IN_PROGRESS = List.of(PaymentStatus.PENDING, PaymentStatus.PROCESSING,
-            PaymentStatus.REQUIRES_ACTION);
+    private static final List<PaymentStatus> PAYMENTS_IN_PROGRESS = List.of(PaymentStatus.PENDING,
+            PaymentStatus.PROCESSING, PaymentStatus.REQUIRES_ACTION);
     /**
      * El dinero no se ha podido devolver al método original. El texto que lee el cliente lo resuelve
      * {@code ErrorCode} en su idioma; el motivo literal de la pasarela viaja en el detalle y en el log.

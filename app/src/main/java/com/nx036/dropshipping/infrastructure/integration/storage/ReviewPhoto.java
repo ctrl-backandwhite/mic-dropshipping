@@ -96,7 +96,8 @@ public class ReviewPhoto implements ReviewImageStore {
             throw ReviewImageException.invalid("No se pudieron leer las dimensiones de la imagen");
         }
         if ((long) measures[0] * measures[1] > maximoPixeles) {
-            throw ReviewImageException.invalid("La imagen tiene demasiados píxeles: " + measures[0] + "x" + measures[1]);
+            throw ReviewImageException
+                    .invalid("La imagen tiene demasiados píxeles: " + measures[0] + "x" + measures[1]);
         }
         try {
             return withTurn(photo);

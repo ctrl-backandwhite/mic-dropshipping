@@ -2,8 +2,8 @@ package com.nx036.dropshipping.infrastructure.security;
 
 import com.nx036.dropshipping.api.exception.ReviewRateLimitedException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
-import com.nx036.dropshipping.common.infrastructure.security.ClientIpResolver;
 import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
+import com.nx036.dropshipping.common.infrastructure.security.ClientIpResolver;
 import com.nx036.dropshipping.common.infrastructure.security.ratelimit.BucketFactory;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
@@ -68,8 +68,8 @@ public class ReviewReportRateLimiter {
             return;
         }
         List<Rule> rules = List.of(
-                new Rule("report.ip", "report.ip:" + ClientIpResolver.resolve(req, trustedProxyCount, cdn),
-                        IP_PER_HOUR, Duration.ofHours(1)),
+                new Rule("report.ip", "report.ip:" + ClientIpResolver.resolve(req, trustedProxyCount, cdn), IP_PER_HOUR,
+                        Duration.ofHours(1)),
                 new Rule("report.user.hour", "report.user.hour:" + userId, USER_PER_HOUR, Duration.ofHours(1)),
                 new Rule("report.user.day", "report.user.day:" + userId, USER_PER_DAY, Duration.ofDays(1)));
         List<Bucket> buckets = rules.stream().map(this::bucket).toList();
@@ -98,12 +98,13 @@ public class ReviewReportRateLimiter {
                 return bucketFactory.resolve(r.clave(), r.capacity(), r.period());
             }
         } catch (RuntimeException e) {
-            log.warn("::> [RATELIMIT] cupo distribuido no disponible para '{}', se degrada al cubo local: {}",
-                    r.name(), e.toString());
+            log.warn("::> [RATELIMIT] cupo distribuido no disponible para '{}', se degrada al cubo local: {}", r.name(),
+                    e.toString());
         }
-        return locales.computeIfAbsent(r.clave(), k -> Bucket.builder().addLimit(
-                Bandwidth.builder().capacity(r.capacity()).refillIntervally(r.capacity(), r.period()).build())
-                .build());
+        return locales.computeIfAbsent(r.clave(),
+                k -> Bucket.builder().addLimit(
+                        Bandwidth.builder().capacity(r.capacity()).refillIntervally(r.capacity(), r.period()).build())
+                        .build());
     }
 
     /** Gancho de pruebas, como {@code ReviewRateLimiter.reset()}. */

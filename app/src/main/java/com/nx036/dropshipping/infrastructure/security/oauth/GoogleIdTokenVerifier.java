@@ -74,8 +74,8 @@ public class GoogleIdTokenVerifier {
         SimpleClientHttpRequestFactory requests = new SimpleClientHttpRequestFactory();
         requests.setConnectTimeout(conexion);
         requests.setReadTimeout(reading);
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(GOOGLE_KEYS)
-                .jwsAlgorithm(SignatureAlgorithm.RS256).restOperations(new RestTemplate(requests)).build();
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(GOOGLE_KEYS).jwsAlgorithm(SignatureAlgorithm.RS256)
+                .restOperations(new RestTemplate(requests)).build();
         return new GoogleIdTokenVerifier(decoder, clientId, consumed);
     }
 

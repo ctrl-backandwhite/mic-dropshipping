@@ -184,7 +184,8 @@ public class YunFulfillmentClient {
         }
         Outcome outcome = parseOutcome(response);
         if (!outcome.success()) {
-            throw new WarehouseUnreachableException("getConsolidationOrderByCode respondió Failure: " + outcome.reason(), null);
+            throw new WarehouseUnreachableException(
+                    "getConsolidationOrderByCode respondió Failure: " + outcome.reason(), null);
         }
         return parseStatus(response.path("data"));
     }

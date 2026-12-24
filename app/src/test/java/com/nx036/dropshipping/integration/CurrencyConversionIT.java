@@ -174,8 +174,8 @@ class CurrencyConversionIT extends BaseIntegration {
 
         // El canónico USD es el MISMO en todas: la divisa es presentación, no negocio.
         for (String currency : List.of("EUR", "CNY", "SEK", "MXN", "PLN", "JPY")) {
-            assertThat(adminProductSheet(currency).get("retailUsd").decimalValue()).as("retailUsd con X-Currency=%s", currency)
-                    .isEqualByComparingTo("20.00");
+            assertThat(adminProductSheet(currency).get("retailUsd").decimalValue())
+                    .as("retailUsd con X-Currency=%s", currency).isEqualByComparingTo("20.00");
         }
     }
 
@@ -449,8 +449,7 @@ class CurrencyConversionIT extends BaseIntegration {
     @DisplayName("Cabecera X-Currency vacía, ausente o en minúsculas: se normaliza sin romper")
     void xCurrencyHeader_emptyAbsentOrLowercase() {
         // Ausente → USD por defecto.
-        assertThat(
-                json(get(DETAIL.replace("{id}", reference.id().toString()), null)).get("displayFormatted").asText())
+        assertThat(json(get(DETAIL.replace("{id}", reference.id().toString()), null)).get("displayFormatted").asText())
                 .isEqualTo("$20.00");
         // Vacía → USD por defecto (no revienta ni deja el importe a cero).
         assertThat(productSheetInCurrency("").get("displayFormatted").asText()).isEqualTo("$20.00");

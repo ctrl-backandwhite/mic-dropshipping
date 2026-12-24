@@ -19,7 +19,8 @@ package com.nx036.dropshipping.common.domain.enums;
  */
 public enum PaymentClientTarget {
 
-    WEB("web"), MOBILE("mobile");
+    WEB("web"),
+    MOBILE("mobile");
 
     private final String code;
 

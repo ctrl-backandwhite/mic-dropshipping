@@ -66,8 +66,7 @@ public class OrderChargeService {
 
     /** ¿Salió de la billetera el dinero de este pedido? Lo dice el libro, no el estado del pedido. */
     public boolean paidWithBalance(UUID orderId) {
-        return walletTransactionRepository.findByIdempotencyKey(WalletUseCase.orderChargeKey(orderId))
-                .isPresent();
+        return walletTransactionRepository.findByIdempotencyKey(WalletUseCase.orderChargeKey(orderId)).isPresent();
     }
 
     /**

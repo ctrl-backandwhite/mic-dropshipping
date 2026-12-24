@@ -3,12 +3,12 @@ package com.nx036.dropshipping.application.service;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nx036.dropshipping.api.mapper.ProductListFilters;
-import com.nx036.dropshipping.application.service.CartSuggestionService.ShippingEffect;
 import com.nx036.dropshipping.application.service.CartSuggestionService.Linea;
+import com.nx036.dropshipping.application.service.CartSuggestionService.ShippingEffect;
 import com.nx036.dropshipping.application.service.CartSuggestionService.Suggestion;
 import com.nx036.dropshipping.application.service.CartSuggestionService.Suggestions;
-import com.nx036.dropshipping.application.service.CatalogDutyBadgeService.DutyBadge;
 import com.nx036.dropshipping.application.service.CatalogDutyBadgeService.DeclaredLine;
+import com.nx036.dropshipping.application.service.CatalogDutyBadgeService.DutyBadge;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.domain.model.ShippingOption;
@@ -182,8 +182,8 @@ class CartSuggestionServiceTest {
                 rate - covered + duty, 0, 0, customs, covered, 0);
         ShippingOption opcion = new ShippingOption("FZZXR", "Ropa", rate, 5, 9, "YUNEXPRESS");
         return new CheckoutPreviewService.Preview(
-                new ShippingQuote(true, "ES", rate, "YUNEXPRESS", "Ropa", 5, 9, "EU", List.of(opcion)), subtotal, 0,
-                0, 0, 0, null, null, null, null, null, totales, null, null, null, List.of(), opcion, bag);
+                new ShippingQuote(true, "ES", rate, "YUNEXPRESS", "Ropa", 5, 9, "EU", List.of(opcion)), subtotal, 0, 0,
+                0, 0, null, null, null, null, null, totales, null, null, null, List.of(), opcion, bag);
     }
 
     private UUID producto(UUID id, int grams, int bag) {

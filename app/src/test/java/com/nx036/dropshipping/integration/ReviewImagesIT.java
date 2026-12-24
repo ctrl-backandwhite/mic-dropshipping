@@ -3,8 +3,8 @@ package com.nx036.dropshipping.integration;
 import com.nx036.dropshipping.application.usecase.CatalogUseCase;
 import com.nx036.dropshipping.config.BaseIntegration;
 import com.nx036.dropshipping.infrastructure.integration.storage.ImageCompressor;
-import com.nx036.dropshipping.infrastructure.integration.storage.TestPhotos;
 import com.nx036.dropshipping.infrastructure.integration.storage.ObjectStorageService;
+import com.nx036.dropshipping.infrastructure.integration.storage.TestPhotos;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -124,8 +124,7 @@ class ReviewImagesIT extends BaseIntegration {
                 .jsonPath("$.images.length()").isEqualTo(0);
         assertThat(filas("product_review")).isEqualTo(1);
         assertThat(filas("product_review_image")).isZero();
-        assertThat(
-                jdbcTemplate.queryForObject("SELECT review_count FROM product WHERE id = ?", Integer.class, product))
+        assertThat(jdbcTemplate.queryForObject("SELECT review_count FROM product WHERE id = ?", Integer.class, product))
                 .isEqualTo(1);
     }
 
@@ -285,8 +284,8 @@ class ReviewImagesIT extends BaseIntegration {
         }
         org.mockito.Mockito.clearInvocations(compressor);
 
-        multipart(product, "Bearer " + token, TestPhotos.jpeg(400, 300)).expectStatus().isEqualTo(429)
-                .expectHeader().exists("Retry-After").expectBody().jsonPath("$.code").isEqualTo("REVIEW_RATE_LIMITED");
+        multipart(product, "Bearer " + token, TestPhotos.jpeg(400, 300)).expectStatus().isEqualTo(429).expectHeader()
+                .exists("Retry-After").expectBody().jsonPath("$.code").isEqualTo("REVIEW_RATE_LIMITED");
 
         // Cortada en el filtro: ni se leyeron las fotos.
         verify(compressor, never()).dimensiones(any());
@@ -317,16 +316,14 @@ class ReviewImagesIT extends BaseIntegration {
 
         assertThat(jdbcTemplate.queryForObject("SELECT rating FROM product WHERE id = ?", java.math.BigDecimal.class,
                 product)).isEqualByComparingTo("5.00");
-        assertThat(
-                jdbcTemplate.queryForObject("SELECT review_count FROM product WHERE id = ?", Integer.class, product))
+        assertThat(jdbcTemplate.queryForObject("SELECT review_count FROM product WHERE id = ?", Integer.class, product))
                 .isEqualTo(1);
         client.get().uri(url(product)).exchange().expectBody().jsonPath("$.items.length()").isEqualTo(1);
 
         client.patch().uri("/api/admin/catalog/reviews/" + badOne)
                 .header("Authorization", "Bearer " + jwt.userToken("ADMIN")).contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"approved\":true}").exchange().expectStatus().isOk();
-        assertThat(
-                jdbcTemplate.queryForObject("SELECT review_count FROM product WHERE id = ?", Integer.class, product))
+        assertThat(jdbcTemplate.queryForObject("SELECT review_count FROM product WHERE id = ?", Integer.class, product))
                 .isEqualTo(2);
         // Ocultada u oculta, sigue contando como «ya reseñó»: ocultar no reabre el cupo del usuario.
         client.patch().uri("/api/admin/catalog/reviews/" + badOne)

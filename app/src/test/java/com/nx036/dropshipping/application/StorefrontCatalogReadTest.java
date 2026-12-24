@@ -73,8 +73,9 @@ class StorefrontCatalogReadTest {
                 .mock(com.nx036.dropshipping.application.service.PricingService.PricedAmount.class);
         org.mockito.Mockito.lenient().when(sale.displayAmount()).thenReturn(java.math.BigDecimal.ONE);
         org.mockito.Mockito.lenient()
-                .when(pricingService.priceFor(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(
-                        com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity.class)))
+                .when(pricingService.priceFor(org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(
+                                com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity.class)))
                 .thenReturn(sale);
     }
 

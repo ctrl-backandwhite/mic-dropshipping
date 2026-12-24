@@ -68,8 +68,7 @@ public class RejectionsBusConsumer {
             return;
         }
         String reason = trimToLength(reasonOf(message, record));
-        int anotados = products.markRejectedAtDestination(externalId, reason,
-                Instant.ofEpochMilli(record.timestamp()));
+        int anotados = products.markRejectedAtDestination(externalId, reason, Instant.ofEpochMilli(record.timestamp()));
         log.warn("Bus -> producto {} rechazado en destino ({} anotado): {}", externalId, anotados, reason);
     }
 

@@ -63,8 +63,7 @@ class PasswordPolicyTest {
         assertThat(limite).hasSize(128);
         long start = System.nanoTime();
         assertThatThrownBy(() -> policy.validate(limite)).isInstanceOf(BusinessException.class);
-        assertThat((System.nanoTime() - start) / 1_000_000).as("validar 128 caracteres sin mayúscula")
-                .isLessThan(200L);
+        assertThat((System.nanoTime() - start) / 1_000_000).as("validar 128 caracteres sin mayúscula").isLessThan(200L);
     }
 
     @Test

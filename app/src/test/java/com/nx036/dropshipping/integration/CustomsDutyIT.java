@@ -599,7 +599,8 @@ class CustomsDutyIT extends BaseIntegration {
         assertThat(previousOne.customsHandlingCents()).isEqualTo(entitlement);
         assertThat(previousOne.shippingCents()).isEqualTo(349 + entitlement);
         assertThat(previousOne.taxCents()).isEqualTo(ivaAl21(7_777 + 349 + entitlement));
-        assertThat(previousOne.totalCents(7_777)).isEqualTo(7_777 + 349 + entitlement + ivaAl21(7_777 + 349 + entitlement));
+        assertThat(previousOne.totalCents(7_777))
+                .isEqualTo(7_777 + 349 + entitlement + ivaAl21(7_777 + 349 + entitlement));
     }
 
     @Test
@@ -821,7 +822,6 @@ class CustomsDutyIT extends BaseIntegration {
         String normalized = statement.replaceAll("\\s+", " ").trim().toUpperCase(Locale.ROOT);
         return normalized.startsWith("INSERT INTO COUNTRY_CUSTOMS_RULE")
                 || normalized.startsWith("UPDATE COUNTRY_CUSTOMS_RULE")
-                || normalized.startsWith("INSERT INTO CURRENCY_RATE")
-                || normalized.startsWith("UPDATE CURRENCY_RATE");
+                || normalized.startsWith("INSERT INTO CURRENCY_RATE") || normalized.startsWith("UPDATE CURRENCY_RATE");
     }
 }

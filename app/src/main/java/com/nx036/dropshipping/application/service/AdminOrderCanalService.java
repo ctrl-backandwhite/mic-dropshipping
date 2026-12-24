@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.domain.enums.ParcelClass;
 import com.nx036.dropshipping.domain.enums.InadmissibleChannelReason;
-import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.LineType;
+import com.nx036.dropshipping.domain.enums.OrderStatus;
+import com.nx036.dropshipping.domain.enums.ParcelClass;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentItemEntity;
@@ -37,8 +37,7 @@ public class AdminOrderCanalService {
      * @param motivo      por qué no, o nulo si es admisible
      * @param detalle     el motivo escrito para una persona
      */
-    public record OrderChannel(LineType lineType, boolean admissible, InadmissibleChannelReason reason,
-            String detail) {
+    public record OrderChannel(LineType lineType, boolean admissible, InadmissibleChannelReason reason, String detail) {
     }
 
     /**
@@ -65,9 +64,9 @@ public class AdminOrderCanalService {
     @Transactional(readOnly = true)
     public List<OrderParcel> parcelsOf(Order order) {
         return parcels.findByOrderIdOrderBySequenceNoAsc(order.getId()).stream()
-                .map(b -> new OrderParcel(b.getSequenceNo(), b.getCarrier(), b.getProductCode(),
-                        b.getTrackingNumber(), b.getWaybillNumber(), b.getStatus(), b.getWeightGrams(),
-                        b.getDeclaredValueCents(), sameChannel(order, b, classOf(order, b))))
+                .map(b -> new OrderParcel(b.getSequenceNo(), b.getCarrier(), b.getProductCode(), b.getTrackingNumber(),
+                        b.getWaybillNumber(), b.getStatus(), b.getWeightGrams(), b.getDeclaredValueCents(),
+                        sameChannel(order, b, classOf(order, b))))
                 .toList();
     }
 

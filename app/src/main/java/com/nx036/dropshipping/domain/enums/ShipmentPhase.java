@@ -20,8 +20,12 @@ import java.util.Collection;
  */
 public enum ShipmentPhase {
 
-    EN_ALMACEN(0, null), EN_TRANSITO(1, "ORDER_SHIPPED"), EN_ADUANA(2, null), EN_DESTINO(3, null), EN_REPARTO(4,
-            "ORDER_OUT_FOR_DELIVERY"), ENTREGADO(7, "ORDER_DELIVERED"),
+    EN_ALMACEN(0, null),
+    EN_TRANSITO(1, "ORDER_SHIPPED"),
+    EN_ADUANA(2, null),
+    EN_DESTINO(3, null),
+    EN_REPARTO(4, "ORDER_OUT_FOR_DELIVERY"),
+    ENTREGADO(7, "ORDER_DELIVERED"),
     /** Algo va mal y alguien tiene que mirarlo. Fuera de la escala de avance: puede llegar en cualquier punto. */
     INCIDENCIA(-1, "ORDER_SHIPMENT_INCIDENT"),
     /** El paquete vuelve al origen. Terminal, y NO reembolsa solo: lo decide el administrador. */

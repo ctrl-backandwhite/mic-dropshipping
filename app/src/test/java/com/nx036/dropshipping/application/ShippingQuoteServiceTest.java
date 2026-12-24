@@ -231,8 +231,7 @@ class ShippingQuoteServiceTest {
         when(productRepository.findById(watchId)).thenReturn(Optional.of(reloj()));
         org.mockito.ArgumentCaptor<com.nx036.dropshipping.application.service.ParcelAggregator.ByClass> byClass = org.mockito.ArgumentCaptor
                 .forClass(com.nx036.dropshipping.application.service.ParcelAggregator.ByClass.class);
-        when(router.quoteMixed(eq("ES"), parcelsCaptor.capture(), byClass.capture(), anyList()))
-                .thenReturn(okQuote());
+        when(router.quoteMixed(eq("ES"), parcelsCaptor.capture(), byClass.capture(), anyList())).thenReturn(okQuote());
 
         service.quote("ES", List.of(new ShippingQuoteService.Line(bagId, null, 2),
                 new ShippingQuoteService.Line(watchId, null, 2)));
@@ -281,8 +280,9 @@ class ShippingQuoteServiceTest {
         when(productRepository.findById(watchId)).thenReturn(Optional.of(reloj()));
         org.springframework.test.util.ReflectionTestUtils.setField(service, "divisorVolumetrico", 0);
 
-        List<ParcelSpec> jointOnes = service.parcelsOf(List.of(new ShippingQuoteService.Line(bagId, null, 2),
-                new ShippingQuoteService.Line(watchId, null, 2)), false);
+        List<ParcelSpec> jointOnes = service.parcelsOf(
+                List.of(new ShippingQuoteService.Line(bagId, null, 2), new ShippingQuoteService.Line(watchId, null, 2)),
+                false);
 
         assertThat(jointOnes).as("sin volumétrico solo cuenta el peso real (820 g): un solo bulto").hasSize(1);
     }

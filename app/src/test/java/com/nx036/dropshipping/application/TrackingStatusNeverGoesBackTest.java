@@ -62,11 +62,10 @@ class TrackingStatusNeverGoesBackTest {
         orderRepository = mock(OrderRepository.class);
         provider = mock(YunExpressFulfillmentService.class);
         service = new FulfillmentService(orderRepository, mock(OrderTrackingEventRepository.class),
-                aSingleCarrier(provider), mock(UserRepository.class), mock(OrderEmailService.class),
-                new ObjectMapper(), mock(YunExpressEventCipher.class), mock(OpsAlertService.class),
-                mock(OrderShipmentRepository.class), mock(OrderShipmentItemRepository.class),
-                mock(TrackingViewMapper.class), readyPurchases(), mock(ShipmentPhaseNotifier.class),
-                mock(ShipmentIncidentService.class));
+                aSingleCarrier(provider), mock(UserRepository.class), mock(OrderEmailService.class), new ObjectMapper(),
+                mock(YunExpressEventCipher.class), mock(OpsAlertService.class), mock(OrderShipmentRepository.class),
+                mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class), readyPurchases(),
+                mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
 
         order = new Order();
         order.setId(UUID.randomUUID());

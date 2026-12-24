@@ -42,8 +42,8 @@ public final class StorefrontViews {
 
         /** La misma variante sin el identificador ni la foto del proveedor. */
         public VariantView withoutSource() {
-            return new VariantView(id, sku, null, title, price, stock, SupplierImage.onlyIfOurs(imageUrl),
-                    options, active);
+            return new VariantView(id, sku, null, title, price, stock, SupplierImage.onlyIfOurs(imageUrl), options,
+                    active);
         }
     }
 

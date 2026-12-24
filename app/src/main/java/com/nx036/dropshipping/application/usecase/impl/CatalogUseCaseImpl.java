@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application.usecase.impl;
 
 import com.github.slugify.Slugify;
-import com.nx036.dropshipping.api.dto.CatalogDtos.FailedBusAnnouncementView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.CustomsAuditView;
+import com.nx036.dropshipping.api.dto.CatalogDtos.FailedBusAnnouncementView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestCategoryRequest;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestImage;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestPriceTier;
@@ -35,21 +35,21 @@ import com.nx036.dropshipping.api.mapper.ProductBulkExportMapper;
 import com.nx036.dropshipping.application.service.BulkProductFields;
 import com.nx036.dropshipping.application.service.BulkProductRules;
 import com.nx036.dropshipping.application.service.BulkProductStructure;
+import com.nx036.dropshipping.application.service.CanonicalSize;
 import com.nx036.dropshipping.application.service.CatalogReindexRunner;
+import com.nx036.dropshipping.application.service.ChineseRomanizer;
 import com.nx036.dropshipping.application.service.CustomsDataCheck;
 import com.nx036.dropshipping.application.service.CustomsProfileService;
-import com.nx036.dropshipping.application.service.ProductSheetRejectedException;
-import com.nx036.dropshipping.application.service.VariantSignature;
-import com.nx036.dropshipping.application.service.VariantMeasures;
-import com.nx036.dropshipping.application.service.SheetOrigin;
 import com.nx036.dropshipping.application.service.ProductCountries;
 import com.nx036.dropshipping.application.service.ProductSeoMetadata;
-import com.nx036.dropshipping.application.service.ChineseRomanizer;
+import com.nx036.dropshipping.application.service.ProductSheetRejectedException;
 import com.nx036.dropshipping.application.service.ProductSlug;
+import com.nx036.dropshipping.application.service.SheetOrigin;
 import com.nx036.dropshipping.application.service.SupplierSourceUrl;
-import com.nx036.dropshipping.application.service.CanonicalSize;
 import com.nx036.dropshipping.application.service.SupplierText;
 import com.nx036.dropshipping.application.service.TranslatedText;
+import com.nx036.dropshipping.application.service.VariantMeasures;
+import com.nx036.dropshipping.application.service.VariantSignature;
 import com.nx036.dropshipping.application.usecase.CatalogUseCase;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
@@ -60,10 +60,10 @@ import com.nx036.dropshipping.common.application.service.Texts;
 import com.nx036.dropshipping.common.infrastructure.messaging.NexaTopics;
 import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
 import com.nx036.dropshipping.domain.enums.BusAnnouncementStatus;
-import com.nx036.dropshipping.domain.enums.VariantAxis;
 import com.nx036.dropshipping.domain.enums.MirrorStatus;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.domain.enums.ReviewSource;
+import com.nx036.dropshipping.domain.enums.VariantAxis;
 import com.nx036.dropshipping.domain.model.Product;
 import com.nx036.dropshipping.domain.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
@@ -585,8 +585,9 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                         continue;
                     }
                     String origen = v.imageSourceUrl() != null ? v.imageSourceUrl() : mainImageUrl;
-                    opt.getValues().add(VariantValueEntity.builder().option(opt).valueZh(v.valueZh())
-                            .position(v.position()).imageSourceUrl(origen).imageCdnUrl(alreadyCopied.get(origen)).build());
+                    opt.getValues()
+                            .add(VariantValueEntity.builder().option(opt).valueZh(v.valueZh()).position(v.position())
+                                    .imageSourceUrl(origen).imageCdnUrl(alreadyCopied.get(origen)).build());
                 }
             }
             product.getVariantOptions().add(opt);
@@ -730,7 +731,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         if (req.priceTiers() == null) {
             return;
         }
-        List<ProductPriceTierEntity> previousOnes = priceTierRepository.findByProductIdOrderByMinQtyAsc(product.getId());
+        List<ProductPriceTierEntity> previousOnes = priceTierRepository
+                .findByProductIdOrderByMinQtyAsc(product.getId());
         // Los recargos que YA tenían, por tramo, antes de borrarlos.
         //
         // Se guardan porque esto borra y recrea: el scraper no manda recargo de tramo —y hace
@@ -1313,8 +1315,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             actualizados = jdbcTemplate.update(
                     "UPDATE product SET " + sets + ", updated_at = now() WHERE category_id = ?", args.toArray());
         } else {
-            actualizados = jdbcTemplate.update("UPDATE product SET " + sets + ", updated_at = now()",
-                    values.toArray());
+            actualizados = jdbcTemplate.update("UPDATE product SET " + sets + ", updated_at = now()", values.toArray());
         }
         // Las bolsas son componentes de lo que paga el cliente: los productos certificados afectados se
         // re-anuncian al bus para que el cambio llegue al destino (el export del bus las lleva).
@@ -1593,8 +1594,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                 .titleZh(src.getTitleZh() + " (copy)").shortDescriptionZh(src.getShortDescriptionZh())
                 .descriptionZh(src.getDescriptionZh()).brand(src.getBrand()).moq(src.getMoq())
                 .basePrice(src.getBasePrice()).currency(src.getCurrency()).supplier(src.getSupplier())
-                .category(src.getCategory()).status(ProductStatus.DRAFT).slug(ProductSlug.de(src.getTitleZh()))
-                .build();
+                .category(src.getCategory()).status(ProductStatus.DRAFT).slug(ProductSlug.de(src.getTitleZh())).build();
         ProductEntity saved = productJpaRepository.save(copy);
         for (ProductTranslationEntity tr : src.getTranslations()) {
             saved.getTranslations()
@@ -2298,15 +2298,17 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * completaba el perfil de la categoría; en ese caso basta con que el perfil la tenga.
      */
     private void requireCustomsAtDestination(BulkProductDtoIn sheet, SheetOrigin origen) {
-        List<CustomsDataCheck.CustomsField> missingOnes = new ArrayList<>(CustomsDataCheck.missingInProductSheet(sheet));
+        List<CustomsDataCheck.CustomsField> missingOnes = new ArrayList<>(
+                CustomsDataCheck.missingInProductSheet(sheet));
         if (!origen.receivedPrevails() && missingOnes.contains(CustomsDataCheck.CustomsField.HS_CODE)
                 && customsProfileService.resolve(sheet.getCategorySlug())
                         .filter(profile -> Texts.has(profile.getHsCode())).isPresent()) {
             missingOnes.remove(CustomsDataCheck.CustomsField.HS_CODE);
         }
         if (!missingOnes.isEmpty()) {
-            throw new ProductSheetRejectedException(sheet.getExternalId(), ProductSheetRejectedException.INCOMPLETE_CUSTOMS + ": "
-                    + CustomsDataCheck.describe(String.valueOf(sheet.getExternalId()), missingOnes));
+            throw new ProductSheetRejectedException(sheet.getExternalId(),
+                    ProductSheetRejectedException.INCOMPLETE_CUSTOMS + ": "
+                            + CustomsDataCheck.describe(String.valueOf(sheet.getExternalId()), missingOnes));
         }
     }
 
@@ -2318,7 +2320,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * aquí lo ausente se conserva. El peso tiene que venir: la carga reconstruye las variantes.
      */
     private void requireCustomsOnLoad(BulkProductDtoIn sheet, String externalId, String categorySlug) {
-        List<CustomsDataCheck.CustomsField> missingOnes = new ArrayList<>(CustomsDataCheck.missingInProductSheet(sheet));
+        List<CustomsDataCheck.CustomsField> missingOnes = new ArrayList<>(
+                CustomsDataCheck.missingInProductSheet(sheet));
         missingOnes.remove(CustomsDataCheck.CustomsField.ORIGIN_COUNTRY); // ausente es China: lo pone la carga
         if (missingOnes.contains(CustomsDataCheck.CustomsField.HS_CODE) && (customsProfileService.resolve(categorySlug)
                 .filter(profile -> Texts.has(profile.getHsCode())).isPresent()
@@ -3321,8 +3324,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             withThatName = supplierRepository.findByNameZh(name).stream().findFirst().or(
                     () -> supplierRepository.findFirstByNameIgnoreCase(latino).filter(s -> !Texts.has(s.getNameZh())));
         }
-        return withThatName.map(SupplierEntity::getId)
-                .orElseGet(() -> createSupplier(supplierIdByName(name), name));
+        return withThatName.map(SupplierEntity::getId).orElseGet(() -> createSupplier(supplierIdByName(name), name));
     }
 
     /** «NAME-» y el nombre; dos fábricas homófonas romanizan igual y no pueden compartirlo. */
@@ -3383,8 +3385,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         List<String> unmarked = new ArrayList<>();
         List<String> orders = externalIds == null
                 ? List.of()
-                : externalIds.stream().filter(Texts::has).distinct().limit(ReanunciarAlBusDtoIn.MAX_PER_CALL)
-                        .toList();
+                : externalIds.stream().filter(Texts::has).distinct().limit(ReanunciarAlBusDtoIn.MAX_PER_CALL).toList();
         for (int i = 0; i < orders.size(); i += REANNOUNCE_BATCH) {
             List<String> batch = orders.subList(i, Math.min(i + REANNOUNCE_BATCH, orders.size()));
             Set<String> verificados = new HashSet<>(productJpaRepository.externalIdsVerificados(batch));

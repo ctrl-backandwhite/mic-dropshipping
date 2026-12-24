@@ -116,8 +116,7 @@ class PurchaseEndToEndIT extends BaseIntegration {
     private static final long INITIAL_BALANCE_CENTS = 100_000L;
 
     /** Asunto del único correo por paso intermedio que recibe el comprador: «en reparto». */
-    private static final List<String> TRACKING_NOTICES = List
-            .of(ShipmentPhaseMessage.OUT_FOR_DELIVERY.title("es"));
+    private static final List<String> TRACKING_NOTICES = List.of(ShipmentPhaseMessage.OUT_FOR_DELIVERY.title("es"));
 
     /* ---------- Lo que devuelve el transportista doblado ---------- */
 
@@ -244,8 +243,7 @@ class PurchaseEndToEndIT extends BaseIntegration {
                 .isEqualTo(CHOSEN_CHANNEL);
         assertThat(balanceBefore - customerBalance())
                 .as("del monedero sale EXACTAMENTE el total del pedido, ni un céntimo más").isEqualTo(TOTAL_CENTS);
-        assertThat(customerEmailSubjects())
-                .as("el pago con saldo cobra en el acto: su primer correo ya es la factura")
+        assertThat(customerEmailSubjects()).as("el pago con saldo cobra en el acto: su primer correo ya es la factura")
                 .contains("Factura " + order.get("orderNumber").asText());
 
         // 4 · El administrador ve en su cola qué hay que comprarle al proveedor.
@@ -389,8 +387,8 @@ class PurchaseEndToEndIT extends BaseIntegration {
     /** Guía dada de alta: el paquete existe en el sistema del transportista pero no se ha movido. */
     private static TrackingSnapshot registered() {
         return new TrackingSnapshot(OrderStatus.FORWARDED,
-                List.of(paso(OrderStatus.FORWARDED, STEP_REGISTRATION, "Dongguan, CN", 0, ShipmentPhase.EN_ALMACEN)), false,
-                ShipmentPhase.EN_ALMACEN, List.of());
+                List.of(paso(OrderStatus.FORWARDED, STEP_REGISTRATION, "Dongguan, CN", 0, ShipmentPhase.EN_ALMACEN)),
+                false, ShipmentPhase.EN_ALMACEN, List.of());
     }
 
     /** El transportista ya lo lleva encima y el paquete ha llegado al país de destino. */
@@ -416,8 +414,8 @@ class PurchaseEndToEndIT extends BaseIntegration {
     /** Un paso ocurrido hace {@code hace} horas, para que el timeline salga en orden cronológico. */
     private static TrackingStep paso(OrderStatus status, String descripcion, String lugar, int issuedLongAgo,
             ShipmentPhase phase) {
-        return new TrackingStep(status, descripcion, lugar, Instant.now().minus(24L - issuedLongAgo, ChronoUnit.HOURS), phase,
-                null);
+        return new TrackingStep(status, descripcion, lugar, Instant.now().minus(24L - issuedLongAgo, ChronoUnit.HOURS),
+                phase, null);
     }
 
     private void returnTraceability(TrackingSnapshot snapshot) {
@@ -543,7 +541,8 @@ class PurchaseEndToEndIT extends BaseIntegration {
     }
 
     private String purchaseStatus(UUID purchaseId) {
-        return jdbcTemplate.queryForObject("SELECT status FROM supplier_purchase WHERE id = ?", String.class, purchaseId);
+        return jdbcTemplate.queryForObject("SELECT status FROM supplier_purchase WHERE id = ?", String.class,
+                purchaseId);
     }
 
     private int intOf(String sql, UUID id) {
@@ -628,8 +627,10 @@ class PurchaseEndToEndIT extends BaseIntegration {
     }
 
     private void insertTranslation(UUID productId, String language, String titulo) {
-        jdbcTemplate.update("INSERT INTO product_translation (id, product_id, language, title, created_at,"
-                + " updated_at) VALUES (gen_random_uuid(), ?, ?, ?, now(), now())", productId, language, titulo);
+        jdbcTemplate.update(
+                "INSERT INTO product_translation (id, product_id, language, title, created_at,"
+                        + " updated_at) VALUES (gen_random_uuid(), ?, ?, ?, now(), now())",
+                productId, language, titulo);
     }
 
     private void insertVat(String pais, int rateBps) {

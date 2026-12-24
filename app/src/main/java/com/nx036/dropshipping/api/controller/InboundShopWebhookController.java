@@ -120,7 +120,9 @@ public class InboundShopWebhookController implements InboundShopWebhookApi {
 
     /** La columna admite 120 caracteres; recortar sin más haría iguales dos referencias distintas. */
     private static String fittingReference(String reference) {
-        return reference.length() <= MAX_REFERENCE ? reference : fingerprint(reference.getBytes(StandardCharsets.UTF_8));
+        return reference.length() <= MAX_REFERENCE
+                ? reference
+                : fingerprint(reference.getBytes(StandardCharsets.UTF_8));
     }
 
     private static String fingerprint(byte[] content) {

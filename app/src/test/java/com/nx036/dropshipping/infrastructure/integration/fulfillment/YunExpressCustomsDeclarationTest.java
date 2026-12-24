@@ -58,8 +58,8 @@ class YunExpressCustomsDeclarationTest {
     void stillDetectsTheOtherCustomsGaps() {
         ParcelDeclaration sinPartida = new ParcelDeclaration("Watch", "手表", null, "none", "CN", 1, 12.5, "USD", 0.3,
                 null, null, null, "SKU-2", null, null, null);
-        ParcelDeclaration withoutWeightOrValue = new ParcelDeclaration("Watch", "手表", "9102190000", "none", "CN", 1, 0.0,
-                "USD", 0.0, null, null, null, "SKU-3", null, null, null);
+        ParcelDeclaration withoutWeightOrValue = new ParcelDeclaration("Watch", "手表", "9102190000", "none", "CN", 1,
+                0.0, "USD", 0.0, null, null, null, "SKU-3", null, null, null);
 
         assertThat(service.customsGaps(List.of(sinPartida))).anyMatch(g -> g.startsWith("sin partida arancelaria"));
         assertThat(service.customsGaps(List.of(withoutWeightOrValue))).anyMatch(g -> g.startsWith("sin peso unitario"))

@@ -1,12 +1,12 @@
 package com.nx036.dropshipping.infrastructure;
 
 import com.nx036.dropshipping.application.service.StartupWarmup;
-import java.beans.Introspector;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.core.io.FileSystemResource;
 
+import java.beans.Introspector;
 import java.nio.file.Path;
 import java.util.Properties;
 
@@ -43,7 +43,8 @@ class ReadinessProbeTest {
         // sus precios, con un tope (120 s) y aceptando igual si falla, así que no puede sacar de rotación a las
         // réplicas que ya sirven ni dejar a ninguna fuera para siempre. Sin él, cada despliegue dejaba la
         // tienda en pods fríos durante minutos.
-        assertThat(readiness).as("grupo readiness de application.yml").isEqualTo("db," + Introspector.decapitalize(StartupWarmup.class.getSimpleName()));
+        assertThat(readiness).as("grupo readiness de application.yml")
+                .isEqualTo("db," + Introspector.decapitalize(StartupWarmup.class.getSimpleName()));
     }
 
     @Test

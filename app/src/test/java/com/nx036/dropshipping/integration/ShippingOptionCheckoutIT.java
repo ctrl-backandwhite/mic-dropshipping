@@ -150,8 +150,7 @@ class ShippingOptionCheckoutIT extends BaseIntegration {
         int expensiveVat = textCents(cara.get("taxFormatted").asText());
         assertThat(cheapVat).isEqualTo(ivaDe(UNIT_CENTS + CHEAP_FREIGHT));
         assertThat(expensiveVat).isEqualTo(ivaDe(UNIT_CENTS + EXPENSIVE_FREIGHT));
-        assertThat(textCents(cara.get("totalFormatted").asText())
-                - textCents(cheap.get("totalFormatted").asText()))
+        assertThat(textCents(cara.get("totalFormatted").asText()) - textCents(cheap.get("totalFormatted").asText()))
                 .as("la diferencia de total es la del porte MÁS su impuesto")
                 .isEqualTo(EXPENSIVE_FREIGHT - CHEAP_FREIGHT + (expensiveVat - cheapVat));
     }

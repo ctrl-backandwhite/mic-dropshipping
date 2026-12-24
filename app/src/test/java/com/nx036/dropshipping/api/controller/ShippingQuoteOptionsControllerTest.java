@@ -7,9 +7,9 @@ import com.nx036.dropshipping.application.service.CustomsValuationService.Custom
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.ShippingQuoteService;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.domain.enums.LineType;
 import com.nx036.dropshipping.domain.enums.NoShippingReason;
 import com.nx036.dropshipping.domain.enums.TaxMode;
-import com.nx036.dropshipping.domain.enums.LineType;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
@@ -133,9 +133,9 @@ class ShippingQuoteOptionsControllerTest {
                 customs);
         when(checkoutPreview.compute(anyString(), nullable(String.class), any(), nullable(java.util.UUID.class),
                 nullable(String.class), nullable(String.class), nullable(String.class)))
-                .thenReturn(new CheckoutPreviewService.Preview(withoutChannel, 1000, 0, 0, 0, 0, new BigDecimal("10.00"),
-                        BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("10.00"), totals, null, null,
-                        null, List.of(), null, 0));
+                .thenReturn(new CheckoutPreviewService.Preview(withoutChannel, 1000, 0, 0, 0, 0,
+                        new BigDecimal("10.00"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                        new BigDecimal("10.00"), totals, null, null, null, List.of(), null, 0));
 
         ShippingQuoteController.QuoteResponse res = quote(null);
 
@@ -173,8 +173,8 @@ class ShippingQuoteOptionsControllerTest {
         CustomsValuation customs = new CustomsValuation("ES", TaxMode.DDP, 1000, false, null, 0, false, "150 EUR",
                 true);
         int spent = Math.min(bag, 785);
-        CheckoutTotalsService.CheckoutTotals totals = new CheckoutTotalsService.CheckoutTotals(785, 0, 785 - spent,
-                375, 2100, customs, spent, 0);
+        CheckoutTotalsService.CheckoutTotals totals = new CheckoutTotalsService.CheckoutTotals(785, 0, 785 - spent, 375,
+                2100, customs, spent, 0);
         when(checkoutPreview.compute(anyString(), nullable(String.class), any(), nullable(java.util.UUID.class),
                 nullable(String.class), nullable(String.class), nullable(String.class)))
                 .thenReturn(new CheckoutPreviewService.Preview(quote, 1000, 0, 785 - spent, 375, 2100,

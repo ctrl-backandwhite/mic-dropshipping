@@ -17,7 +17,10 @@ import lombok.NoArgsConstructor;
 public class OrderPaymentIntentDtoIn {
 
     public enum Method {
-        WALLET, CARD, PAYPAL, USDT
+        WALLET,
+        CARD,
+        PAYPAL,
+        USDT
     }
 
     @NotNull

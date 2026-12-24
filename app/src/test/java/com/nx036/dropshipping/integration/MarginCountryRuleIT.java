@@ -104,8 +104,8 @@ class MarginCountryRuleIT extends BaseIntegration {
     void withoutCountryHeaderTheGlobalOneApplies() {
         // Es el caso del robot de indexación y del cliente que llega sin proxy geolocalizador: nunca puede
         // quedarse sin precio ni caer en la regla de un país que no es el suyo.
-        client.get().uri(PRODUCT_SHEET, product).exchange().expectStatus().isOk().expectBody().jsonPath("$.displayFormatted")
-                .isEqualTo(REST_OF_WORLD_PRICE);
+        client.get().uri(PRODUCT_SHEET, product).exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.displayFormatted").isEqualTo(REST_OF_WORLD_PRICE);
     }
 
     @Test
@@ -159,8 +159,9 @@ class MarginCountryRuleIT extends BaseIntegration {
         // La regla de negocio —manda a dónde se ENVÍA, no desde dónde se navega— NO se pierde: para quien
         // ha entrado, el país sale de `users.country`, que es el de registro y va por delante de las dos
         // cabeceras. Lo que ya no se acepta es la palabra del navegador de un anónimo.
-        client.get().uri(PRODUCT_SHEET, product).header(PricingCountryFilter.HEADER_COUNTRY, "MX").header(CDN_HEADER, "ES")
-                .exchange().expectStatus().isOk().expectBody().jsonPath("$.displayFormatted").isEqualTo(EU_PRICE);
+        client.get().uri(PRODUCT_SHEET, product).header(PricingCountryFilter.HEADER_COUNTRY, "MX")
+                .header(CDN_HEADER, "ES").exchange().expectStatus().isOk().expectBody().jsonPath("$.displayFormatted")
+                .isEqualTo(EU_PRICE);
     }
 
     /* ==================================================================================

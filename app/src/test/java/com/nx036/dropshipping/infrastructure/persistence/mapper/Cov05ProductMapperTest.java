@@ -268,8 +268,8 @@ class Cov05ProductMapperTest {
         authenticateAs("ADMIN");
         ProductEntity p = product();
         p.getVariants().add(variant(true, 5));
-        PricedAmount expensive = new PricedAmount(null, null, new BigDecimal("16.00"), "EUR", "€", "16,00 €", null, null,
-                null, null, null, "12,00 €", "1,20 €", "1,80 €");
+        PricedAmount expensive = new PricedAmount(null, null, new BigDecimal("16.00"), "EUR", "€", "16,00 €", null,
+                null, null, null, null, "12,00 €", "1,20 €", "1,80 €");
         when(pricingService.priceFor(any(ProductEntity.class), any(ProductVariantEntity.class))).thenReturn(expensive);
 
         VariantView v = mapper.toDetail(p, "es", List.of()).variants().getFirst();
@@ -411,8 +411,8 @@ class Cov05ProductMapperTest {
         VariantValueEntity color = VariantValueEntity.builder().valueZh("黑色").value("黑色")
                 .translations(new ArrayList<>()).build();
         color.getTranslations().add(VariantValueTranslationEntity.builder().language("es").value("Negro").build());
-        VariantValueEntity sizeValue = VariantValueEntity.builder().valueZh("L").value("L").translations(new ArrayList<>())
-                .build();
+        VariantValueEntity sizeValue = VariantValueEntity.builder().valueZh("L").value("L")
+                .translations(new ArrayList<>()).build();
         sizeValue.getTranslations().add(VariantValueTranslationEntity.builder().language("es").value("L").build());
         p.getVariantOptions().add(VariantOptionEntity.builder().nameZh("Color").position(0)
                 .values(new ArrayList<>(List.of(color))).build());

@@ -70,8 +70,7 @@ class AppUpdateAnnouncerTest {
     @Test
     void anUnknownOrNullLanguageFallsBackToSpanish() {
         when(versiones.get("android")).thenReturn(new AppVersion("android", 9, 0, "https://x.test/a"));
-        when(devices.desactualizados("android", 9))
-                .thenReturn(List.of(dispositivo(null, 1), dispositivo("xx", 1)));
+        when(devices.desactualizados("android", 9)).thenReturn(List.of(dispositivo(null, 1), dispositivo("xx", 1)));
         when(sender.splitByDevices(any(), anyString(), anyString(), any())).thenReturn(2);
 
         announcer.announce("android");

@@ -269,8 +269,7 @@ class CustomerJourneyIT extends BaseIntegration {
                                 .isEqualTo(400)),
 
                 paso("Activar con un código VACÍO se rechaza por validación",
-                        () -> assertThat(
-                                call(HttpMethod.POST, "/api/auth/activate", null, Map.of("code", "")).status())
+                        () -> assertThat(call(HttpMethod.POST, "/api/auth/activate", null, Map.of("code", "")).status())
                                 .isEqualTo(400)),
 
                 paso("Con el código real la cuenta queda activa y el código se consume", () -> {
@@ -331,8 +330,7 @@ class CustomerJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Las rutas privadas de /api/me sí exigen token: sin él, 401",
-                        () -> assertThat(call(HttpMethod.GET, "/api/me/orders", null, null).status())
-                                .isEqualTo(401)));
+                        () -> assertThat(call(HttpMethod.GET, "/api/me/orders", null, null).status()).isEqualTo(401)));
     }
 
     /* ── 3. Doble factor: alta, comprobación y baja ─────────────────────────────────────────────── */
@@ -448,8 +446,8 @@ class CustomerJourneyIT extends BaseIntegration {
 
                 paso("Regenerar los códigos de respaldo invalida el juego anterior", () -> {
                     // Con la sesión no basta, ni recién abierta: quien la robe se llevaría diez llaves nuevas.
-                    assertThat(call(HttpMethod.POST, "/api/me/2fa/backup-codes/regenerate", customerToken, null)
-                            .body().get("code").asText()).isEqualTo("REAUTH_REQUIRED");
+                    assertThat(call(HttpMethod.POST, "/api/me/2fa/backup-codes/regenerate", customerToken, null).body()
+                            .get("code").asText()).isEqualTo("REAUTH_REQUIRED");
                     Reply r = call(HttpMethod.POST, "/api/me/2fa/backup-codes/regenerate", customerToken,
                             Map.of("password", PASSWORD));
                     assertThat(r.status()).isEqualTo(200);
@@ -467,10 +465,8 @@ class CustomerJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Con su contraseña, la baja del doble factor sí se completa", () -> {
-                    assertThat(
-                            call(HttpMethod.POST, "/api/me/2fa/disable", customerToken, Map.of("password", PASSWORD))
-                                    .status())
-                            .isEqualTo(204);
+                    assertThat(call(HttpMethod.POST, "/api/me/2fa/disable", customerToken, Map.of("password", PASSWORD))
+                            .status()).isEqualTo(204);
                     assertThat(call(HttpMethod.GET, "/api/me/2fa/status", customerToken, null).body().get("enabled")
                             .asBoolean()).isFalse();
                     assertThat(integerInDb("SELECT count(*) FROM totp_secret WHERE user_id = ?", customerId))
@@ -524,23 +520,20 @@ class CustomerJourneyIT extends BaseIntegration {
                 }),
 
                 paso("La segunda página del listado viene vacía pero con el total correcto", () -> {
-                    Reply r = call(HttpMethod.GET, "/api/catalog/products?lang=es&page=1&size=24", customerToken,
-                            null);
+                    Reply r = call(HttpMethod.GET, "/api/catalog/products?lang=es&page=1&size=24", customerToken, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("items")).isEmpty();
                     assertThat(r.body().get("totalElements").asInt()).isEqualTo(1);
                 }),
 
                 paso("Buscar por una palabra del título encuentra el producto", () -> {
-                    Reply r = call(HttpMethod.GET, "/api/catalog/products?lang=es&q=camiseta", customerToken,
-                            null);
+                    Reply r = call(HttpMethod.GET, "/api/catalog/products?lang=es&q=camiseta", customerToken, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("totalElements").asInt()).isEqualTo(1);
                 }),
 
                 paso("Buscar una palabra que no existe devuelve un listado vacío, no un error", () -> {
-                    Reply r = call(HttpMethod.GET, "/api/catalog/products?lang=es&q=zzzznoexiste", customerToken,
-                            null);
+                    Reply r = call(HttpMethod.GET, "/api/catalog/products?lang=es&q=zzzznoexiste", customerToken, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("totalElements").asInt()).isZero();
                 }),
@@ -557,8 +550,7 @@ class CustomerJourneyIT extends BaseIntegration {
                 }),
 
                 paso("La ficha del producto trae su variante y el mismo precio que el listado", () -> {
-                    Reply r = call(HttpMethod.GET, "/api/catalog/products/" + productSlug + "?lang=es", null,
-                            null);
+                    Reply r = call(HttpMethod.GET, "/api/catalog/products/" + productSlug + "?lang=es", null, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("slug").asText()).isEqualTo(productSlug);
                     assertThat(r.body().get("moq").asInt()).isEqualTo(1);
@@ -572,8 +564,7 @@ class CustomerJourneyIT extends BaseIntegration {
                 paso("La ficha NO le filtra al cliente el coste, el margen ni el desglose del precio", () -> {
                     // Es lo que separa el precio de venta de la información interna: coste de compra,
                     // porcentaje de margen y descomposición base/IVA/envío son solo para administración.
-                    Reply r = call(HttpMethod.GET, "/api/catalog/products/" + productSlug + "?lang=es", null,
-                            null);
+                    Reply r = call(HttpMethod.GET, "/api/catalog/products/" + productSlug + "?lang=es", null, null);
                     for (String internalField : List.of("costUsd", "retailUsd", "appliedMarginPercent", "baseFormatted",
                             "margenInternoFormatted", "shippingFormatted")) {
                         assertThat(r.body().get(internalField).isNull())
@@ -581,11 +572,9 @@ class CustomerJourneyIT extends BaseIntegration {
                     }
                 }),
 
-                paso("Una ficha con un identificador inventado responde 404",
-                        () -> assertThat(
-                                call(HttpMethod.GET, "/api/catalog/products/no-existe-este-slug?lang=es", null, null)
-                                        .status())
-                                .isEqualTo(404)));
+                paso("Una ficha con un identificador inventado responde 404", () -> assertThat(
+                        call(HttpMethod.GET, "/api/catalog/products/no-existe-este-slug?lang=es", null, null).status())
+                        .isEqualTo(404)));
     }
 
     /* ── 5. Favoritos (la lista "para más tarde" que sí existe) ─────────────────────────────────── */
@@ -613,8 +602,8 @@ class CustomerJourneyIT extends BaseIntegration {
 
                     Reply lista = call(HttpMethod.GET, "/api/me/favorites?lang=es", customerToken, null);
                     assertThat(lista.body().get("totalElements").asInt()).isEqualTo(1);
-                    exactAmount("precio en la lista de favoritos",
-                            lista.body().get("items").get(0).get("displayPrice"), "32.50");
+                    exactAmount("precio en la lista de favoritos", lista.body().get("items").get(0).get("displayPrice"),
+                            "32.50");
                 }),
 
                 paso("Los favoritos de otro cliente no se mezclan con los suyos", () -> {
@@ -724,15 +713,13 @@ class CustomerJourneyIT extends BaseIntegration {
                 paso("Guardar CERO unidades se rechaza por validación", () -> {
                     Map<String, Object> cero = savedLine(1);
                     cero.put("quantity", 0);
-                    assertThat(call(HttpMethod.PUT, "/api/me/saved-cart", customerToken, cero).status())
-                            .isEqualTo(400);
+                    assertThat(call(HttpMethod.PUT, "/api/me/saved-cart", customerToken, cero).status()).isEqualTo(400);
                 }),
 
                 paso("Guardar una unidad por encima del tope (100.001) se rechaza por validación", () -> {
                     Map<String, Object> past = savedLine(1);
                     past.put("quantity", 100_001);
-                    assertThat(call(HttpMethod.PUT, "/api/me/saved-cart", customerToken, past).status())
-                            .isEqualTo(400);
+                    assertThat(call(HttpMethod.PUT, "/api/me/saved-cart", customerToken, past).status()).isEqualTo(400);
                 }),
 
                 paso("Guardar un producto que no existe responde 404", () -> {
@@ -746,8 +733,7 @@ class CustomerJourneyIT extends BaseIntegration {
                 paso("Al entrar, el carrito del invitado se FUNDE con lo que ya tenía guardado", () -> {
                     // Es el caso real: navegaba sin sesión, tenía una unidad en el carrito local y al
                     // identificarse no puede perderla ni pisar lo que ya había guardado: se suman.
-                    Reply r = call(HttpMethod.POST, "/api/me/saved-cart/merge", customerToken,
-                            List.of(savedLine(2)));
+                    Reply r = call(HttpMethod.POST, "/api/me/saved-cart/merge", customerToken, List.of(savedLine(2)));
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body()).hasSize(1);
                     assertThat(r.body().get(0).get("quantity").asInt()).as("3 + 2 = 5").isEqualTo(5);
@@ -766,8 +752,8 @@ class CustomerJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Quita el guardado y la lista se queda vacía", () -> {
-                    Reply r = call(HttpMethod.DELETE,
-                            "/api/me/saved-cart/" + productId + "?variantId=" + variantId, customerToken, null);
+                    Reply r = call(HttpMethod.DELETE, "/api/me/saved-cart/" + productId + "?variantId=" + variantId,
+                            customerToken, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body()).isEmpty();
                     assertThat(integerInDb("SELECT count(*) FROM saved_cart_item WHERE user_id = ?", customerId))
@@ -775,9 +761,10 @@ class CustomerJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Quitarlo otra vez no falla (idempotente)",
-                        () -> assertThat(call(HttpMethod.DELETE,
-                                "/api/me/saved-cart/" + productId + "?variantId=" + variantId, customerToken, null)
-                                .status()).isEqualTo(200)));
+                        () -> assertThat(
+                                call(HttpMethod.DELETE, "/api/me/saved-cart/" + productId + "?variantId=" + variantId,
+                                        customerToken, null).status())
+                                .isEqualTo(200)));
     }
 
     /* ── 7. Envío por país ──────────────────────────────────────────────────────────────────────── */
@@ -799,8 +786,8 @@ class CustomerJourneyIT extends BaseIntegration {
         }),
 
                 paso("Cotiza a Estados Unidos con California: la tasa se resuelve por REGIÓN", () -> {
-                    Reply r = call(HttpMethod.POST, "/api/shipping/quote", customerToken, Map.of("country", "US",
-                            "region", "CA", "items", List.of(linea(productId, variantId, 2))));
+                    Reply r = call(HttpMethod.POST, "/api/shipping/quote", customerToken,
+                            Map.of("country", "US", "region", "CA", "items", List.of(linea(productId, variantId, 2))));
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("supported").asBoolean()).isTrue();
                     // Estados Unidos: 7,99 fijos + 4,50/kg, sin regla aduanera → 799 + 450 = 1.249.
@@ -870,8 +857,8 @@ class CustomerJourneyIT extends BaseIntegration {
                     Map<String, Object> earlyClick = new LinkedHashMap<>();
                     earlyClick.put("ref", codigo);
                     earlyClick.put("visitorToken", null);
-                    assertThat(call(HttpMethod.POST, "/api/affiliate/track", null, earlyClick).body()
-                            .get("attributed").asBoolean()).as("un afiliado sin aprobar no atribuye").isFalse();
+                    assertThat(call(HttpMethod.POST, "/api/affiliate/track", null, earlyClick).body().get("attributed")
+                            .asBoolean()).as("un afiliado sin aprobar no atribuye").isFalse();
 
                     UUID affiliateId = UUID.fromString(alta.body().get("id").asText());
                     assertThat(call(HttpMethod.POST, "/api/admin/affiliates/" + affiliateId + "/status", tokenAdmin,
@@ -1074,8 +1061,7 @@ class CustomerJourneyIT extends BaseIntegration {
                             "couponCode", "CERTPEOR", "items", List.of(linea(productId, variantId, 2))));
                     assertThat(r.body().get("discountCents").asInt())
                             .as("ni 975 (suma) ni 325 (cupón): manda el mejor de los dos").isEqualTo(650);
-                    assertThat(r.body().get("couponError").asText())
-                            .isEqualTo("Ya tienes un descuento mejor aplicado");
+                    assertThat(r.body().get("couponError").asText()).isEqualTo("Ya tienes un descuento mejor aplicado");
                     jdbcTemplate.update(
                             "UPDATE affiliate_attribution SET referred_user_id = NULL" + " WHERE referred_user_id = ?",
                             customerId);
@@ -1109,8 +1095,7 @@ class CustomerJourneyIT extends BaseIntegration {
                     // Base imponible = 6.500 + 849 de porte + 250 de despacho = 7.599: el despacho cobrado al
                     // comprador es contraprestación y grava (anexo de la Comisión, 6-oct-2026).
                     // Impuesto = 7.599 × 2.100 / 10.000 = 1.595,79 → 1.596 al céntimo más cercano.
-                    int taxableBase = UNIT_CENTS * 2 + BASE_SHIPPING_CENTS + SHIPPING_PER_KG_CENTS
-                            + CLEARANCE_ES_CENTS;
+                    int taxableBase = UNIT_CENTS * 2 + BASE_SHIPPING_CENTS + SHIPPING_PER_KG_CENTS + CLEARANCE_ES_CENTS;
                     assertThat(taxableBase).isEqualTo(7599);
                     int tax = Math.round(taxableBase * IVA_ES_BPS / 10000.0f);
                     assertThat(tax).isEqualTo(1596);
@@ -1125,8 +1110,7 @@ class CustomerJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Sin monedero, pagar con saldo se rechaza y NO deja ningún pedido", () -> {
-                    Reply r = call(HttpMethod.POST, "/api/me/orders/checkout", customerToken,
-                            checkout(2, "WALLET"));
+                    Reply r = call(HttpMethod.POST, "/api/me/orders/checkout", customerToken, checkout(2, "WALLET"));
                     assertThat(r.status()).isEqualTo(404);
                     assertThat(integerInDb("SELECT count(*) FROM customer_order WHERE user_id = ?", customerId))
                             .as("un pago fallido no puede dejar pedidos sueltos").isZero();
@@ -1135,20 +1119,18 @@ class CustomerJourneyIT extends BaseIntegration {
                 paso("Con un céntimo MENOS del total, el pago se rechaza por saldo insuficiente", () -> {
                     // El borde exacto de la comparación: 8.052 no llega, 8.053 sí.
                     createWallet(orderTotalCents - 1);
-                    Reply r = call(HttpMethod.POST, "/api/me/orders/checkout", customerToken,
-                            checkout(2, "WALLET"));
+                    Reply r = call(HttpMethod.POST, "/api/me/orders/checkout", customerToken, checkout(2, "WALLET"));
                     assertThat(r.status()).isEqualTo(422);
                     assertThat(r.body().get("code").asText()).isEqualTo("WALLET_INSUFFICIENT_BALANCE");
-                    assertThat(balance()).as("el saldo no se toca en un pago rechazado")
-                            .isEqualTo(orderTotalCents - 1);
-                    assertThat(integerInDb("SELECT count(*) FROM customer_order WHERE user_id = ?", customerId)).isZero();
+                    assertThat(balance()).as("el saldo no se toca en un pago rechazado").isEqualTo(orderTotalCents - 1);
+                    assertThat(integerInDb("SELECT count(*) FROM customer_order WHERE user_id = ?", customerId))
+                            .isZero();
                 }),
 
                 paso("Con el importe EXACTO del pedido, el pago sí entra y deja el saldo a cero", () -> {
-                    jdbcTemplate.update("UPDATE wallet SET balance_usd_cents = ? WHERE user_id = ?",
-                            orderTotalCents, customerId);
-                    Reply r = call(HttpMethod.POST, "/api/me/orders/checkout", customerToken,
-                            checkout(2, "WALLET"));
+                    jdbcTemplate.update("UPDATE wallet SET balance_usd_cents = ? WHERE user_id = ?", orderTotalCents,
+                            customerId);
+                    Reply r = call(HttpMethod.POST, "/api/me/orders/checkout", customerToken, checkout(2, "WALLET"));
                     assertThat(r.status()).isEqualTo(201);
                     assertThat(balance()).as("pagar el importe justo deja el monedero a cero").isZero();
                     // Ese pedido era solo para probar el borde: se descarta devolviendo el importe.
@@ -1158,8 +1140,7 @@ class CustomerJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Pedir CERO unidades se rechaza por validación", () -> {
-                    Reply r = call(HttpMethod.POST, "/api/me/orders/checkout", customerToken,
-                            checkout(0, "WALLET"));
+                    Reply r = call(HttpMethod.POST, "/api/me/orders/checkout", customerToken, checkout(0, "WALLET"));
                     assertThat(r.status()).isEqualTo(400);
                     assertThat(r.body().get("code").asText()).isEqualTo("VE001");
                 }),
@@ -1231,7 +1212,8 @@ class CustomerJourneyIT extends BaseIntegration {
                                     + " ORDER BY t.created_at DESC LIMIT 1",
                             customerId);
                     assertThat(ledgerEntry.get("kind")).isEqualTo("PAYMENT");
-                    assertThat(((Number) ledgerEntry.get("amount_usd_cents")).longValue()).isEqualTo(-totalWithCouponCents);
+                    assertThat(((Number) ledgerEntry.get("amount_usd_cents")).longValue())
+                            .isEqualTo(-totalWithCouponCents);
                     assertThat(((Number) ledgerEntry.get("balance_after_cents")).longValue())
                             .isEqualTo(INITIAL_BALANCE - totalWithCouponCents);
                 }),
@@ -1246,10 +1228,9 @@ class CustomerJourneyIT extends BaseIntegration {
                     assertThat(r.body().get("id").asText()).as("mismo pedido, no uno nuevo")
                             .isEqualTo(orderId.toString());
                     assertThat(balance()).as("no se cobra dos veces").isEqualTo(antes);
-                    assertThat(
-                            integerInDb("SELECT count(*) FROM customer_order WHERE user_id = ?" + " AND status = 'PAID'",
-                                    customerId))
-                            .as("y no aparece un segundo pedido pagado").isEqualTo(1);
+                    assertThat(integerInDb(
+                            "SELECT count(*) FROM customer_order WHERE user_id = ?" + " AND status = 'PAID'",
+                            customerId)).as("y no aparece un segundo pedido pagado").isEqualTo(1);
                     assertThat(integerInDb("SELECT used_count FROM promotion WHERE code = ?", "CERT10"))
                             .as("ni el cupón se canjea dos veces").isEqualTo(1);
                 }));
@@ -1301,9 +1282,8 @@ class CustomerJourneyIT extends BaseIntegration {
 
                 paso("Descarga su factura en PDF", () -> {
                     EntityExchangeResult<byte[]> r = client.get().uri("/api/me/orders/" + orderId + "/invoice.pdf")
-                            .header("X-Forwarded-For", OWN_IP)
-                            .header(HttpHeaders.AUTHORIZATION, bearer(customerToken)).exchange().expectBody()
-                            .returnResult();
+                            .header("X-Forwarded-For", OWN_IP).header(HttpHeaders.AUTHORIZATION, bearer(customerToken))
+                            .exchange().expectBody().returnResult();
                     assertThat(r.getStatus().value()).isEqualTo(200);
                     assertThat(r.getResponseHeaders().getContentType().toString()).startsWith("application/pdf");
                     byte[] pdf = r.getResponseBody();
@@ -1319,8 +1299,7 @@ class CustomerJourneyIT extends BaseIntegration {
                                 .returnResult().getStatus().value()).isEqualTo(404)),
 
                 paso("Consulta el seguimiento del envío antes de que exista guía", () -> {
-                    Reply r = call(HttpMethod.GET, "/api/me/orders/" + orderId + "/tracking", customerToken,
-                            null);
+                    Reply r = call(HttpMethod.GET, "/api/me/orders/" + orderId + "/tracking", customerToken, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("status").asText()).isEqualTo("PAID");
                     assertThat(r.body().get("trackingNumber").isNull())
@@ -1353,7 +1332,8 @@ class CustomerJourneyIT extends BaseIntegration {
                                     + " JOIN wallet w ON w.id = t.wallet_id WHERE w.user_id = ?"
                                     + " ORDER BY t.created_at DESC LIMIT 1", customerId);
                     assertThat(ledgerEntry.get("kind")).isEqualTo("DEPOSIT");
-                    assertThat(((Number) ledgerEntry.get("amount_usd_cents")).longValue()).isEqualTo(totalWithCouponCents);
+                    assertThat(((Number) ledgerEntry.get("amount_usd_cents")).longValue())
+                            .isEqualTo(totalWithCouponCents);
                 }),
 
                 paso("Cancelar un pedido YA cancelado se rechaza y no devuelve dinero otra vez", () -> {
@@ -1365,8 +1345,10 @@ class CustomerJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Cancelar el pedido de otro cliente responde 404",
-                        () -> assertThat(call(HttpMethod.POST, "/api/me/orders/" + orderId + "/cancel",
-                                otherCustomerToken, null).status()).isEqualTo(404)),
+                        () -> assertThat(
+                                call(HttpMethod.POST, "/api/me/orders/" + orderId + "/cancel", otherCustomerToken, null)
+                                        .status())
+                                .isEqualTo(404)),
 
                 paso("El pedido cancelado sigue siendo consultable y facturable", () -> {
                     Reply r = call(HttpMethod.GET, "/api/me/orders/" + orderId + "?lang=es", customerToken, null);
@@ -1397,8 +1379,10 @@ class CustomerJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Con el código correcto la cuenta se da de baja SIN borrar la fila", () -> {
-                    assertThat(call(HttpMethod.POST, "/api/me/delete/confirm", customerToken,
-                            Map.of("code", deletionCode)).status()).isEqualTo(204);
+                    assertThat(
+                            call(HttpMethod.POST, "/api/me/delete/confirm", customerToken, Map.of("code", deletionCode))
+                                    .status())
+                            .isEqualTo(204);
                     // Borrado LÓGICO: la fila sigue ahí (el histórico de pedidos y facturas depende de ella).
                     assertThat(integerInDb("SELECT count(*) FROM users WHERE id = ?", customerId)).isEqualTo(1);
                     assertThat(booleanInDb("SELECT active FROM users WHERE id = ?", customerId)).isFalse();
@@ -1541,8 +1525,7 @@ class CustomerJourneyIT extends BaseIntegration {
         // marca a mano: es preparación del escenario, no una comprobación.
         jdbcTemplate.update("UPDATE product_image SET cdn_url = source_url WHERE cdn_url IS NULL");
 
-        Reply detail = call(HttpMethod.GET, "/api/admin/catalog/products/" + productId + "?lang=es", tokenAdmin,
-                null);
+        Reply detail = call(HttpMethod.GET, "/api/admin/catalog/products/" + productId + "?lang=es", tokenAdmin, null);
         assertThat(detail.status()).isEqualTo(200);
         productSlug = detail.body().get("slug").asText();
 
@@ -1645,8 +1628,7 @@ class CustomerJourneyIT extends BaseIntegration {
         }
         {
             // Clave SIEMPRE: los endpoints de dinero la exigen. Nueva por llamada salvo reenvío explícito.
-            request.header("Idempotency-Key",
-                    idempotencyKey != null ? idempotencyKey : UUID.randomUUID().toString());
+            request.header("Idempotency-Key", idempotencyKey != null ? idempotencyKey : UUID.randomUUID().toString());
         }
         WebTestClient.ResponseSpec reply = body == null
                 ? request.exchange()

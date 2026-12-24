@@ -17,7 +17,6 @@ import com.nx036.dropshipping.application.service.OperatorCommissionService;
 import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
 import com.nx036.dropshipping.application.service.ParcelAggregator;
-import com.nx036.dropshipping.application.service.ShippingPlan;
 import com.nx036.dropshipping.application.service.PostalCodeCheck;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PricingService.PricedAmount;
@@ -25,6 +24,7 @@ import com.nx036.dropshipping.application.service.ProductSubsidyService;
 import com.nx036.dropshipping.application.service.PromotionService;
 import com.nx036.dropshipping.application.service.RefundPolicy;
 import com.nx036.dropshipping.application.service.ShippingOptionResolver;
+import com.nx036.dropshipping.application.service.ShippingPlan;
 import com.nx036.dropshipping.application.service.StockService;
 import com.nx036.dropshipping.application.service.SupplierPurchaseService;
 import com.nx036.dropshipping.application.service.UnserviceableZoneService;
@@ -41,9 +41,9 @@ import com.nx036.dropshipping.common.application.service.PricingChannelHolder;
 import com.nx036.dropshipping.common.application.service.Texts;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
 import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
-import com.nx036.dropshipping.domain.enums.ParcelClass;
 import com.nx036.dropshipping.domain.enums.NoShippingReason;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
+import com.nx036.dropshipping.domain.enums.ParcelClass;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
@@ -436,7 +436,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // coincide con el de venta, así que la resta que mide la rebaja da cero.
         BigDecimal withoutPromotion = priced.originalRetailUsd() != null ? priced.originalRetailUsd() : unitPrice;
         int lineGross = Math.multiplyExact(
-                withoutPromotion.setScale(2, RoundingMode.HALF_UP).movePointRight(2).intValueExact(), itemReq.quantity());
+                withoutPromotion.setScale(2, RoundingMode.HALF_UP).movePointRight(2).intValueExact(),
+                itemReq.quantity());
         gross.add(lineGross);
         // ALCANCE DE LOS DESCUENTOS (regla del titular, 25-sep-2026): una línea que se está cobrando a
         // precio de MAYOREO no entra en el alcance del cupón. El escalón por cantidad ya es el descuento
@@ -448,8 +449,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // Al gross total (gross.add) sí suma, y tiene que seguir sumando: ese acumulado sirve para medir
         // cuánto rebajó ya la promoción automática, y una línea de mayoreo aporta lo mismo al bruto que
         // al neto, así que no altera esa medida.
-        if (!pricingService.isWholesalePrice(ladders.getOrDefault(product.getId(), List.of()),
-                productUnits)) {
+        if (!pricingService.isWholesalePrice(ladders.getOrDefault(product.getId(), List.of()), productUnits)) {
             grossByProduct.merge(product.getId(), lineGross, Integer::sum);
             // EL TECHO DEL CUPÓN: el margen de ganancia de esta línea (28-sep-2026). Un cupón no puede
             // descontar más margen del que hay, o vendería por debajo del precio base —y por debajo de
@@ -562,8 +562,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // misma decisión y el mismo enrutador que la vista previa, o el comprador elegiría una opción que aquí
         // no existe.
         ShippingQuote quote = parcel.admiteDivision(caps)
-                ? router.quoteMixed(order.getShippingCountry(), parcels, parcel.parcelsByClass(caps),
-                        productsOf(order))
+                ? router.quoteMixed(order.getShippingCountry(), parcels, parcel.parcelsByClass(caps), productsOf(order))
                 : parcels.size() == 1
                         ? router.quote(order.getShippingCountry(), parcels.get(0), productsOf(order))
                         : router.quoteAllParcels(order.getShippingCountry(), parcels, productsOf(order));
@@ -624,9 +623,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // —o colarse por uno postal, fuera del IVA prepagado—. El importe sale de la cotización.
         // Y sin las líneas cuyo transportista no acepta el valor de este pedido — las MISMAS que retiró la
         // vista previa, preguntadas al mismo sitio.
-        ShippingQuote ofrecible = ShippingOptionResolver.without(quote,
-                checkoutTotalsService.optionsNotAcceptingValuePerParcel(quote, order.getShippingCountry(),
-                        customsLinesOf(order), discount));
+        ShippingQuote ofrecible = ShippingOptionResolver.without(quote, checkoutTotalsService
+                .optionsNotAcceptingValuePerParcel(quote, order.getShippingCountry(), customsLinesOf(order), discount));
         ShippingOption chosen = ShippingOptionResolver.resolve(ofrecible, shippingOptionCode, shippingCarrier);
         anotaElEnvio(order, chosen);
         int shippingCents = chosen.amountUsdCents();
@@ -1344,7 +1342,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
     /** A dónde ha vuelto el dinero de un pedido. */
     private enum RefundData {
         /** El pedido no llegó a cobrarse. */
-        NADA, A_LA_BILLETERA, AL_METODO_ORIGINAL
+        NADA,
+        A_LA_BILLETERA,
+        AL_METODO_ORIGINAL
     }
 
     /**

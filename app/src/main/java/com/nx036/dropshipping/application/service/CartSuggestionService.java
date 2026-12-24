@@ -84,7 +84,11 @@ public class CartSuggestionService {
 
     /** Qué pasa con lo que se paga de envío al añadir el producto. */
     public enum ShippingEffect {
-        SIGUE_GRATIS, QUEDA_GRATIS, IGUAL, SUBE, BAJA
+        SIGUE_GRATIS,
+        QUEDA_GRATIS,
+        IGUAL,
+        SUBE,
+        BAJA
     }
 
     /** Una línea del carrito de quien pregunta. */
@@ -225,8 +229,8 @@ public class CartSuggestionService {
         String extraParcel = chargePerTariffLine > 0 ? formateado(chargePerTariffLine) : null;
 
         List<UUID> inCart = cart.stream().map(Linea::productId).filter(Objects::nonNull).distinct().toList();
-        List<Checked> chosenOnes = best(candidates(inCart, base, packageBox, lang, chargePerTariffLine > 0), cart,
-                base, pais, lang);
+        List<Checked> chosenOnes = best(candidates(inCart, base, packageBox, lang, chargePerTariffLine > 0), cart, base,
+                pais, lang);
         if (chosenOnes.isEmpty()) {
             return new Suggestions(List.of(), freeFromGlobal, extraParcel, packageBox);
         }
@@ -241,8 +245,7 @@ public class CartSuggestionService {
      * Comprueba los candidatos por orden y se queda con tres. Para en cuanto hay tres que no suman arancel: cada
      * comprobación es un cálculo entero del pago, y seguir solo haría esperar a quien compra.
      */
-    private List<Checked> best(List<Candidate> candidates, List<Linea> cart, Measure base, String pais,
-            String lang) {
+    private List<Checked> best(List<Candidate> candidates, List<Linea> cart, Measure base, String pais, String lang) {
         List<Checked> validOnes = new ArrayList<>();
         int comprobados = 0;
         for (Candidate c : candidates) {
@@ -301,8 +304,7 @@ public class CartSuggestionService {
             int site = Math.max(0, caps.maxWeightGrams() - ocupado);
             if (site > freeOnes) {
                 freeOnes = site;
-                atSamePrice = Math.min(site,
-                        rates.gramsAtSamePrice(linea.carrier(), linea.code(), pais, facturable));
+                atSamePrice = Math.min(site, rates.gramsAtSamePrice(linea.carrier(), linea.code(), pais, facturable));
             }
         }
         CheckoutTotalsService.CheckoutTotals totales = measure.totales();
@@ -347,8 +349,7 @@ public class CartSuggestionService {
             mete(chosenOnes, thatFit(packageBox.gramsWithoutPayingMore(), withBattery, inCart, hasDutyPerTariffLine),
                     MAX_COMPROBADOS, base, packageBox.gramsWithoutPayingMore(), withBattery);
         }
-        mete(chosenOnes, thatFit(gap, withBattery, inCart, hasDutyPerTariffLine), CANDIDATES, base, gap,
-                withBattery);
+        mete(chosenOnes, thatFit(gap, withBattery, inCart, hasDutyPerTariffLine), CANDIDATES, base, gap, withBattery);
         return List.copyOf(chosenOnes.values());
     }
 
@@ -364,8 +365,7 @@ public class CartSuggestionService {
         return pagina.items().stream().map(ProductSummaryView::id).filter(id -> !inCart.contains(id)).toList();
     }
 
-    private List<UUID> thatFit(int grams, boolean withBattery, Collection<UUID> inCart,
-            boolean hasDutyPerTariffLine) {
+    private List<UUID> thatFit(int grams, boolean withBattery, Collection<UUID> inCart, boolean hasDutyPerTariffLine) {
         return productRepository.findFittingInPackage(ProductStatus.ACTIVE, grams, withBattery, inCart,
                 hasDutyPerTariffLine, PageRequest.of(0, CANDIDATES_BY_WEIGHT)).stream().map(ProductEntity::getId)
                 .toList();
@@ -464,8 +464,7 @@ public class CartSuggestionService {
 
     private Suggestion suggestion(Checked c, Measure base, String pais, DutyBadge badge) {
         ProductSummaryView p = c.vista();
-        boolean byDuty = badge != null && badge.extraDutyCents() != null
-                && badge.extraDutyCents() == 0;
+        boolean byDuty = badge != null && badge.extraDutyCents() != null && badge.extraDutyCents() == 0;
         String loose = null;
         if (!byDuty) {
             // Lo que costaría pedirlo aparte: «suma 0,40 €» solo se entiende comparado con el envío suelto.

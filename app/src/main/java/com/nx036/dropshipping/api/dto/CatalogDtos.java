@@ -123,8 +123,8 @@ public final class CatalogDtos {
 
         /** La misma muestra sin la dirección del proveedor. */
         public VariantValueView withoutSource() {
-            return new VariantValueView(id, valueZh, value, valueLocalized,
-                    SupplierImage.onlyIfOurs(imageUrl), null, position, translations);
+            return new VariantValueView(id, valueZh, value, valueLocalized, SupplierImage.onlyIfOurs(imageUrl), null,
+                    position, translations);
         }
     }
 
@@ -196,9 +196,9 @@ public final class CatalogDtos {
 
         /** La misma variante sin una foto que siga en casa del proveedor. */
         public VariantView withoutSource() {
-            return new VariantView(id, sku, title, price, priceFormatted, stock,
-                    SupplierImage.onlyIfOurs(imageUrl), options, active, weightGrams, lengthMm, widthMm,
-                    heightMm, originalFormatted, discountPercent, shippingCny, desglose);
+            return new VariantView(id, sku, title, price, priceFormatted, stock, SupplierImage.onlyIfOurs(imageUrl),
+                    options, active, weightGrams, lengthMm, widthMm, heightMm, originalFormatted, discountPercent,
+                    shippingCny, desglose);
         }
 
         /** Sin desglose: atajo para el escaparate y para quien no administra. */
@@ -305,11 +305,11 @@ public final class CatalogDtos {
 
         /** Sin nada del proveedor: la foto que aún no está en nuestro almacén no se publica. */
         public ProductSummaryView withoutSource() {
-            return new ProductSummaryView(id, slug, title, SupplierImage.onlyIfOurs(mainImage), null, null,
-                    rating, reviewCount, monthlySales, trendScore, status, null, displayPrice, displayCurrency,
-                    displaySymbol, displayFormatted, inventoryCount, availableUnits, verified, originalFormatted,
-                    discountPercent, promotionName, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered,
-                    shippingCovered, stockCountries);
+            return new ProductSummaryView(id, slug, title, SupplierImage.onlyIfOurs(mainImage), null, null, rating,
+                    reviewCount, monthlySales, trendScore, status, null, displayPrice, displayCurrency, displaySymbol,
+                    displayFormatted, inventoryCount, availableUnits, verified, originalFormatted, discountPercent,
+                    promotionName, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered,
+                    stockCountries);
         }
 
         /** Se garantiza «nunca nulo»: quien consume el JSON no tiene que distinguir ausente de vacío. */
@@ -574,8 +574,8 @@ public final class CatalogDtos {
             return new ProductDetailView(id, slug, source, externalId, supplier, categoryId, title, shortDescription,
                     description, titleZh, shortDescriptionZh, descriptionZh, brand, moq, null, null, rating,
                     reviewCount, monthlySales, repurchaseRate, trendScore, status, sourceUrl, ingestedAt, lastSyncedAt,
-                    images, variantOptions, variantsWithoutBreakdown(), tiersWithoutSurcharge(), null, null, displayPrice,
-                    displayCurrency, displaySymbol, displayFormatted,
+                    images, variantOptions, variantsWithoutBreakdown(), tiersWithoutSurcharge(), null, null,
+                    displayPrice, displayCurrency, displaySymbol, displayFormatted,
                     // margen aplicado, base, margen interno y envio formateados, los crudos, el recargo
                     // y la GANANCIA: nada de esto sale del panel.
                     null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
@@ -608,11 +608,15 @@ public final class CatalogDtos {
         }
 
         private List<VariantOptionView> axesWithoutSource() {
-            return variantOptions == null ? null : variantOptions.stream().map(VariantOptionView::withoutSource).toList();
+            return variantOptions == null
+                    ? null
+                    : variantOptions.stream().map(VariantOptionView::withoutSource).toList();
         }
 
         private List<VariantView> variantsWithoutSource() {
-            return variants == null ? null : variantsWithoutBreakdown().stream().map(VariantView::withoutSource).toList();
+            return variants == null
+                    ? null
+                    : variantsWithoutBreakdown().stream().map(VariantView::withoutSource).toList();
         }
 
         /** Los tramos con el recargo fuera: es un importe interno, igual que el resto del desglose. */

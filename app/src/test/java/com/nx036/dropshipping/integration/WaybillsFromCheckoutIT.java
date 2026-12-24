@@ -85,8 +85,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
     private static final String MXN = "20.11985000";
 
     /** Lo que cuesta cada línea por bulto, en RMB: con las tasas de arriba son 6,00, 6,50 y 9,90 USD. */
-    private static final Map<String, String> RATE_RMB = Map.of("THPHR", "40.24", "ZBZXRPH", "43.59", "THZXR",
-            "66.39");
+    private static final Map<String, String> RATE_RMB = Map.of("THPHR", "40.24", "ZBZXRPH", "43.59", "THZXR", "66.39");
     private static final int THPHR_CENTS = 600;
     private static final int THZXR_CENTS = 990;
 
@@ -119,8 +118,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
         String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         String path = exchange.getRequestURI().getPath();
         REQUESTS.add(new RequestData(exchange.getRequestMethod(), path, body,
-                exchange.getRequestHeaders().containsKey("Token"),
-                exchange.getRequestHeaders().containsKey("Sign")));
+                exchange.getRequestHeaders().containsKey("Token"), exchange.getRequestHeaders().containsKey("Sign")));
         String reply;
         if (path.endsWith("/oauth2/token")) {
             reply = "{\"accessToken\":\"token-de-la-prueba\",\"expiresIn\":7200}";
@@ -189,12 +187,11 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
             jdbcTemplate.update("INSERT INTO carrier_shipping_zone (id, carrier, country_code, country_name, zone,"
                     + " base_cents, per_kg_cents, eta_min_days, eta_max_days, enabled)"
                     + " VALUES (gen_random_uuid(), 'YUNEXPRESS', ?, ?, 'EU', 500, 0, 5, 10, true)", pais, pais);
-            RATE_RMB.forEach((canal,
-                    rmb) -> jdbcTemplate.update("INSERT INTO carrier_rate (id, carrier, channel_code,"
-                            + " country_code, hasta_gramos, registro_rmb, precio_rmb_kg, min_gramos, escalon_gramos,"
-                            + " nombre_canal, dias_min, dias_max, desvio_rmb, activo, medido_en, created_at, updated_at)"
-                            + " VALUES (gen_random_uuid(), 'YUNEXPRESS', ?, ?, 2000, ?::numeric, 0, 0, 0, ?, 5, 10, 0, true,"
-                            + " now(), now(), now())", canal, pais, rmb, "Linea " + canal));
+            RATE_RMB.forEach((canal, rmb) -> jdbcTemplate.update("INSERT INTO carrier_rate (id, carrier, channel_code,"
+                    + " country_code, hasta_gramos, registro_rmb, precio_rmb_kg, min_gramos, escalon_gramos,"
+                    + " nombre_canal, dias_min, dias_max, desvio_rmb, activo, medido_en, created_at, updated_at)"
+                    + " VALUES (gen_random_uuid(), 'YUNEXPRESS', ?, ?, 2000, ?::numeric, 0, 0, 0, ?, 5, 10, 0, true,"
+                    + " now(), now(), now())", canal, pais, rmb, "Linea " + canal));
         }
         // Las reglas aduaneras de PRE (19-dic-2026): España con IVA prepagado por YunExpress (V1), 5 EUR por partida y
         // bulto, franquicia de 150 EUR y tope del transportista min(150 EUR, 155 USD); México con el 33,5 % prepagado
@@ -297,8 +294,8 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
         assertThat(waybills).hasSize(2);
         for (Waybill g : waybills) {
             assertThat(g.units()).isEqualTo(1);
-            assertThat(g.declaredCents()).as("7.600 + 600 + 534: por debajo del tope de 15.500")
-                    .isBetween(8_733, 8_734).isLessThan(15_500);
+            assertThat(g.declaredCents()).as("7.600 + 600 + 534: por debajo del tope de 15.500").isBetween(8_733, 8_734)
+                    .isLessThan(15_500);
         }
         certifiesTheCommonParts(p, waybills, Map.of("910211", 2), "ES");
     }
@@ -377,7 +374,8 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
      *  Lo que se afirma de TODA guía
      * ================================================================================== */
 
-    private void certifiesTheCommonParts(Order p, List<Waybill> waybills, Map<String, Integer> unitsPerHsCode, String pais) {
+    private void certifiesTheCommonParts(Order p, List<Waybill> waybills, Map<String, Integer> unitsPerHsCode,
+            String pais) {
         // 1 · Guías emitidas = bultos del pedido guardado, y cada una con su número de cliente único.
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT sequence_no, product_code, weight_grams,"
                 + " declared_value_cents, waybill_number FROM order_shipment WHERE order_id = ? ORDER BY sequence_no",
@@ -472,8 +470,8 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
         WebTestClient.ResponseSpec charge = client.post().uri(CHECKOUT).header(HttpHeaders.AUTHORIZATION, bearer(token))
                 .header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"shippingAddressId\":\"" + address + "\",\"paymentMethod\":\"WALLET\","
-                        + "\"shippingOptionCode\":\"" + canal + "\",\"shippingCarrier\":\"" + CARRIER
-                        + "\",\"items\":" + items + "}")
+                        + "\"shippingOptionCode\":\"" + canal + "\",\"shippingCarrier\":\"" + CARRIER + "\",\"items\":"
+                        + items + "}")
                 .exchange();
         String raw = charge.expectBody(String.class).returnResult().getResponseBody();
         assertThat(charge.returnResult(String.class).getStatus().value()).as("cobro: %s", raw).isEqualTo(201);

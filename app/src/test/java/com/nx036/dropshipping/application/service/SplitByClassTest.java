@@ -34,7 +34,8 @@ class SplitByClassTest {
         List<Bin> parcels = SplitByClass.reparte(List.of(reloj(1), bag(0), reloj(1), bag(0)), LIMITS, LIMITS);
 
         assertThat(parcels).hasSize(2);
-        assertThat(parcels).allSatisfy(b -> assertThat(b.units().stream().map(Unit::withBattery).distinct()).hasSize(1));
+        assertThat(parcels)
+                .allSatisfy(b -> assertThat(b.units().stream().map(Unit::withBattery).distinct()).hasSize(1));
     }
 
     @Test

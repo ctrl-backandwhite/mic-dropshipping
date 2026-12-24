@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.application.service.OrderDeclaredValue.Entry;
 import com.nx036.dropshipping.application.service.ParcelSplitter.Bin;
 import com.nx036.dropshipping.application.service.ParcelSplitter.Unit;
-import com.nx036.dropshipping.application.service.OrderDeclaredValue.Entry;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import lombok.extern.slf4j.Slf4j;
@@ -106,8 +106,8 @@ public final class SplitByDeclaredCap {
     private static int parcelReachingTheCap(List<List<Unit>> parcels, int tope, int discount, int porte, int duty) {
         List<List<OrderDeclaredValue.Unit>> input = new ArrayList<>();
         for (List<Unit> parcel : parcels) {
-            input.add(parcel.stream()
-                    .map(u -> new OrderDeclaredValue.Unit(u.weightGrams(), u.valueCents(), u.clave())).toList());
+            input.add(parcel.stream().map(u -> new OrderDeclaredValue.Unit(u.weightGrams(), u.valueCents(), u.clave()))
+                    .toList());
         }
         List<OrderDeclaredValue.Parcel> splitPlan = OrderDeclaredValue
                 .reparte(new Entry(input, null, discount, porte, duty, true));

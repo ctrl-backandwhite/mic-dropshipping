@@ -103,8 +103,8 @@ class JsonLoggingIsReallyEnabledTest {
         encoder.setWithFormattedMessage(true);
         encoder.start();
         Logger logger = context.getLogger("com.nx036.prueba");
-        LoggingEvent event = new LoggingEvent(Logger.FQCN, logger, Level.WARN,
-                "No se pudo calentar el precio en {}/{}", null, new Object[]{"EUR", "ES"});
+        LoggingEvent event = new LoggingEvent(Logger.FQCN, logger, Level.WARN, "No se pudo calentar el precio en {}/{}",
+                null, new Object[]{"EUR", "ES"});
 
         String output = new String(encoder.encode(event));
 

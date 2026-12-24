@@ -176,8 +176,7 @@ class Cov04NewProductsCampaignServiceTest {
     @Test
     void aUserWhoGotTheCampaignTodayDoesNotGetItTwice() {
         catalogWithNewArrivals();
-        when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
-                .thenReturn(List.of(user("es@test", "ES", "es")));
+        when(userRepository.findByActiveTrueAndMarketingOptOutFalse()).thenReturn(List.of(user("es@test", "ES", "es")));
         when(outboundEmailRepository.existsByToAddressAndTemplateAndCreatedAtGreaterThanEqual(eq("es@test"),
                 eq(TEMPLATE), any(Instant.class))).thenReturn(true);
 
@@ -191,8 +190,7 @@ class Cov04NewProductsCampaignServiceTest {
                 .thenReturn(List.of(categoryId));
         when(storefrontRead.productsByCategory(anyString(), anyInt(), anyInt(), anyString(), anyString()))
                 .thenReturn(new PageResponse<>(List.of(), 0, 3, 0, 0));
-        when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
-                .thenReturn(List.of(user("es@test", "ES", "es")));
+        when(userRepository.findByActiveTrueAndMarketingOptOutFalse()).thenReturn(List.of(user("es@test", "ES", "es")));
 
         assertThat(service.sendForCountries(Set.of("ES"))).isZero();
         verifyNoInteractions(emailQueue);
@@ -261,8 +259,7 @@ class Cov04NewProductsCampaignServiceTest {
     @Test
     void ifAlreadyEmailedTodayNoOtherNoticeIsLeftEither() {
         catalogWithNewArrivals();
-        when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
-                .thenReturn(List.of(user("es@test", "ES", "es")));
+        when(userRepository.findByActiveTrueAndMarketingOptOutFalse()).thenReturn(List.of(user("es@test", "ES", "es")));
         when(outboundEmailRepository.existsByToAddressAndTemplateAndCreatedAtGreaterThanEqual(eq("es@test"),
                 eq(TEMPLATE), any(Instant.class))).thenReturn(true);
 
@@ -275,8 +272,7 @@ class Cov04NewProductsCampaignServiceTest {
     @Test
     void ifTheNoticeFailsTheEmailIsStillSent() {
         catalogWithNewArrivals();
-        when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
-                .thenReturn(List.of(user("es@test", "ES", "es")));
+        when(userRepository.findByActiveTrueAndMarketingOptOutFalse()).thenReturn(List.of(user("es@test", "ES", "es")));
         org.mockito.Mockito.doThrow(new IllegalStateException("buzon caido")).when(notificationUseCase)
                 .newProducts(any(), anyString(), any(), any());
 
@@ -290,8 +286,7 @@ class Cov04NewProductsCampaignServiceTest {
     @Test
     void theEmailHasNewCategoriesTheCtaAndTheUsersUnsubscribeLink() {
         catalogWithNewArrivals();
-        when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
-                .thenReturn(List.of(user("es@test", "ES", "es")));
+        when(userRepository.findByActiveTrueAndMarketingOptOutFalse()).thenReturn(List.of(user("es@test", "ES", "es")));
 
         service.sendForCountries(Set.of("ES"));
 
@@ -311,8 +306,7 @@ class Cov04NewProductsCampaignServiceTest {
         // El correo agrupaba las novedades por categoría pero no dejaba entrar en ninguna: el único enlace
         // era el botón final, que lleva al catálogo entero y obliga a buscar otra vez lo que ya se enseñaba.
         catalogWithNewArrivals();
-        when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
-                .thenReturn(List.of(user("es@test", "ES", "es")));
+        when(userRepository.findByActiveTrueAndMarketingOptOutFalse()).thenReturn(List.of(user("es@test", "ES", "es")));
 
         service.sendForCountries(Set.of("ES"));
 

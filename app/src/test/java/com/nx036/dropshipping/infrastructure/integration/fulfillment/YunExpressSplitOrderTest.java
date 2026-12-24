@@ -2,7 +2,6 @@ package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nx036.dropshipping.application.service.ShipmentChannel;
 import com.nx036.dropshipping.application.service.CarrierChannelLimitService;
 import com.nx036.dropshipping.application.service.CarrierChannelLimitService.ChannelLimit;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
@@ -10,8 +9,9 @@ import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
 import com.nx036.dropshipping.application.service.OrderDeclaration;
 import com.nx036.dropshipping.application.service.ParcelSplitter;
-import com.nx036.dropshipping.domain.enums.ParcelClass;
+import com.nx036.dropshipping.application.service.ShipmentChannel;
 import com.nx036.dropshipping.domain.enums.OverThresholdPolicy;
+import com.nx036.dropshipping.domain.enums.ParcelClass;
 import com.nx036.dropshipping.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;

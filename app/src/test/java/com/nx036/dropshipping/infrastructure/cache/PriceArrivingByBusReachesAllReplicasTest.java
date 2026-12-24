@@ -47,8 +47,8 @@ class PriceArrivingByBusReachesAllReplicasTest {
         redis = mock(StringRedisTemplate.class);
         ObjectProvider<StringRedisTemplate> template = mock(ObjectProvider.class);
         when(template.getIfAvailable()).thenReturn(redis);
-        invalidation = Mockito.spy(new CrossReplicaPriceInvalidation(template, null, mock(CacheManager.class),
-                null, mock(ObjectProvider.class)));
+        invalidation = Mockito.spy(new CrossReplicaPriceInvalidation(template, null, mock(CacheManager.class), null,
+                mock(ObjectProvider.class)));
     }
 
     @AfterEach

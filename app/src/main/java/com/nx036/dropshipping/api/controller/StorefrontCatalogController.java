@@ -33,21 +33,21 @@ import com.nx036.dropshipping.api.dto.out.CatalogImageDtoOut;
 import com.nx036.dropshipping.api.dto.out.CatalogPriceTierDtoOut;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nx036.dropshipping.api.mapper.ProductListFilters;
-import com.nx036.dropshipping.application.service.CatalogDutyBadgeService;
 import com.nx036.dropshipping.application.service.AppHiddenCategories;
+import com.nx036.dropshipping.application.service.CatalogDutyBadgeService;
 import com.nx036.dropshipping.application.service.CheckoutPreviewService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
 import com.nx036.dropshipping.application.service.CountryTaxService;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
+import com.nx036.dropshipping.application.service.GuestShowcase;
 import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
-import com.nx036.dropshipping.application.service.ProductCountries;
 import com.nx036.dropshipping.application.service.ParcelAggregator;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PricingService.PricedAmount;
+import com.nx036.dropshipping.application.service.ProductCountries;
 import com.nx036.dropshipping.application.service.ProductDetailQueryService;
 import com.nx036.dropshipping.application.service.PromotionShowcaseService;
-import com.nx036.dropshipping.application.service.GuestShowcase;
 import com.nx036.dropshipping.application.service.WelcomeExamplesService;
 import com.nx036.dropshipping.application.usecase.CatalogUseCase;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
@@ -328,8 +328,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
                     : v.withDuty(badge.extraDutyCents(), badge.extraDutyFormatted(), badge.dutyGroupId(),
                             badge.dutyCovered());
         }).toList();
-        return new PageResponse<>(withDuty, pagina.page(), pagina.size(), pagina.totalElements(),
-                pagina.totalPages());
+        return new PageResponse<>(withDuty, pagina.page(), pagina.size(), pagina.totalElements(), pagina.totalPages());
     }
 
     @Override
@@ -845,7 +844,8 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
         CheckoutTotalsService.CheckoutTotals t = p.totals();
         int weightGrams = items.stream().mapToInt(i -> productRepository.findById(i.productId())
                 .map(pr -> ParcelAggregator.unitWeightGrams(pr, null) * i.quantity()).orElse(0)).sum();
-        return new StorefrontViews.WelcomeSimulationResponse(currencyService.formatDisplay(p.subtotalDisplay(), currency),
+        return new StorefrontViews.WelcomeSimulationResponse(
+                currencyService.formatDisplay(p.subtotalDisplay(), currency),
                 inCurrency(t.customsHandlingCents(), currency), tariffLinesOf(t, pais),
                 inCurrency(t.shippingBaseCents(), currency),
                 t.shippingSubsidyCents() > 0 ? inCurrency(t.shippingSubsidyCents(), currency) : "",
@@ -951,8 +951,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
 
         // Al invitado se le baraja solo su primera página: cambiando la imagen se recorría el catálogo.
         boolean guest = showcase.isGuest();
-        int limit = Math.clamp(req.limit() != null ? req.limit() : 12, 1,
-                guest ? GUEST_IMAGE_SEARCH_LIMIT : 24);
+        int limit = Math.clamp(req.limit() != null ? req.limit() : 12, 1, guest ? GUEST_IMAGE_SEARCH_LIMIT : 24);
         List<ProductEntity> pool = new ArrayList<>(productRepository
                 .findVisibleByStatus(ProductStatus.ACTIVE, PageRequest.of(0, guest ? limit : 200)).getContent());
         Collections.shuffle(pool, r);

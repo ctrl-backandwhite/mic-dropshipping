@@ -47,8 +47,10 @@ class MethodSecurityEnabledTest {
         if (withPreAuthorize.isEmpty()) {
             return; // Nadie la usa: la autorización es solo por URL y no hace falta activarla.
         }
-        assertThat(activated).as("%s usan @PreAuthorize y no hay @EnableMethodSecurity: esas anotaciones no se ejecutan",
-                withPreAuthorize).isTrue();
+        assertThat(activated)
+                .as("%s usan @PreAuthorize y no hay @EnableMethodSecurity: esas anotaciones no se ejecutan",
+                        withPreAuthorize)
+                .isTrue();
     }
 
     private static List<Path> javaFiles() throws IOException {

@@ -158,8 +158,8 @@ class Cov04MeOrderControllerTest {
         UUID otherId = UUID.randomUUID();
         Order other = Order.builder().id(otherId).orderNumber("NX-200").userId(userId).build();
         when(orderUseCase.listMyOrders(userId)).thenReturn(List.of(order, other));
-        when(adminOrderMapper.toMeRows(List.of(order, other))).thenReturn(
-                List.of(MeOrderRowDtoOut.builder().id(orderId).build(), MeOrderRowDtoOut.builder().id(otherId).build()));
+        when(adminOrderMapper.toMeRows(List.of(order, other))).thenReturn(List
+                .of(MeOrderRowDtoOut.builder().id(orderId).build(), MeOrderRowDtoOut.builder().id(otherId).build()));
         // Los cobros llegan juntos: si se repartieran mal, un pedido enseñaría lo que se cobró por otro.
         PaymentEntity charge = pago(PaymentMethod.CARD, PaymentStatus.SUCCEEDED);
         charge.setOrderId(orderId);

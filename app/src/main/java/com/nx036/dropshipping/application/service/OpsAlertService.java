@@ -35,7 +35,8 @@ public class OpsAlertService {
 
     /** Qué está fallando. Define el asunto y agrupa los avisos. */
     public enum AlertKind {
-        FULFILLMENT("Envío", true), PAYMENT("Pago", true),
+        FULFILLMENT("Envío", true),
+        PAYMENT("Pago", true),
         /** No es un fallo sino un aviso de que hay algo que moderar: el asunto no dice «Fallo de». */
         MODERATION("Moderación", false),
         /** Un cobro ya hecho que cambia de manos: disputa o devolución. La pasarela funciona. */

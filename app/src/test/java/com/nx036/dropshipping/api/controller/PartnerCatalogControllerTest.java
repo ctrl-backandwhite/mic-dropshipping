@@ -58,9 +58,9 @@ class PartnerCatalogControllerTest {
 
     @Test
     void listsDoNotPublishThePhotoOnTheSupplierServer() {
-        ProductSummaryView fila = new ProductSummaryView(UUID.randomUUID(), "s", "t", FOREIGN_PHOTO, BigDecimal.ONE, "CNY",
-                BigDecimal.ONE, 1, 1, BigDecimal.ONE, "ACTIVE", BigDecimal.ONE, BigDecimal.TEN, "EUR", "€", "10 €", 1,
-                1, true);
+        ProductSummaryView fila = new ProductSummaryView(UUID.randomUUID(), "s", "t", FOREIGN_PHOTO, BigDecimal.ONE,
+                "CNY", BigDecimal.ONE, 1, 1, BigDecimal.ONE, "ACTIVE", BigDecimal.ONE, BigDecimal.TEN, "EUR", "€",
+                "10 €", 1, 1, true);
         when(storefrontRead.productsByCategory("ropa", 0, 20, "es", null))
                 .thenReturn(new PageResponse<>(List.of(fila), 0, 20, 1, 1));
 

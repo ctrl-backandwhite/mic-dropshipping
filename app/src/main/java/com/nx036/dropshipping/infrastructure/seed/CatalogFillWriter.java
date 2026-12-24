@@ -2,9 +2,9 @@ package com.nx036.dropshipping.infrastructure.seed;
 
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestProductRequest;
 import com.nx036.dropshipping.application.service.BulkProductFields;
+import com.nx036.dropshipping.application.service.ChineseProductSheetText;
 import com.nx036.dropshipping.application.service.ProductSeoMetadata;
 import com.nx036.dropshipping.application.service.ProductSlug;
-import com.nx036.dropshipping.application.service.ChineseProductSheetText;
 import com.nx036.dropshipping.application.usecase.CatalogUseCase;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.infrastructure.integration.bus.CatalogoBusService;

@@ -65,8 +65,6 @@ public class DeviceSessionRevocationFilter extends OncePerRequestFilter {
      */
     private boolean isRevoked(Authentication auth, HttpServletRequest request) {
         UUID device = UserTokenService.deviceOf(auth);
-        return device == null
-                ? deviceSessionService.isRevoked(request)
-                : deviceSessionService.isClosed(device);
+        return device == null ? deviceSessionService.isRevoked(request) : deviceSessionService.isClosed(device);
     }
 }

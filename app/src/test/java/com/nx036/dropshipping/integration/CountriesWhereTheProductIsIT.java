@@ -134,10 +134,10 @@ class CountriesWhereTheProductIsIT extends BaseIntegration {
     void filterByCountryInQueryByIds() {
         List<UUID> ids = List.of(inSpainAndChina, soloChina, noCountry);
 
-        List<ProductEntity> spain = productRepository.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null,
-                null, null, null, null, null, null, null, "ES");
-        List<ProductEntity> allOnes = productRepository.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null,
-                null, null, null, null, null, null, null);
+        List<ProductEntity> spain = productRepository.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null,
+                null, null, null, null, null, null, "ES");
+        List<ProductEntity> allOnes = productRepository.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null,
+                null, null, null, null, null, null, null, null);
 
         assertThat(spain).extracting(ProductEntity::getId).containsExactly(inSpainAndChina);
         assertThat(allOnes).extracting(ProductEntity::getId).containsExactlyInAnyOrderElementsOf(ids);

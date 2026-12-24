@@ -93,8 +93,7 @@ class MixedShippingSafetyTest {
 
     @Test
     void withASingleSupplierTheOrderIsNotLeftMixed() {
-        assertThat(SplitByClass.leaveOrderMixed(List.of(bag(A), bag(A), reloj(A), reloj(A)), LIMITS, LIMITS))
-                .isFalse();
+        assertThat(SplitByClass.leaveOrderMixed(List.of(bag(A), bag(A), reloj(A), reloj(A)), LIMITS, LIMITS)).isFalse();
     }
 
     @Test
@@ -104,8 +103,7 @@ class MixedShippingSafetyTest {
 
     @Test
     void unitsWithoutSupplierDoNotCountForTheCrossing() {
-        assertThat(SplitByClass.leaveOrderMixed(List.of(bag(null), reloj(null), bag(null)), LIMITS, LIMITS))
-                .isFalse();
+        assertThat(SplitByClass.leaveOrderMixed(List.of(bag(null), reloj(null), bag(null)), LIMITS, LIMITS)).isFalse();
     }
 
     private static ProductEntity producto(String hs, String bateria, int grams, int l, int a, int h,
@@ -169,12 +167,12 @@ class MixedShippingSafetyTest {
         ShippingOption common = new ShippingOption("THZXR", "Global battery", 1980, 5, 8, "YUNEXPRESS");
         ShippingOption mixed = ShippingOption.mixedOption(new ShippingOption("THPHR", "g", 600, 6, 10, "YUNEXPRESS"),
                 new ShippingOption("THZXR", "b", 990, 5, 8, "YUNEXPRESS"));
-        ShippingOption newMixed = ShippingOption.mixedOption(new ShippingOption("THPHR", "g", 1200, 6, 10, "YUNEXPRESS"),
+        ShippingOption newMixed = ShippingOption.mixedOption(
+                new ShippingOption("THPHR", "g", 1200, 6, 10, "YUNEXPRESS"),
                 new ShippingOption("THZXR", "b", 1980, 5, 8, "YUNEXPRESS"));
         ShippingQuote original = new ShippingQuote(true, "ES", 1590, "YUNEXPRESS", "x", 6, 10, "EU",
                 List.of(mixed, common));
-        ShippingQuote requoted = new ShippingQuote(true, "ES", 3180, "YUNEXPRESS", "x", 6, 10, "EU",
-                List.of(newMixed));
+        ShippingQuote requoted = new ShippingQuote(true, "ES", 3180, "YUNEXPRESS", "x", 6, 10, "EU", List.of(newMixed));
 
         ShippingQuote vista = CheckoutPreviewService.withOtherFamily(requoted, original, true);
 
@@ -190,8 +188,7 @@ class MixedShippingSafetyTest {
                 new ShippingOption("THZXR", "b", 990, 5, 8, "YUNEXPRESS"));
         ShippingQuote original = new ShippingQuote(true, "ES", 1590, "YUNEXPRESS", "x", 6, 10, "EU",
                 List.of(mixed, common));
-        ShippingQuote requoted = new ShippingQuote(true, "ES", 2970, "YUNEXPRESS", "x", 5, 8, "EU",
-                List.of(newCommon));
+        ShippingQuote requoted = new ShippingQuote(true, "ES", 2970, "YUNEXPRESS", "x", 5, 8, "EU", List.of(newCommon));
 
         ShippingQuote vista = CheckoutPreviewService.withOtherFamily(requoted, original, false);
 

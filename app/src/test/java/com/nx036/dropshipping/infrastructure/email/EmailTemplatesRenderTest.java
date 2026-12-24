@@ -1,11 +1,11 @@
 package com.nx036.dropshipping.infrastructure.email;
 
 import com.nx036.dropshipping.application.service.CountryTaxService;
-import com.nx036.dropshipping.application.service.VariantLabel;
 import com.nx036.dropshipping.application.service.EuComplianceService;
 import com.nx036.dropshipping.application.service.InvoiceService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.OrderChargeService;
+import com.nx036.dropshipping.application.service.VariantLabel;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
@@ -173,8 +173,8 @@ class EmailTemplatesRenderTest {
         Map<String, List<List<Map<String, Object>>>> cases = new LinkedHashMap<>();
         cases.put("viewed-products-1", List.of(List.of(product)));
         cases.put("viewed-products", List.of(List.of(product, product)));
-        cases.put("viewed-products-7", List.of(List.of(product, product, product),
-                List.of(product, product, product), List.of(product, gap, gap)));
+        cases.put("viewed-products-7", List.of(List.of(product, product, product), List.of(product, product, product),
+                List.of(product, gap, gap)));
         for (Map.Entry<String, List<List<Map<String, Object>>>> scenario : cases.entrySet()) {
             String html = check(scenario.getKey(), "viewed-products",
                     Map.of("title", "Sigue donde lo dejaste", "intro", "Fichas que has visitado.", "rows",
@@ -201,8 +201,7 @@ class EmailTemplatesRenderTest {
         String pending = invoice.renderHtml(pedido(OrderStatus.PENDING), "es", "https://pagos.example.com/f/1");
 
         assertThat(paid).contains(EmailColor.PAGADA_FONDO.hex()).contains(EmailColor.PAGADA_TEXTO.hex());
-        assertThat(pending).contains(EmailColor.PENDIENTE_FONDO.hex())
-                .contains(EmailColor.PENDIENTE_TEXTO.hex());
+        assertThat(pending).contains(EmailColor.PENDIENTE_FONDO.hex()).contains(EmailColor.PENDIENTE_TEXTO.hex());
         verify(paid);
         writeView("invoice-pagada", paid);
         writeView("invoice-pendiente", pending);

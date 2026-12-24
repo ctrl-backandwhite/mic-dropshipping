@@ -172,9 +172,10 @@ class AdminJourneyIT extends BaseIntegration {
                         () -> assertThat(call(HttpMethod.GET, "/api/admin/dashboard/metrics", null, null).status())
                                 .isEqualTo(401)),
 
-                paso("Un usuario NORMAL no entra al panel: 403", () -> assertThat(
-                        call(HttpMethod.GET, "/api/admin/dashboard/metrics", regularUserToken, null).status())
-                        .isEqualTo(403)));
+                paso("Un usuario NORMAL no entra al panel: 403",
+                        () -> assertThat(
+                                call(HttpMethod.GET, "/api/admin/dashboard/metrics", regularUserToken, null).status())
+                                .isEqualTo(403)));
     }
 
     /* ── 2. Alta y edición de producto ──────────────────────────────────────────────────────────── */
@@ -192,8 +193,8 @@ class AdminJourneyIT extends BaseIntegration {
             jdbcTemplate.update("UPDATE product_image SET cdn_url = source_url WHERE cdn_url IS NULL");
             clearCaches();
 
-            Reply detail = call(HttpMethod.GET, "/api/admin/catalog/products/" + productId + "?lang=es",
-                    tokenAdmin, null);
+            Reply detail = call(HttpMethod.GET, "/api/admin/catalog/products/" + productId + "?lang=es", tokenAdmin,
+                    null);
             assertThat(detail.status()).isEqualTo(200);
             productSlug = detail.body().get("slug").asText();
             assertThat(detail.body().get("title").asText()).isEqualTo("Camiseta de certificación");
@@ -239,9 +240,8 @@ class AdminJourneyIT extends BaseIntegration {
                             .status()).isEqualTo(422);
                     Map<String, Object> withoutVat = producto("Sin IVA", 80.0, 1);
                     withoutVat.remove("ivaCny");
-                    assertThat(
-                            call(HttpMethod.POST, "/api/admin/catalog/products/create", tokenAdmin, withoutVat).status())
-                            .isEqualTo(422);
+                    assertThat(call(HttpMethod.POST, "/api/admin/catalog/products/create", tokenAdmin, withoutVat)
+                            .status()).isEqualTo(422);
                 }),
 
                 paso("Un producto SIN imágenes se rechaza: el escaparate no podría enseñarlo", () -> {
@@ -254,8 +254,8 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Edita el producto: título y marca, sin tocar el precio", () -> {
-                    Reply r = call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "?lang=es",
-                            tokenAdmin, Map.of("title", "Camiseta de certificación (editada)", "brand", "NX036"));
+                    Reply r = call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "?lang=es", tokenAdmin,
+                            Map.of("title", "Camiseta de certificación (editada)", "brand", "NX036"));
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("title").asText()).isEqualTo("Camiseta de certificación (editada)");
                     assertThat(r.body().get("brand").asText()).isEqualTo("NX036");
@@ -269,8 +269,8 @@ class AdminJourneyIT extends BaseIntegration {
 
                 paso("Cambia el precio del proveedor a 160 CNY y la venta pasa a 53,00 $", () -> {
                     // 160/8 = 20 de coste → ×2,5 = 50 de base → +1 IVA +2 envío = 53,00. Al céntimo.
-                    Reply r = call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "?lang=es",
-                            tokenAdmin, Map.of("basePrice", 160.0));
+                    Reply r = call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "?lang=es", tokenAdmin,
+                            Map.of("basePrice", 160.0));
                     assertThat(r.status()).isEqualTo(200);
                     clearCaches();
                     Reply detail = call(HttpMethod.GET, "/api/admin/catalog/products/" + productId + "?lang=es",
@@ -281,8 +281,8 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Devuelve el precio base a 80 CNY para el resto del recorrido", () -> {
-                    assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "?lang=es",
-                            tokenAdmin, Map.of("basePrice", 80.0)).status()).isEqualTo(200);
+                    assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "?lang=es", tokenAdmin,
+                            Map.of("basePrice", 80.0)).status()).isEqualTo(200);
                     clearCaches();
                 }));
     }
@@ -351,8 +351,8 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 paso("El listado de administración pagina el catálogo importado", () -> {
-                    Reply r = call(HttpMethod.GET, "/api/admin/catalog/products?page=0&size=3&lang=es",
-                            tokenAdmin, null);
+                    Reply r = call(HttpMethod.GET, "/api/admin/catalog/products?page=0&size=3&lang=es", tokenAdmin,
+                            null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("items")).hasSize(3);
                     assertThat(r.body().get("totalElements").asInt()).isEqualTo(6);
@@ -377,8 +377,7 @@ class AdminJourneyIT extends BaseIntegration {
                     // El listado ya lo ocultaba y el cobro ya lo rechazaba, pero getProductBySlug no filtraba
                     // por estado: un enlace directo (o un resultado indexado) seguía enseñando la ficha
                     // completa —con precio— de un producto retirado. Ahora es 404 para quien no es admin.
-                    Reply sheet = call(HttpMethod.GET, "/api/catalog/products/" + productSlug + "?lang=es", null,
-                            null);
+                    Reply sheet = call(HttpMethod.GET, "/api/catalog/products/" + productSlug + "?lang=es", null, null);
                     assertThat(sheet.status()).as("un producto retirado no existe para el escaparate").isEqualTo(404);
                     // El admin sí la abre: desde el panel se revisa y se reactiva justo lo que está pausado.
                     Reply forAdmin = call(HttpMethod.GET, "/api/catalog/products/" + productSlug + "?lang=es",
@@ -400,8 +399,8 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Un estado inventado se rechaza y el producto se queda como estaba", () -> {
-                    Reply r = call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "/status",
-                            tokenAdmin, Map.of("status", "LO-QUE-SEA"));
+                    Reply r = call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "/status", tokenAdmin,
+                            Map.of("status", "LO-QUE-SEA"));
                     assertThat(r.status()).isEqualTo(400);
                     assertThat(textInDb("SELECT status FROM product WHERE id = ?", productId)).isEqualTo("PAUSED");
                 }),
@@ -411,18 +410,17 @@ class AdminJourneyIT extends BaseIntegration {
                                 tokenAdmin, Map.of("status", "")).status()).isEqualTo(400)),
 
                 paso("Lo reactiva y vuelve a estar en el catálogo", () -> {
-                    assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "/status",
-                            tokenAdmin, Map.of("status", "ACTIVE")).status()).isEqualTo(204);
-                    Reply listing = call(HttpMethod.GET, "/api/catalog/products?lang=es&size=100", customerToken,
-                            null);
+                    assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "/status", tokenAdmin,
+                            Map.of("status", "ACTIVE")).status()).isEqualTo(204);
+                    Reply listing = call(HttpMethod.GET, "/api/catalog/products?lang=es&size=100", customerToken, null);
                     List<String> visibles = new ArrayList<>();
                     listing.body().get("items").forEach(n -> visibles.add(n.get("id").asText()));
                     assertThat(visibles).contains(productId.toString());
                 }),
 
                 paso("Repetir el mismo estado es idempotente", () -> {
-                    assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "/status",
-                            tokenAdmin, Map.of("status", "ACTIVE")).status()).isEqualTo(204);
+                    assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "/status", tokenAdmin,
+                            Map.of("status", "ACTIVE")).status()).isEqualTo(204);
                     assertThat(textInDb("SELECT status FROM product WHERE id = ?", productId)).isEqualTo("ACTIVE");
                 }),
 
@@ -442,8 +440,8 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Un lote con un identificador inexistente lo cuenta como fallo sin tumbar el resto", () -> {
-                    Reply r = call(HttpMethod.PUT, "/api/admin/catalog/products/bulk-status", tokenAdmin, Map.of(
-                            "ids", List.of(productId.toString(), UUID.randomUUID().toString()), "status", "ACTIVE"));
+                    Reply r = call(HttpMethod.PUT, "/api/admin/catalog/products/bulk-status", tokenAdmin, Map.of("ids",
+                            List.of(productId.toString(), UUID.randomUUID().toString()), "status", "ACTIVE"));
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("succeeded").asInt()).isEqualTo(1);
                     assertThat(r.body().get("failed").asInt()).isEqualTo(1);
@@ -482,8 +480,8 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Renombra la categoría manteniendo su identificador", () -> {
-                    Reply r = call(HttpMethod.PUT, "/api/admin/catalog/categories/" + emptyCategoryId,
-                            tokenAdmin, Map.of("slug", EMPTY_CATEGORY_SLUG, "nameZh", "空空", "active", true, "names",
+                    Reply r = call(HttpMethod.PUT, "/api/admin/catalog/categories/" + emptyCategoryId, tokenAdmin,
+                            Map.of("slug", EMPTY_CATEGORY_SLUG, "nameZh", "空空", "active", true, "names",
                                     Map.of("es", "Vacía renombrada")));
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("names").get("es").asText()).isEqualTo("Vacía renombrada");
@@ -494,8 +492,8 @@ class AdminJourneyIT extends BaseIntegration {
                                 tokenAdmin, Map.of("slug", "Slug Invalido", "nameZh", "空")).status()).isEqualTo(400)),
 
                 paso("Renombrarla al identificador de otra categoría se rechaza", () -> {
-                    Reply r = call(HttpMethod.PUT, "/api/admin/catalog/categories/" + emptyCategoryId,
-                            tokenAdmin, Map.of("slug", CATEGORY_SLUG, "nameZh", "空"));
+                    Reply r = call(HttpMethod.PUT, "/api/admin/catalog/categories/" + emptyCategoryId, tokenAdmin,
+                            Map.of("slug", CATEGORY_SLUG, "nameZh", "空"));
                     assertThat(r.status()).isEqualTo(422);
                 }),
 
@@ -508,13 +506,11 @@ class AdminJourneyIT extends BaseIntegration {
 
                 paso("Activa y desactiva categorías EN LOTE", () -> {
                     Reply apagar = call(HttpMethod.PUT, "/api/admin/catalog/categories/bulk-active", tokenAdmin,
-                            Map.of("ids", List.of(categoryId.toString(), emptyCategoryId.toString()), "active",
-                                    false));
+                            Map.of("ids", List.of(categoryId.toString(), emptyCategoryId.toString()), "active", false));
                     assertThat(apagar.status()).isEqualTo(200);
                     assertThat(apagar.body().get("updated").asInt()).isEqualTo(2);
                     Reply turnOn = call(HttpMethod.PUT, "/api/admin/catalog/categories/bulk-active", tokenAdmin,
-                            Map.of("ids", List.of(categoryId.toString(), emptyCategoryId.toString()), "active",
-                                    true));
+                            Map.of("ids", List.of(categoryId.toString(), emptyCategoryId.toString()), "active", true));
                     assertThat(turnOn.body().get("updated").asInt()).isEqualTo(2);
                 }),
 
@@ -526,8 +522,7 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Borrar una categoría CON productos se rechaza y no deja productos huérfanos", () -> {
-                    Reply r = call(HttpMethod.DELETE, "/api/admin/catalog/categories/" + categoryId, tokenAdmin,
-                            null);
+                    Reply r = call(HttpMethod.DELETE, "/api/admin/catalog/categories/" + categoryId, tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(422);
                     assertThat(integerInDb("SELECT count(*) FROM category WHERE id = ?", categoryId)).isEqualTo(1);
                     assertThat(integerInDb("SELECT count(*) FROM product WHERE category_id = ?", categoryId))
@@ -535,8 +530,8 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Borrar la categoría vacía sí se permite", () -> {
-                    assertThat(call(HttpMethod.DELETE, "/api/admin/catalog/categories/" + emptyCategoryId,
-                            tokenAdmin, null).status()).isEqualTo(204);
+                    assertThat(call(HttpMethod.DELETE, "/api/admin/catalog/categories/" + emptyCategoryId, tokenAdmin,
+                            null).status()).isEqualTo(204);
                     assertThat(integerInDb("SELECT count(*) FROM category WHERE id = ?", emptyCategoryId)).isZero();
                 }),
 
@@ -597,15 +592,14 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(detail.body().get("baseFormatted").asText())
                             .as("la base es el desembolso al proveedor y no se mueve con el margen")
                             .isEqualTo("$10.00");
-                    Reply storefront = call(HttpMethod.GET, "/api/catalog/products/" + productSlug + "?lang=es",
-                            null, null);
+                    Reply storefront = call(HttpMethod.GET, "/api/catalog/products/" + productSlug + "?lang=es", null,
+                            null);
                     assertThat(storefront.body().get("displayFormatted").asText())
                             .as("y el cliente ve exactamente ese precio").isEqualTo("$52.00");
                 }),
 
                 paso("El margen del producto MANDA sobre el global (el ámbito más específico gana)", () -> {
-                    Reply other = call(HttpMethod.GET, "/api/admin/catalog/products?q=Gorra&lang=es", tokenAdmin,
-                            null);
+                    Reply other = call(HttpMethod.GET, "/api/admin/catalog/products?q=Gorra&lang=es", tokenAdmin, null);
                     // La gorra no tiene regla propia: sigue con el global. 40 CNY / 8 = 5,00 → ×2,5 = 12,50.
                     // Su envío y su IVA en yuanes son los mismos del alta, y llevan el mismo factor 2,5
                     // que el coste: +2,50 y +5,00 → 20,00.
@@ -623,8 +617,7 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(r.status()).isEqualTo(201);
                     UUID outOfRange = UUID.fromString(r.body().get("id").asText());
                     clearCaches();
-                    Reply cap = call(HttpMethod.GET, "/api/admin/catalog/products?q=Gorra&lang=es", tokenAdmin,
-                            null);
+                    Reply cap = call(HttpMethod.GET, "/api/admin/catalog/products?q=Gorra&lang=es", tokenAdmin, null);
                     exactAmount("un céntimo fuera del rango deja el precio intacto",
                             cap.body().get("items").get(0).get("displayPrice"), "20.00");
                     assertThat(call(HttpMethod.DELETE, "/api/admin/pricing/rules/" + outOfRange, tokenAdmin, null)
@@ -643,31 +636,29 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(r.status()).isEqualTo(201);
                     UUID atTheEdge = UUID.fromString(r.body().get("id").asText());
                     clearCaches();
-                    Reply cap = call(HttpMethod.GET, "/api/admin/catalog/products?q=Gorra&lang=es", tokenAdmin,
-                            null);
+                    Reply cap = call(HttpMethod.GET, "/api/admin/catalog/products?q=Gorra&lang=es", tokenAdmin, null);
                     exactAmount("el borde del rango sí entra", cap.body().get("items").get(0).get("displayPrice"),
                             "8.00");
                     // Y el producto principal, cuyo coste es 10,00, queda fuera de ese rango: sigue
                     // mandando su propia regla de producto.
                     Reply detail = call(HttpMethod.GET, "/api/admin/catalog/products/" + productId + "?lang=es",
                             tokenAdmin, null);
-                    exactAmount("el producto principal queda fuera del rango", detail.body().get("retailUsd"),
-                            "52.00");
-                    assertThat(call(HttpMethod.DELETE, "/api/admin/pricing/rules/" + atTheEdge, tokenAdmin, null)
-                            .status()).isEqualTo(204);
+                    exactAmount("el producto principal queda fuera del rango", detail.body().get("retailUsd"), "52.00");
+                    assertThat(
+                            call(HttpMethod.DELETE, "/api/admin/pricing/rules/" + atTheEdge, tokenAdmin, null).status())
+                            .isEqualTo(204);
                     clearCaches();
                 }),
 
                 paso("Apaga el margen del producto y el precio vuelve a 32,50 $", () -> {
-                    Reply r = call(HttpMethod.PUT, "/api/admin/pricing/rules/" + productRuleId + "/toggle",
-                            tokenAdmin, null);
+                    Reply r = call(HttpMethod.PUT, "/api/admin/pricing/rules/" + productRuleId + "/toggle", tokenAdmin,
+                            null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("active").asBoolean()).isFalse();
                     clearCaches();
                     Reply detail = call(HttpMethod.GET, "/api/admin/catalog/products/" + productId + "?lang=es",
                             tokenAdmin, null);
-                    exactAmount("sin la regla del producto manda la global", detail.body().get("retailUsd"),
-                            "32.50");
+                    exactAmount("sin la regla del producto manda la global", detail.body().get("retailUsd"), "32.50");
                 }),
 
                 paso("Un lote de reglas SIN identificadores se rechaza",
@@ -675,14 +666,10 @@ class AdminJourneyIT extends BaseIntegration {
                                 Map.of("ids", List.of(), "active", true)).status()).isEqualTo(400)),
 
                 paso("Borra la regla del producto y borrarla otra vez responde 404", () -> {
-                    assertThat(
-                            call(HttpMethod.DELETE, "/api/admin/pricing/rules/" + productRuleId, tokenAdmin, null)
-                                    .status())
-                            .isEqualTo(204);
-                    assertThat(
-                            call(HttpMethod.DELETE, "/api/admin/pricing/rules/" + productRuleId, tokenAdmin, null)
-                                    .status())
-                            .isEqualTo(404);
+                    assertThat(call(HttpMethod.DELETE, "/api/admin/pricing/rules/" + productRuleId, tokenAdmin, null)
+                            .status()).isEqualTo(204);
+                    assertThat(call(HttpMethod.DELETE, "/api/admin/pricing/rules/" + productRuleId, tokenAdmin, null)
+                            .status()).isEqualTo(404);
                     clearCaches();
                 }),
 
@@ -702,13 +689,12 @@ class AdminJourneyIT extends BaseIntegration {
                             tokenAdmin, null);
                     exactAmount("con MOQ 1 el margen es entero", antes.body().get("retailUsd"), "32.50");
 
-                    assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "?lang=es",
-                            tokenAdmin, Map.of("moq", 2)).status()).isEqualTo(200);
+                    assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "?lang=es", tokenAdmin,
+                            Map.of("moq", 2)).status()).isEqualTo(200);
                     clearCaches();
                     Reply withMoq = call(HttpMethod.GET, "/api/admin/catalog/products/" + productId + "?lang=es",
                             tokenAdmin, null);
-                    exactAmount("con MOQ 2 el margen se parte por la mitad", withMoq.body().get("retailUsd"),
-                            "22.75");
+                    exactAmount("con MOQ 2 el margen se parte por la mitad", withMoq.body().get("retailUsd"), "22.75");
                     assertThat(withMoq.body().get("baseFormatted").asText())
                             .as("partir el margen por la mitad no toca lo que se paga al proveedor")
                             .isEqualTo("$10.00");
@@ -716,8 +702,8 @@ class AdminJourneyIT extends BaseIntegration {
 
                 paso("El BORDE del ajuste es MOQ 2: con MOQ 1 no aplica, con 2 sí", () -> {
                     // La condición es moq > 1. Se comprueba el borde exacto por los dos lados.
-                    assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "?lang=es",
-                            tokenAdmin, Map.of("moq", 1)).status()).isEqualTo(200);
+                    assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "?lang=es", tokenAdmin,
+                            Map.of("moq", 1)).status()).isEqualTo(200);
                     clearCaches();
                     exactAmount("MOQ 1 queda fuera del ajuste",
                             call(HttpMethod.GET, "/api/admin/catalog/products/" + productId + "?lang=es", tokenAdmin,
@@ -808,11 +794,9 @@ class AdminJourneyIT extends BaseIntegration {
                     // sobre un margen de 150 dejan el 100 %, o sea (10 + 1 + 2) × 2 = 26,00 $. Y lo que
                     // se anuncia es la bajada REAL del precio: 6,50 de 32,50 es un 20 %, no un 50.
                     assertThat(call(HttpMethod.PUT, "/api/admin/promotions/" + promotionId, tokenAdmin,
-                            productPromotion("Rebaja de certificación", new BigDecimal("50"))).status())
-                            .isEqualTo(200);
+                            productPromotion("Rebaja de certificación", new BigDecimal("50"))).status()).isEqualTo(200);
                     clearCaches();
-                    Reply half = call(HttpMethod.GET, "/api/catalog/products/" + productSlug + "?lang=es", null,
-                            null);
+                    Reply half = call(HttpMethod.GET, "/api/catalog/products/" + productSlug + "?lang=es", null, null);
                     exactAmount("50 puntos dejan el margen en 100 %", half.body().get("displayPrice"), "26.00");
                     assertThat(half.body().get("discountPercent").asInt())
                             .as("y se anuncia la bajada real del precio, no los puntos").isEqualTo(20);
@@ -823,11 +807,10 @@ class AdminJourneyIT extends BaseIntegration {
                     // → 19,63 $, que sigue por encima. Esa es la garantía: con el tope en 99 ninguna
                     // campaña puede, ella sola, vender por debajo del coste.
                     assertThat(call(HttpMethod.PUT, "/api/admin/promotions/" + promotionId, tokenAdmin,
-                            productPromotion("Rebaja de certificación", new BigDecimal("99"))).status())
-                            .isEqualTo(200);
+                            productPromotion("Rebaja de certificación", new BigDecimal("99"))).status()).isEqualTo(200);
                     clearCaches();
-                    Reply maxima = call(HttpMethod.GET, "/api/catalog/products/" + productSlug + "?lang=es",
-                            null, null);
+                    Reply maxima = call(HttpMethod.GET, "/api/catalog/products/" + productSlug + "?lang=es", null,
+                            null);
                     exactAmount("la campaña máxima", maxima.body().get("displayPrice"), "19.63");
                     assertThat(maxima.body().get("displayPrice").decimalValue())
                             .as("y sigue por encima del desembolso al proveedor")
@@ -888,8 +871,7 @@ class AdminJourneyIT extends BaseIntegration {
                     Reply r = call(HttpMethod.POST, "/api/admin/promotions", tokenAdmin,
                             promotion("Casi gratis", "CERT99", new BigDecimal("99"), null));
                     assertThat(r.status()).isEqualTo(200);
-                    call(HttpMethod.DELETE, "/api/admin/promotions/" + r.body().get("id").asText(), tokenAdmin,
-                            null);
+                    call(HttpMethod.DELETE, "/api/admin/promotions/" + r.body().get("id").asText(), tokenAdmin, null);
                 }),
 
                 paso("Un 0 % se rechaza: el mínimo del porcentaje es 1",
@@ -909,8 +891,8 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Un alcance por CATEGORÍA sin categorías se rechaza", () -> {
-                    Map<String, Object> withoutCategories = promotion("Sin categorías", "CERTSINCAT", new BigDecimal("10"),
-                            null);
+                    Map<String, Object> withoutCategories = promotion("Sin categorías", "CERTSINCAT",
+                            new BigDecimal("10"), null);
                     withoutCategories.put("scope", "CATEGORY");
                     assertThat(call(HttpMethod.POST, "/api/admin/promotions", tokenAdmin, withoutCategories).status())
                             .isEqualTo(422);
@@ -923,30 +905,30 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Apaga la rebaja con el interruptor y el precio vuelve a 32,50 $", () -> {
-                    Reply r = call(HttpMethod.POST, "/api/admin/promotions/" + promotionId + "/toggle",
-                            tokenAdmin, null);
+                    Reply r = call(HttpMethod.POST, "/api/admin/promotions/" + promotionId + "/toggle", tokenAdmin,
+                            null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("active").asBoolean()).isFalse();
                     clearCaches();
-                    Reply sheet = call(HttpMethod.GET, "/api/catalog/products/" + productSlug + "?lang=es", null,
-                            null);
+                    Reply sheet = call(HttpMethod.GET, "/api/catalog/products/" + productSlug + "?lang=es", null, null);
                     exactAmount("sin rebaja, el precio de siempre", sheet.body().get("displayPrice"), "32.50");
                     assertThat(sheet.body().get("discountPercent").isNull()).isTrue();
                 }),
 
                 paso("Editar una promoción que no existe responde 404",
-                        () -> assertThat(call(HttpMethod.PUT, "/api/admin/promotions/" + UUID.randomUUID(),
-                                tokenAdmin, productPromotion("Fantasma", new BigDecimal("10"))).status())
-                                .isEqualTo(404)),
+                        () -> assertThat(call(HttpMethod.PUT, "/api/admin/promotions/" + UUID.randomUUID(), tokenAdmin,
+                                productPromotion("Fantasma", new BigDecimal("10"))).status()).isEqualTo(404)),
 
                 paso("Borra la promoción; repetir el borrado es idempotente y no la resucita", () -> {
-                    assertThat(call(HttpMethod.DELETE, "/api/admin/promotions/" + promotionId, tokenAdmin, null)
-                            .status()).isEqualTo(204);
+                    assertThat(
+                            call(HttpMethod.DELETE, "/api/admin/promotions/" + promotionId, tokenAdmin, null).status())
+                            .isEqualTo(204);
                     assertThat(integerInDb("SELECT count(*) FROM promotion WHERE id = ?", promotionId)).isZero();
                     // El borrado no comprueba existencia previa: repetirlo responde 204 igualmente. No es
                     // un fallo (el efecto buscado ya se cumple), pero queda fijado por escrito.
-                    assertThat(call(HttpMethod.DELETE, "/api/admin/promotions/" + promotionId, tokenAdmin, null)
-                            .status()).isEqualTo(204);
+                    assertThat(
+                            call(HttpMethod.DELETE, "/api/admin/promotions/" + promotionId, tokenAdmin, null).status())
+                            .isEqualTo(204);
                     assertThat(integerInDb("SELECT count(*) FROM promotion WHERE id = ?", promotionId)).isZero();
                     clearCaches();
                 }),
@@ -966,9 +948,8 @@ class AdminJourneyIT extends BaseIntegration {
 
     private List<DynamicTest> customerOrderBlock() {
         return List.of(paso("Un cliente compra dos unidades y paga 91,95 $ con su monedero", () -> {
-            Reply address = call(HttpMethod.POST, "/api/me/addresses", customerToken,
-                    Map.of("fullName", "Cliente Cert", "line1", "Calle Mayor 1", "city", "Madrid", "postalCode",
-                            "28001", "country", "ES"));
+            Reply address = call(HttpMethod.POST, "/api/me/addresses", customerToken, Map.of("fullName", "Cliente Cert",
+                    "line1", "Calle Mayor 1", "city", "Madrid", "postalCode", "28001", "country", "ES"));
             assertThat(address.status()).isEqualTo(201);
 
             Map<String, Object> purchase = new LinkedHashMap<>();
@@ -1003,8 +984,7 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 paso("El detalle del pedido trae la línea comprada con sus importes al céntimo", () -> {
-                    Reply r = call(HttpMethod.GET, "/api/admin/orders/" + orderId + "?lang=es", tokenAdmin,
-                            null);
+                    Reply r = call(HttpMethod.GET, "/api/admin/orders/" + orderId + "?lang=es", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("status").asText()).isEqualTo("PAID");
                     assertThat(r.body().get("items")).hasSize(1);
@@ -1026,8 +1006,7 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 paso("No se puede ENTREGAR un pedido que no está en camino", () -> {
-                    Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/deliver", tokenAdmin,
-                            null);
+                    Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/deliver", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(422);
                     assertThat(textInDb("SELECT status FROM customer_order WHERE id = ?", orderId)).isEqualTo("PAID");
                     assertThat(integerInDb("SELECT count(*) FROM operator_order_action WHERE order_id = ?", orderId))
@@ -1035,8 +1014,7 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Lo envía al proveedor: pasa a REMITIDO y queda sellada la fecha", () -> {
-                    Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/forward", tokenAdmin,
-                            null);
+                    Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/forward", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("status").asText()).isEqualTo("FORWARDED");
                     assertThat(r.body().get("forwardedAt").isNull()).isFalse();
@@ -1047,8 +1025,7 @@ class AdminJourneyIT extends BaseIntegration {
                     // cualquier otro estado devuelve 200 con el pedido intacto, en silencio. Enviar y
                     // entregar sí rechazan con 422, así que la incoherencia está en este único punto: el
                     // panel no distingue "hecho" de "no se ha hecho nada".
-                    Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/forward", tokenAdmin,
-                            null);
+                    Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/forward", tokenAdmin, null);
                     assertThat(r.status()).as("hoy responde 200 en vez de rechazar el estado imposible").isEqualTo(200);
                     assertThat(r.body().get("status").asText()).isEqualTo("FORWARDED");
                 }),
@@ -1061,8 +1038,7 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 paso("El cliente ve el cambio en el seguimiento de SU pedido", () -> {
-                    Reply r = call(HttpMethod.GET, "/api/me/orders/" + orderId + "/tracking", customerToken,
-                            null);
+                    Reply r = call(HttpMethod.GET, "/api/me/orders/" + orderId + "/tracking", customerToken, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("status").asText()).isEqualTo("SHIPPED");
                 }),
@@ -1116,8 +1092,7 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Su histórico de operaciones muestra la entrega que hizo", () -> {
-                    Reply r = call(HttpMethod.GET, "/api/admin/operator/history?page=0&size=20", operatorToken,
-                            null);
+                    Reply r = call(HttpMethod.GET, "/api/admin/operator/history?page=0&size=20", operatorToken, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("total").asInt()).isEqualTo(1);
                     assertThat(r.body().get("items").get(0).get("orderId").asText()).isEqualTo(orderId.toString());
@@ -1134,25 +1109,21 @@ class AdminJourneyIT extends BaseIntegration {
                 paso("Un usuario NORMAL no llega a ninguna de las dos rutas", () -> {
                     assertThat(call(HttpMethod.GET, "/api/admin/operators/report", regularUserToken, null).status())
                             .isEqualTo(403);
-                    assertThat(
-                            call(HttpMethod.GET, "/api/admin/operator/earnings", regularUserToken, null).status())
+                    assertThat(call(HttpMethod.GET, "/api/admin/operator/earnings", regularUserToken, null).status())
                             .isEqualTo(403);
                 }),
 
                 paso("Entregar dos veces no acredita la comisión otra vez", () -> {
                     // La segunda entrega se rechaza por estado; el apunte sigue siendo uno solo.
-                    assertThat(
-                            call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/deliver", operatorToken, null)
-                                    .status())
-                            .isEqualTo(422);
+                    assertThat(call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/deliver", operatorToken, null)
+                            .status()).isEqualTo(422);
                     assertThat(integerInDb("SELECT count(*) FROM operator_order_action WHERE order_id = ?", orderId))
                             .isEqualTo(1);
                 }),
 
                 paso("Reembolsa el pedido entregado y el cliente recupera 91,95 $ EXACTOS", () -> {
                     long antes = customerBalance();
-                    Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/refund", tokenAdmin,
-                            null);
+                    Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/refund", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("status").asText()).isEqualTo("REFUNDED");
                     assertThat(customerBalance()).isEqualTo(antes + ORDER_TOTAL);
@@ -1161,8 +1132,7 @@ class AdminJourneyIT extends BaseIntegration {
 
                 paso("Reembolsar otra vez es idempotente y NO devuelve el dinero dos veces", () -> {
                     long antes = customerBalance();
-                    Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/refund", tokenAdmin,
-                            null);
+                    Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/refund", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("status").asText()).isEqualTo("REFUNDED");
                     assertThat(customerBalance()).as("el dinero no se puede devolver dos veces").isEqualTo(antes);
@@ -1170,8 +1140,7 @@ class AdminJourneyIT extends BaseIntegration {
 
                 paso("Cancelar un pedido YA reembolsado no lo toca ni mueve dinero", () -> {
                     long antes = customerBalance();
-                    Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/cancel", tokenAdmin,
-                            null);
+                    Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/cancel", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("status").asText()).isEqualTo("REFUNDED");
                     assertThat(customerBalance()).isEqualTo(antes);
@@ -1238,20 +1207,19 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Le bloquea la cuenta durante una hora y se la desbloquea", () -> {
-                    Reply lockout = call(HttpMethod.POST,
-                            "/api/admin/users/" + managedUserId + "/lock?minutes=60", tokenAdmin, null);
+                    Reply lockout = call(HttpMethod.POST, "/api/admin/users/" + managedUserId + "/lock?minutes=60",
+                            tokenAdmin, null);
                     assertThat(lockout.status()).isEqualTo(200);
                     assertThat(lockout.body().get("lockedUntil").isNull()).isFalse();
-                    Reply unlock = call(HttpMethod.POST,
-                            "/api/admin/users/" + managedUserId + "/unlock", tokenAdmin, null);
+                    Reply unlock = call(HttpMethod.POST, "/api/admin/users/" + managedUserId + "/unlock", tokenAdmin,
+                            null);
                     assertThat(unlock.body().get("lockedUntil").isNull()).isTrue();
                 }),
 
-                paso("Le activa la cuenta manualmente",
-                        () -> assertThat(
-                                call(HttpMethod.POST, "/api/admin/users/" + managedUserId + "/activate",
-                                        tokenAdmin, null).body().get("active").asBoolean())
-                                .isTrue()),
+                paso("Le activa la cuenta manualmente", () -> assertThat(
+                        call(HttpMethod.POST, "/api/admin/users/" + managedUserId + "/activate", tokenAdmin, null)
+                                .body().get("active").asBoolean())
+                        .isTrue()),
 
                 paso("Le reinicia la contraseña y le llega el correo", () -> {
                     assertThat(call(HttpMethod.POST, "/api/admin/users/" + managedUserId + "/reset-password",
@@ -1273,11 +1241,10 @@ class AdminJourneyIT extends BaseIntegration {
                 paso("El borrado del panel es LÓGICO: anonimiza y desactiva, pero conserva la fila", () -> {
                     // La fila NO puede desaparecer: pedidos, facturas y el libro del monedero la
                     // referencian y esos datos hay que conservarlos. Lo que se borra es el dato personal.
-                    assertThat(call(HttpMethod.DELETE, "/api/admin/users/" + managedUserId, tokenAdmin, null)
-                            .status()).isEqualTo(204);
+                    assertThat(call(HttpMethod.DELETE, "/api/admin/users/" + managedUserId, tokenAdmin, null).status())
+                            .isEqualTo(204);
                     Map<String, Object> fila = jdbcTemplate.queryForMap(
-                            "SELECT email, active, deleted_at, display_name FROM users WHERE id = ?",
-                            managedUserId);
+                            "SELECT email, active, deleted_at, display_name FROM users WHERE id = ?", managedUserId);
                     assertThat(fila).as("la fila sigue existiendo").isNotNull();
                     assertThat((Boolean) fila.get("active")).as("queda desactivada").isFalse();
                     assertThat(fila.get("deleted_at")).as("con su fecha de baja").isNotNull();
@@ -1299,8 +1266,8 @@ class AdminJourneyIT extends BaseIntegration {
 
                 paso("Volver a borrarlo es idempotente y no vuelve a tocar nada", () -> {
                     String anonymousEmail = textInDb("SELECT email FROM users WHERE id = ?", managedUserId);
-                    assertThat(call(HttpMethod.DELETE, "/api/admin/users/" + managedUserId, tokenAdmin, null)
-                            .status()).isEqualTo(204);
+                    assertThat(call(HttpMethod.DELETE, "/api/admin/users/" + managedUserId, tokenAdmin, null).status())
+                            .isEqualTo(204);
                     assertThat(integerInDb("SELECT count(*) FROM users WHERE id = ?", managedUserId)).isEqualTo(1);
                     assertThat(textInDb("SELECT email FROM users WHERE id = ?", managedUserId))
                             .isNotEqualTo(anonymousEmail);
@@ -1596,8 +1563,7 @@ class AdminJourneyIT extends BaseIntegration {
         List<DynamicTest> steps = new ArrayList<>();
         for (Operation operation : sensibles) {
             steps.add(paso("Un usuario NORMAL no puede " + operation.descripcion() + ": 403", () -> {
-                Reply withUser = call(operation.method(), operation.uri(), regularUserToken,
-                        operation.body());
+                Reply withUser = call(operation.method(), operation.uri(), regularUserToken, operation.body());
                 assertThat(withUser.status()).as("%s con un token de usuario normal", operation.descripcion())
                         .isEqualTo(403);
                 Reply noToken = call(operation.method(), operation.uri(), null, operation.body());

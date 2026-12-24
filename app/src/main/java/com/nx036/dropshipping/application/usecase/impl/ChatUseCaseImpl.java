@@ -106,8 +106,8 @@ public class ChatUseCaseImpl implements ChatUseCase {
         conversacion.addAll(history);
         conversacion.add(ChatMessage.user(message));
 
-        List<ChatToolSpec> availableOnes = tools.values().stream().filter(t -> t.allowedFor(context)).map(ChatTool::spec)
-                .toList();
+        List<ChatToolSpec> availableOnes = tools.values().stream().filter(t -> t.allowedFor(context))
+                .map(ChatTool::spec).toList();
 
         Set<ChatProductRef> products = new LinkedHashSet<>();
         Busqueda busqueda = new Busqueda();

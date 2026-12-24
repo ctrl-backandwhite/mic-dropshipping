@@ -125,8 +125,8 @@ class OnlyTheCompressedImageSurvivesTest {
         // `never()` en orden no dice «no antes», dice «nunca» — la primera versión de esta prueba fallaba
         // por eso, no por el código.
         InOrder order = inOrder(imageRepository, storage);
-        order.verify(imageRepository).repointThoseSharingOriginal(eq(ORIGINAL), anyString(), anyLong(),
-                anyString(), any(Instant.class));
+        order.verify(imageRepository).repointThoseSharingOriginal(eq(ORIGINAL), anyString(), anyLong(), anyString(),
+                any(Instant.class));
         order.verify(storage).deleteByPublicUrl(ORIGINAL);
     }
 
@@ -176,8 +176,7 @@ class OnlyTheCompressedImageSurvivesTest {
         // la fila —como antes— es justo lo que las dejaba huérfanas.
         verify(imageRepository).repointThoseSharingOriginal(eq(ORIGINAL), eq(compressed), anyLong(), anyString(),
                 any(Instant.class));
-        verify(imageRepository, never()).markCompressed(any(), anyString(), anyLong(), anyString(),
-                any(Instant.class));
+        verify(imageRepository, never()).markCompressed(any(), anyString(), anyLong(), anyString(), any(Instant.class));
     }
 
     /**
@@ -235,8 +234,8 @@ class OnlyTheCompressedImageSurvivesTest {
 
         // Las TRES tablas, y todas antes del borrado.
         InOrder order = inOrder(imageRepository, variantValueRepository, variantRepository, storage);
-        order.verify(imageRepository).repointThoseSharingOriginal(eq(ORIGINAL), anyString(), anyLong(),
-                anyString(), any(Instant.class));
+        order.verify(imageRepository).repointThoseSharingOriginal(eq(ORIGINAL), anyString(), anyLong(), anyString(),
+                any(Instant.class));
         order.verify(variantValueRepository).repointImagesSharingOriginal(ORIGINAL, compressed);
         order.verify(variantRepository).repointImagesSharingOriginal(ORIGINAL, compressed);
         order.verify(storage).deleteByPublicUrl(ORIGINAL);

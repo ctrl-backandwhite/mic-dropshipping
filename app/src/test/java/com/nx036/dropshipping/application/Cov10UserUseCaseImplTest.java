@@ -562,8 +562,7 @@ class Cov10UserUseCaseImplTest {
         User someoneElses = User.builder().email("z@x.com").role(UserRole.USER).build();
         when(userRepository.findAll()).thenReturn(List.of(byEmail, byName, byCompany, someoneElses));
 
-        assertThat(useCase.listUsers(null, " AnA ", null, 0, 25)).containsExactlyInAnyOrder(byEmail, byName,
-                byCompany);
+        assertThat(useCase.listUsers(null, " AnA ", null, 0, 25)).containsExactlyInAnyOrder(byEmail, byName, byCompany);
     }
 
     @Test

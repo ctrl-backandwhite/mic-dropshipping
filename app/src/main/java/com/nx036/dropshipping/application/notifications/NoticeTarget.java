@@ -16,7 +16,12 @@ public record NoticeTarget(Target target, String productSlug) {
 
     /** Los destinos admitidos; el nombre es el contrato. */
     public enum Target {
-        PRODUCT, VIEWED_HISTORY, NEW_PRODUCTS, ORDER, APP_UPDATE, INBOX
+        PRODUCT,
+        VIEWED_HISTORY,
+        NEW_PRODUCTS,
+        ORDER,
+        APP_UPDATE,
+        INBOX
     }
 
     private static final NoticeTarget BUZON = new NoticeTarget(Target.INBOX, null);

@@ -157,8 +157,8 @@ public class AdminCarrierRatesController {
         String canal = in.channelCode().trim().toUpperCase(Locale.ROOT);
         String pais = in.countryCode().trim().toUpperCase(Locale.ROOT);
         CarrierRateEntity fila = repository
-                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndUpToGrams(carrier,
-                        canal, pais, in.hastaGramos())
+                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndUpToGrams(carrier, canal,
+                        pais, in.hastaGramos())
                 .orElseGet(() -> CarrierRateEntity.builder().carrier(carrier).channelCode(canal).countryCode(pais)
                         .upToGrams(in.hastaGramos()).deviationRmb(BigDecimal.ZERO).build());
         fila.setRegistrationRmb(in.registroRmb());

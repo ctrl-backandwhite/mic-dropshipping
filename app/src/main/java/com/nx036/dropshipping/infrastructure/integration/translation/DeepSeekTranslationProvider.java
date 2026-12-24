@@ -110,8 +110,8 @@ public class DeepSeekTranslationProvider implements TranslationProvider {
         user.put("content", text);
         return HttpRequest.newBuilder().uri(URI.create(baseUrl + "/chat/completions"))
                 .timeout(Duration.ofSeconds(timeoutSeconds)).header("Content-Type", "application/json")
-                .header("Authorization", "Bearer " + apiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
+                .header("Authorization", "Bearer " + apiKey).POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+                .build();
     }
 
     /**

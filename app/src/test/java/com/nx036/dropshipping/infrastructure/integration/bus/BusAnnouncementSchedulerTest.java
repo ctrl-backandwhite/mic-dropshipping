@@ -72,7 +72,8 @@ class BusAnnouncementSchedulerTest {
         when(proveedorDelBus.getIfAvailable()).thenReturn(bus);
         TransactionStatus status = new SimpleTransactionStatus();
         when(gestorDeTransacciones.getTransaction(any())).thenReturn(status);
-        scheduler = new BusAnnouncementScheduler(productRepository, proveedorDelBus, catalogUseCase, gestorDeTransacciones);
+        scheduler = new BusAnnouncementScheduler(productRepository, proveedorDelBus, catalogUseCase,
+                gestorDeTransacciones);
         set("enabled", true);
         set("maxAttempts", 5);
         // El lote se ejecuta en el hilo de la prueba: así se comprueba el resultado sin esperas ni relojes.

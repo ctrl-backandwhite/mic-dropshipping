@@ -6,7 +6,9 @@ package com.nx036.dropshipping.domain.enums;
  */
 public enum PromotionAudience {
 
-    WEB, APP, BOTH;
+    WEB,
+    APP,
+    BOTH;
 
     /** ¿Alcanza a una petición que viene de la app ({@code true}) o de la web ({@code false})? */
     public boolean alcanza(boolean peticionDeLaApp) {

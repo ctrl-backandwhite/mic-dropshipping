@@ -66,7 +66,8 @@ public class RoutingDataSourceConfig {
     }
 
     public enum DataSourceRole {
-        PRIMARY, REPLICA
+        PRIMARY,
+        REPLICA
     }
 
     /**

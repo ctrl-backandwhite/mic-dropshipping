@@ -187,8 +187,8 @@ public class ImageCompressor {
             // `scale(1.0)` aplica la orientación sin agrandar; `size` solo se usa al reducir, porque
             // Thumbnailator también AMPLIARÍA una foto pequeña.
             BufferedImage lista = isLarge
-                    ? Thumbnails.of(new ByteArrayInputStream(originales)).size(maxSide, maxSide)
-                            .keepAspectRatio(true).asBufferedImage()
+                    ? Thumbnails.of(new ByteArrayInputStream(originales)).size(maxSide, maxSide).keepAspectRatio(true)
+                            .asBufferedImage()
                     : Thumbnails.of(new ByteArrayInputStream(originales)).scale(1.0).asBufferedImage();
             byte[] webp = aWebp(lista);
             if (webp == null) {

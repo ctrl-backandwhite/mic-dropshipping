@@ -183,7 +183,8 @@ class Cov06OrderUseCaseImplTest {
             storedOnes.put(o.getId(), o);
             return o;
         });
-        when(orderRepository.findById(any())).thenAnswer(inv -> Optional.ofNullable(storedOnes.get(inv.getArgument(0))));
+        when(orderRepository.findById(any()))
+                .thenAnswer(inv -> Optional.ofNullable(storedOnes.get(inv.getArgument(0))));
         when(orderRepository.findByIdForUpdate(any())).thenAnswer(inv -> orderRepository.findById(inv.getArgument(0)));
     }
 
@@ -207,8 +208,8 @@ class Cov06OrderUseCaseImplTest {
         // reutilizar la misma clave entre pedidos distintos para colar cargos a cero. Y la compone
         // WalletUseCase, no este camino: el pago posterior del mismo pedido entra por otro sitio y antes
         // cada uno usaba su prefijo, de modo que el monedero no deduplicaba y se debitaba dos veces.
-        verify(walletUseCase).charge(eq(userId), eq(2500L), any(),
-                eq(WalletUseCase.orderChargeKey(order.getId())), anyString());
+        verify(walletUseCase).charge(eq(userId), eq(2500L), any(), eq(WalletUseCase.orderChargeKey(order.getId())),
+                anyString());
         // El dinero está cobrado → la mercancía entra en la cola de compras de 1688. Sin esta llamada el
         // freno veía cero compras, trataba el pedido como antiguo y dejaba emitir la guía sin comprar.
         verify(supplierPurchaseService).planPurchases(any(Order.class));
@@ -552,8 +553,8 @@ class Cov06OrderUseCaseImplTest {
     @Test
     void refundingARefundedOrderIsIdempotent() {
         UUID id = UUID.randomUUID();
-        Order refunded = Order.builder().id(id).status(OrderStatus.REFUNDED).userId(UUID.randomUUID())
-                .totalCents(1000).build();
+        Order refunded = Order.builder().id(id).status(OrderStatus.REFUNDED).userId(UUID.randomUUID()).totalCents(1000)
+                .build();
         when(orderRepository.findById(id)).thenReturn(Optional.of(refunded));
 
         useCase.refundOrder(id);
@@ -732,8 +733,8 @@ class Cov06OrderUseCaseImplTest {
                 .lineTotalCents(1000).titleSnapshot("sin sku").build();
         OrderItem withSku = OrderItem.builder().productId(productId).unitPriceCents(1000).quantity(2)
                 .lineTotalCents(2000).skuSnapshot("SKU-A").titleSnapshot("con sku").build();
-        Order order = Order.builder().id(id).status(OrderStatus.PAID).items(new ArrayList<>(List.of(withoutSku, withSku)))
-                .build();
+        Order order = Order.builder().id(id).status(OrderStatus.PAID)
+                .items(new ArrayList<>(List.of(withoutSku, withSku))).build();
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
 
         Order detail = useCase.getAdminOrderDetail(id, "es");
@@ -822,8 +823,7 @@ class Cov06OrderUseCaseImplTest {
         Order refunded = myOrder(userId, "NX-REEM", OrderStatus.CANCELLED, "2026-12-03T10:00:00Z");
         Order awaitingUsdt = myOrder(userId, "NX-USDT", OrderStatus.AWAITING_PAYMENT, "2026-12-04T10:00:00Z");
         Order paid = myOrder(userId, "NX-PAGO", OrderStatus.PAID, "2026-12-05T10:00:00Z");
-        when(orderRepository.findByUserId(userId))
-                .thenReturn(List.of(pending, replaced, refunded, awaitingUsdt, paid));
+        when(orderRepository.findByUserId(userId)).thenReturn(List.of(pending, replaced, refunded, awaitingUsdt, paid));
         when(orderRepository.findIdsWithMoneyMoved(any())).thenReturn(List.of(refunded.getId()));
 
         assertThat(useCase.listMyOrders(userId)).extracting(Order::getOrderNumber).containsExactly("NX-PAGO", "NX-USDT",
@@ -924,8 +924,8 @@ class Cov06OrderUseCaseImplTest {
         when(orderRepository.findByUserId(userId))
                 .thenReturn(List.of(myOrder(userId, "NX-1", OrderStatus.PAID, "2026-12-04T04:30:00Z")));
         OrderUseCase.AdminOrderDateFilter day3 = new OrderUseCase.AdminOrderDateFilter(null, null, 2026, 12, 3);
-        OrderUseCase.AdminOrderDateFilter upTo3 = new OrderUseCase.AdminOrderDateFilter(null,
-                LocalDate.of(2026, 12, 3), null, null, null);
+        OrderUseCase.AdminOrderDateFilter upTo3 = new OrderUseCase.AdminOrderDateFilter(null, LocalDate.of(2026, 12, 3),
+                null, null, null);
 
         assertThat(useCase.pageMyOrders(userId, null, null, day3, ZoneId.of("America/Bogota"), 0, 50).total())
                 .isEqualTo(1);

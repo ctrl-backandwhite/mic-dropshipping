@@ -64,8 +64,8 @@ public final class OrderDeclaredValue {
      * @param arancelCobradoCents lo que se cobró de derechos y tasa de gestión
      * @param conAnadidos       si el transportista cobra sobre lo declarado (UE con V1, México)
      */
-    public record Entry(List<List<Unit>> parcels, List<Integer> ratesCents, int discountCents,
-            int chargedFreightCents, int chargedDutyCents, boolean withAdditions) {
+    public record Entry(List<List<Unit>> parcels, List<Integer> ratesCents, int discountCents, int chargedFreightCents,
+            int chargedDutyCents, boolean withAdditions) {
     }
 
     /** Una línea de declaración de un bulto: cuántas unidades, cuánto vale en total y a cuánto sale cada una. */

@@ -370,9 +370,9 @@ class OrderUseCaseImplTest {
         Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).orderNumber("NX-8").totalCents(4000)
                 .build();
         order.setId(id);
-        com.nx036.dropshipping.domain.model.Payment card = com.nx036.dropshipping.domain.model.Payment
-                .builder().id(paymentId).status(com.nx036.dropshipping.domain.enums.PaymentStatus.SUCCEEDED)
-                .provider("stripe").build();
+        com.nx036.dropshipping.domain.model.Payment card = com.nx036.dropshipping.domain.model.Payment.builder()
+                .id(paymentId).status(com.nx036.dropshipping.domain.enums.PaymentStatus.SUCCEEDED).provider("stripe")
+                .build();
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
         when(paymentUseCase.listOrderPayments(id)).thenReturn(List.of(card));
@@ -502,14 +502,12 @@ class OrderUseCaseImplTest {
         Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).orderNumber("NX-19").totalCents(2118)
                 .currency("USD").build();
         order.setId(id);
-        com.nx036.dropshipping.domain.model.Payment charged = com.nx036.dropshipping.domain.model.Payment
-                .builder().id(paymentId).status(com.nx036.dropshipping.domain.enums.PaymentStatus.SUCCEEDED)
-                .provider("stripe").method(com.nx036.dropshipping.domain.enums.PaymentMethod.CARD)
-                .settlementCurrency("EUR").build();
-        com.nx036.dropshipping.domain.model.Payment refunded = com.nx036.dropshipping.domain.model.Payment
-                .builder().id(paymentId).status(com.nx036.dropshipping.domain.enums.PaymentStatus.REFUNDED)
-                .provider("stripe").method(com.nx036.dropshipping.domain.enums.PaymentMethod.CARD)
-                .settlementCurrency("EUR").build();
+        com.nx036.dropshipping.domain.model.Payment charged = com.nx036.dropshipping.domain.model.Payment.builder()
+                .id(paymentId).status(com.nx036.dropshipping.domain.enums.PaymentStatus.SUCCEEDED).provider("stripe")
+                .method(com.nx036.dropshipping.domain.enums.PaymentMethod.CARD).settlementCurrency("EUR").build();
+        com.nx036.dropshipping.domain.model.Payment refunded = com.nx036.dropshipping.domain.model.Payment.builder()
+                .id(paymentId).status(com.nx036.dropshipping.domain.enums.PaymentStatus.REFUNDED).provider("stripe")
+                .method(com.nx036.dropshipping.domain.enums.PaymentMethod.CARD).settlementCurrency("EUR").build();
         com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity comprador = new com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity();
         comprador.setEmail("comprador@example.com");
         comprador.setLanguage("es");
@@ -640,7 +638,8 @@ class OrderUseCaseImplTest {
         when(walletUseCase.deposit(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("Stripe caído"));
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> orderUseCase.cancelOrderFromPurchase(purchase, "Prueba"))
+        org.assertj.core.api.Assertions
+                .assertThatThrownBy(() -> orderUseCase.cancelOrderFromPurchase(purchase, "Prueba"))
                 .isInstanceOf(IllegalStateException.class);
 
         verify(supplierPurchaseService, org.mockito.Mockito.never()).cancel(any(), any());

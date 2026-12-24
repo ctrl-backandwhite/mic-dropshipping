@@ -45,8 +45,7 @@ class VariantMeasuresIT extends BaseIntegration {
 
         assertThat(sheet.get("variants").findValuesAsString("weightGrams")).containsExactlyInAnyOrder("395", "350");
         assertThat(pesoDe(sizeL)).isEqualTo(395);
-        assertThat(
-                jdbcTemplate.queryForObject("SELECT weight_grams FROM product WHERE id = ?", Integer.class, product))
+        assertThat(jdbcTemplate.queryForObject("SELECT weight_grams FROM product WHERE id = ?", Integer.class, product))
                 .isEqualTo(350);
         JsonNode packageBox = client.get().uri(ruta()).header("Authorization", "Bearer " + jwt.userToken("ADMIN"))
                 .exchange().expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody();

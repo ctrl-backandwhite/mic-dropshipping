@@ -33,9 +33,12 @@ public final class CustomsDataCheck {
      */
     public enum CustomsField {
 
-        ENGLISH_NAME("nombre en inglés (EName)"), CHINESE_NAME("nombre en chino (CName)"), HS_CODE(
-                "partida arancelaria (HSCode)"), UNIT_WEIGHT("peso unitario (UnitWeight)"), DECLARED_VALUE(
-                        "valor declarado (UnitPrice)"), ORIGIN_COUNTRY("país de origen (CountryOfOrigin)");
+        ENGLISH_NAME("nombre en inglés (EName)"),
+        CHINESE_NAME("nombre en chino (CName)"),
+        HS_CODE("partida arancelaria (HSCode)"),
+        UNIT_WEIGHT("peso unitario (UnitWeight)"),
+        DECLARED_VALUE("valor declarado (UnitPrice)"),
+        ORIGIN_COUNTRY("país de origen (CountryOfOrigin)");
 
         private final String label;
 
@@ -152,8 +155,7 @@ public final class CustomsDataCheck {
         if (variants == null || variants.isEmpty()) {
             return false;
         }
-        return variants.stream()
-                .allMatch(v -> isPositive(v.getPackageWeightGrams()) || isPositive(v.getWeightGrams()));
+        return variants.stream().allMatch(v -> isPositive(v.getPackageWeightGrams()) || isPositive(v.getWeightGrams()));
     }
 
     /**
@@ -213,8 +215,7 @@ public final class CustomsDataCheck {
         if (variants == null || variants.isEmpty()) {
             return false;
         }
-        return variants.stream()
-                .allMatch(v -> isPositive(v.getPackageWeightGrams()) || isPositive(v.getWeightGrams()));
+        return variants.stream().allMatch(v -> isPositive(v.getPackageWeightGrams()) || isPositive(v.getWeightGrams()));
     }
 
     /** Mismo criterio para el valor declarado: el precio base sirve para todas, si no lo trae cada variante. */

@@ -70,7 +70,8 @@ class WarehouseServicesOverBusTest {
         destination.setLabelingCny(new BigDecimal("3"));
         destination.setRepackagingCny(new BigDecimal("4"));
 
-        BulkProductFields.applyWarehouseServices(destination, travelsThroughTheBus(producto(null, null)), SheetOrigin.BUS);
+        BulkProductFields.applyWarehouseServices(destination, travelsThroughTheBus(producto(null, null)),
+                SheetOrigin.BUS);
 
         // El evento es un «así queda ahora»: si en PRE el producto volvió a heredar, en PRO también.
         assertThat(destination.getLabelingCny()).isNull();

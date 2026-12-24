@@ -164,8 +164,7 @@ public class WebSessionService {
     }
 
     private static boolean viva(WebSessionEntity s, Instant now) {
-        return s.getClosedAt() == null && s.getExpiresAt().isAfter(now)
-                && s.getLastUsedAt().isAfter(now.minus(UNUSED));
+        return s.getClosedAt() == null && s.getExpiresAt().isAfter(now) && s.getLastUsedAt().isAfter(now.minus(UNUSED));
     }
 
     private static boolean expires(WebSessionEntity s, Instant now) {

@@ -18,12 +18,12 @@ import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
 import com.nx036.dropshipping.domain.repository.UserRepository;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.PartialShipmentException;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentFailure;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.FulfillmentResult;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingSnapshot;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingStep;
+import com.nx036.dropshipping.infrastructure.integration.fulfillment.PartialShipmentException;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunExpressEventCipher;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
@@ -218,22 +218,20 @@ public class FulfillmentService {
         // intento sin ensuciar la bandeja de incidencias. Va detrás del backoff a propósito: la API
         // admite una petición por segundo y así el ritmo lo marca la espera que ya existe.
         if (!carrier.readyToShip(o)) {
-            log.debug("Fulfillment: {} aún no puede emitir la guía del pedido {}; se reintentará",
-                    carrier.name(), o.getOrderNumber());
+            log.debug("Fulfillment: {} aún no puede emitir la guía del pedido {}; se reintentará", carrier.name(),
+                    o.getOrderNumber());
             return;
         }
         completeRecipientEmail(o);
         // Los bultos que YA tienen guía (de un intento anterior que falló a mitad) no se vuelven a pedir:
         // esas guías están emitidas y pagadas, y pedirlas otra vez las duplicaría (13-dic-2026).
-        List<OrderShipmentEntity> previousOnes = shipmentRepository.findByOrderIdOrderBySequenceNoAsc(o.getId()).stream()
-                .filter(s -> s.getWaybillNumber() != null || s.getTrackingNumber() != null).toList();
+        List<OrderShipmentEntity> previousOnes = shipmentRepository.findByOrderIdOrderBySequenceNoAsc(o.getId())
+                .stream().filter(s -> s.getWaybillNumber() != null || s.getTrackingNumber() != null).toList();
         java.util.Set<Integer> alreadyIssued = previousOnes.stream().map(OrderShipmentEntity::getSequenceNo)
                 .collect(java.util.stream.Collectors.toSet());
         List<FulfillmentResult> results;
         try {
-            results = alreadyIssued.isEmpty()
-                    ? carrier.createShipments(o)
-                    : carrier.createShipments(o, alreadyIssued);
+            results = alreadyIssued.isEmpty() ? carrier.createShipments(o) : carrier.createShipments(o, alreadyIssued);
         } catch (PartialShipmentException e) {
             // Falló a mitad: se guardan las guías que SÍ se emitieron antes de anotar el fallo. El pedido
             // no queda despachado —le falta un bulto— pero las etiquetas ya pagadas quedan a la vista de
@@ -255,7 +253,8 @@ public class FulfillmentService {
         // el detalle paquete a paquete vive en order_shipment. Si el primero ya existía, manda ese.
         FulfillmentResult r = results.isEmpty() ? null : results.get(0);
         OrderShipmentEntity firstPrevious = previousOnes.isEmpty() ? null : previousOnes.get(0);
-        boolean previousPrevails = firstPrevious != null && (r == null || firstPrevious.getSequenceNo() < r.sequenceNo());
+        boolean previousPrevails = firstPrevious != null
+                && (r == null || firstPrevious.getSequenceNo() < r.sequenceNo());
         o.setCarrier(previousPrevails ? firstPrevious.getCarrier() : r.carrier());
         o.setTrackingNumber(previousPrevails ? firstPrevious.getTrackingNumber() : r.trackingNumber());
         o.setFulfillmentRef(previousPrevails ? firstPrevious.getWaybillNumber() : r.fulfillmentRef());
@@ -600,8 +599,8 @@ public class FulfillmentService {
      * <p>Un bulto anterior a las fases (sin fase pero con hitos guardados) adopta la suya SIN avisar: de
      * esos ya salió, hito a hito, el correo antiguo, y avisar ahora sería repetirse al desplegar.
      */
-    private OrderStatus appliesToParcel(Order o, OrderShipmentEntity shipment, TrackingSnapshot own, OrderStatus anterior,
-            int totalParcels, boolean ddu, List<PendingNotice> notices) {
+    private OrderStatus appliesToParcel(Order o, OrderShipmentEntity shipment, TrackingSnapshot own,
+            OrderStatus anterior, int totalParcels, boolean ddu, List<PendingNotice> notices) {
         OrderStatus newOne = advanceStatus(anterior, own.currentStatus());
         ShipmentPhase previousPhase = ShipmentPhase.fromName(shipment.getPhase());
         ShipmentPhase newPhase = ShipmentPhase.avanza(previousPhase, own.phase());
@@ -781,9 +780,8 @@ public class FulfillmentService {
         boolean ddu = carrier != null && carrier.taxModeFor(o.getShippingCountry()) == TaxMode.DDU;
         return new TrackingView(o.getStatus() != null ? o.getStatus().name() : null, o.getCarrier(),
                 o.getTrackingNumber(), o.getEstimatedDeliveryAt(), o.getLastTrackedAt(), events,
-                shipmentViews(o, all, shipments, carrier, forAdmin),
-                forAdmin ? declarationViews(shipments) : List.of(), phase != null ? phase.name() : null,
-                urlDe(carrier, o.getTrackingNumber()), ddu);
+                shipmentViews(o, all, shipments, carrier, forAdmin), forAdmin ? declarationViews(shipments) : List.of(),
+                phase != null ? phase.name() : null, urlDe(carrier, o.getTrackingNumber()), ddu);
     }
 
     /**
@@ -801,8 +799,8 @@ public class FulfillmentService {
         for (OrderTrackingEventEntity milestone : milestones) {
             ShipmentPhase phase = ShipmentPhase.fromName(milestone.getPhase());
             if (phase != null && phase != ShipmentPhase.EN_ALMACEN) {
-                byPhase.putIfAbsent(phase, new TrackingEventView(milestone.getStatus(), ShipmentPhaseLabel.de(phase, lang),
-                        null, null, milestone.getOccurredAt(), phase.name()));
+                byPhase.putIfAbsent(phase, new TrackingEventView(milestone.getStatus(),
+                        ShipmentPhaseLabel.de(phase, lang), null, null, milestone.getOccurredAt(), phase.name()));
             }
         }
         return byPhase.values().stream().sorted(

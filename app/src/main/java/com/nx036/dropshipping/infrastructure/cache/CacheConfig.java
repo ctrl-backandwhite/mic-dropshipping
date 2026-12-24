@@ -88,8 +88,8 @@ public class CacheConfig {
         // coste si otro había cacheado antes.
         return (target, method, params) -> method.getName() + ':' + CurrencyHolder.get() + ':'
                 + PricingChannelHolder.get() + ':' + PricingCountryHolder.get()
-                + (SecurityUtils.isAdmin() ? ":admin" : ":user") + ':' + AppHiddenCategories.claveDeCacheActual()
-                + ':' + Arrays.deepToString(params);
+                + (SecurityUtils.isAdmin() ? ":admin" : ":user") + ':' + AppHiddenCategories.claveDeCacheActual() + ':'
+                + Arrays.deepToString(params);
     }
 
     /**

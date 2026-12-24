@@ -106,7 +106,8 @@ public class WooCommerceConnector implements ShopConnector {
 
     private static HttpRequest.Builder peticion(String base, String path, String token) {
         String basic = Base64.getEncoder().encodeToString(token.getBytes(StandardCharsets.UTF_8));
-        return HttpRequest.newBuilder(URI.create(base + path)).timeout(TIMEOUT).header("Authorization", "Basic " + basic);
+        return HttpRequest.newBuilder(URI.create(base + path)).timeout(TIMEOUT).header("Authorization",
+                "Basic " + basic);
     }
 
     private HttpResponse<String> send(HttpRequest req) throws IOException, InterruptedException {

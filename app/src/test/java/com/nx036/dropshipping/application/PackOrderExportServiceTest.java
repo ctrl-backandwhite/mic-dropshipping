@@ -377,8 +377,7 @@ class PackOrderExportServiceTest {
         purchaseCovers(z, lineZ, 2);
         OrderShipmentEntity b1 = bulto(1, "YT1");
         OrderShipmentEntity b2 = bulto(2, "YT2");
-        splitIntoParcels(List.of(b1, b2), contenido(b1, LINE_X, 3), contenido(b1, LINE_Y, 4),
-                contenido(b2, lineZ, 2));
+        splitIntoParcels(List.of(b1, b2), contenido(b1, LINE_X, 3), contenido(b1, LINE_Y, 4), contenido(b2, lineZ, 2));
         when(purchaseService.exportQueue()).thenReturn(List.of(x, y, z));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x, y, z));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
@@ -401,8 +400,7 @@ class PackOrderExportServiceTest {
         purchaseCovers(y, LINE_Y, 4);
         OrderShipmentEntity b1 = bulto(1, "YT1");
         OrderShipmentEntity b2 = bulto(2, "YT2");
-        splitIntoParcels(List.of(b1, b2), contenido(b1, LINE_X, 2), contenido(b2, LINE_X, 1),
-                contenido(b2, LINE_Y, 4));
+        splitIntoParcels(List.of(b1, b2), contenido(b1, LINE_X, 2), contenido(b2, LINE_X, 1), contenido(b2, LINE_Y, 4));
         when(purchaseService.exportQueue()).thenReturn(List.of(x, y));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x, y));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));

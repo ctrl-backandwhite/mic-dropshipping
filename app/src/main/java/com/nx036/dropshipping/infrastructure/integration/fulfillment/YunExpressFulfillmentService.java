@@ -1,7 +1,6 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.nx036.dropshipping.application.service.ShipmentChannel;
 import com.nx036.dropshipping.application.service.CarrierChannelLimitService;
 import com.nx036.dropshipping.application.service.CarrierChannelLimitService.ChannelLimit;
 import com.nx036.dropshipping.application.service.CarrierRateService;
@@ -10,12 +9,13 @@ import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
 import com.nx036.dropshipping.application.service.OrderDeclaration;
+import com.nx036.dropshipping.application.service.OrderDeclaredValue;
 import com.nx036.dropshipping.application.service.ParcelAggregator;
 import com.nx036.dropshipping.application.service.ParcelSplitter;
+import com.nx036.dropshipping.application.service.ShipmentChannel;
 import com.nx036.dropshipping.application.service.ShippingPlan;
 import com.nx036.dropshipping.application.service.SplitByClass;
 import com.nx036.dropshipping.application.service.SplitByDeclaredCap;
-import com.nx036.dropshipping.application.service.OrderDeclaredValue;
 import com.nx036.dropshipping.common.domain.enums.EuropeanUnion;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
@@ -494,8 +494,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         // recorrerlos todos ofrecería el mismo canal dieciséis veces en el checkout.
         for (String canal : carrierRateService.canalesDe(NAME, countryCode)) {
             int facturables = chargeableWeightGrams(parcel, canal, countryCode);
-            CarrierRateEntity rate = carrierRateService.rateFor(NAME, canal, countryCode, facturables)
-                    .orElse(null);
+            CarrierRateEntity rate = carrierRateService.rateFor(NAME, canal, countryCode, facturables).orElse(null);
             if (rate == null) {
                 continue;
             }
@@ -509,8 +508,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
                 continue;
             }
             int cents = usd.multiply(BigDecimal.valueOf(100)).setScale(0, RoundingMode.HALF_UP).intValue();
-            out.add(new ShippingOption(canal, rate.getChannelName(), cents, rate.getMinDays(),
-                    rate.getMaxDays()));
+            out.add(new ShippingOption(canal, rate.getChannelName(), cents, rate.getMinDays(), rate.getMaxDays()));
         }
         out.sort(Comparator.comparingInt(ShippingOption::amountUsdCents));
         return out;
@@ -850,8 +848,8 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         }
         // Lo que se declara de cada bulto: mercancía neta de descuento y, donde el transportista cobra su
         // impuesto sobre lo declarado (UE con V1, México), también el porte y los derechos cobrados.
-        List<OrderDeclaredValue.Parcel> values = declaration.declaredValue(order, bins,
-                parcelRates(order, bins), declaredValueRule(order).chargesOnDeclared());
+        List<OrderDeclaredValue.Parcel> values = declaration.declaredValue(order, bins, parcelRates(order, bins),
+                declaredValueRule(order).chargesOnDeclared());
         // También con un solo bulto se pasa por createShipmentForBin: así el envío guarda su peso y su
         // valor declarado. Delegar en createShipment() los dejaba a cero y el dato se perdía.
         List<FulfillmentResult> results = new ArrayList<>();
@@ -1497,8 +1495,8 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * </ul>
      */
     static boolean declaraIoss(CustomsValuation valuation) {
-        return valuation != null && EuropeanUnion.contains(valuation.countryCode()) && valuation.taxMode() == TaxMode.DDP
-                && !valuation.deMinimisExceeded();
+        return valuation != null && EuropeanUnion.contains(valuation.countryCode())
+                && valuation.taxMode() == TaxMode.DDP && !valuation.deMinimisExceeded();
     }
 
     /** Destinatario a partir del snapshot de dirección del pedido. */

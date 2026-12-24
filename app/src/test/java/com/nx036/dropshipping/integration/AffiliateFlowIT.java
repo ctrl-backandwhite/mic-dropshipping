@@ -472,7 +472,8 @@ class AffiliateFlowIT extends BaseIntegration {
         generateApprovedCommission();
         requestPayout("WALLET");
 
-        json(HttpMethod.POST, ME_AFFILIATE_REQUEST_PAYOUT, affiliateToken, Map.of(METHOD_FIELD, "WALLET"), UNPROCESSABLE);
+        json(HttpMethod.POST, ME_AFFILIATE_REQUEST_PAYOUT, affiliateToken, Map.of(METHOD_FIELD, "WALLET"),
+                UNPROCESSABLE);
 
         assertThat(affiliatePayouts(affiliateId)).as("sigue habiendo un solo pago").isEqualTo(1L);
     }
@@ -601,7 +602,8 @@ class AffiliateFlowIT extends BaseIntegration {
                 "SELECT bank_holder, bank_iban, paypal_email FROM affiliate WHERE user_id = ?", affiliateId);
         // Un cobro por banco copia al pago solo los datos bancarios; el email de PayPal no viaja.
         Map<String, Object> payment = jdbcTemplate.queryForMap(
-                "SELECT dest_holder, dest_iban FROM affiliate_payout WHERE affiliate_id = ?", affiliateIdOf(affiliateId));
+                "SELECT dest_holder, dest_iban FROM affiliate_payout WHERE affiliate_id = ?",
+                affiliateIdOf(affiliateId));
         for (Map<String, Object> fila : List.of(affiliate, payment)) {
             assertThat(fila.values()).as("cada dato de cobro guardado va cifrado")
                     .allSatisfy(valor -> assertThat(String.valueOf(valor)).startsWith("gcm:").doesNotContain("1332")

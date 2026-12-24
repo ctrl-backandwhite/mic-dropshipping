@@ -48,9 +48,9 @@ import static org.mockito.Mockito.when;
 class CarrierRateSyncServiceTest {
 
     /** Los mismos pesos que sondea el servicio. */
-    private static final int[] POLLS = {1, 10, 50, 100, 120, 150, 160, 200, 210, 220, 240, 250, 300, 350, 400, 450,
-            460, 500, 600, 650, 700, 750, 800, 900, 1_000, 1_100, 1_200, 1_300, 1_400, 1_500, 1_600, 1_700, 1_800,
-            1_900, 2_000};
+    private static final int[] POLLS = {1, 10, 50, 100, 120, 150, 160, 200, 210, 220, 240, 250, 300, 350, 400, 450, 460,
+            500, 600, 650, 700, 750, 800, 900, 1_000, 1_100, 1_200, 1_300, 1_400, 1_500, 1_600, 1_700, 1_800, 1_900,
+            2_000};
 
     private FulfillmentProvider carrier;
     private CarrierRateRepository rateRepository;
@@ -162,7 +162,8 @@ class CarrierRateSyncServiceTest {
 
         List<CarrierRateEntity> tiers = savedRows();
         assertThat(accordingToTheTable(tiers, 10)).isEqualByComparingTo("34.00");
-        assertThat(accordingToTheTable(tiers, 1)).as("aún más ligero sigue pagando el suelo").isEqualByComparingTo("34.00");
+        assertThat(accordingToTheTable(tiers, 1)).as("aún más ligero sigue pagando el suelo")
+                .isEqualByComparingTo("34.00");
         assertThat(accordingToTheTable(tiers, 500)).isEqualByComparingTo("78.00");
     }
 
@@ -173,8 +174,8 @@ class CarrierRateSyncServiceTest {
 
         synchronizer.refreshDestination("ES");
 
-        CarrierRateEntity primero = savedRows().stream()
-                .min(Comparator.comparingInt(CarrierRateEntity::getUpToGrams)).orElseThrow();
+        CarrierRateEntity primero = savedRows().stream().min(Comparator.comparingInt(CarrierRateEntity::getUpToGrams))
+                .orElseThrow();
         assertThat(primero.getUpToGrams()).isEqualTo(POLLS[0]);
         assertThat(primero.getPricePerKgRmb()).isEqualByComparingTo("0.00");
         assertThat(primero.getRegistrationRmb()).isEqualByComparingTo("18.07");
@@ -246,8 +247,8 @@ class CarrierRateSyncServiceTest {
     void severalChannelsAtOnce() {
         for (int g : POLLS) {
             Map<String, Poll> r = new LinkedHashMap<>();
-            r.put("FZZXR", new Poll(BigDecimal.valueOf(18 + 69.0 * g / 1000).setScale(2, RoundingMode.HALF_UP),
-                    "Ropa", 4, 14));
+            r.put("FZZXR", new Poll(BigDecimal.valueOf(18 + 69.0 * g / 1000).setScale(2, RoundingMode.HALF_UP), "Ropa",
+                    4, 14));
             r.put("THPHR", new Poll(BigDecimal.valueOf(18 + 74.0 * g / 1000).setScale(2, RoundingMode.HALF_UP),
                     "General", 5, 25));
             when(carrier.probeRateRmb("ES", g)).thenReturn(r);
@@ -261,9 +262,9 @@ class CarrierRateSyncServiceTest {
     @Test
     @DisplayName("una fila que ya estaba se actualiza en vez de duplicarse")
     void updatesTheExistingRow() {
-        CarrierRateEntity previousOne = CarrierRateEntity.builder().channelCode("FZZXR").countryCode("ES").upToGrams(2_000)
-                .registrationRmb(BigDecimal.ONE).pricePerKgRmb(BigDecimal.ONE).deviationRmb(BigDecimal.ZERO).active(false)
-                .build();
+        CarrierRateEntity previousOne = CarrierRateEntity.builder().channelCode("FZZXR").countryCode("ES")
+                .upToGrams(2_000).registrationRmb(BigDecimal.ONE).pricePerKgRmb(BigDecimal.ONE)
+                .deviationRmb(BigDecimal.ZERO).active(false).build();
         when(rateRepository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndUpToGrams(
                 "YUNEXPRESS", "FZZXR", "ES", 2_000)).thenReturn(Optional.of(previousOne));
         quotes("FZZXR", recta(18, 69));
@@ -326,8 +327,7 @@ class CarrierRateSyncServiceTest {
     @DisplayName("un canal con un solo sondeo no da tramos y no se guarda a medias")
     void aSinglePointIsNotEnough() {
         when(carrier.probeRateRmb(anyString(), anyInt())).thenReturn(Map.of());
-        when(carrier.probeRateRmb("ES", 500))
-                .thenReturn(Map.of("RARO", new Poll(BigDecimal.TEN, "Raro", 1, 2)));
+        when(carrier.probeRateRmb("ES", 500)).thenReturn(Map.of("RARO", new Poll(BigDecimal.TEN, "Raro", 1, 2)));
 
         assertThat(synchronizer.refreshDestination("ES")).isZero();
         verify(rateRepository, never()).save(any());
@@ -392,9 +392,8 @@ class CarrierRateSyncServiceTest {
         // pasada eran decenas de minutos de conexión del pool ocupada esperando a una red ajena.
         for (int g : POLLS) {
             Map<String, Poll> reply = new LinkedHashMap<>();
-            reply.put("FZZXR",
-                    new Poll(BigDecimal.valueOf(18 + 69.0 * g / 1000.0).setScale(2, RoundingMode.HALF_UP),
-                            "Canal FZZXR", 4, 14));
+            reply.put("FZZXR", new Poll(BigDecimal.valueOf(18 + 69.0 * g / 1000.0).setScale(2, RoundingMode.HALF_UP),
+                    "Canal FZZXR", 4, 14));
             when(carrier.probeRateRmb("ES", g)).thenAnswer(i -> {
                 assertThat(openTransaction).withFailMessage("se llamó al transportista con una transacción abierta")
                         .isFalse();
@@ -482,8 +481,8 @@ class CarrierRateSyncServiceTest {
         // con el 150 saltándose el hueco, y el tramo viejo de 120 siguió ahí. La tabla quedó siendo
         // una escalera de dos mediciones que no encajan y 135 g se cobraba a 31,02 cuando el
         // transportista pasa 30,72. Había tres marcas de tiempo en 35 tramos del mismo canal.
-        CarrierRateEntity orphan = CarrierRateEntity.builder().channelCode("FZZXR").countryCode("ES")
-                .upToGrams(99_999).build();
+        CarrierRateEntity orphan = CarrierRateEntity.builder().channelCode("FZZXR").countryCode("ES").upToGrams(99_999)
+                .build();
         when(rateRepository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("YUNEXPRESS",
                 "FZZXR", "ES")).thenReturn(List.of(orphan));
         quotes("FZZXR", recta(18, 70));

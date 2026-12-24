@@ -103,7 +103,8 @@ public class AdminComplianceController {
     @GetMapping("/status")
     public ResponseEntity<ComplianceStatusView> status(@RequestParam(defaultValue = "es") String lang) {
         return ResponseEntity.ok(new ComplianceStatusView(complianceService.publishedResponsible(lang).isPresent(),
-                productComplianceRepository.countActive(), productComplianceRepository.countActiveWithoutManufacturer()));
+                productComplianceRepository.countActive(),
+                productComplianceRepository.countActiveWithoutManufacturer()));
     }
 
     /** Una referencia activa sin la identidad completa del fabricante, para listarla en el panel. */

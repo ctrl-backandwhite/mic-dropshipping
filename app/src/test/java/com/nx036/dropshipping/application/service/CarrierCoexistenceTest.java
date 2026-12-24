@@ -151,8 +151,9 @@ class CarrierCoexistenceTest {
 
     private static CarrierRateEntity tarifa(String carrier, String canal, double record, double pricePerKg) {
         CarrierRateEntity t = CarrierRateEntity.builder().carrier(carrier).channelCode(canal).countryCode("ES")
-                .upToGrams(2_000).registrationRmb(BigDecimal.valueOf(record)).pricePerKgRmb(BigDecimal.valueOf(pricePerKg))
-                .minGrams(0).deviationRmb(BigDecimal.ZERO).minDays(6).maxDays(12).channelName(canal).active(true).build();
+                .upToGrams(2_000).registrationRmb(BigDecimal.valueOf(record))
+                .pricePerKgRmb(BigDecimal.valueOf(pricePerKg)).minGrams(0).deviationRmb(BigDecimal.ZERO).minDays(6)
+                .maxDays(12).channelName(canal).active(true).build();
         t.setMeasuredAt(Instant.now());
         return t;
     }
@@ -176,7 +177,7 @@ class CarrierCoexistenceTest {
     }
 
     private static FulfillmentRouter router(FulfillmentProvider... ts) {
-        return new FulfillmentRouter(List.of(ts),
-                new CarrierEligibilityService(TestContract.withTheContractedLines()), 5);
+        return new FulfillmentRouter(List.of(ts), new CarrierEligibilityService(TestContract.withTheContractedLines()),
+                5);
     }
 }

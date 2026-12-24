@@ -22,7 +22,8 @@ import java.util.regex.Pattern;
 final class SmtpFailureClassifier {
 
     enum Kind {
-        TRANSIENT, PERMANENT
+        TRANSIENT,
+        PERMANENT
     }
 
     /** Palabras que delatan un rechazo temporal aunque el código no se reconozca. */

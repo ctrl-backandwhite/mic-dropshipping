@@ -111,8 +111,7 @@ class CartServiceTest {
     @DisplayName("guardar sobre una línea existente FIJA la cantidad (no la suma) y refresca el snapshot")
     void savingOverAnExistingLineSetsTheQuantity() {
         CartItemEntity existing = savedLine(5);
-        when(repo.findByUserIdAndProductIdAndVariantId(userId, productId, variantId))
-                .thenReturn(Optional.of(existing));
+        when(repo.findByUserIdAndProductIdAndVariantId(userId, productId, variantId)).thenReturn(Optional.of(existing));
 
         service.upsert(userId, dto(productId, variantId, 2));
 
@@ -129,8 +128,7 @@ class CartServiceTest {
     @DisplayName("el merge SUMA las cantidades de la misma línea")
     void theMergeAddsQuantities() {
         CartItemEntity existing = savedLine(3);
-        when(repo.findByUserIdAndProductIdAndVariantId(userId, productId, variantId))
-                .thenReturn(Optional.of(existing));
+        when(repo.findByUserIdAndProductIdAndVariantId(userId, productId, variantId)).thenReturn(Optional.of(existing));
 
         service.merge(userId, List.of(dto(productId, variantId, 2)));
 
@@ -421,8 +419,7 @@ class CartServiceTest {
         CartItemEntity existing = lineWithoutPhoto();
         existing.setImageUrl("https://img.nx036.com/ya-estaba.jpg");
         catalogWithMoq(1);
-        when(repo.findByUserIdAndProductIdAndVariantId(userId, productId, variantId))
-                .thenReturn(Optional.of(existing));
+        when(repo.findByUserIdAndProductIdAndVariantId(userId, productId, variantId)).thenReturn(Optional.of(existing));
 
         service.upsert(userId, withoutImage(dto(productId, variantId, 3)));
 

@@ -69,8 +69,7 @@ class CarrierCoverageServiceTest {
             }
 
             @Override
-            public com.nx036.dropshipping.domain.model.ShippingQuote quote(String countryCode,
-                    ParcelSpec parcel) {
+            public com.nx036.dropshipping.domain.model.ShippingQuote quote(String countryCode, ParcelSpec parcel) {
                 return null;
             }
 

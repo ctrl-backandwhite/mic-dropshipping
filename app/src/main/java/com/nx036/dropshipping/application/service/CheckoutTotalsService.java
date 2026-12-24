@@ -80,8 +80,7 @@ public class CheckoutTotalsService {
      * una línea en el checkout y el cobro le aplicaría otra.
      */
     @Transactional(readOnly = true)
-    public List<ShippingOption> optionsNotAcceptingValue(ShippingQuote quote, String country,
-            int declaredValueCents) {
+    public List<ShippingOption> optionsNotAcceptingValue(ShippingQuote quote, String country, int declaredValueCents) {
         return contract.thatRejectValue(quote, country, declaredValueCents);
     }
 
@@ -354,8 +353,8 @@ public class CheckoutTotalsService {
                 ? taxCents
                 : taxService.taxCentsFor(country, region, chargedBase);
 
-        return new CheckoutTotals(base, handling, chargedFreight + (handling - dutySubsidy), taxCentsFinal,
-                taxRateBps, customs, subvencionPorte, dutySubsidy, purchaseDiscount);
+        return new CheckoutTotals(base, handling, chargedFreight + (handling - dutySubsidy), taxCentsFinal, taxRateBps,
+                customs, subvencionPorte, dutySubsidy, purchaseDiscount);
     }
 
     /**
@@ -475,8 +474,7 @@ public class CheckoutTotalsService {
         // a un estado de entrada completo (descuento, porte, arancel y bultos cotizados) está dando vueltas en círculo.
         java.util.Set<EntryStatus> seenOnes = new java.util.HashSet<>();
         for (int round = 0; round < MAX_CAP_ROUNDS; round++) {
-            if (!seenOnes
-                    .add(new EntryStatus(assumedPurchaseDiscount, assumedFreight, assumedDuty, alreadyQuoted))) {
+            if (!seenOnes.add(new EntryStatus(assumedPurchaseDiscount, assumedFreight, assumedDuty, alreadyQuoted))) {
                 throw oscillatesAroundAllowance(country, totals);
             }
             CapturedSplit capturado = new CapturedSplit();
@@ -597,7 +595,8 @@ public class CheckoutTotalsService {
         private List<ParcelSplitter.Bin> byWeight;
         private List<ParcelSplitter.Bin> usedOnes;
 
-        private List<ParcelSplitter.Bin> registra(List<ParcelSplitter.Bin> byWeight, List<ParcelSplitter.Bin> usedOnes) {
+        private List<ParcelSplitter.Bin> registra(List<ParcelSplitter.Bin> byWeight,
+                List<ParcelSplitter.Bin> usedOnes) {
             this.byWeight = byWeight;
             this.usedOnes = usedOnes;
             return usedOnes;

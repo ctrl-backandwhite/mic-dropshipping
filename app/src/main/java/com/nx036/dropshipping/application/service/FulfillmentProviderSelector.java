@@ -77,7 +77,6 @@ public class FulfillmentProviderSelector {
             return Optional.empty();
         }
         String buscado = name.trim();
-        return carriers.stream().filter(carrier -> buscado.equalsIgnoreCase(carrier.name()))
-                .findFirst();
+        return carriers.stream().filter(carrier -> buscado.equalsIgnoreCase(carrier.name())).findFirst();
     }
 }

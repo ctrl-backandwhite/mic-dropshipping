@@ -98,8 +98,7 @@ public class DefaultSecurityConfig {
     public GoogleIdTokenVerifier googleIdTokenVerifier(
             @Value("${spring.security.oauth2.client.registration.google.client-id}") String clientId,
             ConsumedGoogleIdTokens consumed) {
-        return GoogleIdTokenVerifier.contraGoogle(clientId, Duration.ofSeconds(3), Duration.ofSeconds(5),
-                consumed);
+        return GoogleIdTokenVerifier.contraGoogle(clientId, Duration.ofSeconds(3), Duration.ofSeconds(5), consumed);
     }
 
     @Bean
@@ -110,9 +109,8 @@ public class DefaultSecurityConfig {
     @Bean
     public GoogleOAuth2SuccessHandler googleOAuth2SuccessHandler(UserUseCase userUseCase,
             UserTokenService userTokenService, DeviceSessionService deviceSessionService,
-            com.nx036.dropshipping.application.service.TotpService totpService,
-            WebSessionService sesionWebService, OAuthRedirectResolver oauthRedirectResolver,
-            CdnGeolocation cdnGeolocation) {
+            com.nx036.dropshipping.application.service.TotpService totpService, WebSessionService sesionWebService,
+            OAuthRedirectResolver oauthRedirectResolver, CdnGeolocation cdnGeolocation) {
         return new GoogleOAuth2SuccessHandler(userUseCase, userTokenService, deviceSessionService, totpService,
                 sesionWebService, oauthRedirectResolver, cdnGeolocation);
     }

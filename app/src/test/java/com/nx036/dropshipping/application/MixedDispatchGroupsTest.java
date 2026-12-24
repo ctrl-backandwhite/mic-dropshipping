@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.DispatchGroups;
-import com.nx036.dropshipping.application.service.DispatchGroups.Parcel;
 import com.nx036.dropshipping.application.service.DispatchGroups.Group;
+import com.nx036.dropshipping.application.service.DispatchGroups.Parcel;
 import com.nx036.dropshipping.application.service.ParcelSplitter.Bin;
 import com.nx036.dropshipping.application.service.ParcelSplitter.Limits;
 import com.nx036.dropshipping.application.service.ParcelSplitter.Unit;

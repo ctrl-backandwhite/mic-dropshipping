@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.persistence.entity;
 
-import com.nx036.dropshipping.domain.enums.WarehouseStatus;
 import com.nx036.dropshipping.domain.enums.PackOrderRegistrationStatus;
+import com.nx036.dropshipping.domain.enums.WarehouseStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

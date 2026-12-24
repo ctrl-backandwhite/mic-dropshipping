@@ -475,8 +475,8 @@ class PricingServiceTest {
 
         BigDecimal sum = new BigDecimal(priced.baseFormatted()).add(new BigDecimal(priced.internalMarginFormatted()))
                 .add(new BigDecimal(priced.shippingFormatted())).add(new BigDecimal(priced.surchargeFormatted()))
-                .add(new BigDecimal(priced.profitMarginFormatted()))
-                .add(new BigDecimal(priced.shippingUserFormatted())).add(new BigDecimal(priced.dutyUserFormatted()));
+                .add(new BigDecimal(priced.profitMarginFormatted())).add(new BigDecimal(priced.shippingUserFormatted()))
+                .add(new BigDecimal(priced.dutyUserFormatted()));
 
         assertThat(sum).as("las siete líneas del desglose tienen que dar el total que se cobra")
                 .isEqualByComparingTo(new BigDecimal(priced.displayFormatted()));

@@ -36,10 +36,9 @@ public final class PartnerDtos {
 
     /* ============ Orders ============ */
 
-    public record AddressInput(
-            @NotBlank @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODIGO) String fullName, String phone,
-            String email, @NotBlank String line1, String line2, @NotBlank String city, String state, String postalCode,
-            @NotBlank String country, @Size(max = 50) String houseNumber) {
+    public record AddressInput(@NotBlank @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODIGO) String fullName,
+            String phone, String email, @NotBlank String line1, String line2, @NotBlank String city, String state,
+            String postalCode, @NotBlank String country, @Size(max = 50) String houseNumber) {
 
         /** Sin número de casa (integraciones anteriores). */
         public AddressInput(String fullName, String phone, String email, String line1, String line2, String city,

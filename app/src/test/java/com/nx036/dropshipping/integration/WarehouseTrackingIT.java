@@ -3,9 +3,9 @@ package com.nx036.dropshipping.integration;
 import com.nx036.dropshipping.application.service.YunfulfillmentPackOrderService;
 import com.nx036.dropshipping.config.BaseIntegration;
 import com.nx036.dropshipping.domain.enums.WarehouseStatus;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseUnreachableException;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseOrderStatus;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentSyncScheduler;
+import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseOrderStatus;
+import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseUnreachableException;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PackOrderRegistrationEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PackOrderRegistrationRepository;
@@ -79,8 +79,8 @@ class WarehouseTrackingIT extends BaseIntegration {
     private static WarehouseOrderStatus estado(WarehouseStatus e, String domestic, Instant arrived, Instant departed) {
         Map<String, Instant> arrivals = new LinkedHashMap<>();
         arrivals.put(domestic, arrived);
-        return new WarehouseOrderStatus(e, e.codigo(), arrivals, departed == null ? null : departed, departed, List.of(),
-                300L);
+        return new WarehouseOrderStatus(e, e.codigo(), arrivals, departed == null ? null : departed, departed,
+                List.of(), 300L);
     }
 
     private String purchaseStatus(UUID order) {
@@ -121,7 +121,8 @@ class WarehouseTrackingIT extends BaseIntegration {
     @DisplayName("si el almacén no responde no cambia la compra y se anota desde cuándo, en la base")
     void ifTheWarehouseDoesNotRespondItIsNotedWithoutTouchingThePurchase() {
         UUID order = seed("SF-IT-2");
-        when(client.queryOrder(any())).thenThrow(new WarehouseUnreachableException("Allowed memory size exhausted", null));
+        when(client.queryOrder(any()))
+                .thenThrow(new WarehouseUnreachableException("Allowed memory size exhausted", null));
 
         service.trackOrders();
         service.trackOrders();

@@ -149,7 +149,8 @@ class CarrierChannelLimitIT extends BaseIntegration {
     @DisplayName("el administrador lista los límites ordenados por canal y país")
     void theAdministratorListsTheLimits() {
         client.get().uri(PATH).header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin())).exchange().expectStatus().isOk()
-                .expectBody().jsonPath("$[0].channelCode").isEqualTo(CLOTHING).jsonPath("$[0].countryCode").isEqualTo("*");
+                .expectBody().jsonPath("$[0].channelCode").isEqualTo(CLOTHING).jsonPath("$[0].countryCode")
+                .isEqualTo("*");
     }
 
     @Test
@@ -157,8 +158,9 @@ class CarrierChannelLimitIT extends BaseIntegration {
     void theLimitOfANewPairIsCreated() {
         // Nueve columnas NOT NULL: si la entidad no las rellenara, el INSERT del ORM las nombraría a
         // nulo, el valor por defecto de la base no llegaría a aplicarse y esto respondería 409.
-        client.put().uri(YUN_ROUTE + "/" + GENERAL_CARGO + "/PT").header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin()))
-                .contentType(MediaType.APPLICATION_JSON).bodyValue(newLimit()).exchange().expectStatus().isOk();
+        client.put().uri(YUN_ROUTE + "/" + GENERAL_CARGO + "/PT")
+                .header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin())).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(newLimit()).exchange().expectStatus().isOk();
 
         assertThat(limits.resolve("YUNEXPRESS", GENERAL_CARGO, "PT").maxWeightGrams()).isEqualTo(12000);
         assertThat(limits.resolve("YUNEXPRESS", GENERAL_CARGO, "PT").minBillableGrams()).isEqualTo(40);

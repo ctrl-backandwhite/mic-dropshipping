@@ -81,8 +81,8 @@ public class CarrierEligibilityService {
         if (products == null) {
             return List.of();
         }
-        return products.stream()
-                .filter(p -> normalize(p == null ? null : p.getHsCode()).length() < CHAPTER_DIGITS).toList();
+        return products.stream().filter(p -> normalize(p == null ? null : p.getHsCode()).length() < CHAPTER_DIGITS)
+                .toList();
     }
 
     /**

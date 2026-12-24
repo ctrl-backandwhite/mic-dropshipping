@@ -52,8 +52,7 @@ public class MeOrderDtoMapper {
         if (ccy == null) {
             return null;
         }
-        return charges.stream()
-                .filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED)
+        return charges.stream().filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED)
                 .filter(p -> p.getSettlementAmount() != null && ccy.equalsIgnoreCase(p.getSettlementCurrency()))
                 .map(p -> p.getSettlementAmount()).findFirst().orElse(null);
     }
@@ -89,8 +88,9 @@ public class MeOrderDtoMapper {
         }
         // Pedido ya pagado: mostramos EXACTAMENTE lo cobrado (settlement), no la re-conversión a la tasa
         // actual. Escalamos el desglose por settlement/total (la conversión es lineal) para que cuadre.
-        BigDecimal settle = settlementTotal(model.getId() == null ? List.of()
-                : paymentRepository.findByOrderIdOrderByCreatedAtDesc(model.getId()), ccy);
+        BigDecimal settle = settlementTotal(
+                model.getId() == null ? List.of() : paymentRepository.findByOrderIdOrderByCreatedAtDesc(model.getId()),
+                ccy);
         if (settle != null && total.signum() > 0) {
             BigDecimal f = settle.divide(total, 10, RoundingMode.HALF_UP);
             subtotal = subtotal.multiply(f).setScale(2, RoundingMode.HALF_UP);
@@ -117,9 +117,8 @@ public class MeOrderDtoMapper {
                 .taxFormatted(currencyRateService.formatDisplay(tax, ccy))
                 .totalFormatted(currencyRateService.formatDisplay(total, ccy))
                 .discountFormatted(currencyRateService.formatDisplay(discount.subtract(purchaseDiscount), ccy))
-                .purchaseDiscountFormatted(purchaseDiscount.signum() > 0
-                        ? currencyRateService.formatDisplay(purchaseDiscount, ccy)
-                        : "")
+                .purchaseDiscountFormatted(
+                        purchaseDiscount.signum() > 0 ? currencyRateService.formatDisplay(purchaseDiscount, ccy) : "")
                 .shippingAddress(shippingAddress(model)).billingAddress(billingAddress(model)).notes(model.getNotes())
                 // Transportista y nº de seguimiento reales: la ficha del pedido los muestra en cuanto el
                 // envío existe, sin obligar al comprador a abrir el bloque de seguimiento para verlos.

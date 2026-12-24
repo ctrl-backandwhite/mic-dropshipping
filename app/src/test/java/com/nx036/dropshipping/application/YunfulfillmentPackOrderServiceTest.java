@@ -1,6 +1,5 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.application.service.WarehouseStaffNotifier;
 import com.nx036.dropshipping.application.service.PackOrderExportService;
 import com.nx036.dropshipping.application.service.PackOrderExportService.PackOrderIssue;
 import com.nx036.dropshipping.application.service.PackOrderExportService.PackOrderRow;
@@ -8,6 +7,7 @@ import com.nx036.dropshipping.application.service.PackOrderExportService.Readine
 import com.nx036.dropshipping.application.service.PackOrderExportService.ReadyGroup;
 import com.nx036.dropshipping.application.service.PackOrderExportService.ReadyOrder;
 import com.nx036.dropshipping.application.service.SupplierPurchaseService;
+import com.nx036.dropshipping.application.service.WarehouseStaffNotifier;
 import com.nx036.dropshipping.application.service.YunfulfillmentPackOrderService;
 import com.nx036.dropshipping.application.service.YunfulfillmentPackOrderService.RunSummary;
 import com.nx036.dropshipping.common.api.exception.BaseException;
@@ -168,7 +168,8 @@ class YunfulfillmentPackOrderServiceTest {
     void theCronDoesNotWriteEvenWithDoubtfulOnesItOnlyReads() {
         PackOrderRegistrationEntity doubtful = reg(PackOrderRegistrationStatus.UNCERTAIN);
         doubtful.setNextAttemptAt(Instant.now().minusSeconds(1));
-        when(repository.findByStatusIn(EnumSet.of(PackOrderRegistrationStatus.UNCERTAIN))).thenReturn(List.of(doubtful));
+        when(repository.findByStatusIn(EnumSet.of(PackOrderRegistrationStatus.UNCERTAIN)))
+                .thenReturn(List.of(doubtful));
         when(client.listOrdersCreatedSince(any())).thenReturn(List.of());
         when(exportService.readiness()).thenReturn(new Readiness(List.of(), List.of()));
 
@@ -793,7 +794,8 @@ class YunfulfillmentPackOrderServiceTest {
 
         ArgumentCaptor<PackOrderRegistrationEntity> saved = ArgumentCaptor.forClass(PackOrderRegistrationEntity.class);
         verify(repository, org.mockito.Mockito.times(2)).saveAndFlush(saved.capture());
-        assertThat(saved.getAllValues()).extracting(PackOrderRegistrationEntity::getDispatchGroup).containsExactly(1, 2);
+        assertThat(saved.getAllValues()).extracting(PackOrderRegistrationEntity::getDispatchGroup).containsExactly(1,
+                2);
         assertThat(saved.getAllValues().get(0).getYtNumber()).isEqualTo("YT1,YT2");
         assertThat(saved.getAllValues().get(0).getServiceType()).isEqualTo("SPLIT");
         assertThat(saved.getAllValues().get(1).getYtNumber()).isEqualTo("YT3");

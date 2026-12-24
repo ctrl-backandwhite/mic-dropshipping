@@ -127,8 +127,8 @@ class ShownPriceIsTheChargedPriceIT extends BaseIntegration {
         // canal no hay pedido (la cotización de reserva de la tabla de zonas ya no se puede comprar).
         when(fulfillment.name()).thenReturn("YUNEXPRESS");
         when(fulfillment.quote(anyString(), any()))
-                .thenReturn(new ShippingQuote(true, DESTINATION, PORTE_CENTS, "Standard Shipping", "Standard Shipping", 5,
-                        8, "EU", List.of(new ShippingOption("THPHR", "Global line", PORTE_CENTS, 5, 8))));
+                .thenReturn(new ShippingQuote(true, DESTINATION, PORTE_CENTS, "Standard Shipping", "Standard Shipping",
+                        5, 8, "EU", List.of(new ShippingOption("THPHR", "Global line", PORTE_CENTS, 5, 8))));
     }
 
     /* ================================================================================== */
@@ -205,8 +205,8 @@ class ShownPriceIsTheChargedPriceIT extends BaseIntegration {
                 {"country":"%s","region":null,"couponCode":null,"shippingOptionCode":null,
                  "items":[{"productId":"%s","quantity":1}]}
                 """.formatted(DESTINATION, productId);
-        return body(peticion("/api/shipping/quote", currency, buyerCountry).bodyValue(body).exchange()
-                .expectStatus().isOk());
+        return body(peticion("/api/shipping/quote", currency, buyerCountry).bodyValue(body).exchange().expectStatus()
+                .isOk());
     }
 
     private JsonNode buy(String currency) {
@@ -278,9 +278,9 @@ class ShownPriceIsTheChargedPriceIT extends BaseIntegration {
                 {"fullName":"Comprador de prueba","phone":"+34600000000","line1":"Gran Via 1",
                  "city":"Madrid","state":"M","postalCode":"28013","country":"%s","isDefault":true}
                 """.formatted(DESTINATION);
-        JsonNode created = body(client.post().uri("/api/me/addresses")
-                .header(HttpHeaders.AUTHORIZATION, bearer(customerToken)).contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(body).exchange().expectStatus().isCreated());
+        JsonNode created = body(
+                client.post().uri("/api/me/addresses").header(HttpHeaders.AUTHORIZATION, bearer(customerToken))
+                        .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange().expectStatus().isCreated());
         return UUID.fromString(created.get("id").asText());
     }
 

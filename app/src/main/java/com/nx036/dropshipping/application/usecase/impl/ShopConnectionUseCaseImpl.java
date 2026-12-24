@@ -169,8 +169,7 @@ public class ShopConnectionUseCaseImpl implements ShopConnectionUseCase {
         List<ExternalShopSheet.ProductSheet> sheets = transactions.execute(tx -> {
             UserEntity user = userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User"));
             return productIds.stream()
-                    .map(p -> shopSheet.prepare(p, user.getLanguage(), user.getCountry(), currency.code()))
-                    .toList();
+                    .map(p -> shopSheet.prepare(p, user.getLanguage(), user.getCountry(), currency.code())).toList();
         });
         return sheets.stream().map(
                 f -> f.data() == null ? ShopConnector.PushResult.fail(f.error()) : connector.push(s, token, f.data()))

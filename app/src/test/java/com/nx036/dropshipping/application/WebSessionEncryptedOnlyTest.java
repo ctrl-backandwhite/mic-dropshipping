@@ -39,12 +39,11 @@ class WebSessionEncryptedOnlyTest {
         JwtRevocationService revocation = mock(JwtRevocationService.class);
         when(revocation.isStillValid(any(), anyLong())).thenReturn(true);
         Instant now = Instant.now();
-        when(repository.findById(any()))
-                .thenReturn(Optional.of(WebSessionEntity.builder().userId(UUID.randomUUID()).accessToken(stored)
-                        .refreshToken(stored).accessIssuedAt(now).accessExpiresAt(now.plusSeconds(3600))
-                        .lastUsedAt(now).expiresAt(now.plusSeconds(3600)).build()));
-        WebSessionService sessions = new WebSessionService(repository, encrypted, mock(UserTokenService.class), revocation,
-                mock(UserUseCase.class), mock(PlatformTransactionManager.class));
+        when(repository.findById(any())).thenReturn(Optional.of(WebSessionEntity.builder().userId(UUID.randomUUID())
+                .accessToken(stored).refreshToken(stored).accessIssuedAt(now).accessExpiresAt(now.plusSeconds(3600))
+                .lastUsedAt(now).expiresAt(now.plusSeconds(3600)).build()));
+        WebSessionService sessions = new WebSessionService(repository, encrypted, mock(UserTokenService.class),
+                revocation, mock(UserUseCase.class), mock(PlatformTransactionManager.class));
 
         assertThat(sessions.accessTokenOf("a".repeat(43))).isEmpty();
     }

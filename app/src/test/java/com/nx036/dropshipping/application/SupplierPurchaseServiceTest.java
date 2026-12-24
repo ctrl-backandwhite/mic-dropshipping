@@ -118,8 +118,7 @@ class SupplierPurchaseServiceTest {
         service.planPurchases(order(List.of(line(deA, 1), line(deB, 1))));
 
         ArgumentCaptor<UUID> suppliers = ArgumentCaptor.forClass(UUID.class);
-        verify(purchaseRepository, times(2)).insertIfAbsent(eq(ORDER_ID), suppliers.capture(), eq("CNCHASHAN"),
-                any());
+        verify(purchaseRepository, times(2)).insertIfAbsent(eq(ORDER_ID), suppliers.capture(), eq("CNCHASHAN"), any());
         assertThat(suppliers.getAllValues()).containsExactlyInAnyOrder(SUPPLIER_A, SUPPLIER_B);
     }
 
@@ -531,9 +530,9 @@ class SupplierPurchaseServiceTest {
     void markingAsExportedStampsTheDateOnlyOnce() {
         SupplierPurchaseEntity notExported = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.AT_WAREHOUSE).build();
-        SupplierPurchaseEntity alreadyExported = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
-                .status(SupplierPurchaseStatus.AT_WAREHOUSE).exportedAt(java.time.Instant.parse("2026-08-01T00:00:00Z"))
-                .build();
+        SupplierPurchaseEntity alreadyExported = SupplierPurchaseEntity.builder().id(UUID.randomUUID())
+                .orderId(ORDER_ID).status(SupplierPurchaseStatus.AT_WAREHOUSE)
+                .exportedAt(java.time.Instant.parse("2026-08-01T00:00:00Z")).build();
         when(purchaseRepository.findAllById(List.of(notExported.getId(), alreadyExported.getId())))
                 .thenReturn(List.of(notExported, alreadyExported));
 
@@ -582,8 +581,8 @@ class SupplierPurchaseServiceTest {
     void cancellingTheOrderDoesNotRemoveGoodsAlreadyBoughtFromTheSupplier() {
         // Aquí hay género real pagado y en camino. Esconderlo del tablero es perder el rastro de un
         // bulto que el almacén DESTRUYE sin compensación a los 30 días si nadie da instrucciones.
-        SupplierPurchaseEntity alreadyPurchased = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
-                .status(SupplierPurchaseStatus.PURCHASED).build();
+        SupplierPurchaseEntity alreadyPurchased = SupplierPurchaseEntity.builder().id(UUID.randomUUID())
+                .orderId(ORDER_ID).status(SupplierPurchaseStatus.PURCHASED).build();
         SupplierPurchaseEntity enCamino = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.IN_TRANSIT).build();
         when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(alreadyPurchased, enCamino));

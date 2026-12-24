@@ -74,8 +74,7 @@ class BoundedBodyTest {
 
     @Test
     void aFileOverTheCapIsRejectedInsteadOfBeingStoredTruncated() {
-        assertThatThrownBy(
-                () -> client.send(peticion("/grande"), BoundedBody.fullBytes(1_000, Duration.ofSeconds(5))))
+        assertThatThrownBy(() -> client.send(peticion("/grande"), BoundedBody.fullBytes(1_000, Duration.ofSeconds(5))))
                 .isInstanceOf(IOException.class).hasMessageContaining("1000");
     }
 
@@ -83,8 +82,7 @@ class BoundedBodyTest {
     void aBodyThatNeverFinishesArrivingTimesOut() {
         long antes = System.nanoTime();
 
-        assertThatThrownBy(
-                () -> client.send(peticion("/atascado"), BoundedBody.text(1_000, Duration.ofMillis(300))))
+        assertThatThrownBy(() -> client.send(peticion("/atascado"), BoundedBody.text(1_000, Duration.ofMillis(300))))
                 .isInstanceOf(IOException.class);
 
         assertThat(Duration.ofNanos(System.nanoTime() - antes)).isLessThan(Duration.ofSeconds(10));

@@ -130,7 +130,8 @@ class DomesticShippingPerVariantTest {
         ProductEntity p = ProductEntity.builder().source("1688").externalId("X").basePrice(new BigDecimal("10"))
                 .currency("CNY").build();
         ProductVariantEntity v = ProductVariantEntity.builder().product(p).sku("SKU-1").price(new BigDecimal("10"))
-                .stock(5).options(Map.of("Talla", "M")).weightGrams(weightGrams).shippingCny(envio).active(true).build();
+                .stock(5).options(Map.of("Talla", "M")).weightGrams(weightGrams).shippingCny(envio).active(true)
+                .build();
         p.setVariants(List.of(v));
         return v;
     }

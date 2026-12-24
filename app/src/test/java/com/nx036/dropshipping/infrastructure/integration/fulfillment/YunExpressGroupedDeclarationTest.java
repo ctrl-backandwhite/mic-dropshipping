@@ -37,8 +37,7 @@ class YunExpressGroupedDeclarationTest {
     private final ProductRepository products = mock(ProductRepository.class);
 
     /** Solo se ejercita la declaración: el resto de colaboradores no participan en este cálculo. */
-    private final OrderDeclaration declaration = new OrderDeclaration(products,
-            new CustomsDutyLinesService(null));
+    private final OrderDeclaration declaration = new OrderDeclaration(products, new CustomsDutyLinesService(null));
     private final YunExpressFulfillmentService service = new YunExpressFulfillmentService(null, null, null, null,
             products, null, null, null, null, declaration, null);
 
@@ -297,8 +296,7 @@ class YunExpressGroupedDeclarationTest {
                 .unitPriceCents(unitCents).build();
     }
 
-    private OrderItem lineZh(String declaredDescription, String frozenChinese, String hs, int quantity,
-            int unitCents) {
+    private OrderItem lineZh(String declaredDescription, String frozenChinese, String hs, int quantity, int unitCents) {
         UUID productId = UUID.randomUUID();
         ProductEntity p = new ProductEntity();
         p.setId(productId);

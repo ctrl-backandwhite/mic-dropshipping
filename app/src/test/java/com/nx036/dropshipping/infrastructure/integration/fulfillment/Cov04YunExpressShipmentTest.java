@@ -2,12 +2,12 @@ package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nx036.dropshipping.application.service.ShipmentChannel;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService.DutyParcel;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
 import com.nx036.dropshipping.application.service.OrderDeclaration;
+import com.nx036.dropshipping.application.service.ShipmentChannel;
 import com.nx036.dropshipping.domain.enums.OverThresholdPolicy;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
 import com.nx036.dropshipping.domain.enums.TaxMode;
@@ -502,8 +502,8 @@ class Cov04YunExpressShipmentTest {
     @Test
     void underDduIossIsNotSent() {
         ReflectionTestUtils.setField(service, "iossNumber", "IM2760000742");
-        CustomsValuation ddu = new CustomsValuation("ES", TaxMode.DDU, 4500, false, OverThresholdPolicy.ALLOW, 0,
-                false, "", false, null);
+        CustomsValuation ddu = new CustomsValuation("ES", TaxMode.DDU, 4500, false, OverThresholdPolicy.ALLOW, 0, false,
+                "", false, null);
 
         YunExpressRequests.CreateShipment payload = service.createPayload(pedido(linea(1, 4500)),
                 ParcelSpec.ofWeight(500), "THPHR", ddu);
@@ -921,8 +921,8 @@ class Cov04YunExpressShipmentTest {
                 .build();
         VariantOptionEntity axis = VariantOptionEntity.builder().nameZh("颜色").name("Color").values(List.of(valor))
                 .build();
-        ProductEntity product = ProductEntity.builder().externalId("1").source("1688").hsCode("610910")
-                .weightGrams(500).variants(new ArrayList<>(List.of(variant))).variantOptions(List.of(axis)).build();
+        ProductEntity product = ProductEntity.builder().externalId("1").source("1688").hsCode("610910").weightGrams(500)
+                .variants(new ArrayList<>(List.of(variant))).variantOptions(List.of(axis)).build();
         product.setId(item.getProductId());
         when(productRepository.findById(item.getProductId())).thenReturn(Optional.of(product));
 

@@ -844,8 +844,8 @@ public class PricingService {
                     appliedMarginPercent, baseRetailUsd, internalMarginUsd, shippingUsd, baseFormatted,
                     internalMarginFormatted, shippingFormatted, surchargeUsd, surchargeFormatted, shippingUserFormatted,
                     dutyUserFormatted, originalFormatted, discountPercent, promotionName, originalRetailUsd,
-                    supplierShippingUsd, profitFormatted, profitMarginFormatted, profitMarginUsd,
-                    basePriceFormatted, null, null);
+                    supplierShippingUsd, profitFormatted, profitMarginFormatted, profitMarginUsd, basePriceFormatted,
+                    null, null);
         }
 
         /**

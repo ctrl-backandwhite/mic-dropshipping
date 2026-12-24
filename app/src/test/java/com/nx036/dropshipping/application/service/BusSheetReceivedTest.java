@@ -279,7 +279,8 @@ class BusSheetReceivedTest {
         r.setCountryOfOrigin("CN");
         r.setVariants(List.of(variant("A", Map.of(), 100, null), variant("B", Map.of(), null, null)));
 
-        assertThat(CustomsDataCheck.missingInProductSheet(r)).containsExactly(CustomsDataCheck.CustomsField.UNIT_WEIGHT);
+        assertThat(CustomsDataCheck.missingInProductSheet(r))
+                .containsExactly(CustomsDataCheck.CustomsField.UNIT_WEIGHT);
 
         r.setVariants(List.of(variant("A", Map.of(), 100, null), variant("B", Map.of(), 80, null)));
         assertThat(CustomsDataCheck.missingInProductSheet(r)).isEmpty();

@@ -295,7 +295,8 @@ class CheckoutTotalsServiceTest {
         givenCustoms(3_00, false, false);
         CheckoutTotals withZero = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 CheckoutTotalsService.Subsidy.NONE);
-        CheckoutTotals withoutParameter = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)));
+        CheckoutTotals withoutParameter = service.compute("ES", null, 100_00, 20_00,
+                List.of(new DutyParcel(100_00, 1)));
 
         assertThat(withZero.shippingCents()).isEqualTo(withoutParameter.shippingCents());
         assertThat(withZero.shippingSubsidyCents()).isZero();
@@ -536,8 +537,8 @@ class CheckoutTotalsServiceTest {
         givenSpanishVat();
         when(customsValuationService.valuate(any(), anyInt(), anyInt(), anyList(), any(), any())).thenAnswer(inv -> {
             boolean above = inv.getArgument(1, Integer.class) >= 150_00;
-            return new CustomsValuation("ES", TaxMode.DDP, 0, above, OverThresholdPolicy.BLOCK, 5_00, above,
-                    "150 EUR", false);
+            return new CustomsValuation("ES", TaxMode.DDP, 0, above, OverThresholdPolicy.BLOCK, 5_00, above, "150 EUR",
+                    false);
         });
 
         CheckoutTotals t = service.compute("ES", null, 155_00, 4_00, List.of(new DutyParcel(155_00, 1)),

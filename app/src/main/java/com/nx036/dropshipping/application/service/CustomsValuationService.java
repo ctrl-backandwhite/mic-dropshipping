@@ -206,9 +206,7 @@ public class CustomsValuationService {
                 lineas = Math.addExact(lineas, parcel.tariffLines());
             }
         }
-        return lineas <= 0
-                ? 0
-                : toUsdCents(byLine.multiply(BigDecimal.valueOf(lineas)), r.getPerArticleFeeCurrency());
+        return lineas <= 0 ? 0 : toUsdCents(byLine.multiply(BigDecimal.valueOf(lineas)), r.getPerArticleFeeCurrency());
     }
 
     public CustomsValuation valuate(String countryCode, int intrinsicValueCents, int taxCents,
@@ -245,8 +243,7 @@ public class CustomsValuationService {
         List<CustomsDutyLinesService.DutyParcel> splitParcels = parcels == null ? List.of() : parcels;
         Optional<CountryCustomsRuleEntity> found = activeRule(countryCode);
         if (found.isEmpty()) {
-            return neutral(countryCode, intrinsic, effectiveRegime,
-                    carrierRejectsIt ? carrierCap : null);
+            return neutral(countryCode, intrinsic, effectiveRegime, carrierRejectsIt ? carrierCap : null);
         }
         CountryCustomsRuleEntity r = found.get();
         TaxMode mode = effectiveRegime != null ? effectiveRegime : TaxMode.from(r.getTaxMode());
@@ -295,8 +292,8 @@ public class CustomsValuationService {
         return new CustomsValuation(countryCode, mode, intrinsic, exceeded, policy, Math.max(0, handling), blocked,
                 // Si quien rechaza es el transportista de ESTA opción, el límite que hay que enseñar es
                 // el suyo: es el más bajo de los que están en juego y el único que el comprador puede cumplir.
-                carrierRejectsIt ? carrierCap : blockingLimitLabel(r, intrinsic),
-                r.isCarrierPrepaysVat(), r.getVatPrepayServiceCode());
+                carrierRejectsIt ? carrierCap : blockingLimitLabel(r, intrinsic), r.isCarrierPrepaysVat(),
+                r.getVatPrepayServiceCode());
     }
 
     /**

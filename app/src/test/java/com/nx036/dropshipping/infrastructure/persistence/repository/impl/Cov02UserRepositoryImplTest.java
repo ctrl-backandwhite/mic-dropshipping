@@ -146,7 +146,8 @@ class Cov02UserRepositoryImplTest {
 
         List<User> allOnes = repository.findAll();
 
-        assertThat(allOnes).extracting(User::getEmail).containsExactly("nuevo@nx.com", "viejo@nx.com", "sinfecha@nx.com");
+        assertThat(allOnes).extracting(User::getEmail).containsExactly("nuevo@nx.com", "viejo@nx.com",
+                "sinfecha@nx.com");
     }
 
     @Test

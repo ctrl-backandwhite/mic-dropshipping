@@ -142,9 +142,8 @@ class CampaignAndDiscountLargestWinsTest {
         PromotionEntity global = campaign(UUID.randomUUID(), "Global", "10", PromotionScope.ALL, 0);
         when(promotionRepository.findLive(any())).thenReturn(List.of(global));
 
-        List<Discounted> batchRun = PromotionService
-                .inOneBatch(() -> List.of(service.applyAutomatic(product, PRICE, FLOOR),
-                        service.applyAutomatic(product, PRICE, FLOOR)));
+        List<Discounted> batchRun = PromotionService.inOneBatch(() -> List
+                .of(service.applyAutomatic(product, PRICE, FLOOR), service.applyAutomatic(product, PRICE, FLOOR)));
         assertThat(batchRun).allSatisfy(d -> assertThat(d.finalAmount()).isEqualByComparingTo("120.00"));
         verify(promotionRepository, times(1)).findLive(any());
 

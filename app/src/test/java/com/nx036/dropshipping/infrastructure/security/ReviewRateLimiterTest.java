@@ -42,8 +42,8 @@ class ReviewRateLimiterTest {
         limiter = new ReviewRateLimiter((clave, capacity, period) -> {
             declaredOnes.add(clave + "|" + capacity + "|" + period);
             return buckets.computeIfAbsent(clave,
-                    k -> Bucket.builder().addLimit(
-                            Bandwidth.builder().capacity(capacity).refillIntervally(capacity, period).build())
+                    k -> Bucket.builder()
+                            .addLimit(Bandwidth.builder().capacity(capacity).refillIntervally(capacity, period).build())
                             .build());
         }, new CdnGeolocation());
         ReflectionTestUtils.setField(limiter, "trustedProxyCount", 1);
@@ -77,8 +77,7 @@ class ReviewRateLimiterTest {
         for (int i = 0; i < 3; i++) {
             limiter.check(from("10.0.0.1"), ana);
         }
-        assertThatCode(() -> limiter.check(from("10.0.0.1"), UUID.randomUUID().toString()))
-                .doesNotThrowAnyException();
+        assertThatCode(() -> limiter.check(from("10.0.0.1"), UUID.randomUUID().toString())).doesNotThrowAnyException();
     }
 
     @Test
@@ -89,8 +88,7 @@ class ReviewRateLimiterTest {
         }
         assertThatThrownBy(() -> limiter.check(from("10.9.9.9"), UUID.randomUUID().toString()))
                 .isInstanceOf(ReviewRateLimitedException.class);
-        assertThatCode(() -> limiter.check(from("10.9.9.10"), UUID.randomUUID().toString()))
-                .doesNotThrowAnyException();
+        assertThatCode(() -> limiter.check(from("10.9.9.10"), UUID.randomUUID().toString())).doesNotThrowAnyException();
     }
 
     @Test
@@ -109,8 +107,7 @@ class ReviewRateLimiterTest {
         for (int i = 0; i < 3; i++) {
             limiter.check(from("10.7.7.8"), luis);
         }
-        assertThatThrownBy(() -> limiter.check(from("10.7.7.8"), luis))
-                .isInstanceOf(ReviewRateLimitedException.class);
+        assertThatThrownBy(() -> limiter.check(from("10.7.7.8"), luis)).isInstanceOf(ReviewRateLimitedException.class);
     }
 
     @Test

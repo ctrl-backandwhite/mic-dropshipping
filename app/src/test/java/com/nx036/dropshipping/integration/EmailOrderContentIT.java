@@ -83,8 +83,7 @@ class EmailOrderContentIT extends EmailITSupport {
         String html = htmlBody(message);
         assertThat(subjectOf(message)).isEqualTo(OrderEmailLabel.PLACED_TITLE.of("es"));
         assertThat(html).contains(order.getOrderNumber()).contains(OrderEmailLabel.CTA_VIEW_ORDER.of("es"))
-                .contains("http://localhost:3003/orders/" + order.getId())
-                .contains(OrderEmailLabel.AUTO_NOTE.of("es"));
+                .contains("http://localhost:3003/orders/" + order.getId()).contains(OrderEmailLabel.AUTO_NOTE.of("es"));
     }
 
     /**
@@ -417,7 +416,8 @@ class EmailOrderContentIT extends EmailITSupport {
         String html = htmlBody(message);
         assertThat(subjectOf(message)).isEqualTo(InvoiceLabel.INVOICE.of(language) + " " + order.getOrderNumber());
         assertThat(html).contains(InvoiceLabel.TITLE_PAID.of(language)).contains(InvoiceLabel.DESCRIPTION.of(language))
-                .contains(InvoiceLabel.TOTAL.of(language)).contains(comoSeVeEnElHtml(InvoiceLabel.CTA_VIEW.of(language)));
+                .contains(InvoiceLabel.TOTAL.of(language))
+                .contains(comoSeVeEnElHtml(InvoiceLabel.CTA_VIEW.of(language)));
         assertThat(html).doesNotContain("${").doesNotContain("th:text");
         assertThat(html.matches("(?s).*\\b(email|order|invoice)\\.[a-z]+\\.[a-z.]+\\b.*"))
                 .as("el cuerpo no puede llevar claves de traducción sin resolver").isFalse();
@@ -445,8 +445,8 @@ class EmailOrderContentIT extends EmailITSupport {
     @DisplayName("el correo del plan lleva la factura ADJUNTA en PDF, con su nombre y su tipo")
     void thePlanEmailCarriesTheInvoiceAttachedAsPdf() {
         String email = "plan-" + UUID.randomUUID() + "@example.com";
-        User user = userUseCase
-                .register(User.builder().email(email).language("es").displayName("Cliente Plan").build(), "Segura123!");
+        User user = userUseCase.register(User.builder().email(email).language("es").displayName("Cliente Plan").build(),
+                "Segura123!");
         byte[] pdf = invoiceService.renderPlanInvoicePdf(new PlanInvoiceData("NX-PLAN-0001", "EUR", 2500L, 525L, 3025L,
                 "Plan Starter", null, null, null, "Cliente Plan", email, true, null), "es");
 

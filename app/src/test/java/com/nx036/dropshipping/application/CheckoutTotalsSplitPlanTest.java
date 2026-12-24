@@ -73,8 +73,8 @@ class CheckoutTotalsSplitPlanTest {
         when(customs.valuate(any(), anyInt(), anyInt(), anyList(), any(), any())).thenAnswer(inv -> {
             List<CustomsDutyLinesService.DutyParcel> parcels = inv.getArgument(3);
             int duties = parcels.stream().mapToInt(b -> b.tariffLines() * DUTY_PER_TARIFF_LINE).sum();
-            return new CustomsValuation("ES", TaxMode.DDP, 0, false, OverThresholdPolicy.ALLOW, duties, false, "",
-                    true, "V1");
+            return new CustomsValuation("ES", TaxMode.DDP, 0, false, OverThresholdPolicy.ALLOW, duties, false, "", true,
+                    "V1");
         });
     }
 

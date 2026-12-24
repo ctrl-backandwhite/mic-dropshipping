@@ -51,8 +51,7 @@ class ProductIdentifiersTest {
     @Test
     @DisplayName("una variante sin supplierSkuId deja el NS-PID en 1688-<offer id>")
     void variantWithoutSupplierSku() {
-        Ids ids = ProductIdentifiers.de(producto("1688", "1000019252366"),
-                variant("6115376535433", null, null));
+        Ids ids = ProductIdentifiers.de(producto("1688", "1000019252366"), variant("6115376535433", null, null));
 
         assertThat(ids.nspid()).isEqualTo("1688-1000019252366");
         assertThat(ids.mpid()).isEqualTo("NX036-1000019252366-6115376535433");
@@ -135,8 +134,7 @@ class ProductIdentifiersTest {
     @DisplayName("GTIN-8, UPC-A, EAN-13 y GTIN-14 con dígito de control correcto se aceptan")
     void isValidGtin(String gtin) {
         assertThat(ProductIdentifiers.isValidGtin(gtin)).isEqualTo(gtin);
-        assertThat(
-                ProductIdentifiers.de(producto("1688", "123456"), variant(null, null, " " + gtin + " ")).spid())
+        assertThat(ProductIdentifiers.de(producto("1688", "123456"), variant(null, null, " " + gtin + " ")).spid())
                 .isEqualTo(gtin);
     }
 
@@ -146,8 +144,7 @@ class ProductIdentifiersTest {
     @DisplayName("dígito de control erróneo, longitud no válida, letras o ceros: no es GTIN")
     void invalidGtin(String codigo) {
         assertThat(ProductIdentifiers.isValidGtin(codigo)).isNull();
-        assertThat(ProductIdentifiers.de(producto("1688", "123456"), variant(null, null, codigo)).spid())
-                .isNull();
+        assertThat(ProductIdentifiers.de(producto("1688", "123456"), variant(null, null, codigo)).spid()).isNull();
     }
 
     @Test

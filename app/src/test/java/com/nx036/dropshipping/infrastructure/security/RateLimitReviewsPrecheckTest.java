@@ -50,8 +50,8 @@ class RateLimitReviewsPrecheckTest {
         BucketFactory recorder = (clave, capacity, period) -> {
             declaredOnes.add(clave + "|" + capacity + "|" + period);
             return buckets.computeIfAbsent(clave,
-                    k -> Bucket.builder().addLimit(
-                            Bandwidth.builder().capacity(capacity).refillIntervally(capacity, period).build())
+                    k -> Bucket.builder()
+                            .addLimit(Bandwidth.builder().capacity(capacity).refillIntervally(capacity, period).build())
                             .build());
         };
         filter = new RateLimitFilter(recorder, () -> null, new CdnGeolocation());

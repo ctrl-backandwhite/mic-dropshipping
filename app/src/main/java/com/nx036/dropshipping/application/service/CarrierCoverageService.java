@@ -84,8 +84,7 @@ public class CarrierCoverageService {
         fila.setEnabled(input.isEnabled());
         CarrierShippingZoneEntity stored = repository.save(fila);
         log.info("Cobertura {}/{} guardada: {} (plazo {}-{} días)", carrier, pais,
-                stored.isEnabled() ? "habilitada" : "deshabilitada", stored.getEtaMinDays(),
-                stored.getEtaMaxDays());
+                stored.isEnabled() ? "habilitada" : "deshabilitada", stored.getEtaMinDays(), stored.getEtaMaxDays());
         return stored;
     }
 

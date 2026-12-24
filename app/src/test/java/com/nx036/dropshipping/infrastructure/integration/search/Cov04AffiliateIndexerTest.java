@@ -250,9 +250,8 @@ class Cov04AffiliateIndexerTest {
 
     @Test
     void reindexingReturnsHowManyAffiliatesWereIndexed() throws IOException {
-        when(affiliateRepo.findAll())
-                .thenReturn(List.of(affiliate(user("a@test", "Ana", null, null), "AF-1", "ACTIVE"),
-                        affiliate(user("b@test", "Bea", null, null), "AF-2", "ACTIVE")));
+        when(affiliateRepo.findAll()).thenReturn(List.of(affiliate(user("a@test", "Ana", null, null), "AF-1", "ACTIVE"),
+                affiliate(user("b@test", "Bea", null, null), "AF-2", "ACTIVE")));
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
 
         assertThat(indexer.reindexAll()).isEqualTo(2);

@@ -38,8 +38,7 @@ class StartupWarmupTest {
     @Test
     @DisplayName("recién arrancado y sin calentar, NO acepta tráfico")
     void withoutWarmingItDoesNotAccept() {
-        StartupWarmup warmup = new StartupWarmup(precalentador, true,
-                Duration.ofSeconds(120), a(STARTUP));
+        StartupWarmup warmup = new StartupWarmup(precalentador, true, Duration.ofSeconds(120), a(STARTUP));
         warmup.markStartup();
 
         assertThat(warmup.health().getStatus()).isEqualTo(Status.OUT_OF_SERVICE);
@@ -48,8 +47,7 @@ class StartupWarmupTest {
     @Test
     @DisplayName("calienta el precio de esta JVM y luego la portada, y entonces acepta tráfico")
     void warmsUpAndAccepts() {
-        StartupWarmup warmup = new StartupWarmup(precalentador, true,
-                Duration.ofSeconds(120), a(STARTUP));
+        StartupWarmup warmup = new StartupWarmup(precalentador, true, Duration.ofSeconds(120), a(STARTUP));
         warmup.markStartup();
 
         warmup.calienta();
@@ -66,8 +64,7 @@ class StartupWarmupTest {
     @DisplayName("si el calentamiento falla, acepta tráfico igual: un pod frío es mejor que uno que nunca entra")
     void aFailureDoesNotKeepItOut() {
         doThrow(new IllegalStateException("base ocupada")).when(precalentador).warmPrice();
-        StartupWarmup warmup = new StartupWarmup(precalentador, true,
-                Duration.ofSeconds(120), a(STARTUP));
+        StartupWarmup warmup = new StartupWarmup(precalentador, true, Duration.ofSeconds(120), a(STARTUP));
         warmup.markStartup();
 
         warmup.calienta();
@@ -78,8 +75,7 @@ class StartupWarmupTest {
     @Test
     @DisplayName("pasado el tope sin terminar, acepta tráfico: el despliegue no puede quedarse esperando")
     void theTimeoutCapLetsItIn() {
-        StartupWarmup warmup = new StartupWarmup(precalentador, true,
-                Duration.ofSeconds(120), a(STARTUP));
+        StartupWarmup warmup = new StartupWarmup(precalentador, true, Duration.ofSeconds(120), a(STARTUP));
         warmup.markStartup();
 
         StartupWarmup watchingTheCap = warmup.withClock(a(STARTUP.plusSeconds(120)));
@@ -92,8 +88,7 @@ class StartupWarmupTest {
     @Test
     @DisplayName("apagado, acepta tráfico desde el principio y no calienta nada")
     void whenOffItDoesNotHoldBack() {
-        StartupWarmup warmup = new StartupWarmup(precalentador, false,
-                Duration.ofSeconds(120), a(STARTUP));
+        StartupWarmup warmup = new StartupWarmup(precalentador, false, Duration.ofSeconds(120), a(STARTUP));
 
         warmup.onStartup();
 

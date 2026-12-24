@@ -69,9 +69,8 @@ class Cov01AdminOrderControllerTest {
     @org.junit.jupiter.api.BeforeEach
     void ordersWithValidChannel() {
         // Por defecto todo pedido sale por su canal: las pruebas del listado no van de eso.
-        org.mockito.Mockito.lenient().when(orderChannel.de(any()))
-                .thenReturn(new AdminOrderCanalService.OrderChannel(
-                        com.nx036.dropshipping.domain.enums.LineType.GENERAL, true, null, null));
+        org.mockito.Mockito.lenient().when(orderChannel.de(any())).thenReturn(new AdminOrderCanalService.OrderChannel(
+                com.nx036.dropshipping.domain.enums.LineType.GENERAL, true, null, null));
     }
 
     private static AdminCreateOrderDtoIn row(String email) {
@@ -152,9 +151,9 @@ class Cov01AdminOrderControllerTest {
         when(orderUseCase.pageAdminOrders(any(), any(), any(), anyInt(), anyInt()))
                 .thenReturn(new OrderUseCase.OrderPage(List.of(order), 0, 20, 1L));
         when(adminOrderMapper.toRows(anyList())).thenReturn(List.of(AdminOrderRowDtoOut.builder().build()));
-        when(orderChannel.de(order)).thenReturn(new AdminOrderCanalService.OrderChannel(
-                com.nx036.dropshipping.domain.enums.LineType.DESCONOCIDA, false,
-                InadmissibleChannelReason.SIN_CANAL, "no anota canal"));
+        when(orderChannel.de(order)).thenReturn(
+                new AdminOrderCanalService.OrderChannel(com.nx036.dropshipping.domain.enums.LineType.DESCONOCIDA, false,
+                        InadmissibleChannelReason.SIN_CANAL, "no anota canal"));
 
         AdminOrderRowDtoOut fila = controller.list(null, null, null, null, null, null, null, null, 0, 20).getBody()
                 .items().get(0);
@@ -171,14 +170,13 @@ class Cov01AdminOrderControllerTest {
         when(adminOrderMapper.toDetail(order)).thenReturn(AdminOrderDetailDtoOut.builder().id(id).build());
         when(orderChannel.de(order)).thenReturn(new AdminOrderCanalService.OrderChannel(
                 com.nx036.dropshipping.domain.enums.LineType.GENERAL, true, null, null));
-        when(orderChannel.parcelsOf(order)).thenReturn(List.of(
-                new AdminOrderCanalService.OrderParcel(1, "4PX", "QC", "T1", "W1", "FORWARDED", 500, 1000, true)));
+        when(orderChannel.parcelsOf(order)).thenReturn(List
+                .of(new AdminOrderCanalService.OrderParcel(1, "4PX", "QC", "T1", "W1", "FORWARDED", 500, 1000, true)));
 
         AdminOrderDetailDtoOut sheet = controller.detail(id, "es").getBody();
 
         assertThat(sheet.getShippingCarrierName()).isEqualTo("4PX");
-        assertThat(sheet.getShippingLineType())
-                .isEqualTo(com.nx036.dropshipping.domain.enums.LineType.GENERAL);
+        assertThat(sheet.getShippingLineType()).isEqualTo(com.nx036.dropshipping.domain.enums.LineType.GENERAL);
         assertThat(sheet.isCanalAdmisible()).isTrue();
         assertThat(sheet.getShipments()).extracting(AdminOrderShipmentDtoOut::getProductCode).containsExactly("QC");
     }
@@ -186,8 +184,7 @@ class Cov01AdminOrderControllerTest {
     @Test
     void orderDetailSaysWhetherThereIsAnInvoiceDependingOnCharge() {
         UUID id = UUID.randomUUID();
-        Order order = Order.builder().id(id).status(com.nx036.dropshipping.domain.enums.OrderStatus.CANCELLED)
-                .build();
+        Order order = Order.builder().id(id).status(com.nx036.dropshipping.domain.enums.OrderStatus.CANCELLED).build();
         when(orderUseCase.getAdminOrderDetail(id, "es")).thenReturn(order);
         when(adminOrderMapper.toDetail(order)).thenReturn(AdminOrderDetailDtoOut.builder().id(id).build());
         when(orderChannel.parcelsOf(order)).thenReturn(List.of());

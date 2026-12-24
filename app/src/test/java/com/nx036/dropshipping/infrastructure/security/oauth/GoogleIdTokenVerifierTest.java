@@ -83,8 +83,7 @@ class GoogleIdTokenVerifierTest {
     }
 
     private void rechaza(String idToken, String token, ErrorCode reason) {
-        assertThatThrownBy(() -> verifier.verifica(idToken, token))
-                .isInstanceOf(GoogleSignInRejectedException.class)
+        assertThatThrownBy(() -> verifier.verifica(idToken, token)).isInstanceOf(GoogleSignInRejectedException.class)
                 .satisfies(e -> assertThat(((GoogleSignInRejectedException) e).getCodigo()).isEqualTo(reason));
     }
 
@@ -132,8 +131,9 @@ class GoogleIdTokenVerifierTest {
     @Test
     void an_expired_token_does_not_get_in() {
         Instant issuedLongAgo = Instant.now().minusSeconds(7200);
-        rechaza(token(c -> c.issueTime(Date.from(issuedLongAgo)).expirationTime(Date.from(issuedLongAgo.plusSeconds(3600)))), TOKEN,
-                ErrorCode.GOOGLE_TOKEN_INVALID);
+        rechaza(token(
+                c -> c.issueTime(Date.from(issuedLongAgo)).expirationTime(Date.from(issuedLongAgo.plusSeconds(3600)))),
+                TOKEN, ErrorCode.GOOGLE_TOKEN_INVALID);
     }
 
     @Test

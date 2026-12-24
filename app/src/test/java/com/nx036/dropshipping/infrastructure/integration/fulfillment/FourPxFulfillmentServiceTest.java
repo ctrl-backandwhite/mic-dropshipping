@@ -1,7 +1,6 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nx036.dropshipping.application.service.ShipmentChannel;
 import com.nx036.dropshipping.application.service.CarrierChannelLimitService;
 import com.nx036.dropshipping.application.service.CarrierChannelLimitService.ChannelLimit;
 import com.nx036.dropshipping.application.service.CarrierRateService;
@@ -10,6 +9,7 @@ import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
 import com.nx036.dropshipping.application.service.OrderDeclaration;
 import com.nx036.dropshipping.application.service.ParcelSplitter;
+import com.nx036.dropshipping.application.service.ShipmentChannel;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.OverThresholdPolicy;
 import com.nx036.dropshipping.domain.enums.ShipmentPhase;
@@ -103,8 +103,8 @@ class FourPxFulfillmentServiceTest {
     @BeforeEach
     void prepare() {
         service = new FourPxFulfillmentService(zones, client, customsValuation,
-                new OrderDeclaration(products, new CustomsDutyLinesService(null)), currencies, limits, rates,
-                purchases, shipmentChannel);
+                new OrderDeclaration(products, new CustomsDutyLinesService(null)), currencies, limits, rates, purchases,
+                shipmentChannel);
         turnOn();
         // Sin volumétrico y sin mínimo facturable, que es lo que publica la línea 联邮通 (A6 declara
         // billing_volume_weight = N): así el peso facturable es el real y las cifras se leen.
@@ -421,12 +421,15 @@ class FourPxFulfillmentServiceTest {
             withoutSpecialValuation("KE");
             ParcelSplitter.Bin bin = service.splitOrderBins(o).getFirst();
 
-            FourPxRequests.Parcel packageBox = service.registrationBody(o, bin, "NX-900-1", "QC").parcelList().getFirst();
+            FourPxRequests.Parcel packageBox = service.registrationBody(o, bin, "NX-900-1", "QC").parcelList()
+                    .getFirst();
 
             // 2 camisetas de 15,00 con 5,00 de descuento: 25,00 en el bulto y 12,50 por unidad.
             assertThat(packageBox.parcelValue()).isEqualByComparingTo("25.00");
-            assertThat(packageBox.declareProductInfo().getFirst().declareUnitPriceExport()).isEqualByComparingTo("12.50");
-            assertThat(packageBox.declareProductInfo().getFirst().declareUnitPriceImport()).isEqualByComparingTo("12.50");
+            assertThat(packageBox.declareProductInfo().getFirst().declareUnitPriceExport())
+                    .isEqualByComparingTo("12.50");
+            assertThat(packageBox.declareProductInfo().getFirst().declareUnitPriceImport())
+                    .isEqualByComparingTo("12.50");
         }
 
         /** El IOSS es de la UE: fuera de ella (aquí Kenia, y lo mismo México) no se declara aunque esté configurado. */
@@ -435,8 +438,8 @@ class FourPxFulfillmentServiceTest {
             ReflectionTestUtils.setField(service, "iossNumber", "IM2760000742");
             Order o = pedido("KE");
             withPurchaseInTransit(o);
-            when(customsValuation.valuate(anyString(), anyInt(), anyInt(), any())).thenReturn(new CustomsValuation(
-                    "KE", TaxMode.DDP, 3000, false, OverThresholdPolicy.ALLOW, 0, false, null, true));
+            when(customsValuation.valuate(anyString(), anyInt(), anyInt(), any())).thenReturn(new CustomsValuation("KE",
+                    TaxMode.DDP, 3000, false, OverThresholdPolicy.ALLOW, 0, false, null, true));
             ParcelSplitter.Bin bin = service.splitOrderBins(o).getFirst();
 
             assertThat(service.registrationBody(o, bin, "NX-900-1", "QC").iossNo()).isNull();
@@ -448,16 +451,16 @@ class FourPxFulfillmentServiceTest {
             ReflectionTestUtils.setField(service, "iossNumber", "IM2760000742");
             Order o = pedido("ES");
             withPurchaseInTransit(o);
-            when(customsValuation.valuate(anyString(), anyInt(), anyInt(), any())).thenReturn(new CustomsValuation(
-                    "ES", TaxMode.DDP, 3000, false, OverThresholdPolicy.ALLOW, 0, false, null, true));
+            when(customsValuation.valuate(anyString(), anyInt(), anyInt(), any())).thenReturn(new CustomsValuation("ES",
+                    TaxMode.DDP, 3000, false, OverThresholdPolicy.ALLOW, 0, false, null, true));
             ParcelSplitter.Bin bin = service.splitOrderBins(o).getFirst();
 
             assertThat(service.registrationBody(o, bin, "NX-900-1", "QC").iossNo()).isEqualTo("IM2760000742");
         }
 
         private void withoutSpecialValuation(String pais) {
-            when(customsValuation.valuate(anyString(), anyInt(), anyInt(), any())).thenReturn(new CustomsValuation(
-                    pais, TaxMode.DDU, 3000, false, OverThresholdPolicy.ALLOW, 0, false, null, false));
+            when(customsValuation.valuate(anyString(), anyInt(), anyInt(), any())).thenReturn(new CustomsValuation(pais,
+                    TaxMode.DDU, 3000, false, OverThresholdPolicy.ALLOW, 0, false, null, false));
         }
 
         private void withPurchaseInTransit(Order o) {
@@ -601,7 +604,8 @@ class FourPxFulfillmentServiceTest {
             withPurchaseInTransit(o);
             withoutSpecialValuation("ES");
 
-            FourPxRequests.Parcel packageBox = service.registrationBody(o, bulto(), "NX-900-1", "QC").parcelList().getFirst();
+            FourPxRequests.Parcel packageBox = service.registrationBody(o, bulto(), "NX-900-1", "QC").parcelList()
+                    .getFirst();
 
             assertThat(packageBox.currency()).isEqualTo("EUR");
             assertThat(packageBox.declareProductInfo().getFirst().currencyExport()).isEqualTo("EUR");
@@ -618,8 +622,8 @@ class FourPxFulfillmentServiceTest {
                     List.of(new ParcelSplitter.Unit(0, 600, 3000, 250, 180, 90, false)),
                     new ParcelSpec(600, 250, 180, 90, false), 3000);
 
-            FourPxRequests.Parcel packageBox = service.registrationBody(o, withDimensions, "NX-900-1", "QC").parcelList()
-                    .getFirst();
+            FourPxRequests.Parcel packageBox = service.registrationBody(o, withDimensions, "NX-900-1", "QC")
+                    .parcelList().getFirst();
 
             assertThat(packageBox.weight()).isEqualTo(600);
             assertThat(packageBox.length()).isEqualByComparingTo(new BigDecimal("25.00"));
@@ -819,8 +823,8 @@ class FourPxFulfillmentServiceTest {
         /** Pero el DESPACHO de aduana sí es un hito, y de los que el comprador quiere ver. */
         @Test
         void customsClearanceIsABuyerMilestone() {
-            FulfillmentProvider.TrackingSnapshot snap = service.aSnapshot(respuesta(milestones).data().path("trackingList"),
-                    "KE");
+            FulfillmentProvider.TrackingSnapshot snap = service
+                    .aSnapshot(respuesta(milestones).data().path("trackingList"), "KE");
 
             assertThat(snap.steps()).extracting(FulfillmentProvider.TrackingStep::description)
                     .contains("Despachado en aduana");
@@ -1035,8 +1039,8 @@ class FourPxFulfillmentServiceTest {
                     ShipmentPhase.EN_REPARTO, ShipmentPhase.ENTREGADO};
             String[] codes = {"FPX_C_LS", "FPX_M_HA", "FPX_I_AC", "FPX_D_OFD", "FPX_S_OK"};
             for (int i = 0; i < codes.length; i++) {
-                FulfillmentProvider.TrackingSnapshot snap = service.aSnapshot(
-                        respuesta(hitos(codes[i], "2026-11-01 10:00:00")).data().path("trackingList"), "KE");
+                FulfillmentProvider.TrackingSnapshot snap = service
+                        .aSnapshot(respuesta(hitos(codes[i], "2026-11-01 10:00:00")).data().path("trackingList"), "KE");
                 assertThat(snap.phase()).as(codes[i]).isEqualTo(expected[i]);
             }
         }

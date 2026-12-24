@@ -145,8 +145,8 @@ class Cov02ObjectStorageServiceTest {
         when(client.putObject(any(PutObjectArgs.class))).thenThrow(new IOException("red caída"));
         byte[] data = new byte[]{1};
 
-        assertThatThrownBy(() -> service.upload("x.jpg", data, "image/jpeg"))
-                .isInstanceOf(ObjectStorageException.class).hasMessageContaining("x.jpg");
+        assertThatThrownBy(() -> service.upload("x.jpg", data, "image/jpeg")).isInstanceOf(ObjectStorageException.class)
+                .hasMessageContaining("x.jpg");
     }
 
     /* ============ descarga ============ */

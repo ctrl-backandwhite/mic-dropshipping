@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application.usecase.impl;
 
+import com.nx036.dropshipping.application.service.EmailFooter;
 import com.nx036.dropshipping.application.service.LocalizedNotice;
 import com.nx036.dropshipping.application.service.MaskedEmail;
-import com.nx036.dropshipping.application.service.EmailFooter;
 import com.nx036.dropshipping.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
@@ -201,9 +201,9 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
 
     /** Contenido (asunto + cuerpo) del email de aviso al solicitante por cada estado gestionable. */
     private enum StatusMail {
-        IN_PROGRESS(ServiceNoticeLabel.SUPPORT_IN_PROGRESS_TITLE, ServiceNoticeLabel.SUPPORT_IN_PROGRESS_BODY), WAITING(
-                ServiceNoticeLabel.SUPPORT_WAITING_TITLE, ServiceNoticeLabel.SUPPORT_WAITING_BODY), RESOLVED(
-                        ServiceNoticeLabel.SUPPORT_RESOLVED_TITLE, ServiceNoticeLabel.SUPPORT_RESOLVED_BODY);
+        IN_PROGRESS(ServiceNoticeLabel.SUPPORT_IN_PROGRESS_TITLE, ServiceNoticeLabel.SUPPORT_IN_PROGRESS_BODY),
+        WAITING(ServiceNoticeLabel.SUPPORT_WAITING_TITLE, ServiceNoticeLabel.SUPPORT_WAITING_BODY),
+        RESOLVED(ServiceNoticeLabel.SUPPORT_RESOLVED_TITLE, ServiceNoticeLabel.SUPPORT_RESOLVED_BODY);
 
         private final ServiceNoticeLabel title;
         private final ServiceNoticeLabel body;

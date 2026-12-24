@@ -193,7 +193,8 @@ class CanonicalSizeTest {
         assertThat(CanonicalSize.forTarget("15码：内长12.3cm", "es")).contains("Talla 15 : Largo interior 12,3 cm");
         assertThat(CanonicalSize.forTarget("15码/内长12.3cm", "es")).contains("Talla 15 : Largo interior 12,3 cm");
         assertThat(CanonicalSize.forTarget("15码/鞋内长12.3厘米", "es")).contains("Talla 15 : Largo interior 12,3 cm");
-        assertThat(CanonicalSize.forTarget("15码鞋内长约/12.3厘米", "es")).contains("Talla 15 : Largo interior aprox. 12,3 cm");
+        assertThat(CanonicalSize.forTarget("15码鞋内长约/12.3厘米", "es"))
+                .contains("Talla 15 : Largo interior aprox. 12,3 cm");
         assertThat(CanonicalSize.forTarget("15鞋内长12.3厘米", "es")).contains("Talla 15 : Largo interior 12,3 cm");
         assertThat(CanonicalSize.forTarget("15-内长12.3cm", "es")).contains("Talla 15 : Largo interior 12,3 cm");
         assertThat(CanonicalSize.forTarget("15码/内长12.3厘", "es")).contains("Talla 15 : Largo interior 12,3 cm");

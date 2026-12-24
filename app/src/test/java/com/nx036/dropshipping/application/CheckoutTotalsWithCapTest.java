@@ -70,14 +70,14 @@ class CheckoutTotalsWithCapTest {
         when(customs.valuate(any(), anyInt(), anyInt(), anyList(), any(), any())).thenAnswer(inv -> {
             List<CustomsDutyLinesService.DutyParcel> parcels = inv.getArgument(3);
             int duties = parcels.stream().mapToInt(b -> b.tariffLines() * DUTY_PER_TARIFF_LINE).sum();
-            return new CustomsValuation("ES", TaxMode.DDP, 0, false, OverThresholdPolicy.ALLOW, duties, false, "",
-                    true, "V1");
+            return new CustomsValuation("ES", TaxMode.DDP, 0, false, OverThresholdPolicy.ALLOW, duties, false, "", true,
+                    "V1");
         });
     }
 
     private static CustomsDutyLinesService.Line linea(String hs, String descripcion, int price) {
-        return new CustomsDutyLinesService.Line(UUID.randomUUID(), hs, descripcion, "CN", 1, price, 900, 0, 0, 0,
-                false, null);
+        return new CustomsDutyLinesService.Line(UUID.randomUUID(), hs, descripcion, "CN", 1, price, 900, 0, 0, 0, false,
+                null);
     }
 
     private static ShippingOption opcion(int centavos) {

@@ -86,8 +86,7 @@ class CatalogDutyBadgeTest {
     void aProductOfTheSameGroupAddsNoDuty() {
         // Los dos viajan con la MISMA descripción —la del grupo aprobado—, así que la aduana los cuenta
         // como una sola línea: añadirlo al carrito no cuesta un derecho más.
-        catalogWith(producto(IN_CART, "620443", "Women's dresses"),
-                producto(SAME_GROUP, "620443", "Women's dresses"));
+        catalogWith(producto(IN_CART, "620443", "Women's dresses"), producto(SAME_GROUP, "620443", "Women's dresses"));
 
         Map<UUID, DutyBadge> badges = service.badgesFor(List.of(IN_CART), List.of(SAME_GROUP), "ES");
 
@@ -133,8 +132,7 @@ class CatalogDutyBadgeTest {
         // pagan 3 EUR cada uno. Comparar grupos sin repartir en bultos daría una promesa falsa y esos
         // 3 EUR los pondría el comercio al despachar.
         ReflectionTestUtils.setField(dutyLines, "maxParcelWeightGrams", 600);
-        catalogWith(producto(IN_CART, "620443", "Women's dresses"),
-                producto(SAME_GROUP, "620443", "Women's dresses"));
+        catalogWith(producto(IN_CART, "620443", "Women's dresses"), producto(SAME_GROUP, "620443", "Women's dresses"));
 
         Map<UUID, DutyBadge> badges = service.badgesFor(List.of(IN_CART), List.of(SAME_GROUP), "ES");
 

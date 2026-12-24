@@ -65,8 +65,8 @@ class FulfillmentRetryTest {
         opsAlertService = mock(OpsAlertService.class);
         shipmentRepository = mock(OrderShipmentRepository.class);
         service = new FulfillmentService(orderRepository, mock(OrderTrackingEventRepository.class),
-                aSingleCarrier(provider), mock(UserRepository.class), mock(OrderEmailService.class),
-                new ObjectMapper(), new YunExpressEventCipher(), opsAlertService, shipmentRepository,
+                aSingleCarrier(provider), mock(UserRepository.class), mock(OrderEmailService.class), new ObjectMapper(),
+                new YunExpressEventCipher(), opsAlertService, shipmentRepository,
                 mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class), readyPurchases(),
                 mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
 

@@ -195,8 +195,7 @@ public class CheckoutPreviewService {
         Map<UUID, Integer> unitsPerProduct = new HashMap<>();
         for (Line it : lines) {
             if (it != null && it.productId() != null) {
-                unitsPerProduct.merge(it.productId(), Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY),
-                        Integer::sum);
+                unitsPerProduct.merge(it.productId(), Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY), Integer::sum);
             }
         }
         // Las escaleras de todos los productos de golpe: una consulta en vez de una por línea.
@@ -224,17 +223,15 @@ public class CheckoutPreviewService {
             // descuente nada en vez de descontar sobre las demas. Mismo criterio que el cobro real
             // (OrderUseCaseImpl): si la vista previa y el cargo no contaran igual, se enseñaria un total
             // y se cobraria otro.
-            boolean mayoreo = it.productId() != null
-                    && pricingService.isWholesalePrice(ladders.getOrDefault(it.productId(), List.of()),
-                            unitsPerProduct.getOrDefault(it.productId(), qty));
+            boolean mayoreo = it.productId() != null && pricingService.isWholesalePrice(
+                    ladders.getOrDefault(it.productId(), List.of()), unitsPerProduct.getOrDefault(it.productId(), qty));
             if (!mayoreo) {
                 subtotalRebajableUsdCents = Math.addExact(subtotalRebajableUsdCents,
                         Math.multiplyExact(unitCents, qty));
             }
             if (it.productId() != null && !mayoreo) {
                 grossByProduct.merge(it.productId(), lineGross, Integer::sum);
-                marginByProduct.merge(it.productId(), marginUsdCents(it, qty, unitsPerProduct, ladders),
-                        Integer::sum);
+                marginByProduct.merge(it.productId(), marginUsdCents(it, qty, unitsPerProduct, ladders), Integer::sum);
             }
             // REGLA (14-ago-2026): el importe de la línea se obtiene multiplicando en DÓLARES y
             // convirtiendo al final, no multiplicando el unitario ya redondeado. Antes se hacía al revés
@@ -343,9 +340,7 @@ public class CheckoutPreviewService {
                 new CheckoutTotalsService.Subsidy(bags.shippingCents(), bags.dutyCents()),
                 // La opción cotizada: su transportista decide si el impuesto se cobra aquí, y su contrato
                 // si acepta este valor declarado.
-                shippingOption == null
-                        ? null
-                        : CheckoutTotalsService.Envio.de(shippingOption, discountedOrderValue),
+                shippingOption == null ? null : CheckoutTotalsService.Envio.de(shippingOption, discountedOrderValue),
                 parcels -> envioDividido
                         ? shippingQuoteService.quoteSplitParcels(country, parcels, lineasDeEnvio)
                         : shippingQuoteService.quoteParcels(country, parcels, lineasDeEnvio));
@@ -547,8 +542,7 @@ public class CheckoutPreviewService {
     }
 
     /** Igual, apuntando además en {@code valorPorLinea} el valor unitario (céntimos USD) de cada línea. */
-    List<CustomsDutyLinesService.Line> customsLines(List<Line> items, String country,
-            Map<Line, Integer> valuePerLine) {
+    List<CustomsDutyLinesService.Line> customsLines(List<Line> items, String country, Map<Line, Integer> valuePerLine) {
         List<CustomsDutyLinesService.Line> out = new ArrayList<>();
         // El valor que se DECLARA en aduana es el que se cobra, así que lleva el tramo por cantidad
         // igual que el resto: declarar el precio de una unidad en un pedido de mil sobrevalora la
@@ -556,8 +550,7 @@ public class CheckoutPreviewService {
         Map<UUID, Integer> unitsPerProduct = new HashMap<>();
         for (Line it : items) {
             if (it != null && it.productId() != null) {
-                unitsPerProduct.merge(it.productId(), Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY),
-                        Integer::sum);
+                unitsPerProduct.merge(it.productId(), Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY), Integer::sum);
             }
         }
         for (Line it : items) {
@@ -574,8 +567,8 @@ public class CheckoutPreviewService {
             Integer unit = unitPriceUsdCents(it, unitsPerProduct,
                     unitsPerProduct.isEmpty()
                             ? Map.of()
-                            : priceTierRepository.findByProductIdInOrderByMinQtyAsc(unitsPerProduct.keySet())
-                                    .stream().collect(Collectors.groupingBy(x -> x.getProduct().getId())));
+                            : priceTierRepository.findByProductIdInOrderByMinQtyAsc(unitsPerProduct.keySet()).stream()
+                                    .collect(Collectors.groupingBy(x -> x.getProduct().getId())));
             valuePerLine.put(it, unit == null ? 0 : unit);
             out.add(new CustomsDutyLinesService.Line(p.getId(), p.getHsCode(),
                     declarationGroups.describeFor(p, country), p.getCountryOfOrigin(), Math.max(1, it.quantity()),

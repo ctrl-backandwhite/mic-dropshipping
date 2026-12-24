@@ -81,8 +81,8 @@ class Cov10CategoryUseCaseImplTest {
         UUID withProducts = UUID.randomUUID();
         UUID empty = UUID.randomUUID();
         stubGroupedCount(withProducts, 7L);
-        when(categorySearchService.listFromIndex(null))
-                .thenReturn(Optional.of(List.of(indexedCategory(withProducts, "moda"), indexedCategory(empty, "hogar"))));
+        when(categorySearchService.listFromIndex(null)).thenReturn(
+                Optional.of(List.of(indexedCategory(withProducts, "moda"), indexedCategory(empty, "hogar"))));
 
         List<Category> all = useCase.findAll();
 

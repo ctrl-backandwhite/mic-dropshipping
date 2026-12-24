@@ -34,12 +34,10 @@ public class InMemoryBuckets {
     public Bucket bucket(String clave, long capacity, Duration period) {
         int cutoff = clave.indexOf(':');
         String rule = cutoff < 0 ? clave : clave.substring(0, cutoff);
-        Cache<String, Bucket> buckets = byRule.computeIfAbsent(rule, r -> Caffeine.newBuilder().maximumSize(tope)
-                .expireAfterAccess(UNUSED).executor(Runnable::run).build());
-        return buckets.get(clave,
-                k -> Bucket.builder()
-                        .addLimit(Bandwidth.builder().capacity(capacity).refillIntervally(capacity, period).build())
-                        .build());
+        Cache<String, Bucket> buckets = byRule.computeIfAbsent(rule,
+                r -> Caffeine.newBuilder().maximumSize(tope).expireAfterAccess(UNUSED).executor(Runnable::run).build());
+        return buckets.get(clave, k -> Bucket.builder()
+                .addLimit(Bandwidth.builder().capacity(capacity).refillIntervally(capacity, period).build()).build());
     }
 
     public void vacia() {

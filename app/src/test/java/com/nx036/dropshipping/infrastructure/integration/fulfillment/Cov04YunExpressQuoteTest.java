@@ -98,8 +98,7 @@ class Cov04YunExpressQuoteTest {
         CarrierShippingZoneEntity z = CarrierShippingZoneEntity.builder().carrier(YUN_NAME).countryCode("ES")
                 .countryName("España").zone("EU").baseCents(500).perKgCents(1000).etaMinDays(5).etaMaxDays(12)
                 .enabled(true).build();
-        when(zoneRepository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(YUN_NAME, "ES"))
-                .thenReturn(Optional.of(z));
+        when(zoneRepository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(YUN_NAME, "ES")).thenReturn(Optional.of(z));
         return z;
     }
 
@@ -124,8 +123,7 @@ class Cov04YunExpressQuoteTest {
         CarrierShippingZoneEntity z = CarrierShippingZoneEntity.builder().carrier(YUN_NAME).countryCode("RU")
                 .countryName("Rusia").zone("EU").baseCents(500).perKgCents(1000).etaMinDays(5).etaMaxDays(12)
                 .enabled(false).build();
-        when(zoneRepository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(YUN_NAME, "RU"))
-                .thenReturn(Optional.of(z));
+        when(zoneRepository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(YUN_NAME, "RU")).thenReturn(Optional.of(z));
 
         assertThat(service.isSupported("RU")).isFalse();
     }
@@ -246,8 +244,9 @@ class Cov04YunExpressQuoteTest {
         spainZone();
         CarrierRateService rates = mock(CarrierRateService.class);
         CarrierRateEntity fila = CarrierRateEntity.builder().channelCode("FZZXR").countryCode("ES").upToGrams(2_000)
-                .registrationRmb(new BigDecimal("18.00")).pricePerKgRmb(new BigDecimal("69.00")).minGrams(0).stepGrams(0)
-                .deviationRmb(BigDecimal.ZERO).channelName("Ropa").minDays(4).maxDays(14).active(true).build();
+                .registrationRmb(new BigDecimal("18.00")).pricePerKgRmb(new BigDecimal("69.00")).minGrams(0)
+                .stepGrams(0).deviationRmb(BigDecimal.ZERO).channelName("Ropa").minDays(4).maxDays(14).active(true)
+                .build();
         when(rates.canalesDe(YUN_NAME, "ES")).thenReturn(List.of("FZZXR"));
         when(rates.rateFor(YUN_NAME, "FZZXR", "ES", 250)).thenReturn(Optional.of(fila));
         when(rates.freightRmb(YUN_NAME, "FZZXR", "ES", 250)).thenReturn(Optional.of(new BigDecimal("35.25")));

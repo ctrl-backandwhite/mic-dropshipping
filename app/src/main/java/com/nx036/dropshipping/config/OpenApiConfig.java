@@ -207,14 +207,14 @@ public class OpenApiConfig {
     /** Respuestas de error del envoltorio canónico que se documentan en TODAS las operaciones. */
     private enum StandardError {
 
-        BAD_REQUEST("400", "Bad request — validation or malformed input"), UNAUTHORIZED("401",
-                "Unauthorized — authentication required or invalid"), FORBIDDEN("403",
-                        "Forbidden — insufficient permissions"), NOT_FOUND("404",
-                                "Not found — the resource does not exist"), CONFLICT("409",
-                                        "Conflict — domain/state or uniqueness conflict"), UNPROCESSABLE("422",
-                                                "Unprocessable entity — business rule violated"), TOO_MANY_REQUESTS(
-                                                        "429", "Too many requests — rate limit exceeded"), INTERNAL(
-                                                                "500", "Internal server error");
+        BAD_REQUEST("400", "Bad request — validation or malformed input"),
+        UNAUTHORIZED("401", "Unauthorized — authentication required or invalid"),
+        FORBIDDEN("403", "Forbidden — insufficient permissions"),
+        NOT_FOUND("404", "Not found — the resource does not exist"),
+        CONFLICT("409", "Conflict — domain/state or uniqueness conflict"),
+        UNPROCESSABLE("422", "Unprocessable entity — business rule violated"),
+        TOO_MANY_REQUESTS("429", "Too many requests — rate limit exceeded"),
+        INTERNAL("500", "Internal server error");
 
         private final String code;
         private final String description;

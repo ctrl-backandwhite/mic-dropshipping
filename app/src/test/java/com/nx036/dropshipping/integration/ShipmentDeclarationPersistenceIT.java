@@ -45,10 +45,9 @@ class ShipmentDeclarationPersistenceIT extends PersistenceITBase {
     private UUID pedido(String orderNumber) {
         AddressEntity address = em.persist(AddressEntity.builder().fullName("Ana López").line1("Calle Mayor 1")
                 .city("Zaragoza").postalCode("50001").country("ES").createdAt(Instant.now()).build());
-        CustomerOrderEntity order = em.persist(CustomerOrderEntity.builder().orderNumber(orderNumber)
-                .source("PLATFORM").shippingAddress(address).status(OrderStatus.FORWARDED).subtotalCents(1200)
-                .shippingCents(0).taxCents(0).customsDutyCents(0).totalCents(1200).discountCents(0).currency("USD")
-                .placedAt(Instant.now()).build());
+        CustomerOrderEntity order = em.persist(CustomerOrderEntity.builder().orderNumber(orderNumber).source("PLATFORM")
+                .shippingAddress(address).status(OrderStatus.FORWARDED).subtotalCents(1200).shippingCents(0).taxCents(0)
+                .customsDutyCents(0).totalCents(1200).discountCents(0).currency("USD").placedAt(Instant.now()).build());
         em.flush();
         return order.getId();
     }

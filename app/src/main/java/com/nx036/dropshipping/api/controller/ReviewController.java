@@ -73,6 +73,7 @@ public class ReviewController implements ReviewApi {
         UUID userId = UUID.fromString(auth.getName());
         ProductReview model = ProductReview.builder().rating(req.getRating()).title(req.getTitle()).body(req.getBody())
                 .language(req.getLanguage()).build();
-        return new ResponseEntity<>(mapper.toItem(useCase.create(productId, model, userId, photos)), HttpStatus.CREATED);
+        return new ResponseEntity<>(mapper.toItem(useCase.create(productId, model, userId, photos)),
+                HttpStatus.CREATED);
     }
 }

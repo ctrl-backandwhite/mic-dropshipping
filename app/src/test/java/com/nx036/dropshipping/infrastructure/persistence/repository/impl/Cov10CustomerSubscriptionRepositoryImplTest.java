@@ -89,8 +89,7 @@ class Cov10CustomerSubscriptionRepositoryImplTest {
 
         repository.update(CustomerSubscription.builder().id(id).build());
 
-        verify(customerSubscriptionEntityMapper).updateEntity(managed,
-                CustomerSubscription.builder().id(id).build());
+        verify(customerSubscriptionEntityMapper).updateEntity(managed, CustomerSubscription.builder().id(id).build());
         verify(customerSubscriptionJpaRepositoryAdapter).save(managed);
     }
 

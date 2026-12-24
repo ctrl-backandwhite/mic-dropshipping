@@ -5,9 +5,9 @@ import com.nx036.dropshipping.application.service.CountryTaxService;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.ShippingQuoteService;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.domain.enums.LineType;
 import com.nx036.dropshipping.domain.enums.NoShippingReason;
 import com.nx036.dropshipping.domain.enums.PostalCodeFormat;
-import com.nx036.dropshipping.domain.enums.LineType;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
@@ -356,8 +356,8 @@ public class ShippingQuoteController {
     private ShippingOptionOut opcionPublicada(ShippingOption o, int shippingBag, String code) {
         int net = Math.max(0, o.amountUsdCents() - shippingBag);
         return new ShippingOptionOut(o.code(), o.amountUsdCents(), exactAmount(o.amountUsdCents(), code),
-                o.etaMinDays(), o.etaMaxDays(), CarrierName.visibleDe(o.carrier()), o.carrier(),
-                o.lineType(), net, exactAmount(net, code));
+                o.etaMinDays(), o.etaMaxDays(), CarrierName.visibleDe(o.carrier()), o.carrier(), o.lineType(), net,
+                exactAmount(net, code));
     }
 
     /** Un importe formateado en la divisa del comprador, incluido el cero: aquí un 0,00 € es información. */

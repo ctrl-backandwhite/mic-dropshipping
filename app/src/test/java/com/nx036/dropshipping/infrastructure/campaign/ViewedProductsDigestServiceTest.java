@@ -327,8 +327,7 @@ class ViewedProductsDigestServiceTest {
 
         ArgumentCaptor<Map<String, Object>> vars = varsCaptor();
         ArgumentCaptor<Map<String, String>> images = imagesCaptor();
-        verify(emailQueue).enqueue(anyString(), eq(null), anyString(), eq(TEMPLATE), vars.capture(),
-                images.capture());
+        verify(emailQueue).enqueue(anyString(), eq(null), anyString(), eq(TEMPLATE), vars.capture(), images.capture());
         assertThat(images.getValue()).containsExactly(Map.entry("vp0", "https://cdn/1.jpg"));
         List<?> rows = (List<?>) vars.getValue().get("rows");
         @SuppressWarnings("unchecked")

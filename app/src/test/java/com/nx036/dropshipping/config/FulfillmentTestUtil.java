@@ -34,8 +34,7 @@ public final class FulfillmentTestUtil {
         }
         return new FulfillmentProviderSelector(List.of(carrier)) {
             @Override
-            public java.util.Optional<FulfillmentProvider> forTarget(
-                    com.nx036.dropshipping.domain.model.Order order) {
+            public java.util.Optional<FulfillmentProvider> forTarget(com.nx036.dropshipping.domain.model.Order order) {
                 return java.util.Optional.of(carrier);
             }
         };

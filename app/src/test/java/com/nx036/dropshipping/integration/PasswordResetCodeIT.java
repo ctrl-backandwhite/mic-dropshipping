@@ -84,8 +84,7 @@ class PasswordResetCodeIT extends BaseIntegration {
 
         confirm(Map.of("email", EMAIL, "code", codigo, "newPassword", NEW)).expectStatus().isNoContent();
 
-        String after = jdbcTemplate.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class,
-                user);
+        String after = jdbcTemplate.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class, user);
         assertThat(after).isNotBlank().isNotEqualTo(antes);
         assertThat(
                 jdbcTemplate.queryForObject("SELECT consumed_at IS NOT NULL FROM password_reset_token", Boolean.class))
@@ -129,8 +128,8 @@ class PasswordResetCodeIT extends BaseIntegration {
     void noEnumeration() {
         byte[] bad = confirm(Map.of("email", EMAIL, "code", otro(codigo), "newPassword", NEW)).expectStatus()
                 .isEqualTo(422).expectBody().returnResult().getResponseBody();
-        byte[] missing = confirm(Map.of("email", "nadie@nx036.test", "code", codigo, "newPassword", NEW))
-                .expectStatus().isEqualTo(422).expectBody().returnResult().getResponseBody();
+        byte[] missing = confirm(Map.of("email", "nadie@nx036.test", "code", codigo, "newPassword", NEW)).expectStatus()
+                .isEqualTo(422).expectBody().returnResult().getResponseBody();
 
         assertThat(new String(missing).replaceAll("\"timestamp\":\"[^\"]*\"", ""))
                 .isEqualTo(new String(bad).replaceAll("\"timestamp\":\"[^\"]*\"", ""));

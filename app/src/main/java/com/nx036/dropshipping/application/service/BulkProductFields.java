@@ -558,8 +558,8 @@ public final class BulkProductFields {
                 // bus viendo el texto viejo.
                 String text = CanonicalSize.forTarget(vv.getValueZh(), language)
                         .orElseGet(() -> TranslatedText.normaliza(e.getValue(), language));
-                vv.getTranslations().add(
-                        VariantValueTranslationEntity.builder().variantValue(vv).language(language).value(text).build());
+                vv.getTranslations().add(VariantValueTranslationEntity.builder().variantValue(vv).language(language)
+                        .value(text).build());
             }
         }
     }
@@ -599,8 +599,9 @@ public final class BulkProductFields {
             shortDesc = StringUtils.trim(shortDesc);
             existing.setShortDescription(StringUtils.truncate(shortDesc, MAX_SHORT_DESCRIPTION));
             String desc = tr.getDescription() != null ? tr.getDescription().trim() : shortDesc;
-            existing.setDescription(
-                    chino ? ChineseProductSheetText.choose(tr.getDescription(), existing.getDescription(), shortDesc) : desc);
+            existing.setDescription(chino
+                    ? ChineseProductSheetText.choose(tr.getDescription(), existing.getDescription(), shortDesc)
+                    : desc);
         }
     }
 }

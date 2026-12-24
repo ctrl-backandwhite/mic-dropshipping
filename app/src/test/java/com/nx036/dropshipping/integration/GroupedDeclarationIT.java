@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.integration;
 
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
-import com.nx036.dropshipping.application.service.OrderDeclaration;
 import com.nx036.dropshipping.application.service.MarginService;
+import com.nx036.dropshipping.application.service.OrderDeclaration;
 import com.nx036.dropshipping.config.BaseIntegration;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
@@ -143,8 +143,8 @@ class GroupedDeclarationIT extends BaseIntegration {
         when(fulfillment.isSupported(anyString())).thenReturn(true);
         when(fulfillment.name()).thenReturn(CARRIER);
         when(fulfillment.quote(anyString(), any()))
-                .thenReturn(new ShippingQuote(true, COUNTRY, PORTE_CENTS, "Standard Shipping", "Standard Shipping", 5, 8,
-                        "EU", List.of(new ShippingOption(CANAL, "Apparel line", PORTE_CENTS, 5, 8))));
+                .thenReturn(new ShippingQuote(true, COUNTRY, PORTE_CENTS, "Standard Shipping", "Standard Shipping", 5,
+                        8, "EU", List.of(new ShippingOption(CANAL, "Apparel line", PORTE_CENTS, 5, 8))));
 
         addressId = createAddress();
     }
@@ -297,8 +297,10 @@ class GroupedDeclarationIT extends BaseIntegration {
     }
 
     private void insertTranslation(UUID productId, String language, String titulo) {
-        jdbcTemplate.update("INSERT INTO product_translation (id, product_id, language, title, created_at,"
-                + " updated_at) VALUES (gen_random_uuid(), ?, ?, ?, now(), now())", productId, language, titulo);
+        jdbcTemplate.update(
+                "INSERT INTO product_translation (id, product_id, language, title, created_at,"
+                        + " updated_at) VALUES (gen_random_uuid(), ?, ?, ?, now(), now())",
+                productId, language, titulo);
     }
 
     private void insertUser(UUID id, String email) {

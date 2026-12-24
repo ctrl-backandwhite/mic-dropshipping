@@ -129,10 +129,10 @@ class InternalPercentageMarginTest {
         // volumen, el margen absoluto bajaba con él solo si alguien lo recalculaba.
         ProductEntity p = producto(new BigDecimal("50"));
         var ladder = List.of(
-                com.nx036.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity.builder()
-                        .product(p).minQty(1).unitPrice(new BigDecimal("18")).build(),
-                com.nx036.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity.builder()
-                        .product(p).minQty(100).unitPrice(new BigDecimal("9")).build());
+                com.nx036.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity.builder().product(p)
+                        .minQty(1).unitPrice(new BigDecimal("18")).build(),
+                com.nx036.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity.builder().product(p)
+                        .minQty(100).unitPrice(new BigDecimal("9")).build());
 
         PricingService.PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
 

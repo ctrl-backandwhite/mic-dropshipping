@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Lo que se nombra dentro de una expresión existe")
 class ClassNamesInExpressionsTest {
 
-    private static final Pattern TYPE = Pattern.compile("T\\(([\\w.$]+)\\)(?:\\.(\\w+)\\()?");
+    private static final Pattern TYPE = Pattern.compile("\\bT\\((\\w+\\.[\\w.$]+)\\)(?:\\.(\\w+)\\()?");
     private static final Pattern BEAN = Pattern.compile("@([a-z]\\w*)\\.(\\w+)\\(");
 
     private final Map<String, Class<?>> beans = new HashMap<>();
@@ -44,8 +44,7 @@ class ClassNamesInExpressionsTest {
             }
         };
         scanner.addIncludeFilter((reader, factory) -> true);
-        for (BeanDefinition definition : scanner
-                .findCandidateComponents(NexaDropApplication.class.getPackageName())) {
+        for (BeanDefinition definition : scanner.findCandidateComponents(NexaDropApplication.class.getPackageName())) {
             Class<?> type = Class.forName(definition.getBeanClassName(), false, getClass().getClassLoader());
             if (!type.isInterface()) {
                 beans.putIfAbsent(AnnotationBeanNameGenerator.INSTANCE.generateBeanName(definition, null), type);

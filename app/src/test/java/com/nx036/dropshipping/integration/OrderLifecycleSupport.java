@@ -269,8 +269,7 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
      * Checkout del comprador. {@code metodo} = WALLET cobra en el acto y deja el pedido PAID; cualquier
      * otro (CARD/PAYPAL) lo deja PENDING a la espera del pago externo.
      */
-    protected Map<String, Object> checkout(UUID userId, UUID productId, int quantity, String method,
-            String claveIdem) {
+    protected Map<String, Object> checkout(UUID userId, UUID productId, int quantity, String method, String claveIdem) {
         return checkout(userId, productId, null, quantity, method, claveIdem);
     }
 
@@ -287,8 +286,8 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
 
     /** El código con el que contesta el checkout, para los que se tienen que rechazar. */
     protected int checkoutCode(UUID userId, UUID productId, UUID variantId, int quantity, String method) {
-        return requestCheckout(userId, productId, variantId, quantity, method, null).returnResult(Void.class).getStatus()
-                .value();
+        return requestCheckout(userId, productId, variantId, quantity, method, null).returnResult(Void.class)
+                .getStatus().value();
     }
 
     private WebTestClient.ResponseSpec requestCheckout(UUID userId, UUID productId, UUID variantId, int quantity,
@@ -367,8 +366,8 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
     /** Igual que {@link #adminTransition} pero enviando un cuerpo (para probar que se ignora). */
     protected int adminTransitionWithBody(UUID orderId, String action, String token, Map<String, Object> body) {
         return client.post().uri(ADMIN_ORDERS + orderId + "/" + action).header("Authorization", bearer(token))
-                .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange().returnResult(Void.class)
-                .getStatus().value();
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange().returnResult(Void.class).getStatus()
+                .value();
     }
 
     /** Cancelación por el propio cliente; el dinero vuelve por donde vino. */

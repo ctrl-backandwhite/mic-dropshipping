@@ -18,12 +18,18 @@ public interface NotificationUseCase {
 
     /** Carpeta del buzón. INBOX = ni archivada ni en papelera; ARCHIVED = archivada; TRASH = papelera. */
     enum Folder {
-        INBOX, ARCHIVED, TRASH
+        INBOX,
+        ARCHIVED,
+        TRASH
     }
 
     /** Flujo de gestión tipo ticket: NEW → RECEIVED → IN_PROGRESS ⇄ WAITING → RESOLVED. */
     enum Status {
-        NEW, RECEIVED, IN_PROGRESS, WAITING, RESOLVED
+        NEW,
+        RECEIVED,
+        IN_PROGRESS,
+        WAITING,
+        RESOLVED
     }
 
     /** Cambia el estado de gestión de una notificación (transición manual del gestor). */

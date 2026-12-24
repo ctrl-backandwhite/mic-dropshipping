@@ -11,15 +11,13 @@ import com.nx036.dropshipping.common.domain.enums.Languages;
 public enum WalletTxMessage {
 
     RECHARGE(new Translations("Recarga con {method}", "Recharge via {method}", "Recarga com {method}", "通过{method}充值",
-            "Recharge par {method}", "Aufladung per {method}", "Ricarica con {method}",
-            "Opwaardering via {method}")), REFUND(
-                    new Translations("Reembolso del pedido {order}", "Refund for order {order}",
-                            "Reembolso da encomenda {order}", "订单 {order} 的退款", "Remboursement de la commande {order}",
-                            "Rückerstattung für Bestellung {order}", "Rimborso dell'ordine {order}",
-                            "Terugbetaling voor bestelling {order}")), ORDER_PAYMENT(
-                                    new Translations("Pedido {order}", "Order {order}", "Encomenda {order}",
-                                            "订单 {order}", "Commande {order}", "Bestellung {order}", "Ordine {order}",
-                                            "Bestelling {order}"));
+            "Recharge par {method}", "Aufladung per {method}", "Ricarica con {method}", "Opwaardering via {method}")),
+    REFUND(new Translations("Reembolso del pedido {order}", "Refund for order {order}",
+            "Reembolso da encomenda {order}", "订单 {order} 的退款", "Remboursement de la commande {order}",
+            "Rückerstattung für Bestellung {order}", "Rimborso dell'ordine {order}",
+            "Terugbetaling voor bestelling {order}")),
+    ORDER_PAYMENT(new Translations("Pedido {order}", "Order {order}", "Encomenda {order}", "订单 {order}",
+            "Commande {order}", "Bestellung {order}", "Ordine {order}", "Bestelling {order}"));
 
     private final Translations translations;
 

@@ -2,8 +2,8 @@ package com.nx036.dropshipping.api.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.api.AdminCatalogApi;
-import com.nx036.dropshipping.api.dto.CatalogDtos.FailedBusAnnouncementView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.CustomsAuditView;
+import com.nx036.dropshipping.api.dto.CatalogDtos.FailedBusAnnouncementView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestCategoryRequest;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestProductRequest;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestSupplierRequest;
@@ -355,17 +355,17 @@ public class AdminCatalogController implements AdminCatalogApi {
     public ResponseEntity<List<BulkProductDtoIn>> exportProducts(int from, int to, String createdFrom, String createdTo,
             Boolean verified, String status, UUID categoryId, String q, BigDecimal minCost, BigDecimal maxCost,
             Integer minSales, BigDecimal minTrend, String stockCountry) {
-        return ResponseEntity.ok(catalogUseCase.exportProducts(from, to, exportFilter(createdFrom, createdTo,
-                verified, status, categoryId, q, minCost, maxCost, minSales, minTrend, stockCountry)));
+        return ResponseEntity.ok(catalogUseCase.exportProducts(from, to, exportFilter(createdFrom, createdTo, verified,
+                status, categoryId, q, minCost, maxCost, minSales, minTrend, stockCountry)));
     }
 
     /**
      * Arma el filtro con el que se cuenta, se exporta por tramos y se vuelca: los TRES caminos tienen que
      * acotar exactamente igual, o los segmentos que el panel ofrece no cuadran con lo que se descarga.
      */
-    private static CatalogUseCase.ExportFilter exportFilter(String createdFrom, String createdTo,
-            Boolean verified, String status, UUID categoryId, String q, BigDecimal minCost, BigDecimal maxCost,
-            Integer minSales, BigDecimal minTrend, String stockCountry) {
+    private static CatalogUseCase.ExportFilter exportFilter(String createdFrom, String createdTo, Boolean verified,
+            String status, UUID categoryId, String q, BigDecimal minCost, BigDecimal maxCost, Integer minSales,
+            BigDecimal minTrend, String stockCountry) {
         return new CatalogUseCase.ExportFilter(status, categoryId, q, verified, minCost, maxCost, minSales, minTrend,
                 startOfDay(createdFrom), endOfDayExclusive(createdTo), ProductCountries.filter(stockCountry));
     }
@@ -376,8 +376,8 @@ public class AdminCatalogController implements AdminCatalogApi {
             BigDecimal minTrend, String stockCountry) {
         // Cuenta con los MISMOS filtros que exporta: los segmentos que ofrece el panel salen de aquí, y si
         // contara de más ofrecería tramos que después vienen vacíos.
-        return ResponseEntity.ok(Map.of("count", catalogUseCase.countProducts(exportFilter(createdFrom,
-                createdTo, verified, status, categoryId, q, minCost, maxCost, minSales, minTrend, stockCountry))));
+        return ResponseEntity.ok(Map.of("count", catalogUseCase.countProducts(exportFilter(createdFrom, createdTo,
+                verified, status, categoryId, q, minCost, maxCost, minSales, minTrend, stockCountry))));
     }
 
     /** Fecha ISO (yyyy-MM-dd) al inicio del día UTC; null si vacía. Para el límite inferior del rango. */
@@ -414,8 +414,8 @@ public class AdminCatalogController implements AdminCatalogApi {
             Boolean verified, String status, UUID categoryId, String q, BigDecimal minCost, BigDecimal maxCost,
             Integer minSales, BigDecimal minTrend, String stockCountry) {
         int safeBatch = Math.clamp(batch, 1, MAX_BATCH);
-        CatalogUseCase.ExportFilter filter = exportFilter(createdFrom, createdTo, verified, status, categoryId,
-                q, minCost, maxCost, minSales, minTrend, stockCountry);
+        CatalogUseCase.ExportFilter filter = exportFilter(createdFrom, createdTo, verified, status, categoryId, q,
+                minCost, maxCost, minSales, minTrend, stockCountry);
         // Un producto por línea, vaciando cada página: la memoria queda acotada a una página sea cual sea
         // el tamaño del catálogo. Se pagina por posición y no por clave desde que el filtro es el mismo que
         // el de la lista; el porqué está en `CatalogUseCase.exportPage`.

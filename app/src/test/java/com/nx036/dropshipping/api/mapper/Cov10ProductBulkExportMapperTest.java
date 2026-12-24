@@ -277,9 +277,9 @@ class Cov10ProductBulkExportMapperTest {
     @Test
     void reviewTagsAreSplitByCommasAndCleaned() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
-        ProductReviewEntity withIt = ProductReviewEntity.builder().authorName("Ana").authorCountry("ES").rating((short) 5)
-                .title("Genial").body("Muy buena").language("es").verifiedPurchase(true).tags(" calidad , , envío ")
-                .build();
+        ProductReviewEntity withIt = ProductReviewEntity.builder().authorName("Ana").authorCountry("ES")
+                .rating((short) 5).title("Genial").body("Muy buena").language("es").verifiedPurchase(true)
+                .tags(" calidad , , envío ").build();
         ProductReviewEntity sin = ProductReviewEntity.builder().authorName("Bob").rating((short) 4).tags("  ").build();
 
         BulkProductDtoIn d = mapper.toBulk(p, List.of(), List.of(), List.of(), List.of(withIt, sin));

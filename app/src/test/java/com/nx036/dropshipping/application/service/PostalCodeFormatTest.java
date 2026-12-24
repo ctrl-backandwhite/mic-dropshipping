@@ -98,8 +98,8 @@ class PostalCodeFormatTest {
     void theExamplesMatchTheirPattern() {
         // Si un ejemplo no valida, el formulario estaría pidiendo algo que él mismo rechaza.
         for (PostalCodeFormat format : PostalCodeFormat.values()) {
-            assertThat(PostalCodeFormat.isValid(format.name(), format.example()))
-                    .as("el ejemplo de %s", format.name()).isTrue();
+            assertThat(PostalCodeFormat.isValid(format.name(), format.example())).as("el ejemplo de %s", format.name())
+                    .isTrue();
         }
     }
 }

@@ -195,13 +195,13 @@ class ParcelSplitterTest {
         // Mismo criterio que binDe: solo cuentan las unidades con las tres medidas.
         Unit withoutMeasures = new Unit(0, 900, 100, 0, 0, 0, false);
 
-        assertThat(ParcelSplitter.pesoFacturable(List.of(withoutMeasures, withoutMeasures), List.of(), DIVISOR)).isEqualTo(1800);
+        assertThat(ParcelSplitter.pesoFacturable(List.of(withoutMeasures, withoutMeasures), List.of(), DIVISOR))
+                .isEqualTo(1800);
     }
 
     @Test
     void chargeableWeightIsTheGreaterOfActualAndVolumetric() {
-        assertThat(ParcelSplitter.pesoFacturable(List.of(bag(0), bag(0)), List.of(reloj(1)), DIVISOR))
-                .isEqualTo(2100);
+        assertThat(ParcelSplitter.pesoFacturable(List.of(bag(0), bag(0)), List.of(reloj(1)), DIVISOR)).isEqualTo(2100);
         // Un bulto denso: el real gana al volumétrico.
         Unit dense = new Unit(0, 1500, 100, 100, 100, 100, false);
         assertThat(ParcelSplitter.pesoFacturable(List.of(dense), List.of(), DIVISOR)).isEqualTo(1500);

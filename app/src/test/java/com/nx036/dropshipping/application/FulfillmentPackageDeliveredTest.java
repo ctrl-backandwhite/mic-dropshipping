@@ -135,8 +135,8 @@ class FulfillmentPackageDeliveredTest {
     }
 
     private OrderShipmentEntity bulto(int n, String waybill) {
-        OrderShipmentEntity s = OrderShipmentEntity.builder().orderId(order.getId()).sequenceNo(n).waybillNumber(waybill)
-                .trackingNumber("YT-" + n).status("SHIPPED").phase("EN_TRANSITO").build();
+        OrderShipmentEntity s = OrderShipmentEntity.builder().orderId(order.getId()).sequenceNo(n)
+                .waybillNumber(waybill).trackingNumber("YT-" + n).status("SHIPPED").phase("EN_TRANSITO").build();
         s.setId(UUID.randomUUID());
         return s;
     }

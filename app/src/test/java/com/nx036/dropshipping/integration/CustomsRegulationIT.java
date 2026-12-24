@@ -120,12 +120,14 @@ class CustomsRegulationIT extends BaseIntegration {
      */
     private void seedRule(String pais, String allowance, String allowanceCurrency, String entitlement,
             String dutyCurrency) {
-        jdbcTemplate.update("INSERT INTO country_customs_rule (id, country_code, tax_mode, de_minimis_amount, "
-                + "de_minimis_currency, over_threshold_policy, handling_fee_cents, handling_percent_bps, "
-                + "over_threshold_surcharge_cents, duty_rate_bps, vat_prepay_percent_bps, "
-                + "per_article_fee_amount, per_article_fee_currency, active) "
-                + "VALUES (gen_random_uuid(), ?, 'DDP', CAST(? AS numeric), ?, 'SURCHARGE', 0, 0, 0, 0, 0, "
-                + "CAST(? AS numeric), ?, true)", pais, allowance, allowanceCurrency, entitlement, dutyCurrency);
+        jdbcTemplate.update(
+                "INSERT INTO country_customs_rule (id, country_code, tax_mode, de_minimis_amount, "
+                        + "de_minimis_currency, over_threshold_policy, handling_fee_cents, handling_percent_bps, "
+                        + "over_threshold_surcharge_cents, duty_rate_bps, vat_prepay_percent_bps, "
+                        + "per_article_fee_amount, per_article_fee_currency, active) "
+                        + "VALUES (gen_random_uuid(), ?, 'DDP', CAST(? AS numeric), ?, 'SURCHARGE', 0, 0, 0, 0, 0, "
+                        + "CAST(? AS numeric), ?, true)",
+                pais, allowance, allowanceCurrency, entitlement, dutyCurrency);
     }
 
     /** Fija los topes del canal de transporte (0 = sin tope) sobre el bean real del contexto. */
@@ -298,8 +300,7 @@ class CustomsRegulationIT extends BaseIntegration {
     @DisplayName("una cantidad grande de la misma referencia sigue siendo una única línea")
     void aLargeQuantityIsStillASingleLine() {
         // 20 camisetas de 100 g caben en un bulto: UNA línea, no veinte.
-        assertThat(dutyOf(EU_DESTINATION, List.of(productWithTariffLine(TSHIRTS_HS, 20, 50))))
-                .isEqualTo(DUTY_PER_LINE);
+        assertThat(dutyOf(EU_DESTINATION, List.of(productWithTariffLine(TSHIRTS_HS, 20, 50)))).isEqualTo(DUTY_PER_LINE);
         // 200 son 20 kg: 10 bultos de 2 kg, y cada bulto declara su línea (13-dic-2026). Diez derechos, no 200.
         assertThat(dutyOf(EU_DESTINATION, List.of(productWithTariffLine(TSHIRTS_HS, 200, 50))))
                 .isEqualTo(10 * DUTY_PER_LINE);
@@ -328,17 +329,20 @@ class CustomsRegulationIT extends BaseIntegration {
     @Test
     @DisplayName("la franquicia es «no excede»: 150,00 EUR exactos siguen dentro del régimen de bajo valor")
     void theAllowanceUsesStrictComparison() {
-        CustomsValuation justBelow = evaluate(EU_DESTINATION, List.of(productWithTariffLine(HS_VAQUEROS, 1, ALLOWANCE - 1)));
+        CustomsValuation justBelow = evaluate(EU_DESTINATION,
+                List.of(productWithTariffLine(HS_VAQUEROS, 1, ALLOWANCE - 1)));
         assertThat(justBelow.deMinimisExceeded()).isFalse();
         assertThat(justBelow.handlingFeeCents()).isEqualTo(DUTY_PER_LINE);
 
         // El borde exacto: 150,00 EUR NO exceden 150,00 EUR.
-        CustomsValuation atTheEdge = evaluate(EU_DESTINATION, List.of(productWithTariffLine(HS_VAQUEROS, 1, ALLOWANCE)));
+        CustomsValuation atTheEdge = evaluate(EU_DESTINATION,
+                List.of(productWithTariffLine(HS_VAQUEROS, 1, ALLOWANCE)));
         assertThat(atTheEdge.deMinimisExceeded()).isFalse();
         assertThat(atTheEdge.handlingFeeCents()).isEqualTo(DUTY_PER_LINE);
 
         // Un céntimo por encima: fuera del régimen, no se aplica el importe fijo de 3 EUR.
-        CustomsValuation justAbove = evaluate(EU_DESTINATION, List.of(productWithTariffLine(HS_VAQUEROS, 1, ALLOWANCE + 1)));
+        CustomsValuation justAbove = evaluate(EU_DESTINATION,
+                List.of(productWithTariffLine(HS_VAQUEROS, 1, ALLOWANCE + 1)));
         assertThat(justAbove.deMinimisExceeded()).isTrue();
         assertThat(justAbove.handlingFeeCents()).isZero();
     }
@@ -385,8 +389,8 @@ class CustomsRegulationIT extends BaseIntegration {
     @Test
     @DisplayName("alcohol, perfume y tabaco no están excluidos: cuentan como cualquier otra línea")
     void alcoholPerfumeAndTobaccoAreNotExcluded() {
-        List<Line> order = List.of(productWithTariffLine(HS_PERFUME, 1, 2_000), productWithTariffLine(LIQUOR_HS, 1, 2_000),
-                productWithTariffLine(TOBACCO_HS, 1, 2_000));
+        List<Line> order = List.of(productWithTariffLine(HS_PERFUME, 1, 2_000),
+                productWithTariffLine(LIQUOR_HS, 1, 2_000), productWithTariffLine(TOBACCO_HS, 1, 2_000));
 
         assertThat(dutyOf(EU_DESTINATION, order)).isEqualTo(3 * DUTY_PER_LINE);
     }
@@ -567,8 +571,10 @@ class CustomsRegulationIT extends BaseIntegration {
     void destinationWithoutAllowanceRejectsAnyOrder() {
         markWithoutAllowance(NON_EU_DESTINATION);
 
-        assertThat(evaluate(NON_EU_DESTINATION, List.of(productWithTariffLine(HS_VAQUEROS, 1, 1_00))).blocked()).isTrue();
-        assertThat(evaluate(NON_EU_DESTINATION, List.of(productWithTariffLine(HS_VAQUEROS, 1, 500_00))).blocked()).isTrue();
+        assertThat(evaluate(NON_EU_DESTINATION, List.of(productWithTariffLine(HS_VAQUEROS, 1, 1_00))).blocked())
+                .isTrue();
+        assertThat(evaluate(NON_EU_DESTINATION, List.of(productWithTariffLine(HS_VAQUEROS, 1, 500_00))).blocked())
+                .isTrue();
     }
 
     /**

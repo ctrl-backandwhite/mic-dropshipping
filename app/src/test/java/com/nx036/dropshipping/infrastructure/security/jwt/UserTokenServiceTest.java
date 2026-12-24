@@ -125,8 +125,7 @@ class UserTokenServiceTest {
     void validateAndRotate_acceptsValidRefreshAndConsumesJti() {
         when(jwkKeyService.activeKid()).thenReturn(kid);
         UUID userId = UUID.randomUUID();
-        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DEVICE)
-                .refreshToken();
+        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DEVICE).refreshToken();
 
         when(revocationService.isStillValid(anyString(), org.mockito.ArgumentMatchers.anyLong())).thenReturn(true);
         when(revocationService.consumeRefreshJti(anyString())).thenReturn(true);
@@ -145,8 +144,7 @@ class UserTokenServiceTest {
         when(jwkKeyService.activeKid()).thenReturn(kid);
         UUID userId = UUID.randomUUID();
         // El access token (typ=access) no debe aceptarse en /refresh.
-        String accessToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DEVICE)
-                .accessToken();
+        String accessToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DEVICE).accessToken();
 
         assertThatThrownBy(() -> service.validateAndRotate(accessToken)).isInstanceOf(BadCredentialsException.class)
                 .hasMessageContaining("Not a refresh token");
@@ -156,8 +154,7 @@ class UserTokenServiceTest {
     void validateAndRotate_rejectsWhenRevoked() {
         when(jwkKeyService.activeKid()).thenReturn(kid);
         UUID userId = UUID.randomUUID();
-        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DEVICE)
-                .refreshToken();
+        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DEVICE).refreshToken();
 
         when(revocationService.isStillValid(anyString(), org.mockito.ArgumentMatchers.anyLong())).thenReturn(false);
 
@@ -169,8 +166,7 @@ class UserTokenServiceTest {
     void validateAndRotate_panicRevokesAllWhenJtiReused() {
         when(jwkKeyService.activeKid()).thenReturn(kid);
         UUID userId = UUID.randomUUID();
-        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DEVICE)
-                .refreshToken();
+        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DEVICE).refreshToken();
 
         when(revocationService.isStillValid(anyString(), org.mockito.ArgumentMatchers.anyLong())).thenReturn(true);
         // jti ya consumido → reuso → revoca todo el sujeto y rechaza.

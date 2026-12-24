@@ -173,8 +173,8 @@ class CartSuggestionsIT extends BaseIntegration {
 
     private JsonNode request(String path, String... lineas) {
         WebTestClient.ResponseSpec reply = client.post().uri(path).header(HttpHeaders.AUTHORIZATION, bearer(token))
-                .header("X-Currency", "USD").contentType(MediaType.APPLICATION_JSON).bodyValue(body(lineas))
-                .exchange().expectStatus().isOk();
+                .header("X-Currency", "USD").contentType(MediaType.APPLICATION_JSON).bodyValue(body(lineas)).exchange()
+                .expectStatus().isOk();
         return JSON.readTree(reply.expectBody(String.class).returnResult().getResponseBody());
     }
 

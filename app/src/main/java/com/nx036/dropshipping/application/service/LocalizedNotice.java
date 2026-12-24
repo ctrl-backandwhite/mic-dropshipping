@@ -95,7 +95,8 @@ public class LocalizedNotice {
         Map<String, Object> withoutTexts = new LinkedHashMap<>(data);
         Object texts = withoutTexts.remove(TEXTS);
         PlatformNotification cleaned = notice.withPayload(withoutTexts);
-        return texts instanceof Map<?, ?> byLanguage && byLanguage.get(Languages.shortened(lang)) instanceof Map<?, ?> text
+        return texts instanceof Map<?, ?> byLanguage
+                && byLanguage.get(Languages.shortened(lang)) instanceof Map<?, ?> text
                 && text.get(TITLE) instanceof String titulo && text.get(BODY) instanceof String body
                         ? cleaned.withTitle(titulo).withBody(body)
                         : cleaned;

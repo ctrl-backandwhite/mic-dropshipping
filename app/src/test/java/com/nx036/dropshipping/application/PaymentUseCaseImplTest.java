@@ -15,8 +15,8 @@ import com.nx036.dropshipping.application.usecase.RechargeOptions;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
+import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
 import com.nx036.dropshipping.domain.model.Payment;
@@ -174,10 +174,9 @@ class PaymentUseCaseImplTest {
         UUID orderId = UUID.randomUUID();
         when(stripeService.isEnabled()).thenReturn(true);
         when(paymentRepository.findByIdempotencyKey("idem-2")).thenReturn(Optional.empty());
-        com.nx036.dropshipping.domain.model.Order order = com.nx036.dropshipping.domain.model.Order
-                .builder().userId(userId)
-                .status(com.nx036.dropshipping.domain.enums.OrderStatus.AWAITING_PAYMENT).totalCents(5000)
-                .build();
+        com.nx036.dropshipping.domain.model.Order order = com.nx036.dropshipping.domain.model.Order.builder()
+                .userId(userId).status(com.nx036.dropshipping.domain.enums.OrderStatus.AWAITING_PAYMENT)
+                .totalCents(5000).build();
         order.setId(orderId);
         when(orderRepository.findByIdForUpdate(orderId)).thenReturn(Optional.of(order));
         com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity user = new com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity();

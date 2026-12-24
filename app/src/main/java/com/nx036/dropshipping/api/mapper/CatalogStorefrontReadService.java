@@ -7,9 +7,9 @@ import com.nx036.dropshipping.api.dto.StorefrontViews.CategoryView;
 import com.nx036.dropshipping.api.dto.StorefrontViews.SupplierView;
 import com.nx036.dropshipping.api.dto.StorefrontViews.VariantView;
 import com.nx036.dropshipping.application.service.AppHiddenCategories;
-import com.nx036.dropshipping.application.service.ProductCountries;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PricingService.PricedAmount;
+import com.nx036.dropshipping.application.service.ProductCountries;
 import com.nx036.dropshipping.application.service.ProductViewHistoryService;
 import com.nx036.dropshipping.application.service.PromotionService;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
@@ -386,8 +386,8 @@ public class CatalogStorefrontReadService {
                 if (foundOnes.totalElements() == 0) {
                     Optional<List<UUID>> widened = productSearchService.searchWideIds(searchText, langCode);
                     if (widened.isPresent() && !widened.get().equals(relevant.get())) {
-                        foundOnes = fromRelevantIds(withinGroup(widened.get(), ofGroup), categoryId, supplierId,
-                                shipCc, withShippingSubsidy, selfPickup, hasVideo, minRatingBd, inventoryMin, verificado,
+                        foundOnes = fromRelevantIds(withinGroup(widened.get(), ofGroup), categoryId, supplierId, shipCc,
+                                withShippingSubsidy, selfPickup, hasVideo, minRatingBd, inventoryMin, verificado,
                                 stockCountry, sort, lang, postFilters, safePage, safeSize, pageable);
                     }
                 }
@@ -463,8 +463,8 @@ public class CatalogStorefrontReadService {
         Set<UUID> seenOnes = new LinkedHashSet<>();
         for (ProductListFilters.DutyLine linea : dutyLines) {
             declarationGroupRepository.findById(linea.groupId())
-                    .ifPresent(g -> seenOnes.addAll(productRepository.idsForCustomsTriple(ProductStatus.ACTIVE, g.getHs6(),
-                            g.getMaterial(), g.getUsageCode(), linea.originCountry())));
+                    .ifPresent(g -> seenOnes.addAll(productRepository.idsForCustomsTriple(ProductStatus.ACTIVE,
+                            g.getHs6(), g.getMaterial(), g.getUsageCode(), linea.originCountry())));
         }
         return List.copyOf(seenOnes);
     }
@@ -579,8 +579,7 @@ public class CatalogStorefrontReadService {
 
     /** Filtros que solo se pueden resolver con el producto ya mapeado (precio en divisa) o en memoria. */
     private record InMemoryFilters(java.util.function.Predicate<ProductEntity> promo, String certification,
-            boolean verifiedFilter, Boolean verified, BigDecimal minPrice, BigDecimal maxPrice,
-            boolean needsPrice) {
+            boolean verifiedFilter, Boolean verified, BigDecimal minPrice, BigDecimal maxPrice, boolean needsPrice) {
     }
 
     /** Un producto con su precio ya resuelto, para no volver a calcularlo al pintar la pagina. */

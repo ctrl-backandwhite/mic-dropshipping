@@ -9,7 +9,11 @@ public enum UserRole {
      * de subvención—, no marca «Verificado» —eso lo decide el dueño— y no entra al panel. Trabaja
      * dentro de la propia ficha del escaparate, que es donde se ven las fotos como las ve quien compra.
      */
-    USER, PARTNER, OPERATOR, REVIEWER, ADMIN;
+    USER,
+    PARTNER,
+    OPERATOR,
+    REVIEWER,
+    ADMIN;
 
     public String authority() {
         return "ROLE_" + name();

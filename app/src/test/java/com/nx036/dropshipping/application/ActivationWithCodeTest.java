@@ -284,8 +284,8 @@ class ActivationWithCodeTest {
         // volvería a abrir una forma de activar que no cuenta intentos: 5 por código y 10 al día no la cubren.
         String token = "a".repeat(43);
 
-        assertThatThrownBy(() -> useCase.activate(null, token)).isInstanceOf(BusinessException.class)
-                .extracting("code").isEqualTo("ACTIVATION_CODE_INVALID");
+        assertThatThrownBy(() -> useCase.activate(null, token)).isInstanceOf(BusinessException.class).extracting("code")
+                .isEqualTo("ACTIVATION_CODE_INVALID");
         assertThatThrownBy(() -> useCase.activate("  ", "123456")).isInstanceOf(BusinessException.class);
         verifyNoInteractions(userRepository);
     }

@@ -287,8 +287,9 @@ class EmailContentIT extends EmailITSupport {
         // Correo de campaña tal y como lo compone la plataforma: el pie lleva el enlace de baja firmado.
         String unsubscribeLink = "http://localhost:18082/api/campaigns/unsubscribe?lang=es&token="
                 + unsubscribeService.tokenFor(user.getId());
-        emailQueue.enqueue(email, "Novedades de esta semana · NX036", "emails/notification", Map.of("title",
-                "Novedades", "bodyHtml", "Productos nuevos para ti.", "unsubscribeUrl", unsubscribeLink, "footer", "NX036"));
+        emailQueue.enqueue(email, "Novedades de esta semana · NX036", "emails/notification",
+                Map.of("title", "Novedades", "bodyHtml", "Productos nuevos para ti.", "unsubscribeUrl", unsubscribeLink,
+                        "footer", "NX036"));
         dispatchQueue();
 
         String html = htmlBody(emailsFor(email).get(1));

@@ -273,8 +273,7 @@ class FulfillmentRouterTest {
         when(yunexpress.quote(anyString(), any())).thenReturn(quote(new ShippingOption("y1", "Cara 1", 2000, 1, 3),
                 new ShippingOption("y2", "Cara 2", 2100, 2, 4), new ShippingOption("y3", "Cara 3", 2200, 3, 5),
                 new ShippingOption("y4", "Cara 4", 2300, 4, 6), new ShippingOption("y5", "Cara 5", 2400, 5, 7)));
-        when(segundo.quote(anyString(), any()))
-                .thenReturn(quote(new ShippingOption("barata", "Barata", 300, 9, 14)));
+        when(segundo.quote(anyString(), any())).thenReturn(quote(new ShippingOption("barata", "Barata", 300, 9, 14)));
 
         List<ShippingOption> opciones = optionsFor(List.of(tshirt()));
 
@@ -347,8 +346,7 @@ class FulfillmentRouterTest {
         FulfillmentProvider fourPx = mock(FulfillmentProvider.class);
         when(fourPx.name()).thenReturn("FOURPX");
         when(fourPx.isSupported(anyString())).thenReturn(true);
-        when(fourPx.quote(anyString(), any()))
-                .thenReturn(quote(new ShippingOption("QC", "Standard", 400, 15, 17)));
+        when(fourPx.quote(anyString(), any())).thenReturn(quote(new ShippingOption("QC", "Standard", 400, 15, 17)));
         FulfillmentRouter onlyFourPx = new FulfillmentRouter(List.of(fourPx), eligibility, 5);
 
         ShippingQuote quoted = onlyFourPx.quote(COUNTRY, new FulfillmentProvider.ParcelSpec(500, 0, 0, 0, true),
@@ -383,8 +381,7 @@ class FulfillmentRouterTest {
                 .thenReturn(quote(new ShippingOption("FZZXR", "Apparel line", 785, 5, 8)));
         when(segundo.quote(anyString(), any())).thenReturn(null);
 
-        ShippingQuote cotizacion = router.quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500),
-                List.of(mug()));
+        ShippingQuote cotizacion = router.quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500), List.of(mug()));
 
         assertThat(cotizacion.supported()).isFalse();
         assertThat(cotizacion.blockedReason()).isEqualTo(NoShippingReason.SIN_CANAL_ADMISIBLE);
@@ -459,8 +456,7 @@ class FulfillmentRouterTest {
         when(segundo.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("1564849338719199233", "Segundo Ordinary", 990, 4, 8)));
 
-        assertThat(optionsFor(List.of(mug()))).extracting(ShippingOption::code)
-                .containsExactly("1564849338719199233");
+        assertThat(optionsFor(List.of(mug()))).extracting(ShippingOption::code).containsExactly("1564849338719199233");
     }
 
     // ------------------------------------------------------------------ carritos que mezclan batería y no batería (19-dic-2026)

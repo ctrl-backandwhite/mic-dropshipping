@@ -64,8 +64,8 @@ public class WebSessionFilter extends OncePerRequestFilter {
     public WebSessionFilter(WebSessionService sessions, @Value("${nexadrop.cors.allowed-origins}") String origenes,
             @Value("${nexadrop.storefront.base-url}") String web) {
         this.sessions = sessions;
-        this.ownOrigins = Arrays.stream((origenes + "," + web).split(",")).map(String::trim)
-                .filter(o -> !o.isEmpty()).map(o -> o.replaceAll("/+$", "")).collect(Collectors.toUnmodifiableSet());
+        this.ownOrigins = Arrays.stream((origenes + "," + web).split(",")).map(String::trim).filter(o -> !o.isEmpty())
+                .map(o -> o.replaceAll("/+$", "")).collect(Collectors.toUnmodifiableSet());
     }
 
     @Override
@@ -79,7 +79,9 @@ public class WebSessionFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
         String id = WebSessionCookies.lee(req);
-        Optional<String> access = WebSessionService.looksLikeIdentifier(id) ? sessions.accessTokenOf(id) : Optional.empty();
+        Optional<String> access = WebSessionService.looksLikeIdentifier(id)
+                ? sessions.accessTokenOf(id)
+                : Optional.empty();
         if (access.isEmpty()) {
             if (RETIRA_COOKIES.contains(RequestPath.de(req))) {
                 WebSessionCookies.remove(res);

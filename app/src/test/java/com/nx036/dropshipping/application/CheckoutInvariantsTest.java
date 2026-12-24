@@ -432,7 +432,8 @@ class CheckoutInvariantsTest {
 
         assertThat(oldOne.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(oldOne.getCancelledAt()).isNotNull();
-        assertThat(oldOne.getNotes()).contains("Dejar en portería").contains("Sustituido por " + newOne.getOrderNumber());
+        assertThat(oldOne.getNotes()).contains("Dejar en portería")
+                .contains("Sustituido por " + newOne.getOrderNumber());
         assertThat(newOne.getStatus()).isEqualTo(OrderStatus.PENDING);
         // Se anulan sus cobros en curso y se le devuelve el cupón, y NO se avisa a nadie por ello.
         verify(paymentUseCase).cancelPaymentsInProgress(oldOne.getId());
@@ -514,7 +515,8 @@ class CheckoutInvariantsTest {
     void anExpiredCryptoPaymentDoesNotPreventReplacingTheOrder() {
         happyPath(9540);
         Order oldOne = previousOrder(OrderStatus.AWAITING_PAYMENT);
-        when(paymentUseCase.listOrderPayments(oldOne.getId())).thenReturn(List.of(cryptoPayment(PaymentStatus.EXPIRED)));
+        when(paymentUseCase.listOrderPayments(oldOne.getId()))
+                .thenReturn(List.of(cryptoPayment(PaymentStatus.EXPIRED)));
 
         subject.checkout(userId, request("CARD", null), "carrito-2");
 
@@ -540,7 +542,8 @@ class CheckoutInvariantsTest {
         // El pedido nuevo es lo que importa; los viejos los barre la caducidad de 24 h.
         happyPath(9540);
         Order oldOne = previousOrder(OrderStatus.PENDING);
-        when(paymentUseCase.cancelPaymentsInProgress(oldOne.getId())).thenThrow(new IllegalStateException("pasarela caída"));
+        when(paymentUseCase.cancelPaymentsInProgress(oldOne.getId()))
+                .thenThrow(new IllegalStateException("pasarela caída"));
 
         Order newOne = subject.checkout(userId, request("CARD", null), "carrito-2");
 

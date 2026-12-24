@@ -138,12 +138,13 @@ public class SupportTicketUseCaseImpl implements SupportTicketUseCase {
             String lang = Languages.shortened(owner == null ? null : owner.getLanguage());
             Map<String, String> data = Map.of("subject", ticket.getSubject() == null ? "" : ticket.getSubject());
             // El título se traduce; el cuerpo es lo que ha escrito el agente.
-            notificationRepository.save(PlatformNotification.builder().userId(ticket.getUserId())
-                    .title(ServiceNoticeLabel.SUPPORT_REPLY_TITLE.of(lang, data)).body(snippet)
-                    .eventType("SUPPORT_REPLY").channel("IN_APP")
-                    .payload(LocalizedNotice.withTexts(
-                            l -> new NoticeText(ServiceNoticeLabel.SUPPORT_REPLY_TITLE.of(l, data), snippet)))
-                    .build());
+            notificationRepository
+                    .save(PlatformNotification.builder().userId(ticket.getUserId())
+                            .title(ServiceNoticeLabel.SUPPORT_REPLY_TITLE.of(lang, data)).body(snippet)
+                            .eventType("SUPPORT_REPLY").channel("IN_APP")
+                            .payload(LocalizedNotice.withTexts(
+                                    l -> new NoticeText(ServiceNoticeLabel.SUPPORT_REPLY_TITLE.of(l, data), snippet)))
+                            .build());
         } else {
             List<User> admins = userRepository.findAll().stream().filter(u -> u.getRole() == UserRole.ADMIN).toList();
             for (User admin : admins) {

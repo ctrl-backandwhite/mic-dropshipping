@@ -64,9 +64,9 @@ public class CarrierRateSyncService {
      * <p>Esto nació de medir: con una rejilla redonda quedaban 22 desvíos, todos en pesos
      * intermedios, de hasta 1,75 RMB por envío.
      */
-    private static final int[] POLLS = {1, 10, 50, 100, 120, 150, 160, 200, 210, 220, 240, 250, 300, 350, 400, 450,
-            460, 500, 600, 650, 700, 750, 800, 900, 1_000, 1_100, 1_200, 1_300, 1_400, 1_500, 1_600, 1_700, 1_800,
-            1_900, 2_000};
+    private static final int[] POLLS = {1, 10, 50, 100, 120, 150, 160, 200, 210, 220, 240, 250, 300, 350, 400, 450, 460,
+            500, 600, 650, 700, 750, 800, 900, 1_000, 1_100, 1_200, 1_300, 1_400, 1_500, 1_600, 1_700, 1_800, 1_900,
+            2_000};
 
     /**
      * Dos pesos que delatan si el canal redondea: caen en el mismo escalón de 100 g.
@@ -136,9 +136,9 @@ public class CarrierRateSyncService {
      */
     private final TransactionTemplate transaccion;
 
-    public CarrierRateSyncService(List<FulfillmentProvider> carriers,
-            CarrierShippingZoneRepository zoneRepository, CarrierRateRepository rateRepository,
-            CarrierRateService rateService, PlatformTransactionManager transactionManager) {
+    public CarrierRateSyncService(List<FulfillmentProvider> carriers, CarrierShippingZoneRepository zoneRepository,
+            CarrierRateRepository rateRepository, CarrierRateService rateService,
+            PlatformTransactionManager transactionManager) {
         this.carriers = List.copyOf(carriers);
         this.zoneRepository = zoneRepository;
         this.rateRepository = rateRepository;
@@ -404,8 +404,7 @@ public class CarrierRateSyncService {
         for (int i = 1; i < pesos.size(); i++) {
             int from = pesos.get(i - 1);
             int until = pesos.get(i);
-            BigDecimal kgs = BigDecimal.valueOf(until - from).divide(BigDecimal.valueOf(1000), 6,
-                    RoundingMode.HALF_UP);
+            BigDecimal kgs = BigDecimal.valueOf(until - from).divide(BigDecimal.valueOf(1000), 6, RoundingMode.HALF_UP);
             if (kgs.signum() == 0) {
                 continue;
             }

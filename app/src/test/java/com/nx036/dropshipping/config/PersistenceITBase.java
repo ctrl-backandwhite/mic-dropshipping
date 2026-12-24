@@ -22,7 +22,6 @@ import org.springframework.test.context.ActiveProfiles;
  * construir EncryptedAtRestConverter (datos de cobro de afiliados cifrados). Sin él no arranca NINGUNA
  * prueba de repositorio: falla la creación del entityManagerFactory.
  */
-@Import({TestContainersConfiguration.class, AuditingConfig.class, TokenCryptoService.class,
-        AppHiddenCategories.class})
+@Import({TestContainersConfiguration.class, AuditingConfig.class, TokenCryptoService.class, AppHiddenCategories.class})
 public abstract class PersistenceITBase {
 }

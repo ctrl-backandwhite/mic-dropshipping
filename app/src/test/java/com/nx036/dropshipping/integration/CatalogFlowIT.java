@@ -279,8 +279,8 @@ class CatalogFlowIT extends BaseIntegration {
         assertThat(slugs(getJson(PRODUCTS + "?size=50&sort=newest", userToken))).containsExactly(SLUG_BUTTONS,
                 SLUG_DRESS, SLUG_TSHIRT, SLUG_BOOTS);
         // Ventas mensuales: 500 > 100 > 50 > 1.
-        assertThat(slugs(getJson(PRODUCTS + "?size=50&sort=sales", userToken))).containsExactly(SLUG_TSHIRT,
-                SLUG_BOOTS, SLUG_DRESS, SLUG_BUTTONS);
+        assertThat(slugs(getJson(PRODUCTS + "?size=50&sort=sales", userToken))).containsExactly(SLUG_TSHIRT, SLUG_BOOTS,
+                SLUG_DRESS, SLUG_BUTTONS);
         // Sin `sort` manda best_match, que sin texto libre equivale a tendencia: 90 > 50 > 10 > 1.
         assertThat(slugs(getJson(PRODUCTS + "?size=50", userToken))).containsExactly(SLUG_DRESS, SLUG_BOOTS,
                 SLUG_TSHIRT, SLUG_BUTTONS);

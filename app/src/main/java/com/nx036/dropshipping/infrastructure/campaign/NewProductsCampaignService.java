@@ -145,8 +145,8 @@ public class NewProductsCampaignService {
         // euros y en el envío real dólares, la prueba dejaría de servir para lo único que sirve.
         String currency = userRepository.findByEmail(email).map(u -> countryCurrencyService.forCountry(u.getCountry()))
                 .orElse("USD");
-        List<Map<String, Object>> categories = withCurrency(currency, () -> buildCategories(categoryIds, language)).stream()
-                .limit(4).toList();
+        List<Map<String, Object>> categories = withCurrency(currency, () -> buildCategories(categoryIds, language))
+                .stream().limit(4).toList();
         if (categories.isEmpty()) {
             return false;
         }

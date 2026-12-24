@@ -94,8 +94,8 @@ class PromotionShowcaseServiceTest {
     @Test
     @DisplayName("se ordenan de mayor a menor descuento")
     void orderByDiscount() {
-        when(promotionRepository.findAll())
-                .thenReturn(List.of(discount("Floja", 10, PromotionScope.ALL), discount("Fuerte", 40, PromotionScope.ALL)));
+        when(promotionRepository.findAll()).thenReturn(
+                List.of(discount("Floja", 10, PromotionScope.ALL), discount("Fuerte", 40, PromotionScope.ALL)));
 
         assertThat(service.live("es")).extracting(LivePromotionView::name).containsExactly("Fuerte", "Floja");
     }

@@ -157,9 +157,7 @@ public class PromotionService {
         // Cupón nominativo: comprobarlo evita que se comparta y lo canjee cualquiera.
         if (!p.getAudience().alcanza(RequestClient.esApp())) {
             return new CouponCheck(false,
-                    RequestClient.esApp()
-                            ? "Este cupón no es válido en la app"
-                            : "Este cupón no es válido en la web",
+                    RequestClient.esApp() ? "Este cupón no es válido en la app" : "Este cupón no es válido en la web",
                     p);
         }
         if (p.getUserId() != null && !p.getUserId().equals(userId)) {
@@ -393,8 +391,7 @@ public class PromotionService {
             return Optional.empty();
         }
         Optional<PromotionEntity> found = promotionRepository.findById(promotionId)
-                .filter(p -> p.isLiveAt(Instant.now()))
-                .filter(p -> p.getAudience().alcanza(RequestClient.esApp()));
+                .filter(p -> p.isLiveAt(Instant.now())).filter(p -> p.getAudience().alcanza(RequestClient.esApp()));
         // Promoción global: alcanza a TODO el catálogo, así que no hay nada que filtrar y se evita el
         // barrido en memoria. Devolver un predicado «siempre true» funcionaría, pero pagaría el scan.
         if (found.isEmpty() || found.get().getScope() == PromotionScope.ALL) {
@@ -469,8 +466,8 @@ public class PromotionService {
     /** Los destinos de una promoción (productos o categorías), preguntados una vez por petición. */
     @SuppressWarnings("unchecked")
     private List<PromotionTargetEntity> destinationsOf(UUID promotionId) {
-        Map<UUID, List<PromotionTargetEntity>> memo = (Map<UUID, List<PromotionTargetEntity>>) remember(DESTINATIONS_MEMO,
-                HashMap::new);
+        Map<UUID, List<PromotionTargetEntity>> memo = (Map<UUID, List<PromotionTargetEntity>>) remember(
+                DESTINATIONS_MEMO, HashMap::new);
         return memo.computeIfAbsent(promotionId, targetRepository::findByPromotionId);
     }
 

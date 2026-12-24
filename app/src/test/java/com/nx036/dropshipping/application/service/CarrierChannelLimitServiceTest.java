@@ -77,8 +77,8 @@ class CarrierChannelLimitServiceTest {
     }
 
     private void hayFila(String canal, String pais, CarrierChannelLimitEntity fila) {
-        when(repository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(YUN_NAME, canal,
-                pais)).thenReturn(Optional.ofNullable(fila));
+        when(repository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(YUN_NAME, canal, pais))
+                .thenReturn(Optional.ofNullable(fila));
     }
 
     @Test

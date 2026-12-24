@@ -175,7 +175,7 @@ public class PartnerCatalogController implements PartnerCatalogApi {
         if (SecurityUtils.isAdmin()) {
             return pagina;
         }
-        return new PageResponse<>(pagina.items().stream().map(ProductSummaryView::withoutSource).toList(), pagina.page(),
-                pagina.size(), pagina.totalElements(), pagina.totalPages());
+        return new PageResponse<>(pagina.items().stream().map(ProductSummaryView::withoutSource).toList(),
+                pagina.page(), pagina.size(), pagina.totalElements(), pagina.totalPages());
     }
 }

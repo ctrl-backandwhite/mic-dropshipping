@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.application.service.DispatchGroups.Parcel;
 import com.nx036.dropshipping.application.service.DispatchGroups.Group;
+import com.nx036.dropshipping.application.service.DispatchGroups.Parcel;
 import com.nx036.dropshipping.domain.enums.PackServiceType;
 import com.nx036.dropshipping.domain.enums.PackWarehouse;
 import com.nx036.dropshipping.domain.enums.SupplierPurchaseStatus;
@@ -355,15 +355,17 @@ public class PackOrderExportService {
     /** Lo que el almacén rechazaría de UN grupo de salida, todo junto para que el admin lo arregle de una vez. */
     private List<String> validateGroup(Group g, Set<UUID> enCola) {
         List<String> problems = new ArrayList<>();
-        String purchases = g.purchases().stream().map(p -> p.getId().toString()).reduce((a, b) -> a + ", " + b).orElse("");
+        String purchases = g.purchases().stream().map(p -> p.getId().toString()).reduce((a, b) -> a + ", " + b)
+                .orElse("");
         if (g.parcels().isEmpty()) {
             problems.add("Ninguna guía del pedido lleva la mercancía de la compra " + purchases
                     + ": no hay YT al que reempaquetarla");
             return problems;
         }
         if (g.mixed()) {
-            problems.add("Las guías " + String.join(", ", g.guias()) + " mezclan los paquetes de " + g.purchases().size()
-                    + " proveedores (compras " + purchases + "): el almacén no hace «varios paquetes a varias YT». No"
+            problems.add("Las guías " + String.join(", ", g.guias()) + " mezclan los paquetes de "
+                    + g.purchases().size() + " proveedores (compras " + purchases
+                    + "): el almacén no hace «varios paquetes a varias YT». No"
                     + " se registra solo; hay que rehacer el reparto o gestionarlo a mano");
             return problems;
         }
@@ -479,8 +481,8 @@ public class PackOrderExportService {
     private PackOrderRow toRow(Group g, Map<UUID, String> labels) {
         List<String> domestic = g.purchases().stream().map(SupplierPurchaseEntity::getDomesticTracking).toList();
         PackServiceType service = DispatchGroups.service(g);
-        return new PackOrderRow(service, g.purchases().get(0).getWarehouseCode(), domestic, g.guias(), false, false, true,
-                DispatchGroups.note(g, labels));
+        return new PackOrderRow(service, g.purchases().get(0).getWarehouseCode(), domestic, g.guias(), false, false,
+                true, DispatchGroups.note(g, labels));
     }
 
     /**

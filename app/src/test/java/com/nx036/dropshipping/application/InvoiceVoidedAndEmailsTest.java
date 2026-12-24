@@ -2,13 +2,13 @@ package com.nx036.dropshipping.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.application.service.CountryTaxService;
-import com.nx036.dropshipping.application.service.VariantLabel;
 import com.nx036.dropshipping.application.service.EuComplianceService;
-import com.nx036.dropshipping.application.service.OrderWaybills;
 import com.nx036.dropshipping.application.service.InvoiceService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
+import com.nx036.dropshipping.application.service.OrderWaybills;
+import com.nx036.dropshipping.application.service.VariantLabel;
 import com.nx036.dropshipping.domain.enums.InvoiceLabel;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.model.Order;
@@ -106,7 +106,8 @@ class InvoiceVoidedAndEmailsTest {
     }
 
     private void paidWith(String destination, Instant refunded) {
-        when(charges.findCharge(ORDER_ID)).thenReturn(Optional.of(new OrderChargeService.Charge(destination, refunded)));
+        when(charges.findCharge(ORDER_ID))
+                .thenReturn(Optional.of(new OrderChargeService.Charge(destination, refunded)));
     }
 
     // ───────────────────────── insignia y línea de reembolso ─────────────────────────

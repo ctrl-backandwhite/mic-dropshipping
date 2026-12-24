@@ -6,15 +6,15 @@ import com.nx036.dropshipping.application.service.PackOrderExportService.ReadyOr
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.domain.enums.WarehouseStatus;
 import com.nx036.dropshipping.domain.enums.PackOrderRegistrationStatus;
 import com.nx036.dropshipping.domain.enums.PackWarehouse;
 import com.nx036.dropshipping.domain.enums.SupplierPurchaseStatus;
+import com.nx036.dropshipping.domain.enums.WarehouseStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseUnreachableException;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseOrderStatus;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentSyncScheduler;
+import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseOrderStatus;
+import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseUnreachableException;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient.CreateRequest;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient.Outcome;
@@ -652,9 +652,9 @@ public class YunfulfillmentPackOrderService {
 
     /** Crea la fila PENDING del grupo. {@code false} si otra réplica la creó antes (índice único). */
     private boolean insertPending(UUID orderId, ReadyGroup ready, Instant now) {
-        PackOrderRegistrationEntity fresh = PackOrderRegistrationEntity.builder().orderId(orderId).dispatchGroup(ready.group())
-                .status(PackOrderRegistrationStatus.PENDING).draft(!verify).attempts(0).pendingSince(now).createdAt(now)
-                .updatedAt(now).build();
+        PackOrderRegistrationEntity fresh = PackOrderRegistrationEntity.builder().orderId(orderId)
+                .dispatchGroup(ready.group()).status(PackOrderRegistrationStatus.PENDING).draft(!verify).attempts(0)
+                .pendingSince(now).createdAt(now).updatedAt(now).build();
         refreshSnapshot(fresh, ready.row());
         try {
             repository.saveAndFlush(fresh);

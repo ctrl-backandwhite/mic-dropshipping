@@ -100,7 +100,8 @@ class ContextMountsTheRightCacheTest {
          * preproducción, 68.000 desalojos por caducidad con la caché a un 7 % de su tamaño y la
          * primera petición a 16 s. */
         context.withPropertyValues("nexadrop.cache.distributed=true").run(ctx -> {
-            Object nativeCache = ctx.getBean(CacheManager.class).getCache(CacheConfig.CACHE_PRICING_AMOUNT).getNativeCache();
+            Object nativeCache = ctx.getBean(CacheManager.class).getCache(CacheConfig.CACHE_PRICING_AMOUNT)
+                    .getNativeCache();
             com.github.benmanes.caffeine.cache.Cache<Object, Object> caffeine = (com.github.benmanes.caffeine.cache.Cache<Object, Object>) nativeCache;
 
             assertThat(caffeine.policy().expireAfterWrite()).isPresent();

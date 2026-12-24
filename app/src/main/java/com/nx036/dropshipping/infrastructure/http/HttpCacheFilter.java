@@ -47,9 +47,7 @@ public class HttpCacheFilter extends OncePerRequestFilter {
             // Con sesión, la respuesta puede llevar lo que solo ve quien ha entrado (precio de su país, datos del
             // panel): que la guarde su navegador, no un intermediario compartido.
             res.setHeader("Cache-Control",
-                    req.getHeader(HttpHeaders.AUTHORIZATION) == null
-                            ? policy
-                            : policy.replace("public", "private"));
+                    req.getHeader(HttpHeaders.AUTHORIZATION) == null ? policy : policy.replace("public", "private"));
             // Estas combinaciones afectan al contenido devuelto. X-Country no es opcional: el margen se
             // aplica por país del comprador y el arancel adicional que enseña el catálogo sale del importe
             // por artículo de SU país. Sin declararlo, un intermediario puede servir a un comprador la

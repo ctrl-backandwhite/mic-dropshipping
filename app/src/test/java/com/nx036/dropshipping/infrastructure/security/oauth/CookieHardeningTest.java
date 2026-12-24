@@ -115,8 +115,7 @@ class CookieHardeningTest {
     /** Lee una propiedad de un YAML del classpath sin arrancar el contexto. */
     private Object property(String file, String clave) {
         try {
-            List<PropertySource<?>> fuentes = new YamlPropertySourceLoader().load(file,
-                    new ClassPathResource(file));
+            List<PropertySource<?>> fuentes = new YamlPropertySourceLoader().load(file, new ClassPathResource(file));
             for (PropertySource<?> source : fuentes) {
                 Object valor = source.getProperty(clave);
                 if (valor != null) {

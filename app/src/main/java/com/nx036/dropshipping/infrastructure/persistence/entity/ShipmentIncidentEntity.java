@@ -33,7 +33,8 @@ public class ShipmentIncidentEntity {
 
     /** Estado de la incidencia. Se guarda por NOMBRE. */
     public enum Status {
-        OPEN, RESOLVED
+        OPEN,
+        RESOLVED
     }
 
     @Id

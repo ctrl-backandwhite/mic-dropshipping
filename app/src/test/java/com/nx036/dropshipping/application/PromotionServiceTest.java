@@ -207,8 +207,8 @@ class PromotionServiceTest {
 
         PromotionEntity p = promo("Calzado", "30", PromotionScope.CATEGORY, PromotionKind.SEASONAL);
         live(p);
-        when(targetRepository.findByPromotionId(p.getId())).thenReturn(
-                List.of(PromotionTargetEntity.builder().promotionId(p.getId()).categoryId(target).build()));
+        when(targetRepository.findByPromotionId(p.getId()))
+                .thenReturn(List.of(PromotionTargetEntity.builder().promotionId(p.getId()).categoryId(target).build()));
 
         assertThat(service.applyAutomatic(producto(foreign), PRICE, null).applies()).isFalse();
     }
@@ -434,8 +434,7 @@ class PromotionServiceTest {
         when(promotionRepository.reserveUse(eq(promo), any())).thenReturn(1);
         when(redemptionRepository.countByPromotionIdAndUserId(promo, comprador)).thenReturn(1L);
 
-        assertThatThrownBy(() -> service.recordUse(promo, comprador, order, 500))
-                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.recordUse(promo, comprador, order, 500)).isInstanceOf(BusinessException.class);
     }
 
     @Test

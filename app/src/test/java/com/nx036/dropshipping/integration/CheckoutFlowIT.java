@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.service.OrderExpiryService;
 import com.nx036.dropshipping.application.service.MarginService;
+import com.nx036.dropshipping.application.service.OrderExpiryService;
 import com.nx036.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -605,8 +605,8 @@ class CheckoutFlowIT extends BaseIntegration {
         // 50 puntos sobre un margen de 100 lo dejan en 50: (5,00 + 2,50) × 1,5 = 11,25 $. La campaña
         // muerde el MARGEN, y el suelo está más abajo: nunca llega al desembolso al proveedor.
         assertThat(centimos(order, "subtotal")).isEqualTo(1125);
-        assertThat(centimos(order, "subtotal"))
-                .as("por mucho que se rebaje, nunca baja de lo que se paga al proveedor").isGreaterThan(750);
+        assertThat(centimos(order, "subtotal")).as("por mucho que se rebaje, nunca baja de lo que se paga al proveedor")
+                .isGreaterThan(750);
         assertThat(centimos(order, "total")).isEqualTo(1125 + SHIPPING_CENTS);
     }
 
@@ -974,7 +974,8 @@ class CheckoutFlowIT extends BaseIntegration {
         checkout(cardOrder(1), "clave-b").expectStatus().isCreated();
 
         // Llega la confirmación del pago que ya se había anulado.
-        client.post().uri(CHECKOUT.replace("/checkout", "") + "/" + idPrimero + "/payments/" + payment + "/confirm-mock")
+        client.post()
+                .uri(CHECKOUT.replace("/checkout", "") + "/" + idPrimero + "/payments/" + payment + "/confirm-mock")
                 .header(HttpHeaders.AUTHORIZATION, bearer(token)).exchange().expectStatus().isOk();
 
         assertThat(orderStatus(idPrimero)).as("el pedido cerrado no vuelve a PAID").isEqualTo("CANCELLED");
@@ -1002,8 +1003,8 @@ class CheckoutFlowIT extends BaseIntegration {
         // El pagado primero: un checkout nuevo del mismo comprador sustituiría al sin pagar anterior.
         UUID paid = UUID
                 .fromString(body(checkout(orderOf(1), "clave-p").expectStatus().isCreated()).get("id").asText());
-        UUID oldOne = UUID.fromString(
-                body(checkout(cardOrder(1), "clave-a").expectStatus().isCreated()).get("id").asText());
+        UUID oldOne = UUID
+                .fromString(body(checkout(cardOrder(1), "clave-a").expectStatus().isCreated()).get("id").asText());
         startCardPayment(oldOne);
         // Los demás usuarios no se sustituyen entre sí: el reciente es de OTRO comprador.
         UUID otherUser = UUID.randomUUID();
@@ -1032,8 +1033,8 @@ class CheckoutFlowIT extends BaseIntegration {
     @Test
     @DisplayName("la caducidad no toca un pedido con un pago USDT en curso")
     void expiryDoesNotTouchAnOrderWithUsdtPaymentInProgress() {
-        UUID id = UUID.fromString(
-                body(checkout(cardOrder(1), "clave-a").expectStatus().isCreated()).get("id").asText());
+        UUID id = UUID
+                .fromString(body(checkout(cardOrder(1), "clave-a").expectStatus().isCreated()).get("id").asText());
         jdbcTemplate.update("UPDATE customer_order SET status = 'AWAITING_PAYMENT' WHERE id = ?", id);
         jdbcTemplate.update(
                 "INSERT INTO payment (id, user_id, wallet_id, order_id, purpose, method, status, amount_usd_cents,"
@@ -1622,8 +1623,8 @@ class CheckoutFlowIT extends BaseIntegration {
                         + " min_order_cents, created_at)"
                         + " VALUES (gen_random_uuid(), ?, ?, 'COUPON', 'ALL', 'BOTH', ?::numeric, ?::integer,"
                         + " ?::timestamptz, ?::timestamptz, ?, 0, ?::integer, ?, ?::integer, now())",
-                "Cupón " + codigo, codigo, percentage, asText(amountCents), asText(from), asText(until),
-                active, asText(maxUsos), usesMade, asText(minimumOrderCents));
+                "Cupón " + codigo, codigo, percentage, asText(amountCents), asText(from), asText(until), active,
+                asText(maxUsos), usesMade, asText(minimumOrderCents));
     }
 
     /** Valor como texto para los parámetros con cast, o {@code null} si no hay valor. */

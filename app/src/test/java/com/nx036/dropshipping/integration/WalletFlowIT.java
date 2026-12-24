@@ -131,7 +131,8 @@ class WalletFlowIT extends BaseIntegration {
         for (Map<String, Object> ledgerEntry : entries) {
             accumulated += number(ledgerEntry, AMOUNT_USD_FIELD);
             assertThat(number(ledgerEntry, "balanceAfterCents"))
-                    .as("el saldo posterior del apunte %s tiene que ser el saldo real tras aplicarlo", ledgerEntry.get("id"))
+                    .as("el saldo posterior del apunte %s tiene que ser el saldo real tras aplicarlo",
+                            ledgerEntry.get("id"))
                     .isEqualTo(accumulated);
         }
         assertThat(accumulated).as("la suma de los apuntes es el saldo final").isEqualTo(finalBalance);
@@ -189,7 +190,8 @@ class WalletFlowIT extends BaseIntegration {
         walletUseCase.charge(customerId, 4_999L, UUID.randomUUID(), "cargo-exacto", "pedido al límite");
         assertThat(balanceInDb(customerId)).as("el cargo por el saldo entero deja el monedero a cero").isZero();
 
-        assertThatThrownBy(() -> walletUseCase.charge(customerId, 1L, UUID.randomUUID(), "cargo-sobrante", "un céntimo"))
+        assertThatThrownBy(
+                () -> walletUseCase.charge(customerId, 1L, UUID.randomUUID(), "cargo-sobrante", "un céntimo"))
                 .isInstanceOf(BusinessException.class);
         assertThat(balanceInDb(customerId)).as("y el rechazo no deja el saldo en negativo").isZero();
     }
@@ -232,7 +234,8 @@ class WalletFlowIT extends BaseIntegration {
     @Test
     @DisplayName("cobrar sobre un monedero que no existe es un no encontrado")
     void chargingAMissingWalletIsNotFound() {
-        assertThatThrownBy(() -> walletUseCase.charge(customerId, 100L, UUID.randomUUID(), "sin-wallet", "sin monedero"))
+        assertThatThrownBy(
+                () -> walletUseCase.charge(customerId, 100L, UUID.randomUUID(), "sin-wallet", "sin monedero"))
                 .isInstanceOf(NotFoundException.class);
     }
 
@@ -347,7 +350,8 @@ class WalletFlowIT extends BaseIntegration {
 
         assertThat(first.get(PAYMENT_ID_FIELD)).as("el reintento devuelve EL MISMO pago")
                 .isEqualTo(second.get(PAYMENT_ID_FIELD));
-        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM payment WHERE user_id = ?", Long.class, customerId))
+        assertThat(
+                jdbcTemplate.queryForObject("SELECT count(*) FROM payment WHERE user_id = ?", Long.class, customerId))
                 .as("un solo pago en la base").isEqualTo(1L);
 
         json(HttpMethod.POST, String.format(ME_CONFIRM_MOCK, paymentId(first)), customerToken, null, 200);
@@ -368,8 +372,7 @@ class WalletFlowIT extends BaseIntegration {
 
         // 10,00 € / 0,90 = 11,1111 USD → 1.111 céntimos (HALF_UP). Se cobran 10,00 € EXACTOS en EUR.
         Map<String, Object> enEuros = json(HttpMethod.POST, ME_RECHARGE, customerToken,
-                Map.of("method", CARD_METHOD, DISPLAY_CURRENCY, "EUR", DISPLAY_AMOUNT, new BigDecimal("10.00")),
-                200);
+                Map.of("method", CARD_METHOD, DISPLAY_CURRENCY, "EUR", DISPLAY_AMOUNT, new BigDecimal("10.00")), 200);
         assertThat(number(enEuros, AMOUNT_USD_FIELD)).isEqualTo(1_111L);
         assertThat(String.valueOf(enEuros.get("chargeCurrency"))).as("Stripe en EUR liquida en EUR").isEqualTo("EUR");
         assertThat(settledAmount(paymentId(enEuros))).as("se cobran los 10,00 € tecleados, ni un céntimo más")
@@ -377,8 +380,7 @@ class WalletFlowIT extends BaseIntegration {
 
         // 100,00 MXN / 17,00 = 5,8824 USD → 588 céntimos. Se muestra en MXN pero se liquida en USD.
         Map<String, Object> enPesos = json(HttpMethod.POST, ME_RECHARGE, customerToken,
-                Map.of("method", CARD_METHOD, DISPLAY_CURRENCY, "MXN", DISPLAY_AMOUNT, new BigDecimal("100.00")),
-                200);
+                Map.of("method", CARD_METHOD, DISPLAY_CURRENCY, "MXN", DISPLAY_AMOUNT, new BigDecimal("100.00")), 200);
         assertThat(number(enPesos, AMOUNT_USD_FIELD)).isEqualTo(588L);
         assertThat(String.valueOf(enPesos.get("chargeCurrency"))).as("cualquier otra divisa liquida en USD")
                 .isEqualTo("USD");
@@ -394,8 +396,8 @@ class WalletFlowIT extends BaseIntegration {
     @DisplayName("una recarga por debajo del mínimo de un dólar se rechaza")
     void topUpBelowMinimumIsRejected() {
         peticion(HttpMethod.POST, ME_RECHARGE, customerToken,
-                Map.of("method", CARD_METHOD, DISPLAY_CURRENCY, "USD", DISPLAY_AMOUNT, new BigDecimal("0.99")),
-                null).expectStatus().isEqualTo(UNPROCESSABLE);
+                Map.of("method", CARD_METHOD, DISPLAY_CURRENCY, "USD", DISPLAY_AMOUNT, new BigDecimal("0.99")), null)
+                .expectStatus().isEqualTo(UNPROCESSABLE);
 
         assertThat(balanceInDb(customerId)).isZero();
     }
@@ -405,8 +407,8 @@ class WalletFlowIT extends BaseIntegration {
     @DisplayName("una recarga por encima del tope se rechaza")
     void topUpAboveCapIsRejected() {
         peticion(HttpMethod.POST, ME_RECHARGE, customerToken,
-                Map.of("method", CARD_METHOD, DISPLAY_CURRENCY, "USD", DISPLAY_AMOUNT, new BigDecimal("2000000")),
-                null).expectStatus().isBadRequest();
+                Map.of("method", CARD_METHOD, DISPLAY_CURRENCY, "USD", DISPLAY_AMOUNT, new BigDecimal("2000000")), null)
+                .expectStatus().isBadRequest();
 
         assertThat(balanceInDb(customerId)).isZero();
     }
@@ -534,8 +536,7 @@ class WalletFlowIT extends BaseIntegration {
         List<Map<String, Object>> entries = movementsOldestFirst(customerToken);
         assertThat(entries).hasSize(2);
         assertThat(number(entries.get(0), AMOUNT_USD_FIELD)).as("el cobro va con signo negativo").isEqualTo(-3_456L);
-        assertThat(number(entries.get(1), AMOUNT_USD_FIELD)).as("y la devolución con signo positivo")
-                .isEqualTo(3_456L);
+        assertThat(number(entries.get(1), AMOUNT_USD_FIELD)).as("y la devolución con signo positivo").isEqualTo(3_456L);
         assertThat(number(entries.get(1), "balanceAfterCents")).isEqualTo(9_000L);
     }
 

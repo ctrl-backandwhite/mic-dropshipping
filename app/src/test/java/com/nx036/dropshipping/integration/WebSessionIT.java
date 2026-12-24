@@ -216,8 +216,8 @@ class WebSessionIT extends BaseIntegration {
         UUID device = jdbcTemplate.queryForObject("select device_session_id from web_session", UUID.class);
         String mobile = logsIn("mobile").getResponseBody().split("\"token\":\"")[1].split("\"")[0];
 
-        client.post().uri("/api/me/sessions/" + device + "/revoke").header("Authorization", bearer(mobile))
-                .exchange().expectStatus().isNoContent();
+        client.post().uri("/api/me/sessions/" + device + "/revoke").header("Authorization", bearer(mobile)).exchange()
+                .expectStatus().isNoContent();
 
         assertThat(pedidos(id)).isEqualTo(401);
     }

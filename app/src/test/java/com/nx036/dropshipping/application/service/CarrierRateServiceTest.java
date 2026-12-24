@@ -37,9 +37,9 @@ class CarrierRateServiceTest {
     /** La tarifa real de España el 16-oct-2026. */
     private static CarrierRateEntity tarifa(String canal, double record, double pricePerKg, int minGrams) {
         CarrierRateEntity t = CarrierRateEntity.builder().carrier(YUN_NAME).channelCode(canal).countryCode("ES")
-                .upToGrams(2_000).registrationRmb(BigDecimal.valueOf(record)).pricePerKgRmb(BigDecimal.valueOf(pricePerKg))
-                .minGrams(minGrams).deviationRmb(BigDecimal.ZERO).minDays(4).maxDays(14).channelName(canal).active(true)
-                .build();
+                .upToGrams(2_000).registrationRmb(BigDecimal.valueOf(record))
+                .pricePerKgRmb(BigDecimal.valueOf(pricePerKg)).minGrams(minGrams).deviationRmb(BigDecimal.ZERO)
+                .minDays(4).maxDays(14).channelName(canal).active(true).build();
         t.setMeasuredAt(Instant.now());
         return t;
     }

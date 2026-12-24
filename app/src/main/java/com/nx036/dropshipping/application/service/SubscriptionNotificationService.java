@@ -131,8 +131,8 @@ public class SubscriptionNotificationService {
                 notificationRepository
                         .save(PlatformNotification.builder().userId(userId).eventType("PLAN_CANCEL_REMINDER")
                                 .channel("IN_APP").title(SubscriptionCancelReminderEmailLabel.TITLE.of(lang)).body(body)
-                                .payload(LocalizedNotice.withTexts(
-                                        l -> new NoticeText(SubscriptionCancelReminderEmailLabel.TITLE.of(l),
+                                .payload(LocalizedNotice
+                                        .withTexts(l -> new NoticeText(SubscriptionCancelReminderEmailLabel.TITLE.of(l),
                                                 reminderBody(l, planCode, date))))
                                 .build());
             } catch (RuntimeException e) {

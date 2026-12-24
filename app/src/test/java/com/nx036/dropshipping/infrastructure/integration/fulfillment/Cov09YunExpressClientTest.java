@@ -201,10 +201,8 @@ class Cov09YunExpressClientTest {
         RequestData p = lastBusinessRequest();
         assertThat(p.method()).isEqualTo("POST");
         assertThat(p.body()).isEqualTo("{\"weight\":1200}");
-        assertThat(p.headers()).containsEntry("sign",
-                YunExpressClient.sign(
-                        YunExpressClient.signatureContent("POST", BUSINESS_PATH, p.body(), p.headers().get("date")),
-                        SECRET));
+        assertThat(p.headers()).containsEntry("sign", YunExpressClient.sign(
+                YunExpressClient.signatureContent("POST", BUSINESS_PATH, p.body(), p.headers().get("date")), SECRET));
     }
 
     // ---------------------------------------------------------------- errores y reintento

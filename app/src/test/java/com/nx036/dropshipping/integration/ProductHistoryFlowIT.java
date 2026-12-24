@@ -275,8 +275,8 @@ class ProductHistoryFlowIT extends EmailITSupport {
     @SuppressWarnings("unchecked")
     private List<String> historyTitles(String userToken) {
         Map<String, Object> pagina = client.get().uri(VIEWS + "?lang=es")
-                .header(HttpHeaders.AUTHORIZATION, bearer(userToken)).exchange().expectStatus().isOk()
-                .expectBody(PAGE).returnResult().getResponseBody();
+                .header(HttpHeaders.AUTHORIZATION, bearer(userToken)).exchange().expectStatus().isOk().expectBody(PAGE)
+                .returnResult().getResponseBody();
         List<Map<String, Object>> items = (List<Map<String, Object>>) pagina.get("items");
         return items.stream().map(i -> String.valueOf(i.get("title"))).toList();
     }
