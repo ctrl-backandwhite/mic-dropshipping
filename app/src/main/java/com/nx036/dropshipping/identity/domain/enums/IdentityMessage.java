@@ -11,7 +11,10 @@ public enum IdentityMessage implements MessageCode {
             "账户已创建。请查收您的邮件以激活账户。", "Compte créé. Consultez votre e-mail pour l'activer.",
             "Konto erstellt. Sieh in deinen E-Mails nach, um es zu aktivieren.",
             "Account creato. Controlla la tua e-mail per attivarlo.",
-            "Account aangemaakt. Bekijk je e-mail om het te activeren.");
+            "Account aangemaakt. Bekijk je e-mail om het te activeren."),
+    UNKNOWN_DEVICE("Dispositivo desconocido", "Unknown device", "Dispositivo desconhecido", "未知设备", "Appareil inconnu",
+            "Unbekanntes Gerät", "Dispositivo sconosciuto", "Onbekend apparaat"),
+    UNKNOWN_BROWSER("Navegador", "Browser", "Navegador", "浏览器", "Navigateur", "Browser", "Browser", "Browser");
 
     private final LocalizedText text;
 

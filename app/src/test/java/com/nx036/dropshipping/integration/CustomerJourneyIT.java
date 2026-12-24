@@ -972,7 +972,7 @@ class CustomerJourneyIT extends BaseIntegration {
                             "couponCode", "NO-EXISTE-9999", "items", List.of(linea(productId, variantId, 2))));
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("couponCode").isNull()).isTrue();
-                    assertThat(r.body().get("couponError").asText()).isEqualTo("Ese código no existe");
+                    assertThat(r.body().get("couponError").asText()).isEqualTo("Ese código no existe.");
                     assertThat(r.body().get("discountCents").asInt()).isZero();
                     assertThat(r.body().get("totalFormatted").asText()).as("el total es el de siempre")
                             .isEqualTo("$91.95");
@@ -986,7 +986,7 @@ class CustomerJourneyIT extends BaseIntegration {
                             .isEqualTo(200);
                     Reply r = call(HttpMethod.POST, "/api/shipping/quote", customerToken, Map.of("country", "ES",
                             "couponCode", "CERTVIEJO", "items", List.of(linea(productId, variantId, 2))));
-                    assertThat(r.body().get("couponError").asText()).isEqualTo("Ese cupón ha caducado");
+                    assertThat(r.body().get("couponError").asText()).isEqualTo("Ese cupón ha caducado.");
                     assertThat(r.body().get("discountCents").asInt()).isZero();
                 }),
 
@@ -998,7 +998,7 @@ class CustomerJourneyIT extends BaseIntegration {
                             .isEqualTo(200);
                     Reply r = call(HttpMethod.POST, "/api/shipping/quote", customerToken, Map.of("country", "ES",
                             "couponCode", "CERTFUTURO", "items", List.of(linea(productId, variantId, 2))));
-                    assertThat(r.body().get("couponError").asText()).isEqualTo("Ese cupón todavía no ha empezado");
+                    assertThat(r.body().get("couponError").asText()).isEqualTo("Ese cupón todavía no ha empezado.");
                 }),
 
                 paso("Un cupón AGOTADO se rechaza con su motivo", () -> {
@@ -1009,7 +1009,7 @@ class CustomerJourneyIT extends BaseIntegration {
                             .isEqualTo(200);
                     Reply r = call(HttpMethod.POST, "/api/shipping/quote", customerToken, Map.of("country", "ES",
                             "couponCode", "CERTAGOTADO", "items", List.of(linea(productId, variantId, 2))));
-                    assertThat(r.body().get("couponError").asText()).isEqualTo("Ese cupón se ha agotado");
+                    assertThat(r.body().get("couponError").asText()).isEqualTo("Ese cupón se ha agotado.");
                 }),
 
                 paso("Un cupón con pedido mínimo por encima del carrito no se puede usar", () -> {
@@ -1044,7 +1044,7 @@ class CustomerJourneyIT extends BaseIntegration {
                     Reply r = call(HttpMethod.POST, "/api/shipping/quote", customerToken, Map.of("country", "ES",
                             "couponCode", "CERTAJENO", "items", List.of(linea(productId, variantId, 2))));
                     assertThat(r.body().get("couponError").asText())
-                            .isEqualTo("Ese cupón no está disponible para tu cuenta");
+                            .isEqualTo("Ese cupón no está disponible para tu cuenta.");
                     assertThat(r.body().get("discountCents").asInt()).isZero();
                 }),
 
@@ -1061,7 +1061,8 @@ class CustomerJourneyIT extends BaseIntegration {
                             "couponCode", "CERTPEOR", "items", List.of(linea(productId, variantId, 2))));
                     assertThat(r.body().get("discountCents").asInt())
                             .as("ni 975 (suma) ni 325 (cupón): manda el mejor de los dos").isEqualTo(650);
-                    assertThat(r.body().get("couponError").asText()).isEqualTo("Ya tienes un descuento mejor aplicado");
+                    assertThat(r.body().get("couponError").asText())
+                            .isEqualTo("Ya tienes un descuento mejor aplicado.");
                     jdbcTemplate.update(
                             "UPDATE affiliate_attribution SET referred_user_id = NULL" + " WHERE referred_user_id = ?",
                             customerId);

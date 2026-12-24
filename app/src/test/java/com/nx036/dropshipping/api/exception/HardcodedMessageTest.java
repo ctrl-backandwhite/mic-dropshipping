@@ -32,6 +32,8 @@ class HardcodedMessageTest {
     private static final Pattern VALIDATION = Pattern.compile("@\\w+\\([^;{]*?\\bmessage\\s*=\\s*\"([^\"]*)\"");
     private static final Pattern STATUS_EXCEPTION = Pattern.compile("new\\s+ResponseStatusException\\([^;]*\"");
     private static final Pattern FAILURE_TEXT = Pattern.compile("\\.(?:fail|message)\\(\\s*\"[^\"]* [^\"]*\"");
+    private static final Pattern ERROR_VARIABLE = Pattern
+            .compile("\\b\\w*(?:[eE]rror|[mM]essage)\\s*=\\s*\"[^\"]*\\p{L}\\s+\\p{L}[^\"]*\"\\s*;");
     /** Un dato («1688», «mi-tienda.com») es una sola palabra; con espacios ya es una frase. */
     private static final Pattern PHRASE = Pattern.compile("\"[^\"]*\\p{L}\\s+\\p{L}[^\"]*\"");
     private static final Pattern CODE = Pattern.compile("(\\w+)\\.([A-Z][A-Z0-9_]+)");
@@ -63,7 +65,7 @@ class HardcodedMessageTest {
                     found.add(file.getFileName() + ": message = " + validation.group(1));
                 }
             }
-            for (Pattern p : List.of(STATUS_EXCEPTION, FAILURE_TEXT)) {
+            for (Pattern p : List.of(STATUS_EXCEPTION, FAILURE_TEXT, ERROR_VARIABLE)) {
                 Matcher m = p.matcher(source);
                 while (m.find()) {
                     found.add(file.getFileName() + ": " + m.group());

@@ -44,7 +44,16 @@ public enum CouponMessage implements MessageCode {
             "Ce code promo nécessite une commande minimale de {0}.",
             "Dieser Gutschein erfordert einen Mindestbestellwert von {0}.",
             "Questo coupon richiede un ordine minimo di {0}.",
-            "Voor deze coupon geldt een minimale bestelling van {0}.");
+            "Voor deze coupon geldt een minimale bestelling van {0}."),
+    COUPON_NOT_ON_WHOLESALE("Los precios por cantidad no admiten cupones.",
+            "Volume prices cannot be combined with coupons.", "Os preços por quantidade não admitem cupões.",
+            "批量价格不可使用优惠券。", "Les prix par quantité n'acceptent pas de code promo.",
+            "Mengenpreise lassen keine Gutscheine zu.", "I prezzi per quantità non ammettono coupon.",
+            "Staffelprijzen kunnen niet met een coupon worden gecombineerd."),
+    COUPON_BETTER_DISCOUNT_APPLIED("Ya tienes un descuento mejor aplicado.",
+            "You already have a better discount applied.", "Já tem um desconto melhor aplicado.", "您已享有更优惠的折扣。",
+            "Vous bénéficiez déjà d'une remise plus avantageuse.", "Es ist bereits ein besserer Rabatt aktiv.",
+            "Hai già uno sconto migliore applicato.", "Je hebt al een betere korting.");
 
     private final LocalizedText text;
 

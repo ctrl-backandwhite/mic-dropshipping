@@ -1,7 +1,9 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
 import com.nx036.dropshipping.common.infrastructure.security.ClientIpResolver;
+import com.nx036.dropshipping.identity.domain.enums.IdentityMessage;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserSessionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserSessionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.WebSessionRepository;
@@ -219,9 +221,9 @@ public class DeviceSessionService {
      */
     private String parseDevice(String ua) {
         if (ua == null || ua.isBlank()) {
-            return "Dispositivo desconocido";
+            return IdentityMessage.UNKNOWN_DEVICE.of(LocaleHolder.get());
         }
-        String browser = firstMatch(ua, BROWSERS, "Navegador");
+        String browser = firstMatch(ua, BROWSERS, IdentityMessage.UNKNOWN_BROWSER.of(LocaleHolder.get()));
         String os = firstMatch(ua, OPERATING_SYSTEMS, "");
         return os.isEmpty() ? browser : browser + " · " + os;
     }

@@ -711,7 +711,7 @@ class CatalogFlowIT extends BaseIntegration {
         JsonNode res = bulk("[" + fila + "]");
 
         assertThat(res.get("failed").asInt()).isEqualTo(1);
-        assertThat(res.get("errors").get(0).asText()).contains("Categoría no encontrada");
+        assertThat(res.get("errors").get(0).asText()).contains("No se ha encontrado la categoría no-existe");
     }
 
     @Test

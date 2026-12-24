@@ -424,7 +424,7 @@ class CheckoutFlowIT extends BaseIntegration {
     @DisplayName("un cupón inexistente no descuenta, no rompe el pedido y se explica en la vista previa")
     void nonexistentCouponNeitherDiscountsNorBreaks() {
         JsonNode previousOne = body(quote(2, "NO-EXISTE-9999").expectStatus().isOk());
-        assertThat(previousOne.get("couponError").asText()).isEqualTo("Ese código no existe");
+        assertThat(previousOne.get("couponError").asText()).isEqualTo("Ese código no existe.");
         assertThat(previousOne.get("discountCents").asInt()).isZero();
 
         JsonNode order = body(checkout(orderOf(2, "NO-EXISTE-9999"), null).expectStatus().isCreated());
@@ -440,7 +440,7 @@ class CheckoutFlowIT extends BaseIntegration {
                 Instant.now().minus(1, ChronoUnit.DAYS), true, null, 0, null);
 
         JsonNode previousOne = body(quote(2, "CADUCADO").expectStatus().isOk());
-        assertThat(previousOne.get("couponError").asText()).isEqualTo("Ese cupón ha caducado");
+        assertThat(previousOne.get("couponError").asText()).isEqualTo("Ese cupón ha caducado.");
 
         JsonNode order = body(checkout(orderOf(2, "CADUCADO"), null).expectStatus().isCreated());
 
@@ -455,7 +455,7 @@ class CheckoutFlowIT extends BaseIntegration {
                 Instant.now().plus(30, ChronoUnit.DAYS), true, null, 0, null);
 
         assertThat(body(quote(2, "FUTURO").expectStatus().isOk()).get("couponError").asText())
-                .isEqualTo("Ese cupón todavía no ha empezado");
+                .isEqualTo("Ese cupón todavía no ha empezado.");
         assertThat(centimos(body(checkout(orderOf(2, "FUTURO"), null).expectStatus().isCreated()), "total"))
                 .isEqualTo(2 * UNIT_CENTS + SHIPPING_CENTS);
     }
@@ -466,7 +466,7 @@ class CheckoutFlowIT extends BaseIntegration {
         insertCoupon("APAGADO", "20", null, null, null, false, null, 0, null);
 
         assertThat(body(quote(2, "APAGADO").expectStatus().isOk()).get("couponError").asText())
-                .isEqualTo("Ese cupón ya no está disponible");
+                .isEqualTo("Ese cupón ya no está disponible.");
         assertThat(centimos(body(checkout(orderOf(2, "APAGADO"), null).expectStatus().isCreated()), "total"))
                 .isEqualTo(2 * UNIT_CENTS + SHIPPING_CENTS);
     }
@@ -477,7 +477,7 @@ class CheckoutFlowIT extends BaseIntegration {
         insertCoupon("AGOTADO", "20", null, null, null, true, 3, 3, null);
 
         assertThat(body(quote(2, "AGOTADO").expectStatus().isOk()).get("couponError").asText())
-                .isEqualTo("Ese cupón se ha agotado");
+                .isEqualTo("Ese cupón se ha agotado.");
         assertThat(centimos(body(checkout(orderOf(2, "AGOTADO"), null).expectStatus().isCreated()), "total"))
                 .isEqualTo(2 * UNIT_CENTS + SHIPPING_CENTS);
     }
@@ -551,7 +551,7 @@ class CheckoutFlowIT extends BaseIntegration {
         insertCoupon("EMPATE10", "10", null, null, null, true, null, 0, null);
 
         JsonNode previousOne = body(quote(1, "EMPATE10").expectStatus().isOk());
-        assertThat(previousOne.get("couponError").asText()).isEqualTo("Ya tienes un descuento mejor aplicado");
+        assertThat(previousOne.get("couponError").asText()).isEqualTo("Ya tienes un descuento mejor aplicado.");
 
         JsonNode order = body(checkout(orderOf(1, "EMPATE10"), null).expectStatus().isCreated());
         assertThat(centimos(order, "discount")).isZero();

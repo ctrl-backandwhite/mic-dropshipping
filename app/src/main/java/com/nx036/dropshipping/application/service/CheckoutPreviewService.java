@@ -2,6 +2,7 @@ package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
@@ -11,6 +12,7 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEn
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductPriceTierRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.pricing.domain.enums.CouponMessage;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -287,7 +289,7 @@ public class CheckoutPreviewService {
                     // pasaba: con todas las líneas a precio de mayoreo el cliente leía que tenía un
                     // descuento mejor aplicado cuando no tenía ninguno, y volvía a intentarlo con otro
                     // código pensando que el suyo estaba caducado.
-                    couponError = "Los precios por cantidad no admiten cupones";
+                    couponError = CouponMessage.COUPON_NOT_ON_WHOLESALE.of(LocaleHolder.get());
                 } else if (couponCents > Math.max(alreadyOff, discountUsdCents)) {
                     // El cupón gana: sustituye a la rebaja, no se suma. El descuento que se aplica es
                     // solo la DIFERENCIA, porque la rebaja ya está descontada del precio de línea.
@@ -296,7 +298,7 @@ public class CheckoutPreviewService {
                 } else {
                     // El cupón es peor que lo que ya tenía: se avisa en vez de aplicarlo en silencio,
                     // o el cliente cree que no se ha canjeado.
-                    couponError = "Ya tienes un descuento mejor aplicado";
+                    couponError = CouponMessage.COUPON_BETTER_DISCOUNT_APPLIED.of(LocaleHolder.get());
                 }
             }
         }

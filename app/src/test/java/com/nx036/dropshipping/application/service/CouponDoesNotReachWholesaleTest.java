@@ -154,7 +154,7 @@ class CouponDoesNotReachWholesaleTest {
         CheckoutPreviewService.Preview preview = service.compute("ES", null,
                 List.of(new CheckoutPreviewService.Line(alMayor, null, 1000)), UUID.randomUUID(), "REBAJA50");
 
-        assertThat(preview.couponError()).isEqualTo("Los precios por cantidad no admiten cupones");
+        assertThat(preview.couponError()).isEqualTo("Los precios por cantidad no admiten cupones.");
         assertThat(preview.discountUsdCents()).isZero();
     }
 
