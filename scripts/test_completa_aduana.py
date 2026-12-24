@@ -53,6 +53,16 @@ class Juegos(unittest.TestCase):
         self.assertTrue(ca.completa_juego(*juego('香水+手表'), None)['pausar'])
         self.assertTrue(ca.completa_juego(*juego('打火机+手表'), None)['pausar'])
 
+    def test_el_perfume_y_la_bateria_cuentan_aunque_los_nombre_un_solo_texto(self):
+        self.assertTrue(ca.completa_juego(*juego('皮夹+钥匙扣', '香水', titulo='商务钱包礼盒'), None)['pausar'])
+        self.assertTrue(ca.completa_juego(*juego('皮夹+钥匙扣', titulo='香水钱包礼盒'), None)['pausar'])
+        r = ca.completa_juego(*juego('皮夹+钥匙扣', '皮夹+笔', '手表+皮夹'), None)
+        self.assertEqual((r['partida'], r['bateria']), ('420232', 'BUILT_IN'))
+
+    def test_una_fila_mal_formada_detiene_el_guion(self):
+        with self.assertRaises(SystemExit):
+            ca.monta('V\x1f' + ID + '\x1f' + ID + '\x1fsku')
+
     def test_un_juego_sin_pieza_conocida_no_se_adivina(self):
         with self.assertRaises(ValueError):
             ca.completa_juego(*juego('盒子'), None)

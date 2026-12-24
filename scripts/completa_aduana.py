@@ -133,11 +133,13 @@ def completa_juego(producto, variantes, origen):
         fuentes.add(fuente)
     partida = partida_del_juego(contenidos)
     material, uso = DECLARACION[partida]
+    # Peligro y batería fallan hacia el lado seguro: basta con que los nombre el título o UNA variante.
+    todo = set(piezas(producto['titulo'])).union(*contenidos, *(piezas(v['opcion']) for v in variantes))
     grande = sum(map(es_grande, contenidos)) * 2 > len(contenidos)
-    return {'partida': partida, 'bateria': 'BUILT_IN' if partida == '910211' else 'NONE', 'material': material, 'uso': uso,
+    return {'partida': partida, 'bateria': 'BUILT_IN' if 'reloj' in todo else 'NONE', 'material': material, 'uso': uso,
             'caja': CAJA_DECLARADA.get(producto['ext']) or (CAJA_GRANDE if grande else CAJA_PEQUENA),
             'peso': min(pesos.values()), 'variantes': pesos, 'fuente': ' y '.join(sorted(fuentes)),
-            'pausar': any(PELIGROSAS & set(c) for c in contenidos)}
+            'pausar': bool(PELIGROSAS & todo)}
 
 
 def completa_huecos(producto, variantes):
@@ -179,11 +181,11 @@ with afectados as (
      or coalesce(p.length_mm, 0) <= 0 or coalesce(p.width_mm, 0) <= 0 or coalesce(p.height_mm, 0) <= 0
      or coalesce(trim(p.customs_material), '') = '' or coalesce(trim(p.customs_usage), '') = ''
      or exists (select 1 from product_variant v where v.product_id = p.id and coalesce(v.weight_grams, 0) <= 0))
-select 'P', id, external_id, cat, coalesce(hs_code, ''), coalesce(weight_grams, 0), coalesce(customs_material, ''),
-       coalesce(customs_usage, ''), coalesce(length_mm, 0), coalesce(width_mm, 0), coalesce(height_mm, 0),
-       translate(title_zh, E'\n\r', '  ') from afectados;
-select 'V', v.id, v.product_id, coalesce(v.sku, ''), coalesce(v.weight_grams, 0), coalesce(v.options_json->>'Talla', ''),
-       translate(coalesce(v.options_json->>'Color', ''), E'\n\r', '  ')
+select 'P', id, translate(coalesce(external_id, ''), E'\n\r\x1f', '   '), cat, translate(coalesce(hs_code, ''), E'\n\r\x1f', '   '), coalesce(weight_grams, 0), translate(coalesce(customs_material, ''), E'\n\r\x1f', '   '),
+       translate(coalesce(customs_usage, ''), E'\n\r\x1f', '   '), coalesce(length_mm, 0), coalesce(width_mm, 0), coalesce(height_mm, 0),
+       translate(coalesce(title_zh, ''), E'\n\r\x1f', '   ') from afectados;
+select 'V', v.id, v.product_id, translate(coalesce(v.sku, ''), E'\n\r\x1f', '   '), coalesce(v.weight_grams, 0), translate(coalesce(v.options_json->>'Talla', ''), E'\n\r\x1f', '   '),
+       translate(coalesce(v.options_json->>'Color', ''), E'\n\r\x1f', '   ')
 from product_variant v join product p on p.id = v.product_id left join category c on c.id = p.category_id
 where c.slug = '""" + JUEGOS + r"""' or coalesce(p.weight_grams, 0) <= 0
    or exists (select 1 from product_variant x where x.product_id = p.id and coalesce(x.weight_grams, 0) <= 0);
@@ -194,6 +196,8 @@ def monta(salida):
     productos, variantes = {}, defaultdict(list)
     for linea in salida.split('\n'):
         c = linea.split('\x1f')
+        if c[0] in ('P', 'V') and len(c) != (12 if c[0] == 'P' else 7):
+            raise SystemExit(f'fila con {len(c)} columnas, no se sigue: {linea[:120]!r}')
         if c[0] == 'P':
             productos[c[1]] = {'id': c[1], 'ext': c[2], 'cat': c[3], 'partida': c[4], 'peso': int(c[5]), 'material': c[6],
                                'uso': c[7], 'caja': tuple(map(int, c[8:11])), 'titulo': c[11]}
@@ -244,7 +248,7 @@ create table respaldo_aduana_producto_{sello} as
 -- En los juegos manda lo calculado; en el resto solo se llena lo vacío.
 update product p set
   hs_code = case when np.juego then np.hs else p.hs_code end,
-  battery_type = case when np.juego then np.bat else p.battery_type end,
+  battery_type = case when np.juego and np.bat <> 'NONE' then np.bat else p.battery_type end,
   customs_material = case when np.juego then np.mat else coalesce(nullif(trim(p.customs_material), ''), nullif(np.mat, '')) end,
   customs_usage = case when np.juego then np.uso else coalesce(nullif(trim(p.customs_usage), ''), nullif(np.uso, '')) end,
   length_mm = coalesce(nullif(p.length_mm, 0), np.l),
