@@ -87,11 +87,11 @@ class ProductSearchServiceTest {
     /** El orden que devuelve el buscador ES el orden de relevancia y debe respetarse tal cual. */
     @Test
     void theSearchEngineRelevanceOrderIsKept() throws IOException {
-        UUID primero = UUID.randomUUID();
-        UUID segundo = UUID.randomUUID();
-        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(response(primero, segundo));
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(response(first, second));
 
-        assertThat(service.searchRelevantIds("botas", "es")).contains(List.of(primero, segundo));
+        assertThat(service.searchRelevantIds("botas", "es")).contains(List.of(first, second));
     }
 
     /**

@@ -212,9 +212,9 @@ class Cov09ImageMirrorBatchTest {
         ProductVariantEntity b = ProductVariantEntity.builder().imageSourceUrl(UNREACHABLE_SOURCE).build();
         b.setId(variantB);
         when(variantRepository.findNeedingImageMirror(eq("https://cdn.example.com%"), any())).thenReturn(List.of(a, b));
-        UUID valorId = UUID.randomUUID();
+        UUID valueId = UUID.randomUUID();
         VariantValueEntity vv = VariantValueEntity.builder().imageSourceUrl(UNREACHABLE_SOURCE).build();
-        vv.setId(valorId);
+        vv.setId(valueId);
         when(variantValueRepository.findNeedingImageMirror(eq("https://cdn.example.com%"), any()))
                 .thenReturn(List.of(vv));
 
@@ -223,7 +223,7 @@ class Cov09ImageMirrorBatchTest {
         verify(variantRepository).markImageFailed(eq(variantA), any(Instant.class));
         verify(variantRepository).markImageFailed(eq(variantB), any(Instant.class));
         // El fallo de las variantes no impide seguir con los valores de eje (la foto de cada color).
-        verify(variantValueRepository).markImageFailed(eq(valorId), any(Instant.class));
+        verify(variantValueRepository).markImageFailed(eq(valueId), any(Instant.class));
         verify(variantRepository, never()).markImageCdn(any(), any());
         verify(variantValueRepository, never()).markImageCdn(any(), any());
     }

@@ -184,7 +184,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (rule.scope == Scope.PATH_SEG_3 && !passesWebhookQuotaPerIp(req, res)) {
             return;
         }
-        String key = clave(rule, principal(req, path, rule, token));
+        String key = key(rule, principal(req, path, rule, token));
         ConsumptionProbe probe = consume(key, rule);
         long resetSeconds = Math.max(0, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
         res.setHeader("RateLimit-Limit", String.valueOf(rule.capacity));
@@ -201,7 +201,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private boolean passesWebhookQuotaPerIp(HttpServletRequest req, HttpServletResponse res) throws IOException {
         RateRule rule = new RateRule("inbound.shop.ip", Scope.IP, WEBHOOKS_PER_IP, Duration.ofMinutes(1));
-        ConsumptionProbe probe = consume(clave(rule, "ip:" + clientIp(req)), rule);
+        ConsumptionProbe probe = consume(key(rule, "ip:" + clientIp(req)), rule);
         if (probe.isConsumed()) {
             return true;
         }
@@ -256,7 +256,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
      */
     private boolean applyReviewPreThrottle(HttpServletRequest req, HttpServletResponse res) throws IOException {
         RateRule rule = new RateRule("review.ip.pre", Scope.IP, 30, Duration.ofHours(1));
-        ConsumptionProbe probe = consume(clave(rule, "ip:" + clientIp(req)), rule);
+        ConsumptionProbe probe = consume(key(rule, "ip:" + clientIp(req)), rule);
         if (probe.isConsumed()) {
             return true;
         }
@@ -443,7 +443,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     /** Clave de longitud fija: el identificador viene de fuera y no decide cuánto ocupa en memoria o en Redis. */
-    private static String clave(RateRule rule, String principal) {
+    private static String key(RateRule rule, String principal) {
         try {
             byte[] summary = MessageDigest.getInstance("SHA-256").digest(principal.getBytes(StandardCharsets.UTF_8));
             return rule.name + ":" + rule.capacity + ":" + HexFormat.of().formatHex(summary);

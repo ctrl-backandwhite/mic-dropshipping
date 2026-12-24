@@ -38,8 +38,8 @@ public final class NoticeProducts {
                 break;
             }
             List<Map<String, Object>> products = new ArrayList<>();
-            Object origen = category.get("products");
-            if (origen instanceof List<?> list) {
+            Object source = category.get("products");
+            if (source instanceof List<?> list) {
                 for (Object o : list) {
                     Map<String, Object> p = (Map<String, Object>) o;
                     add(products, (String) p.get("slug"), (String) p.get("title"), (String) p.get("image"),

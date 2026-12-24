@@ -249,16 +249,16 @@ class FulfillmentPhaseNoticeTest {
         assertThat(progress.notices()).isEmpty();
     }
 
-    private TrackingStep step(String description, ShipmentPhase phase, int hora) {
+    private TrackingStep step(String description, ShipmentPhase phase, int hour) {
         return new TrackingStep(OrderStatus.SHIPPED, description, "Madrid, ES",
-                Instant.parse("2026-07-05T09:00:00Z").plusSeconds(hora * 3600L), phase, description);
+                Instant.parse("2026-07-05T09:00:00Z").plusSeconds(hour * 3600L), phase, description);
     }
 
     /** Lo que el transportista responde al consultar la guía, en el orden en que ocurrió. */
     private void whenTheCarrierCounts(TrackingStep... steps) {
-        ShipmentPhase ultima = steps[steps.length - 1].phase();
+        ShipmentPhase last = steps[steps.length - 1].phase();
         when(provider.track(eq(WAYBILL), any(), eq(COUNTRY)))
-                .thenReturn(new TrackingSnapshot(OrderStatus.SHIPPED, List.of(steps), false, ultima, List.of()));
+                .thenReturn(new TrackingSnapshot(OrderStatus.SHIPPED, List.of(steps), false, last, List.of()));
     }
 
     private void timelineDoubleWithMemory() {

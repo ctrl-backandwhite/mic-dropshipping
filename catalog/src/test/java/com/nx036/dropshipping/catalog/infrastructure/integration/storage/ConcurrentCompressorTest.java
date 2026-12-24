@@ -86,24 +86,24 @@ class ConcurrentCompressorTest {
         }
     }
 
-    private static byte[] jpegOf(int width, int alto) throws Exception {
-        BufferedImage img = new BufferedImage(width, alto, BufferedImage.TYPE_INT_RGB);
-        int[] pixels = new int[width * alto];
-        for (int y = 0; y < alto; y++) {
+    private static byte[] jpegOf(int width, int height) throws Exception {
+        BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        int[] pixels = new int[width * height];
+        for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
-                int v = (x * 255 / width + y * 255 / alto) / 2;
+                int v = (x * 255 / width + y * 255 / height) / 2;
                 pixels[y * width + x] = (v << 16) | (v << 8) | (255 - v);
             }
         }
-        img.setRGB(0, 0, width, alto, pixels, 0, width);
+        img.setRGB(0, 0, width, height, pixels, 0, width);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ImageIO.write(img, "jpg", out);
         return out.toByteArray();
     }
 
-    private void set(String campo, Object valor) throws Exception {
-        Field f = ImageCompressor.class.getDeclaredField(campo);
+    private void set(String field, Object value) throws Exception {
+        Field f = ImageCompressor.class.getDeclaredField(field);
         f.setAccessible(true);
-        f.set(compressor, valor);
+        f.set(compressor, value);
     }
 }

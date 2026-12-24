@@ -45,14 +45,14 @@ class DispatchByChosenCarrierTest {
 
     private OrderRepository orderRepository;
     private FulfillmentProvider yunExpress;
-    private FulfillmentProvider segundo;
+    private FulfillmentProvider second;
     private Order order;
 
     @BeforeEach
     void prepareScenario() {
         orderRepository = mock(OrderRepository.class);
         yunExpress = carrier("YUNEXPRESS");
-        segundo = carrier("SEGUNDO");
+        second = carrier("SEGUNDO");
         order = new Order();
         order.setId(UUID.randomUUID());
         order.setOrderNumber("NX-1787000000-0001");
@@ -67,7 +67,7 @@ class DispatchByChosenCarrierTest {
 
         service().createShipment(order.getId());
 
-        verify(segundo).createShipments(order);
+        verify(second).createShipments(order);
         verify(yunExpress, never()).createShipments(any(Order.class));
     }
 
@@ -81,7 +81,7 @@ class DispatchByChosenCarrierTest {
         service().createShipment(order.getId());
 
         verify(yunExpress, never()).createShipments(any(Order.class));
-        verify(segundo, never()).createShipments(any(Order.class));
+        verify(second, never()).createShipments(any(Order.class));
         assertThat(order.getFulfillmentError()).startsWith("CANAL_NO_ADMISIBLE");
         assertThat(order.getFulfillmentFailedAt()).as("permanente: no se reintenta solo").isNotNull();
     }
@@ -105,7 +105,7 @@ class DispatchByChosenCarrierTest {
         service().createShipment(order.getId());
 
         verify(yunExpress, never()).createShipments(any(Order.class));
-        verify(segundo, never()).createShipments(any(Order.class));
+        verify(second, never()).createShipments(any(Order.class));
         assertThat(order.getFulfillmentError()).contains("DHL").startsWith("CANAL_NO_ADMISIBLE");
         assertThat(order.getFulfillmentFailedAt()).isNotNull();
     }
@@ -115,11 +115,11 @@ class DispatchByChosenCarrierTest {
         // SEGUNDO todavía no tiene la mercancía dada de alta: es «todavía no», no un error. Si esto se
         // registrara como fallo, la bandeja de incidencias se llenaría de pedidos que solo esperan.
         order.setShippingCarrier("SEGUNDO");
-        when(segundo.readyToShip(order)).thenReturn(false);
+        when(second.readyToShip(order)).thenReturn(false);
 
         service().createShipment(order.getId());
 
-        verify(segundo, never()).createShipments(any(Order.class));
+        verify(second, never()).createShipments(any(Order.class));
         assertThat(order.getFulfillmentError()).isNull();
         assertThat(order.getFulfillmentFailedAt()).isNull();
     }
@@ -130,16 +130,16 @@ class DispatchByChosenCarrierTest {
         // cliente se queda mirando un seguimiento que no avanza nunca.
         order.setShippingCarrier("SEGUNDO");
         order.setTrackingNumber("SEGUNDO-123456789");
-        when(segundo.track(any(), any(), any())).thenReturn(new TrackingSnapshot(OrderStatus.SHIPPED, List.of()));
+        when(second.track(any(), any(), any())).thenReturn(new TrackingSnapshot(OrderStatus.SHIPPED, List.of()));
 
         service().pollEvents(order.getId());
 
-        verify(segundo).track("SEGUNDO-123456789", order.getForwardedAt(), order.getShippingCountry());
+        verify(second).track("SEGUNDO-123456789", order.getForwardedAt(), order.getShippingCountry());
         verify(yunExpress, never()).track(any(), any(), any());
     }
 
     private FulfillmentService service() {
-        FulfillmentProviderSelector selector = new FulfillmentProviderSelector(List.of(yunExpress, segundo));
+        FulfillmentProviderSelector selector = new FulfillmentProviderSelector(List.of(yunExpress, second));
         return new FulfillmentService(orderRepository, mock(OrderTrackingEventRepository.class), selector,
                 mock(UserRepository.class), mock(OrderEmailService.class), new ObjectMapper(),
                 new YunExpressEventCipher(), mock(OpsAlertService.class), mock(OrderShipmentRepository.class),

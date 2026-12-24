@@ -118,7 +118,7 @@ class CustomsDutyIT extends BaseIntegration {
         // 5 EUR ÷ 0,92 = 5,4348 USD → 543 céntimos. Ni 500 (tratar el euro como dólar) ni 5 (confundir
         // unidades): el importe exacto, y comprobado además contra la tasa que hay en la tabla.
         assertThat(v.handlingFeeCents()).isEqualTo(543);
-        assertThat(v.handlingFeeCents()).isEqualTo(aCentimosUsd(new BigDecimal("5.00"), "EUR"));
+        assertThat(v.handlingFeeCents()).isEqualTo(toUsdCents(new BigDecimal("5.00"), "EUR"));
         assertThat(v.deMinimisExceeded()).isFalse();
         assertThat(v.blocked()).isFalse();
     }
@@ -213,11 +213,11 @@ class CustomsDutyIT extends BaseIntegration {
         assertThat(v.handlingFeeCents()).isZero();
         assertThat(v.deMinimisExceeded()).isFalse();
 
-        CheckoutTotals totales = checkoutTotals.compute("ES", null, 0, 0, parcels);
-        assertThat(totales.customsHandlingCents()).isZero();
-        assertThat(totales.shippingCents()).isZero();
-        assertThat(totales.taxCents()).isZero();
-        assertThat(totales.totalCents(0)).isZero();
+        CheckoutTotals totals = checkoutTotals.compute("ES", null, 0, 0, parcels);
+        assertThat(totals.customsHandlingCents()).isZero();
+        assertThat(totals.shippingCents()).isZero();
+        assertThat(totals.taxCents()).isZero();
+        assertThat(totals.totalCents(0)).isZero();
     }
 
     /* ==================================================================================
@@ -324,16 +324,17 @@ class CustomsDutyIT extends BaseIntegration {
         List<String> mismatches = new ArrayList<>();
         for (Map<String, Object> rule : rulesWithThreshold()) {
             String country = (String) rule.get("country_code");
-            int umbral = umbralEnCentimosUsd(rule);
+            int threshold = thresholdInUsdCents(rule);
             int entitlement = dutyPerLineInUsdCents(rule);
 
-            CustomsValuation v = valuation.valuate(country, umbral - 1, 0, List.of(new DutyParcel(umbral - 1, 1)));
+            CustomsValuation v = valuation.valuate(country, threshold - 1, 0,
+                    List.of(new DutyParcel(threshold - 1, 1)));
 
             note(mismatches, country, "umbral-1 debía quedar dentro", false, v.deMinimisExceeded());
             // La franquicia no bloquea aquí; el transportista puede, y son cosas distintas: en la UE no
             // acepta a partir de 155 USD, que con el euro por debajo de 1,033 se alcanza ANTES que los
             // 150 EUR de la norma. Ver `limiteDelTransportistaEnCentimosUsd`.
-            note(mismatches, country, "bloqueo en umbral-1", carrierRejects(rule, umbral - 1), v.blocked());
+            note(mismatches, country, "bloqueo en umbral-1", carrierRejects(rule, threshold - 1), v.blocked());
             note(mismatches, country, "recargo con una línea", entitlement, v.handlingFeeCents());
         }
         assertThat(mismatches).as("países cuyo importe no cuadra").isEmpty();
@@ -348,16 +349,16 @@ class CustomsDutyIT extends BaseIntegration {
         List<String> mismatches = new ArrayList<>();
         for (Map<String, Object> rule : rulesWithThreshold()) {
             String country = (String) rule.get("country_code");
-            int umbral = umbralEnCentimosUsd(rule);
+            int threshold = thresholdInUsdCents(rule);
             int entitlement = dutyPerLineInUsdCents(rule);
 
-            CustomsValuation v = valuation.valuate(country, umbral, 0, List.of(new DutyParcel(umbral, 1)));
+            CustomsValuation v = valuation.valuate(country, threshold, 0, List.of(new DutyParcel(threshold, 1)));
 
             note(mismatches, country, "umbral exacto debía quedar dentro", false, v.deMinimisExceeded());
             // Fiscalmente está DENTRO —«does not exceed»— y aun así el pedido puede no venderse: el
             // transportista rechaza «igual o mayor» que SU tope, y el borde exacto es justo el caso que
             // su condición nombra. Una cosa es que no haya que pagar impuestos y otra que alguien lo lleve.
-            note(mismatches, country, "bloqueo en el umbral exacto", carrierRejects(rule, umbral), v.blocked());
+            note(mismatches, country, "bloqueo en el umbral exacto", carrierRejects(rule, threshold), v.blocked());
             note(mismatches, country, "recargo en el umbral exacto", entitlement, v.handlingFeeCents());
         }
         assertThat(mismatches).as("países cuyo borde exacto no cuadra").isEmpty();
@@ -369,9 +370,10 @@ class CustomsDutyIT extends BaseIntegration {
         List<String> mismatches = new ArrayList<>();
         for (Map<String, Object> rule : rulesWithThreshold()) {
             String country = (String) rule.get("country_code");
-            int umbral = umbralEnCentimosUsd(rule);
+            int threshold = thresholdInUsdCents(rule);
 
-            CustomsValuation v = valuation.valuate(country, umbral + 1, 0, List.of(new DutyParcel(umbral + 1, 1)));
+            CustomsValuation v = valuation.valuate(country, threshold + 1, 0,
+                    List.of(new DutyParcel(threshold + 1, 1)));
 
             note(mismatches, country, "umbral+1 debía quedar fuera", true, v.deMinimisExceeded());
             // Todas las reglas con umbral quedaron en BLOCK (migración v100/v101): la línea contratada no
@@ -387,7 +389,7 @@ class CustomsDutyIT extends BaseIntegration {
     @Test
     @DisplayName("El umbral de la UE son 16.304 céntimos USD (150 EUR a 0,92) y el borde está ahí")
     void theEuThresholdIsSixteenThousandThreeHundredAndFour() {
-        assertThat(aCentimosUsd(new BigDecimal("150.00"), "EUR")).isEqualTo(16304);
+        assertThat(toUsdCents(new BigDecimal("150.00"), "EUR")).isEqualTo(16304);
 
         assertThat(valuation.valuate("FR", 16304, 0, List.of(new DutyParcel(16304, 1))).deMinimisExceeded()).isFalse();
         assertThat(valuation.valuate("FR", 16305, 0, List.of(new DutyParcel(16305, 1))).deMinimisExceeded()).isTrue();
@@ -398,17 +400,17 @@ class CustomsDutyIT extends BaseIntegration {
     void aThresholdInAnotherCurrencyIsEvaluatedInItsLegalCurrency() {
         // 20 CAD ÷ 1,36 = 14,705882… → 14,7059 USD → 1.470,59 céntimos → 1.471 (HALF_UP). El redondeo del
         // borde importa: con truncamiento serían 1.470 y un pedido de 1.471 se bloquearía sin motivo.
-        assertThat(aCentimosUsd(new BigDecimal("20.00"), "CAD")).isEqualTo(1471);
+        assertThat(toUsdCents(new BigDecimal("20.00"), "CAD")).isEqualTo(1471);
         assertThat(valuation.valuate("CA", 1471, 0, List.of(new DutyParcel(1471, 1))).deMinimisExceeded()).isFalse();
         assertThat(valuation.valuate("CA", 1472, 0, List.of(new DutyParcel(1472, 1))).blocked()).isTrue();
 
         // Suiza: 62 CHF ÷ 0,91 = 68,1319 USD → 6.813 céntimos.
-        assertThat(aCentimosUsd(new BigDecimal("62.00"), "CHF")).isEqualTo(6813);
+        assertThat(toUsdCents(new BigDecimal("62.00"), "CHF")).isEqualTo(6813);
         assertThat(valuation.valuate("CH", 6813, 0, List.of(new DutyParcel(6813, 1))).deMinimisExceeded()).isFalse();
         assertThat(valuation.valuate("CH", 6814, 0, List.of(new DutyParcel(6814, 1))).deMinimisExceeded()).isTrue();
 
         // Reino Unido: 135 GBP ÷ 0,79 = 170,8861 USD → 17.089 céntimos. Y NO lleva el derecho de 5 EUR.
-        assertThat(aCentimosUsd(new BigDecimal("135.00"), "GBP")).isEqualTo(17089);
+        assertThat(toUsdCents(new BigDecimal("135.00"), "GBP")).isEqualTo(17089);
         CustomsValuation uk = valuation.valuate("GB", 17089, 0, List.of(new DutyParcel(17089, 1)));
         assertThat(uk.deMinimisExceeded()).isFalse();
         assertThat(uk.handlingFeeCents()).isZero();
@@ -427,7 +429,7 @@ class CustomsDutyIT extends BaseIntegration {
         // FUERA. No es un fallo: es que el borde está en euros y el cobro en dólares. Queda documentado
         // para que nadie lo lea como una regresión cuando cambie la cotización del día.
         currencies.overrideRate("EUR", new BigDecimal("0.95"));
-        assertThat(aCentimosUsd(new BigDecimal("150.00"), "EUR")).isEqualTo(15789);
+        assertThat(toUsdCents(new BigDecimal("150.00"), "EUR")).isEqualTo(15789);
         assertThat(valuation.valuate("ES", 16000, 0, List.of(new DutyParcel(16000, 1))).deMinimisExceeded()).isTrue();
         // Y con cualquiera de las dos cotizaciones el transportista ya lo había rechazado por su cuenta:
         // 160 USD supera sus 155 USD. Que el pedido no se pueda vender no depende de la tasa del día.
@@ -488,9 +490,9 @@ class CustomsDutyIT extends BaseIntegration {
         List<String> mismatches = new ArrayList<>();
         for (String country : UE_27) {
             CustomsValuation one = valuation.valuate(country, 5000, 0, List.of(new DutyParcel(5000, 1)));
-            CustomsValuation tres = valuation.valuate(country, 5000, 0, List.of(new DutyParcel(5000, 3)));
+            CustomsValuation three = valuation.valuate(country, 5000, 0, List.of(new DutyParcel(5000, 3)));
             note(mismatches, country, "una partida", 543, one.handlingFeeCents());
-            note(mismatches, country, "tres partidas", dutyOf(3), tres.handlingFeeCents());
+            note(mismatches, country, "tres partidas", dutyOf(3), three.handlingFeeCents());
         }
         assertThat(mismatches).as("países de la UE con importe incorrecto").isEmpty();
 
@@ -567,8 +569,8 @@ class CustomsDutyIT extends BaseIntegration {
         // le cobran al consumidor en la venta son contraprestación y forman parte de la base. IVA =
         // (10.000 + 500 + arancel) × 21 %. Hasta el 9-dic-2026 el arancel quedaba fuera y se cobraban
         // 2,28 $ de IVA de menos en este pedido. Ver docs/aduana/BASE-IVA-UE-2026-12-09.md.
-        assertThat(t.taxCents()).isEqualTo(ivaAl21(10_000 + 500 + dutyOf(2)));
-        assertThat(t.totalCents(10_000)).isEqualTo(10_000 + 500 + dutyOf(2) + ivaAl21(10_000 + 500 + dutyOf(2)));
+        assertThat(t.taxCents()).isEqualTo(vatAt21(10_000 + 500 + dutyOf(2)));
+        assertThat(t.totalCents(10_000)).isEqualTo(10_000 + 500 + dutyOf(2) + vatAt21(10_000 + 500 + dutyOf(2)));
     }
 
     @Test
@@ -602,9 +604,9 @@ class CustomsDutyIT extends BaseIntegration {
         int entitlement = dutyOf(3); // 3 partidas = 15,00 EUR, convertidos una sola vez
         assertThat(previousOne.customsHandlingCents()).isEqualTo(entitlement);
         assertThat(previousOne.shippingCents()).isEqualTo(349 + entitlement);
-        assertThat(previousOne.taxCents()).isEqualTo(ivaAl21(7_777 + 349 + entitlement));
+        assertThat(previousOne.taxCents()).isEqualTo(vatAt21(7_777 + 349 + entitlement));
         assertThat(previousOne.totalCents(7_777))
-                .isEqualTo(7_777 + 349 + entitlement + ivaAl21(7_777 + 349 + entitlement));
+                .isEqualTo(7_777 + 349 + entitlement + vatAt21(7_777 + 349 + entitlement));
     }
 
     @Test
@@ -654,7 +656,7 @@ class CustomsDutyIT extends BaseIntegration {
         assertThat(parcels).hasSize(2);
         assertThat(parcels.stream().mapToInt(DutyParcel::valueCents).sum()).isEqualTo(21_000);
         assertThat(parcels).allMatch(b -> b.valueCents() <= 15_500);
-        assertThat(parcels).allMatch(b -> b.valueCents() < aCentimosUsd(new BigDecimal("150.00"), "EUR"));
+        assertThat(parcels).allMatch(b -> b.valueCents() < toUsdCents(new BigDecimal("150.00"), "EUR"));
     }
 
     /* ==================================================================================
@@ -691,9 +693,9 @@ class CustomsDutyIT extends BaseIntegration {
      * 1,033 USD, el que manda de hecho es el de 155 USD.
      */
     private int carrierLimitInUsdCents(Map<String, Object> rule) {
-        int principal = aCentimosUsd((BigDecimal) rule.get("carrier_max_amount"),
+        int principal = toUsdCents((BigDecimal) rule.get("carrier_max_amount"),
                 (String) rule.get("carrier_max_currency"));
-        int alternative = aCentimosUsd((BigDecimal) rule.get("carrier_max_alt_amount"),
+        int alternative = toUsdCents((BigDecimal) rule.get("carrier_max_alt_amount"),
                 (String) rule.get("carrier_max_alt_currency"));
         if (principal <= 0) {
             return Math.max(0, alternative);
@@ -705,30 +707,30 @@ class CustomsDutyIT extends BaseIntegration {
     }
 
     /** ¿Rechaza el transportista ese valor declarado? Su condición es «igual o mayor», no «mayor». */
-    private boolean carrierRejects(Map<String, Object> rule, int valorCentimosUsd) {
+    private boolean carrierRejects(Map<String, Object> rule, int valueUsdCents) {
         int limit = carrierLimitInUsdCents(rule);
-        return limit > 0 && valorCentimosUsd >= limit;
+        return limit > 0 && valueUsdCents >= limit;
     }
 
-    private int umbralEnCentimosUsd(Map<String, Object> rule) {
-        return aCentimosUsd((BigDecimal) rule.get("de_minimis_amount"), (String) rule.get("de_minimis_currency"));
+    private int thresholdInUsdCents(Map<String, Object> rule) {
+        return toUsdCents((BigDecimal) rule.get("de_minimis_amount"), (String) rule.get("de_minimis_currency"));
     }
 
     /**
      * El derecho de N partidas en céntimos USD: 5 EUR × N, convertidos UNA vez (13-dic-2026). Convertir una
      * partida y multiplicar arrastraba el redondeo: tres partidas salían 1629 céntimos, que son 14,99 EUR.
      */
-    private static int ivaAl21(int baseCents) {
+    private static int vatAt21(int baseCents) {
         return BigDecimal.valueOf(baseCents).multiply(new BigDecimal("0.21")).setScale(0, RoundingMode.HALF_UP)
                 .intValue();
     }
 
     private int dutyOf(int tariffLines) {
-        return aCentimosUsd(new BigDecimal("5.00").multiply(BigDecimal.valueOf(tariffLines)), "EUR");
+        return toUsdCents(new BigDecimal("5.00").multiply(BigDecimal.valueOf(tariffLines)), "EUR");
     }
 
     private int dutyPerLineInUsdCents(Map<String, Object> rule) {
-        return aCentimosUsd((BigDecimal) rule.get("per_article_fee_amount"),
+        return toUsdCents((BigDecimal) rule.get("per_article_fee_amount"),
                 (String) rule.get("per_article_fee_currency"));
     }
 
@@ -737,7 +739,7 @@ class CustomsDutyIT extends BaseIntegration {
      * dividir por la tasa con 4 decimales (HALF_UP) y pasar a céntimos con otro HALF_UP. Una divisa que no
      * esté en {@code currency_rate} se interpreta como si ya viniera en dólares.
      */
-    private int aCentimosUsd(BigDecimal amount, String currency) {
+    private int toUsdCents(BigDecimal amount, String currency) {
         if (amount == null || amount.signum() <= 0) {
             return 0;
         }
@@ -772,8 +774,8 @@ class CustomsDutyIT extends BaseIntegration {
         }
     }
 
-    private static int integer(Object valor) {
-        return valor == null ? 0 : ((Number) valor).intValue();
+    private static int integer(Object value) {
+        return value == null ? 0 : ((Number) value).intValue();
     }
 
     /**

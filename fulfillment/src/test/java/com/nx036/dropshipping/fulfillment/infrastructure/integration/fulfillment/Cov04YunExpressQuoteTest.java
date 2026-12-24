@@ -244,12 +244,12 @@ class Cov04YunExpressQuoteTest {
         // con el carrito lleno. Pasó en preproducción el 16-oct-2026.
         spainZone();
         CarrierRateService rates = mock(CarrierRateService.class);
-        CarrierRateEntity fila = CarrierRateEntity.builder().channelCode("FZZXR").countryCode("ES").upToGrams(2_000)
+        CarrierRateEntity row = CarrierRateEntity.builder().channelCode("FZZXR").countryCode("ES").upToGrams(2_000)
                 .registrationRmb(new BigDecimal("18.00")).pricePerKgRmb(new BigDecimal("69.00")).minGrams(0)
                 .stepGrams(0).deviationRmb(BigDecimal.ZERO).channelName("Ropa").minDays(4).maxDays(14).active(true)
                 .build();
         when(rates.channelsOf(YUN_NAME, "ES")).thenReturn(List.of("FZZXR"));
-        when(rates.rateFor(YUN_NAME, "FZZXR", "ES", 250)).thenReturn(Optional.of(fila));
+        when(rates.rateFor(YUN_NAME, "FZZXR", "ES", 250)).thenReturn(Optional.of(row));
         when(rates.freightRmb(YUN_NAME, "FZZXR", "ES", 250)).thenReturn(Optional.of(new BigDecimal("35.25")));
         YunExpressFulfillmentService withTable = new YunExpressFulfillmentService(zoneRepository, client,
                 customsValuation, new CustomsDutyLinesService(null), null, currencyRateService, new MockEnvironment(),

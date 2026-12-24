@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class BoundedBodyTest {
 
-    private final CountDownLatch fin = new CountDownLatch(1);
+    private final CountDownLatch end = new CountDownLatch(1);
     private final HttpClient client = HttpClient.newHttpClient();
     private HttpServer server;
 
@@ -50,7 +50,7 @@ class BoundedBodyTest {
             output.write('a');
             output.flush();
             try {
-                fin.await(30, TimeUnit.SECONDS);
+                end.await(30, TimeUnit.SECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -61,7 +61,7 @@ class BoundedBodyTest {
 
     @AfterEach
     void forTarget() {
-        fin.countDown();
+        end.countDown();
         server.stop(0);
     }
 
@@ -80,12 +80,12 @@ class BoundedBodyTest {
 
     @Test
     void aBodyThatNeverFinishesArrivingTimesOut() {
-        long antes = System.nanoTime();
+        long before = System.nanoTime();
 
         assertThatThrownBy(() -> client.send(request("/atascado"), BoundedBody.text(1_000, Duration.ofMillis(300))))
                 .isInstanceOf(IOException.class);
 
-        assertThat(Duration.ofNanos(System.nanoTime() - antes)).isLessThan(Duration.ofSeconds(10));
+        assertThat(Duration.ofNanos(System.nanoTime() - before)).isLessThan(Duration.ofSeconds(10));
     }
 
     private HttpRequest request(String path) {

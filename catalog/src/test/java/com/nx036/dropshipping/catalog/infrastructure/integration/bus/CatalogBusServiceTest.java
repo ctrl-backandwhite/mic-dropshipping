@@ -212,8 +212,8 @@ class CatalogBusServiceTest {
 
     /** Categoría hoja con su padre y sus traducciones. */
     private CategoryEntity category() {
-        CategoryEntity padre = CategoryEntity.builder().slug("moda-mujer").active(true).build();
-        CategoryEntity c = CategoryEntity.builder().slug("moda-mujer-abrigos").nameZh("大衣").active(true).parent(padre)
+        CategoryEntity parent = CategoryEntity.builder().slug("moda-mujer").active(true).build();
+        CategoryEntity c = CategoryEntity.builder().slug("moda-mujer-abrigos").nameZh("大衣").active(true).parent(parent)
                 .build();
         c.setTranslations(
                 List.of(CategoryTranslationEntity.builder().category(c).language("es").name("Abrigos").build(),

@@ -61,7 +61,7 @@ class ImageCompressorReencodeTest {
 
         // Girada: 100 de ancho por 200 de alto, y el rojo —que estaba a la izquierda— queda ARRIBA.
         assertThat(output.width()).isEqualTo(100);
-        assertThat(output.alto()).isEqualTo(200);
+        assertThat(output.height()).isEqualTo(200);
         BufferedImage read = ImageIO.read(new ByteArrayInputStream(output.data()));
         assertThat(read.getWidth()).isEqualTo(100);
         assertThat(read.getHeight()).isEqualTo(200);
@@ -78,19 +78,19 @@ class ImageCompressorReencodeTest {
     void shrinksLargeOnesAndDoesNotEnlargeSmallOnes() throws Exception {
         ImageCompressor.CompressedImage large = compressor.reencode(TestPhotos.jpeg(2400, 1200));
         assertThat(large.width()).isEqualTo(1600);
-        assertThat(large.alto()).isEqualTo(800);
+        assertThat(large.height()).isEqualTo(800);
 
         ImageCompressor.CompressedImage small = compressor.reencode(TestPhotos.png(120, 80));
         assertThat(small.width()).isEqualTo(120);
-        assertThat(small.alto()).isEqualTo(80);
+        assertThat(small.height()).isEqualTo(80);
         assertThat(small.kind()).isEqualTo("webp");
     }
 
     @Test
     @DisplayName("las dimensiones salen de la cabecera y no de bytes que no son imagen")
     void headerDimensions() throws Exception {
-        assertThat(compressor.dimensiones(TestPhotos.jpeg(300, 200))).containsExactly(300, 200);
-        assertThat(compressor.dimensiones(TestPhotos.text("<svg/>"))).isNull();
+        assertThat(compressor.dimensions(TestPhotos.jpeg(300, 200))).containsExactly(300, 200);
+        assertThat(compressor.dimensions(TestPhotos.text("<svg/>"))).isNull();
     }
 
     @Test

@@ -652,12 +652,12 @@ class CatalogFlowIT extends BaseIntegration {
     @Test
     @DisplayName("Caso borde: una fila SIN imágenes se rechaza con su motivo y no entra en el catálogo")
     void bulkRowWithoutImages() {
-        String fila = """
+        String row = """
                 {"categorySlug":"ropa","externalId":"BULK-SIN-IMG","titleEs":"Producto sin foto",
                  "price":10,"shippingCny":5,"ivaCny":1,"hsCode":"610910","weightGrams":200}
                 """;
 
-        JsonNode res = bulk("[" + fila + "]");
+        JsonNode res = bulk("[" + row + "]");
 
         assertThat(res.get("created").asInt()).isZero();
         assertThat(res.get("failed").asInt()).isEqualTo(1);
@@ -706,12 +706,12 @@ class CatalogFlowIT extends BaseIntegration {
     @Test
     @DisplayName("Caso borde: una categoría inexistente en la fila la rechaza con mensaje claro")
     void bulkNonexistentCategory() {
-        String fila = """
+        String row = """
                 {"categorySlug":"no-existe","externalId":"BULK-CAT","titleEs":"Producto",
                  "price":10,"shippingCny":5,"ivaCny":1,"hsCode":"610910","weightGrams":200,"imageUrls":["https://cdn.nx036.test/img/x.jpg"]}
                 """;
 
-        JsonNode res = bulk("[" + fila + "]");
+        JsonNode res = bulk("[" + row + "]");
 
         assertThat(res.get("failed").asInt()).isEqualTo(1);
         assertThat(res.get("errors").get(0).asText()).contains("No se ha encontrado la categoría no-existe");
@@ -791,11 +791,11 @@ class CatalogFlowIT extends BaseIntegration {
     @DisplayName("Archivado en lote: varios productos a la vez, con el recuento de resultados")
     void bulkArchiving() {
         UUID one = productId(SLUG_BOOTS);
-        UUID dos = productId(SLUG_TSHIRT);
+        UUID two = productId(SLUG_TSHIRT);
 
         JsonNode res = client.put().uri(ADMIN_CATALOG + "/products/bulk-status").header(AUTH, bearer(adminToken))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"ids\":[\"" + one + "\",\"" + dos + "\"],\"status\":\"ARCHIVED\"}").exchange()
+                .bodyValue("{\"ids\":[\"" + one + "\",\"" + two + "\"],\"status\":\"ARCHIVED\"}").exchange()
                 .expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody();
 
         assertThat(res).isNotNull();
@@ -1000,9 +1000,9 @@ class CatalogFlowIT extends BaseIntegration {
         return id;
     }
 
-    private void insertVariantValue(UUID optionId, String valueZh, String valor, String cdnImage, int position) {
+    private void insertVariantValue(UUID optionId, String valueZh, String value, String cdnImage, int position) {
         jdbcTemplate.update("INSERT INTO variant_value (id, option_id, value_zh, value, image_cdn_url, position) "
-                + "VALUES (gen_random_uuid(), ?, ?, ?, ?, ?)", optionId, valueZh, valor, cdnImage, position);
+                + "VALUES (gen_random_uuid(), ?, ?, ?, ?, ?)", optionId, valueZh, value, cdnImage, position);
     }
 
     private UUID productId(String slug) {

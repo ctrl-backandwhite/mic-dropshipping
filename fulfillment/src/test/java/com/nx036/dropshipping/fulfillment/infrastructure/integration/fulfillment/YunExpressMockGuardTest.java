@@ -67,7 +67,7 @@ class YunExpressMockGuardTest {
         return service;
     }
 
-    private static Order pedido() {
+    private static Order placeOrder() {
         Order order = new Order();
         order.setId(UUID.randomUUID());
         order.setOrderNumber("NX-1784936692-7159");
@@ -82,7 +82,7 @@ class YunExpressMockGuardTest {
     @Test
     void inProductionNoWaybillIsMadeUp() {
         YunExpressFulfillmentService service = serviceOn("pro");
-        Order order = pedido();
+        Order order = placeOrder();
 
         assertThatThrownBy(() -> service.createShipment(order)).isInstanceOf(FulfillmentFailure.class)
                 .hasMessageContaining("no se generan envíos simulados");
@@ -91,7 +91,7 @@ class YunExpressMockGuardTest {
     @Test
     void notInPreproductionEither() {
         YunExpressFulfillmentService service = serviceOn("pre");
-        Order order = pedido();
+        Order order = placeOrder();
 
         assertThatThrownBy(() -> service.createShipment(order)).isInstanceOf(FulfillmentFailure.class);
     }
@@ -99,7 +99,7 @@ class YunExpressMockGuardTest {
     @Test
     void isATransientFailureSoItRecoversWhenTheServiceReturns() {
         YunExpressFulfillmentService service = serviceOn("pro");
-        Order order = pedido();
+        Order order = placeOrder();
 
         // Transitorio a propósito: si mañana se arreglan las credenciales, el envío debe salir sin que
         // nadie tenga que rehabilitarlo a mano.
@@ -122,7 +122,7 @@ class YunExpressMockGuardTest {
     void inLocalTheMockStillWorksSoTheFlowCanBeTested() {
         YunExpressFulfillmentService service = serviceOn("local");
 
-        FulfillmentResult result = service.createShipment(pedido());
+        FulfillmentResult result = service.createShipment(placeOrder());
 
         assertThat(result.trackingNumber()).startsWith("YT").endsWith("YE");
         assertThat(service.track(result.trackingNumber(), Instant.now().minusSeconds(7200), "ES").currentStatus())

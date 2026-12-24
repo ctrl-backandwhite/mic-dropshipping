@@ -70,7 +70,7 @@ class AdminSupplierPurchaseControllerTest {
 
     private static final UUID PURCHASE_ID = UUID.randomUUID();
     private static final UUID ORDER_ID = UUID.randomUUID();
-    private static final UUID COMPRADOR = UUID.randomUUID();
+    private static final UUID BUYER = UUID.randomUUID();
 
     private SupplierPurchaseEntity purchase;
 
@@ -170,11 +170,11 @@ class AdminSupplierPurchaseControllerTest {
         when(purchaseService.viewsForOrder(ORDER_ID))
                 .thenReturn(List.of(new SupplierPurchaseService.PurchaseView(purchase, "NX-1", null, 1, "Proveedor",
                         List.of(line), List.of(1), "USD", "PAID",
-                        new SupplierPurchaseService.Buyer(COMPRADOR, "Ana Ruiz", "ana@test.es", 3))));
+                        new SupplierPurchaseService.Buyer(BUYER, "Ana Ruiz", "ana@test.es", 3))));
 
         List<AdminSupplierPurchaseDtoOut> purchases = controller.forOrder(ORDER_ID).getBody();
         assertThat(purchases).first().satisfies(c -> {
-            assertThat(c.getBuyerId()).isEqualTo(COMPRADOR);
+            assertThat(c.getBuyerId()).isEqualTo(BUYER);
             assertThat(c.getBuyerName()).isEqualTo("Ana Ruiz");
             assertThat(c.getBuyerEmail()).isEqualTo("ana@test.es");
             assertThat(c.getBuyerPurchases()).isEqualTo(3);

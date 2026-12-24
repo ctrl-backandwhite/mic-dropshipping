@@ -44,8 +44,8 @@ class MirroringSettingsArriveTest {
 
         List<String> orphans = new ArrayList<>();
         for (Class<?> service : List.of(ImageMirrorService.class, VideoMirrorService.class, ImageCompressor.class)) {
-            for (Field campo : service.getDeclaredFields()) {
-                Value annotation = campo.getAnnotation(Value.class);
+            for (Field field : service.getDeclaredFields()) {
+                Value annotation = field.getAnnotation(Value.class);
                 if (annotation == null) {
                     continue;
                 }
@@ -61,7 +61,7 @@ class MirroringSettingsArriveTest {
                 // de su bloque. Basta con buscar esa clave: si no está en ningún sitio, no está.
                 String key = property.substring(property.lastIndexOf('.') + 1);
                 if (!yaml.contains(key + ":")) {
-                    orphans.add(property + "  (en " + service.getSimpleName() + "." + campo.getName() + ")");
+                    orphans.add(property + "  (en " + service.getSimpleName() + "." + field.getName() + ")");
                 }
             }
         }

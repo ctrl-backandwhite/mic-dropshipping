@@ -224,14 +224,14 @@ public class PayPalGateway implements PaymentGateway {
         return captureField(captureResponse, STATUS);
     }
 
-    private static String captureField(Map<String, Object> captureResponse, String campo) {
+    private static String captureField(Map<String, Object> captureResponse, String field) {
         // El aviso de captura (webhook) trae la captura suelta; la respuesta de la API, dentro de la orden.
         Object cap = child(child(child(child(child(captureResponse, "purchase_units"), 0), "payments"), "captures"), 0);
         if (cap == null) {
             cap = child(captureResponse, "webhook_capture");
         }
-        Object valor = child(cap, campo);
-        return valor == null ? null : String.valueOf(valor);
+        Object value = child(cap, field);
+        return value == null ? null : String.valueOf(value);
     }
 
     /** Orden a la que pertenece un aviso: la suya en los de captura, el propio recurso en los demás. */
@@ -240,11 +240,11 @@ public class PayPalGateway implements PaymentGateway {
         return String.valueOf(order != null ? order : child(resource, "id"));
     }
 
-    private static Object child(Object padre, Object key) {
-        if (padre instanceof Map<?, ?> map) {
+    private static Object child(Object parent, Object key) {
+        if (parent instanceof Map<?, ?> map) {
             return map.get(key);
         }
-        if (padre instanceof List<?> list && key instanceof Integer i && i < list.size()) {
+        if (parent instanceof List<?> list && key instanceof Integer i && i < list.size()) {
             return list.get(i);
         }
         return null;

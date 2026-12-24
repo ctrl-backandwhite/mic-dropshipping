@@ -97,7 +97,7 @@ class InvoiceVoidedAndEmailsTest {
                 mock(VariantLabel.class), mock(CountryTaxService.class));
     }
 
-    private static Order pedido(OrderStatus status) {
+    private static Order placeOrder(OrderStatus status) {
         return Order.builder().id(ORDER_ID).orderNumber("NX-100").currency("EUR").status(status).shippingCents(500)
                 .taxCents(210)
                 .items(List.of(OrderItem.builder().unitPriceCents(4000).quantity(2).titleSnapshot("Blazer de mujer")
@@ -116,8 +116,8 @@ class InvoiceVoidedAndEmailsTest {
     void cancelledOrderInvoiceSaysCancelledWithRefundLine() {
         paidWith("CARD", null);
 
-        Map<String, Object> m = invoices.model(pedido(OrderStatus.CANCELLED), "es", null);
-        String html = invoices.renderHtml(pedido(OrderStatus.CANCELLED), "es", null);
+        Map<String, Object> m = invoices.model(placeOrder(OrderStatus.CANCELLED), "es", null);
+        String html = invoices.renderHtml(placeOrder(OrderStatus.CANCELLED), "es", null);
 
         assertThat(m).containsEntry("statusLabel", "Cancelada").containsEntry("statusTone", "void");
         assertThat((String) m.get("refundLine")).startsWith("Reembolsado el 19/11/2026").contains("Tarjeta")
@@ -131,7 +131,7 @@ class InvoiceVoidedAndEmailsTest {
     void refundedOrderInvoiceSaysRefundedAndDestinationFollowsTheCharge() {
         paidWith("PAYPAL", null);
 
-        Map<String, Object> m = invoices.model(pedido(OrderStatus.REFUNDED), "en", null);
+        Map<String, Object> m = invoices.model(placeOrder(OrderStatus.REFUNDED), "en", null);
 
         assertThat(m).containsEntry("statusLabel", "Refunded").containsEntry("statusTone", "void");
         assertThat((String) m.get("refundLine")).startsWith("Refunded on 19/11/2026").contains("PayPal");
@@ -141,14 +141,14 @@ class InvoiceVoidedAndEmailsTest {
     void walletRefundNamesTheWallet() {
         paidWith("WALLET", null);
 
-        assertThat((String) invoices.model(pedido(OrderStatus.CANCELLED), "es", null).get("refundLine"))
+        assertThat((String) invoices.model(placeOrder(OrderStatus.CANCELLED), "es", null).get("refundLine"))
                 .contains("Billetera");
     }
 
     @Test
     void refundDateFallsBackToTheRefundedPaymentWhenTheOrderHasNoCancelledAt() {
         paidWith("CARD", Instant.parse("2026-11-20T09:00:00Z"));
-        Order o = pedido(OrderStatus.REFUNDED);
+        Order o = placeOrder(OrderStatus.REFUNDED);
         o.setCancelledAt(null);
 
         assertThat((String) invoices.model(o, "es", null).get("refundLine")).contains("20/11/2026");
@@ -158,16 +158,16 @@ class InvoiceVoidedAndEmailsTest {
     void cancelledOrderThatWasNeverChargedHasNoRefundLine() {
         when(charges.findCharge(ORDER_ID)).thenReturn(Optional.empty());
 
-        Map<String, Object> m = invoices.model(pedido(OrderStatus.CANCELLED), "es", null);
+        Map<String, Object> m = invoices.model(placeOrder(OrderStatus.CANCELLED), "es", null);
 
         assertThat(m).containsEntry("statusLabel", "Cancelada").containsEntry("refundLine", null);
-        assertThat(invoices.renderHtml(pedido(OrderStatus.CANCELLED), "es", null)).doesNotContain("Reembolsado el");
+        assertThat(invoices.renderHtml(placeOrder(OrderStatus.CANCELLED), "es", null)).doesNotContain("Reembolsado el");
     }
 
     @Test
     void paidAndPendingInvoicesStayAsTheyWere() {
-        Map<String, Object> paid = invoices.model(pedido(OrderStatus.PAID), "es", null);
-        Map<String, Object> pending = invoices.model(pedido(OrderStatus.AWAITING_PAYMENT), "es", null);
+        Map<String, Object> paid = invoices.model(placeOrder(OrderStatus.PAID), "es", null);
+        Map<String, Object> pending = invoices.model(placeOrder(OrderStatus.AWAITING_PAYMENT), "es", null);
 
         assertThat(paid).containsEntry("statusLabel", "Pagada").containsEntry("statusTone", "paid")
                 .containsEntry("refundLine", null);
@@ -179,7 +179,8 @@ class InvoiceVoidedAndEmailsTest {
     @Test
     void forwardedOrderIsStampedAsPaid() {
         // Antes FORWARDED no estaba entre los estados «pagados» y su factura decía Pendiente.
-        assertThat(invoices.model(pedido(OrderStatus.FORWARDED), "es", null)).containsEntry("statusLabel", "Pagada");
+        assertThat(invoices.model(placeOrder(OrderStatus.FORWARDED), "es", null)).containsEntry("statusLabel",
+                "Pagada");
     }
 
     @ParameterizedTest
@@ -202,7 +203,7 @@ class InvoiceVoidedAndEmailsTest {
     void thePdfOfACancelledOrderIsAValidPdfSayingCancelled() throws IOException {
         paidWith("CARD", null);
 
-        byte[] pdf = invoices.renderPdf(pedido(OrderStatus.CANCELLED), "es", "EUR");
+        byte[] pdf = invoices.renderPdf(placeOrder(OrderStatus.CANCELLED), "es", "EUR");
 
         assertThat(new String(pdf, 0, 4, StandardCharsets.US_ASCII)).isEqualTo("%PDF");
         assertThat(text(pdf)).containsIgnoringCase("Cancelada").contains("Reembolsado el 19/11/2026");
@@ -214,7 +215,7 @@ class InvoiceVoidedAndEmailsTest {
         return service;
     }
 
-    private EmailQueueService cola(OutboundEmailRepository repo) {
+    private EmailQueueService queue(OutboundEmailRepository repo) {
         when(repo.save(any(OutboundEmailEntity.class))).thenAnswer(i -> i.getArgument(0));
         return new EmailQueueService(repo, mock(JavaMailSender.class), engine, mock(ObjectStorageService.class),
                 new ObjectMapper());
@@ -223,9 +224,9 @@ class InvoiceVoidedAndEmailsTest {
     @Test
     void thePaymentEmailCarriesTheInvoicePdfAsPaid() throws IOException {
         OutboundEmailRepository repo = mock(OutboundEmailRepository.class);
-        OrderEmailService service = emailService(cola(repo));
+        OrderEmailService service = emailService(queue(repo));
 
-        service.paymentConfirmed(pedido(OrderStatus.PAID), "buyer@x.com", "es", "CARD", "EUR");
+        service.paymentConfirmed(placeOrder(OrderStatus.PAID), "buyer@x.com", "es", "CARD", "EUR");
 
         OutboundEmailEntity sent = saved(repo);
         assertThat(sent.getAttachmentFilename()).isEqualTo("factura-NX-100.pdf");
@@ -239,9 +240,9 @@ class InvoiceVoidedAndEmailsTest {
     void theRefundEmailCarriesTheSameInvoiceAlreadyCancelled() throws IOException {
         paidWith("CARD", null);
         OutboundEmailRepository repo = mock(OutboundEmailRepository.class);
-        OrderEmailService service = emailService(cola(repo));
+        OrderEmailService service = emailService(queue(repo));
 
-        service.refunded(pedido(OrderStatus.CANCELLED), "buyer@x.com", "es", false, "EUR", "CARD");
+        service.refunded(placeOrder(OrderStatus.CANCELLED), "buyer@x.com", "es", false, "EUR", "CARD");
 
         OutboundEmailEntity sent = saved(repo);
         assertThat(sent.getTemplate()).isEqualTo("emails/notification");
@@ -254,9 +255,9 @@ class InvoiceVoidedAndEmailsTest {
     void theRefundEmailOfARefundedOrderCarriesItAsRefunded() throws IOException {
         paidWith("WALLET", null);
         OutboundEmailRepository repo = mock(OutboundEmailRepository.class);
-        OrderEmailService service = emailService(cola(repo));
+        OrderEmailService service = emailService(queue(repo));
 
-        service.refunded(pedido(OrderStatus.REFUNDED), "buyer@x.com", "es", true, "EUR", "WALLET");
+        service.refunded(placeOrder(OrderStatus.REFUNDED), "buyer@x.com", "es", true, "EUR", "WALLET");
 
         assertThat(text(saved(repo).getAttachmentBytes())).containsIgnoringCase("Reembolsada");
     }
@@ -267,12 +268,12 @@ class InvoiceVoidedAndEmailsTest {
         Mockito.doThrow(new IllegalStateException("PDF roto")).when(broken).renderPdf(any(Order.class), anyString(),
                 anyString());
         OutboundEmailRepository repo = mock(OutboundEmailRepository.class);
-        OrderEmailService service = new OrderEmailService(cola(repo), broken, mock(OrderWaybills.class));
+        OrderEmailService service = new OrderEmailService(queue(repo), broken, mock(OrderWaybills.class));
         ReflectionTestUtils.setField(service, "baseUrl", "https://pre.nx036.com");
         paidWith("CARD", null);
 
-        service.paymentConfirmed(pedido(OrderStatus.PAID), "buyer@x.com", "es", "CARD", "EUR");
-        service.refunded(pedido(OrderStatus.CANCELLED), "buyer@x.com", "es", false, "EUR", "CARD");
+        service.paymentConfirmed(placeOrder(OrderStatus.PAID), "buyer@x.com", "es", "CARD", "EUR");
+        service.refunded(placeOrder(OrderStatus.CANCELLED), "buyer@x.com", "es", false, "EUR", "CARD");
 
         ArgumentCaptor<OutboundEmailEntity> cap = ArgumentCaptor.forClass(OutboundEmailEntity.class);
         verify(repo, Mockito.times(2)).save(cap.capture());
@@ -285,7 +286,7 @@ class InvoiceVoidedAndEmailsTest {
     @Test
     void theQueueKeepsReplyToInlineImagesAndAttachmentAtTheSameTime() {
         OutboundEmailRepository repo = mock(OutboundEmailRepository.class);
-        EmailQueueService queue = cola(repo);
+        EmailQueueService queue = queue(repo);
 
         queue.enqueue("a@x.com", "soporte@x.com", "Asunto", "emails/notification",
                 Map.of("title", "T", "bodyHtml", "<p>x</p>"), Map.of("img-1", "http://storage/a.jpg"),

@@ -230,15 +230,15 @@ class PurchaseEndToEndIT extends BaseIntegration {
         UUID orderId = UUID.fromString(order.get("id").asText());
 
         assertThat(order.get("status").asText()).isEqualTo(OrderStatus.PAID.name());
-        assertThat(centimos(order, "subtotal")).isEqualTo(SUBTOTAL_CENTS);
-        assertThat(centimos(order, "shipping"))
+        assertThat(cents(order, "subtotal")).isEqualTo(SUBTOTAL_CENTS);
+        assertThat(cents(order, "shipping"))
                 .as("en el PEDIDO el envío es solo el porte: el arancel va en su propia línea, no dentro")
                 .isEqualTo(CHOSEN_FREIGHT);
-        assertThat(centimos(order, "customsDuty"))
+        assertThat(cents(order, "customsDuty"))
                 .as("y el arancel se devuelve aparte, para que el desglose no tenga que deducirlo")
                 .isEqualTo(DUTY_CENTS);
-        assertThat(centimos(order, "tax")).isEqualTo(IVA_CENTS);
-        assertThat(centimos(order, "total")).isEqualTo(TOTAL_CENTS);
+        assertThat(cents(order, "tax")).isEqualTo(IVA_CENTS);
+        assertThat(cents(order, "total")).isEqualTo(TOTAL_CENTS);
         assertThat(intOf("SELECT customs_duty_cents FROM customer_order WHERE id = ?", orderId))
                 .as("el arancel se guarda aparte para que la factura pueda desglosar lo que se cobró")
                 .isEqualTo(DUTY_CENTS);
@@ -251,9 +251,9 @@ class PurchaseEndToEndIT extends BaseIntegration {
                 .contains("Factura " + order.get("orderNumber").asText());
 
         // 4 · El administrador ve en su cola qué hay que comprarle al proveedor.
-        JsonNode cola = purchaseQueue();
-        assertThat(cola).hasSize(1);
-        JsonNode purchase = cola.get(0);
+        JsonNode queue = purchaseQueue();
+        assertThat(queue).hasSize(1);
+        JsonNode purchase = queue.get(0);
         assertThat(purchase.get("orderId").asText()).isEqualTo(orderId.toString());
         assertThat(purchase.get("status").asText()).isEqualTo("PENDING");
         assertThat(purchase.get("items").get(0).get("quantity").asInt()).isEqualTo(UNITS);
@@ -333,7 +333,7 @@ class PurchaseEndToEndIT extends BaseIntegration {
         assertThat(finalSheet.get("status").asText()).isEqualTo(OrderStatus.DELIVERED.name());
         assertThat(finalSheet.get("trackingNumber").asText()).isEqualTo(WAYBILL);
         assertThat(finalSheet.get("trackingCarrier").asText()).isEqualTo(CARRIER);
-        assertThat(centimos(finalSheet, "total"))
+        assertThat(cents(finalSheet, "total"))
                 .as("el total de la ficha sigue siendo el que se cobró el día de la compra").isEqualTo(TOTAL_CENTS);
 
         JsonNode tracking = myTracking(orderId);
@@ -550,8 +550,8 @@ class PurchaseEndToEndIT extends BaseIntegration {
     }
 
     private int intOf(String sql, UUID id) {
-        Integer valor = jdbcTemplate.queryForObject(sql, Integer.class, id);
-        return valor == null ? 0 : valor;
+        Integer value = jdbcTemplate.queryForObject(sql, Integer.class, id);
+        return value == null ? 0 : value;
     }
 
     /** Asuntos de los correos encolados para el cliente, en orden. */
@@ -599,10 +599,10 @@ class PurchaseEndToEndIT extends BaseIntegration {
                 + " VALUES (?, ?, 'USER', true, 'es', now(), now())", id, email);
     }
 
-    private void creditWallet(UUID id, long centimos) {
+    private void creditWallet(UUID id, long cents) {
         jdbcTemplate.update("INSERT INTO wallet (id, user_id, balance_usd_cents, hold_usd_cents,"
                 + " currency_default, status, created_at, updated_at)"
-                + " VALUES (gen_random_uuid(), ?, ?, 0, 'USD', 'ACTIVE', now(), now())", id, centimos);
+                + " VALUES (gen_random_uuid(), ?, ?, 0, 'USD', 'ACTIVE', now(), now())", id, cents);
     }
 
     /**
@@ -680,10 +680,10 @@ class PurchaseEndToEndIT extends BaseIntegration {
         }
     }
 
-    private static int centimos(JsonNode node, String campo) {
-        JsonNode valor = node.get(campo);
-        assertThat(valor).as("falta el campo monetario «%s» en la respuesta: %s", campo, node).isNotNull();
-        return valor.decimalValue().movePointRight(2).setScale(0, RoundingMode.HALF_UP).intValueExact();
+    private static int cents(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        assertThat(value).as("falta el campo monetario «%s» en la respuesta: %s", field, node).isNotNull();
+        return value.decimalValue().movePointRight(2).setScale(0, RoundingMode.HALF_UP).intValueExact();
     }
 
     /** Céntimos de un importe ya formateado por el backend ("$62.29"). */

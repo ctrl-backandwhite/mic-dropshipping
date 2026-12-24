@@ -69,7 +69,7 @@ public class ProductSubsidyService {
      * Suma las bolsas de las líneas del carrito, con el país del precio de esta petición
      * ({@link PricingCountryHolder}), que es con el que se calcularon los precios de esas líneas.
      *
-     * @param lineas las líneas; admite nulas, que se ignoran
+     * @param lines las líneas; admite nulas, que se ignoran
      * @return las dos bolsas en céntimos de dólar; nunca {@code null}
      */
     public Bags bagsFor(List<Units> lines) {
@@ -79,7 +79,7 @@ public class ProductSubsidyService {
     /**
      * Suma las bolsas de las líneas del carrito.
      *
-     * @param lineas        las líneas; admite nulas, que se ignoran
+     * @param lines        las líneas; admite nulas, que se ignoran
      * @param paisDelPrecio el país con el que se pusieron los precios (el del comprador, no el del envío)
      * @return las dos bolsas en céntimos de dólar; nunca {@code null}
      */
@@ -102,10 +102,10 @@ public class ProductSubsidyService {
             shippingUsd = shippingUsd.add(aUsd(p.getShippingUserCny(), sourceCurrency).multiply(quantity));
             if (dutyInPrice) {
                 // Redondeado POR UNIDAD, como lo suma PricingService al precio de cada una.
-                dutyCents += (long) centimos(aUsd(p.getDutyUserEur(), DUTY_CURRENCY)) * line.quantity();
+                dutyCents += (long) cents(aUsd(p.getDutyUserEur(), DUTY_CURRENCY)) * line.quantity();
             }
         }
-        return new Bags(centimos(shippingUsd), Math.toIntExact(dutyCents));
+        return new Bags(cents(shippingUsd), Math.toIntExact(dutyCents));
     }
 
     /**
@@ -114,16 +114,16 @@ public class ProductSubsidyService {
      * <p>Nulo, cero o negativo cuentan como cero: un importe negativo no es una subvención al revés
      * —que le cobraría al cliente MÁS envío del cotizado—, es un dato mal metido.
      */
-    private BigDecimal aUsd(BigDecimal valor, String sourceCurrency) {
-        if (valor == null || valor.signum() <= 0) {
+    private BigDecimal aUsd(BigDecimal value, String sourceCurrency) {
+        if (value == null || value.signum() <= 0) {
             return BigDecimal.ZERO;
         }
-        BigDecimal usd = currencyService.toUsd(valor, sourceCurrency);
+        BigDecimal usd = currencyService.toUsd(value, sourceCurrency);
         return usd != null ? usd : BigDecimal.ZERO;
     }
 
     /** Un importe en dólares a céntimos, con el redondeo de siempre. */
-    private static int centimos(BigDecimal usd) {
+    private static int cents(BigDecimal usd) {
         return usd.setScale(2, RoundingMode.HALF_UP).movePointRight(2).intValueExact();
     }
 }

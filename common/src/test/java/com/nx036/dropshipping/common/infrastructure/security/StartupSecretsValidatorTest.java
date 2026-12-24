@@ -154,8 +154,8 @@ class StartupSecretsValidatorTest {
     /** Las claves de los {@code @Value} de la clase, ya sin el {@code ${...}} ni el valor por defecto. */
     private static List<String> keysReadBy(Class<?> kind) {
         List<String> keys = new ArrayList<>();
-        for (Field campo : kind.getDeclaredFields()) {
-            Value annotation = campo.getAnnotation(Value.class);
+        for (Field field : kind.getDeclaredFields()) {
+            Value annotation = field.getAnnotation(Value.class);
             if (annotation == null) {
                 continue;
             }

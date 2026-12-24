@@ -195,7 +195,7 @@ public class AdminCatalogController implements AdminCatalogApi {
     @Override
     public ResponseEntity<Map<String, Object>> imageCompressionStatus() {
         ImageMirrorService.CompressionStatus e = imageMirrorService.compressionStatus();
-        return ResponseEntity.ok(Map.of("pendientes", e.pendingOnes(), "enCola", e.enCola()));
+        return ResponseEntity.ok(Map.of("pendientes", e.pendingOnes(), "enCola", e.queued()));
     }
 
     @Override
@@ -422,15 +422,15 @@ public class AdminCatalogController implements AdminCatalogApi {
         // el de la lista; el porqué está en `CatalogUseCase.exportPage`.
         StreamingResponseBody body = out -> {
             int currentPage = 0;
-            boolean hayMas = true;
-            while (hayMas) {
+            boolean hasMore = true;
+            while (hasMore) {
                 CatalogUseCase.ProductExportBatch chunk = catalogUseCase.exportPage(currentPage, safeBatch, filter);
                 for (BulkProductDtoIn dto : chunk.items()) {
                     out.write(objectMapper.writeValueAsBytes(dto));
                     out.write('\n');
                 }
                 out.flush();
-                hayMas = chunk.hayMas();
+                hasMore = chunk.hasMore();
                 currentPage++;
             }
         };

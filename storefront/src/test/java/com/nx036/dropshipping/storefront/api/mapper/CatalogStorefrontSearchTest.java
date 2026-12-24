@@ -154,18 +154,18 @@ class CatalogStorefrontSearchTest {
     @Test
     void sortByPriceUsesTheDisplayedPriceNotTheCost() {
         ProductEntity lowCost = product("coste-bajo");
-        ProductEntity costeAlto = product("coste-alto");
+        ProductEntity highCost = product("coste-alto");
         lowCost.setBasePrice(new BigDecimal("10"));
-        costeAlto.setBasePrice(new BigDecimal("90"));
+        highCost.setBasePrice(new BigDecimal("90"));
         when(productSearchService.searchRelevantIds("botas", "es"))
-                .thenReturn(Optional.of(List.of(lowCost.getId(), costeAlto.getId())));
+                .thenReturn(Optional.of(List.of(lowCost.getId(), highCost.getId())));
         when(productRepository.searchStorefrontByIds(any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any(), any())).thenReturn(List.of(lowCost, costeAlto));
+                any(), any(), any())).thenReturn(List.of(lowCost, highCost));
         // El del coste MÁS BAJO se vende MÁS CARO (margen distinto) → ordenar por coste daría el orden inverso.
         doReturn(price(new BigDecimal("99"))).when(pricingService).priceFor(eq(lowCost));
         doReturn(summary(lowCost, new BigDecimal("99"))).when(productMapper).toSummary(eq(lowCost), anyString(), any());
-        doReturn(price(new BigDecimal("20"))).when(pricingService).priceFor(eq(costeAlto));
-        doReturn(summary(costeAlto, new BigDecimal("20"))).when(productMapper).toSummary(eq(costeAlto), anyString(),
+        doReturn(price(new BigDecimal("20"))).when(pricingService).priceFor(eq(highCost));
+        doReturn(summary(highCost, new BigDecimal("20"))).when(productMapper).toSummary(eq(highCost), anyString(),
                 any());
 
         PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 20, "es", filters("botas"),

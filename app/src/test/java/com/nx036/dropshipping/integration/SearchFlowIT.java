@@ -170,7 +170,7 @@ class SearchFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Erratas: 'zapatoss' sigue encontrando los zapatos deportivos")
-    void erratas() {
+    void typos() {
         assertThat(search("zapatoss", "es")).contains(SLUG_SHOES);
     }
 

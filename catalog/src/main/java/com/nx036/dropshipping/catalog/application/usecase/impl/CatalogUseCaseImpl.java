@@ -537,19 +537,19 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                 log.info("Imagen descartada por ser un recurso de la interfaz del proveedor: {}", img.sourceUrl());
                 continue;
             }
-            ProductImageEntity antes = mirroredOnes.get(img.sourceUrl());
+            ProductImageEntity before = mirroredOnes.get(img.sourceUrl());
             product.getImages().add(ProductImageEntity.builder().product(product).position(img.position())
                     .role(img.role() != null ? img.role() : GALLERY).sourceUrl(img.sourceUrl())
                     // Se hereda lo que costó traer: la copia en el CDN, sus medidas y su huella. Lo
                     // que NO se hereda es la posición ni el papel: esos vienen de la ficha nueva.
-                    .cdnUrl(antes != null ? antes.getCdnUrl() : null).width(antes != null ? antes.getWidth() : null)
-                    .height(antes != null ? antes.getHeight() : null).bytes(antes != null ? antes.getBytes() : null)
-                    .hash(antes != null ? antes.getHash() : null)
-                    .mirroredAt(antes != null ? antes.getMirroredAt() : null)
+                    .cdnUrl(before != null ? before.getCdnUrl() : null).width(before != null ? before.getWidth() : null)
+                    .height(before != null ? before.getHeight() : null).bytes(before != null ? before.getBytes() : null)
+                    .hash(before != null ? before.getHash() : null)
+                    .mirroredAt(before != null ? before.getMirroredAt() : null)
                     // Y que ya está comprimida: sin esto, cada reenvío volvía a comprimir la comprimida —con
                     // pérdida, así que se degradaba un poco más cada vez— y le cambiaba la dirección.
-                    .compressedAt(antes != null ? antes.getCompressedAt() : null)
-                    .mirrorStatus(antes != null ? MirrorStatus.MIRRORED : MirrorStatus.PENDING).build());
+                    .compressedAt(before != null ? before.getCompressedAt() : null)
+                    .mirrorStatus(before != null ? MirrorStatus.MIRRORED : MirrorStatus.PENDING).build());
         }
     }
 
@@ -560,9 +560,9 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         // proveedor, que responde 403, hasta que el espejado volvía a pasar (PRO, 10-dic-2026).
         Map<String, String> alreadyCopied = new HashMap<>();
         for (VariantOptionEntity oldOne : product.getVariantOptions()) {
-            for (VariantValueEntity valor : oldOne.getValues()) {
-                if (valor.getImageSourceUrl() != null && valor.getImageCdnUrl() != null) {
-                    alreadyCopied.put(valor.getImageSourceUrl(), valor.getImageCdnUrl());
+            for (VariantValueEntity value : oldOne.getValues()) {
+                if (value.getImageSourceUrl() != null && value.getImageCdnUrl() != null) {
+                    alreadyCopied.put(value.getImageSourceUrl(), value.getImageCdnUrl());
                 }
             }
         }
@@ -583,10 +583,10 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                     if (CanonicalSize.isBundleOfPairs(v.valueZh())) {
                         continue;
                     }
-                    String origen = v.imageSourceUrl() != null ? v.imageSourceUrl() : mainImageUrl;
+                    String source = v.imageSourceUrl() != null ? v.imageSourceUrl() : mainImageUrl;
                     opt.getValues()
                             .add(VariantValueEntity.builder().option(opt).valueZh(v.valueZh()).position(v.position())
-                                    .imageSourceUrl(origen).imageCdnUrl(alreadyCopied.get(origen)).build());
+                                    .imageSourceUrl(source).imageCdnUrl(alreadyCopied.get(source)).build());
                 }
             }
             product.getVariantOptions().add(opt);
@@ -714,8 +714,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         if (options == null) {
             return false;
         }
-        for (String valor : options.values()) {
-            if (CanonicalSize.isBundleOfPairs(valor)) {
+        for (String value : options.values()) {
+            if (CanonicalSize.isBundleOfPairs(value)) {
                 return true;
             }
         }
@@ -1093,7 +1093,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Transactional(readOnly = true)
     public CustomsAuditView auditCustomsData(String status, int max) {
         ProductStatus filter = parseStatusTolerant(status);
-        int tope = Math.max(1, max);
+        int cap = Math.max(1, max);
         List<ProductCustomsGapView> incompleteOnes = new ArrayList<>();
         long reviewed = 0;
         long totalIncomplete = 0;
@@ -1120,7 +1120,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                         continue;
                     }
                     totalIncomplete++;
-                    if (incompleteOnes.size() < tope) {
+                    if (incompleteOnes.size() < cap) {
                         incompleteOnes.add(toCustomsGapView(p, missingOnes));
                     } else {
                         moreLeft = true;
@@ -1140,8 +1140,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     private static ProductCustomsGapView toCustomsGapView(ProductEntity p,
             List<CustomsDataCheck.CustomsField> missingOnes) {
         List<String> labels = new ArrayList<>();
-        for (CustomsDataCheck.CustomsField campo : missingOnes) {
-            labels.add(campo.label());
+        for (CustomsDataCheck.CustomsField field : missingOnes) {
+            labels.add(field.label());
         }
         return new ProductCustomsGapView(p.getId(), p.getSlug(), p.getTitleZh(), p.getExternalId(),
                 p.getStatus() != null ? p.getStatus().name() : null, labels);
@@ -1247,22 +1247,22 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public int bulkUpdateSurcharge(List<UUID> productIds, UUID categoryId, BigDecimal surchargePct) {
-        BigDecimal valor = surchargePct != null ? surchargePct : BigDecimal.ZERO;
+        BigDecimal value = surchargePct != null ? surchargePct : BigDecimal.ZERO;
         int updated;
         if (productIds != null && !productIds.isEmpty()) {
             // Recargo solo para los productos indicados.
             String in = String.join(",", java.util.Collections.nCopies(productIds.size(), "?"));
             updated = jdbcTemplate.update(
                     "UPDATE product SET surcharge_pct = ?, updated_at = now() WHERE id IN (" + in + ")",
-                    paramsWithValue(valor, productIds));
+                    paramsWithValue(value, productIds));
         } else if (categoryId != null) {
             // Recargo para toda una categoría.
             updated = jdbcTemplate.update(
-                    "UPDATE product SET surcharge_pct = ?, updated_at = now() WHERE category_id = ?", valor,
+                    "UPDATE product SET surcharge_pct = ?, updated_at = now() WHERE category_id = ?", value,
                     categoryId);
         } else {
             // Sin filtro: todo el catálogo (update masivo global).
-            updated = jdbcTemplate.update("UPDATE product SET surcharge_pct = ?, updated_at = now()", valor);
+            updated = jdbcTemplate.update("UPDATE product SET surcharge_pct = ?, updated_at = now()", value);
         }
         // El recargo es un componente del precio: los productos certificados afectados se re-anuncian al
         // bus para que el cambio llegue al destino (el export del bus lleva surcharge_pct).
@@ -1349,9 +1349,9 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     }
 
     /** Concatena el valor del recargo delante de los ids para el UPDATE ... IN (?). */
-    private Object[] paramsWithValue(BigDecimal valor, List<UUID> ids) {
+    private Object[] paramsWithValue(BigDecimal value, List<UUID> ids) {
         Object[] parameters = new Object[ids.size() + 1];
-        parameters[0] = valor;
+        parameters[0] = value;
         for (int i = 0; i < ids.size(); i++) {
             parameters[i + 1] = ids.get(i);
         }
@@ -2272,11 +2272,11 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
             @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true)})
     public void applyProductSheetFromBus(BulkProductDtoIn sheet, int eventVersion) {
-        SheetOrigin origen = SheetOrigin.fromBus(eventVersion);
-        requireCustomsAtDestination(sheet, origen);
+        SheetOrigin source = SheetOrigin.fromBus(eventVersion);
+        requireCustomsAtDestination(sheet, source);
         UUID id;
         try {
-            id = buildAndWriteProduct(sheet, supplierRepository.findAll(), origen);
+            id = buildAndWriteProduct(sheet, supplierRepository.findAll(), source);
         } catch (Exception e) {
             // Se relanza con el producto en el texto: el consumidor no confirma el mensaje y el motivo
             // llega al registro y, si se agotan los intentos, a descartes.
@@ -2295,10 +2295,10 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * <p>Se decide antes de tocar nada. Un mensaje anterior a la v4 puede no traer la partida porque la
      * completaba el perfil de la categoría; en ese caso basta con que el perfil la tenga.
      */
-    private void requireCustomsAtDestination(BulkProductDtoIn sheet, SheetOrigin origen) {
+    private void requireCustomsAtDestination(BulkProductDtoIn sheet, SheetOrigin source) {
         List<CustomsDataCheck.CustomsField> missingOnes = new ArrayList<>(
                 CustomsDataCheck.missingInProductSheet(sheet));
-        if (!origen.receivedPrevails() && missingOnes.contains(CustomsDataCheck.CustomsField.HS_CODE)
+        if (!source.receivedPrevails() && missingOnes.contains(CustomsDataCheck.CustomsField.HS_CODE)
                 && customsProfileService.resolve(sheet.getCategorySlug())
                         .filter(profile -> Texts.has(profile.getHsCode())).isPresent()) {
             missingOnes.remove(CustomsDataCheck.CustomsField.HS_CODE);
@@ -2634,7 +2634,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         return buildAndWriteProduct(r, suppliers, SheetOrigin.CARGA_MANUAL);
     }
 
-    private UUID buildAndWriteProduct(BulkProductDtoIn r, List<SupplierEntity> suppliers, SheetOrigin origen) {
+    private UUID buildAndWriteProduct(BulkProductDtoIn r, List<SupplierEntity> suppliers, SheetOrigin source) {
         CategoryEntity cat = resolveBulkCategory(r);
         // DROP-670: si la categoría define atributos obligatorios, el producto debe
         // traerlos (integridad).
@@ -2663,10 +2663,10 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         // external_id es varchar(120): con títulos largos el slug autogenerado lo
         // desbordaba.
         String externalId = BulkProductRules.externalIdOf(r, esTitle, SLUG::slugify, System.nanoTime());
-        if (!origen.esBus()) {
+        if (!source.esBus()) {
             requireCustomsOnLoad(r, externalId, cat.getSlug());
         }
-        deleteRebuiltChildRows(r, externalId, origen);
+        deleteRebuiltChildRows(r, externalId, source);
         List<IngestImage> images = ingestImagesOf(r, esTitle);
         // Ejes de variación (Color/Talla), variantes comprables y tramos de precio: se
         // derivan de la
@@ -2688,8 +2688,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         // logística
         // (vía el hook) sobre la entidad gestionada, evitando LazyInitialization.
         UUID id = catalogFillWriter.write(req, esTitle, enTitle, ptTitle, zhTitle, esDesc, r.getDescriptionEn(),
-                r.getDescriptionPt(), r.getDescriptionZh(), p -> applyLogistics(p, r, origen));
-        applyRequestedDraftStatus(id, r, origen);
+                r.getDescriptionPt(), r.getDescriptionZh(), p -> applyLogistics(p, r, source));
+        applyRequestedDraftStatus(id, r, source);
         createBulkReviews(id, r.getReviews());
         return id;
     }
@@ -2748,13 +2748,13 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * cambia (a diferencia
      * de un delete + create).
      */
-    private void deleteRebuiltChildRows(BulkProductDtoIn r, String externalId, SheetOrigin origen) {
+    private void deleteRebuiltChildRows(BulkProductDtoIn r, String externalId, SheetOrigin source) {
         if (!Texts.has(r.getExternalId())) {
             return;
         }
         productJpaRepository.findFirstByExternalId(externalId).ifPresent(existing -> {
             UUID exId = existing.getId();
-            if (origen.esBus()) {
+            if (source.esBus()) {
                 deleteOnlyWhatTheMessageCarries(exId);
                 return;
             }
@@ -2815,8 +2815,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * El writer publica como ACTIVE por defecto; sólo se degrada a DRAFT si el
      * operador lo pidió.
      */
-    private void applyRequestedDraftStatus(UUID id, BulkProductDtoIn r, SheetOrigin origen) {
-        ProductStatus order = orderStatus(r, origen);
+    private void applyRequestedDraftStatus(UUID id, BulkProductDtoIn r, SheetOrigin source) {
+        ProductStatus order = orderStatus(r, source);
         if (order == null) {
             return;
         }
@@ -2831,7 +2831,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * El estado que la ficha pide y el writer no da (publica siempre ACTIVE). En la carga manual solo
      * DRAFT; por el bus también PAUSED y ARCHIVED, porque el estado de preproducción es el que manda.
      */
-    private static ProductStatus orderStatus(BulkProductDtoIn r, SheetOrigin origen) {
+    private static ProductStatus orderStatus(BulkProductDtoIn r, SheetOrigin source) {
         if (r.getStatus() == null) {
             return null;
         }
@@ -2839,10 +2839,10 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         if ("DRAFT".equalsIgnoreCase(text)) {
             return ProductStatus.DRAFT;
         }
-        if (origen.esBus() && "PAUSED".equalsIgnoreCase(text)) {
+        if (source.esBus() && "PAUSED".equalsIgnoreCase(text)) {
             return ProductStatus.PAUSED;
         }
-        if (origen.esBus() && "ARCHIVED".equalsIgnoreCase(text)) {
+        if (source.esBus() && "ARCHIVED".equalsIgnoreCase(text)) {
             return ProductStatus.ARCHIVED;
         }
         return null;
@@ -2931,19 +2931,19 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * declarada, {@code NONE} incluida. Bus v4: no se rellena nada, porque la ficha es el estado
      * completo de preproducción y completarla con el perfil de DESTINO la haría distinta de la verificada.
      */
-    private void fillFromCategoryProfile(ProductEntity p, BulkProductDtoIn r, SheetOrigin origen) {
-        if (origen.receivedPrevails()) {
+    private void fillFromCategoryProfile(ProductEntity p, BulkProductDtoIn r, SheetOrigin source) {
+        if (source.receivedPrevails()) {
             return;
         }
         String slug = p.getCategory() != null ? p.getCategory().getSlug() : r.getCategorySlug();
-        if (origen.esBus()) {
+        if (source.esBus()) {
             customsProfileService.applyDefaults(p, slug, Texts.has(r.getBatteryType()));
         } else {
             customsProfileService.applyDefaults(p, slug);
         }
     }
 
-    private void applyLogistics(ProductEntity p, BulkProductDtoIn r, SheetOrigin origen) {
+    private void applyLogistics(ProductEntity p, BulkProductDtoIn r, SheetOrigin source) {
         // Envío e IVA (CNY): obligatorios en la carga; se suman al total SIN margen
         // (ver PricingService).
         p.setShippingCny(r.getShippingCny());
@@ -2963,28 +2963,28 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         // eso le quitaría al producto el subsidio que el titular fijó en el panel.
         BulkProductFields.applyDutySubsidy(p, r);
         // Servicios de almacén (etiquetado y reempaquetado): ausente = nulo = hereda el global.
-        BulkProductFields.applyWarehouseServices(p, r, origen);
+        BulkProductFields.applyWarehouseServices(p, r, source);
         // La categoría que 1688 declara, guardada tal cual y sin intervenir en dónde se archiva —de eso
         // se encarga la categoría propia—. Se guarda para poder AUDITAR esa decisión después: hasta
         // ahora no quedaba rastro del origen, así que revisar si un producto estaba bien clasificado
         // solo se podía hacer contra el título, el mismo dato con el que se equivocó el clasificador.
         p.setCategory1688Id(Texts.trimToNull(r.getCategory1688Id()));
         p.setCategory1688Name(Texts.trimToNull(r.getCategory1688Name()));
-        BulkProductFields.applyPackageDimensions(p, r, origen);
-        BulkProductFields.applyCustomsFields(p, r, origen);
+        BulkProductFields.applyPackageDimensions(p, r, source);
+        BulkProductFields.applyCustomsFields(p, r, source);
         // Lo que la carga no traiga (partida arancelaria, material, uso, batería y
         // medidas del paquete) se
         // completa con el perfil de la categoría: sin esos datos el envío no se puede
         // cotizar ni declarar.
-        fillFromCategoryProfile(p, r, origen);
+        fillFromCategoryProfile(p, r, source);
         BulkProductFields.applyCommercialFields(p, r);
         dropVideoIfOwnedByAnotherProduct(p);
         BulkProductFields.applyRatingBreakdown(p, r);
         // supplierSkuId + peso/dimensiones por variante (DROP-675): se emparejan por
         // SKU sobre las
         // variantes ya creadas por upsertProduct.
-        BulkProductFields.applyVariantLogistics(p, r, origen);
-        if (!origen.receivedPrevails()) {
+        BulkProductFields.applyVariantLogistics(p, r, source);
+        if (!source.receivedPrevails()) {
             BulkProductFields.completeWeights(p);
         }
         BulkProductFields.applyVariantValueTranslations(p, r);
@@ -3099,11 +3099,11 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * <p>Se exige al menos una letra o un número. Un valor como «100%» o «2» sí pasa: son datos. Un
      * «.», un «-» o un «/» no.
      */
-    private static boolean hasContent(String valor) {
-        if (!Texts.has(valor)) {
+    private static boolean hasContent(String value) {
+        if (!Texts.has(value)) {
             return false;
         }
-        return valor.codePoints().anyMatch(Character::isLetterOrDigit);
+        return value.codePoints().anyMatch(Character::isLetterOrDigit);
     }
 
     private void replaceProductSpecifications(ProductEntity p, BulkProductDtoIn r) {
@@ -3316,9 +3316,9 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     private UUID supplierByName(String name) {
         Optional<SupplierEntity> withThatName = supplierRepository.findFirstByNameIgnoreCase(name);
         if (withThatName.isEmpty() && hasChinese(name)) {
-            String latino = ChineseRomanizer.company(name);
-            withThatName = supplierRepository.findByNameZh(name).stream().findFirst().or(
-                    () -> supplierRepository.findFirstByNameIgnoreCase(latino).filter(s -> !Texts.has(s.getNameZh())));
+            String latinName = ChineseRomanizer.company(name);
+            withThatName = supplierRepository.findByNameZh(name).stream().findFirst().or(() -> supplierRepository
+                    .findFirstByNameIgnoreCase(latinName).filter(s -> !Texts.has(s.getNameZh())));
         }
         return withThatName.map(SupplierEntity::getId).orElseGet(() -> createSupplier(supplierIdByName(name), name));
     }
@@ -3375,7 +3375,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Transactional
     public ReannouncementView reannounceToBus(List<String> externalIds, boolean changedSinceAnnouncement,
             Integer limit) {
-        int tope = limit == null
+        int cap = limit == null
                 ? ReannounceToBusDtoIn.MAX_PER_CALL
                 : Math.clamp(limit, 1, ReannounceToBusDtoIn.MAX_PER_CALL);
         int marked = 0;
@@ -3392,9 +3392,9 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         boolean moreLeft = false;
         if (changedSinceAnnouncement) {
             // Se pide uno MÁS que el tope para saber si queda algo sin tocar.
-            List<UUID> changed = productJpaRepository.verifiedIdsChangedSinceAnnouncement(PageRequest.of(0, tope + 1));
-            moreLeft = changed.size() > tope;
-            List<UUID> toMark = moreLeft ? changed.subList(0, tope) : changed;
+            List<UUID> changed = productJpaRepository.verifiedIdsChangedSinceAnnouncement(PageRequest.of(0, cap + 1));
+            moreLeft = changed.size() > cap;
+            List<UUID> toMark = moreLeft ? changed.subList(0, cap) : changed;
             for (int i = 0; i < toMark.size(); i += REANNOUNCE_BATCH) {
                 marked += productJpaRepository
                         .markForAnnouncementByIds(toMark.subList(i, Math.min(i + REANNOUNCE_BATCH, toMark.size())));

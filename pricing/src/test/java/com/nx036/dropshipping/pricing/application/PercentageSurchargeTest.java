@@ -221,10 +221,10 @@ class PercentageSurchargeTest {
         assertThat(price.surchargeUsd().setScale(2, java.math.RoundingMode.HALF_UP)).isEqualByComparingTo("78.00");
     }
 
-    private static ProductEntity productWith(BigDecimal coste, BigDecimal surchargePct) {
-        ProductEntity p = ProductEntity.builder().source("1688").externalId("X").basePrice(coste).currency("CNY")
+    private static ProductEntity productWith(BigDecimal cost, BigDecimal surchargePct) {
+        ProductEntity p = ProductEntity.builder().source("1688").externalId("X").basePrice(cost).currency("CNY")
                 .surchargePct(surchargePct).build();
-        ProductVariantEntity v = ProductVariantEntity.builder().product(p).sku("SKU-1").price(coste).stock(5)
+        ProductVariantEntity v = ProductVariantEntity.builder().product(p).sku("SKU-1").price(cost).stock(5)
                 .options(Map.of()).active(true).build();
         p.setVariants(List.of(v));
         return p;

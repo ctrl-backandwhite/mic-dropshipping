@@ -202,7 +202,7 @@ class SearchIndexBootstrapTest {
                 .toList();
     }
 
-    private void activate(boolean valor) {
-        ReflectionTestUtils.setField(bootstrap, "autoReindex", valor);
+    private void activate(boolean value) {
+        ReflectionTestUtils.setField(bootstrap, "autoReindex", value);
     }
 }

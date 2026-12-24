@@ -55,7 +55,7 @@ class ActivationWithCodeIT extends BaseIntegration {
     private String email;
 
     @BeforeEach
-    void alta() {
+    void signUp() {
         email = "activa-" + UUID.randomUUID() + "@nx036.test";
         userUseCase.register(User.builder().email(email).displayName("Ana").language("es").build(), PASSWORD);
     }
@@ -86,24 +86,25 @@ class ActivationWithCodeIT extends BaseIntegration {
     @Test
     @DisplayName("el código bueno activa y cada fallo queda escrito aunque la petición acabe en error")
     void everyFailureIsPersisted() {
-        String bueno = lastCode();
-        assertThatThrownBy(() -> userUseCase.activate(email, another(bueno))).isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> userUseCase.activate(email, another(bueno))).isInstanceOf(BusinessException.class);
+        String goodCode = lastCode();
+        assertThatThrownBy(() -> userUseCase.activate(email, another(goodCode))).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> userUseCase.activate(email, another(goodCode))).isInstanceOf(BusinessException.class);
 
         assertThat(attempts()).isEqualTo(2);
-        userUseCase.activate(email, bueno);
+        userUseCase.activate(email, goodCode);
         assertThat(isActiveEntry()).isTrue();
     }
 
     @Test
     @DisplayName("al 5.º fallo el código muere: el bueno ya no entra")
     void capPerCode() {
-        String bueno = lastCode();
+        String goodCode = lastCode();
         for (int i = 0; i < UserUseCaseImpl.ACTIVATION_CODE_MAX_ATTEMPTS; i++) {
-            assertThatThrownBy(() -> userUseCase.activate(email, another(bueno))).isInstanceOf(BusinessException.class);
+            assertThatThrownBy(() -> userUseCase.activate(email, another(goodCode)))
+                    .isInstanceOf(BusinessException.class);
         }
 
-        assertThatThrownBy(() -> userUseCase.activate(email, bueno)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> userUseCase.activate(email, goodCode)).isInstanceOf(BusinessException.class);
         assertThat(isActiveEntry()).isFalse();
     }
 

@@ -91,7 +91,7 @@ public class WebSessionService {
         String hash = hash(id);
         Instant now = Instant.now();
         WebSessionEntity session = repository.findById(hash).orElse(null);
-        if (session == null || !viva(session, now)) {
+        if (session == null || !alive(session, now)) {
             return Optional.empty();
         }
         // Un «cierra todo» dado desde otro sitio (contraseña, rol, reuso de un refresco de la app) vale también aquí.
@@ -121,7 +121,7 @@ public class WebSessionService {
         return new TransactionTemplate(transactionManager).execute(status -> {
             Instant now = Instant.now();
             WebSessionEntity session = repository.lock(hash).orElse(null);
-            if (session == null || !viva(session, now)) {
+            if (session == null || !alive(session, now)) {
                 return Optional.empty();
             }
             if (!expires(session, now)) {
@@ -163,7 +163,7 @@ public class WebSessionService {
         }
     }
 
-    private static boolean viva(WebSessionEntity s, Instant now) {
+    private static boolean alive(WebSessionEntity s, Instant now) {
         return s.getClosedAt() == null && s.getExpiresAt().isAfter(now) && s.getLastUsedAt().isAfter(now.minus(UNUSED));
     }
 

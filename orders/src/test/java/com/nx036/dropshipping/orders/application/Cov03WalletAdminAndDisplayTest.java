@@ -335,10 +335,10 @@ class Cov03WalletAdminAndDisplayTest {
     @Test
     void theAdminListingSortsByBalanceDescending() {
         Wallet poor = withData("a@x.com", "Ana", "ACTIVE", "USD", 100L);
-        Wallet rico = withData("b@x.com", "Bea", "ACTIVE", "USD", 900L);
-        when(walletRepository.findAll()).thenReturn(List.of(poor, rico));
+        Wallet rich = withData("b@x.com", "Bea", "ACTIVE", "USD", 900L);
+        when(walletRepository.findAll()).thenReturn(List.of(poor, rich));
 
-        assertThat(useCase.adminListWallets(null, null, null)).containsExactly(rico, poor);
+        assertThat(useCase.adminListWallets(null, null, null)).containsExactly(rich, poor);
     }
 
     @Test

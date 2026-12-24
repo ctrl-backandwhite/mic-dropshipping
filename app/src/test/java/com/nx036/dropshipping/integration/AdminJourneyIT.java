@@ -221,22 +221,22 @@ class AdminJourneyIT extends BaseIntegration {
                     // El mensaje que sale al cliente es el genérico del catálogo de errores (BR001); el
                     // motivo concreto queda en el registro. Por eso se certifica el CÓDIGO y, sobre todo,
                     // que no se ha creado ningún producto.
-                    int antes = integerInDb("SELECT count(*) FROM product");
+                    int before = integerInDb("SELECT count(*) FROM product");
                     Map<String, Object> withoutTitle = product(null, 80.0, 1);
                     withoutTitle.remove("titleEs");
                     Reply r = call(HttpMethod.POST, "/api/admin/catalog/products/create", tokenAdmin, withoutTitle);
                     assertThat(r.status()).isEqualTo(422);
                     assertThat(r.body().get("code").asText()).isEqualTo("BR001");
-                    assertThat(integerInDb("SELECT count(*) FROM product")).isEqualTo(antes);
+                    assertThat(integerInDb("SELECT count(*) FROM product")).isEqualTo(before);
                 }),
 
                 step("Un producto SIN precio se rechaza", () -> {
-                    int antes = integerInDb("SELECT count(*) FROM product");
+                    int before = integerInDb("SELECT count(*) FROM product");
                     Map<String, Object> withoutPrice = product("Sin precio", 80.0, 1);
                     withoutPrice.remove("price");
                     Reply r = call(HttpMethod.POST, "/api/admin/catalog/products/create", tokenAdmin, withoutPrice);
                     assertThat(r.status()).isEqualTo(422);
-                    assertThat(integerInDb("SELECT count(*) FROM product")).isEqualTo(antes);
+                    assertThat(integerInDb("SELECT count(*) FROM product")).isEqualTo(before);
                 }),
 
                 step("Un producto SIN envío ni IVA se rechaza: el precio no se podría componer", () -> {
@@ -251,12 +251,12 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 step("Un producto SIN imágenes se rechaza: el escaparate no podría enseñarlo", () -> {
-                    int antes = integerInDb("SELECT count(*) FROM product");
+                    int before = integerInDb("SELECT count(*) FROM product");
                     Map<String, Object> withoutImage = product("Sin imagen", 80.0, 1);
                     withoutImage.remove("imageUrls");
                     Reply r = call(HttpMethod.POST, "/api/admin/catalog/products/create", tokenAdmin, withoutImage);
                     assertThat(r.status()).isEqualTo(422);
-                    assertThat(integerInDb("SELECT count(*) FROM product")).isEqualTo(antes);
+                    assertThat(integerInDb("SELECT count(*) FROM product")).isEqualTo(before);
                 }),
 
                 step("Edita el producto: título y marca, sin tocar el precio", () -> {
@@ -317,10 +317,10 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 step("Un lote con una fila rota importa las buenas y detalla la que falla", () -> {
-                    Map<String, Object> rota = product("Rota", 10.0, 1);
-                    rota.remove("imageUrls");
+                    Map<String, Object> broken = product("Rota", 10.0, 1);
+                    broken.remove("imageUrls");
                     Reply r = call(HttpMethod.POST, "/api/admin/catalog/products/bulk", tokenAdmin,
-                            List.of(product("Calcetines de certificación", 16.0, 1), rota));
+                            List.of(product("Calcetines de certificación", 16.0, 1), broken));
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("created").asInt()).isEqualTo(1);
                     assertThat(r.body().get("failed").asInt()).isEqualTo(1);
@@ -437,9 +437,9 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(pause.body().get("succeeded").asInt()).isEqualTo(6);
                     assertThat(integerInDb("SELECT count(*) FROM product WHERE status = 'ACTIVE'")).isZero();
 
-                    Reply alta = call(HttpMethod.PUT, "/api/admin/catalog/products/bulk-status", tokenAdmin,
+                    Reply signUp = call(HttpMethod.PUT, "/api/admin/catalog/products/bulk-status", tokenAdmin,
                             Map.of("ids", ids, "status", "ACTIVE"));
-                    assertThat(alta.body().get("succeeded").asInt()).isEqualTo(6);
+                    assertThat(signUp.body().get("succeeded").asInt()).isEqualTo(6);
                     assertThat(integerInDb("SELECT count(*) FROM product WHERE status = 'ACTIVE'")).isEqualTo(6);
                     clearCaches();
                 }),
@@ -690,9 +690,9 @@ class AdminJourneyIT extends BaseIntegration {
                     // margen que le corresponda se reduce a la mitad. 150 % → 75 %:
                     //   10,00 de coste × (1 + 0,75) = 17,50 de base; el IVA y el envío llevan el mismo
                     //   factor 1,75 → 1,75 + 3,50; total 22,75.
-                    Reply antes = call(HttpMethod.GET, "/api/admin/catalog/products/" + productId + "?lang=es",
+                    Reply before = call(HttpMethod.GET, "/api/admin/catalog/products/" + productId + "?lang=es",
                             tokenAdmin, null);
-                    exactAmount("con MOQ 1 el margen es entero", antes.body().get("retailUsd"), "32.50");
+                    exactAmount("con MOQ 1 el margen es entero", before.body().get("retailUsd"), "32.50");
 
                     assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "?lang=es", tokenAdmin,
                             Map.of("moq", 2)).status()).isEqualTo(200);
@@ -814,10 +814,10 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(call(HttpMethod.PUT, "/api/admin/promotions/" + promotionId, tokenAdmin,
                             productPromotion("Rebaja de certificación", new BigDecimal("99"))).status()).isEqualTo(200);
                     clearCaches();
-                    Reply maxima = call(HttpMethod.GET, "/api/catalog/products/" + productSlug + "?lang=es", null,
+                    Reply maximum = call(HttpMethod.GET, "/api/catalog/products/" + productSlug + "?lang=es", null,
                             null);
-                    exactAmount("la campaña máxima", maxima.body().get("displayPrice"), "19.63");
-                    assertThat(maxima.body().get("displayPrice").decimalValue())
+                    exactAmount("la campaña máxima", maximum.body().get("displayPrice"), "19.63");
+                    assertThat(maximum.body().get("displayPrice").decimalValue())
                             .as("y sigue por encima del desembolso al proveedor")
                             .isGreaterThan(new BigDecimal("13.00"));
                 }),
@@ -972,14 +972,14 @@ class AdminJourneyIT extends BaseIntegration {
                     Reply r = call(HttpMethod.GET, "/api/admin/orders?page=0&size=20", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("totalElements").asInt()).isEqualTo(1);
-                    JsonNode fila = r.body().get("items").get(0);
-                    assertThat(fila.get("id").asText()).isEqualTo(orderId.toString());
-                    assertThat(fila.get("status").asText()).isEqualTo("PAID");
-                    assertThat(fila.get("totalCents").asLong()).isEqualTo(ORDER_TOTAL);
-                    assertThat(fila.get("subtotalCents").asLong()).isEqualTo(UNIT_CENTS * 2L);
-                    assertThat(fila.get("shippingCents").asLong()).isEqualTo(SHIPPING_ES_CENTS + CLEARANCE_ES_CENTS);
-                    assertThat(fila.get("source").asText()).isEqualTo("PLATFORM");
-                    assertThat(fila.get("totalFormatted").asText()).isEqualTo("$91.95");
+                    JsonNode row = r.body().get("items").get(0);
+                    assertThat(row.get("id").asText()).isEqualTo(orderId.toString());
+                    assertThat(row.get("status").asText()).isEqualTo("PAID");
+                    assertThat(row.get("totalCents").asLong()).isEqualTo(ORDER_TOTAL);
+                    assertThat(row.get("subtotalCents").asLong()).isEqualTo(UNIT_CENTS * 2L);
+                    assertThat(row.get("shippingCents").asLong()).isEqualTo(SHIPPING_ES_CENTS + CLEARANCE_ES_CENTS);
+                    assertThat(row.get("source").asText()).isEqualTo("PLATFORM");
+                    assertThat(row.get("totalFormatted").asText()).isEqualTo("$91.95");
                 }),
 
                 step("Filtrar la bandeja por un estado que nadie tiene la deja vacía", () -> {
@@ -1082,11 +1082,11 @@ class AdminJourneyIT extends BaseIntegration {
                     Reply r = call(HttpMethod.GET, "/api/admin/operators/report", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body()).hasSize(1);
-                    JsonNode fila = r.body().get(0);
-                    assertThat(fila.get("operatorSubject").asText()).isEqualTo(operatorId.toString());
-                    assertThat(fila.get("operations").asInt()).isEqualTo(1);
-                    assertThat(fila.get("totalCommissionCnyCents").asLong()).isEqualTo(COMMISSION_CNY_CENTS);
-                    assertThat(fila.get("currency").asText()).isEqualTo("CNY");
+                    JsonNode row = r.body().get(0);
+                    assertThat(row.get("operatorSubject").asText()).isEqualTo(operatorId.toString());
+                    assertThat(row.get("operations").asInt()).isEqualTo(1);
+                    assertThat(row.get("totalCommissionCnyCents").asLong()).isEqualTo(COMMISSION_CNY_CENTS);
+                    assertThat(row.get("currency").asText()).isEqualTo("CNY");
                 }),
 
                 step("El propio operador consulta SUS ganancias por la ruta que sí tiene abierta", () -> {
@@ -1127,28 +1127,28 @@ class AdminJourneyIT extends BaseIntegration {
                 }),
 
                 step("Reembolsa el pedido entregado y el cliente recupera 91,95 $ EXACTOS", () -> {
-                    long antes = customerBalance();
+                    long before = customerBalance();
                     Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/refund", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("status").asText()).isEqualTo("REFUNDED");
-                    assertThat(customerBalance()).isEqualTo(antes + ORDER_TOTAL);
+                    assertThat(customerBalance()).isEqualTo(before + ORDER_TOTAL);
                     assertThat(customerBalance()).as("vuelve al saldo de partida").isEqualTo(INITIAL_BALANCE);
                 }),
 
                 step("Reembolsar otra vez es idempotente y NO devuelve el dinero dos veces", () -> {
-                    long antes = customerBalance();
+                    long before = customerBalance();
                     Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/refund", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("status").asText()).isEqualTo("REFUNDED");
-                    assertThat(customerBalance()).as("el dinero no se puede devolver dos veces").isEqualTo(antes);
+                    assertThat(customerBalance()).as("el dinero no se puede devolver dos veces").isEqualTo(before);
                 }),
 
                 step("Cancelar un pedido YA reembolsado no lo toca ni mueve dinero", () -> {
-                    long antes = customerBalance();
+                    long before = customerBalance();
                     Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/cancel", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("status").asText()).isEqualTo("REFUNDED");
-                    assertThat(customerBalance()).isEqualTo(antes);
+                    assertThat(customerBalance()).isEqualTo(before);
                 }),
 
                 step("Un lote de reembolsos sobre identificadores inexistentes no tumba la petición", () -> {
@@ -1248,12 +1248,12 @@ class AdminJourneyIT extends BaseIntegration {
                     // referencian y esos datos hay que conservarlos. Lo que se borra es el dato personal.
                     assertThat(call(HttpMethod.DELETE, "/api/admin/users/" + managedUserId, tokenAdmin, null).status())
                             .isEqualTo(204);
-                    Map<String, Object> fila = jdbcTemplate.queryForMap(
+                    Map<String, Object> row = jdbcTemplate.queryForMap(
                             "SELECT email, active, deleted_at, display_name FROM users WHERE id = ?", managedUserId);
-                    assertThat(fila).as("la fila sigue existiendo").isNotNull();
-                    assertThat((Boolean) fila.get("active")).as("queda desactivada").isFalse();
-                    assertThat(fila.get("deleted_at")).as("con su fecha de baja").isNotNull();
-                    assertThat((String) fila.get("email")).as("y el correo real ya no está")
+                    assertThat(row).as("la fila sigue existiendo").isNotNull();
+                    assertThat((Boolean) row.get("active")).as("queda desactivada").isFalse();
+                    assertThat(row.get("deleted_at")).as("con su fecha de baja").isNotNull();
+                    assertThat((String) row.get("email")).as("y el correo real ya no está")
                             .isNotEqualTo("cert-gestionado@example.com");
                 }),
 
@@ -1497,11 +1497,11 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(r.status()).isEqualTo(200);
                     long orders = 0;
                     long volume = 0;
-                    for (JsonNode valor : r.body().get("ordersByDay")) {
-                        orders += valor.asLong();
+                    for (JsonNode value : r.body().get("ordersByDay")) {
+                        orders += value.asLong();
                     }
-                    for (JsonNode valor : r.body().get("gmvCentsByDay")) {
-                        volume += valor.asLong();
+                    for (JsonNode value : r.body().get("gmvCentsByDay")) {
+                        volume += value.asLong();
                     }
                     assertThat(orders).isEqualTo(1);
                     assertThat(volume).as("los céntimos de la serie son los del pedido").isEqualTo(ORDER_TOTAL);
@@ -1741,11 +1741,11 @@ class AdminJourneyIT extends BaseIntegration {
         return body;
     }
 
-    private Map<String, Object> customsRule(String mode, double umbral, String policy, int fixedSurcharge,
+    private Map<String, Object> customsRule(String mode, double threshold, String policy, int fixedSurcharge,
             int surchargeBps, int surchargeOverThreshold, int dutyBps) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("taxMode", mode);
-        body.put("deMinimisAmount", umbral);
+        body.put("deMinimisAmount", threshold);
         body.put("deMinimisCurrency", "USD");
         body.put("overThresholdPolicy", policy);
         body.put("handlingFeeCents", fixedSurcharge);
@@ -1856,9 +1856,9 @@ class AdminJourneyIT extends BaseIntegration {
         }
     }
 
-    private static String writeJson(Object valor) {
+    private static String writeJson(Object value) {
         try {
-            return MAPPER.writeValueAsString(valor);
+            return MAPPER.writeValueAsString(value);
         } catch (Exception e) {
             throw new IllegalStateException("no se pudo serializar el cuerpo de la petición", e);
         }
@@ -1875,14 +1875,14 @@ class AdminJourneyIT extends BaseIntegration {
                 .isEqualTo(new BigDecimal(expected));
     }
 
-    /** Primer elemento de un array JSON cuyo campo {@code campo} vale {@code valor}. */
-    private static JsonNode search(JsonNode array, String campo, String valor) {
+    /** Primer elemento de un array JSON cuyo campo {@code field} vale {@code value}. */
+    private static JsonNode search(JsonNode array, String field, String value) {
         for (JsonNode element : array) {
-            if (element.hasNonNull(campo) && valor.equals(element.get(campo).asText())) {
+            if (element.hasNonNull(field) && value.equals(element.get(field).asText())) {
                 return element;
             }
         }
-        throw new AssertionError("no hay ningún elemento con " + campo + " = " + valor + " en " + array);
+        throw new AssertionError("no hay ningún elemento con " + field + " = " + value + " en " + array);
     }
 
     private static Map<String, Object> line(UUID product, UUID variant, int quantity) {
@@ -1898,7 +1898,7 @@ class AdminJourneyIT extends BaseIntegration {
     }
 
     private int integerInDb(String sql, Object... parameters) {
-        Integer valor = jdbcTemplate.queryForObject(sql, Integer.class, parameters);
-        return valor == null ? 0 : valor;
+        Integer value = jdbcTemplate.queryForObject(sql, Integer.class, parameters);
+        return value == null ? 0 : value;
     }
 }

@@ -45,7 +45,7 @@ class ShipmentDeclarationPersistenceIT extends PersistenceITBase {
      * Un pedido mínimo al que colgar el bulto. {@code order_shipment.order_id} tiene clave ajena a
      * {@code customer_order}, así que no vale un identificador inventado.
      */
-    private UUID pedido(String orderNumber) {
+    private UUID placeOrder(String orderNumber) {
         AddressEntity address = em.persist(AddressEntity.builder().fullName("Ana López").line1("Calle Mayor 1")
                 .city("Zaragoza").postalCode("50001").country("ES").createdAt(Instant.now()).build());
         CustomerOrderEntity order = em.persist(CustomerOrderEntity.builder().orderNumber(orderNumber).source("PLATFORM")
@@ -88,7 +88,7 @@ class ShipmentDeclarationPersistenceIT extends PersistenceITBase {
 
     @Test
     void theDeclarationIsStoredAndReadBackExactlyAsTransmitted() {
-        shipments.saveAndFlush(parcel(pedido("NX-DECL-1"), "WB-DECL-1", declaration()));
+        shipments.saveAndFlush(parcel(placeOrder("NX-DECL-1"), "WB-DECL-1", declaration()));
         em.clear(); // sin vaciar la sesión se leería el objeto en memoria, no lo que hay en la columna
 
         Optional<OrderShipmentEntity> reread = shipments.findByWaybillNumber("WB-DECL-1");
@@ -116,7 +116,7 @@ class ShipmentDeclarationPersistenceIT extends PersistenceITBase {
 
     @Test
     void aShipmentWithoutDeclarationIsStoredAnywayAndReadBackEmpty() {
-        shipments.saveAndFlush(parcel(pedido("NX-DECL-2"), "WB-DECL-2", null));
+        shipments.saveAndFlush(parcel(placeOrder("NX-DECL-2"), "WB-DECL-2", null));
         em.clear();
 
         Optional<OrderShipmentEntity> reread = shipments.findByWaybillNumber("WB-DECL-2");

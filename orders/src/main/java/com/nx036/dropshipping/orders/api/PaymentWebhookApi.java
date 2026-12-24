@@ -27,7 +27,7 @@ public interface PaymentWebhookApi {
             @RequestHeader(value = "PayPal-Auth-Algo", required = false) String algorithm,
             @RequestHeader(value = "PayPal-Cert-Url", required = false) String certified,
             @RequestHeader(value = "PayPal-Transmission-Id", required = false) String id,
-            @RequestHeader(value = "PayPal-Transmission-Time", required = false) String hora);
+            @RequestHeader(value = "PayPal-Transmission-Time", required = false) String hour);
 
     @Operation(summary = "Receive a Coinbase Commerce webhook event (HMAC verified)")
     @PostMapping("/coinbase")

@@ -28,7 +28,7 @@ class ProductIndexerChineseTitleTest {
     })
     @DisplayName("un título con ideogramas se reconoce como chino")
     void recognizesChinese(String title) {
-        assertThat(esChino(title)).isTrue();
+        assertThat(isChinese(title)).isTrue();
     }
 
     @ParameterizedTest(name = "«{0}» NO es chino → no se indexa")
@@ -37,21 +37,21 @@ class ProductIndexerChineseTitleTest {
             "Gestrickter Pullover mit Hündchen-Stickerei", "Vestido de tirantes con volantes para mujer", "   ",})
     @DisplayName("un título en cualquier lengua europea NO se toma por chino")
     void rejectsWhatIsNotChinese(String title) {
-        assertThat(esChino(title)).isFalse();
+        assertThat(isChinese(title)).isFalse();
     }
 
     @Test
     @DisplayName("un título nulo no revienta y no se indexa")
     void toleratesNull() {
-        assertThat(esChino(null)).isFalse();
+        assertThat(isChinese(null)).isFalse();
     }
 
     /**
      * Invoca el método privado del indexador. Se hace por reflexión y no exponiéndolo en la API pública
      * porque es un detalle interno del indexado: lo que interesa fijar es su comportamiento, no su firma.
      */
-    private static boolean esChino(String text) {
-        Boolean r = ReflectionTestUtils.invokeMethod(ProductIndexer.class, "esChino", text);
+    private static boolean isChinese(String text) {
+        Boolean r = ReflectionTestUtils.invokeMethod(ProductIndexer.class, "isChinese", text);
         return Boolean.TRUE.equals(r);
     }
 }

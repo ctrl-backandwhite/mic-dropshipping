@@ -36,7 +36,7 @@ import static org.mockito.Mockito.when;
  */
 class PriceArrivingByBusReachesAllReplicasTest {
 
-    private static final String CANAL = "nexadrop:precio:invalidado";
+    private static final String CHANNEL = "nexadrop:precio:invalidado";
 
     private StringRedisTemplate redis;
     private CrossReplicaPriceInvalidation invalidation;
@@ -62,16 +62,16 @@ class PriceArrivingByBusReachesAllReplicasTest {
     @DisplayName("varias fichas anotadas son UN solo aviso, con los productos que cambiaron")
     void severalNotesASingleNotice() {
         UUID one = UUID.randomUUID();
-        UUID dos = UUID.randomUUID();
+        UUID two = UUID.randomUUID();
         invalidation.recordPriceChange(List.of(one));
-        invalidation.recordPriceChange(List.of(dos, one));
+        invalidation.recordPriceChange(List.of(two, one));
 
         invalidation.flushPriceChanges();
         invalidation.flushPriceChanges();
 
         ArgumentCaptor<String> notice = ArgumentCaptor.forClass(String.class);
-        verify(redis, times(1)).convertAndSend(eq(CANAL), notice.capture());
-        assertThat(notice.getValue()).contains("|productos|", one.toString(), dos.toString());
+        verify(redis, times(1)).convertAndSend(eq(CHANNEL), notice.capture());
+        assertThat(notice.getValue()).contains("|productos|", one.toString(), two.toString());
         verify(invalidation, never()).invalidateEverywhere();
     }
 
@@ -107,6 +107,6 @@ class PriceArrivingByBusReachesAllReplicasTest {
         TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
         invalidation.flushPriceChanges();
 
-        verify(redis, times(1)).convertAndSend(eq(CANAL), anyString());
+        verify(redis, times(1)).convertAndSend(eq(CHANNEL), anyString());
     }
 }

@@ -169,9 +169,9 @@ public class LocalizedNotice {
 
     private static Map<String, String> byKey(List<Object[]> rows) {
         Map<String, String> map = new HashMap<>();
-        for (Object[] fila : rows) {
-            if (fila[1] instanceof String text && !text.isBlank()) {
-                map.put(String.valueOf(fila[0]), text);
+        for (Object[] row : rows) {
+            if (row[1] instanceof String text && !text.isBlank()) {
+                map.put(String.valueOf(row[0]), text);
             }
         }
         return map;
@@ -191,13 +191,13 @@ public class LocalizedNotice {
         return copy;
     }
 
-    /** Copia de {@code origen} con {@code campo} traducido, si hay traducción para su {@code clave}. */
-    private static Map<String, Object> with(Map<String, Object> origen, String campo, Map<String, String> texts,
+    /** Copia de {@code origen} con {@code field} traducido, si hay traducción para su {@code key}. */
+    private static Map<String, Object> with(Map<String, Object> source, String field, Map<String, String> texts,
             String key) {
-        Map<String, Object> copy = new LinkedHashMap<>(origen);
-        String text = texts.get(String.valueOf(origen.get(key)));
+        Map<String, Object> copy = new LinkedHashMap<>(source);
+        String text = texts.get(String.valueOf(source.get(key)));
         if (text != null) {
-            copy.put(campo, text);
+            copy.put(field, text);
         }
         return copy;
     }
@@ -210,24 +210,24 @@ public class LocalizedNotice {
         return flatten(groupsOf(notices), g -> g.get(PRODUCTS));
     }
 
-    private static <T> List<Map<String, Object>> flatten(Collection<T> origen, Function<T, Object> list) {
+    private static <T> List<Map<String, Object>> flatten(Collection<T> source, Function<T, Object> list) {
         List<Map<String, Object>> allOnes = new ArrayList<>();
-        origen.forEach(o -> allOnes.addAll(maps(list.apply(o))));
+        source.forEach(o -> allOnes.addAll(maps(list.apply(o))));
         return allOnes;
     }
 
     /** El JSON guardado como lista de objetos; lo que no lo sea se descarta. */
     @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> maps(Object valor) {
-        if (!(valor instanceof List<?> list)) {
+    private static List<Map<String, Object>> maps(Object value) {
+        if (!(value instanceof List<?> list)) {
             return List.of();
         }
         return list.stream().filter(Map.class::isInstance).map(m -> (Map<String, Object>) m).toList();
     }
 
-    private static UUID uuid(Object valor) {
+    private static UUID uuid(Object value) {
         try {
-            return valor == null ? null : UUID.fromString(valor.toString());
+            return value == null ? null : UUID.fromString(value.toString());
         } catch (IllegalArgumentException e) {
             return null;
         }

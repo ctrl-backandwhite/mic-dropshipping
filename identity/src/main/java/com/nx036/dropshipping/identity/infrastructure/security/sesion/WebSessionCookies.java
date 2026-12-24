@@ -71,8 +71,9 @@ public final class WebSessionCookies {
         }
     }
 
-    private static void escribe(HttpServletResponse res, String name, String valor, boolean httpOnly, Duration vida) {
-        res.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(name, valor).httpOnly(httpOnly).secure(true)
-                .sameSite("Strict").path("/").maxAge(vida).build().toString());
+    private static void escribe(HttpServletResponse res, String name, String value, boolean httpOnly,
+            Duration lifetime) {
+        res.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(name, value).httpOnly(httpOnly).secure(true)
+                .sameSite("Strict").path("/").maxAge(lifetime).build().toString());
     }
 }

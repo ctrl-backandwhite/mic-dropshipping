@@ -26,13 +26,13 @@ import java.util.TreeMap;
 @RequiredArgsConstructor
 public class AppUpdateAnnouncer {
 
-    private final AppVersionService versiones;
+    private final AppVersionService versions;
     private final UserDeviceRepository devices;
     private final FcmPushSender sender;
 
     /** @return cuántos dispositivos ha aceptado el servicio de avisos (0 con el envío apagado) */
     public int announce(String platform) {
-        AppVersion version = versiones.get(platform);
+        AppVersion version = versions.get(platform);
         List<UserDevice> oldOnes = devices.outdated(version.platform(), version.latestVersionCode());
         // Un envío por idioma, con el texto de ese idioma: el idioma no soportado o ausente cae a español.
         Map<String, List<UserDevice>> byLanguage = new TreeMap<>();

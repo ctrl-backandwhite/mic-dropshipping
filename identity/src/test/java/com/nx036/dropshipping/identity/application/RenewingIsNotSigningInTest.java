@@ -84,16 +84,16 @@ class RenewingIsNotSigningInTest {
         when(mapper.toMeDtoOut(any(), any())).thenReturn(mock(MeDtoOut.class));
         UUID newOne = UUID.randomUUID();
         when(sessions.save(any())).thenAnswer(i -> {
-            UserSessionEntity fila = i.getArgument(0);
-            fila.setId(newOne);
-            return fila;
+            UserSessionEntity row = i.getArgument(0);
+            row.setId(newOne);
+            return row;
         });
 
         auth.refresh(new RefreshTokenDtoIn("viejo"), new MockHttpServletRequest(), new MockHttpServletResponse());
 
-        ArgumentCaptor<UserSessionEntity> fila = ArgumentCaptor.forClass(UserSessionEntity.class);
-        verify(sessions).save(fila.capture());
-        when(sessions.findById(newOne)).thenReturn(Optional.of(fila.getValue()));
+        ArgumentCaptor<UserSessionEntity> row = ArgumentCaptor.forClass(UserSessionEntity.class);
+        verify(sessions).save(row.capture());
+        when(sessions.findById(newOne)).thenReturn(Optional.of(row.getValue()));
         Reauthentication reauthentication = new Reauthentication(users, mock(PasswordEncoder.class), userUseCase,
                 devices);
         assertThatThrownBy(() -> reauthentication.requirePasswordOrRecentSession(userId, null, newOne))

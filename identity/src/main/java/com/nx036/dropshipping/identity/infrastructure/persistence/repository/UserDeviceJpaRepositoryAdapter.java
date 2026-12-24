@@ -17,12 +17,12 @@ public interface UserDeviceJpaRepositoryAdapter extends JpaRepository<UserDevice
     List<UserDeviceEntity> findByUser_Id(UUID userId);
 
     /**
-     * Dispositivos de esa plataforma con una versión anterior a {@code ultima}, o sin versión conocida. El usuario
+     * Dispositivos de esa plataforma con una versión anterior a {@code last}, o sin versión conocida. El usuario
      * se trae en la misma consulta: hace falta su idioma para escribirle el aviso.
      */
     @Query("select d from UserDeviceEntity d join fetch d.user where lower(d.platform) = lower(:plataforma)"
             + " and (d.appVersionCode is null or d.appVersionCode < :ultima)")
-    List<UserDeviceEntity> findOutdated(@Param("plataforma") String platform, @Param("ultima") int ultima);
+    List<UserDeviceEntity> findOutdated(@Param("plataforma") String platform, @Param("ultima") int last);
 
     void deleteByPushToken(String pushToken);
 

@@ -59,11 +59,11 @@ public class WarehouseServiceSettingService {
         if (actual != null && now - actual.nanos() < VALIDITY_NANOS) {
             return actual.amounts();
         }
-        Amounts frescos = repository.findById(WarehouseServiceSettingEntity.SINGLE_ID)
+        Amounts fresh = repository.findById(WarehouseServiceSettingEntity.SINGLE_ID)
                 .map(e -> new Amounts(e.getLabelingCny(), e.getRepackagingCny()))
                 .orElseGet(() -> new Amounts(BigDecimal.ZERO, BigDecimal.ZERO));
-        readNotice = new CachedRead(frescos, now);
-        return frescos;
+        readNotice = new CachedRead(fresh, now);
+        return fresh;
     }
 
     /** Descarta la copia en memoria: la próxima lectura va a la base. Lo llama el aviso de otra réplica. */
@@ -82,12 +82,12 @@ public class WarehouseServiceSettingService {
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
             @CacheEvict(value = CACHE_HOME_SECTIONS, allEntries = true)})
     public Amounts update(BigDecimal labelingCny, BigDecimal repackagingCny) {
-        WarehouseServiceSettingEntity fila = repository.findById(WarehouseServiceSettingEntity.SINGLE_ID)
+        WarehouseServiceSettingEntity row = repository.findById(WarehouseServiceSettingEntity.SINGLE_ID)
                 .orElseGet(WarehouseServiceSettingEntity::new);
-        fila.setLabelingCny(labelingCny);
-        fila.setRepackagingCny(repackagingCny);
-        fila.setUpdatedAt(Instant.now());
-        repository.save(fila);
+        row.setLabelingCny(labelingCny);
+        row.setRepackagingCny(repackagingCny);
+        row.setUpdatedAt(Instant.now());
+        repository.save(row);
         Amounts newOnes = new Amounts(labelingCny, repackagingCny);
         readNotice = new CachedRead(newOnes, System.nanoTime());
         invalidation.publishAfterCommit();

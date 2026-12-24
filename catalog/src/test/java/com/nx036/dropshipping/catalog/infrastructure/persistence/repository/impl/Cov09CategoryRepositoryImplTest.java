@@ -130,13 +130,13 @@ class Cov09CategoryRepositoryImplTest {
 
     @Test
     void theParentIsResolvedFromItsIdentifier() {
-        CategoryEntity padre = entity(parentId);
+        CategoryEntity parent = entity(parentId);
         when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(entity(categoryId)));
-        when(categoryJpaRepositoryAdapter.findById(parentId)).thenReturn(Optional.of(padre));
+        when(categoryJpaRepositoryAdapter.findById(parentId)).thenReturn(Optional.of(parent));
 
         subject.save(model(categoryId, parentId, Map.of()));
 
-        assertThat(saved().getParent()).isSameAs(padre);
+        assertThat(saved().getParent()).isSameAs(parent);
     }
 
     // ---------------------------------------------------------------- upsert de traducciones
@@ -145,13 +145,13 @@ class Cov09CategoryRepositoryImplTest {
     void anExistingLanguageIsUpdatedInTheSameRow() {
         // Añadir una fila nueva para el mismo idioma viola la restricción única (category_id, language).
         CategoryEntity managed = entity(categoryId, "es", "Nombre viejo");
-        CategoryTranslationEntity filaOriginal = managed.getTranslations().get(0);
+        CategoryTranslationEntity originalRow = managed.getTranslations().get(0);
         when(categoryJpaRepositoryAdapter.findById(categoryId)).thenReturn(Optional.of(managed));
 
         subject.save(model(categoryId, null, Map.of("es", "Nombre nuevo")));
 
-        assertThat(saved().getTranslations()).hasSize(1).first().isSameAs(filaOriginal);
-        assertThat(filaOriginal.getName()).isEqualTo("Nombre nuevo");
+        assertThat(saved().getTranslations()).hasSize(1).first().isSameAs(originalRow);
+        assertThat(originalRow.getName()).isEqualTo("Nombre nuevo");
     }
 
     @Test

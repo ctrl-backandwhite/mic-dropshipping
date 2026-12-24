@@ -157,12 +157,12 @@ class FourPxClientTest {
     @Test
     void the_timestamp_is_in_milliseconds() {
         dash.add(new Reply(200, "{\"result\":\"1\",\"data\":[]}"));
-        long antes = System.currentTimeMillis();
+        long before = System.currentTimeMillis();
 
         client.call(METHOD, "1.0.0", Map.of());
 
         long sent = Long.parseLong(received.getFirst().query().get("timestamp"));
-        assertThat(sent).isBetween(antes, System.currentTimeMillis());
+        assertThat(sent).isBetween(before, System.currentTimeMillis());
     }
 
     @Test
@@ -261,11 +261,11 @@ class FourPxClientTest {
         if (raw == null || raw.isBlank()) {
             return params;
         }
-        for (String par : raw.split("&")) {
-            int equal = par.indexOf('=');
+        for (String pair : raw.split("&")) {
+            int equal = pair.indexOf('=');
             if (equal > 0) {
-                params.put(URLDecoder.decode(par.substring(0, equal), StandardCharsets.UTF_8),
-                        URLDecoder.decode(par.substring(equal + 1), StandardCharsets.UTF_8));
+                params.put(URLDecoder.decode(pair.substring(0, equal), StandardCharsets.UTF_8),
+                        URLDecoder.decode(pair.substring(equal + 1), StandardCharsets.UTF_8));
             }
         }
         return params;
@@ -279,13 +279,13 @@ class FourPxClientTest {
         }
     }
 
-    private void set(String campo, String valor) {
+    private void set(String field, String value) {
         try {
-            Field f = FourPxClient.class.getDeclaredField(campo);
+            Field f = FourPxClient.class.getDeclaredField(field);
             f.setAccessible(true);
-            f.set(client, valor);
+            f.set(client, value);
         } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("no se pudo inyectar " + campo, e);
+            throw new IllegalStateException("no se pudo inyectar " + field, e);
         }
     }
 }

@@ -35,7 +35,7 @@ public class AppVersionService {
     @Transactional(readOnly = true)
     public AppVersion get(String platform) {
         String key = normalize(platform);
-        return releases.findById(key == null ? "" : key).map(AppVersionService::vista)
+        return releases.findById(key == null ? "" : key).map(AppVersionService::view)
                 .orElseThrow(() -> new NotFoundException(MessagingErrorCode.APP_RELEASE_NOT_FOUND));
     }
 
@@ -58,17 +58,16 @@ public class AppVersionService {
         if (!esHttps(storeUrl)) {
             throw new ArgumentException(MessagingErrorCode.APP_STORE_URL_NOT_HTTPS);
         }
-        AppReleaseEntity fila = releases.findById(key)
-                .orElseGet(() -> AppReleaseEntity.builder().platform(key).build());
-        fila.setLatestVersionCode(latest);
-        fila.setMinVersionCode(min);
-        fila.setStoreUrl(storeUrl.trim());
-        fila.setUpdatedAt(Instant.now());
-        fila.setUpdatedBy(updatedBy);
-        return vista(releases.save(fila));
+        AppReleaseEntity row = releases.findById(key).orElseGet(() -> AppReleaseEntity.builder().platform(key).build());
+        row.setLatestVersionCode(latest);
+        row.setMinVersionCode(min);
+        row.setStoreUrl(storeUrl.trim());
+        row.setUpdatedAt(Instant.now());
+        row.setUpdatedBy(updatedBy);
+        return view(releases.save(row));
     }
 
-    private static AppVersion vista(AppReleaseEntity e) {
+    private static AppVersion view(AppReleaseEntity e) {
         return new AppVersion(e.getPlatform(), e.getLatestVersionCode(), e.getMinVersionCode(), e.getStoreUrl());
     }
 

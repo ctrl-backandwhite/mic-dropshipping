@@ -57,12 +57,12 @@ class ProductSeoMetadataTest {
     @Test
     void theBrandIsNotAddedIfTheTitleWouldExceedGooglesCutoff() {
         // Pasarse hace que Google corte justo por ahí y el resultado se lea peor que sin marca.
-        String largo = "Reloj de pulsera para hombre con correa de acero inoxidable y esfera";
-        ProductEntity p = product("Casio", translation("es", largo, "Un reloj"));
+        String length = "Reloj de pulsera para hombre con correa de acero inoxidable y esfera";
+        ProductEntity p = product("Casio", translation("es", length, "Un reloj"));
 
         ProductSeoMetadata.generate(p);
 
-        assertThat(p.getTranslations().get(0).getMetaTitle()).isEqualTo(largo);
+        assertThat(p.getTranslations().get(0).getMetaTitle()).isEqualTo(length);
     }
 
     @Test

@@ -114,7 +114,7 @@ class SurchargeOnTopOfDiscountTest {
         List<ProductPriceTierEntity> withFifteen = List.of(tier(p, 1, "20.00", null), tier(p, 10, "20.00", "15.000"));
         List<ProductPriceTierEntity> inheriting = List.of(tier(p, 1, "20.00", null), tier(p, 10, "20.00", null));
 
-        BigDecimal quince = withCampaign.priceFor(p, p.getVariants().get(0), 10, withFifteen).displayAmount();
+        BigDecimal fifteen = withCampaign.priceFor(p, p.getVariants().get(0), 10, withFifteen).displayAmount();
         BigDecimal inherited = withCampaign.priceFor(p, p.getVariants().get(0), 10, inheriting).displayAmount();
 
         // El tramo con el 15 % propio sale MÁS BARATO que el que hereda, y esa es la regla nueva del
@@ -123,8 +123,8 @@ class SurchargeOnTopOfDiscountTest {
         //
         // Lo que importa no es la cifra sino el signo: escribir un porcentaje MENOR abarata. Con la
         // suma encarecía, y la tabla de cantidades se leía al revés.
-        assertThat(quince.subtract(inherited)).isEqualByComparingTo("-3.92");
-        assertThat(quince).isLessThan(inherited);
+        assertThat(fifteen.subtract(inherited)).isEqualByComparingTo("-3.92");
+        assertThat(fifteen).isLessThan(inherited);
     }
 
     /**
@@ -206,8 +206,8 @@ class SurchargeOnTopOfDiscountTest {
         // margen no hay nada que recortar y estas pruebas medirían un precio que nadie rebaja.
         MarginService marginService = mock(MarginService.class);
         when(marginService.apply(Mockito.any(), Mockito.any(), Mockito.any())).thenAnswer(i -> {
-            BigDecimal coste = i.getArgument(0);
-            return new MarginService.PriceWithMargin(coste, coste.multiply(new BigDecimal("1.30")), null,
+            BigDecimal cost = i.getArgument(0);
+            return new MarginService.PriceWithMargin(cost, cost.multiply(new BigDecimal("1.30")), null,
                     new BigDecimal("30"));
         });
 

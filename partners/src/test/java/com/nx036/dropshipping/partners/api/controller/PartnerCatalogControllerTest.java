@@ -50,26 +50,26 @@ class PartnerCatalogControllerTest {
         when(storefrontRead.variantById(id)).thenReturn(
                 new VariantView(id, "SKU", "1688-99", "Roja", BigDecimal.TEN, 3, FOREIGN_PHOTO, Map.of(), true));
 
-        VariantView vista = controller.variantDetail(id);
+        VariantView view = controller.variantDetail(id);
 
-        assertThat(vista.externalId()).isNull();
-        assertThat(vista.imageUrl()).isNull();
+        assertThat(view.externalId()).isNull();
+        assertThat(view.imageUrl()).isNull();
     }
 
     @Test
     void listsDoNotPublishThePhotoOnTheSupplierServer() {
-        ProductSummaryView fila = new ProductSummaryView(UUID.randomUUID(), "s", "t", FOREIGN_PHOTO, BigDecimal.ONE,
+        ProductSummaryView row = new ProductSummaryView(UUID.randomUUID(), "s", "t", FOREIGN_PHOTO, BigDecimal.ONE,
                 "CNY", BigDecimal.ONE, 1, 1, BigDecimal.ONE, "ACTIVE", BigDecimal.ONE, BigDecimal.TEN, "EUR", "€",
                 "10 €", 1, 1, true);
         when(storefrontRead.productsByCategory("ropa", 0, 20, "es", null))
-                .thenReturn(new PageResponse<>(List.of(fila), 0, 20, 1, 1));
+                .thenReturn(new PageResponse<>(List.of(row), 0, 20, 1, 1));
 
-        ProductSummaryView vista = controller.productsByCategory("ropa", 0, 20, "es", null).items().get(0);
+        ProductSummaryView view = controller.productsByCategory("ropa", 0, 20, "es", null).items().get(0);
 
-        assertThat(vista.mainImage()).isNull();
-        assertThat(vista.basePrice()).isNull();
-        assertThat(vista.priceUsd()).isNull();
-        assertThat(vista.displayFormatted()).isEqualTo("10 €");
+        assertThat(view.mainImage()).isNull();
+        assertThat(view.basePrice()).isNull();
+        assertThat(view.priceUsd()).isNull();
+        assertThat(view.displayFormatted()).isEqualTo("10 €");
     }
 
     @Test

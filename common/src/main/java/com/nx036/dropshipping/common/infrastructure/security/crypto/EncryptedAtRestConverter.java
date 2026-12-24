@@ -29,11 +29,11 @@ public class EncryptedAtRestConverter implements AttributeConverter<String, Stri
     }
 
     @Override
-    public String convertToDatabaseColumn(String claro) {
-        if (claro == null || claro.isEmpty()) {
-            return claro;
+    public String convertToDatabaseColumn(String plainText) {
+        if (plainText == null || plainText.isEmpty()) {
+            return plainText;
         }
-        return crypto.encrypt(claro);
+        return crypto.encrypt(plainText);
     }
 
     @Override

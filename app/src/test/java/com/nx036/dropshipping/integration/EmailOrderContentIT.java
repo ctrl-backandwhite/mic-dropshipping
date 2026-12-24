@@ -227,11 +227,11 @@ class EmailOrderContentIT extends EmailITSupport {
     @Test
     @DisplayName("las fotos de la factura viajan DENTRO del correo (cid:), no como URL del storage")
     void invoicePhotosAreEmbeddedByCid() {
-        String urlEnElBucket = "http://localhost:9000/test/productos/vestido.png";
+        String urlInTheBucket = "http://localhost:9000/test/productos/vestido.png";
         when(objectStorage.bytesFromPublicUrl(anyString())).thenReturn(testPng(400));
 
         OrderItem line = item("Vestido de lino", "SKU-LIN-1", "Azul / M", 1999, 1);
-        line.setImageUrlSnapshot(urlEnElBucket);
+        line.setImageUrlSnapshot(urlInTheBucket);
         Order order = order(line);
 
         orderEmailService.paymentConfirmed(order, CLIENT, "es", "CARD");
@@ -242,7 +242,7 @@ class EmailOrderContentIT extends EmailITSupport {
 
         // El HTML apunta al adjunto, NUNCA a la URL del bucket: localhost es inalcanzable para el
         // proveedor de correo del destinatario y Outlook/Apple Mail bloquean las imágenes remotas.
-        assertThat(html).contains("src=\"cid:invitem-0\"").doesNotContain(urlEnElBucket);
+        assertThat(html).contains("src=\"cid:invitem-0\"").doesNotContain(urlInTheBucket);
 
         Part photo = partWithCid(message, "invitem-0");
         assertThat(photo).as("la foto de la línea tiene que viajar dentro del mensaje").isNotNull();
@@ -422,7 +422,7 @@ class EmailOrderContentIT extends EmailITSupport {
         assertThat(subjectOf(message)).isEqualTo(InvoiceLabel.INVOICE.of(language) + " " + order.getOrderNumber());
         assertThat(html).contains(InvoiceLabel.TITLE_PAID.of(language)).contains(InvoiceLabel.DESCRIPTION.of(language))
                 .contains(InvoiceLabel.TOTAL.of(language))
-                .contains(comoSeVeEnElHtml(InvoiceLabel.CTA_VIEW.of(language)));
+                .contains(asSeenInTheHtml(InvoiceLabel.CTA_VIEW.of(language)));
         assertThat(html).doesNotContain("${").doesNotContain("th:text");
         assertThat(html.matches("(?s).*\\b(email|order|invoice)\\.[a-z]+\\.[a-z.]+\\b.*"))
                 .as("el cuerpo no puede llevar claves de traducción sin resolver").isFalse();
@@ -492,7 +492,7 @@ class EmailOrderContentIT extends EmailITSupport {
 
         MimeMessage message = onlyEmailFor(CLIENT);
         assertThat(htmlBody(message)).contains(InvoiceLabel.INVOICE.of("es"))
-                .contains(comoSeVeEnElHtml(InvoiceLabel.CTA_VIEW.of("es")))
+                .contains(asSeenInTheHtml(InvoiceLabel.CTA_VIEW.of("es")))
                 .contains("http://localhost:3003/orders/" + order.getId());
         List<Part> attachments = attachedFiles(message);
         assertThat(attachments).hasSize(1);

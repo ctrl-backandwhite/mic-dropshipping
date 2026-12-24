@@ -42,25 +42,25 @@ public class ConsumedGoogleIdTokens {
     }
 
     /** {@code true} solo la PRIMERA vez que se presenta este identificador de token. Atómico. */
-    public boolean primerUso(String identifier, Instant expiresAt) {
+    public boolean isFirstUse(String identifier, Instant expiresAt) {
         String fingerprint = fingerprint(identifier);
         Instant until = (expiresAt == null ? Instant.now().plus(Duration.ofHours(1)) : expiresAt).plus(SLACK);
-        Duration vida = Duration.between(Instant.now(), until);
-        if (vida.isNegative() || vida.isZero()) {
-            vida = SLACK;
+        Duration lifetime = Duration.between(Instant.now(), until);
+        if (lifetime.isNegative() || lifetime.isZero()) {
+            lifetime = SLACK;
         }
         if (redis != null) {
             try {
-                return Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(PREFIX + fingerprint, "1", vida));
+                return Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(PREFIX + fingerprint, "1", lifetime));
             } catch (RuntimeException e) {
                 log.warn("::> [GOOGLE] Redis no responde al anotar un ID token ({}); se anota en memoria",
                         e.getMessage());
             }
         }
         Instant now = Instant.now();
-        inMemory.values().removeIf(fin -> fin.isBefore(now));
+        inMemory.values().removeIf(end -> end.isBefore(now));
         // Lo anotado vive lo mismo que en Redis: un token ya caducado se guarda la holgura, no cero.
-        return inMemory.putIfAbsent(fingerprint, now.plus(vida)) == null;
+        return inMemory.putIfAbsent(fingerprint, now.plus(lifetime)) == null;
     }
 
     private static String fingerprint(String identifier) {

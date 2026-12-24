@@ -83,13 +83,13 @@ public class CookielessApiFilter extends OncePerRequestFilter {
 
         @Override
         public Cookie[] getCookies() {
-            Cookie[] originales = super.getCookies();
-            if (originales == null) {
+            Cookie[] originals = super.getCookies();
+            if (originals == null) {
                 return null;
             }
-            Cookie[] cleanedOnes = Arrays.stream(originales).filter(c -> !SESSION_COOKIE.equals(c.getName()))
+            Cookie[] cleanedOnes = Arrays.stream(originals).filter(c -> !SESSION_COOKIE.equals(c.getName()))
                     .toArray(Cookie[]::new);
-            return cleanedOnes.length == originales.length ? originales : cleanedOnes;
+            return cleanedOnes.length == originals.length ? originals : cleanedOnes;
         }
 
         @Override
@@ -121,8 +121,8 @@ public class CookielessApiFilter extends OncePerRequestFilter {
                 return null;
             }
             String rest = Arrays.stream(header.split(";")).map(String::trim)
-                    .filter(par -> !par.equals(SESSION_COOKIE) && !par.startsWith(SESSION_COOKIE + "="))
-                    .filter(par -> !par.isEmpty()).reduce((a, b) -> a + "; " + b).orElse(null);
+                    .filter(pair -> !pair.equals(SESSION_COOKIE) && !pair.startsWith(SESSION_COOKIE + "="))
+                    .filter(pair -> !pair.isEmpty()).reduce((a, b) -> a + "; " + b).orElse(null);
             return Objects.equals(rest, header) ? header : rest;
         }
 

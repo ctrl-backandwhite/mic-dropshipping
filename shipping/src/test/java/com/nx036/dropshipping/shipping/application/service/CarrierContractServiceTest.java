@@ -147,7 +147,7 @@ class CarrierContractServiceTest {
 
     // ------------------------------------------------------------------ la regla de mercancía
 
-    private void fila(String carrier, String channel, String chapters, boolean battery, boolean active) {
+    private void row(String carrier, String channel, String chapters, boolean battery, boolean active) {
         lenient().when(rules.findByCarrierIgnoreCaseAndChannelCodeIgnoreCase(carrier, channel))
                 .thenReturn(Optional.of(CarrierChannelRuleEntity.builder().carrier(carrier).channelCode(channel)
                         .allowedChapters(chapters).allowsBattery(battery).active(active).build()));
@@ -165,7 +165,7 @@ class CarrierContractServiceTest {
     @Test
     @DisplayName("un canal con la fila desactivada también es desconocido")
     void aChannelWithInactiveRowIsUnknown() {
-        fila("FOURPX", "QC", null, false, false);
+        row("FOURPX", "QC", null, false, false);
 
         assertThat(contract.ruleOf("FOURPX", "QC").knownOne())
                 .as("desactivar la fila retira el canal; no lo convierte en uno sin restricciones").isFalse();
@@ -182,7 +182,7 @@ class CarrierContractServiceTest {
     @Test
     @DisplayName("un canal con fila activa es conocido y trae su regla")
     void aChannelWithActiveRowIsKnown() {
-        fila("FOURPX", "S1427", "61,62,65,6302", false, true);
+        row("FOURPX", "S1427", "61,62,65,6302", false, true);
 
         CarrierContractService.ChannelRule rule = contract.ruleOf("FOURPX", "S1427");
 
@@ -195,7 +195,7 @@ class CarrierContractServiceTest {
     @Test
     @DisplayName("la variante XXX-YYY hereda la regla de XXX cuando XXX está activa")
     void theVariantInheritsFromItsLine() {
-        fila("YUNEXPRESS", "FZZXR", "61,62,64,65", false, true);
+        row("YUNEXPRESS", "FZZXR", "61,62,64,65", false, true);
 
         CarrierContractService.ChannelRule rule = contract.ruleOf("YUNEXPRESS", "FZZXR-AMZ");
 
@@ -206,7 +206,7 @@ class CarrierContractServiceTest {
     @Test
     @DisplayName("la variante de una línea sin fila o desactivada es desconocida")
     void theVariantOfAnUnknownLineIsUnknown() {
-        fila("YUNEXPRESS", "FZZXR", "61,62,64,65", false, false);
+        row("YUNEXPRESS", "FZZXR", "61,62,64,65", false, false);
 
         assertThat(contract.ruleOf("YUNEXPRESS", "FZZXR-AMZ").knownOne()).isFalse();
         assertThat(contract.ruleOf("YUNEXPRESS", "OTRA-AMZ").knownOne()).isFalse();

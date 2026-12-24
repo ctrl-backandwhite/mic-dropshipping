@@ -255,7 +255,7 @@ class ShippingQuoteOptionsControllerTest {
 
     @Test
     @DisplayName("el total en céntimos incluye envío e impuesto, no es el subtotal")
-    void elTotalNoEsElSubtotal() {
+    void theTotalIsNotTheSubtotal() {
         ShippingQuoteController.QuoteResponse res = quote(null);
 
         assertThat(res.totalUsdCents())

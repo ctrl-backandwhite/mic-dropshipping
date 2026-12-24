@@ -30,27 +30,27 @@ public final class BoundedBody {
     }
 
     /** Texto; lo que pase del tope se descarta, porque solo interesa el principio. */
-    public static HttpResponse.BodyHandler<String> text(int tope, Duration deadline) {
-        return info -> new Reader<>(tope, deadline, false, bytes -> new String(bytes, StandardCharsets.UTF_8));
+    public static HttpResponse.BodyHandler<String> text(int cap, Duration deadline) {
+        return info -> new Reader<>(cap, deadline, false, bytes -> new String(bytes, StandardCharsets.UTF_8));
     }
 
     /** Fichero entero o nada: si pasa del tope falla, porque medio fichero no sirve. */
-    public static HttpResponse.BodyHandler<byte[]> fullBytes(long tope, Duration deadline) {
-        return info -> new Reader<>(tope, deadline, true, Function.identity());
+    public static HttpResponse.BodyHandler<byte[]> fullBytes(long cap, Duration deadline) {
+        return info -> new Reader<>(cap, deadline, true, Function.identity());
     }
 
     private static final class Reader<T> implements HttpResponse.BodySubscriber<T> {
 
         private final CompletableFuture<T> body = new CompletableFuture<>();
         private final ByteArrayOutputStream readNotice = new ByteArrayOutputStream();
-        private final long tope;
+        private final long cap;
         private final Duration deadline;
         private final boolean whole;
         private final Function<byte[], T> conversion;
         private Flow.Subscription subscription;
 
-        private Reader(long tope, Duration deadline, boolean whole, Function<byte[], T> conversion) {
-            this.tope = tope;
+        private Reader(long cap, Duration deadline, boolean whole, Function<byte[], T> conversion) {
+            this.cap = cap;
             this.deadline = deadline;
             this.whole = whole;
             this.conversion = conversion;
@@ -64,7 +64,7 @@ public final class BoundedBody {
         @Override
         public void onSubscribe(Flow.Subscription newOne) {
             subscription = newOne;
-            body.orTimeout(deadline.toMillis(), TimeUnit.MILLISECONDS).whenComplete((valor, error) -> {
+            body.orTimeout(deadline.toMillis(), TimeUnit.MILLISECONDS).whenComplete((value, error) -> {
                 if (error != null) {
                     newOne.cancel();
                 }
@@ -78,7 +78,7 @@ public final class BoundedBody {
                 if (body.isDone()) {
                     return;
                 }
-                long gap = tope - readNotice.size();
+                long gap = cap - readNotice.size();
                 boolean surplus = chunk.remaining() > gap;
                 byte[] data = new byte[(int) Math.min(chunk.remaining(), gap)];
                 chunk.get(data);
@@ -91,7 +91,7 @@ public final class BoundedBody {
 
         private void cutShort() {
             if (whole) {
-                body.completeExceptionally(new IOException("La respuesta pasa del tope de " + tope + " bytes"));
+                body.completeExceptionally(new IOException("La respuesta pasa del tope de " + cap + " bytes"));
             } else {
                 body.complete(conversion.apply(readNotice.toByteArray()));
             }

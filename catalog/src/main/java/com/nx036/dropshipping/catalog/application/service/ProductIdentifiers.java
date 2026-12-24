@@ -31,10 +31,10 @@ import java.util.Set;
 public final class ProductIdentifiers {
 
     /** Longitud máxima de cada valor, según la especificación de YunExpress. */
-    public static final int MAX_VALOR = 70;
+    public static final int MAX_VALUE = 70;
 
     /** Longitud máxima de un campo entero (varios valores separados por coma). */
-    public static final int MAX_CAMPO = 2350;
+    public static final int MAX_FIELD = 2350;
 
     private static final String SHOP_PREFIX = "NX036";
     private static final String DEFAULT_ORIGIN = "1688";
@@ -91,14 +91,14 @@ public final class ProductIdentifiers {
     /**
      * Une valores distintos, en orden y sin repetir, con coma ASCII; {@code null} si no queda ninguno.
      */
-    public static String une(List<String> values) {
+    public static String join(List<String> values) {
         List<String> distinctOnes = values.stream().filter(v -> v != null && !v.isBlank()).distinct().toList();
         return distinctOnes.isEmpty() ? null : String.join(",", distinctOnes);
     }
 
     /** Longitud que ocuparía el campo con este valor añadido a los que ya hay (comas incluidas). */
     public static int joinedLength(List<String> values) {
-        String joined = une(values);
+        String joined = join(values);
         return joined == null ? 0 : joined.length();
     }
 
@@ -113,22 +113,22 @@ public final class ProductIdentifiers {
     /** {@code <prefijo>-<base>[-<extra>]}, recortado a 70; la pieza extra de relleno se omite. */
     private static String compose(String prefix, String base, String extra) {
         String cleanExtra = cleanPiece(extra);
-        String valor = prefix + "-" + base + (cleanExtra == null ? "" : "-" + cleanExtra);
-        return valor.length() > MAX_VALOR ? valor.substring(0, MAX_VALOR) : valor;
+        String value = prefix + "-" + base + (cleanExtra == null ? "" : "-" + cleanExtra);
+        return value.length() > MAX_VALUE ? value.substring(0, MAX_VALUE) : value;
     }
 
     /** Pieza ya saneada, o {@code null} si queda vacía o es un valor de relleno. */
-    private static String cleanPiece(String valor) {
-        if (valor == null) {
+    private static String cleanPiece(String value) {
+        if (value == null) {
             return null;
         }
-        String cleaned = sanitizeAscii(valor);
+        String cleaned = sanitizeAscii(value);
         return cleaned.isEmpty() || isPlaceholder(cleaned) ? null : cleaned;
     }
 
     /** Quita acentos y descarta todo lo que no sea {@code [A-Za-z0-9._-]}. */
-    private static String sanitizeAscii(String valor) {
-        String withoutAccents = Normalizer.normalize(valor.trim(), Normalizer.Form.NFD);
+    private static String sanitizeAscii(String value) {
+        String withoutAccents = Normalizer.normalize(value.trim(), Normalizer.Form.NFD);
         StringBuilder sb = new StringBuilder(withoutAccents.length());
         for (int i = 0; i < withoutAccents.length(); i++) {
             char c = withoutAccents.charAt(i);
@@ -141,17 +141,17 @@ public final class ProductIdentifiers {
     }
 
     /** Un solo carácter, un marcador tipo N/A, solo ceros o el mismo carácter repetido. */
-    private static boolean isPlaceholder(String valor) {
-        if (valor.length() <= 1) {
+    private static boolean isPlaceholder(String value) {
+        if (value.length() <= 1) {
             return true;
         }
-        if (MARKERS.contains(valor.toUpperCase(Locale.ROOT))) {
+        if (MARKERS.contains(value.toUpperCase(Locale.ROOT))) {
             return true;
         }
-        if (valor.chars().allMatch(c -> c == '0' || c == '.' || c == '-' || c == '_')) {
+        if (value.chars().allMatch(c -> c == '0' || c == '.' || c == '-' || c == '_')) {
             return true;
         }
-        char primero = valor.charAt(0);
-        return valor.chars().allMatch(c -> c == primero);
+        char first = value.charAt(0);
+        return value.chars().allMatch(c -> c == first);
     }
 }

@@ -54,7 +54,7 @@ public class AdminDeclarationGroupController implements AdminDeclarationGroupApi
     @Override
     public ResponseEntity<List<AdminDeclarationGroupDtoOut>> list() {
         return ResponseEntity.ok(groupRepository.findAllByOrderByProductCountDesc().stream()
-                .map(AdminDeclarationGroupController::vista).toList());
+                .map(AdminDeclarationGroupController::view).toList());
     }
 
     @Override
@@ -66,7 +66,7 @@ public class AdminDeclarationGroupController implements AdminDeclarationGroupApi
         group.setApprovedAt(null);
         group.setApprovedBy(null);
         group.setUpdatedAt(Instant.now());
-        return ResponseEntity.ok(vista(groupRepository.save(group)));
+        return ResponseEntity.ok(view(groupRepository.save(group)));
     }
 
     @Override
@@ -83,7 +83,7 @@ public class AdminDeclarationGroupController implements AdminDeclarationGroupApi
         group.setApprovedBy(auth != null ? auth.getName() : "admin");
         group.setUpdatedAt(Instant.now());
         log.info("Grupo de declaración {} ({}) aprobado por {}", group.getHs6(), id, group.getApprovedBy());
-        return ResponseEntity.ok(vista(groupRepository.save(group)));
+        return ResponseEntity.ok(view(groupRepository.save(group)));
     }
 
     @Override
@@ -93,7 +93,7 @@ public class AdminDeclarationGroupController implements AdminDeclarationGroupApi
         group.setApprovedBy(null);
         group.setUpdatedAt(Instant.now());
         log.info("Grupo de declaración {} ({}) sin aprobación: vuelve a una línea por producto", group.getHs6(), id);
-        return ResponseEntity.ok(vista(groupRepository.save(group)));
+        return ResponseEntity.ok(view(groupRepository.save(group)));
     }
 
     @Override
@@ -106,7 +106,7 @@ public class AdminDeclarationGroupController implements AdminDeclarationGroupApi
                 .orElseThrow(() -> new NotFoundException(CustomsErrorCode.DECLARATION_GROUP_NOT_FOUND));
     }
 
-    private static AdminDeclarationGroupDtoOut vista(CustomsDeclarationGroupEntity g) {
+    private static AdminDeclarationGroupDtoOut view(CustomsDeclarationGroupEntity g) {
         return new AdminDeclarationGroupDtoOut(g.getId(), g.getHs6(), g.getMaterial(), g.getUsageCode(), g.getEname(),
                 g.getCname(), g.getProductCount(), g.getApprovedAt() != null, g.getApprovedAt(), g.getApprovedBy(),
                 CustomsDeclarationGroupSync.isUnwrittenPlaceholder(g));

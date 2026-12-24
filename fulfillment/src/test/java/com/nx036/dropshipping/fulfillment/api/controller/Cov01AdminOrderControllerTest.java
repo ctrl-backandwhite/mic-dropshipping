@@ -113,9 +113,9 @@ class Cov01AdminOrderControllerTest {
     void withChannelProblemTrueServerFiltersOrdersWithoutOrInadmissibleChannel() {
         // El panel pide «sin canal o canal no admisible»: lo decide la misma función que cotiza y emite.
         Order bad = Order.builder().id(UUID.randomUUID()).build();
-        Order bueno = Order.builder().id(UUID.randomUUID()).build();
+        Order goodCode = Order.builder().id(UUID.randomUUID()).build();
         when(orderChannel.hasChannelProblem(bad)).thenReturn(true);
-        when(orderChannel.hasChannelProblem(bueno)).thenReturn(false);
+        when(orderChannel.hasChannelProblem(goodCode)).thenReturn(false);
         ArgumentCaptor<Predicate<Order>> filter = ArgumentCaptor.forClass(Predicate.class);
         when(orderUseCase.pageAdminOrders(any(), any(), any(), filter.capture(), eq(0), eq(20)))
                 .thenReturn(new OrderUseCase.OrderPage(List.of(bad), 0, 20, 1L));
@@ -126,24 +126,24 @@ class Cov01AdminOrderControllerTest {
 
         assertThat(resp.getBody().totalElements()).isEqualTo(1L);
         assertThat(filter.getValue().test(bad)).isTrue();
-        assertThat(filter.getValue().test(bueno)).isFalse();
+        assertThat(filter.getValue().test(goodCode)).isFalse();
     }
 
     @Test
     void withChannelProblemFalseItFiltersTheOtherWay() {
         Order bad = Order.builder().id(UUID.randomUUID()).build();
-        Order bueno = Order.builder().id(UUID.randomUUID()).build();
+        Order goodCode = Order.builder().id(UUID.randomUUID()).build();
         when(orderChannel.hasChannelProblem(bad)).thenReturn(true);
-        when(orderChannel.hasChannelProblem(bueno)).thenReturn(false);
+        when(orderChannel.hasChannelProblem(goodCode)).thenReturn(false);
         ArgumentCaptor<Predicate<Order>> filter = ArgumentCaptor.forClass(Predicate.class);
         when(orderUseCase.pageAdminOrders(any(), any(), any(), filter.capture(), eq(0), eq(20)))
-                .thenReturn(new OrderUseCase.OrderPage(List.of(bueno), 0, 20, 1L));
+                .thenReturn(new OrderUseCase.OrderPage(List.of(goodCode), 0, 20, 1L));
         when(adminOrderMapper.toRows(anyList())).thenReturn(List.of(AdminOrderRowDtoOut.builder().build()));
 
         controller.list(null, null, null, null, null, null, null, false, 0, 20);
 
         assertThat(filter.getValue().test(bad)).isFalse();
-        assertThat(filter.getValue().test(bueno)).isTrue();
+        assertThat(filter.getValue().test(goodCode)).isTrue();
     }
 
     @Test
@@ -156,11 +156,11 @@ class Cov01AdminOrderControllerTest {
                 com.nx036.dropshipping.shipping.domain.enums.LineType.DESCONOCIDA, false,
                 InadmissibleChannelReason.SIN_CANAL, "no anota canal"));
 
-        AdminOrderRowDtoOut fila = controller.list(null, null, null, null, null, null, null, null, 0, 20).getBody()
+        AdminOrderRowDtoOut row = controller.list(null, null, null, null, null, null, null, null, 0, 20).getBody()
                 .items().get(0);
 
-        assertThat(fila.getCanalAdmisible()).isFalse();
-        assertThat(fila.getCanalMotivo()).isEqualTo(InadmissibleChannelReason.SIN_CANAL);
+        assertThat(row.getCanalAdmisible()).isFalse();
+        assertThat(row.getCanalMotivo()).isEqualTo(InadmissibleChannelReason.SIN_CANAL);
     }
 
     @Test

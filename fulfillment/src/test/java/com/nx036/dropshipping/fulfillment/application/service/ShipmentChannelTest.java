@@ -88,7 +88,7 @@ class ShipmentChannelTest {
         lenient().when(products.findById(id)).thenReturn(Optional.of(p));
     }
 
-    private static Order pedido(String carrier, String codeText, UUID... productsOfTheLines) {
+    private static Order placeOrder(String carrier, String codeText, UUID... productsOfTheLines) {
         Order o = new Order();
         o.setOrderNumber("NX-1");
         o.setShippingCarrier(carrier);
@@ -103,12 +103,12 @@ class ShipmentChannelTest {
     }
 
     /** Un bulto con una unidad de cada línea del pedido, del peso y valor que se indiquen. */
-    private static ParcelSplitter.Bin parcel(Order order, boolean withBattery, int valorCents) {
+    private static ParcelSplitter.Bin parcel(Order order, boolean withBattery, int valueCents) {
         List<ParcelSplitter.Unit> units = new ArrayList<>();
         for (int i = 0; i < order.getItems().size(); i++) {
-            units.add(new ParcelSplitter.Unit(i, 200, valorCents / order.getItems().size(), 0, 0, 0, withBattery));
+            units.add(new ParcelSplitter.Unit(i, 200, valueCents / order.getItems().size(), 0, 0, 0, withBattery));
         }
-        return new ParcelSplitter.Bin(units, new ParcelSpec(200, 0, 0, 0, withBattery), valorCents);
+        return new ParcelSplitter.Bin(units, new ParcelSpec(200, 0, 0, 0, withBattery), valueCents);
     }
 
     // ------------------------------------------------------------------ el caso feliz
@@ -116,7 +116,7 @@ class ShipmentChannelTest {
     @Test
     @DisplayName("un bulto de ropa por la línea de ropa se emite")
     void aGarmentShipsViaTheClothingLine() {
-        Order p = pedido("YUNEXPRESS", "FZZXR", TSHIRT);
+        Order p = placeOrder("YUNEXPRESS", "FZZXR", TSHIRT);
 
         assertThat(channel.verify(p, "YUNEXPRESS", parcel(p, false, 1000)).admissible()).isTrue();
     }
@@ -129,7 +129,7 @@ class ShipmentChannelTest {
         // Lo que se rompía: sin canal, YunExpress usaba el product-code de configuración o «el más
         // barato de ahora», sin mirar qué llevaba el pedido. Un reloj con pila acababa por una línea sin
         // batería y el almacén lo rechazaba con el pedido cobrado.
-        Order p = pedido("YUNEXPRESS", null, TSHIRT);
+        Order p = placeOrder("YUNEXPRESS", null, TSHIRT);
 
         Verification v = channel.verify(p, "YUNEXPRESS", parcel(p, false, 1000));
 
@@ -140,7 +140,7 @@ class ShipmentChannelTest {
     @Test
     @DisplayName("un pedido sin transportista no se emite, ni cae en el transportista por defecto")
     void anOrderWithoutCarrierDoesNotShip() {
-        Order p = pedido(null, "FZZXR", TSHIRT);
+        Order p = placeOrder(null, "FZZXR", TSHIRT);
 
         Verification v = channel.verify(p, "YUNEXPRESS", parcel(p, false, 1000));
 
@@ -151,7 +151,7 @@ class ShipmentChannelTest {
     @Test
     @DisplayName("quien emite tiene que ser quien cobró el porte")
     void theIssuerIsTheOneThatCharged() {
-        Order p = pedido("FOURPX", "QC", MUG);
+        Order p = placeOrder("FOURPX", "QC", MUG);
 
         assertThat(channel.verify(p, "YUNEXPRESS", parcel(p, false, 1000)).reason())
                 .isEqualTo(InadmissibleChannelReason.TRANSPORTISTA_DISTINTO);
@@ -161,7 +161,7 @@ class ShipmentChannelTest {
     @DisplayName("el mismo código en el otro transportista no vale: la regla es de (transportista, canal)")
     void theSameCodeInAnotherCarrierDoesNotInheritTheRule() {
         // `QC` es una línea de 4PX. Un pedido que dice YUNEXPRESS + QC no tiene regla: no se emite.
-        Order p = pedido("YUNEXPRESS", "QC", MUG);
+        Order p = placeOrder("YUNEXPRESS", "QC", MUG);
 
         Verification v = channel.verify(p, "YUNEXPRESS", parcel(p, false, 1000));
 
@@ -172,7 +172,7 @@ class ShipmentChannelTest {
     @Test
     @DisplayName("un canal que ya no tiene regla activa no se emite")
     void aChannelWithoutRuleDoesNotShip() {
-        Order p = pedido("YUNEXPRESS", "CANAL_RETIRADO", TSHIRT);
+        Order p = placeOrder("YUNEXPRESS", "CANAL_RETIRADO", TSHIRT);
 
         assertThat(channel.verify(p, "YUNEXPRESS", parcel(p, false, 1000)).admissible()).isFalse();
     }
@@ -180,7 +180,7 @@ class ShipmentChannelTest {
     @Test
     @DisplayName("una taza por la línea de ropa se rechaza en el bulto")
     void aNonClothingParcelDoesNotShipViaTheClothingLine() {
-        Order p = pedido("YUNEXPRESS", "FZZXR", TSHIRT, MUG);
+        Order p = placeOrder("YUNEXPRESS", "FZZXR", TSHIRT, MUG);
 
         // Un bulto con las dos cosas: manda el producto más restrictivo.
         Verification v = channel.verify(p, "YUNEXPRESS", parcel(p, false, 2000));
@@ -192,7 +192,7 @@ class ShipmentChannelTest {
     @Test
     @DisplayName("se comprueba CADA bulto: uno admisible y otro no, y el segundo se rechaza")
     void everyParcelIsChecked() {
-        Order p = pedido("YUNEXPRESS", "FZZXR", TSHIRT, MUG);
+        Order p = placeOrder("YUNEXPRESS", "FZZXR", TSHIRT, MUG);
         ParcelSplitter.Bin forClothing = new ParcelSplitter.Bin(
                 List.of(new ParcelSplitter.Unit(0, 200, 1000, 0, 0, 0, false)), new ParcelSpec(200, 0, 0, 0, false),
                 1000);
@@ -207,7 +207,7 @@ class ShipmentChannelTest {
     @Test
     @DisplayName("un bulto con batería no sale por una línea 普货")
     void aBatteryParcelDoesNotShipViaTheGeneralLine() {
-        Order p = pedido("FOURPX", "QC", WATCH);
+        Order p = placeOrder("FOURPX", "QC", WATCH);
 
         Verification v = channel.verify(p, "FOURPX", parcel(p, true, 1000));
 
@@ -218,7 +218,7 @@ class ShipmentChannelTest {
     @Test
     @DisplayName("un producto sin partida no sale por ningún canal, tampoco por los de mercancía general")
     void aProductWithoutHsCodeDoesNotShip() {
-        Order p = pedido("FOURPX", "QC", WITHOUT_HS_CODE);
+        Order p = placeOrder("FOURPX", "QC", WITHOUT_HS_CODE);
 
         assertThat(channel.verify(p, "FOURPX", parcel(p, false, 1000)).admissible()).isFalse();
     }
@@ -226,7 +226,7 @@ class ShipmentChannelTest {
     @Test
     @DisplayName("un producto que ya no está en el catálogo no se da por bueno")
     void aDeletedProductDoesNotShip() {
-        Order p = pedido("FOURPX", "QC", DELETED);
+        Order p = placeOrder("FOURPX", "QC", DELETED);
 
         assertThat(channel.verify(p, "FOURPX", parcel(p, false, 1000)).reason())
                 .isEqualTo(InadmissibleChannelReason.PRODUCTO_NO_LOCALIZABLE);
@@ -240,7 +240,7 @@ class ShipmentChannelTest {
                         "ES"))
                 .thenReturn(Optional.of(CarrierDestinationTermsEntity.builder().carrier("FOURPX").channelCode("*")
                         .countryCode("ES").maxValue(new BigDecimal("50")).valueCurrency("USD").active(true).build()));
-        Order p = pedido("FOURPX", "QC", MUG);
+        Order p = placeOrder("FOURPX", "QC", MUG);
 
         assertThat(channel.verify(p, "FOURPX", parcel(p, false, 5_000)).admissible()).isTrue();
         Verification v = channel.verify(p, "FOURPX", parcel(p, false, 5_001));
@@ -253,7 +253,7 @@ class ShipmentChannelTest {
     @Test
     @DisplayName("exige() lanza un fallo PERMANENTE con el motivo CANAL_NO_ADMISIBLE al principio")
     void requireThrowsAPermanentFailureWithItsReason() {
-        Order p = pedido("YUNEXPRESS", "FZZXR", MUG);
+        Order p = placeOrder("YUNEXPRESS", "FZZXR", MUG);
 
         assertThatThrownBy(() -> channel.require(p, "YUNEXPRESS", parcel(p, false, 1000)))
                 .isInstanceOfSatisfying(FulfillmentFailure.class, f -> {
@@ -265,11 +265,11 @@ class ShipmentChannelTest {
     @Test
     @DisplayName("requireChannel() corta antes de repartir bultos cuando el pedido no anota transportista o canal")
     void requireChannelStopsBeforeSplitting() {
-        assertThatThrownBy(() -> channel.requireChannel(pedido(null, "FZZXR", TSHIRT), "YUNEXPRESS"))
+        assertThatThrownBy(() -> channel.requireChannel(placeOrder(null, "FZZXR", TSHIRT), "YUNEXPRESS"))
                 .isInstanceOf(FulfillmentFailure.class).hasMessageStartingWith("CANAL_NO_ADMISIBLE");
-        assertThatThrownBy(() -> channel.requireChannel(pedido("YUNEXPRESS", " ", TSHIRT), "YUNEXPRESS"))
+        assertThatThrownBy(() -> channel.requireChannel(placeOrder("YUNEXPRESS", " ", TSHIRT), "YUNEXPRESS"))
                 .isInstanceOf(FulfillmentFailure.class).hasMessageStartingWith("CANAL_NO_ADMISIBLE");
-        channel.requireChannel(pedido("YUNEXPRESS", "FZZXR", TSHIRT), "YUNEXPRESS");
+        channel.requireChannel(placeOrder("YUNEXPRESS", "FZZXR", TSHIRT), "YUNEXPRESS");
     }
 
     // ------------------------------------------------------------------ el pedido entero (panel)
@@ -277,20 +277,20 @@ class ShipmentChannelTest {
     @Test
     @DisplayName("el pedido entero se comprueba sin repartir: admisible con ropa por la línea de ropa")
     void verifyAdmissibleOrder() {
-        assertThat(channel.verifyOrder(pedido("YUNEXPRESS", "FZZXR", TSHIRT)).admissible()).isTrue();
+        assertThat(channel.verifyOrder(placeOrder("YUNEXPRESS", "FZZXR", TSHIRT)).admissible()).isTrue();
     }
 
     @Test
     @DisplayName("el pedido entero con un reloj con pila por una línea 普货 no es admisible")
     void verifyOrderWithBattery() {
-        assertThat(channel.verifyOrder(pedido("FOURPX", "QC", WATCH)).admissible()).isFalse();
-        assertThat(channel.verifyOrder(pedido("YUNEXPRESS", "THZXR", WATCH)).admissible()).isTrue();
+        assertThat(channel.verifyOrder(placeOrder("FOURPX", "QC", WATCH)).admissible()).isFalse();
+        assertThat(channel.verifyOrder(placeOrder("YUNEXPRESS", "THZXR", WATCH)).admissible()).isTrue();
     }
 
     @Test
     @DisplayName("el pedido entero sin transportista ni canal no es admisible, y dice por qué")
     void verifyOrderWithoutChannel() {
-        Verification v = channel.verifyOrder(pedido(null, null, TSHIRT));
+        Verification v = channel.verifyOrder(placeOrder(null, null, TSHIRT));
 
         assertThat(v.admissible()).isFalse();
         assertThat(v.reason()).isEqualTo(InadmissibleChannelReason.SIN_TRANSPORTISTA);
@@ -300,7 +300,7 @@ class ShipmentChannelTest {
     @Test
     @DisplayName("el pedido entero con un producto borrado no es admisible")
     void verifyOrderWithDeletedProduct() {
-        assertThat(channel.verifyOrder(pedido("FOURPX", "QC", DELETED)).reason())
+        assertThat(channel.verifyOrder(placeOrder("FOURPX", "QC", DELETED)).reason())
                 .isEqualTo(InadmissibleChannelReason.PRODUCTO_NO_LOCALIZABLE);
     }
 
@@ -309,18 +309,18 @@ class ShipmentChannelTest {
     @Test
     @DisplayName("el tipo de línea sale de la misma regla del canal")
     void lineType() {
-        assertThat(channel.lineType(pedido("YUNEXPRESS", "FZZXR", TSHIRT))).isEqualTo(LineType.ROPA);
-        assertThat(channel.lineType(pedido("YUNEXPRESS", "THPHR", TSHIRT))).isEqualTo(LineType.GENERAL);
-        assertThat(channel.lineType(pedido("YUNEXPRESS", "THZXR", TSHIRT))).isEqualTo(LineType.CON_BATERIA);
-        assertThat(channel.lineType(pedido("YUNEXPRESS", "NUEVO", TSHIRT))).isEqualTo(LineType.DESCONOCIDA);
-        assertThat(channel.lineType(pedido(null, null, TSHIRT))).isEqualTo(LineType.DESCONOCIDA);
+        assertThat(channel.lineType(placeOrder("YUNEXPRESS", "FZZXR", TSHIRT))).isEqualTo(LineType.ROPA);
+        assertThat(channel.lineType(placeOrder("YUNEXPRESS", "THPHR", TSHIRT))).isEqualTo(LineType.GENERAL);
+        assertThat(channel.lineType(placeOrder("YUNEXPRESS", "THZXR", TSHIRT))).isEqualTo(LineType.CON_BATERIA);
+        assertThat(channel.lineType(placeOrder("YUNEXPRESS", "NUEVO", TSHIRT))).isEqualTo(LineType.DESCONOCIDA);
+        assertThat(channel.lineType(placeOrder(null, null, TSHIRT))).isEqualTo(LineType.DESCONOCIDA);
     }
 
     // ------------------------------------------------------------------ pedido dividido por clase (19-dic-2026)
 
     /** El pedido del caso real: una camiseta (general) y un reloj con pila, con su plan dividido guardado. */
     private static Order splitOrder() {
-        Order p = pedido("YUNEXPRESS", "THPHR", TSHIRT, WATCH);
+        Order p = placeOrder("YUNEXPRESS", "THPHR", TSHIRT, WATCH);
         p.setShippingGroups(new ArrayList<>(List.of(new com.nx036.dropshipping.shipping.domain.model.OrderShippingGroup(
                 com.nx036.dropshipping.shipping.domain.enums.ParcelClass.GENERAL, "YUNEXPRESS", "THPHR", "g", 600),
                 new com.nx036.dropshipping.shipping.domain.model.OrderShippingGroup(

@@ -20,12 +20,12 @@ class ChineseProductSheetTextTest {
             "var desc=' '; null null null", "null null null", "fghdhd ghfdhfghhd", "Zapatillas de mujer"})
     @DisplayName("sin ideogramas o con el widget de 1688 no vale")
     void garbage(String text) {
-        assertThat(ChineseProductSheetText.esUtil(text)).isFalse();
+        assertThat(ChineseProductSheetText.isUseful(text)).isFalse();
     }
 
     @Test
     @DisplayName("un texto chino vale, aunque mezcle letras latinas")
-    void chino() {
-        assertThat(ChineseProductSheetText.esUtil("T恤男拼接圆领上衣 XL")).isTrue();
+    void chinese() {
+        assertThat(ChineseProductSheetText.isUseful("T恤男拼接圆领上衣 XL")).isTrue();
     }
 }

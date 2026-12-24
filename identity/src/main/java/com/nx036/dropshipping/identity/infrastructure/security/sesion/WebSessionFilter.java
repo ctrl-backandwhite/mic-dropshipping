@@ -61,10 +61,10 @@ public class WebSessionFilter extends OncePerRequestFilter {
     private final WebSessionService sessions;
     private final Set<String> ownOrigins;
 
-    public WebSessionFilter(WebSessionService sessions, @Value("${nexadrop.cors.allowed-origins}") String origenes,
+    public WebSessionFilter(WebSessionService sessions, @Value("${nexadrop.cors.allowed-origins}") String origins,
             @Value("${nexadrop.storefront.base-url}") String web) {
         this.sessions = sessions;
-        this.ownOrigins = Arrays.stream((origenes + "," + web).split(",")).map(String::trim).filter(o -> !o.isEmpty())
+        this.ownOrigins = Arrays.stream((origins + "," + web).split(",")).map(String::trim).filter(o -> !o.isEmpty())
                 .map(o -> o.replaceAll("/+$", "")).collect(Collectors.toUnmodifiableSet());
     }
 

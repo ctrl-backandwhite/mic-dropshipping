@@ -149,10 +149,10 @@ class PackOrderExportServiceTest {
 
     @Test
     void cancelledPurchasesDoNotCountAsParcels() {
-        SupplierPurchaseEntity viva = purchase("SF123");
+        SupplierPurchaseEntity alive = purchase("SF123");
         SupplierPurchaseEntity dead = purchase("JT456");
         dead.setStatus(SupplierPurchaseStatus.CANCELLED);
-        when(purchaseService.exportQueue()).thenReturn(List.of(viva, dead));
+        when(purchaseService.exportQueue()).thenReturn(List.of(alive, dead));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order("YT999")));
 
         PackOrderPlan plan = service.plan();

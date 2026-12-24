@@ -10,7 +10,7 @@ public final class MaskedEmail {
         if (email == null || email.isBlank()) {
             return null;
         }
-        int arroba = email.indexOf('@');
-        return arroba <= 0 ? "***" : email.charAt(0) + "***" + email.substring(arroba);
+        int atSign = email.indexOf('@');
+        return atSign <= 0 ? "***" : email.charAt(0) + "***" + email.substring(atSign);
     }
 }

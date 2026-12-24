@@ -172,8 +172,8 @@ class LineRoundingIT extends BaseIntegration {
         // decimales, así que multiplicarlo por la cantidad ya era exacto y aquí no puede cambiar nada.
         JsonNode order = body(checkoutInDollars(100));
 
-        assertThat(centimos(order, "subtotal")).isEqualTo(1500);
-        assertThat(centimos(order, "total")).isEqualTo(1500 + SHIPPING_CENTS);
+        assertThat(cents(order, "subtotal")).isEqualTo(1500);
+        assertThat(cents(order, "total")).isEqualTo(1500 + SHIPPING_CENTS);
         // Y del monedero (que lleva dólares) sale exactamente el total canónico.
         assertThat(balanceInDb()).isEqualTo(AMPLE_BALANCE - (1500 + SHIPPING_CENTS));
     }
@@ -324,10 +324,10 @@ class LineRoundingIT extends BaseIntegration {
         return new BigDecimal(cleaned);
     }
 
-    private static int centimos(JsonNode node, String campo) {
-        JsonNode valor = node.get(campo);
-        assertThat(valor).as("falta el campo monetario «%s» en la respuesta: %s", campo, node).isNotNull();
-        return valor.decimalValue().movePointRight(2).setScale(0, RoundingMode.HALF_UP).intValueExact();
+    private static int cents(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        assertThat(value).as("falta el campo monetario «%s» en la respuesta: %s", field, node).isNotNull();
+        return value.decimalValue().movePointRight(2).setScale(0, RoundingMode.HALF_UP).intValueExact();
     }
 
     /* ---------- Siembra ---------- */
@@ -345,10 +345,10 @@ class LineRoundingIT extends BaseIntegration {
                 + " VALUES (?, ?, 'USER', true, 'es', now(), now())", id, email);
     }
 
-    private void creditWallet(UUID id, long centimos) {
+    private void creditWallet(UUID id, long cents) {
         jdbcTemplate.update("INSERT INTO wallet (id, user_id, balance_usd_cents, hold_usd_cents,"
                 + " currency_default, status, created_at, updated_at)"
-                + " VALUES (gen_random_uuid(), ?, ?, 0, 'USD', 'ACTIVE', now(), now())", id, centimos);
+                + " VALUES (gen_random_uuid(), ?, ?, 0, 'USD', 'ACTIVE', now(), now())", id, cents);
     }
 
     private void insertZone(String country, int baseCents) {

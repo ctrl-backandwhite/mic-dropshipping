@@ -44,7 +44,7 @@ import static org.mockito.Mockito.when;
  */
 class CheckoutTotalsWithCapTest {
 
-    private static final int TOPE = 15_500;
+    private static final int CAP = 15_500;
     private static final int FREIGHT_PER_PARCEL = 1_599;
     private static final int DUTY_PER_TARIFF_LINE = 500;
 
@@ -60,7 +60,7 @@ class CheckoutTotalsWithCapTest {
         ReflectionTestUtils.setField(lines, "maxParcelWeightGrams", 2000);
         service = new CheckoutTotalsService(taxes, customs, carriers, contract, lines);
         when(customs.taxModeFor(any())).thenReturn(TaxMode.DDP);
-        when(customs.declaredValueRule(anyString())).thenReturn(new DeclaredValueRule(true, TOPE));
+        when(customs.declaredValueRule(anyString())).thenReturn(new DeclaredValueRule(true, CAP));
         when(carriers.taxModeOf(any(), any())).thenReturn(Optional.empty());
         when(contract.rejectionByValue(any(), any(), any(), anyInt())).thenReturn(Optional.empty());
         when(contract.thatRejectValue(any(), any(), anyInt())).thenReturn(List.of());

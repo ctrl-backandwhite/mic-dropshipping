@@ -114,10 +114,10 @@ class Cov04BffJwtDecoderTest {
         revocation.revokeAllForClient("usuario-1");
         String ofAnother = token("access", "usuario-2", Instant.now());
         // Emitido después de la revocación: es el token nuevo que se entrega al volver a entrar.
-        String posterior = token("access", "usuario-1", Instant.now().plus(Duration.ofSeconds(30)));
+        String later = token("access", "usuario-1", Instant.now().plus(Duration.ofSeconds(30)));
 
         assertThat(decoder.decode(ofAnother).getSubject()).isEqualTo("usuario-2");
-        assertThat(decoder.decode(posterior).getSubject()).isEqualTo("usuario-1");
+        assertThat(decoder.decode(later).getSubject()).isEqualTo("usuario-1");
     }
 
     @Test

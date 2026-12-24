@@ -325,10 +325,10 @@ public class ProductSearchService {
         if (source == null) {
             return isPublic;
         }
-        for (Map.Entry<?, ?> campo : source.entrySet()) {
-            String key = String.valueOf(campo.getKey());
+        for (Map.Entry<?, ?> field : source.entrySet()) {
+            String key = String.valueOf(field.getKey());
             if (PUBLIC_FIELDS.contains(key)) {
-                isPublic.put(key, campo.getValue());
+                isPublic.put(key, field.getValue());
             }
         }
         return isPublic;

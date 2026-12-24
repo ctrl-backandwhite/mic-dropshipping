@@ -91,9 +91,9 @@ class RateLimitReviewsPrecheckTest {
     }
 
     /** La clave lleva el resumen y no el dato: su longitud no la decide quien llama. */
-    private static String summary(String dato) throws Exception {
+    private static String summary(String datum) throws Exception {
         return HexFormat.of()
-                .formatHex(MessageDigest.getInstance("SHA-256").digest(dato.getBytes(StandardCharsets.UTF_8)));
+                .formatHex(MessageDigest.getInstance("SHA-256").digest(datum.getBytes(StandardCharsets.UTF_8)));
     }
 
     @Test

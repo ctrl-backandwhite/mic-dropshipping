@@ -204,13 +204,13 @@ class ViewedProductsDigestServiceTest {
     @DisplayName("la ventana que se consulta es exactamente de tres días")
     void theQueriedWindowIsThreeDays() {
         when(viewRepository.findUserIdsWithViewsSince(any(Instant.class))).thenReturn(List.of());
-        Instant antes = Instant.now();
+        Instant before = Instant.now();
 
         service.sendDigests();
 
         ArgumentCaptor<Instant> from = ArgumentCaptor.forClass(Instant.class);
         verify(viewRepository).findUserIdsWithViewsSince(from.capture());
-        Duration window = Duration.between(from.getValue(), antes);
+        Duration window = Duration.between(from.getValue(), before);
         assertThat(window).isBetween(Duration.ofDays(3).minusMinutes(1), Duration.ofDays(3).plusMinutes(1));
     }
 
@@ -369,9 +369,9 @@ class ViewedProductsDigestServiceTest {
     @DisplayName("una única fila incompleta no lleva huecos")
     void aSingleIncompleteRowHasNoGaps() {
         scenarioWithOneVisit();
-        List<ProductSummaryView> dos = List.of(product("a", "i", "a"), product("b", "i", "b"));
+        List<ProductSummaryView> two = List.of(product("a", "i", "a"), product("b", "i", "b"));
         when(storefrontRead.favorites(anyList(), anyInt(), anyInt(), anyString()))
-                .thenReturn(new PageResponse<>(dos, 0, 9, 2, 1));
+                .thenReturn(new PageResponse<>(two, 0, 9, 2, 1));
 
         service.sendDigests();
 

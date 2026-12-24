@@ -36,13 +36,13 @@ class AuditLoggerTest {
 
     @Test
     void writes_event_and_sanitized_attrs() {
-        AuditLogger al = new AuditLogger();
+        AuditLogger until = new AuditLogger();
         Map<String, Object> attrs = new HashMap<>();
         attrs.put("userId", "abc");
         attrs.put("password", "S3cret!"); // must be dropped
         attrs.put("Authorization", "Bearer xyz"); // must be dropped (case-insensitive)
         attrs.put("note", "ok\nwith\nnewlines");
-        al.log("auth.login_ok", "alice@example.com", attrs);
+        until.log("auth.login_ok", "alice@example.com", attrs);
 
         assertThat(appender.list).hasSize(1);
         String msg = appender.list.get(0).getFormattedMessage();
@@ -54,9 +54,9 @@ class AuditLoggerTest {
 
     @Test
     void truncates_long_values() {
-        AuditLogger al = new AuditLogger();
+        AuditLogger until = new AuditLogger();
         String huge = "x".repeat(500);
-        al.log("evt", huge, Map.of("payload", huge));
+        until.log("evt", huge, Map.of("payload", huge));
         String msg = appender.list.get(0).getFormattedMessage();
         assertThat(msg).contains("…");
     }

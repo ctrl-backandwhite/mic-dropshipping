@@ -136,7 +136,7 @@ public class CaptchaService {
                 return false;
             }
             // 4) Un solo uso: la firma identifica el reto de forma única.
-            return primerUso(p.signature);
+            return isFirstUse(p.signature);
         } catch (RuntimeException e) {
             log.debug("CAPTCHA: payload inválido: {}", e.getMessage());
             return false;
@@ -147,7 +147,7 @@ public class CaptchaService {
      * Gasta la solución en esta réplica y, con Redis, en todas. Sin Redis (o caído) queda la memoria local: mejor
      * admitir un reintento en otra réplica que dejar a la gente sin poder enviar el formulario.
      */
-    private boolean primerUso(String signature) {
+    private boolean isFirstUse(String signature) {
         if (consumed.asMap().putIfAbsent(signature, Boolean.TRUE) != null) {
             return false;
         }

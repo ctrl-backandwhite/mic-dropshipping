@@ -117,7 +117,7 @@ class EmailContentIT extends EmailITSupport {
     @DisplayName("el reenvío a una cuenta YA activa no manda ningún correo (respuesta neutra)")
     void resendOnActiveAccountSendsNothing() {
         String email = "activa-" + UUID.randomUUID() + "@example.com";
-        userUseCase.forceActivate(alta(email, "es", "Rosa").getId());
+        userUseCase.forceActivate(signUp(email, "es", "Rosa").getId());
 
         client.post().uri(RESEND).contentType(MediaType.APPLICATION_JSON).header("CF-Connecting-IP", clientIp())
                 .bodyValue(Map.of("email", email)).exchange().expectStatus().isNoContent();
@@ -136,7 +136,7 @@ class EmailContentIT extends EmailITSupport {
     @DisplayName("el correo sale en el idioma del usuario y sin claves de traducción crudas")
     void theEmailGoesOutInTheUserLanguage(String language) {
         String email = "idioma-" + language + "-" + UUID.randomUUID() + "@example.com";
-        alta(email, language, "Nombre");
+        signUp(email, language, "Nombre");
         dispatchQueue();
 
         MimeMessage message = onlyEmailFor(email);
@@ -154,7 +154,7 @@ class EmailContentIT extends EmailITSupport {
     @DisplayName("un idioma desconocido no deja el correo en blanco: cae al español")
     void unknownLanguageFallsBackToSpanish() {
         String email = "idioma-raro-" + UUID.randomUUID() + "@example.com";
-        alta(email, "xx", "Nombre");
+        signUp(email, "xx", "Nombre");
         dispatchQueue();
 
         assertThat(subjectOf(onlyEmailFor(email))).isEqualTo(AuthEmailLabel.CONFIRM_SUBJECT.of("es"));
@@ -169,7 +169,7 @@ class EmailContentIT extends EmailITSupport {
     @DisplayName("los nombres con acentos, eñes o caracteres CJK llegan intactos al cuerpo del correo")
     void namesWithAccentsAndCjkDoNotBreak(String name, String language) {
         String email = "nombre-" + UUID.randomUUID() + "@example.com";
-        alta(email, language, name);
+        signUp(email, language, name);
         dispatchQueue();
 
         String html = htmlBody(onlyEmailFor(email));
@@ -182,7 +182,7 @@ class EmailContentIT extends EmailITSupport {
     @DisplayName("un usuario SIN nombre recibe su correo igual, sin dejar un hueco 'null' en el saludo")
     void userWithoutNameDoesNotBreakTheEmail() {
         String email = "sin-nombre-" + UUID.randomUUID() + "@example.com";
-        alta(email, "es", null);
+        signUp(email, "es", null);
         dispatchQueue();
 
         String html = htmlBody(onlyEmailFor(email));
@@ -195,17 +195,17 @@ class EmailContentIT extends EmailITSupport {
     void taggedOrVeryLongRecipients() {
         String tagged = "comprador+facturas.2026@example.com";
         // 254 es el máximo que admite la columna; se prueba una dirección larga pero legal.
-        String largo = "u" + "n".repeat(60) + "-" + UUID.randomUUID() + "@" + "sub".repeat(15) + ".example.com";
+        String length = "u" + "n".repeat(60) + "-" + UUID.randomUUID() + "@" + "sub".repeat(15) + ".example.com";
 
-        alta(tagged, "es", "Con Etiqueta");
-        alta(largo, "es", "Largo");
+        signUp(tagged, "es", "Con Etiqueta");
+        signUp(length, "es", "Largo");
         dispatchQueue();
 
         assertThat(recipientOf(onlyEmailFor(tagged)))
                 .as("la subdirección +etiqueta no se puede perder: es la que enruta en el buzón del cliente")
                 .isEqualTo(tagged);
-        assertThat(recipientOf(onlyEmailFor(largo))).isEqualTo(largo);
-        assertThat(largo.length()).isLessThanOrEqualTo(254);
+        assertThat(recipientOf(onlyEmailFor(length))).isEqualTo(length);
+        assertThat(length.length()).isLessThanOrEqualTo(254);
     }
 
     /* ==================================================================================
@@ -216,7 +216,7 @@ class EmailContentIT extends EmailITSupport {
     @DisplayName("barrer la cola dos veces no reenvía el mismo correo")
     void theSameEmailIsNotSentTwice() {
         String email = "unavez-" + UUID.randomUUID() + "@example.com";
-        alta(email, "es", "Única");
+        signUp(email, "es", "Única");
 
         dispatchQueue();
         dispatchQueue();
@@ -270,7 +270,7 @@ class EmailContentIT extends EmailITSupport {
         doThrow(new MailSendException("550 5.1.1 The email account that you tried to reach does not exist"))
                 .when(mailSender).send(any(MimeMessage.class));
 
-        alta(email, "es", "Fantasma");
+        signUp(email, "es", "Fantasma");
         dispatchQueue();
         dispatchQueue();
 
@@ -286,7 +286,7 @@ class EmailContentIT extends EmailITSupport {
     @DisplayName("el enlace de baja del correo lleva un HMAC válido y da de baja; manipulado, NO da de baja")
     void marketingUnsubscribeWithValidAndTamperedHmac() {
         String email = "baja-" + UUID.randomUUID() + "@example.com";
-        User user = alta(email, "es", "Suscriptor");
+        User user = signUp(email, "es", "Suscriptor");
         // Correo de campaña tal y como lo compone la plataforma: el pie lleva el enlace de baja firmado.
         String unsubscribeLink = "http://localhost:18082/api/campaigns/unsubscribe?lang=es&token="
                 + unsubscribeService.tokenFor(user.getId());
@@ -366,7 +366,7 @@ class EmailContentIT extends EmailITSupport {
      * por HTTP está limitada a 5/hora por IP y hay más casos que cupo, así que el trámite se hace por el
      * mismo camino de negocio que usa el controlador, sin pasar por el limitador.
      */
-    private User alta(String email, String language, String name) {
+    private User signUp(String email, String language, String name) {
         return userUseCase.register(User.builder().email(email).language(language).displayName(name).build(), PASSWORD);
     }
 

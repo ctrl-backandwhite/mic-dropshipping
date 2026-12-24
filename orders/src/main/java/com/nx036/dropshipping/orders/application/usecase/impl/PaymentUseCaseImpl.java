@@ -1510,15 +1510,15 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
             return; // la devolución la hizo la tienda
         }
         String status = String.valueOf(data.get(STATUS));
-        Object centimos = data.get(isRefund ? "amount_refunded" : "amount");
-        String amount = stripeAmount(centimos, String.valueOf(data.get("currency")));
+        Object cents = data.get(isRefund ? "amount_refunded" : "amount");
+        String amount = stripeAmount(cents, String.valueOf(data.get("currency")));
         String destination = affectedUsers(p);
         opsAlertService.chargeMoved(whatHappensToCharge(eventType, status) + " · " + destination + " · " + amount,
                 OrderMessage.CHARGE_MOVED.forTeam(amount) + "\n" + OrderMessage.CHARGE_AFFECTS.forTeam(destination)
                         + "\n" + OrderMessage.CHARGE_IN_STRIPE.forTeam(intentId)
                         + (refunded ? "\n\n" + OrderMessage.CHARGE_ALREADY_REFUNDED.forTeam() : "") + "\n\n"
                         + OrderMessage.CHARGE_NEXT_STEP.forTeam(),
-                String.join(":", eventType, String.valueOf(data.get("id")), status, String.valueOf(centimos)));
+                String.join(":", eventType, String.valueOf(data.get("id")), status, String.valueOf(cents)));
     }
 
     private static String whatHappensToCharge(String eventType, String status) {
@@ -1548,9 +1548,9 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     }
 
     /** Stripe da los importes en la unidad mínima de la moneda: 1983 son 19,83 EUR, pero 1983 JPY son 1983. */
-    private String stripeAmount(Object centimos, String currency) {
+    private String stripeAmount(Object cents, String currency) {
         String codeText = currency.toUpperCase(Locale.ROOT);
-        return centimos instanceof Number n
+        return cents instanceof Number n
                 ? BigDecimal.valueOf(n.longValue(), currencyRateService.decimalsOf(codeText)).toPlainString() + " "
                         + codeText
                 : OrderMessage.WITHOUT_AMOUNT.forTeam();

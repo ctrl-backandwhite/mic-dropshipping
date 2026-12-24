@@ -54,13 +54,13 @@ class ProductViewHistoryServiceTest {
         UUID userId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
         when(productRepository.existsById(productId)).thenReturn(true);
-        Instant antes = Instant.now();
+        Instant before = Instant.now();
 
         service.record(userId, productId);
 
         ArgumentCaptor<Instant> moment = ArgumentCaptor.forClass(Instant.class);
         verify(viewRepository).registerVisit(eq(userId), eq(productId), moment.capture(), any(), any(), any());
-        assertThat(moment.getValue()).isBetween(antes.minusSeconds(5), Instant.now().plusSeconds(5));
+        assertThat(moment.getValue()).isBetween(before.minusSeconds(5), Instant.now().plusSeconds(5));
     }
 
     /**

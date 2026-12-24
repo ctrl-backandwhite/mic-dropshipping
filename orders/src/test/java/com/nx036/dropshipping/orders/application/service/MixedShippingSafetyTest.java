@@ -130,17 +130,17 @@ class MixedShippingSafetyTest {
     void theAggregatorDoesNotOfferTheSplitIfTheSupplierCrossesClasses() {
         SupplierEntity a = supplier();
         SupplierEntity b = supplier();
-        ParcelAggregator cruzado = new ParcelAggregator();
-        cruzado.add(product("420222", "NONE", 350, 280, 200, 110, a), null, 1, 3000);
-        cruzado.add(product("910211", "BUTTON_CELL", 60, 120, 100, 80, a), null, 1, 1500);
-        cruzado.add(product("420222", "NONE", 350, 280, 200, 110, b), null, 1, 3000);
+        ParcelAggregator crossed = new ParcelAggregator();
+        crossed.add(product("420222", "NONE", 350, 280, 200, 110, a), null, 1, 3000);
+        crossed.add(product("910211", "BUTTON_CELL", 60, 120, 100, 80, a), null, 1, 1500);
+        crossed.add(product("420222", "NONE", 350, 280, 200, 110, b), null, 1, 3000);
         ParcelAggregator cleaned = new ParcelAggregator();
         cleaned.add(product("420222", "NONE", 350, 280, 200, 110, a), null, 2, 3000);
         cleaned.add(product("910211", "BUTTON_CELL", 60, 120, 100, 80, a), null, 2, 1500);
         ParcelAggregator.Limits caps = new ParcelAggregator.Limits(2000, 0, 8000);
 
-        assertThat(cruzado.hasMix()).isTrue();
-        assertThat(cruzado.allowsSplit(caps)).as("A cruza las clases y B aporta solo general: mixto").isFalse();
+        assertThat(crossed.hasMix()).isTrue();
+        assertThat(crossed.allowsSplit(caps)).as("A cruza las clases y B aporta solo general: mixto").isFalse();
         assertThat(cleaned.allowsSplit(caps)).isTrue();
     }
 
@@ -180,10 +180,10 @@ class MixedShippingSafetyTest {
                 List.of(mixed, common));
         ShippingQuote requoted = new ShippingQuote(true, "ES", 3180, "YUNEXPRESS", "x", 6, 10, "EU", List.of(newMixed));
 
-        ShippingQuote vista = CheckoutPreviewService.withOtherFamily(requoted, original, true);
+        ShippingQuote view = CheckoutPreviewService.withOtherFamily(requoted, original, true);
 
-        assertThat(vista.options()).extracting(ShippingOption::code).containsExactly("THZXR", "THPHR+THZXR");
-        assertThat(vista.options().get(1).amountUsdCents()).as("la elegida, recotizada").isEqualTo(3180);
+        assertThat(view.options()).extracting(ShippingOption::code).containsExactly("THZXR", "THPHR+THZXR");
+        assertThat(view.options().get(1).amountUsdCents()).as("la elegida, recotizada").isEqualTo(3180);
     }
 
     @Test
@@ -196,10 +196,10 @@ class MixedShippingSafetyTest {
                 List.of(mixed, common));
         ShippingQuote requoted = new ShippingQuote(true, "ES", 2970, "YUNEXPRESS", "x", 5, 8, "EU", List.of(newCommon));
 
-        ShippingQuote vista = CheckoutPreviewService.withOtherFamily(requoted, original, false);
+        ShippingQuote view = CheckoutPreviewService.withOtherFamily(requoted, original, false);
 
-        assertThat(vista.options()).extracting(ShippingOption::code).containsExactly("THPHR+THZXR", "THZXR");
-        assertThat(vista.options().get(1).amountUsdCents()).isEqualTo(2970);
+        assertThat(view.options()).extracting(ShippingOption::code).containsExactly("THPHR+THZXR", "THZXR");
+        assertThat(view.options().get(1).amountUsdCents()).isEqualTo(2970);
     }
 
     @Test

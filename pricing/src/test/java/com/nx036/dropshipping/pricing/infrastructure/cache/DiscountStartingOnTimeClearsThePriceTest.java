@@ -30,14 +30,14 @@ class DiscountStartingOnTimeClearsThePriceTest {
     private PromotionRepository promotions;
     private CrossReplicaPriceInvalidation invalidation;
     private MutableClock clock;
-    private PromotionWatcher vigilante;
+    private PromotionWatcher watcher;
 
     @BeforeEach
     void setUp() {
         promotions = mock(PromotionRepository.class);
         invalidation = mock(CrossReplicaPriceInvalidation.class);
         clock = new MutableClock(STARTUP);
-        vigilante = new PromotionWatcher(promotions, invalidation, clock);
+        watcher = new PromotionWatcher(promotions, invalidation, clock);
     }
 
     @Test
@@ -46,7 +46,7 @@ class DiscountStartingOnTimeClearsThePriceTest {
         clock.advances(60);
         when(promotions.countWithValidityChange(STARTUP, STARTUP.plusSeconds(60))).thenReturn(1L);
 
-        vigilante.check();
+        watcher.check();
 
         verify(invalidation).clearOnlyLocalOnes();
     }
@@ -57,7 +57,7 @@ class DiscountStartingOnTimeClearsThePriceTest {
         clock.advances(60);
         when(promotions.countWithValidityChange(STARTUP, STARTUP.plusSeconds(60))).thenReturn(0L);
 
-        vigilante.check();
+        watcher.check();
 
         verify(invalidation, never()).clearOnlyLocalOnes();
     }
@@ -66,26 +66,26 @@ class DiscountStartingOnTimeClearsThePriceTest {
     @DisplayName("la ventana de cada vuelta empieza donde acabó la anterior: ninguna frontera se cuela entre dos")
     void adjacentWindows() {
         clock.advances(60);
-        vigilante.check();
+        watcher.check();
         clock.advances(60);
         when(promotions.countWithValidityChange(STARTUP.plusSeconds(60), STARTUP.plusSeconds(120))).thenReturn(2L);
 
-        vigilante.check();
+        watcher.check();
 
         verify(invalidation).clearOnlyLocalOnes();
     }
 
     @Test
     @DisplayName("si la base falla, no revienta el planificador y la ventana se reintenta")
-    void fallaLaBase() {
+    void theDatabaseFails() {
         clock.advances(60);
         when(promotions.countWithValidityChange(STARTUP, STARTUP.plusSeconds(60)))
                 .thenThrow(new IllegalStateException("bd caída")).thenReturn(1L);
 
-        vigilante.check();
+        watcher.check();
         verifyNoInteractions(invalidation);
 
-        vigilante.check();
+        watcher.check();
         verify(invalidation).clearOnlyLocalOnes();
     }
 

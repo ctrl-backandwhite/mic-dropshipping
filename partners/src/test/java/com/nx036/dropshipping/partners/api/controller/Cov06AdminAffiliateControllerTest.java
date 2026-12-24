@@ -119,9 +119,9 @@ class Cov06AdminAffiliateControllerTest {
         when(service.pendingPayouts()).thenReturn(List.of(payout(withName), payout(emailOnly), payout(withoutUser)));
         when(currencyRateService.formatDisplay(any(), eq("EUR"))).thenReturn("25,00 €");
 
-        List<PendingPayoutView> vistas = controller.pendingPayouts().getBody();
+        List<PendingPayoutView> views = controller.pendingPayouts().getBody();
 
-        assertThat(vistas).extracting(PendingPayoutView::affiliateName).containsExactly("Ana", "bob@x.com", null);
+        assertThat(views).extracting(PendingPayoutView::affiliateName).containsExactly("Ana", "bob@x.com", null);
     }
 
     /** El importe se enseña formateado por el backend a partir de los céntimos (2500 → "25,00 €"). */
@@ -132,10 +132,10 @@ class Cov06AdminAffiliateControllerTest {
         when(service.pendingPayouts()).thenReturn(List.of(payout(affiliateId)));
         when(currencyRateService.formatDisplay(new BigDecimal("25.00"), "EUR")).thenReturn("25,00 €");
 
-        List<PendingPayoutView> vistas = controller.pendingPayouts().getBody();
+        List<PendingPayoutView> views = controller.pendingPayouts().getBody();
 
-        assertThat(vistas.get(0).amountFormatted()).isEqualTo("25,00 €");
-        assertThat(vistas.get(0).amountCents()).isEqualTo(2500);
+        assertThat(views.get(0).amountFormatted()).isEqualTo("25,00 €");
+        assertThat(views.get(0).amountCents()).isEqualTo(2500);
     }
 
     /* ------------------------------ aprobar / rechazar ------------------------------ */

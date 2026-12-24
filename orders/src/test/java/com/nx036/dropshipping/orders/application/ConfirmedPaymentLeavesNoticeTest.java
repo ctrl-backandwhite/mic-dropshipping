@@ -117,10 +117,10 @@ class ConfirmedPaymentLeavesNoticeTest {
             }
             return saved;
         });
-        UserEntity comprador = new UserEntity();
-        comprador.setEmail("a@test");
-        comprador.setLanguage("it");
-        when(userRepository.findById(userId)).thenReturn(Optional.of(comprador));
+        UserEntity buyer = new UserEntity();
+        buyer.setEmail("a@test");
+        buyer.setLanguage("it");
+        when(userRepository.findById(userId)).thenReturn(Optional.of(buyer));
     }
 
     /** Pedido del comprador con una línea comprada; el repositorio lo devuelve y guarda tal cual. */

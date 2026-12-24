@@ -33,7 +33,7 @@ import java.util.stream.Collectors;
 @Component
 public class OnDemandMirroring implements MessageListener {
 
-    static final String CANAL = "nexadrop:imagenes:espejar";
+    static final String CHANNEL = "nexadrop:imagenes:espejar";
     /** Ids por mensaje: una carga masiva no viaja en uno solo. */
     static final int IDS_PER_MESSAGE = 200;
 
@@ -64,11 +64,11 @@ public class OnDemandMirroring implements MessageListener {
         try {
             container = new RedisMessageListenerContainer();
             container.setConnectionFactory(factory);
-            container.addMessageListener(this, new ChannelTopic(CANAL));
+            container.addMessageListener(this, new ChannelTopic(CHANNEL));
             container.afterPropertiesSet();
             container.start();
         } catch (Exception e) {
-            log.warn("Espejado: no se pudo suscribir a {}; las imágenes nuevas esperarán al barrido ({})", CANAL,
+            log.warn("Espejado: no se pudo suscribir a {}; las imágenes nuevas esperarán al barrido ({})", CHANNEL,
                     e.toString());
             container = null;
         }
@@ -80,7 +80,7 @@ public class OnDemandMirroring implements MessageListener {
             try {
                 container.destroy();
             } catch (Exception e) {
-                log.debug("Espejado: cierre de la suscripción a {}: {}", CANAL, e.toString());
+                log.debug("Espejado: cierre de la suscripción a {}: {}", CHANNEL, e.toString());
             }
         }
     }
@@ -94,7 +94,8 @@ public class OnDemandMirroring implements MessageListener {
         try {
             for (int i = 0; i < productIds.size(); i += IDS_PER_MESSAGE) {
                 List<UUID> batchRun = productIds.subList(i, Math.min(productIds.size(), i + IDS_PER_MESSAGE));
-                template.convertAndSend(CANAL, batchRun.stream().map(UUID::toString).collect(Collectors.joining(",")));
+                template.convertAndSend(CHANNEL,
+                        batchRun.stream().map(UUID::toString).collect(Collectors.joining(",")));
             }
         } catch (RuntimeException e) {
             log.warn("Espejado: no se pudo encargar; las imágenes esperarán al barrido: {}", e.toString());

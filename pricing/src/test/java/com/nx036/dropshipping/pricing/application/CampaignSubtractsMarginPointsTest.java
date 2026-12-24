@@ -67,7 +67,7 @@ class CampaignSubtractsMarginPointsTest {
     @Test
     @DisplayName("margen del 30 % y campaña del 30 %: se vende al precio base, ni un céntimo menos")
     void thirtyAgainstThirtyLeavesTheBasePrice() {
-        viva(campaign("Rebaja global", "30"));
+        alive(campaign("Rebaja global", "30"));
 
         Discounted d = service.applyAutomatic(new ProductEntity(), new BigDecimal("130.00"), FLOOR);
 
@@ -78,7 +78,7 @@ class CampaignSubtractsMarginPointsTest {
     @Test
     @DisplayName("margen del 80 % y campaña del 50 %: el margen queda en el 30 %")
     void eightyMinusFiftyLeavesThirty() {
-        viva(campaign("Rebaja global", "50"));
+        alive(campaign("Rebaja global", "50"));
 
         Discounted d = service.applyAutomatic(new ProductEntity(), new BigDecimal("180.00"), FLOOR);
 
@@ -96,7 +96,7 @@ class CampaignSubtractsMarginPointsTest {
     @Test
     @DisplayName("la etiqueta enseña el ahorro real, no los puntos de margen")
     void theLabelShowsTheRealSaving() {
-        viva(campaign("Rebaja global", "30"));
+        alive(campaign("Rebaja global", "30"));
 
         Discounted d = service.applyAutomatic(new ProductEntity(), new BigDecimal("130.00"), FLOOR);
 
@@ -115,7 +115,7 @@ class CampaignSubtractsMarginPointsTest {
     @Test
     @DisplayName("un producto sin margen no recibe rebaja ninguna")
     void withoutMarginThereIsNoDiscount() {
-        viva(campaign("Rebaja global", "30"));
+        alive(campaign("Rebaja global", "30"));
 
         Discounted d = service.applyAutomatic(new ProductEntity(), FLOOR, FLOOR);
 
@@ -135,7 +135,7 @@ class CampaignSubtractsMarginPointsTest {
     @Test
     @DisplayName("una campaña de más puntos que el margen se recorta al precio base, nunca por debajo")
     void morePointsThanMarginIsCappedAtBasePrice() {
-        viva(campaign("Rebaja bestia", "90"));
+        alive(campaign("Rebaja bestia", "90"));
 
         Discounted d = service.applyAutomatic(new ProductEntity(), new BigDecimal("130.00"), FLOOR);
 
@@ -152,7 +152,7 @@ class CampaignSubtractsMarginPointsTest {
     @Test
     @DisplayName("sin suelo, el porcentaje vuelve a ser un tanto por ciento del importe")
     void withoutFloorItIsAPercentageOfTheAmount() {
-        viva(campaign("Rebaja global", "30"));
+        alive(campaign("Rebaja global", "30"));
 
         Discounted d = service.applyAutomatic(new ProductEntity(), new BigDecimal("130.00"), null);
 
@@ -164,7 +164,7 @@ class CampaignSubtractsMarginPointsTest {
                 .scope(PromotionScope.ALL).kind(PromotionKind.SEASONAL).active(true).createdAt(Instant.now()).build();
     }
 
-    private void viva(PromotionEntity... promos) {
+    private void alive(PromotionEntity... promos) {
         when(promotionRepository.findLive(any())).thenReturn(List.of(promos));
     }
 }

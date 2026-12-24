@@ -155,10 +155,10 @@ class ProductIdentifiersTest {
     @Test
     @DisplayName("une valores distintos con coma, en orden y sin repetir")
     void joinsDistinct() {
-        assertThat(ProductIdentifiers.une(Arrays.asList("A-1", null, "B-2", "A-1", " ", "C-3")))
+        assertThat(ProductIdentifiers.join(Arrays.asList("A-1", null, "B-2", "A-1", " ", "C-3")))
                 .isEqualTo("A-1,B-2,C-3");
-        assertThat(ProductIdentifiers.une(Arrays.asList(null, ""))).isNull();
-        assertThat(ProductIdentifiers.une(List.of())).isNull();
+        assertThat(ProductIdentifiers.join(Arrays.asList(null, ""))).isNull();
+        assertThat(ProductIdentifiers.join(List.of())).isNull();
     }
 
     @Test

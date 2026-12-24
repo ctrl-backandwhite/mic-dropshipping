@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class NoticeProductsTest {
 
-    private static ProductSummaryView vista(String slug) {
+    private static ProductSummaryView view(String slug) {
         return new ProductSummaryView(UUID.randomUUID(), slug, "T-" + slug, "https://img/" + slug + ".jpg",
                 BigDecimal.ONE, "CNY", BigDecimal.valueOf(4.5), 0, 10, BigDecimal.ONE, "ACTIVE", BigDecimal.TEN,
                 BigDecimal.TEN, "EUR", "€", "10,00 €", 5, 5, true);
@@ -67,7 +67,7 @@ class NoticeProductsTest {
 
     @Test
     void viewedIsAGroupWithoutNameOrCategoryAndWithAbsolutePhoto() {
-        List<Map<String, Object>> groups = NoticeProducts.fromViewed(List.of(vista("a"), vista(""), vista("b")));
+        List<Map<String, Object>> groups = NoticeProducts.fromViewed(List.of(view("a"), view(""), view("b")));
 
         assertThat(groups).hasSize(1);
         assertThat(groups.get(0)).doesNotContainKey("name").doesNotContainKey("categoryId");
@@ -79,6 +79,6 @@ class NoticeProductsTest {
     void viewedWithoutProductsGivesNoGroups() {
         assertThat(NoticeProducts.fromViewed(null)).isEmpty();
         assertThat(NoticeProducts.fromViewed(List.of())).isEmpty();
-        assertThat(NoticeProducts.fromViewed(List.of(vista(null)))).isEmpty();
+        assertThat(NoticeProducts.fromViewed(List.of(view(null)))).isEmpty();
     }
 }

@@ -70,11 +70,11 @@ class CdnGeolocationTest {
     @Test
     @DisplayName("país desconocido o Tor se ignoran")
     void unknownCountryIsIgnored() {
-        for (String valor : new String[]{"XX", "T1", "E", "ESP", ""}) {
+        for (String value : new String[]{"XX", "T1", "E", "ESP", ""}) {
             MockHttpServletRequest req = new MockHttpServletRequest();
             req.addHeader(CdnGeolocation.HEADER_CDN, SECRET);
-            req.addHeader("CF-IPCountry", valor);
-            assertThat(withSecret().trustedCountry(req)).as("valor %s", valor).isNull();
+            req.addHeader("CF-IPCountry", value);
+            assertThat(withSecret().trustedCountry(req)).as("valor %s", value).isNull();
         }
     }
 

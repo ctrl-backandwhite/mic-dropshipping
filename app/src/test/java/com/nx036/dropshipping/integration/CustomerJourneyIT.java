@@ -492,12 +492,12 @@ class CustomerJourneyIT extends BaseIntegration {
                     // Diez intentos por minuto y por IP. Se usa una IP de usar y tirar para no gastar la
                     // cuota del recorrido, que es justo lo que el limitador está para impedir.
                     String attackerIp = "10.66.66." + ThreadLocalRandom.current().nextInt(1, 250);
-                    int ultimoStatus = 0;
+                    int lastStatus = 0;
                     for (int attempt = 1; attempt <= 11; attempt++) {
-                        ultimoStatus = callFrom(attackerIp, HttpMethod.POST, "/api/auth/login", null,
+                        lastStatus = callFrom(attackerIp, HttpMethod.POST, "/api/auth/login", null,
                                 Map.of("email", customerEmail, "password", "NoEsLaMia1!")).status();
                     }
-                    assertThat(ultimoStatus).as("el intento que pasa del tope se corta con 429").isEqualTo(429);
+                    assertThat(lastStatus).as("el intento que pasa del tope se corta con 429").isEqualTo(429);
                 }));
     }
 
@@ -715,9 +715,9 @@ class CustomerJourneyIT extends BaseIntegration {
                 }),
 
                 step("Guardar CERO unidades se rechaza por validación", () -> {
-                    Map<String, Object> cero = savedLine(1);
-                    cero.put("quantity", 0);
-                    assertThat(call(HttpMethod.PUT, "/api/me/saved-cart", customerToken, cero).status()).isEqualTo(400);
+                    Map<String, Object> zero = savedLine(1);
+                    zero.put("quantity", 0);
+                    assertThat(call(HttpMethod.PUT, "/api/me/saved-cart", customerToken, zero).status()).isEqualTo(400);
                 }),
 
                 step("Guardar una unidad por encima del tope (100.001) se rechaza por validación", () -> {
@@ -851,11 +851,11 @@ class CustomerJourneyIT extends BaseIntegration {
                     // Alta de afiliado: queda PENDIENTE hasta que un administrador la aprueba, así que un
                     // clic con su código todavía no atribuye nada. Se certifica ese paso intermedio antes
                     // de comprobar el descuento.
-                    Reply alta = call(HttpMethod.POST, "/api/me/affiliate/join", otherCustomerToken, null);
-                    assertThat(alta.status()).isEqualTo(200);
-                    assertThat(alta.body().get("status").asText()).as("recién solicitado no puede estar activo")
+                    Reply signUp = call(HttpMethod.POST, "/api/me/affiliate/join", otherCustomerToken, null);
+                    assertThat(signUp.status()).isEqualTo(200);
+                    assertThat(signUp.body().get("status").asText()).as("recién solicitado no puede estar activo")
                             .isEqualTo("PENDING");
-                    String codeText = alta.body().get("codes").get(0).get("code").asText();
+                    String codeText = signUp.body().get("codes").get(0).get("code").asText();
                     assertThat(codeText).isNotBlank();
 
                     Map<String, Object> earlyClick = new LinkedHashMap<>();
@@ -864,7 +864,7 @@ class CustomerJourneyIT extends BaseIntegration {
                     assertThat(call(HttpMethod.POST, "/api/affiliate/track", null, earlyClick).body().get("attributed")
                             .asBoolean()).as("un afiliado sin aprobar no atribuye").isFalse();
 
-                    UUID affiliateId = UUID.fromString(alta.body().get("id").asText());
+                    UUID affiliateId = UUID.fromString(signUp.body().get("id").asText());
                     assertThat(call(HttpMethod.POST, "/api/admin/affiliates/" + affiliateId + "/status", tokenAdmin,
                             Map.of("status", "ACTIVE")).status()).isEqualTo(204);
 
@@ -1226,13 +1226,13 @@ class CustomerJourneyIT extends BaseIntegration {
                 step("Repetir el checkout con la MISMA clave devuelve el pedido original y no vuelve a cobrar", () -> {
                     // Es la protección contra el doble clic y contra el reintento del navegador: la
                     // misma clave tiene que devolver EL MISMO pedido, sin crear otro ni tocar el saldo.
-                    long antes = balance();
+                    long before = balance();
                     Reply r = call(HttpMethod.POST, "/api/me/orders/checkout", customerToken,
                             checkout(2, "WALLET", "CERT10"), "cert-recorrido-001");
                     assertThat(r.status()).isEqualTo(201);
                     assertThat(r.body().get("id").asText()).as("mismo pedido, no uno nuevo")
                             .isEqualTo(orderId.toString());
-                    assertThat(balance()).as("no se cobra dos veces").isEqualTo(antes);
+                    assertThat(balance()).as("no se cobra dos veces").isEqualTo(before);
                     assertThat(integerInDb(
                             "SELECT count(*) FROM customer_order WHERE user_id = ?" + " AND status = 'PAID'",
                             customerId)).as("y no aparece un segundo pedido pagado").isEqualTo(1);
@@ -1257,10 +1257,10 @@ class CustomerJourneyIT extends BaseIntegration {
                 }
             });
             assertThat(paidOnes).hasSize(1);
-            JsonNode fila = paidOnes.get(0);
-            assertThat(fila.get("id").asText()).isEqualTo(orderId.toString());
-            assertThat(fila.get("totalCents").asLong()).isEqualTo(totalWithCouponCents);
-            assertThat(fila.get("totalFormatted").asText()).isEqualTo("$84.08");
+            JsonNode row = paidOnes.get(0);
+            assertThat(row.get("id").asText()).isEqualTo(orderId.toString());
+            assertThat(row.get("totalCents").asLong()).isEqualTo(totalWithCouponCents);
+            assertThat(row.get("totalFormatted").asText()).isEqualTo("$84.08");
         }),
 
                 step("El detalle del pedido conserva la dirección y la línea comprada", () -> {
@@ -1342,11 +1342,11 @@ class CustomerJourneyIT extends BaseIntegration {
                 }),
 
                 step("Cancelar un pedido YA cancelado se rechaza y no devuelve dinero otra vez", () -> {
-                    long antes = balance();
+                    long before = balance();
                     Reply r = call(HttpMethod.POST, "/api/me/orders/" + orderId + "/cancel", customerToken, null);
                     assertThat(r.status()).isEqualTo(422);
                     assertThat(r.body().get("code").asText()).isEqualTo("ORDER_NOT_CANCELLABLE");
-                    assertThat(balance()).as("un estado imposible no puede pagar dos veces").isEqualTo(antes);
+                    assertThat(balance()).as("un estado imposible no puede pagar dos veces").isEqualTo(before);
                 }),
 
                 step("Cancelar el pedido de otro cliente responde 404",
@@ -1730,8 +1730,8 @@ class CustomerJourneyIT extends BaseIntegration {
     }
 
     private int integerInDb(String sql, Object parameter) {
-        Integer valor = jdbcTemplate.queryForObject(sql, Integer.class, parameter);
-        return valor == null ? 0 : valor;
+        Integer value = jdbcTemplate.queryForObject(sql, Integer.class, parameter);
+        return value == null ? 0 : value;
     }
 
     /* ── Generador de códigos de un solo uso (RFC 6238), para poder ejercitar el doble factor ───── */
@@ -1770,16 +1770,16 @@ class CustomerJourneyIT extends BaseIntegration {
     private static byte[] base32(String text) {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         int bits = 0;
-        int valor = 0;
+        int value = 0;
         for (char c : text.toUpperCase().toCharArray()) {
             int index = BASE32.indexOf(c);
             if (index < 0) {
                 continue;
             }
-            valor = (valor << 5) | index;
+            value = (value << 5) | index;
             bits += 5;
             if (bits >= 8) {
-                output.write((valor >> (bits - 8)) & 0xFF);
+                output.write((value >> (bits - 8)) & 0xFF);
                 bits -= 8;
             }
         }

@@ -136,7 +136,7 @@ class PromotionByChannelTest {
         assertThat(check("mobile", PromotionAudience.BOTH).valid()).isTrue();
     }
 
-    private List<LivePromotionView> cartel(String client, PromotionAudience... audiences) {
+    private List<LivePromotionView> poster(String client, PromotionAudience... audiences) {
         PaymentClientHolder.set(client);
         CatalogStorefrontReadService reading = mock(CatalogStorefrontReadService.class);
         when(reading.productList(anyInt(), anyInt(), anyString(), any(), any(), any(), any(), any(), anyString()))
@@ -152,9 +152,9 @@ class PromotionByChannelTest {
     @Test
     @DisplayName("el cartel de la portada enseña solo las rebajas que alcanzan al cliente")
     void bannerPerClient() {
-        assertThat(cartel(null, PromotionAudience.WEB, PromotionAudience.APP, PromotionAudience.BOTH))
+        assertThat(poster(null, PromotionAudience.WEB, PromotionAudience.APP, PromotionAudience.BOTH))
                 .extracting(LivePromotionView::name).containsExactlyInAnyOrder("Para WEB", "Para BOTH");
-        assertThat(cartel("mobile", PromotionAudience.WEB, PromotionAudience.APP, PromotionAudience.BOTH))
+        assertThat(poster("mobile", PromotionAudience.WEB, PromotionAudience.APP, PromotionAudience.BOTH))
                 .extracting(LivePromotionView::name).containsExactlyInAnyOrder("Para APP", "Para BOTH");
     }
 

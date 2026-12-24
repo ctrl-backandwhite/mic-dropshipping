@@ -57,9 +57,9 @@ class PackOrderRegistrationRepositoryIT extends BaseIntegration {
         // Qué se rompería: con el índice único antiguo (solo order_id) el segundo grupo de un pedido de
         // varias guías no podía guardarse, y el pedido se quedaba sin registrar en el almacén.
         UUID order = UUID.randomUUID();
-        PackOrderRegistrationEntity segundo = row(order, PackOrderRegistrationStatus.PENDING);
-        segundo.setDispatchGroup(2);
-        repository.saveAndFlush(segundo);
+        PackOrderRegistrationEntity second = row(order, PackOrderRegistrationStatus.PENDING);
+        second.setDispatchGroup(2);
+        repository.saveAndFlush(second);
         repository.saveAndFlush(row(order, PackOrderRegistrationStatus.REGISTERED));
 
         assertThat(repository.findByOrderIdOrderByDispatchGroupAsc(order))

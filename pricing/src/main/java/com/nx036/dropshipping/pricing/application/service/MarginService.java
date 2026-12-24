@@ -178,9 +178,9 @@ public class MarginService {
      */
     private Optional<PriceRuleEntity> byNearestCategory(UUID categoryId, PriceRuleChannel channel, String country,
             BigDecimal costUsd) {
-        Set<UUID> vistas = new HashSet<>();
+        Set<UUID> views = new HashSet<>();
         UUID actual = categoryId;
-        for (int level = 0; actual != null && level < MAX_DEPTH && vistas.add(actual); level++) {
+        for (int level = 0; actual != null && level < MAX_DEPTH && views.add(actual); level++) {
             Optional<PriceRuleEntity> match = bestMatch(PriceRuleScope.CATEGORY, Set.of(actual), channel, country,
                     costUsd);
             if (match.isPresent()) {
@@ -289,9 +289,9 @@ public class MarginService {
         // a la base de datos— en la que el catálogo no tenía ninguna regla y se tarificaba a coste.
         List<PriceRuleEntity> reloaded = List.copyOf(repository.findByActiveTrueOrderByPositionAsc());
         Map<UUID, UUID> tree = new HashMap<>();
-        for (Object[] fila : categoryRepository.findParentIds()) {
-            if (fila[1] != null) {
-                tree.put((UUID) fila[0], (UUID) fila[1]);
+        for (Object[] row : categoryRepository.findParentIds()) {
+            if (row[1] != null) {
+                tree.put((UUID) row[0], (UUID) row[1]);
             }
         }
 

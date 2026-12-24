@@ -176,7 +176,7 @@ public interface CatalogUseCase {
     List<BulkProductDtoIn> exportProducts(int from, int to, ExportFilter filter);
 
     /** Una página del volcado: las filas ya mapeadas y si queda alguna más detrás. */
-    record ProductExportBatch(List<BulkProductDtoIn> items, boolean hayMas) {
+    record ProductExportBatch(List<BulkProductDtoIn> items, boolean hasMore) {
     }
 
     /**

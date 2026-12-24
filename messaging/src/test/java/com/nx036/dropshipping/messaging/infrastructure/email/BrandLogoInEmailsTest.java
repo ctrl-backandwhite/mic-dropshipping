@@ -190,7 +190,7 @@ class BrandLogoInEmailsTest {
      */
     @Test
     void theLogoIsTheWebRingInPrimaryColorWithTransparentBackground() throws IOException {
-        BufferedImage logo = leer("circle-nodes");
+        BufferedImage logo = read("circle-nodes");
         int width = logo.getWidth();
         int center = width / 2;
 
@@ -215,7 +215,7 @@ class BrandLogoInEmailsTest {
     @Test
     void statusIconsUsePrimaryColorOnTransparent() throws IOException {
         for (String icon : List.of("box-open", "circle-check", "money-bill-transfer", "truck", "truck-fast")) {
-            BufferedImage image = leer(icon);
+            BufferedImage image = read(icon);
 
             assertThat(image.getColorModel().hasAlpha()).as(icon + " sin canal alfa").isTrue();
             assertThat(alpha(image, 0, 0)).as(icon + ": la esquina debe ser transparente").isZero();
@@ -241,7 +241,7 @@ class BrandLogoInEmailsTest {
         return files;
     }
 
-    private static BufferedImage leer(String icon) throws IOException {
+    private static BufferedImage read(String icon) throws IOException {
         try (InputStream in = new ClassPathResource("email-icons/" + icon + ".png").getInputStream()) {
             return ImageIO.read(in);
         }

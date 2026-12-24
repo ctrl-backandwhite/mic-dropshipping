@@ -60,10 +60,10 @@ class Cov04JwtRevocationServiceTest {
 
         @Test
         void revokingInvalidatesTokensIssuedUpToThatInstant() {
-            long antes = Instant.now().getEpochSecond() - 60;
+            long before = Instant.now().getEpochSecond() - 60;
             service.revokeAllForClient("cliente-1");
 
-            assertThat(service.isStillValid("cliente-1", antes)).isFalse();
+            assertThat(service.isStillValid("cliente-1", before)).isFalse();
             // Y el que se emita después (al volver a entrar) sí vale: si no, nadie podría reautenticarse.
             assertThat(service.isStillValid("cliente-1", Instant.now().getEpochSecond() + 5)).isTrue();
         }
@@ -93,9 +93,9 @@ class Cov04JwtRevocationServiceTest {
         void revokingSeveralClientsOfAUserCoversThemAll() {
             service.revokeAllForClients(List.of("app-1", "app-2"));
 
-            long antes = Instant.now().getEpochSecond() - 60;
-            assertThat(service.isStillValid("app-1", antes)).isFalse();
-            assertThat(service.isStillValid("app-2", antes)).isFalse();
+            long before = Instant.now().getEpochSecond() - 60;
+            assertThat(service.isStillValid("app-1", before)).isFalse();
+            assertThat(service.isStillValid("app-2", before)).isFalse();
         }
 
         @Test

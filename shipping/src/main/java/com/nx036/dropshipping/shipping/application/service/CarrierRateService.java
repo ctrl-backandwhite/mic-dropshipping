@@ -103,7 +103,7 @@ public class CarrierRateService {
      * llamante debe tratarlo como «no sé», no como «gratis».
      */
     public Optional<BigDecimal> freightRmb(String carrier, String channel, String country, int billableGrams) {
-        return rateFor(carrier, channel, country, billableGrams).map(t -> calcula(t, billableGrams));
+        return rateFor(carrier, channel, country, billableGrams).map(t -> computeRate(t, billableGrams));
     }
 
     /** Hasta dónde se busca el final de un escalón: los que hay son de 10 y de 100 g. */
@@ -180,7 +180,7 @@ public class CarrierRateService {
      * <p>Se redondea a dos decimales HALF_UP, que es lo que devuelve el transportista. Sin redondear
      * aquí, la suma de varios bultos se separaría del importe real por acumulación de decimales.
      */
-    private BigDecimal calcula(CarrierRateEntity rate, int grams) {
+    private BigDecimal computeRate(CarrierRateEntity rate, int grams) {
         int billables = Math.max(Math.max(roundUpToStep(grams, rate.getStepGrams()), 1), rate.getMinGrams());
         BigDecimal kg = BigDecimal.valueOf(billables).divide(BigDecimal.valueOf(1000), 6, RoundingMode.HALF_UP);
         return rate.getRegistrationRmb().add(rate.getPricePerKgRmb().multiply(kg)).setScale(2, RoundingMode.HALF_UP);

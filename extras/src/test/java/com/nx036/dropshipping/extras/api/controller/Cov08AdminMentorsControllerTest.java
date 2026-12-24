@@ -200,9 +200,9 @@ class Cov08AdminMentorsControllerTest {
         MentorProfileEntity orphan = new MentorProfileEntity();
         when(repository.findAll()).thenReturn(List.of(orphan));
 
-        Map<String, Object> fila = controller.list().get(0);
+        Map<String, Object> row = controller.list().get(0);
 
-        assertThat(fila).containsEntry("name", "").containsEntry("userEmail", null).containsEntry("headline", "")
+        assertThat(row).containsEntry("name", "").containsEntry("userEmail", null).containsEntry("headline", "")
                 .containsEntry("bio", "").containsEntry("timezone", "").containsEntry("expertise", List.of())
                 .containsEntry("languages", List.of());
     }

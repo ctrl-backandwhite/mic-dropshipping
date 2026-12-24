@@ -56,7 +56,7 @@ public interface ProductImageRepository extends JpaRepository<ProductImageEntity
     @Query("UPDATE ProductImageEntity i SET i.cdnUrl = :cdnUrl, i.bytes = :bytes, i.hash = :hash, "
             + "i.width = :ancho, i.height = :alto, " + "i.mirrorStatus = :status, i.mirroredAt = :at WHERE i.id = :id")
     void markMirrored(@Param("id") UUID id, @Param("cdnUrl") String cdnUrl, @Param("bytes") Long bytes,
-            @Param("hash") String hash, @Param("ancho") Integer width, @Param("alto") Integer alto,
+            @Param("hash") String hash, @Param("ancho") Integer width, @Param("alto") Integer height,
             @Param("status") MirrorStatus status, @Param("at") Instant at);
 
     /**
@@ -87,7 +87,7 @@ public interface ProductImageRepository extends JpaRepository<ProductImageEntity
     @Transactional
     @Query("UPDATE ProductImageEntity i SET i.compressedAt = :at, i.cdnUrl = :cdnUrl, i.bytes = :bytes, "
             + "i.hash = :hash WHERE i.cdnUrl = :anterior")
-    int repointThoseSharingOriginal(@Param("anterior") String anterior, @Param("cdnUrl") String cdnUrl,
+    int repointThoseSharingOriginal(@Param("anterior") String previous, @Param("cdnUrl") String cdnUrl,
             @Param("bytes") Long bytes, @Param("hash") String hash, @Param("at") Instant at);
 
     /** Anota que no hay nada que comprimir aquí (ya venía comprimida, o el compresor se rindió). */

@@ -64,20 +64,20 @@ public enum ShipmentPhase {
      * abrir en cualquier punto (y se cierra en cuanto el viaje sigue), y una devolución cierra el viaje
      * salvo que ya esté entregado.
      */
-    public static ShipmentPhase advances(ShipmentPhase actual, ShipmentPhase candidate) {
+    public static ShipmentPhase advances(ShipmentPhase current, ShipmentPhase candidate) {
         if (candidate == null) {
-            return actual;
+            return current;
         }
-        if (actual == null) {
+        if (current == null) {
             return candidate;
         }
-        if (actual == ENTREGADO || actual == DEVUELTO) {
-            return actual;
+        if (current == ENTREGADO || current == DEVUELTO) {
+            return current;
         }
-        if (candidate == INCIDENCIA || candidate == DEVUELTO || actual == INCIDENCIA) {
+        if (candidate == INCIDENCIA || candidate == DEVUELTO || current == INCIDENCIA) {
             return candidate;
         }
-        return candidate.rank > actual.rank ? candidate : actual;
+        return candidate.rank > current.rank ? candidate : current;
     }
 
     /**

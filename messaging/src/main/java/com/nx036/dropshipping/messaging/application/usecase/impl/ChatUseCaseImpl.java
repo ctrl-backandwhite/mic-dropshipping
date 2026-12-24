@@ -100,7 +100,7 @@ public class ChatUseCaseImpl implements ChatUseCase {
             return new ChatAnswer(id, null, List.of(), true, null, 0, ChatAnswer.QUOTA);
         }
 
-        List<ChatMessage> history = loadHistory(clave(id, context));
+        List<ChatMessage> history = loadHistory(key(id, context));
         List<ChatMessage> conversation = new ArrayList<>();
         conversation.add(ChatMessage.system(ChatPrompt.forLanguage(context.language(), policies.done())));
         conversation.addAll(history);
@@ -113,7 +113,7 @@ public class ChatUseCaseImpl implements ChatUseCase {
         ProductSearch search = new ProductSearch();
         try {
             String text = converse(conversation, availableOnes, context, products, search);
-            saveHistory(clave(id, context), history, message, text);
+            saveHistory(key(id, context), history, message, text);
             return new ChatAnswer(id, text, List.copyOf(products), false, search.query, search.total, ChatAnswer.OK);
         } catch (ChatProviderException e) {
             // Se degrada en vez de devolver un error: quien está a punto de comprar
@@ -139,10 +139,10 @@ public class ChatUseCaseImpl implements ChatUseCase {
      * consciente —proteger el servicio por delante de la factura—, y por eso se registra.
      */
     private boolean quotaExhausted(ChatContext context) {
-        String dia = LocalDate.now(ZoneOffset.UTC).toString();
+        String day = LocalDate.now(ZoneOffset.UTC).toString();
         try {
-            Long global = redis.opsForValue().increment(QUOTA + "global:" + dia);
-            expireNextDay(QUOTA + "global:" + dia, global);
+            Long global = redis.opsForValue().increment(QUOTA + "global:" + day);
+            expireNextDay(QUOTA + "global:" + day, global);
             if (global != null && global > dailyLimitGlobal) {
                 log.error("Cupo diario GLOBAL del asistente agotado ({} mensajes): queda apagado hasta mañana",
                         dailyLimitGlobal);
@@ -151,7 +151,7 @@ public class ChatUseCaseImpl implements ChatUseCase {
             if (context.userId() == null) {
                 return false;
             }
-            String key = QUOTA + "user:" + context.userId() + ':' + dia;
+            String key = QUOTA + "user:" + context.userId() + ':' + day;
             Long ofUser = redis.opsForValue().increment(key);
             expireNextDay(key, ofUser);
             if (ofUser != null && ofUser > dailyLimitPerUser) {
@@ -166,8 +166,8 @@ public class ChatUseCaseImpl implements ChatUseCase {
     }
 
     /** Solo al crear el contador: reponerle el plazo en cada mensaje lo volvería eterno. */
-    private void expireNextDay(String key, Long valor) {
-        if (valor != null && valor == 1L) {
+    private void expireNextDay(String key, Long value) {
+        if (value != null && value == 1L) {
             redis.expire(key, Duration.ofHours(36));
         }
     }
@@ -181,7 +181,7 @@ public class ChatUseCaseImpl implements ChatUseCase {
      * herramientas hubieran traído: números de pedido, importes, seguimientos. Atándola al usuario,
      * pedir la conversación de otro no da error ni filtra nada: simplemente empieza una vacía.
      */
-    private String clave(String conversationId, ChatContext context) {
+    private String key(String conversationId, ChatContext context) {
         String owner = context.userId() != null ? context.userId().toString() : ANONYMOUS;
         return KEY + owner + ':' + conversationId;
     }
@@ -189,7 +189,7 @@ public class ChatUseCaseImpl implements ChatUseCase {
     /** Pregunta y resuelve herramientas hasta que el modelo tenga algo que decir. */
     private String converse(List<ChatMessage> conversation, List<ChatToolSpec> availableOnes, ChatContext context,
             Set<ChatProductRef> products, ProductSearch search) {
-        for (int ronda = 0; ronda < maxToolRounds; ronda++) {
+        for (int round = 0; round < maxToolRounds; round++) {
             ChatReply reply = provider.reply(conversation, availableOnes);
             if (!reply.wantsTools()) {
                 return reply.text();

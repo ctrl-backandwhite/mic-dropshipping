@@ -55,7 +55,7 @@ public class CatalogBusPublisher {
 
     private static final String AGGREGATE = "producto";
     /** Marca el evento para que el dispatcher lo mande al bus y no al Kafka interno. */
-    private static final Map<String, String> AL_BUS = Map.of(OutboxDispatcher.DESTINATION_HEADER,
+    private static final Map<String, String> TO_BUS = Map.of(OutboxDispatcher.DESTINATION_HEADER,
             OutboxDispatcher.BUS_DESTINATION);
 
     private final EventPublisher publisher;
@@ -76,14 +76,14 @@ public class CatalogBusPublisher {
         // significa lo mismo en los dos entornos, y garantiza que todos los cambios de un mismo
         // producto se procesen en orden.
         publisher.publish(BusEvent.CERTIFIED_PRODUCT, AGGREGATE, sheet.getExternalId(), sheet.getExternalId(),
-                CertifiedProduct.de(sheet), AL_BUS);
+                CertifiedProduct.de(sheet), TO_BUS);
         log.info("Bus <- producto certificado {} ({})", sheet.getExternalId(), sheet.getTitleEs());
     }
 
     /** Encola la retirada de un producto que deja de estar certificado. */
     public void publishWithdrawn(ProductEntity p, String reason) {
         publisher.publish(BusEvent.WITHDRAWN_PRODUCT, AGGREGATE, p.getExternalId(), p.getExternalId(),
-                WithdrawnProduct.de(p.getExternalId(), p.getSlug(), reason), AL_BUS);
+                WithdrawnProduct.de(p.getExternalId(), p.getSlug(), reason), TO_BUS);
         log.info("Bus <- producto retirado {} ({}): {}", p.getExternalId(), p.getSlug(), reason);
     }
 
@@ -106,9 +106,9 @@ public class CatalogBusPublisher {
         }
         // El padre viaja por su CÓDIGO, por el mismo motivo que la categoría del producto: el
         // identificador de esta base no significa nada en la de destino.
-        String padre = c.getParent() != null ? c.getParent().getSlug() : null;
+        String parent = c.getParent() != null ? c.getParent().getSlug() : null;
         publisher.publish(BusEvent.CATEGORY_PUBLISHED, "categoria", c.getSlug(), c.getSlug(),
-                PublishedCategory.de(c.getSlug(), name, padre, c.isActive()), AL_BUS);
+                PublishedCategory.de(c.getSlug(), name, parent, c.isActive()), TO_BUS);
         log.info("Bus <- categoría {}", c.getSlug());
     }
 
@@ -125,18 +125,18 @@ public class CatalogBusPublisher {
      * antes: al contrario, el destino tendría que rechazarlas y esperar a que llegara la que falta.
      */
     public void publishCategoryWithAncestors(CategoryEntity sheetPage) {
-        List<CategoryEntity> rama = new ArrayList<>();
-        Set<String> vistas = new HashSet<>();
+        List<CategoryEntity> branch = new ArrayList<>();
+        Set<String> views = new HashSet<>();
         for (CategoryEntity c = sheetPage; c != null; c = c.getParent()) {
             // Un ciclo en el árbol dejaría este bucle dando vueltas para siempre. No debería
             // haberlos, pero el coste de comprobarlo es nada comparado con colgar una petición.
-            if (!vistas.add(c.getSlug())) {
+            if (!views.add(c.getSlug())) {
                 log.warn("Bus: la categoría {} cuelga de sí misma; se corta la rama", c.getSlug());
                 break;
             }
-            rama.add(c);
+            branch.add(c);
         }
-        Collections.reverse(rama);
-        rama.forEach(this::publishCategory);
+        Collections.reverse(branch);
+        branch.forEach(this::publishCategory);
     }
 }

@@ -18,23 +18,23 @@ public final class TestPhotos {
     }
 
     /** Mitad izquierda roja y mitad derecha azul: con eso se ve si una rotación se aplicó. */
-    public static BufferedImage twoColors(int width, int alto) {
-        BufferedImage img = new BufferedImage(width, alto, BufferedImage.TYPE_INT_RGB);
+    public static BufferedImage twoColors(int width, int height) {
+        BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = img.createGraphics();
         g.setColor(Color.RED);
-        g.fillRect(0, 0, width / 2, alto);
+        g.fillRect(0, 0, width / 2, height);
         g.setColor(Color.BLUE);
-        g.fillRect(width / 2, 0, width - width / 2, alto);
+        g.fillRect(width / 2, 0, width - width / 2, height);
         g.dispose();
         return img;
     }
 
-    public static byte[] jpeg(int width, int alto) throws IOException {
-        return encode(twoColors(width, alto), "jpg");
+    public static byte[] jpeg(int width, int height) throws IOException {
+        return encode(twoColors(width, height), "jpg");
     }
 
-    public static byte[] png(int width, int alto) throws IOException {
-        return encode(twoColors(width, alto), "png");
+    public static byte[] png(int width, int height) throws IOException {
+        return encode(twoColors(width, height), "png");
     }
 
     private static byte[] encode(BufferedImage img, String format) throws IOException {
@@ -47,8 +47,8 @@ public final class TestPhotos {
      * JPEG con un bloque EXIF de móvil: orientación (6 = hay que girarla 90° a la derecha) y una entrada
      * GPS. Se escribe a mano el APP1 porque ImageIO no escribe EXIF.
      */
-    public static byte[] jpegWithExifAndGps(int width, int alto, int orientation) throws IOException {
-        byte[] base = jpeg(width, alto);
+    public static byte[] jpegWithExifAndGps(int width, int height, int orientation) throws IOException {
+        byte[] base = jpeg(width, height);
         ByteBuffer tiff = ByteBuffer.allocate(56).order(ByteOrder.BIG_ENDIAN);
         tiff.put((byte) 'M').put((byte) 'M').putShort((short) 0x002A).putInt(8);
         // IFD0 en el offset 8: orientación y puntero al IFD GPS (offset 38).

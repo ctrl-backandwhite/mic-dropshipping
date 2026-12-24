@@ -268,12 +268,12 @@ class CountriesWhereTheProductIsIT extends BaseIntegration {
     @Test
     @DisplayName("Exportar e importar conserva los países (así viajan por el bus de PRE a PRO)")
     void exportAndImportKeepTheCountries() {
-        String fila = """
+        String row = """
                 {"categorySlug":"ropa","externalId":"BUS-1","titleEs":"Mochila de viaje","price":12.5,
                  "shippingCny":5,"ivaCny":1,"hsCode":"610910","weightGrams":200,"imageUrls":["https://cdn.nx036.test/img/BUS-1.jpg"],
                  "stockCountries":["cn","es"]}
                 """;
-        bulk("[" + fila + "]");
+        bulk("[" + row + "]");
         UUID id = jdbcTemplate.queryForObject("SELECT id FROM product WHERE external_id = 'BUS-1'", UUID.class);
         assertThat(codes(id)).containsExactly("CN", "ES");
 
@@ -286,11 +286,11 @@ class CountriesWhereTheProductIsIT extends BaseIntegration {
         assertThat(codes(id)).containsExactly("CN", "ES");
 
         // Una carga que no habla de países NO los borra (la reimportación del scraper no puede llevárselos).
-        bulk("[" + fila.replaceAll(",\\s*\"stockCountries\":\\[[^]]*]", "") + "]");
+        bulk("[" + row.replaceAll(",\\s*\"stockCountries\":\\[[^]]*]", "") + "]");
         assertThat(codes(id)).containsExactly("CN", "ES");
 
         // Pero una lista vacía sí los quita: el bus es un «así queda ahora».
-        bulk("[" + fila.replaceAll("\"stockCountries\":\\[[^]]*]", "\"stockCountries\":[]") + "]");
+        bulk("[" + row.replaceAll("\"stockCountries\":\\[[^]]*]", "\"stockCountries\":[]") + "]");
         assertThat(codes(id)).isEmpty();
     }
 

@@ -82,15 +82,15 @@ class ClientIpAndPathTest {
         String bearer = "Bearer "
                 + new PlainJWT(new JWTClaimsSet.Builder().subject("socio").claim("plan", "sandbox").build())
                         .serialize();
-        MockHttpServletResponse ultima = null;
+        MockHttpServletResponse last = null;
         for (String ip : new String[]{"10.1.1.1", "10.1.1.2"}) {
             MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/v1/partner/orders");
             req.setRemoteAddr(ip);
             req.addHeader("Authorization", bearer);
-            ultima = new MockHttpServletResponse();
-            filter.doFilter(req, ultima, mock(FilterChain.class));
+            last = new MockHttpServletResponse();
+            filter.doFilter(req, last, mock(FilterChain.class));
         }
 
-        assertThat(ultima.getStatus()).isEqualTo(429);
+        assertThat(last.getStatus()).isEqualTo(429);
     }
 }

@@ -107,21 +107,21 @@ class Cov02MeAffiliateControllerTest {
         commissions.add(commission("APPROVED", 2000));
         commissions.add(commission("PAID", 500));
 
-        AffiliateDashboardView vista = controller.dashboard(auth).getBody();
+        AffiliateDashboardView view = controller.dashboard(auth).getBody();
 
-        assertThat(vista).isNotNull();
-        assertThat(vista.stats().pendingCents()).isEqualTo(1000);
-        assertThat(vista.stats().approvedCents()).isEqualTo(2000);
-        assertThat(vista.stats().paidCents()).isEqualTo(500);
-        assertThat(vista.stats().currency()).isEqualTo("EUR");
+        assertThat(view).isNotNull();
+        assertThat(view.stats().pendingCents()).isEqualTo(1000);
+        assertThat(view.stats().approvedCents()).isEqualTo(2000);
+        assertThat(view.stats().paidCents()).isEqualTo(500);
+        assertThat(view.stats().currency()).isEqualTo("EUR");
     }
 
     @Test
     void withoutAcceptingTheTermsTheAffiliateDoesNotShowAsJoined() {
-        AffiliateDashboardView vista = controller.dashboard(auth).getBody();
+        AffiliateDashboardView view = controller.dashboard(auth).getBody();
 
-        assertThat(vista).isNotNull();
-        assertThat(vista.joined()).isFalse();
+        assertThat(view).isNotNull();
+        assertThat(view.joined()).isFalse();
     }
 
     @Test
@@ -129,50 +129,50 @@ class Cov02MeAffiliateControllerTest {
         // Sin la marca de aceptación no hay consentimiento explícito de las condiciones del programa.
         affiliate.setAcceptedTermsAt(Instant.now());
 
-        AffiliateDashboardView vista = controller.join(auth).getBody();
+        AffiliateDashboardView view = controller.join(auth).getBody();
 
         verify(service).joinProgram(USER_ID);
-        assertThat(vista).isNotNull();
-        assertThat(vista.joined()).isTrue();
+        assertThat(view).isNotNull();
+        assertThat(view.joined()).isTrue();
     }
 
     @Test
     void theAffiliatesOwnPercentageOverridesTheProgramOne() {
         affiliate.setCommissionPercentOverride(new BigDecimal("25.000"));
 
-        AffiliateDashboardView vista = controller.dashboard(auth).getBody();
+        AffiliateDashboardView view = controller.dashboard(auth).getBody();
 
-        assertThat(vista).isNotNull();
-        assertThat(vista.commissionPercent()).isEqualByComparingTo("25.000");
+        assertThat(view).isNotNull();
+        assertThat(view.commissionPercent()).isEqualByComparingTo("25.000");
     }
 
     @Test
     void withoutAnOwnPercentageTheProgramOneIsShown() {
-        AffiliateDashboardView vista = controller.dashboard(auth).getBody();
+        AffiliateDashboardView view = controller.dashboard(auth).getBody();
 
-        assertThat(vista).isNotNull();
-        assertThat(vista.commissionPercent()).isEqualByComparingTo("10.000");
+        assertThat(view).isNotNull();
+        assertThat(view.commissionPercent()).isEqualByComparingTo("10.000");
     }
 
     @Test
     void thePayoutCannotBeRequestedBelowTheMinimum() {
         commissions.add(commission("APPROVED", 4999));
 
-        AffiliateDashboardView vista = controller.dashboard(auth).getBody();
+        AffiliateDashboardView view = controller.dashboard(auth).getBody();
 
-        assertThat(vista).isNotNull();
-        assertThat(vista.canRequestPayout()).isFalse();
-        assertThat(vista.minPayoutCents()).isEqualTo(5000);
+        assertThat(view).isNotNull();
+        assertThat(view.canRequestPayout()).isFalse();
+        assertThat(view.minPayoutCents()).isEqualTo(5000);
     }
 
     @Test
     void reachingTheMinimumEnablesThePayoutRequest() {
         commissions.add(commission("APPROVED", 5000));
 
-        AffiliateDashboardView vista = controller.dashboard(auth).getBody();
+        AffiliateDashboardView view = controller.dashboard(auth).getBody();
 
-        assertThat(vista).isNotNull();
-        assertThat(vista.canRequestPayout()).isTrue();
+        assertThat(view).isNotNull();
+        assertThat(view.canRequestPayout()).isTrue();
     }
 
     @Test
@@ -183,11 +183,11 @@ class Cov02MeAffiliateControllerTest {
                 .amountCents(20000).currency("EUR").status("REQUESTED").method("WALLET").build();
         charges.add(pending);
 
-        AffiliateDashboardView vista = controller.dashboard(auth).getBody();
+        AffiliateDashboardView view = controller.dashboard(auth).getBody();
 
-        assertThat(vista).isNotNull();
-        assertThat(vista.payoutRequested()).isTrue();
-        assertThat(vista.canRequestPayout()).isFalse();
+        assertThat(view).isNotNull();
+        assertThat(view.payoutRequested()).isTrue();
+        assertThat(view.canRequestPayout()).isFalse();
     }
 
     @Test
@@ -196,11 +196,11 @@ class Cov02MeAffiliateControllerTest {
         charges.add(AffiliatePayoutEntity.builder().affiliateId(affiliate.getId()).amountCents(9000).currency("EUR")
                 .status("PAID").method("BANK").build());
 
-        AffiliateDashboardView vista = controller.dashboard(auth).getBody();
+        AffiliateDashboardView view = controller.dashboard(auth).getBody();
 
-        assertThat(vista).isNotNull();
-        assertThat(vista.payoutRequested()).isFalse();
-        assertThat(vista.canRequestPayout()).isTrue();
+        assertThat(view).isNotNull();
+        assertThat(view.payoutRequested()).isFalse();
+        assertThat(view.canRequestPayout()).isTrue();
     }
 
     @Test
@@ -210,11 +210,11 @@ class Cov02MeAffiliateControllerTest {
             commissions.add(commission("PAID", 100));
         }
 
-        AffiliateDashboardView vista = controller.dashboard(auth).getBody();
+        AffiliateDashboardView view = controller.dashboard(auth).getBody();
 
-        assertThat(vista).isNotNull();
-        assertThat(vista.recentCommissions()).hasSize(20);
-        assertThat(vista.stats().paidCents()).isEqualTo(2500);
+        assertThat(view).isNotNull();
+        assertThat(view.recentCommissions()).hasSize(20);
+        assertThat(view.stats().paidCents()).isEqualTo(2500);
     }
 
     @Test
@@ -229,11 +229,11 @@ class Cov02MeAffiliateControllerTest {
         when(service.listCodes(affiliate.getId())).thenReturn(List.of(code("ana01", 0)));
         when(service.conversionsForAffiliate(affiliate.getId())).thenReturn(List.of(conv1, conv2));
 
-        AffiliateDashboardView vista = controller.dashboard(auth).getBody();
+        AffiliateDashboardView view = controller.dashboard(auth).getBody();
 
-        assertThat(vista).isNotNull();
-        assertThat(vista.stats().conversions()).isEqualTo(2);
-        assertThat(vista.stats().clicks()).isEqualTo(2);
+        assertThat(view).isNotNull();
+        assertThat(view.stats().conversions()).isEqualTo(2);
+        assertThat(view.stats().clicks()).isEqualTo(2);
     }
 
     /* ============ cobro y perfil ============ */
@@ -281,12 +281,12 @@ class Cov02MeAffiliateControllerTest {
         when(service.getPayoutProfile(USER_ID)).thenReturn(stored);
         PayoutProfileUpdateRequest req = new PayoutProfileUpdateRequest("Ana", "ES1234", "BIC", null, "BANK", "clave");
 
-        PayoutProfileView vista = controller.updatePayoutProfile(auth, req).getBody();
+        PayoutProfileView view = controller.updatePayoutProfile(auth, req).getBody();
 
         verify(service).updatePayoutProfile(USER_ID, req);
-        assertThat(vista).isNotNull();
+        assertThat(view).isNotNull();
         // El IBAN vuelve enmascarado: la respuesta del guardado no puede revelarlo entero.
-        assertThat(vista.bankIbanMasked()).isEqualTo("ES** **** 1234");
+        assertThat(view.bankIbanMasked()).isEqualTo("ES** **** 1234");
     }
 
     @Test
@@ -305,12 +305,12 @@ class Cov02MeAffiliateControllerTest {
         AffiliateReferralCodeEntity newOne = code("ana02", 0);
         when(service.addCode(affiliate.getId(), "Instagram")).thenReturn(newOne);
 
-        ReferralCodeView vista = controller.addCode(auth, new AddCodeRequest("Instagram")).getBody();
+        ReferralCodeView view = controller.addCode(auth, new AddCodeRequest("Instagram")).getBody();
 
-        assertThat(vista).isNotNull();
-        assertThat(vista.code()).isEqualTo("ana02");
+        assertThat(view).isNotNull();
+        assertThat(view.code()).isEqualTo("ana02");
         // El enlace que se comparte se construye a partir del código, no lo elige el cliente.
-        assertThat(vista.url()).isEqualTo("/?ref=ana02");
+        assertThat(view.url()).isEqualTo("/?ref=ana02");
     }
 
     @Test
@@ -320,10 +320,10 @@ class Cov02MeAffiliateControllerTest {
         deactivated.setId(UUID.randomUUID());
         when(service.setCodeActive(USER_ID, deactivated.getId(), false)).thenReturn(deactivated);
 
-        ReferralCodeView vista = controller.toggle(auth, deactivated.getId(), false).getBody();
+        ReferralCodeView view = controller.toggle(auth, deactivated.getId(), false).getBody();
 
-        assertThat(vista).isNotNull();
-        assertThat(vista.active()).isFalse();
+        assertThat(view).isNotNull();
+        assertThat(view.active()).isFalse();
     }
 
     @Test

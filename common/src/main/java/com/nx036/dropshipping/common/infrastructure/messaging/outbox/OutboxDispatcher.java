@@ -108,8 +108,8 @@ public class OutboxDispatcher {
      */
     private KafkaTemplate<String, Object> templateFor(EventOutboxEntity e) {
         Map<String, String> headers = e.getHeaders();
-        boolean alBus = headers != null && BUS_DESTINATION.equals(headers.get(DESTINATION_HEADER));
-        if (!alBus) {
+        boolean toBus = headers != null && BUS_DESTINATION.equals(headers.get(DESTINATION_HEADER));
+        if (!toBus) {
             return kafka;
         }
         KafkaTemplate<String, Object> template = busKafka.getIfAvailable();

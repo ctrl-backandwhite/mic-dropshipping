@@ -174,7 +174,7 @@ public class YunfulfillmentPackOrderService {
                     reg.getCheckFailingSince(), e.getMessage());
             return;
         }
-        WarehouseStatus anterior = reg.getWarehouseStatus();
+        WarehouseStatus previous = reg.getWarehouseStatus();
         boolean departed = status.departedAt() != null || status.status() == WarehouseStatus.ENVIADA;
         boolean repacked = status.repackedAt() != null || departed;
 
@@ -186,7 +186,7 @@ public class YunfulfillmentPackOrderService {
         reg.setWarehouseStatus(status.status());
         reg.setArrivedCount((int) status.arrivals().values().stream().filter(t -> t != null).count());
         reg.setExpectedCount(status.arrivals().size());
-        reg.setWarehouseFeeCnyCents(status.costeCnyCents());
+        reg.setWarehouseFeeCnyCents(status.costCnyCents());
         if (status.repackedAt() != null) {
             reg.setPackedAt(status.repackedAt());
         } else if (repacked && reg.getPackedAt() == null) {
@@ -196,7 +196,7 @@ public class YunfulfillmentPackOrderService {
         reg.setCheckError(null);
         reg.setCheckFailingSince(null);
         reg.setUpdatedAt(now);
-        notifyIncidentOrVoid(reg, status, anterior);
+        notifyIncidentOrVoid(reg, status, previous);
         if (departed) {
             reg.setOutboundAt(status.departedAt() != null ? status.departedAt() : now);
         }
@@ -266,7 +266,7 @@ public class YunfulfillmentPackOrderService {
      * No cancela nada: un descarte del almacén puede ser un error y lo decide una persona.
      */
     private void notifyIncidentOrVoid(PackOrderRegistrationEntity reg, WarehouseOrderStatus status,
-            WarehouseStatus anterior) {
+            WarehouseStatus previous) {
         String incident = null;
         if (status.status() == WarehouseStatus.INCIDENCIA || !status.incidents().isEmpty()) {
             incident = status.incidents().isEmpty()
@@ -280,7 +280,7 @@ public class YunfulfillmentPackOrderService {
                             detail));
         }
         reg.setExceptionInfo(incident);
-        if (status.status() == WarehouseStatus.ANULADA && anterior != WarehouseStatus.ANULADA) {
+        if (status.status() == WarehouseStatus.ANULADA && previous != WarehouseStatus.ANULADA) {
             staffNotice.notifyAdmins(lang -> FulfillmentMessage.WAREHOUSE_VOIDED_TITLE.of(lang, reg.getOrderCode()),
                     lang -> FulfillmentMessage.WAREHOUSE_VOIDED_BODY.of(lang, orderNumberOf(reg), reg.getYtNumber()));
         }

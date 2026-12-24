@@ -47,10 +47,10 @@ class DutySubsidySurvivesReimportTest {
     void whatTheRowBringsPrevails() {
         ProductEntity p = new ProductEntity();
         p.setDutyUserEur(new BigDecimal("5.00"));
-        BulkProductDtoIn fila = new BulkProductDtoIn();
-        fila.setDutyUserEur(BigDecimal.ZERO);
+        BulkProductDtoIn row = new BulkProductDtoIn();
+        row.setDutyUserEur(BigDecimal.ZERO);
 
-        BulkProductFields.applyDutySubsidy(p, fila);
+        BulkProductFields.applyDutySubsidy(p, row);
 
         assertThat(p.getDutyUserEur()).isEqualByComparingTo("0");
     }

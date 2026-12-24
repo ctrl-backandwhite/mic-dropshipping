@@ -71,7 +71,7 @@ import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACH
 public class CrossReplicaPriceInvalidation implements MessageListener, PriceInvalidation {
 
     /** Canal pub/sub de Redis. */
-    static final String CANAL = "nexadrop:precio:invalidado";
+    static final String CHANNEL = "nexadrop:precio:invalidado";
 
     /** Fichas, listados y portada: llevan dentro el precio, pero también el texto y las fotos. */
     static final List<String> SHEET_CACHES = List.of(CACHE_PRODUCT_DETAIL, CACHE_PRODUCT_SUMMARY, CACHE_PRODUCT_LIST,
@@ -121,12 +121,12 @@ public class CrossReplicaPriceInvalidation implements MessageListener, PriceInva
         try {
             container = new RedisMessageListenerContainer();
             container.setConnectionFactory(factory);
-            container.addMessageListener(this, new ChannelTopic(CANAL));
+            container.addMessageListener(this, new ChannelTopic(CHANNEL));
             container.afterPropertiesSet();
             container.start();
         } catch (Exception e) {
             log.warn("::> [PRICING] No se pudo suscribir a {}: los cambios de precio tardarán la caducidad en "
-                    + "llegar a las demás réplicas ({})", CANAL, e.toString());
+                    + "llegar a las demás réplicas ({})", CHANNEL, e.toString());
             container = null;
         }
     }
@@ -137,7 +137,7 @@ public class CrossReplicaPriceInvalidation implements MessageListener, PriceInva
             try {
                 container.destroy();
             } catch (Exception e) {
-                log.debug("::> [PRICING] Cierre de la suscripción a {}: {}", CANAL, e.toString());
+                log.debug("::> [PRICING] Cierre de la suscripción a {}: {}", CHANNEL, e.toString());
             }
         }
     }
@@ -257,7 +257,7 @@ public class CrossReplicaPriceInvalidation implements MessageListener, PriceInva
             return;
         }
         try {
-            template.convertAndSend(CANAL, notice);
+            template.convertAndSend(CHANNEL, notice);
         } catch (RuntimeException e) {
             log.warn("::> [PRICING] No se pudo avisar a las demás réplicas del cambio de precio: {}", e.toString());
         }

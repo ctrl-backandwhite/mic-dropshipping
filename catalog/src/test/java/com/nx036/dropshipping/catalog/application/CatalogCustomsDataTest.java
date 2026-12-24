@@ -149,14 +149,14 @@ class CatalogCustomsDataTest {
         incomplete.setWeightGrams(null);
         setUpAudit(List.of(complete, incomplete));
 
-        CustomsAuditView vista = useCase.auditCustomsData("ACTIVE", 100);
+        CustomsAuditView view = useCase.auditCustomsData("ACTIVE", 100);
 
-        assertThat(vista.scanned()).isEqualTo(2);
-        assertThat(vista.incomplete()).isEqualTo(1);
-        assertThat(vista.products()).singleElement().satisfies(fila -> {
-            assertThat(fila.id()).isEqualTo(incomplete.getId());
-            assertThat(fila.externalId()).isEqualTo("OFFER-1");
-            assertThat(fila.missing()).containsExactlyInAnyOrder("partida arancelaria (HSCode)",
+        assertThat(view.scanned()).isEqualTo(2);
+        assertThat(view.incomplete()).isEqualTo(1);
+        assertThat(view.products()).singleElement().satisfies(row -> {
+            assertThat(row.id()).isEqualTo(incomplete.getId());
+            assertThat(row.externalId()).isEqualTo("OFFER-1");
+            assertThat(row.missing()).containsExactlyInAnyOrder("partida arancelaria (HSCode)",
                     "peso unitario (UnitWeight)");
         });
     }
@@ -166,11 +166,11 @@ class CatalogCustomsDataTest {
     void aCompleteCatalogReturnsAnEmptyList() {
         setUpAudit(List.of(completeProduct(), completeProduct()));
 
-        CustomsAuditView vista = useCase.auditCustomsData("ACTIVE", 100);
+        CustomsAuditView view = useCase.auditCustomsData("ACTIVE", 100);
 
-        assertThat(vista.incomplete()).isZero();
-        assertThat(vista.products()).isEmpty();
-        assertThat(vista.truncated()).isFalse();
+        assertThat(view.incomplete()).isZero();
+        assertThat(view.products()).isEmpty();
+        assertThat(view.truncated()).isFalse();
     }
 
     @Test
@@ -182,10 +182,10 @@ class CatalogCustomsDataTest {
         b.setHsCode(null);
         setUpAudit(List.of(a, b));
 
-        CustomsAuditView vista = useCase.auditCustomsData("ACTIVE", 1);
+        CustomsAuditView view = useCase.auditCustomsData("ACTIVE", 1);
 
-        assertThat(vista.products()).hasSize(1);
-        assertThat(vista.truncated()).isTrue();
+        assertThat(view.products()).hasSize(1);
+        assertThat(view.truncated()).isTrue();
     }
 
     /** Deja el repositorio devolviendo esos productos como única página del catálogo auditado. */

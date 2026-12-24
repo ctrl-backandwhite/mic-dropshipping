@@ -35,7 +35,7 @@ import org.springframework.stereotype.Service;
 public class TrendScoreService {
 
     /** Ventana de ventas que se mira. 30 días es lo que la gente entiende por «ahora». */
-    private static final int DIAS = 30;
+    private static final int DAYS = 30;
 
     /**
      * Unidades a partir de las cuales un producto satura la señal de ventas. Deliberadamente bajo: con un
@@ -98,7 +98,7 @@ public class TrendScoreService {
                   FROM (SELECT id FROM product WHERE status = 'ACTIVE') AS act
                   LEFT JOIN ventas v ON v.product_id = act.id
                  WHERE p.id = act.id
-                """, DIAS, SATURATION);
+                """, DAYS, SATURATION);
 
         Integer withSales = jdbcTemplate.queryForObject("""
                 SELECT count(DISTINCT i.product_id)
@@ -106,9 +106,9 @@ public class TrendScoreService {
                   JOIN customer_order o ON o.id = i.order_id
                  WHERE o.status NOT IN ('CANCELLED', 'REFUNDED')
                    AND o.created_at >= now() - (? || ' days')::interval
-                """, Integer.class, DIAS);
+                """, Integer.class, DAYS);
         int n = withSales == null ? 0 : withSales;
-        log.info("::> [TREND] puntuación recalculada sobre ventas reales de {} días — {} productos con ventas", DIAS,
+        log.info("::> [TREND] puntuación recalculada sobre ventas reales de {} días — {} productos con ventas", DAYS,
                 n);
         // El índice de búsqueda guarda su propia copia de la puntuación y la usa para desempatar los
         // resultados. Sin reindexar, la base y el índice divergen desde la primera pasada: medido, un

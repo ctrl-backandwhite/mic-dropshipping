@@ -172,8 +172,8 @@ class CustomsDeclarationGroupServiceTest {
         // búsqueda pidiera el texto entero contra una fila que guarda el trozo, el grupo no se encontraría
         // NUNCA: la agrupación dejaría de aplicarse sin dar un solo error y se cobrarían 3 EUR de más por
         // producto. Los dos lados —siembra y resolución— recortan aquí, que es el único sitio común.
-        String materialLargo = "COTTON ".repeat(30).trim();
-        ProductEntity p = productWith("620443", materialLargo, "Casual wear", "Blue denim jeans");
+        String longMaterial = "COTTON ".repeat(30).trim();
+        ProductEntity p = productWith("620443", longMaterial, "Casual wear", "Blue denim jeans");
         when(groupRepository.findByHs6AndMaterialAndUsageCode(eq("620443"), argThat(m -> m.length() == 120),
                 eq("CASUAL WEAR")))
                 .thenReturn(Optional.of(CustomsDeclarationGroupEntity.builder()

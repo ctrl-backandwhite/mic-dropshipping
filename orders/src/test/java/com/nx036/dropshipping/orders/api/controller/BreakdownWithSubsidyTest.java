@@ -38,7 +38,7 @@ import static org.mockito.Mockito.when;
 class BreakdownWithSubsidyTest {
 
     /** Porte del transportista: 9,87 € en la divisa del comprador. */
-    private static final int PORTE = 987;
+    private static final int SHIPPING = 987;
     /** Dos líneas de declaración a 3 EUR. */
     private static final int DUTY = 600;
     private static final int SUBSIDY = 1215;
@@ -84,7 +84,7 @@ class BreakdownWithSubsidyTest {
         QuoteResponse r = controller.quote(request(), null).getBody();
 
         assertThat(r).isNotNull();
-        int sum = SUBTOTAL + PORTE + DUTY - SUBSIDY + IVA;
+        int sum = SUBTOTAL + SHIPPING + DUTY - SUBSIDY + IVA;
         assertThat(r.totalUsdCents()).isEqualTo(sum);
     }
 
@@ -104,14 +104,14 @@ class BreakdownWithSubsidyTest {
     }
 
     private static CheckoutPreviewService.Preview previewWithSubsidy() {
-        ShippingQuote quote = new ShippingQuote(true, "ES", PORTE, "Standard", "Standard", 5, 8, "EU", List.of());
+        ShippingQuote quote = new ShippingQuote(true, "ES", SHIPPING, "Standard", "Standard", 5, 8, "EU", List.of());
         CustomsValuation customs = new CustomsValuation("ES", TaxMode.DDP, SUBTOTAL, false, null, DUTY, false,
                 "150 EUR", false);
         // El envío COBRADO ya lleva la subvención descontada; el porte base, no.
-        int charged = PORTE + DUTY - SUBSIDY;
+        int charged = SHIPPING + DUTY - SUBSIDY;
         // La bolsa cubre el porte entero y parte del arancel, que es como se reparte de verdad.
-        CheckoutTotalsService.CheckoutTotals totals = new CheckoutTotalsService.CheckoutTotals(PORTE, DUTY, charged,
-                IVA, 2100, customs, PORTE, SUBSIDY - PORTE);
+        CheckoutTotalsService.CheckoutTotals totals = new CheckoutTotalsService.CheckoutTotals(SHIPPING, DUTY, charged,
+                IVA, 2100, customs, SHIPPING, SUBSIDY - SHIPPING);
         return new CheckoutPreviewService.Preview(quote, SUBTOTAL, 0, charged, IVA, 2100,
                 BigDecimal.valueOf(SUBTOTAL, 2), BigDecimal.ZERO, BigDecimal.valueOf(charged, 2),
                 BigDecimal.valueOf(IVA, 2), BigDecimal.valueOf(SUBTOTAL + charged + IVA, 2), totals, null, null, null,

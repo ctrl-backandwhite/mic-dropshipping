@@ -15,10 +15,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * openhtmltopdf pinta cada carácter como «#». Pasaba con la variante del proveedor («黑色加绒 / 38» salía
  * «#### / 38», 8-dic-2026) y dejaba ILEGIBLE entera cualquier factura en chino, uno de los 8 idiomas.
  */
-class InvoicePdfChinoTest {
+class InvoicePdfChineseTest {
 
     /** La misma lista de fuentes que lleva la plantilla de la factura. */
-    private static final String FUENTES = "Arial,Helvetica,Droid Sans Fallback,sans-serif";
+    private static final String SOURCES = "Arial,Helvetica,Droid Sans Fallback,sans-serif";
 
     private static String text(byte[] pdf) throws IOException {
         try (PDDocument doc = PDDocument.load(pdf)) {
@@ -27,7 +27,7 @@ class InvoicePdfChinoTest {
     }
 
     private static String html(String body) {
-        return "<html><body style=\"font-family:" + FUENTES + "\">" + body + "</body></html>";
+        return "<html><body style=\"font-family:" + SOURCES + "\">" + body + "</body></html>";
     }
 
     @Test

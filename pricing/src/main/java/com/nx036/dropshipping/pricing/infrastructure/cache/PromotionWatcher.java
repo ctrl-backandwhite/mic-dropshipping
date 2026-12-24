@@ -28,24 +28,24 @@ public class PromotionWatcher {
     private final Clock clock;
 
     /** Hasta dónde se ha mirado. La primera vez es el arranque: lo anterior ya se cargó con la caché vacía. */
-    private Instant ultimaRevision;
+    private Instant lastCheck;
 
     public PromotionWatcher(PromotionRepository promotions, CrossReplicaPriceInvalidation invalidation, Clock clock) {
         this.promotions = promotions;
         this.invalidation = invalidation;
         this.clock = clock;
-        this.ultimaRevision = clock.instant();
+        this.lastCheck = clock.instant();
     }
 
     @Scheduled(fixedDelay = 60_000)
     public void check() {
         Instant now = clock.instant();
         try {
-            if (promotions.countWithValidityChange(ultimaRevision, now) > 0) {
+            if (promotions.countWithValidityChange(lastCheck, now) > 0) {
                 invalidation.clearOnlyLocalOnes();
                 log.info("::> [PRICING] Una rebaja empezó o acabó: cachés de precio de esta réplica vaciadas");
             }
-            ultimaRevision = now;
+            lastCheck = now;
         } catch (RuntimeException e) {
             // La ventana no avanza: se reintenta entera en la vuelta siguiente y ninguna frontera se pierde.
             log.warn("::> [PRICING] No se pudo comprobar el inicio/fin de rebajas: {}", e.toString());

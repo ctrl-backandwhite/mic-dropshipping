@@ -58,16 +58,16 @@ class CustomsRuleUpsertIT extends BaseIntegration {
         client.put().uri(PATH + "MX").header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin()))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(minimalRule()).exchange().expectStatus().isOk();
 
-        Map<String, Object> fila = jdbcTemplate
+        Map<String, Object> row = jdbcTemplate
                 .queryForMap("SELECT carrier_max_amount, carrier_max_currency, carrier_max_alt_amount,"
                         + " carrier_max_alt_currency, carrier_prepays_vat"
                         + " FROM country_customs_rule WHERE country_code = 'MX'");
 
-        assertThat(((Number) fila.get("carrier_max_amount")).intValue()).isZero();
-        assertThat(((Number) fila.get("carrier_max_alt_amount")).intValue()).isZero();
-        assertThat(fila.get("carrier_max_currency")).isEqualTo("USD");
-        assertThat(fila.get("carrier_max_alt_currency")).isEqualTo("USD");
-        assertThat(fila.get("carrier_prepays_vat")).isEqualTo(false);
+        assertThat(((Number) row.get("carrier_max_amount")).intValue()).isZero();
+        assertThat(((Number) row.get("carrier_max_alt_amount")).intValue()).isZero();
+        assertThat(row.get("carrier_max_currency")).isEqualTo("USD");
+        assertThat(row.get("carrier_max_alt_currency")).isEqualTo("USD");
+        assertThat(row.get("carrier_prepays_vat")).isEqualTo(false);
     }
 
     @Test
@@ -88,14 +88,14 @@ class CustomsRuleUpsertIT extends BaseIntegration {
         client.put().uri(PATH + "ES").header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin()))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(minimalRule()).exchange().expectStatus().isOk();
 
-        Map<String, Object> fila = jdbcTemplate
+        Map<String, Object> row = jdbcTemplate
                 .queryForMap("SELECT carrier_max_amount, carrier_max_alt_amount, carrier_prepays_vat,"
                         + " per_article_fee_amount FROM country_customs_rule WHERE country_code = 'ES'");
 
-        assertThat(((Number) fila.get("carrier_max_amount")).intValue()).isEqualTo(150);
-        assertThat(((Number) fila.get("carrier_max_alt_amount")).intValue()).isEqualTo(155);
-        assertThat(fila.get("carrier_prepays_vat")).isEqualTo(true);
-        assertThat(((Number) fila.get("per_article_fee_amount")).intValue())
+        assertThat(((Number) row.get("carrier_max_amount")).intValue()).isEqualTo(150);
+        assertThat(((Number) row.get("carrier_max_alt_amount")).intValue()).isEqualTo(155);
+        assertThat(row.get("carrier_prepays_vat")).isEqualTo(true);
+        assertThat(((Number) row.get("per_article_fee_amount")).intValue())
                 .as("el arancel por artículo tampoco se pisa").isEqualTo(3);
     }
 }

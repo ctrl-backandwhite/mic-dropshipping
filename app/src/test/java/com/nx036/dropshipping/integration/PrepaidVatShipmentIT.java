@@ -94,7 +94,7 @@ class PrepaidVatShipmentIT extends BaseIntegration {
     /** Valor intrínseco de un pedido normal: 45,00 $, cómodamente por debajo de la franquicia. */
     private static final int LOW_VALUE_CENTS = 4_500;
     /** Valor intrínseco por encima de la franquicia: 200,00 $, donde el régimen simplificado no aplica. */
-    private static final int VALOR_ALTO_CENTS = 20_000;
+    private static final int HIGH_VALUE_CENTS = 20_000;
 
     /** Peso de cada unidad del producto sembrado. Dos unidades no caben en un bulto del canal. */
     private static final int UNIT_WEIGHT_GRAMS = 500;
@@ -129,13 +129,14 @@ class PrepaidVatShipmentIT extends BaseIntegration {
     void theDestinationWithPrepaidVatRequestsServiceV1() {
         seedRule("ES", "DDP", true);
 
-        YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("ES", 1, LOW_VALUE_CENTS));
+        YunExpressRequests.CreateShipment signUp = shipmentRegistration(placeOrder("ES", 1, LOW_VALUE_CENTS));
 
-        assertThat(alta.extraServices()).hasSize(1);
-        assertThat(alta.extraServices().getFirst().extraCode()).isEqualTo(PREPAYMENT_SERVICE);
-        assertThat(alta.extraServices().getFirst().extraValue()).isEqualTo(PREPAYMENT_LABEL);
-        assertThat(alta.customsNumber()).as("bajo la franquicia el IOSS del comercio viaja con el prepago").isNotNull();
-        assertThat(alta.customsNumber().iossCode()).isEqualTo(IOSS);
+        assertThat(signUp.extraServices()).hasSize(1);
+        assertThat(signUp.extraServices().getFirst().extraCode()).isEqualTo(PREPAYMENT_SERVICE);
+        assertThat(signUp.extraServices().getFirst().extraValue()).isEqualTo(PREPAYMENT_LABEL);
+        assertThat(signUp.customsNumber()).as("bajo la franquicia el IOSS del comercio viaja con el prepago")
+                .isNotNull();
+        assertThat(signUp.customsNumber().iossCode()).isEqualTo(IOSS);
     }
 
     @Test
@@ -152,9 +153,9 @@ class PrepaidVatShipmentIT extends BaseIntegration {
         // transportista, si es que hay que pedirle algo.
         seedRule("AE", "DDP", true, null);
 
-        YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("AE", 1, LOW_VALUE_CENTS));
+        YunExpressRequests.CreateShipment signUp = shipmentRegistration(placeOrder("AE", 1, LOW_VALUE_CENTS));
 
-        assertThat(alta.extraServices()).as("el canal ya va DDP por contrato: pedir V1 aquí tumba el alta del envío")
+        assertThat(signUp.extraServices()).as("el canal ya va DDP por contrato: pedir V1 aquí tumba el alta del envío")
                 .isNullOrEmpty();
     }
 
@@ -165,10 +166,10 @@ class PrepaidVatShipmentIT extends BaseIntegration {
         // peor: se mandaría el mismo servicio a todos, que es justo lo que no se puede hacer.
         seedRule("ES", "DDP", true, "V1");
 
-        YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("ES", 1, LOW_VALUE_CENTS));
+        YunExpressRequests.CreateShipment signUp = shipmentRegistration(placeOrder("ES", 1, LOW_VALUE_CENTS));
 
-        assertThat(alta.extraServices()).hasSize(1);
-        assertThat(alta.extraServices().getFirst().extraCode()).isEqualTo("V1");
+        assertThat(signUp.extraServices()).hasSize(1);
+        assertThat(signUp.extraServices().getFirst().extraCode()).isEqualTo("V1");
     }
 
     @Test
@@ -178,9 +179,9 @@ class PrepaidVatShipmentIT extends BaseIntegration {
         // ahí el prepago haría fallar el alta del envío y el pedido se quedaría sin guía.
         seedRule("US", "DDP", false);
 
-        YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("US", 1, LOW_VALUE_CENTS));
+        YunExpressRequests.CreateShipment signUp = shipmentRegistration(placeOrder("US", 1, LOW_VALUE_CENTS));
 
-        assertThat(alta.extraServices()).isNullOrEmpty();
+        assertThat(signUp.extraServices()).isNullOrEmpty();
     }
 
     @Test
@@ -189,11 +190,11 @@ class PrepaidVatShipmentIT extends BaseIntegration {
         // El caso que ninguna prueba unitaria puede dar por bueno: que el dato de la base llegue hasta el
         // cuerpo de la petición. Mismo país, mismo pedido, misma configuración: solo cambia la columna.
         seedRule("DE", "DDP", false);
-        dispatch(pedido("DE", 1, LOW_VALUE_CENTS));
+        dispatch(placeOrder("DE", 1, LOW_VALUE_CENTS));
 
         jdbcTemplate.update("UPDATE country_customs_rule SET carrier_prepays_vat = true,"
                 + " updated_at = now() WHERE country_code = 'DE'");
-        dispatch(pedido("DE", 1, LOW_VALUE_CENTS));
+        dispatch(placeOrder("DE", 1, LOW_VALUE_CENTS));
 
         List<YunExpressRequests.CreateShipment> created = capturedRegistrations();
         assertThat(created).hasSize(2);
@@ -207,9 +208,9 @@ class PrepaidVatShipmentIT extends BaseIntegration {
     void aDestinationWithoutRuleDoesNotRequestPrepayment() {
         // Suiza no tiene fila: la valoración sale neutra. Que un país sin configurar acabara pidiendo el
         // prepago sería lo peor de los dos mundos, porque el fallo aparecería al despachar y no al vender.
-        YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("CH", 1, LOW_VALUE_CENTS));
+        YunExpressRequests.CreateShipment signUp = shipmentRegistration(placeOrder("CH", 1, LOW_VALUE_CENTS));
 
-        assertThat(alta.extraServices()).isNullOrEmpty();
+        assertThat(signUp.extraServices()).isNullOrEmpty();
     }
 
     /* ==================================================================================
@@ -223,9 +224,9 @@ class PrepaidVatShipmentIT extends BaseIntegration {
         // destinatario al recibir.
         seedRule("MX", "DDU", true);
 
-        YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("MX", 1, LOW_VALUE_CENTS));
+        YunExpressRequests.CreateShipment signUp = shipmentRegistration(placeOrder("MX", 1, LOW_VALUE_CENTS));
 
-        assertThat(alta.extraServices()).isNullOrEmpty();
+        assertThat(signUp.extraServices()).isNullOrEmpty();
     }
 
     @Test
@@ -235,10 +236,10 @@ class PrepaidVatShipmentIT extends BaseIntegration {
         // IOSS hace que la aduana rechace la liquidación. Los dos van juntos, y aquí caen juntos.
         seedRule("ES", "DDP", true);
 
-        YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("ES", 1, VALOR_ALTO_CENTS));
+        YunExpressRequests.CreateShipment signUp = shipmentRegistration(placeOrder("ES", 1, HIGH_VALUE_CENTS));
 
-        assertThat(alta.extraServices()).isNullOrEmpty();
-        assertThat(alta.customsNumber()).isNull();
+        assertThat(signUp.extraServices()).isNullOrEmpty();
+        assertThat(signUp.customsNumber()).isNull();
     }
 
     /* ==================================================================================
@@ -252,10 +253,10 @@ class PrepaidVatShipmentIT extends BaseIntegration {
         // es un paquete que llega con el IVA sin liquidar: el cliente paga en destino lo que ya pagó.
         seedRule("ES", "DDP", true);
 
-        List<YunExpressRequests.CreateShipment> created = shipmentRegistrations(pedido("ES", 2, LOW_VALUE_CENTS));
+        List<YunExpressRequests.CreateShipment> created = shipmentRegistrations(placeOrder("ES", 2, LOW_VALUE_CENTS));
 
         assertThat(created).as("dos unidades de 500 g no caben en un bulto de 600 g").hasSize(2);
-        assertThat(created).allSatisfy(alta -> assertThat(alta.extraServices())
+        assertThat(created).allSatisfy(signUp -> assertThat(signUp.extraServices())
                 .extracting(YunExpressRequests.ExtraService::extraCode).containsExactly(PREPAYMENT_SERVICE));
     }
 
@@ -284,9 +285,9 @@ class PrepaidVatShipmentIT extends BaseIntegration {
         void emptyingThePropertyDisablesPrepayment() {
             seedRule("ES", "DDP", true);
 
-            YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("ES", 1, LOW_VALUE_CENTS));
+            YunExpressRequests.CreateShipment signUp = shipmentRegistration(placeOrder("ES", 1, LOW_VALUE_CENTS));
 
-            assertThat(alta.extraServices()).isNullOrEmpty();
+            assertThat(signUp.extraServices()).isNullOrEmpty();
         }
 
         @Test
@@ -297,10 +298,10 @@ class PrepaidVatShipmentIT extends BaseIntegration {
             // mucho más grave.
             seedRule("ES", "DDP", true);
 
-            YunExpressRequests.CreateShipment alta = shipmentRegistration(pedido("ES", 1, LOW_VALUE_CENTS));
+            YunExpressRequests.CreateShipment signUp = shipmentRegistration(placeOrder("ES", 1, LOW_VALUE_CENTS));
 
-            assertThat(alta.customsNumber()).isNotNull();
-            assertThat(alta.customsNumber().iossCode()).isEqualTo(IOSS);
+            assertThat(signUp.customsNumber()).isNotNull();
+            assertThat(signUp.customsNumber().iossCode()).isEqualTo(IOSS);
         }
     }
 
@@ -362,7 +363,7 @@ class PrepaidVatShipmentIT extends BaseIntegration {
      * @param intrinsecoCents valor de los bienes que se declara: es sobre él sobre el que se mide la
      *                        franquicia, así que decide si el régimen simplificado aplica
      */
-    private Order pedido(String country, int units, int intrinsicCents) {
+    private Order placeOrder(String country, int units, int intrinsicCents) {
         OrderItem line = new OrderItem();
         line.setProductId(productId);
         line.setQuantity(units);

@@ -63,7 +63,7 @@ class CheckoutTotalsSplitPlanTest {
         // Las dos líneas llevan 2 kg por bulto y dividen el volumen entre 8000, como en el contrato real.
         for (String channel : List.of("THPHR", "THZXR", "ZBZXRPH", "OTRA")) {
             when(limits.resolve(any(), eq(channel), any())).thenReturn(new ChannelLimit(channel, "ES", 2000, 8000, 0, 0,
-                    0, 0, false, CarrierChannelLimitService.LimitSource.CANAL));
+                    0, 0, false, CarrierChannelLimitService.LimitSource.CHANNEL));
         }
         when(customs.taxModeFor(any())).thenReturn(TaxMode.DDP);
         when(customs.declaredValueRule(anyString())).thenReturn(new DeclaredValueRule(false, 0));
@@ -154,7 +154,7 @@ class CheckoutTotalsSplitPlanTest {
         // Cotizaron un bulto de bolsos y otro de relojes, pero la aduana reparte los dos relojes por su canal en
         // más bultos (tope de 100 g de la línea de batería): hay que recotizar y volver a encontrar «THPHR+THZXR».
         when(limits.resolve(any(), eq("THZXR"), any())).thenReturn(new ChannelLimit("THZXR", "ES", 100, 0, 0, 0, 0, 0,
-                false, CarrierChannelLimitService.LimitSource.CANAL));
+                false, CarrierChannelLimitService.LimitSource.CHANNEL));
         ShippingOption combined = combined();
         AtomicInteger requotes = new AtomicInteger();
 
@@ -200,7 +200,7 @@ class CheckoutTotalsSplitPlanTest {
         // Qué se rompía: optionOf caía a «la más barata» vía el resolutor, pero plan, canal y envío ya estaban fijados
         // con la combinada elegida: se cobraba con el plan THPHR+THZXR y el pedido guardaba otro (ZBZXRPH+THZXR).
         when(limits.resolve(any(), eq("THZXR"), any())).thenReturn(new ChannelLimit("THZXR", "ES", 100, 0, 0, 0, 0, 0,
-                false, CarrierChannelLimitService.LimitSource.CANAL));
+                false, CarrierChannelLimitService.LimitSource.CHANNEL));
         ShippingOption combined = combined();
         ShippingOption otherCombined = ShippingOption.mixedOption(
                 new ShippingOption("ZBZXRPH", "Economy", 650, 7, 12, "YUNEXPRESS"),
@@ -218,7 +218,7 @@ class CheckoutTotalsSplitPlanTest {
     @Test
     void ifTheSameCombinedOptionChangesComponentsItIsNotAcceptedEither() {
         when(limits.resolve(any(), eq("THZXR"), any())).thenReturn(new ChannelLimit("THZXR", "ES", 100, 0, 0, 0, 0, 0,
-                false, CarrierChannelLimitService.LimitSource.CANAL));
+                false, CarrierChannelLimitService.LimitSource.CHANNEL));
         ShippingOption combined = combined();
         // Mismo código compuesto «THPHR+THZXR» pero con componentes de otra línea: no es la opción que se eligió.
         ShippingOption disguised = new ShippingOption("THPHR+THZXR", "x", 100, 6, 10, "YUNEXPRESS",
@@ -238,7 +238,7 @@ class CheckoutTotalsSplitPlanTest {
     void withJointShippingIfChosenLineVanishesOnRequoteItFailsClosed() {
         // Dos bolsos pesados parten el bulto por el tope de peso; la recotización ya no ofrece THZXR sino otra línea.
         when(limits.resolve(any(), eq("THZXR"), any())).thenReturn(new ChannelLimit("THZXR", "ES", 500, 0, 0, 0, 0, 0,
-                false, CarrierChannelLimitService.LimitSource.CANAL));
+                false, CarrierChannelLimitService.LimitSource.CHANNEL));
         ShippingOption common = new ShippingOption("THZXR", "Global battery", 990, 5, 8, "YUNEXPRESS");
 
         org.assertj.core.api.Assertions
@@ -253,7 +253,7 @@ class CheckoutTotalsSplitPlanTest {
     @Test
     void withJointShippingIfTheLineIsStillOfferedItIsAccepted() {
         when(limits.resolve(any(), eq("THZXR"), any())).thenReturn(new ChannelLimit("THZXR", "ES", 500, 0, 0, 0, 0, 0,
-                false, CarrierChannelLimitService.LimitSource.CANAL));
+                false, CarrierChannelLimitService.LimitSource.CHANNEL));
         ShippingOption common = new ShippingOption("THZXR", "Global battery", 990, 5, 8, "YUNEXPRESS");
 
         CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 6_000, 0, common, 990,

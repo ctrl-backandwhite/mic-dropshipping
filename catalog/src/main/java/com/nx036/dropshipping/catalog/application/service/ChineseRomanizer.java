@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
  */
 public final class ChineseRomanizer {
 
-    private static final Pattern CHINO = Pattern.compile("[\\u4E00-\\u9FFF]");
+    private static final Pattern CHINESE = Pattern.compile("[\\u4E00-\\u9FFF]");
 
     /** La ü con sus tonos, que se escribe «v» (lv, nv), como hace el barrido. */
     private static final Pattern U_WITH_DIAERESIS = Pattern.compile("[üǖǘǚǜ]");
@@ -38,21 +38,21 @@ public final class ChineseRomanizer {
     private static final Transliterator PINYIN = Transliterator.getInstance("Han-Latin");
     private static final Transliterator NO_TONES = Transliterator.getInstance("Latin-ASCII");
 
-    private static final List<Giro> PHRASES_LONGEST_FIRST = Arrays.stream(Giro.values())
-            .sorted(Comparator.comparingInt((Giro g) -> g.chino.length()).reversed()).toList();
+    private static final List<Turn> PHRASES_LONGEST_FIRST = Arrays.stream(Turn.values())
+            .sorted(Comparator.comparingInt((Turn g) -> g.chinese.length()).reversed()).toList();
 
     private static final List<Reading> READINGS_LONGEST_FIRST = Arrays.stream(Reading.values())
-            .sorted(Comparator.comparingInt((Reading l) -> l.chino.length()).reversed()).toList();
+            .sorted(Comparator.comparingInt((Reading l) -> l.chinese.length()).reversed()).toList();
 
     private static final List<City> CITIES_LONGEST_FIRST = Arrays.stream(City.values())
-            .sorted(Comparator.comparingInt((City c) -> c.chino.length()).reversed()).toList();
+            .sorted(Comparator.comparingInt((City c) -> c.chinese.length()).reversed()).toList();
 
     private static final List<Province> PROVINCES_LONGEST_FIRST = Arrays.stream(Province.values())
-            .sorted(Comparator.comparingInt((Province p) -> p.chino.length()).reversed()).toList();
+            .sorted(Comparator.comparingInt((Province p) -> p.chinese.length()).reversed()).toList();
 
     private static final Pattern SPACES_BETWEEN_CHINESE = Pattern.compile("(?<=\\p{IsHan})\\s+(?=\\p{IsHan})");
     private static final Pattern ANY_DIVISION = Pattern
-            .compile(Arrays.stream(PlaceDivision.values()).map(d -> d.chino).collect(Collectors.joining("|")));
+            .compile(Arrays.stream(PlaceDivision.values()).map(d -> d.chinese).collect(Collectors.joining("|")));
 
     private ChineseRomanizer() {
     }
@@ -64,55 +64,55 @@ public final class ChineseRomanizer {
         }
         String rest = name.strip();
         for (Noise noise : Noise.values()) {
-            rest = rest.replace(noise.chino, "");
+            rest = rest.replace(noise.chinese, "");
         }
         rest = EDGES.matcher(rest).replaceAll("");
 
-        String giro = "";
-        for (Giro g : PHRASES_LONGEST_FIRST) {
-            if (rest.endsWith(g.chino)) {
-                giro = g.latino;
-                rest = rest.substring(0, rest.length() - g.chino.length());
+        String turn = "";
+        for (Turn g : PHRASES_LONGEST_FIRST) {
+            if (rest.endsWith(g.chinese)) {
+                turn = g.latinName;
+                rest = rest.substring(0, rest.length() - g.chinese.length());
                 break;
             }
         }
         String category = "";
         for (CategoryData c : CategoryData.values()) {
-            if (rest.endsWith(c.chino) && rest.length() > c.chino.length()) {
-                category = c.latino;
-                rest = rest.substring(0, rest.length() - c.chino.length());
+            if (rest.endsWith(c.chinese) && rest.length() > c.chinese.length()) {
+                category = c.latinName;
+                rest = rest.substring(0, rest.length() - c.chinese.length());
                 break;
             }
         }
         List<String> parts = new ArrayList<>();
         for (City c : CITIES_LONGEST_FIRST) {
-            if (rest.startsWith(c.chino)) {
-                parts.add(c.latino);
-                rest = rest.substring(c.chino.length());
+            if (rest.startsWith(c.chinese)) {
+                parts.add(c.latinName);
+                rest = rest.substring(c.chinese.length());
                 break;
             }
         }
         for (Division d : Division.values()) {
-            while (rest.startsWith(d.chino)) {
-                rest = rest.substring(d.chino.length());
+            while (rest.startsWith(d.chinese)) {
+                rest = rest.substring(d.chinese.length());
             }
         }
         // El distrito o municipio intermedio se conserva: distingue fábricas homónimas.
         for (Division d : Division.values()) {
-            rest = rest.replace(d.chino, "·");
+            rest = rest.replace(d.chinese, "·");
         }
         for (String chunk : rest.split("·")) {
             if (!chunk.isEmpty()) {
                 parts.add(hasChinese(chunk) ? pinyin(chunk) : chunk);
             }
         }
-        if (!category.isEmpty() && !giro.contains(category)) {
+        if (!category.isEmpty() && !turn.contains(category)) {
             parts.add(category);
         }
-        if (!giro.isEmpty()) {
-            parts.add(giro);
+        if (!turn.isEmpty()) {
+            parts.add(turn);
         }
-        return oElOriginal(fix(String.join(" ", parts)), name);
+        return orTheOriginal(fix(String.join(" ", parts)), name);
     }
 
     /** Un lugar («浙江省金华市») como «Jinhua, Zhejiang». */
@@ -124,43 +124,43 @@ public final class ChineseRomanizer {
         String rest = SPACES_BETWEEN_CHINESE.matcher(text.strip()).replaceAll("");
         String province = "";
         for (Province p : PROVINCES_LONGEST_FIRST) {
-            String shortText = p.chino.endsWith("省") ? p.chino.substring(0, p.chino.length() - 1) : p.chino;
+            String shortText = p.chinese.endsWith("省") ? p.chinese.substring(0, p.chinese.length() - 1) : p.chinese;
             if (rest.startsWith(shortText)) {
-                province = p.latino;
-                rest = rest.substring(rest.startsWith(p.chino) ? p.chino.length() : shortText.length());
+                province = p.latinName;
+                rest = rest.substring(rest.startsWith(p.chinese) ? p.chinese.length() : shortText.length());
                 break;
             }
         }
         String city = "";
         for (City c : CITIES_LONGEST_FIRST) {
-            if (rest.startsWith(c.chino)) {
-                city = c.latino;
-                rest = rest.substring(c.chino.length());
+            if (rest.startsWith(c.chinese)) {
+                city = c.latinName;
+                rest = rest.substring(c.chinese.length());
                 break;
             }
         }
         for (PlaceDivision d : PlaceDivision.values()) {
-            while (rest.startsWith(d.chino)) {
-                rest = rest.substring(d.chino.length());
+            while (rest.startsWith(d.chinese)) {
+                rest = rest.substring(d.chinese.length());
             }
         }
         if (city.isEmpty() && !rest.isEmpty()) {
             city = pinyin(ANY_DIVISION.matcher(rest).replaceAll(""));
             rest = "";
         }
-        String cola = hasChinese(rest) ? pinyin(rest) : rest.strip();
-        String where = (city + " " + cola).strip();
+        String queue = hasChinese(rest) ? pinyin(rest) : rest.strip();
+        String where = (city + " " + queue).strip();
         if (!province.isEmpty() && !where.isEmpty() && !where.equals(province)) {
             return where + ", " + province;
         }
-        return oElOriginal(where.isEmpty() ? province : where, text);
+        return orTheOriginal(where.isEmpty() ? province : where, text);
     }
 
     private static boolean hasChinese(String text) {
-        return text != null && CHINO.matcher(text).find();
+        return text != null && CHINESE.matcher(text).find();
     }
 
-    private static String oElOriginal(String romanized, String original) {
+    private static String orTheOriginal(String romanized, String original) {
         return romanized.isEmpty() || hasChinese(romanized) ? original : romanized;
     }
 
@@ -172,7 +172,7 @@ public final class ChineseRomanizer {
             Reading reading = readingIn(text, i);
             if (reading != null) {
                 joint.append(reading.pinyin);
-                i += reading.chino.length();
+                i += reading.chinese.length();
                 continue;
             }
             int c = text.codePointAt(i);
@@ -189,7 +189,7 @@ public final class ChineseRomanizer {
 
     private static Reading readingIn(String text, int from) {
         for (Reading reading : READINGS_LONGEST_FIRST) {
-            if (text.startsWith(reading.chino, from)) {
+            if (text.startsWith(reading.chinese, from)) {
                 return reading;
             }
         }
@@ -242,17 +242,17 @@ public final class ChineseRomanizer {
         W28("长垣", "changyuan"),
         W29("东阿", "donge");
 
-        private final String chino;
+        private final String chinese;
         private final String pinyin;
 
-        Reading(String chino, String pinyin) {
-            this.chino = chino;
+        Reading(String chinese, String pinyin) {
+            this.chinese = chinese;
             this.pinyin = pinyin;
         }
     }
 
     /** Formas jurídicas y giros al final del nombre; se buscan de más largo a más corto. */
-    private enum Giro {
+    private enum Turn {
 
         G00("服饰有限公司", "Apparel Co., Ltd."),
         G01("服装有限公司", "Garment Co., Ltd."),
@@ -307,12 +307,12 @@ public final class ChineseRomanizer {
         G50("厂", "Factory"),
         G51("公司", "Co.");
 
-        private final String chino;
-        private final String latino;
+        private final String chinese;
+        private final String latinName;
 
-        Giro(String chino, String latino) {
-            this.chino = chino;
-            this.latino = latino;
+        Turn(String chinese, String latinName) {
+            this.chinese = chinese;
+            this.latinName = latinName;
         }
     }
 
@@ -344,12 +344,12 @@ public final class ChineseRomanizer {
         C22("皮具", "Leather Goods"),
         C23("制衣", "Garment");
 
-        private final String chino;
-        private final String latino;
+        private final String chinese;
+        private final String latinName;
 
-        CategoryData(String chino, String latino) {
-            this.chino = chino;
-            this.latino = latino;
+        CategoryData(String chinese, String latinName) {
+            this.chinese = chinese;
+            this.latinName = latinName;
         }
     }
 
@@ -366,10 +366,10 @@ public final class ChineseRomanizer {
         R07("个人独资"),
         R08("普通合伙");
 
-        private final String chino;
+        private final String chinese;
 
-        Noise(String chino) {
-            this.chino = chino;
+        Noise(String chinese) {
+            this.chinese = chinese;
         }
     }
 
@@ -447,12 +447,12 @@ public final class ChineseRomanizer {
         M68("永康", "Yongkang"),
         M69("乐清", "Yueqing");
 
-        private final String chino;
-        private final String latino;
+        private final String chinese;
+        private final String latinName;
 
-        City(String chino, String latino) {
-            this.chino = chino;
-            this.latino = latino;
+        City(String chinese, String latinName) {
+            this.chinese = chinese;
+            this.latinName = latinName;
         }
     }
 
@@ -472,10 +472,10 @@ public final class ChineseRomanizer {
         D10("街道"),
         D11("乡");
 
-        private final String chino;
+        private final String chinese;
 
-        Division(String chino) {
-            this.chino = chino;
+        Division(String chinese) {
+            this.chinese = chinese;
         }
     }
 
@@ -518,12 +518,12 @@ public final class ChineseRomanizer {
         P33("澳门", "Macao"),
         P34("台湾省", "Taiwan");
 
-        private final String chino;
-        private final String latino;
+        private final String chinese;
+        private final String latinName;
 
-        Province(String chino, String latino) {
-            this.chino = chino;
-            this.latino = latino;
+        Province(String chinese, String latinName) {
+            this.chinese = chinese;
+            this.latinName = latinName;
         }
     }
 
@@ -540,10 +540,10 @@ public final class ChineseRomanizer {
         L07("镇"),
         L08("盟");
 
-        private final String chino;
+        private final String chinese;
 
-        PlaceDivision(String chino) {
-            this.chino = chino;
+        PlaceDivision(String chinese) {
+            this.chinese = chinese;
         }
     }
 }

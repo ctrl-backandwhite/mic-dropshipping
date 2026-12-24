@@ -38,9 +38,9 @@ class YunExpressChargeableWeightTest {
     @Test
     void bulkyParcelBillsByVolumetricWeight() {
         // Chaqueta: 38 x 30 x 10 cm = 11400 cm³ -> 11400/6000 = 1,9 kg, más que los 800 g reales.
-        ParcelSpec chaqueta = new ParcelSpec(800, 380, 300, 100, false);
+        ParcelSpec jacket = new ParcelSpec(800, 380, 300, 100, false);
 
-        assertThat(service.chargeableWeightGrams(chaqueta)).isEqualTo(1900);
+        assertThat(service.chargeableWeightGrams(jacket)).isEqualTo(1900);
     }
 
     @Test

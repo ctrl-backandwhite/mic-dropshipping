@@ -16,7 +16,7 @@ class SecretsAtRestTest {
     private static final TokenCryptoService ENCRYPTION = new TokenCryptoService("", false);
 
     @BeforeAll
-    static void clave() {
+    static void key() {
         ReflectionTestUtils.invokeMethod(ENCRYPTION, "init");
     }
 

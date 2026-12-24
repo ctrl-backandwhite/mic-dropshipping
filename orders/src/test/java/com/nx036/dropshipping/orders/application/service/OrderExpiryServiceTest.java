@@ -37,7 +37,7 @@ class OrderExpiryServiceTest {
 
     @Test
     void onlyFetchesUnpaidOrdersCreatedBeforeThe24HourDeadline() {
-        Instant antes = Instant.now();
+        Instant before = Instant.now();
         when(orderRepository.findIdsByStatusInAndCreatedAtBefore(any(), any(), anyInt())).thenReturn(List.of());
 
         service.expireUnpaid();
@@ -49,7 +49,7 @@ class OrderExpiryServiceTest {
                 eq(OrderExpiryService.MAX_PER_PASS));
         // Solo PENDING y AWAITING_PAYMENT: tocar un PAID cancelaría un pedido cobrado.
         assertThat(statuses.getValue()).containsExactlyInAnyOrder(OrderStatus.PENDING, OrderStatus.AWAITING_PAYMENT);
-        assertThat(limit.getValue()).isBetween(antes.minus(Duration.ofHours(24)).minusSeconds(1),
+        assertThat(limit.getValue()).isBetween(before.minus(Duration.ofHours(24)).minusSeconds(1),
                 Instant.now().minus(Duration.ofHours(24)).plusSeconds(1));
     }
 
@@ -72,15 +72,15 @@ class OrderExpiryServiceTest {
         // Cada pedido va en su transacción y el fallo de uno (pasarela, base) no puede dejar sin caducar a
         // los demás: el atasco se repetiría en cada pasada y los pedidos viejos no caducarían nunca.
         UUID bad = UUID.randomUUID();
-        UUID bueno = UUID.randomUUID();
+        UUID goodCode = UUID.randomUUID();
         when(orderRepository.findIdsByStatusInAndCreatedAtBefore(any(), any(), anyInt()))
-                .thenReturn(List.of(bad, bueno));
+                .thenReturn(List.of(bad, goodCode));
         when(orderUseCase.cancelWithoutCharge(eq(bad), any())).thenThrow(new IllegalStateException("boom"));
-        when(orderUseCase.cancelWithoutCharge(eq(bueno), any())).thenReturn(true);
+        when(orderUseCase.cancelWithoutCharge(eq(goodCode), any())).thenReturn(true);
 
         assertThat(service.expireUnpaid()).isEqualTo(1);
 
-        verify(orderUseCase).cancelWithoutCharge(eq(bueno), any());
+        verify(orderUseCase).cancelWithoutCharge(eq(goodCode), any());
     }
 
     @Test

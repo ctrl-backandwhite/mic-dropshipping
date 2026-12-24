@@ -70,9 +70,9 @@ class DomesticShippingPerVariantTest {
     void whatIsShownForAVariantCarriesItsOwnShipping() {
         ProductVariantEntity v = variantWith(new BigDecimal("10"), 800);
 
-        VariantView vista = productMapper.toVariantView(v.getProduct(), v, "es");
+        VariantView view = productMapper.toVariantView(v.getProduct(), v, "es");
 
-        assertThat(vista.shippingCny()).isEqualByComparingTo("10");
+        assertThat(view.shippingCny()).isEqualByComparingTo("10");
     }
 
     @Test
@@ -97,9 +97,9 @@ class DomesticShippingPerVariantTest {
         // campo— apareciesen como envío gratuito en el panel.
         ProductVariantEntity v = variantWith(null, 300);
 
-        VariantView vista = productMapper.toVariantView(v.getProduct(), v, "es");
+        VariantView view = productMapper.toVariantView(v.getProduct(), v, "es");
 
-        assertThat(vista.shippingCny()).isNull();
+        assertThat(view.shippingCny()).isNull();
     }
 
     /** Sin promociones, pero con un descuento neutro: un mock a secas devuelve null y revienta. */

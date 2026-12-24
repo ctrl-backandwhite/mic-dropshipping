@@ -36,21 +36,21 @@ public record ProductIngestedEvent(UUID productId, String slug, String source, S
                 text(message.get("externalId")));
     }
 
-    private static UUID uuid(Object valor) {
-        if (valor instanceof UUID id) {
+    private static UUID uuid(Object value) {
+        if (value instanceof UUID id) {
             return id;
         }
-        if (valor == null) {
+        if (value == null) {
             return null;
         }
         try {
-            return UUID.fromString(valor.toString());
+            return UUID.fromString(value.toString());
         } catch (IllegalArgumentException e) {
             return null;
         }
     }
 
-    private static String text(Object valor) {
-        return valor == null ? null : valor.toString();
+    private static String text(Object value) {
+        return value == null ? null : value.toString();
     }
 }

@@ -309,8 +309,8 @@ public class CarrierRateSyncService {
             Map<Integer, BigDecimal> points = e.getValue().points();
             int step = 0;
             if (b != null) {
-                BigDecimal alta = points.get(HIGH_SUSPICION_STEP);
-                if (alta != null && b.amountRmb().compareTo(alta) == 0) {
+                BigDecimal signUp = points.get(HIGH_SUSPICION_STEP);
+                if (signUp != null && b.amountRmb().compareTo(signUp) == 0) {
                     step = DETECTED_STEP;
                 } else if (stepFinely(b.amountRmb(), points)) {
                     step = FINE_STEP;
@@ -338,11 +338,11 @@ public class CarrierRateSyncService {
      */
     private static boolean stepFinely(BigDecimal measuredAt101, Map<Integer, BigDecimal> points) {
         BigDecimal low = points.get(LOW_SUPPORT);
-        BigDecimal alto = points.get(HIGH_SUPPORT);
-        if (low == null || alto == null || alto.compareTo(low) <= 0) {
+        BigDecimal height = points.get(HIGH_SUPPORT);
+        if (low == null || height == null || height.compareTo(low) <= 0) {
             return false;
         }
-        BigDecimal perGram = alto.subtract(low).divide(BigDecimal.valueOf(HIGH_SUPPORT - LOW_SUPPORT), 8,
+        BigDecimal perGram = height.subtract(low).divide(BigDecimal.valueOf(HIGH_SUPPORT - LOW_SUPPORT), 8,
                 RoundingMode.HALF_UP);
         BigDecimal ifNotRounded = low.add(perGram.multiply(BigDecimal.ONE));
         BigDecimal ifRoundsToTen = low.add(perGram.multiply(BigDecimal.valueOf(FINE_STEP)));
@@ -399,9 +399,8 @@ public class CarrierRateSyncService {
         }
         List<Tier> tiers = new ArrayList<>();
         // De 0 al primer peso medido: lo que cobre ahí es el suelo del canal.
-        int primero = weights.get(0);
-        tiers.add(
-                new Tier(primero, points.get(primero).setScale(2, RoundingMode.HALF_UP), BigDecimal.ZERO.setScale(2)));
+        int first = weights.get(0);
+        tiers.add(new Tier(first, points.get(first).setScale(2, RoundingMode.HALF_UP), BigDecimal.ZERO.setScale(2)));
         for (int i = 1; i < weights.size(); i++) {
             int from = weights.get(i - 1);
             int until = weights.get(i);
@@ -419,25 +418,25 @@ public class CarrierRateSyncService {
     }
 
     private void store(String carrier, String channel, String country, Tier tier, Measure measure, int stepGrams) {
-        CarrierRateEntity fila = rateRepository
+        CarrierRateEntity row = rateRepository
                 .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndUpToGrams(carrier, channel,
                         country, tier.upToGrams())
                 .orElseGet(() -> CarrierRateEntity.builder().carrier(carrier).channelCode(channel)
                         .countryCode(country.toUpperCase(Locale.ROOT)).upToGrams(tier.upToGrams()).build());
-        fila.setRegistrationRmb(tier.record());
-        fila.setPricePerKgRmb(tier.pricePerKg());
+        row.setRegistrationRmb(tier.record());
+        row.setPricePerKgRmb(tier.pricePerKg());
         // El suelo del canal ya lo representa el primer tramo, con su pendiente a cero.
-        fila.setMinGrams(0);
-        fila.setStepGrams(stepGrams);
+        row.setMinGrams(0);
+        row.setStepGrams(stepGrams);
         // Se sella SIEMPRE, cambie o no el precio: es lo que distingue «medido hace un rato» de
         // «lleva dos días sin tocarse», y de paso deja la fila sucia para que el UPDATE se emita.
-        fila.setMeasuredAt(Instant.now());
-        fila.setDeviationRmb(BigDecimal.ZERO);
-        fila.setChannelName(measure.name());
-        fila.setMinDays(measure.diasMin());
-        fila.setMaxDays(measure.diasMax());
-        fila.setActive(true);
-        rateRepository.save(fila);
+        row.setMeasuredAt(Instant.now());
+        row.setDeviationRmb(BigDecimal.ZERO);
+        row.setChannelName(measure.name());
+        row.setMinDays(measure.diasMin());
+        row.setMaxDays(measure.diasMax());
+        row.setActive(true);
+        rateRepository.save(row);
     }
 
     /** Un tramo de la tarifa: hasta qué peso llega y qué recta lo describe. */

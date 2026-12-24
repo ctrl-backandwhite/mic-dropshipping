@@ -1283,10 +1283,10 @@ class Cov01CatalogBulkImportTest {
     @Test
     void aFailingProductDoesNotStopTheBatchAndItsErrorCarriesItsId() {
         UUID bad = UUID.randomUUID();
-        UUID bueno = UUID.randomUUID();
+        UUID goodCode = UUID.randomUUID();
         doThrow(new BusinessException(CatalogErrorCode.PRODUCT_HAS_ORDERS)).when(self).deleteProduct(bad);
 
-        CatalogUseCase.BulkOutcome outcome = useCase.bulkDeleteProducts(List.of(bad, bueno));
+        CatalogUseCase.BulkOutcome outcome = useCase.bulkDeleteProducts(List.of(bad, goodCode));
 
         assertThat(outcome.succeeded()).isEqualTo(1);
         assertThat(outcome.errors()).containsExactly(bad + ": " + CatalogErrorCode.PRODUCT_HAS_ORDERS.of("es"));

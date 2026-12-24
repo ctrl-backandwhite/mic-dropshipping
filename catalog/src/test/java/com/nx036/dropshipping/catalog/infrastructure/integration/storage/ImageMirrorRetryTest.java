@@ -176,9 +176,9 @@ class ImageMirrorRetryTest {
         return img;
     }
 
-    private void set(String campo, Object valor) throws Exception {
-        Field f = ImageMirrorService.class.getDeclaredField(campo);
+    private void set(String field, Object value) throws Exception {
+        Field f = ImageMirrorService.class.getDeclaredField(field);
         f.setAccessible(true);
-        f.set(service, valor);
+        f.set(service, value);
     }
 }

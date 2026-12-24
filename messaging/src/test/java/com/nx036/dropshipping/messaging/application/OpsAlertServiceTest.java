@@ -173,9 +173,9 @@ class OpsAlertServiceTest {
 
     @Test
     void theCauseIsTrimmedForGrouping() {
-        String largo = "a".repeat(200);
+        String length = "a".repeat(200);
 
-        assertThat(OpsAlertService.shortCause(largo)).hasSize(60);
+        assertThat(OpsAlertService.shortCause(length)).hasSize(60);
         assertThat(OpsAlertService.shortCause("  varias   palabras  ")).isEqualTo("varias palabras");
         assertThat(OpsAlertService.shortCause(null)).isEqualTo("desconocido");
     }

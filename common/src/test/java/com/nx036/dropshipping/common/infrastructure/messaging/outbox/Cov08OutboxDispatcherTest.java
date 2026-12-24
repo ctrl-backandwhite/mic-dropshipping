@@ -79,7 +79,7 @@ class Cov08OutboxDispatcherTest {
         return mock(SendResult.class);
     }
 
-    private void kafkaFalla(String topic) {
+    private void kafkaFails(String topic) {
         when(kafka.send(eq(topic), anyString(), any()))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("broker caído")));
     }
@@ -103,15 +103,15 @@ class Cov08OutboxDispatcherTest {
     void anEventIsOnlyMarkedAsSentWhenTheBrokerConfirmsIt() {
         // El ack y el marcado van juntos: marcar antes del ack perdería el evento si el envío falla.
         EventOutboxEntity one = event("orders.paid", 0);
-        EventOutboxEntity dos = event("orders.shipped", 0);
-        outboxBatch(one, dos);
+        EventOutboxEntity two = event("orders.shipped", 0);
+        outboxBatch(one, two);
         kafkaConfirms();
 
         dispatcher.drain();
 
         ArgumentCaptor<List<UUID>> ids = idsCaptor();
         verify(repo).markSent(ids.capture(), any(Instant.class));
-        assertThat(ids.getValue()).containsExactly(one.getId(), dos.getId());
+        assertThat(ids.getValue()).containsExactly(one.getId(), two.getId());
         verify(repo, never()).save(any(EventOutboxEntity.class));
     }
 
@@ -119,7 +119,7 @@ class Cov08OutboxDispatcherTest {
     void aBrokerFailureSchedulesAnotherAttemptAndRecordsTheReason() {
         EventOutboxEntity one = event("orders.paid", 0);
         outboxBatch(one);
-        kafkaFalla("orders.paid");
+        kafkaFails("orders.paid");
 
         dispatcher.drain();
 
@@ -138,7 +138,7 @@ class Cov08OutboxDispatcherTest {
         // duraría mucho más que la caída que lo provocó.
         EventOutboxEntity heavilyRetried = event("orders.paid", 10);
         outboxBatch(heavilyRetried);
-        kafkaFalla("orders.paid");
+        kafkaFails("orders.paid");
 
         dispatcher.drain();
 
@@ -152,7 +152,7 @@ class Cov08OutboxDispatcherTest {
         // Reintentar para siempre convierte una fila envenenada en un bucle que nadie mira.
         EventOutboxEntity soldOut = event("orders.paid", 11);
         outboxBatch(soldOut);
-        kafkaFalla("orders.paid");
+        kafkaFails("orders.paid");
 
         dispatcher.drain();
 
@@ -167,7 +167,7 @@ class Cov08OutboxDispatcherTest {
         EventOutboxEntity broken = event("orders.broken", 0);
         EventOutboxEntity healthy = event("orders.paid", 0);
         outboxBatch(broken, healthy);
-        kafkaFalla("orders.broken");
+        kafkaFails("orders.broken");
         when(kafka.send(eq("orders.paid"), anyString(), any()))
                 .thenReturn(CompletableFuture.completedFuture(sendResult()));
 

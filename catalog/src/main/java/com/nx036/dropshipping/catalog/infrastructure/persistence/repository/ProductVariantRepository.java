@@ -34,7 +34,7 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariantEn
     @Modifying
     @Transactional
     @Query("UPDATE ProductVariantEntity v SET v.imageCdnUrl = :nueva WHERE v.imageCdnUrl = :anterior")
-    int repointImagesSharingOriginal(@Param("anterior") String anterior, @Param("nueva") String newOne);
+    int repointImagesSharingOriginal(@Param("anterior") String previous, @Param("nueva") String newOne);
 
     @Query("SELECT DISTINCT v.imageCdnUrl FROM ProductVariantEntity v WHERE v.imageCdnUrl LIKE :publicPrefix")
     List<String> distinctImageCdnUrls(@Param("publicPrefix") String publicPrefix);
@@ -129,5 +129,5 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariantEn
     @Query(value = "UPDATE product_variant SET image_mirror_failed_at = NULL WHERE id IN ("
             + "SELECT id FROM product_variant WHERE image_mirror_failed_at IS NOT NULL "
             + "AND image_mirror_failed_at <= :antesDe ORDER BY image_mirror_failed_at LIMIT :tope)", nativeQuery = true)
-    int requeueFailed(@Param("antesDe") Instant before, @Param("tope") int tope);
+    int requeueFailed(@Param("antesDe") Instant before, @Param("tope") int cap);
 }

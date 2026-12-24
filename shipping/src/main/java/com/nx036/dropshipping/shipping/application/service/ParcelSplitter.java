@@ -40,7 +40,7 @@ public final class ParcelSplitter {
      * @param grupo el PAQUETE DE ENTRADA al almacén al que pertenece (hoy, el proveedor). El almacén sabe
      *              dividir un paquete en varias guías o juntar varios paquetes enteros en una, pero no
      *              mezclar un trozo de un paquete con otro: el reparto lo respeta. Nulo = sin grupo.
-     * @param clave la línea de declaración (partida + descripción + origen): cada clave distinta dentro de
+     * @param key la línea de declaración (partida + descripción + origen): cada clave distinta dentro de
      *              un bulto paga su derecho en la UE, así que el reparto procura juntar las iguales.
      */
     public record Unit(int lineIndex, int weightGrams, int valueCents, int lengthMm, int widthMm, int heightMm,
@@ -140,7 +140,7 @@ public final class ParcelSplitter {
         if (byTariffLine.size() != byWeight.size()) {
             return byTariffLine.size() < byWeight.size() ? byTariffLine : byWeight;
         }
-        return lineas(byTariffLine) < lineas(byWeight) ? byTariffLine : byWeight;
+        return lines(byTariffLine) < lines(byWeight) ? byTariffLine : byWeight;
     }
 
     /**
@@ -249,7 +249,7 @@ public final class ParcelSplitter {
     }
 
     /** Líneas de declaración del reparto: partidas distintas sumadas bulto a bulto. */
-    private static int lineas(List<List<Unit>> bins) {
+    private static int lines(List<List<Unit>> bins) {
         return bins.stream().mapToInt(b -> (int) b.stream().map(u -> u.key() == null ? "" : u.key()).distinct().count())
                 .sum();
     }
@@ -278,20 +278,20 @@ public final class ParcelSplitter {
      */
     public static int billableWeight(List<Unit> bin, List<Unit> others, int divisor) {
         long real = 0;
-        long largo = 0;
+        long length = 0;
         long width = 0;
-        long alto = 0;
+        long height = 0;
         for (List<Unit> part : List.of(bin, others)) {
             for (Unit u : part) {
                 real += u.weightGrams();
                 if (u.lengthMm() > 0 && u.widthMm() > 0 && u.heightMm() > 0) {
-                    largo = Math.max(largo, u.lengthMm());
+                    length = Math.max(length, u.lengthMm());
                     width = Math.max(width, u.widthMm());
-                    alto += u.heightMm();
+                    height += u.heightMm();
                 }
             }
         }
-        long volumetric = divisor > 0 ? Math.ceilDiv(largo * width * alto, divisor) : 0;
+        long volumetric = divisor > 0 ? Math.ceilDiv(length * width * height, divisor) : 0;
         return (int) Math.min(Integer.MAX_VALUE, Math.max(real, volumetric));
     }
 

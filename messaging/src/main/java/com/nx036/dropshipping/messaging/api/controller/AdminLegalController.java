@@ -56,7 +56,7 @@ public class AdminLegalController {
     @Operation(summary = "Todos los documentos legales, borradores incluidos")
     @GetMapping
     public List<Map<String, Object>> list() {
-        return service.all().stream().map(AdminLegalController::vista).toList();
+        return service.all().stream().map(AdminLegalController::view).toList();
     }
 
     @Operation(summary = "Un documento en un idioma, para editarlo")
@@ -65,7 +65,7 @@ public class AdminLegalController {
         if (!service.isValidType(docType)) {
             return ResponseEntity.notFound().build();
         }
-        return service.forEditing(docType, lang).map(d -> ResponseEntity.ok(vista(d)))
+        return service.forEditing(docType, lang).map(d -> ResponseEntity.ok(view(d)))
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
@@ -77,7 +77,7 @@ public class AdminLegalController {
             return ResponseEntity.notFound().build();
         }
         String who = auth != null ? auth.getName() : "admin";
-        return ResponseEntity.ok(vista(service.save(docType, lang, req.title(), req.body(), who)));
+        return ResponseEntity.ok(view(service.save(docType, lang, req.title(), req.body(), who)));
     }
 
     @Operation(summary = "Publicar TODOS los documentos con una versión nueva y avisar a los usuarios")
@@ -90,7 +90,7 @@ public class AdminLegalController {
         return ResponseEntity.ok(Map.of("version", req.version(), "notified", notified));
     }
 
-    private static Map<String, Object> vista(LegalDocumentEntity d) {
+    private static Map<String, Object> view(LegalDocumentEntity d) {
         Map<String, Object> m = new java.util.HashMap<>();
         m.put("docType", d.getDocType());
         m.put("lang", d.getLang());

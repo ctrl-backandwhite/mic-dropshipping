@@ -289,10 +289,10 @@ class Cov03NotificationMailboxTest {
         verify(notificationRepository).save(created.capture());
         assertThat(created.getValue().getUserId()).isEqualTo(requester);
         assertThat(created.getValue().getEventType()).isEqualTo("SUPPORT_STATUS_RESOLVED");
-        PlatformNotification enFrances = new LocalizedNotice(mock(CatalogNames.class))
+        PlatformNotification inFrench = new LocalizedNotice(mock(CatalogNames.class))
                 .en("fr", List.of(created.getValue())).getFirst();
-        assertThat(enFrances.getTitle()).isNotBlank().isNotEqualTo(created.getValue().getTitle());
-        assertThat(enFrances.getBody()).isNotBlank().isNotEqualTo(created.getValue().getBody());
+        assertThat(inFrench.getTitle()).isNotBlank().isNotEqualTo(created.getValue().getTitle());
+        assertThat(inFrench.getBody()).isNotBlank().isNotEqualTo(created.getValue().getBody());
         assertThat(created.getValue().getChannel()).isEqualTo("IN_APP");
     }
 

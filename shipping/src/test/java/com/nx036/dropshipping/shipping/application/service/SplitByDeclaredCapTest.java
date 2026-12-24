@@ -16,8 +16,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class SplitByDeclaredCapTest {
 
-    private static Unit unit(int measuredWeight, int valor, String key) {
-        return new Unit(0, measuredWeight, valor, 0, 0, 0, false, null, key);
+    private static Unit unit(int measuredWeight, int value, String key) {
+        return new Unit(0, measuredWeight, value, 0, 0, 0, false, null, key);
     }
 
     private static List<Bin> byWeight(List<Unit> units) {
@@ -31,7 +31,7 @@ class SplitByDeclaredCapTest {
         List<Bin> parcels = byWeight(List.of(unit(900, 14000, "A"), unit(900, 14000, "B")));
         assertThat(parcels).hasSize(1);
 
-        List<Bin> r = SplitByDeclaredCap.aplica(parcels, 15500, 0, 1599, 1000);
+        List<Bin> r = SplitByDeclaredCap.applies(parcels, 15500, 0, 1599, 1000);
 
         assertThat(r).hasSize(2);
         assertThat(r).allSatisfy(b -> assertThat(b.units()).hasSize(1));
@@ -41,7 +41,7 @@ class SplitByDeclaredCapTest {
     void aParcelBelowTheCapIsUntouched() {
         List<Bin> parcels = byWeight(List.of(unit(900, 5000, "A"), unit(900, 5000, "B")));
 
-        List<Bin> r = SplitByDeclaredCap.aplica(parcels, 15500, 0, 1599, 543);
+        List<Bin> r = SplitByDeclaredCap.applies(parcels, 15500, 0, 1599, 543);
 
         assertThat(r).isEqualTo(parcels);
     }
@@ -50,7 +50,7 @@ class SplitByDeclaredCapTest {
     void withoutCapNothingIsSplit() {
         List<Bin> parcels = byWeight(List.of(unit(900, 14000, "A"), unit(900, 14000, "B")));
 
-        assertThat(SplitByDeclaredCap.aplica(parcels, 0, 0, 1599, 543)).isSameAs(parcels);
+        assertThat(SplitByDeclaredCap.applies(parcels, 0, 0, 1599, 543)).isSameAs(parcels);
     }
 
     @Test
@@ -58,7 +58,7 @@ class SplitByDeclaredCapTest {
         // No se puede partir un artículo: se deja en su bulto, el tope lo decide la compra, no este reparto.
         List<Bin> parcels = byWeight(List.of(unit(900, 20000, "A")));
 
-        List<Bin> r = SplitByDeclaredCap.aplica(parcels, 15500, 0, 1599, 543);
+        List<Bin> r = SplitByDeclaredCap.applies(parcels, 15500, 0, 1599, 543);
 
         assertThat(r).hasSize(1);
     }
@@ -67,15 +67,15 @@ class SplitByDeclaredCapTest {
     void theDiscountLowersTheDeclaredValueAndAvoidsSplitting() {
         List<Bin> parcels = byWeight(List.of(unit(900, 7000, "A"), unit(900, 7000, "B")));
         // Sin descuento: 140 + 15,99 + 10 = 165,99 → se parte. Con 20 $ de descuento: 145,99 < 155.
-        assertThat(SplitByDeclaredCap.aplica(parcels, 15500, 0, 1599, 1000)).hasSize(2);
-        assertThat(SplitByDeclaredCap.aplica(parcels, 15500, 2000, 1599, 1000)).hasSize(1);
+        assertThat(SplitByDeclaredCap.applies(parcels, 15500, 0, 1599, 1000)).hasSize(2);
+        assertThat(SplitByDeclaredCap.applies(parcels, 15500, 2000, 1599, 1000)).hasSize(1);
     }
 
     @Test
     void splitNeitherLosesNorDuplicatesUnits() {
         List<Unit> units = List.of(unit(600, 6000, "A"), unit(600, 6000, "A"), unit(600, 6000, "B"),
                 unit(100, 100, "C"));
-        List<Bin> r = SplitByDeclaredCap.aplica(byWeight(units), 8000, 0, 1500, 1000);
+        List<Bin> r = SplitByDeclaredCap.applies(byWeight(units), 8000, 0, 1500, 1000);
 
         assertThat(r.stream().mapToInt(b -> b.units().size()).sum()).isEqualTo(4);
         assertThat(r.stream().mapToInt(Bin::valueCents).sum()).isEqualTo(18100);
@@ -97,7 +97,7 @@ class SplitByDeclaredCapTest {
         long start = System.nanoTime();
         List<Bin> r;
         try {
-            r = SplitByDeclaredCap.aplica(parcels, 15500, 0, 1599, 543);
+            r = SplitByDeclaredCap.applies(parcels, 15500, 0, 1599, 543);
         } catch (com.nx036.dropshipping.common.api.exception.BusinessException rejected) {
             r = List.of();
         }
@@ -116,7 +116,7 @@ class SplitByDeclaredCapTest {
         }
         // Porte enorme: ningún reparto en 200 bultos deja cada uno por debajo de 155 $.
         org.assertj.core.api.Assertions
-                .assertThatThrownBy(() -> SplitByDeclaredCap.aplica(byWeight(units), 15500, 0, 10_000_000, 543))
+                .assertThatThrownBy(() -> SplitByDeclaredCap.applies(byWeight(units), 15500, 0, 10_000_000, 543))
                 .isInstanceOf(com.nx036.dropshipping.common.api.exception.BusinessException.class);
     }
 
@@ -129,7 +129,7 @@ class SplitByDeclaredCapTest {
         List<Bin> parcels = List.of(new Bin(unordered,
                 com.nx036.dropshipping.shipping.application.port.ShippingCarrier.ParcelSpec.ofWeight(1500), 15000));
 
-        List<Bin> r = SplitByDeclaredCap.aplica(parcels, 10000, 0, 0, 0);
+        List<Bin> r = SplitByDeclaredCap.applies(parcels, 10000, 0, 0, 0);
 
         assertThat(r).hasSize(3);
         assertThat(r.get(0).units().getFirst().lineIndex()).as("la que se queda es la de mayor lineIndex").isEqualTo(2);

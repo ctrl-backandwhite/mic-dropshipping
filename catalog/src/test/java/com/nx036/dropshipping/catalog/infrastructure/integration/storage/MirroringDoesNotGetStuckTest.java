@@ -66,7 +66,7 @@ class MirroringDoesNotGetStuckTest {
                 .isEqualTo(original);
         assertThat(output.kind()).isEqualTo("jpg");
         assertThat(output.width()).isEqualTo(300);
-        assertThat(output.alto())
+        assertThat(output.height())
                 .as("las medidas sí se leen: se pueden obtener sin codificar nada, y el catálogo las necesita")
                 .isEqualTo(200);
     }
@@ -86,12 +86,12 @@ class MirroringDoesNotGetStuckTest {
         assertThat(output.width()).isZero();
     }
 
-    private static byte[] jpegOf(int width, int alto) throws Exception {
-        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(width, alto,
+    private static byte[] jpegOf(int width, int height) throws Exception {
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(width, height,
                 java.awt.image.BufferedImage.TYPE_INT_RGB);
-        for (int y = 0; y < alto; y++) {
+        for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
-                img.setRGB(x, y, (x * 255 / width) << 16 | (y * 255 / alto) << 8);
+                img.setRGB(x, y, (x * 255 / width) << 16 | (y * 255 / height) << 8);
             }
         }
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
@@ -99,9 +99,9 @@ class MirroringDoesNotGetStuckTest {
         return out.toByteArray();
     }
 
-    private static void set(Object o, String campo, Object valor) throws Exception {
-        java.lang.reflect.Field f = ImageCompressor.class.getDeclaredField(campo);
+    private static void set(Object o, String field, Object value) throws Exception {
+        java.lang.reflect.Field f = ImageCompressor.class.getDeclaredField(field);
         f.setAccessible(true);
-        f.set(o, valor);
+        f.set(o, value);
     }
 }

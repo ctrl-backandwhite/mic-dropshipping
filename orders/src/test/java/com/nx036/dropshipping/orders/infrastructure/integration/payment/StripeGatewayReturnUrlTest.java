@@ -26,10 +26,10 @@ class StripeGatewayReturnUrlTest {
         ReflectionTestUtils.setField(gateway, "appBridgeBaseUrl", "http://10.0.2.2:18082");
     }
 
-    private PaymentEntity paymentOf(PaymentClientTarget origen) {
+    private PaymentEntity paymentOf(PaymentClientTarget source) {
         PaymentEntity p = new PaymentEntity();
         p.setId(paymentId);
-        p.setClientTarget(origen);
+        p.setClientTarget(source);
         return p;
     }
 

@@ -82,15 +82,15 @@ public class CustomsDeclarationGroupSync {
      */
     private Map<String, Triple> catalogTriples() {
         Map<String, Triple> triples = new LinkedHashMap<>();
-        for (CustomsTripleRow fila : productRepository.customsTriples()) {
-            String hs6 = hs6Of(fila.hsCode());
+        for (CustomsTripleRow row : productRepository.customsTriples()) {
+            String hs6 = hs6Of(row.hsCode());
             if (hs6 == null) {
                 continue;
             }
-            Triple triple = new Triple(hs6, CustomsDeclarationGroupService.normalizeKeyPart(fila.material()),
-                    CustomsDeclarationGroupService.normalizeKeyPart(fila.usageCode()), cleaned(fila.material()),
-                    cleaned(fila.usageCode()), fila.productCount() == null ? 0L : fila.productCount());
-            triples.merge(triple.clave(), triple, Triple::addend);
+            Triple triple = new Triple(hs6, CustomsDeclarationGroupService.normalizeKeyPart(row.material()),
+                    CustomsDeclarationGroupService.normalizeKeyPart(row.usageCode()), cleaned(row.material()),
+                    cleaned(row.usageCode()), row.productCount() == null ? 0L : row.productCount());
+            triples.merge(triple.key(), triple, Triple::addend);
         }
         return triples;
     }
@@ -181,7 +181,7 @@ public class CustomsDeclarationGroupSync {
     private record Triple(String hs6, String material, String usageCode, String rawMaterial, String rawUsage,
             long total) {
 
-        String clave() {
+        String key() {
             return hs6 + '|' + material + '|' + usageCode;
         }
 

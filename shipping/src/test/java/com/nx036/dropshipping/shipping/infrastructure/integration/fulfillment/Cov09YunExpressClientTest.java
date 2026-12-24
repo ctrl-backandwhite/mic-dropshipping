@@ -97,8 +97,8 @@ class Cov09YunExpressClientTest {
         received.add(new RequestData(ex.getRequestMethod(), ex.getRequestURI().toString(), headers, body));
     }
 
-    private static Reply next(Deque<Reply> cola, Reply byDefault) {
-        return cola.isEmpty() ? byDefault : (cola.size() == 1 ? cola.peek() : cola.poll());
+    private static Reply next(Deque<Reply> queue, Reply byDefault) {
+        return queue.isEmpty() ? byDefault : (queue.size() == 1 ? queue.peek() : queue.poll());
     }
 
     private static void respond(HttpExchange ex, Reply r) throws IOException {
@@ -109,11 +109,11 @@ class Cov09YunExpressClientTest {
         }
     }
 
-    private void set(String campo, String valor) {
+    private void set(String field, String value) {
         try {
-            Field f = YunExpressClient.class.getDeclaredField(campo);
+            Field f = YunExpressClient.class.getDeclaredField(field);
             f.setAccessible(true);
-            f.set(client, valor);
+            f.set(client, value);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }

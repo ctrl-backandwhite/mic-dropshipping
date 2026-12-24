@@ -142,8 +142,8 @@ class WarehouseServicesInPriceTest {
         MarginService withMargin = mock(MarginService.class);
         // Margen comercial del 100 %: la base se duplica (factor 2).
         when(withMargin.apply(any(), any(), any())).thenAnswer(i -> {
-            BigDecimal coste = i.getArgument(0);
-            return new MarginService.PriceWithMargin(coste, coste.multiply(new BigDecimal("2")), null,
+            BigDecimal cost = i.getArgument(0);
+            return new MarginService.PriceWithMargin(cost, cost.multiply(new BigDecimal("2")), null,
                     new BigDecimal("100"));
         });
         CustomsValuationService customs = mock(CustomsValuationService.class);
@@ -226,8 +226,8 @@ class WarehouseServicesInPriceTest {
         return s;
     }
 
-    private static ProductEntity product(String coste, BigDecimal labelling, BigDecimal repacking) {
-        BigDecimal price = new BigDecimal(coste);
+    private static ProductEntity product(String cost, BigDecimal labelling, BigDecimal repacking) {
+        BigDecimal price = new BigDecimal(cost);
         ProductEntity p = ProductEntity.builder().source("1688").externalId("X").basePrice(price).currency("CNY")
                 .internalMarginPct(new BigDecimal("50")).surchargePct(BigDecimal.ZERO).build();
         p.setLabelingCny(labelling);

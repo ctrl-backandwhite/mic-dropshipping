@@ -152,17 +152,17 @@ class CatalogWarmerTest {
     @DisplayName("el precio se calienta para el catálogo entero, no para los primeros 5.000")
     void walks_all_the_pages() throws Exception {
         set("combinations", List.of("es:EUR:ES"));
-        ProductEntity primero = new ProductEntity();
-        ProductEntity segundo = new ProductEntity();
+        ProductEntity first = new ProductEntity();
+        ProductEntity second = new ProductEntity();
         when(productRepository.findByStatus(eq(ProductStatus.ACTIVE), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(primero), PageRequest.of(0, 1), 2))
-                .thenReturn(new PageImpl<>(List.of(segundo), PageRequest.of(1, 1), 2));
+                .thenReturn(new PageImpl<>(List.of(first), PageRequest.of(0, 1), 2))
+                .thenReturn(new PageImpl<>(List.of(second), PageRequest.of(1, 1), 2));
 
         warmer.warmPrice();
 
         verify(productRepository, times(2)).findByStatus(eq(ProductStatus.ACTIVE), any(Pageable.class));
-        verify(pricingService).repriceFor(primero);
-        verify(pricingService).repriceFor(segundo);
+        verify(pricingService).repriceFor(first);
+        verify(pricingService).repriceFor(second);
     }
 
     @Test
@@ -170,9 +170,9 @@ class CatalogWarmerTest {
     void warms_the_price_once_per_currency() throws Exception {
         set("combinations", List.of("es:EUR:ES", "en:USD:US", "es:USD:US", "en:EUR:ES"));
         ProductEntity one = new ProductEntity();
-        ProductEntity dos = new ProductEntity();
+        ProductEntity two = new ProductEntity();
         when(productRepository.findByStatus(eq(ProductStatus.ACTIVE), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(one, dos)));
+                .thenReturn(new PageImpl<>(List.of(one, two)));
 
         warmer.warmPrice();
 
@@ -180,7 +180,7 @@ class CatalogWarmerTest {
         // recorre DOS veces y cada producto se tarifica una vez por cada una.
         verify(productRepository, times(2)).findByStatus(eq(ProductStatus.ACTIVE), any(Pageable.class));
         verify(pricingService, times(2)).repriceFor(one);
-        verify(pricingService, times(2)).repriceFor(dos);
+        verify(pricingService, times(2)).repriceFor(two);
         // Y NUNCA el que lee: leer devuelve lo guardado sin rejuvenecerlo, y con el catálogo entero
         // tardando más que la vida de la entrada, lo del principio de cada vuelta caducaba.
         verify(pricingService, never()).priceFor(any(ProductEntity.class));
@@ -260,9 +260,9 @@ class CatalogWarmerTest {
         verify(currencyAwareKeyGenerator, atLeastOnce()).generate(any(), any(), eq("es"), eq(6));
     }
 
-    private void set(String campo, Object valor) throws Exception {
-        Field f = CatalogWarmer.class.getDeclaredField(campo);
+    private void set(String field, Object value) throws Exception {
+        Field f = CatalogWarmer.class.getDeclaredField(field);
         f.setAccessible(true);
-        f.set(warmer, valor);
+        f.set(warmer, value);
     }
 }

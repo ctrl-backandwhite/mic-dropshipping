@@ -101,7 +101,7 @@ class CarrierCoexistenceTest {
         ChannelLimit fromFourPx = service.resolve(FOURPX, SHARED_CHANNEL, "ES");
 
         assertThat(fromYun.maxWeightGrams()).isEqualTo(30_000);
-        assertThat(fromYun.origen()).isEqualTo(LimitSource.EXACT);
+        assertThat(fromYun.source()).isEqualTo(LimitSource.EXACT);
         // Y aquí está el dinero: de ese tope depende en cuántos bultos se parte el pedido, y cada bulto
         // son 3 EUR de arancel en la UE. Coger el tope del otro transportista parte de más o de menos.
         assertThat(fromFourPx.maxWeightGrams()).isEqualTo(2_000);
@@ -115,7 +115,7 @@ class CarrierCoexistenceTest {
 
         ChannelLimit withoutChannel = service.resolve(FOURPX, null, "ES");
 
-        assertThat(withoutChannel.origen()).isEqualTo(LimitSource.GLOBAL);
+        assertThat(withoutChannel.source()).isEqualTo(LimitSource.GLOBAL);
     }
 
     // ── Cobertura ────────────────────────────────────────────────────────────────────────────────

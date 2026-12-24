@@ -364,7 +364,7 @@ class PartnerApiIT extends BaseIntegration {
         JsonNode v = variants.get(0);
         // 150 es el coste en yuanes del proveedor; lo publicado es el precio de venta convertido.
         assertThat(new BigDecimal(v.get("price").asText())).isNotEqualByComparingTo(new BigDecimal("150"));
-        assertThat(campos(v)).doesNotContain("cost", "costUsd", "basePrice", "priceCny", "appliedMarginPercent");
+        assertThat(fields(v)).doesNotContain("cost", "costUsd", "basePrice", "priceCny", "appliedMarginPercent");
     }
 
     /**
@@ -578,8 +578,8 @@ class PartnerApiIT extends BaseIntegration {
     }
 
     private static String basic(JsonNode key) {
-        String par = key.get("clientId").asText() + ":" + key.get("clientSecret").asText();
-        return "Basic " + Base64.getEncoder().encodeToString(par.getBytes(StandardCharsets.UTF_8));
+        String pair = key.get("clientId").asText() + ":" + key.get("clientSecret").asText();
+        return "Basic " + Base64.getEncoder().encodeToString(pair.getBytes(StandardCharsets.UTF_8));
     }
 
     private WebTestClient.ResponseSpec postWebhook(UUID shopId, byte[] body, String signature) {
@@ -610,7 +610,7 @@ class PartnerApiIT extends BaseIntegration {
         return sub;
     }
 
-    private static List<String> campos(JsonNode node) {
+    private static List<String> fields(JsonNode node) {
         List<String> out = new ArrayList<>();
         node.propertyNames().forEach(out::add);
         return out;

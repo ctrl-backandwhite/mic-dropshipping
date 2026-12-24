@@ -42,7 +42,7 @@ class UserDeviceRepositoryImplTest {
         repository = new UserDeviceRepositoryImpl(jpa);
     }
 
-    private static UserDeviceEntity fila(UUID owner, String token) {
+    private static UserDeviceEntity row(UUID owner, String token) {
         UserEntity user = new UserEntity();
         user.setId(owner);
         return UserDeviceEntity.builder().id(UUID.randomUUID()).user(user).pushToken(token).platform("android")
@@ -66,7 +66,7 @@ class UserDeviceRepositoryImplTest {
      */
     @Test
     void reassignsADeviceThatChangesOwner() {
-        when(jpa.findByPushToken(TOKEN)).thenReturn(Optional.of(fila(ANA, TOKEN)));
+        when(jpa.findByPushToken(TOKEN)).thenReturn(Optional.of(row(ANA, TOKEN)));
 
         repository.register(LUIS, TOKEN, "android", null);
 
@@ -98,7 +98,7 @@ class UserDeviceRepositoryImplTest {
 
     @Test
     void listsAPersonsDevices() {
-        when(jpa.findByUser_Id(ANA)).thenReturn(List.of(fila(ANA, TOKEN), fila(ANA, "otro")));
+        when(jpa.findByUser_Id(ANA)).thenReturn(List.of(row(ANA, TOKEN), row(ANA, "otro")));
 
         assertThat(repository.ofUser(ANA)).hasSize(2).extracting(UserDevice::getPushToken).containsExactly(TOKEN,
                 "otro");
@@ -123,7 +123,7 @@ class UserDeviceRepositoryImplTest {
 
     @Test
     void updatesTheVersionOfAnExistingDevice() {
-        UserDeviceEntity oldOne = fila(ANA, TOKEN);
+        UserDeviceEntity oldOne = row(ANA, TOKEN);
         oldOne.setAppVersionCode(6);
         when(jpa.findByPushToken(TOKEN)).thenReturn(Optional.of(oldOne));
 
@@ -135,7 +135,7 @@ class UserDeviceRepositoryImplTest {
     /** Una app vieja que no manda la cabecera no borra lo que ya se sabía del dispositivo. */
     @Test
     void withoutHeaderKeepsThePreviousVersion() {
-        UserDeviceEntity oldOne = fila(ANA, TOKEN);
+        UserDeviceEntity oldOne = row(ANA, TOKEN);
         oldOne.setAppVersionCode(6);
         when(jpa.findByPushToken(TOKEN)).thenReturn(Optional.of(oldOne));
 
@@ -146,7 +146,7 @@ class UserDeviceRepositoryImplTest {
 
     @Test
     void outdatedOnesCarryTheOwnerLanguage() {
-        UserDeviceEntity d = fila(ANA, TOKEN);
+        UserDeviceEntity d = row(ANA, TOKEN);
         d.getUser().setLanguage("fr");
         when(jpa.findOutdated("Android", 8)).thenReturn(List.of(d));
 

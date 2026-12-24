@@ -80,8 +80,8 @@ public class WelcomeExamplesService {
             return "SIN-HS:" + product.getId();
         }
         String description = declarationGroups.describeFor(product);
-        String origen = product.getCountryOfOrigin() == null ? "" : product.getCountryOfOrigin();
-        return (hs.substring(0, 6) + "|" + description + "|" + origen).toLowerCase();
+        String source = product.getCountryOfOrigin() == null ? "" : product.getCountryOfOrigin();
+        return (hs.substring(0, 6) + "|" + description + "|" + source).toLowerCase();
     }
 
     /**

@@ -239,9 +239,9 @@ class ShippingQuoteServiceTest {
 
         // Junto: con el volumétrico a 8000 los dos bolsos y los dos relojes ya no caben en uno.
         assertThat(parcelsCaptor.getValue()).hasSize(2);
-        assertThat(byClass.getValue().generales()).hasSize(1);
+        assertThat(byClass.getValue().generalParcels()).hasSize(1);
         assertThat(byClass.getValue().batteries()).hasSize(1);
-        assertThat(byClass.getValue().generales().get(0).withBattery()).isFalse();
+        assertThat(byClass.getValue().generalParcels().get(0).withBattery()).isFalse();
         assertThat(byClass.getValue().batteries().get(0).withBattery()).isTrue();
         org.mockito.Mockito.verify(router, org.mockito.Mockito.never()).quoteAllParcels(any(), anyList(), anyList());
     }

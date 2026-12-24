@@ -116,10 +116,10 @@ class VariantMeasuresTest {
 
     @ParameterizedTest
     @CsvSource({"0,10,10", "10,-1,10", "10,10,10001"})
-    void anOutOfRangeMeasureIsRejected(int largo, int width, int alto) {
-        assertThatThrownBy(() -> apply(null, new VariantData(l.getId(), 375, largo, width, alto)))
+    void anOutOfRangeMeasureIsRejected(int length, int width, int height) {
+        assertThatThrownBy(() -> apply(null, new VariantData(l.getId(), 375, length, width, height)))
                 .isInstanceOf(ArgumentException.class);
-        assertThatThrownBy(() -> apply(new PackageBox(largo, width, alto))).isInstanceOf(ArgumentException.class);
+        assertThatThrownBy(() -> apply(new PackageBox(length, width, height))).isInstanceOf(ArgumentException.class);
     }
 
     @Test

@@ -413,7 +413,7 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
      * @return los identificadores del afiliado y de su comisión futura, por claves {@code affiliateId} y
      *         {@code affiliateUserId}
      */
-    protected Map<String, UUID> seedReferringAffiliate(UUID compradorId) {
+    protected Map<String, UUID> seedReferringAffiliate(UUID buyerId) {
         UUID affiliateUserId = createUser("USER");
         UUID affiliateId = UUID.randomUUID();
         String codeText = "ref-" + affiliateId.toString().substring(0, 8);
@@ -434,8 +434,8 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
                 "INSERT INTO affiliate_attribution (id, referral_code_id, affiliate_id,"
                         + " visitor_token, referred_user_id, clicked_at, expires_at, created_at, updated_at)"
                         + " VALUES (?, ?, ?, ?, ?, ?, ?, now(), now())",
-                UUID.randomUUID(), codeId, affiliateId, "visitante-" + compradorId, compradorId,
-                Timestamp.from(Instant.now()), Timestamp.from(Instant.now().plusSeconds(30L * 24 * 3600)));
+                UUID.randomUUID(), codeId, affiliateId, "visitante-" + buyerId, buyerId, Timestamp.from(Instant.now()),
+                Timestamp.from(Instant.now().plusSeconds(30L * 24 * 3600)));
 
         Map<String, UUID> ids = new HashMap<>();
         ids.put("affiliateId", affiliateId);

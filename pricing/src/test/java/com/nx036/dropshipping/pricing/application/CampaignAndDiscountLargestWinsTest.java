@@ -74,8 +74,8 @@ class CampaignAndDiscountLargestWinsTest {
         return p;
     }
 
-    private Discounted apply(PromotionEntity... vivas) {
-        when(promotionRepository.findLive(any())).thenReturn(List.of(vivas));
+    private Discounted apply(PromotionEntity... live) {
+        when(promotionRepository.findLive(any())).thenReturn(List.of(live));
         return service.applyAutomatic(product, PRICE, FLOOR);
     }
 
@@ -127,9 +127,9 @@ class CampaignAndDiscountLargestWinsTest {
     @DisplayName("en un empate total gana la de menor id, venga la lista en el orden que venga")
     void aTotalTieIsDeterministic() {
         UUID lowest = new UUID(0, 1);
-        UUID mayor = new UUID(0, 2);
+        UUID largest = new UUID(0, 2);
         PromotionEntity a = campaign(lowest, "Menor", "20", PromotionScope.ALL, 3);
-        PromotionEntity b = campaign(mayor, "Mayor", "20", PromotionScope.CATEGORY, 3);
+        PromotionEntity b = campaign(largest, "Mayor", "20", PromotionScope.CATEGORY, 3);
 
         assertThat(apply(a, b).promotionName()).isEqualTo("Menor");
         assertThat(apply(b, a).promotionName()).isEqualTo("Menor");

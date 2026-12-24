@@ -221,9 +221,9 @@ class CustomsDutyLinesServiceTest {
     }
 
     /** La línea aduanera tal y como la construyen los dos llamantes reales, a partir del producto. */
-    private static Line lineOf(ProductEntity p, int largoMm, int widthMm, int altoMm) {
+    private static Line lineOf(ProductEntity p, int lengthMm, int widthMm, int heightMm) {
         return new Line(p.getId(), p.getHsCode(), DeclarationLine.descriptionOf(p), p.getCountryOfOrigin(), 1, 1000,
-                500, largoMm, widthMm, altoMm, false);
+                500, lengthMm, widthMm, heightMm, false);
     }
 
     /**

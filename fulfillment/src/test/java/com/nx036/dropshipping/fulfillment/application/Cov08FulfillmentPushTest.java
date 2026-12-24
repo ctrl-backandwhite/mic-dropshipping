@@ -188,9 +188,9 @@ class Cov08FulfillmentPushTest {
      */
     @Test
     void aSecondParcelNoticeFindsItsOrderByTheParcelWaybill() {
-        OrderShipmentEntity segundo = OrderShipmentEntity.builder().orderId(order.getId()).sequenceNo(2)
+        OrderShipmentEntity second = OrderShipmentEntity.builder().orderId(order.getId()).sequenceNo(2)
                 .waybillNumber("WB-BULTO-2").build();
-        when(shipmentRepository.findByWaybillNumber("WB-BULTO-2")).thenReturn(Optional.of(segundo));
+        when(shipmentRepository.findByWaybillNumber("WB-BULTO-2")).thenReturn(Optional.of(second));
         when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
         providerReturns(step(OrderStatus.SHIPPED, "En reparto"));
 

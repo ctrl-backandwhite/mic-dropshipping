@@ -350,7 +350,7 @@ public class ProductIndexer {
             // Antes se descartaba aquí y `titleZh` se llenaba solo desde la columna de origen: como esa
             // columna guarda español en la mayoría de las referencias, el buscador en chino veía 868
             // productos de los 5.292 traducidos, y teclear el nombre chino de un artículo no lo encontraba.
-            if ("zh".equalsIgnoreCase(t.getLanguage()) && esChino(t.getTitle())) {
+            if ("zh".equalsIgnoreCase(t.getLanguage()) && isChinese(t.getTitle())) {
                 chineseTitle = t.getTitle();
             }
             String lang = normalizeLang(t.getLanguage());
@@ -365,7 +365,7 @@ public class ProductIndexer {
         // lleva ideogramas. Indexar texto español en un campo con analizador `cjk` —que no conoce las
         // palabras vacías del español— convertía cada "de", "con" o "para" en ~4.300 coincidencias con
         // peso 3: buscar "Blazer de" devolvía 4.368 resultados con el blazer buscado en tercer lugar.
-        doc.put("titleZh", chineseTitle != null ? chineseTitle : (esChino(p.getTitleZh()) ? p.getTitleZh() : null));
+        doc.put("titleZh", chineseTitle != null ? chineseTitle : (isChinese(p.getTitleZh()) ? p.getTitleZh() : null));
         doc.put("descAll", descriptions.toString());
         // Atributos y variantes: son el otro sitio donde el usuario espera acertar ("Botas de nieve" vive
         // en un atributo del proveedor, "rojo"/"talla 38" en las variantes). Se indexan aplanados porque a
@@ -427,7 +427,7 @@ public class ProductIndexer {
      * veces guarda español. Lo que decide si algo debe ir al campo con analizador `cjk` es lo que hay
      * escrito, no de qué columna viene.
      */
-    private static boolean esChino(String text) {
+    private static boolean isChinese(String text) {
         if (text == null || text.isBlank()) {
             return false;
         }

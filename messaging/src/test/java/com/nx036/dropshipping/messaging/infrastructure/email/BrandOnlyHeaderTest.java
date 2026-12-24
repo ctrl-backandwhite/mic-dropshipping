@@ -72,10 +72,10 @@ class BrandOnlyHeaderTest {
         });
     }
 
-    private static Map<String, Object> map(Object... pares) {
+    private static Map<String, Object> map(Object... pairs) {
         Map<String, Object> m = new java.util.HashMap<>();
-        for (int i = 0; i < pares.length; i += 2) {
-            m.put((String) pares[i], pares[i + 1]);
+        for (int i = 0; i < pairs.length; i += 2) {
+            m.put((String) pairs[i], pairs[i + 1]);
         }
         return m;
     }

@@ -33,8 +33,8 @@ class ChineseRomanizerTest {
             瑞安市奇美子电子商务有限公司|Rui'an Qimeizi E-Commerce Co., Ltd.
             """)
     @DisplayName("una fábrica sale como topónimo + nombre propio en pinyin + forma jurídica en inglés")
-    void romanizesFactories(String chino, String expected) {
-        assertThat(ChineseRomanizer.company(chino)).isEqualTo(expected);
+    void romanizesFactories(String chinese, String expected) {
+        assertThat(ChineseRomanizer.company(chinese)).isEqualTo(expected);
     }
 
     @ParameterizedTest(name = "{0} -> {1}")
@@ -60,8 +60,8 @@ class ChineseRomanizerTest {
             浙江省 义乌市|Yiwu, Zhejiang
             """)
     @DisplayName("un lugar sale como ciudad, provincia")
-    void romanizesPlaces(String chino, String expected) {
-        assertThat(ChineseRomanizer.place(chino)).isEqualTo(expected);
+    void romanizesPlaces(String chinese, String expected) {
+        assertThat(ChineseRomanizer.place(chinese)).isEqualTo(expected);
     }
 
     @ParameterizedTest(name = "{0} -> {1}")
@@ -71,8 +71,8 @@ class ChineseRomanizerTest {
             义乌市小美服饰经营部|Yiwu Xiaomei Garment Business Dept.
             """)
     @DisplayName("gana la forma jurídica más larga, no la primera que casa")
-    void theLongestOneWins(String chino, String expected) {
-        assertThat(ChineseRomanizer.company(chino)).isEqualTo(expected);
+    void theLongestOneWins(String chinese, String expected) {
+        assertThat(ChineseRomanizer.company(chinese)).isEqualTo(expected);
     }
 
     @ParameterizedTest(name = "{0} -> {1}")
@@ -89,8 +89,8 @@ class ChineseRomanizerTest {
             漯河市源汇区绣栀五金店|Luohe Yuanhui Xiuzhiwujin Store
             """)
     @DisplayName("los caracteres con dos lecturas se leen como en el nombre real")
-    void charactersWithTwoReadings(String chino, String expected) {
-        assertThat(ChineseRomanizer.company(chino)).isEqualTo(expected);
+    void charactersWithTwoReadings(String chinese, String expected) {
+        assertThat(ChineseRomanizer.company(chinese)).isEqualTo(expected);
     }
 
     @ParameterizedTest

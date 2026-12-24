@@ -321,9 +321,9 @@ public class ProductEntity extends BaseEntity {
      * sus oportunidades aunque la vieja las hubiera agotado.
      */
     public void changeVideoUrl(String newOne) {
-        String anterior = this.videoUrl;
+        String previous = this.videoUrl;
         this.videoUrl = newOne;
-        if (Objects.equals(anterior, newOne)) {
+        if (Objects.equals(previous, newOne)) {
             return;
         }
         this.videoCdnUrl = null;

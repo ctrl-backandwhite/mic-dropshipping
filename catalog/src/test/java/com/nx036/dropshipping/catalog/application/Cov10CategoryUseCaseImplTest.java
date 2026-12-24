@@ -267,10 +267,10 @@ class Cov10CategoryUseCaseImplTest {
     @Test
     void aCategoryCannotBeHungFromAnUnknownParent() {
         UUID id = UUID.randomUUID();
-        UUID padre = UUID.randomUUID();
+        UUID parent = UUID.randomUUID();
         when(categoryRepository.getById(id)).thenReturn(Category.builder().id(id).slug("moda").build());
-        when(categoryRepository.existsById(padre)).thenReturn(false);
-        Category patch = Category.builder().slug("moda").parentId(padre).build();
+        when(categoryRepository.existsById(parent)).thenReturn(false);
+        Category patch = Category.builder().slug("moda").parentId(parent).build();
 
         assertThatThrownBy(() -> useCase.update(patch, id)).isInstanceOf(NotFoundException.class);
         verify(categoryRepository, never()).update(any());

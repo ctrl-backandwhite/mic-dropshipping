@@ -199,9 +199,9 @@ class Cov10WebhookDispatcherServiceTest {
 
     @Test
     void aBrokenSubscriptionDoesNotStopDeliveryToTheOthers() {
-        WebhookSubscriptionEntity rota = subscription("http://127.0.0.1:1/a", null, List.of("*"));
-        WebhookSubscriptionEntity sana = subscription("http://127.0.0.1:1/b", "secreto-b", List.of("*"));
-        when(subscriptionRepository.findByActiveTrue()).thenReturn(List.of(rota, sana));
+        WebhookSubscriptionEntity broken = subscription("http://127.0.0.1:1/a", null, List.of("*"));
+        WebhookSubscriptionEntity healthy = subscription("http://127.0.0.1:1/b", "secreto-b", List.of("*"));
+        when(subscriptionRepository.findByActiveTrue()).thenReturn(List.of(broken, healthy));
 
         service.publish("order.created", "evt-1", Map.of());
 

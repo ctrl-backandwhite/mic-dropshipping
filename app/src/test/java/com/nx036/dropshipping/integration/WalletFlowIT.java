@@ -313,12 +313,12 @@ class WalletFlowIT extends BaseIntegration {
         UUID payoutId = paymentId(startTopUp(customerToken, 10_000L));
         jdbcTemplate.update("UPDATE payment SET provider_ref = ? WHERE id = ?", "cs_test_sesion_real", payoutId);
 
-        long antes = balanceOverHttp(customerToken);
+        long before = balanceOverHttp(customerToken);
         Map<String, Object> error = json(HttpMethod.POST, String.format(ME_CONFIRM_MOCK, payoutId), customerToken, null,
                 UNPROCESSABLE);
 
         assertThat(String.valueOf(error.get("code"))).isEqualTo("PAYMENT_REQUIRES_REAL_CONFIRMATION");
-        assertThat(balanceOverHttp(customerToken)).as("el saldo no se mueve").isEqualTo(antes);
+        assertThat(balanceOverHttp(customerToken)).as("el saldo no se mueve").isEqualTo(before);
         assertThat(balanceInDb(customerId)).isZero();
     }
 
@@ -428,10 +428,10 @@ class WalletFlowIT extends BaseIntegration {
         seedBalance(customerId, 2_000L);
 
         Map<String, Object> aFavor = adminAdjustment(customerId, 1_234L, "compensación por incidencia", "aj-1");
-        Map<String, Object> enContra = adminAdjustment(customerId, -234L, "cargo por devolución", "aj-2");
+        Map<String, Object> against = adminAdjustment(customerId, -234L, "cargo por devolución", "aj-2");
 
         assertThat(number(aFavor, BALANCE_AFTER_FIELD)).as("2000 + 1234").isEqualTo(3_234L);
-        assertThat(number(enContra, BALANCE_AFTER_FIELD)).as("3234 − 234").isEqualTo(3_000L);
+        assertThat(number(against, BALANCE_AFTER_FIELD)).as("3234 − 234").isEqualTo(3_000L);
         assertThat(balanceOverHttp(customerToken)).isEqualTo(3_000L);
 
         List<Map<String, Object>> entries = movementsOldestFirst(customerToken);
@@ -631,14 +631,14 @@ class WalletFlowIT extends BaseIntegration {
      * (la recarga, el alta manual) abren el monedero por su cuenta, y sembrar después no puede duplicar
      * la fila ni reventar por la clave única.
      */
-    private void seedBalance(UUID userId, long centimos) {
+    private void seedBalance(UUID userId, long cents) {
         int updated = jdbcTemplate.update(
-                "UPDATE wallet SET balance_usd_cents = ?, updated_at = now()" + " WHERE user_id = ?", centimos, userId);
+                "UPDATE wallet SET balance_usd_cents = ?, updated_at = now()" + " WHERE user_id = ?", cents, userId);
         if (updated == 0) {
             jdbcTemplate.update(
                     "INSERT INTO wallet (id, user_id, balance_usd_cents, hold_usd_cents, currency_default,"
                             + " status, created_at, updated_at) VALUES (?, ?, ?, 0, 'USD', 'ACTIVE', now(), now())",
-                    UUID.randomUUID(), userId, centimos);
+                    UUID.randomUUID(), userId, cents);
         }
     }
 
@@ -678,25 +678,25 @@ class WalletFlowIT extends BaseIntegration {
         return sorted;
     }
 
-    private Map<String, Object> adminCredit(UUID userId, long centimos, String reason, String key) {
+    private Map<String, Object> adminCredit(UUID userId, long cents, String reason, String key) {
         return json(HttpMethod.POST, String.format(ADMIN_TOPUP, userId), adminToken,
-                Map.of(AMOUNT_FIELD, centimos, DESCRIPTION_FIELD, reason, IDEM_KEY, key), 200);
+                Map.of(AMOUNT_FIELD, cents, DESCRIPTION_FIELD, reason, IDEM_KEY, key), 200);
     }
 
-    private Map<String, Object> adminAdjustment(UUID userId, long centimos, String reason, String key) {
+    private Map<String, Object> adminAdjustment(UUID userId, long cents, String reason, String key) {
         return json(HttpMethod.POST, String.format(ADMIN_ADJUST, userId), adminToken,
-                Map.of(AMOUNT_FIELD, centimos, DESCRIPTION_FIELD, reason, IDEM_KEY, key), 200);
+                Map.of(AMOUNT_FIELD, cents, DESCRIPTION_FIELD, reason, IDEM_KEY, key), 200);
     }
 
     /** Inicia una recarga en USD por el importe canónico indicado (en céntimos). */
-    private Map<String, Object> startTopUp(String token, long centimosUsd) {
+    private Map<String, Object> startTopUp(String token, long usdCents) {
         return json(HttpMethod.POST, ME_RECHARGE, token, Map.of("method", CARD_METHOD, DISPLAY_CURRENCY, "USD",
-                DISPLAY_AMOUNT, BigDecimal.valueOf(centimosUsd).movePointLeft(2)), 200);
+                DISPLAY_AMOUNT, BigDecimal.valueOf(usdCents).movePointLeft(2)), 200);
     }
 
     /** Recarga + confirmación simulada: la única vía de acreditar saldo con la pasarela apagada. */
-    private void topUpAndConfirm(String token, long centimosUsd) {
-        UUID payoutId = paymentId(startTopUp(token, centimosUsd));
+    private void topUpAndConfirm(String token, long usdCents) {
+        UUID payoutId = paymentId(startTopUp(token, usdCents));
         json(HttpMethod.POST, String.format(ME_CONFIRM_MOCK, payoutId), token, null, 200);
     }
 
@@ -704,14 +704,14 @@ class WalletFlowIT extends BaseIntegration {
         return UUID.fromString(String.valueOf(topUp.get(PAYMENT_ID_FIELD)));
     }
 
-    private long number(Map<String, Object> body, String campo) {
-        Object valor = body.get(campo);
-        assertThat(valor).as("el campo %s tiene que venir en la respuesta", campo).isNotNull();
-        return ((Number) valor).longValue();
+    private long number(Map<String, Object> body, String field) {
+        Object value = body.get(field);
+        assertThat(value).as("el campo %s tiene que venir en la respuesta", field).isNotNull();
+        return ((Number) value).longValue();
     }
 
-    private BigDecimal decimal(Map<String, Object> body, String campo) {
-        return new BigDecimal(String.valueOf(body.get(campo)));
+    private BigDecimal decimal(Map<String, Object> body, String field) {
+        return new BigDecimal(String.valueOf(body.get(field)));
     }
 
     private Map<String, Object> json(HttpMethod method, String uri, String token, Object body, int expectedStatus) {

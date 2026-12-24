@@ -46,18 +46,18 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("pagar con saldo descuenta EXACTAMENTE el total del pedido (2 uds = 66,55 $) y cuadra el libro")
     void theChargeDeductsTheExactAmount() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
         int expected = expectedTotalCents(2); // 5000 producto + 500 porte + 1155 IVA = 6655
 
-        Map<String, Object> created = checkout(compradorId, productId, 2, "WALLET", null);
+        Map<String, Object> created = checkout(buyerId, productId, 2, "WALLET", null);
         UUID orderId = UUID.fromString(String.valueOf(created.get("id")));
 
         assertThat(expected).as("el importe de referencia se calcula a mano, no se lee del sistema").isEqualTo(6655);
         assertThat(totalOf(orderId)).as("total guardado en el pedido").isEqualTo(expected);
         assertThat(new BigDecimal(String.valueOf(created.get("total"))))
                 .as("total devuelto por la API, en unidades de divisa").isEqualByComparingTo(new BigDecimal("66.55"));
-        assertThat(balanceOf(compradorId)).as("saldo tras el cobro").isEqualTo(INITIAL_BALANCE_CENTS - expected);
-        assertThat(sumTransactions(compradorId)).as("el libro tiene que cuadrar con el saldo movido")
+        assertThat(balanceOf(buyerId)).as("saldo tras el cobro").isEqualTo(INITIAL_BALANCE_CENTS - expected);
+        assertThat(sumTransactions(buyerId)).as("el libro tiene que cuadrar con el saldo movido")
                 .isEqualTo(-(long) expected);
     }
 
@@ -67,19 +67,19 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("el reembolso del admin devuelve EXACTAMENTE lo pagado: el saldo vuelve al importe de partida")
     void refundReturnsWhatWasPaidToTheCent() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
         int expected = expectedTotalCents(2);
-        UUID orderId = paidOrder(compradorId, productId, 2);
-        long balanceAfterCharge = balanceOf(compradorId);
+        UUID orderId = paidOrder(buyerId, productId, 2);
+        long balanceAfterCharge = balanceOf(buyerId);
 
         assertThat(adminTransition(orderId, "refund", jwt.userToken(ADMIN))).isEqualTo(200);
 
         assertThat(statusOf(orderId)).isEqualTo("REFUNDED");
-        assertThat(balanceOf(compradorId) - balanceAfterCharge).as("el abono tiene que ser el total, ni un céntimo más")
+        assertThat(balanceOf(buyerId) - balanceAfterCharge).as("el abono tiene que ser el total, ni un céntimo más")
                 .isEqualTo(expected);
-        assertThat(balanceOf(compradorId)).as("y por tanto el saldo vuelve exactamente al de partida")
+        assertThat(balanceOf(buyerId)).as("y por tanto el saldo vuelve exactamente al de partida")
                 .isEqualTo(INITIAL_BALANCE_CENTS);
-        assertThat(sumTransactions(compradorId)).as("cobro y abono se anulan en el libro").isZero();
+        assertThat(sumTransactions(buyerId)).as("cobro y abono se anulan en el libro").isZero();
         assertThat(creditsWith(orderId, RETURN_KEY)).as("un único apunte de reembolso").isEqualTo(1);
     }
 
@@ -87,10 +87,10 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("el reembolso NO acepta importe: un importe inyectado en el cuerpo se ignora y se devuelve el pedido entero")
     void anAmountInjectedInTheBodyIsIgnored() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
         int expected = expectedTotalCents(2);
-        UUID orderId = paidOrder(compradorId, productId, 2);
-        long balanceAfterCharge = balanceOf(compradorId);
+        UUID orderId = paidOrder(buyerId, productId, 2);
+        long balanceAfterCharge = balanceOf(buyerId);
 
         // El endpoint no declara cuerpo: reembolsa el pedido COMPLETO. Se le cuela un importe distinto por
         // todos los nombres plausibles para asegurarse de que ninguno se abre paso hasta el abono — ni uno
@@ -103,48 +103,48 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
 
         assertThat(adminTransitionWithBody(orderId, "refund", jwt.userToken(ADMIN), maliciousBody)).isEqualTo(200);
 
-        assertThat(balanceOf(compradorId) - balanceAfterCharge)
+        assertThat(balanceOf(buyerId) - balanceAfterCharge)
                 .as("el abono es el total real del pedido, no el importe inyectado").isEqualTo(expected);
-        assertThat(balanceOf(compradorId)).isEqualTo(INITIAL_BALANCE_CENTS);
+        assertThat(balanceOf(buyerId)).isEqualTo(INITIAL_BALANCE_CENTS);
     }
 
     @Test
     @DisplayName("el reembolso es idempotente: repetirlo sobre un pedido ya REFUNDED no duplica el abono")
     void aRepeatedRefundDoesNotDuplicateTheCredit() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
-        UUID orderId = paidOrder(compradorId, productId, 2);
+        UUID buyerId = createBuyerWithBalance();
+        UUID orderId = paidOrder(buyerId, productId, 2);
         String admin = jwt.userToken(ADMIN);
 
         assertThat(adminTransition(orderId, "refund", admin)).isEqualTo(200);
-        long balanceAfterFirst = balanceOf(compradorId);
+        long balanceAfterFirst = balanceOf(buyerId);
 
         // Tres reintentos más: un doble clic, un reintento de red y una repetición manual.
         assertThat(adminTransition(orderId, "refund", admin)).isEqualTo(200);
         assertThat(adminTransition(orderId, "refund", admin)).isEqualTo(200);
         assertThat(adminTransition(orderId, "refund", admin)).isEqualTo(200);
 
-        assertThat(balanceOf(compradorId)).as("el saldo no se mueve en los reintentos").isEqualTo(balanceAfterFirst)
+        assertThat(balanceOf(buyerId)).as("el saldo no se mueve en los reintentos").isEqualTo(balanceAfterFirst)
                 .isEqualTo(INITIAL_BALANCE_CENTS);
         assertThat(creditsWith(orderId, RETURN_KEY)).as("un solo apunte de reembolso en el libro").isEqualTo(1);
-        assertThat(sumTransactions(compradorId)).as("el libro sigue cuadrado").isZero();
+        assertThat(sumTransactions(buyerId)).as("el libro sigue cuadrado").isZero();
     }
 
     @Test
     @DisplayName("un pedido cancelado no se puede reembolsar: 422 y ni un céntimo se mueve")
     void aCancelledOneIsNotRefunded() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
-        UUID orderId = paidOrder(compradorId, productId, 2);
+        UUID buyerId = createBuyerWithBalance();
+        UUID orderId = paidOrder(buyerId, productId, 2);
         String admin = jwt.userToken(ADMIN);
 
         assertThat(adminTransition(orderId, "cancel", admin)).isEqualTo(200);
-        long balanceAfterCancel = balanceOf(compradorId);
+        long balanceAfterCancel = balanceOf(buyerId);
 
         assertThat(adminTransition(orderId, "refund", admin)).as("reembolsar lo ya cancelado sería pagar dos veces")
                 .isEqualTo(422);
 
-        assertThat(balanceOf(compradorId)).isEqualTo(balanceAfterCancel).isEqualTo(INITIAL_BALANCE_CENTS);
+        assertThat(balanceOf(buyerId)).isEqualTo(balanceAfterCancel).isEqualTo(INITIAL_BALANCE_CENTS);
         assertThat(creditsWith(orderId, RETURN_KEY)).as("solo el de la cancelación").isEqualTo(1);
     }
 
@@ -152,15 +152,15 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("cancelar un pedido YA reembolsado no vuelve a abonar nada")
     void cancellingARefundedOneDoesNotCreditAgain() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
-        UUID orderId = paidOrder(compradorId, productId, 2);
+        UUID buyerId = createBuyerWithBalance();
+        UUID orderId = paidOrder(buyerId, productId, 2);
         String admin = jwt.userToken(ADMIN);
 
         assertThat(adminTransition(orderId, "refund", admin)).isEqualTo(200);
         assertThat(adminTransition(orderId, "cancel", admin)).isEqualTo(200);
 
         assertThat(statusOf(orderId)).as("lo reembolsado se queda reembolsado").isEqualTo("REFUNDED");
-        assertThat(balanceOf(compradorId)).as("el cliente ya cobró su reembolso: no cobra dos veces")
+        assertThat(balanceOf(buyerId)).as("el cliente ya cobró su reembolso: no cobra dos veces")
                 .isEqualTo(INITIAL_BALANCE_CENTS);
         assertThat(creditsWith(orderId, RETURN_KEY)).as("un solo abono, el del reembolso").isEqualTo(1);
     }
@@ -171,16 +171,16 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("la cancelación del admin sobre un pedido PAGADO devuelve el total exacto")
     void adminCancellationReturnsTheTotal() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
         int expected = expectedTotalCents(1); // 2500 + 500 + 630 = 3630
-        UUID orderId = paidOrder(compradorId, productId, 1);
-        long balanceAfterCharge = balanceOf(compradorId);
+        UUID orderId = paidOrder(buyerId, productId, 1);
+        long balanceAfterCharge = balanceOf(buyerId);
 
         assertThat(expected).isEqualTo(3630);
         assertThat(adminTransition(orderId, "cancel", jwt.userToken(ADMIN))).isEqualTo(200);
 
-        assertThat(balanceOf(compradorId) - balanceAfterCharge).isEqualTo(expected);
-        assertThat(balanceOf(compradorId)).isEqualTo(INITIAL_BALANCE_CENTS);
+        assertThat(balanceOf(buyerId) - balanceAfterCharge).isEqualTo(expected);
+        assertThat(balanceOf(buyerId)).isEqualTo(INITIAL_BALANCE_CENTS);
         assertThat(creditsWith(orderId, RETURN_KEY)).isEqualTo(1);
     }
 
@@ -192,14 +192,14 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         // pago, y esa lectura —fuera de transacción— reventaba al tocar el usuario del pago (LAZY). Las
         // demás pruebas pagan con saldo en el checkout, que NO crea fila en `payment`, y por eso no lo veían.
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
-        UUID orderId = paidOrder(compradorId, productId, 1);
+        UUID buyerId = createBuyerWithBalance();
+        UUID orderId = paidOrder(buyerId, productId, 1);
         jdbcTemplate.update(
                 "INSERT INTO payment (id, user_id, order_id, method, status, amount_usd_cents, settlement_currency,"
                         + " provider, purpose) VALUES (?, ?, ?, 'CARD', 'SUCCEEDED', ?, 'USD', 'wallet', 'ORDER_PAYMENT')",
-                UUID.randomUUID(), compradorId, orderId, totalOf(orderId));
+                UUID.randomUUID(), buyerId, orderId, totalOf(orderId));
 
-        assertThat(cancelAsCustomer(compradorId, orderId)).isEqualTo(200);
+        assertThat(cancelAsCustomer(buyerId, orderId)).isEqualTo(200);
         assertThat(statusOf(orderId)).isEqualTo("CANCELLED");
     }
 
@@ -207,19 +207,19 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("la cancelación del cliente al monedero devuelve el total exacto y solo una vez")
     void customerCancellationReturnsTheTotal() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
         int expected = expectedTotalCents(2);
-        UUID orderId = paidOrder(compradorId, productId, 2);
+        UUID orderId = paidOrder(buyerId, productId, 2);
 
-        assertThat(cancelAsCustomer(compradorId, orderId)).isEqualTo(200);
+        assertThat(cancelAsCustomer(buyerId, orderId)).isEqualTo(200);
 
-        assertThat(balanceOf(compradorId)).isEqualTo(INITIAL_BALANCE_CENTS);
+        assertThat(balanceOf(buyerId)).isEqualTo(INITIAL_BALANCE_CENTS);
         assertThat(creditsWith(orderId, RETURN_KEY)).isEqualTo(1);
-        assertThat(sumTransactions(compradorId)).isZero();
+        assertThat(sumTransactions(buyerId)).isZero();
 
         // Reintentar la cancelación ya no procede (el pedido está CANCELLED) y no puede abonar de nuevo.
-        assertThat(cancelAsCustomer(compradorId, orderId)).isEqualTo(422);
-        assertThat(balanceOf(compradorId)).isEqualTo(INITIAL_BALANCE_CENTS);
+        assertThat(cancelAsCustomer(buyerId, orderId)).isEqualTo(422);
+        assertThat(balanceOf(buyerId)).isEqualTo(INITIAL_BALANCE_CENTS);
         assertThat(creditsWith(orderId, RETURN_KEY)).isEqualTo(1);
         assertThat(totalOf(orderId)).as("el total del pedido no se toca al cancelar").isEqualTo(expected);
     }
@@ -228,29 +228,29 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("cancelar un pedido NO pagado no abona nada al monedero")
     void cancellingAnUnpaidOrderCreditsNothing() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
-        UUID orderId = unpaidOrder(compradorId, productId, 2);
+        UUID buyerId = createBuyerWithBalance();
+        UUID orderId = unpaidOrder(buyerId, productId, 2);
 
         assertThat(adminTransition(orderId, "cancel", jwt.userToken(ADMIN))).isEqualTo(200);
 
         assertThat(statusOf(orderId)).isEqualTo("CANCELLED");
-        assertThat(balanceOf(compradorId)).as("nunca se cobró, así que no hay nada que devolver")
+        assertThat(balanceOf(buyerId)).as("nunca se cobró, así que no hay nada que devolver")
                 .isEqualTo(INITIAL_BALANCE_CENTS);
-        assertThat(sumTransactions(compradorId)).as("ni un solo movimiento en el libro").isZero();
+        assertThat(sumTransactions(buyerId)).as("ni un solo movimiento en el libro").isZero();
     }
 
     @Test
     @DisplayName("reembolsar un pedido NO pagado se rechaza: 422 y ni un céntimo al monedero")
     void refundingAnUnpaidOrderCreditsNothing() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
-        UUID orderId = unpaidOrder(compradorId, productId, 2);
+        UUID buyerId = createBuyerWithBalance();
+        UUID orderId = unpaidOrder(buyerId, productId, 2);
 
         // Hasta el 22-dic-2026 respondía 200 y abonaba el total: dinero creado de la nada.
         assertThat(adminTransition(orderId, "refund", jwt.userToken(ADMIN))).isEqualTo(422);
 
-        assertThat(balanceOf(compradorId)).isEqualTo(INITIAL_BALANCE_CENTS);
-        assertThat(sumTransactions(compradorId)).isZero();
+        assertThat(balanceOf(buyerId)).isEqualTo(INITIAL_BALANCE_CENTS);
+        assertThat(sumTransactions(buyerId)).isZero();
         assertThat(statusOf(orderId)).isEqualTo("PENDING");
     }
 
@@ -258,17 +258,17 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("un operador no avanza un pedido sin cobrar, y cancelar uno que avanzó sin pagarse no abona nada")
     void anUnchargedOrderIsNeitherAdvancedByOperatorNorReturnsBalance() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
         String operator = tokenOf(createUser(OPERATOR), OPERATOR);
-        UUID orderId = unpaidOrder(compradorId, productId, 2);
+        UUID orderId = unpaidOrder(buyerId, productId, 2);
 
         assertThat(adminTransition(orderId, "forward", operator)).isEqualTo(422);
         assertThat(statusOf(orderId)).isEqualTo("PENDING");
 
         forceStatus(orderId, "SHIPPED");
         assertThat(adminTransition(orderId, "cancel", jwt.userToken(ADMIN))).isEqualTo(200);
-        assertThat(balanceOf(compradorId)).as("nunca se cobró").isEqualTo(INITIAL_BALANCE_CENTS);
-        assertThat(sumTransactions(compradorId)).isZero();
+        assertThat(balanceOf(buyerId)).as("nunca se cobró").isEqualTo(INITIAL_BALANCE_CENTS);
+        assertThat(sumTransactions(buyerId)).isZero();
     }
 
     @Test
@@ -276,32 +276,32 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     void aVariantOfAnotherProductIsNotSold() {
         UUID one = seedPurchaseScenario();
         UUID other = createActiveProduct();
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
 
-        assertThat(checkoutCode(compradorId, one, mainVariant(other), 1, "WALLET")).isBetween(400, 499);
+        assertThat(checkoutCode(buyerId, one, mainVariant(other), 1, "WALLET")).isBetween(400, 499);
 
-        assertThat(balanceOf(compradorId)).isEqualTo(INITIAL_BALANCE_CENTS);
+        assertThat(balanceOf(buyerId)).isEqualTo(INITIAL_BALANCE_CENTS);
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM customer_order WHERE user_id = ?", Integer.class,
-                compradorId)).isZero();
+                buyerId)).isZero();
     }
 
     @Test
     @DisplayName("el comprador cancela mientras el administrador reembolsa: el dinero vuelve UNA vez")
     void cancellingAndRefundingAtOnceCreditsOnce() throws Exception {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
-        UUID orderId = paidOrder(compradorId, productId, 2);
+        UUID buyerId = createBuyerWithBalance();
+        UUID orderId = paidOrder(buyerId, productId, 2);
         String admin = jwt.userToken(ADMIN);
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
-        List<Callable<Integer>> attempts = List.of(() -> cancelAsCustomer(compradorId, orderId),
+        List<Callable<Integer>> attempts = List.of(() -> cancelAsCustomer(buyerId, orderId),
                 () -> adminTransition(orderId, "refund", admin));
         for (Future<Integer> r : pool.invokeAll(attempts)) {
             assertThat(r.get()).isLessThan(500);
         }
         pool.shutdown();
 
-        assertThat(balanceOf(compradorId)).isEqualTo(INITIAL_BALANCE_CENTS);
+        assertThat(balanceOf(buyerId)).isEqualTo(INITIAL_BALANCE_CENTS);
         assertThat(creditsWith(orderId, RETURN_KEY)).isEqualTo(1);
     }
 
@@ -309,8 +309,8 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("dos cancelaciones simultáneas del mismo pedido abonan el dinero UNA sola vez")
     void twoSimultaneousCancellationsCreditOnce() throws Exception {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
-        UUID orderId = paidOrder(compradorId, productId, 2);
+        UUID buyerId = createBuyerWithBalance();
+        UUID orderId = paidOrder(buyerId, productId, 2);
         String admin = jwt.userToken(ADMIN);
 
         // Dos peticiones a la vez es el escenario real del doble clic y del reintento del navegador. El
@@ -329,7 +329,7 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
 
         assertThat(statusOf(orderId)).isEqualTo("CANCELLED");
         assertThat(creditsWith(orderId, RETURN_KEY)).as("un único abono pase lo que pase").isEqualTo(1);
-        assertThat(balanceOf(compradorId)).as("el saldo vuelve al de partida, no al doble")
+        assertThat(balanceOf(buyerId)).as("el saldo vuelve al de partida, no al doble")
                 .isEqualTo(INITIAL_BALANCE_CENTS);
     }
 
@@ -339,8 +339,8 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("con referido: el comprador paga 60,50 $ (10% menos), el afiliado gana 4,50 $ y el reembolso anula la comisión")
     void refundVoidsTheAffiliateCommission() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
-        Map<String, UUID> affiliate = seedReferringAffiliate(compradorId);
+        UUID buyerId = createBuyerWithBalance();
+        Map<String, UUID> affiliate = seedReferringAffiliate(buyerId);
         UUID affiliateId = affiliate.get("affiliateId");
 
         // Cálculo a mano con descuento de referido:
@@ -349,11 +349,11 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         int totalWithDiscount = 6050;
         long expectedCommission = 450L;
 
-        UUID orderId = paidOrder(compradorId, productId, 2);
+        UUID orderId = paidOrder(buyerId, productId, 2);
 
         assertThat(totalOf(orderId)).as("el descuento de referido tiene que estar dentro del total cobrado")
                 .isEqualTo(totalWithDiscount);
-        assertThat(balanceOf(compradorId)).isEqualTo(INITIAL_BALANCE_CENTS - totalWithDiscount);
+        assertThat(balanceOf(buyerId)).isEqualTo(INITIAL_BALANCE_CENTS - totalWithDiscount);
         assertThat(affiliateCommissionAmount(orderId)).as("comisión generada").isEqualTo(expectedCommission);
         assertThat(affiliateCommissionStatus(orderId)).isEqualTo("PENDING");
         assertThat(affiliateEarnings(affiliateId)).isEqualTo(expectedCommission);
@@ -364,7 +364,7 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
                 .isEqualTo("REJECTED");
         assertThat(affiliateConversionStatus(orderId)).isEqualTo("CANCELLED");
         assertThat(affiliateEarnings(affiliateId)).as("y se le descuenta al afiliado, al céntimo").isZero();
-        assertThat(balanceOf(compradorId)).as("al cliente se le devuelve lo que pagó de verdad")
+        assertThat(balanceOf(buyerId)).as("al cliente se le devuelve lo que pagó de verdad")
                 .isEqualTo(INITIAL_BALANCE_CENTS);
     }
 
@@ -372,18 +372,18 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("cancelar el pedido también anula la comisión del afiliado y le descuenta las ganancias")
     void cancellationVoidsTheAffiliateCommission() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
-        Map<String, UUID> affiliate = seedReferringAffiliate(compradorId);
+        UUID buyerId = createBuyerWithBalance();
+        Map<String, UUID> affiliate = seedReferringAffiliate(buyerId);
         UUID affiliateId = affiliate.get("affiliateId");
-        UUID orderId = paidOrder(compradorId, productId, 2);
+        UUID orderId = paidOrder(buyerId, productId, 2);
         assertThat(affiliateEarnings(affiliateId)).isEqualTo(450L);
 
-        assertThat(cancelAsCustomer(compradorId, orderId)).isEqualTo(200);
+        assertThat(cancelAsCustomer(buyerId, orderId)).isEqualTo(200);
 
         assertThat(affiliateCommissionStatus(orderId)).isEqualTo("REJECTED");
         assertThat(affiliateConversionStatus(orderId)).isEqualTo("CANCELLED");
         assertThat(affiliateEarnings(affiliateId)).isZero();
-        assertThat(balanceOf(compradorId)).isEqualTo(INITIAL_BALANCE_CENTS);
+        assertThat(balanceOf(buyerId)).isEqualTo(INITIAL_BALANCE_CENTS);
     }
 
     /* ==================== Comisión del operador ==================== */
@@ -392,10 +392,10 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("la comisión del operador NO existe antes de entregar y aparece justo al entregar, con el importe exacto")
     void operatorCommissionIsEarnedOnDelivery() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
         UUID operatorId = createUser(OPERATOR);
         String operator = tokenOf(operatorId, OPERATOR);
-        UUID orderId = paidOrder(compradorId, productId, 2);
+        UUID orderId = paidOrder(buyerId, productId, 2);
 
         // Cálculo a mano (ver OperatorCommissionService):
         //   coste congelado por unidad 2500 · 2 uds = 5000
@@ -437,10 +437,10 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("entregar dos veces no duplica la comisión del operador")
     void deliveringTwiceDoesNotDuplicateTheCommission() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
         UUID operatorId = createUser(OPERATOR);
         String operator = tokenOf(operatorId, OPERATOR);
-        UUID orderId = paidOrder(compradorId, productId, 2);
+        UUID orderId = paidOrder(buyerId, productId, 2);
         advanceTo(orderId, "DELIVERED", operator);
 
         assertThat(adminTransition(orderId, "deliver", operator))
@@ -454,12 +454,12 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("la comisión es de quien entrega: otro operador no se lleva nada del pedido ajeno")
     void commissionBelongsToWhoeverDelivers() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
         UUID deliveryId = createUser(OPERATOR);
         UUID onlookerId = createUser(OPERATOR);
         String delivery = tokenOf(deliveryId, OPERATOR);
         String onlooker = tokenOf(onlookerId, OPERATOR);
-        UUID orderId = paidOrder(compradorId, productId, 2);
+        UUID orderId = paidOrder(buyerId, productId, 2);
 
         advanceTo(orderId, "DELIVERED", delivery);
 
@@ -473,10 +473,10 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("un pedido cancelado o reembolsado nunca llega a generar comisión de operador")
     void noDeliveryNoOperatorCommission() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
         UUID operatorId = createUser(OPERATOR);
         String operator = tokenOf(operatorId, OPERATOR);
-        UUID orderId = paidOrder(compradorId, productId, 2);
+        UUID orderId = paidOrder(buyerId, productId, 2);
 
         advanceTo(orderId, "SHIPPED", operator);
         assertThat(adminTransition(orderId, "refund", jwt.userToken(ADMIN))).isEqualTo(200);
@@ -494,11 +494,11 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     void stockNeverMoves() {
         UUID productId = seedPurchaseScenario();
         UUID variantId = mainVariant(productId);
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
         int initialStock = stockOf(variantId);
         assertThat(initialStock).isEqualTo(40);
 
-        UUID orderId = paidOrderWithVariant(compradorId, productId, variantId, 2);
+        UUID orderId = paidOrderWithVariant(buyerId, productId, variantId, 2);
         assertThat(stockOf(variantId)).as("la venta no descuenta unidades").isEqualTo(initialStock);
 
         assertThat(adminTransition(orderId, "refund", jwt.userToken(ADMIN))).isEqualTo(200);
@@ -510,8 +510,8 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         assertThat(stockOf(variantId)).as("y la devolución tampoco lo repone, porque nunca se descontó")
                 .isEqualTo(initialStock);
 
-        UUID secondOrder = paidOrderWithVariant(compradorId, productId, variantId, 3);
-        assertThat(cancelAsCustomer(compradorId, secondOrder)).isEqualTo(200);
+        UUID secondOrder = paidOrderWithVariant(buyerId, productId, variantId, 3);
+        assertThat(cancelAsCustomer(buyerId, secondOrder)).isEqualTo(200);
         assertThat(stockOf(variantId)).as("mismo resultado por la vía de la cancelación del cliente")
                 .isEqualTo(initialStock);
     }

@@ -18,11 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AppVersionController {
 
-    private final AppVersionService versiones;
+    private final AppVersionService versions;
 
     @Operation(summary = "Última versión y versión mínima de la app de una plataforma; 404 si no hay ninguna")
     @GetMapping
     public ResponseEntity<AppVersion> get(@RequestParam String platform) {
-        return ResponseEntity.ok(versiones.get(platform));
+        return ResponseEntity.ok(versions.get(platform));
     }
 }

@@ -117,8 +117,8 @@ class Cov06SupplierUseCaseImplTest {
     /** Tramo intermedio "bueno" (>= 4,3 y < 4,7): valores medios, no los de excelente. */
     @Test
     void aGoodSupplierFallsInTheMiddleTier() {
-        Supplier bueno = Supplier.builder().id(UUID.randomUUID()).rating(new BigDecimal("4.5")).build();
-        when(supplierRepository.findAll()).thenReturn(List.of(bueno));
+        Supplier goodCode = Supplier.builder().id(UUID.randomUUID()).rating(new BigDecimal("4.5")).build();
+        when(supplierRepository.findAll()).thenReturn(List.of(goodCode));
 
         Supplier result = useCase.findAll().get(0);
 
@@ -147,10 +147,10 @@ class Cov06SupplierUseCaseImplTest {
     /** Con el índice disponible la página se sirve de ahí y NO se consulta la base de datos. */
     @Test
     void thePageIsServedFromTheIndexWhenAvailable() {
-        IndexedSupplier fila = new IndexedSupplier(UUID.randomUUID(), "ext-1", "Fábrica", "工厂", "CN", "Yiwu",
+        IndexedSupplier row = new IndexedSupplier(UUID.randomUUID(), "ext-1", "Fábrica", "工厂", "CN", "Yiwu",
                 new BigDecimal("4.8"), 6, true, false, 33);
         when(supplierSearchService.pageFromIndex(null, null, null, 0, 20))
-                .thenReturn(Optional.of(new SupplierSearchService.IndexedPage(List.of(fila), 1)));
+                .thenReturn(Optional.of(new SupplierSearchService.IndexedPage(List.of(row), 1)));
 
         SupplierUseCase.SupplierPage currentPage = useCase.pageAdmin(null, null, null, 0, 20);
 

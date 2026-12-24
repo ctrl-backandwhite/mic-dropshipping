@@ -43,12 +43,12 @@ public class NotificationRepositoryImpl implements NotificationRepository {
         // Sin id es un aviso NUEVO; con id es una actualización —marcar leído, archivar—. La
         // distinción importa: publicar el hecho en los dos casos mandaría un aviso al teléfono cada
         // vez que alguien abre el que ya tenía.
-        boolean esAlta = model.getId() == null;
+        boolean isNew = model.getId() == null;
         NotificationEntity entity = resolveEntity(model);
         applyModel(entity, model);
         NotificationEntity saved = notificationJpaRepositoryAdapter.save(entity);
         PlatformNotification stored = notificationEntityMapper.toDomain(saved);
-        if (esAlta) {
+        if (isNew) {
             notificationJpaRepositoryAdapter.deleteOldOnes(stored.getUserId(), MAX_PER_USER);
             Object order = stored.getPayload() != null ? stored.getPayload().get("orderId") : null;
             NoticeTarget destination = NoticeTarget.de(stored.getPayload());

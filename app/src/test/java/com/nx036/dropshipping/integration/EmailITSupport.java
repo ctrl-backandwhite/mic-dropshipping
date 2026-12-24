@@ -287,7 +287,7 @@ abstract class EmailITSupport extends BaseIntegration {
      * literal con "&" ("Ver pedido & factura") aparece en el cuerpo como {@code &amp;}: comparar contra
      * el texto crudo daría un fallo que no lo es.
      */
-    protected static String comoSeVeEnElHtml(String text) {
+    protected static String asSeenInTheHtml(String text) {
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 

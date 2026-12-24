@@ -257,18 +257,18 @@ class CurrencyConversionIT extends BaseIntegration {
         String expectedEur = "18,40" + NBSP + "€";
         // El mismo comprador recorre toda la cadena: el listado exige sesión (ver más abajo) y el
         // resumen del checkout y el pedido tienen que ser suyos para que los importes sean comparables.
-        UUID comprador = UUID.randomUUID();
+        UUID buyer = UUID.randomUUID();
 
         // (1) Catálogo (listado). Exige producto ACTIVE con imagen espejada, que es lo que siembra el
         // fixture, y AUTENTICACIÓN: GET /api/catalog/products está detrás del muro anti-clonado, porque
         // es el endpoint que permite enumerar el catálogo entero (100 productos por llamada, con precio
         // y métricas de venta). Sin token responde 401, que es lo correcto; el que hacía falta corregir
         // era este test, que lo pedía como anónimo.
-        JsonNode listing = json(get(LISTING, "EUR", comprador));
-        JsonNode fila = searchInListing(listing, reference.id());
-        assertThat(fila).as("el producto de referencia debe aparecer en el listado").isNotNull();
-        assertThat(fila.get("displayPrice").decimalValue()).isEqualByComparingTo("18.40");
-        assertThat(fila.get("displayFormatted").asText()).isEqualTo(expectedEur);
+        JsonNode listing = json(get(LISTING, "EUR", buyer));
+        JsonNode row = searchInListing(listing, reference.id());
+        assertThat(row).as("el producto de referencia debe aparecer en el listado").isNotNull();
+        assertThat(row.get("displayPrice").decimalValue()).isEqualByComparingTo("18.40");
+        assertThat(row.get("displayFormatted").asText()).isEqualTo(expectedEur);
 
         // (2) Ficha de producto.
         JsonNode sheet = productSheetInCurrency("EUR");
@@ -286,19 +286,19 @@ class CurrencyConversionIT extends BaseIntegration {
         // (4) Vista previa del checkout. Sin zonas de envío ni IVA sembrados el destino sale "no
         // soportado": envío 0 e impuesto 0. Es deliberado — así el total del resumen ES el subtotal y
         // cualquier desviación de un céntimo sería del cambio de moneda, no del transporte.
-        JsonNode preview = json(previewCheckout("EUR", comprador, reference, 1));
+        JsonNode preview = json(previewCheckout("EUR", buyer, reference, 1));
         assertThat(preview.get("totalFormatted").asText()).isEqualTo(expectedEur);
         assertThat(preview.get("taxRateBps").asInt()).isZero();
 
         // (5) Importe CANÓNICO que se cobra: 2.000 céntimos de dólar.
         CheckoutPreviewService.Preview canonical = inCurrency("EUR", () -> checkoutPreviewService.compute("ES", null,
-                List.of(new CheckoutPreviewService.Line(reference.id(), reference.variantId(), 1)), comprador));
+                List.of(new CheckoutPreviewService.Line(reference.id(), reference.variantId(), 1)), buyer));
         assertThat(canonical.subtotalUsdCents()).isEqualTo(2000);
         assertThat(canonical.totalDisplay()).isEqualByComparingTo("18.40");
 
         // (6) Pedido ya cobrado por esos 2.000 céntimos: la ficha del cliente enseña el MISMO importe.
-        UUID order = seedChargedOrder(comprador, 2000);
-        JsonNode orderDetail = json(get("/api/me/orders/" + order, "EUR", comprador));
+        UUID order = seedChargedOrder(buyer, 2000);
+        JsonNode orderDetail = json(get("/api/me/orders/" + order, "EUR", buyer));
         assertThat(orderDetail.get("total").decimalValue()).isEqualByComparingTo("18.40");
         assertThat(orderDetail.get("totalFormatted").asText()).isEqualTo(expectedEur);
         assertThat(orderDetail.get("items").get(0).get("unitPrice").decimalValue()).isEqualByComparingTo("18.40");
@@ -308,7 +308,7 @@ class CurrencyConversionIT extends BaseIntegration {
     @DisplayName("La cadena completa también cuadra en yenes, que no tienen céntimos")
     void endToEndConsistency_inYen() {
         String expectedJpy = WIDE_YEN + "3,000";
-        UUID comprador = UUID.randomUUID();
+        UUID buyer = UUID.randomUUID();
 
         assertThat(productSheetInCurrency("JPY").get("displayFormatted").asText()).isEqualTo(expectedJpy);
 
@@ -316,11 +316,11 @@ class CurrencyConversionIT extends BaseIntegration {
         assertThat(cart.get("subtotal").decimalValue()).isEqualByComparingTo("3000");
         assertThat(cart.get("subtotalFormatted").asText()).isEqualTo(expectedJpy);
 
-        JsonNode preview = json(previewCheckout("JPY", comprador, reference, 1));
+        JsonNode preview = json(previewCheckout("JPY", buyer, reference, 1));
         assertThat(preview.get("totalFormatted").asText()).isEqualTo(expectedJpy);
 
-        UUID order = seedChargedOrder(comprador, 2000);
-        JsonNode orderDetail = json(get("/api/me/orders/" + order, "JPY", comprador));
+        UUID order = seedChargedOrder(buyer, 2000);
+        JsonNode orderDetail = json(get("/api/me/orders/" + order, "JPY", buyer));
         assertThat(orderDetail.get("total").decimalValue()).isEqualByComparingTo("3000");
         assertThat(orderDetail.get("totalFormatted").asText()).isEqualTo(expectedJpy);
     }
@@ -513,10 +513,10 @@ class CurrencyConversionIT extends BaseIntegration {
         // viendo 16,00 £, precios en una moneda que la tienda ya no vende.
         //
         // Desactivar una divisa tiene que apagarla de verdad, no solo esconderla del selector.
-        JsonNode enLibras = productSheetInCurrency("GBP");
-        assertThat(enLibras.get("displayCurrency").asText()).isEqualTo("USD");
-        assertThat(enLibras.get("displayPrice").decimalValue()).isEqualByComparingTo("20.00");
-        assertThat(enLibras.get("displayFormatted").asText()).isEqualTo("$20.00");
+        JsonNode inPounds = productSheetInCurrency("GBP");
+        assertThat(inPounds.get("displayCurrency").asText()).isEqualTo("USD");
+        assertThat(inPounds.get("displayPrice").decimalValue()).isEqualByComparingTo("20.00");
+        assertThat(inPounds.get("displayFormatted").asText()).isEqualTo("$20.00");
         // La tasa sigue en la tabla y sigue siendo correcta: lo que se corta es SERVIR precios con ella.
         assertThat(currencyRateService.usdTo(new BigDecimal("20.00"), "GBP")).isEqualByComparingTo("16.00");
     }
@@ -667,9 +667,9 @@ class CurrencyConversionIT extends BaseIntegration {
         assertThat(cart.get("subtotal").decimalValue()).isEqualByComparingTo("13.80");
 
         // Canónico: 100 × 15 céntimos = 1.500 céntimos = 15,00 USD = 13,80 €.
-        UUID comprador = UUID.randomUUID();
+        UUID buyer = UUID.randomUUID();
         CheckoutPreviewService.Preview canonical = inCurrency("EUR", () -> checkoutPreviewService.compute("ES", null,
-                List.of(new CheckoutPreviewService.Line(cheap.id(), cheap.variantId(), 100)), comprador));
+                List.of(new CheckoutPreviewService.Line(cheap.id(), cheap.variantId(), 100)), buyer));
         assertThat(canonical.subtotalUsdCents()).isEqualTo(1500);
         assertThat(currencyRateService.usdTo(new BigDecimal("15.00"), "EUR")).isEqualByComparingTo("13.80");
 
@@ -710,15 +710,15 @@ class CurrencyConversionIT extends BaseIntegration {
         // Sin país configurado no hay impuesto ni despacho: el desglose es 0 + 0 y el total es el
         // subtotal. Lo que se comprueba es que la resta/suma se hace con los MISMOS componentes ya
         // redondeados que se enseñan, y no con otros calculados aparte.
-        CheckoutTotalsService.CheckoutTotals totales = checkoutTotalsService.compute("ES", null, 2000, 0, List.of());
-        assertThat(totales.taxCents()).isZero();
-        assertThat(totales.customsHandlingCents()).isZero();
-        assertThat(totales.shippingCents()).isZero();
-        assertThat(totales.totalCents(2000)).isEqualTo(2000);
+        CheckoutTotalsService.CheckoutTotals totals = checkoutTotalsService.compute("ES", null, 2000, 0, List.of());
+        assertThat(totals.taxCents()).isZero();
+        assertThat(totals.customsHandlingCents()).isZero();
+        assertThat(totals.shippingCents()).isZero();
+        assertThat(totals.totalCents(2000)).isEqualTo(2000);
 
-        UUID comprador = UUID.randomUUID();
+        UUID buyer = UUID.randomUUID();
         CheckoutPreviewService.Preview preview = inCurrency("EUR", () -> checkoutPreviewService.compute("ES", null,
-                List.of(new CheckoutPreviewService.Line(reference.id(), reference.variantId(), 3)), comprador));
+                List.of(new CheckoutPreviewService.Line(reference.id(), reference.variantId(), 3)), buyer));
 
         assertThat(preview.subtotalDisplay()).isEqualByComparingTo("55.20"); // 3 × 18,40
         assertThat(preview.discountDisplay()).isEqualByComparingTo("0.00");
@@ -787,7 +787,7 @@ class CurrencyConversionIT extends BaseIntegration {
     }
 
     /** POST a /api/shipping/quote (requiere autenticación) con una única línea. */
-    private String previewCheckout(String currency, UUID comprador, Product product, int quantity) {
+    private String previewCheckout(String currency, UUID buyer, Product product, int quantity) {
         Map<String, Object> line = new LinkedHashMap<>();
         line.put("productId", product.id().toString());
         line.put("variantId", product.variantId().toString());
@@ -798,7 +798,7 @@ class CurrencyConversionIT extends BaseIntegration {
         body.put("items", List.of(line));
         return client.post().uri(CHECKOUT).header(CURRENCY_HEADER, currency)
                 .header("Idempotency-Key", UUID.randomUUID().toString())
-                .header("Authorization", bearer(jwt.userToken(comprador, "comprador@nx036.local", "USER")))
+                .header("Authorization", bearer(jwt.userToken(buyer, "comprador@nx036.local", "USER")))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange().expectStatus().isOk()
                 .expectBody(String.class).returnResult().getResponseBody();
     }
@@ -817,9 +817,9 @@ class CurrencyConversionIT extends BaseIntegration {
         if (items == null) {
             return null;
         }
-        for (JsonNode fila : items) {
-            if (productId.toString().equals(fila.get("id").asText())) {
-                return fila;
+        for (JsonNode row : items) {
+            if (productId.toString().equals(row.get("id").asText())) {
+                return row;
             }
         }
         return null;
@@ -983,7 +983,7 @@ class CurrencyConversionIT extends BaseIntegration {
      * siembra por SQL porque lo que se verifica es la CONVERSIÓN del importe ya cobrado, no el flujo de
      * compra (que tiene su propia certificación).
      */
-    private UUID seedChargedOrder(UUID comprador, int totalUsdCents) {
+    private UUID seedChargedOrder(UUID buyer, int totalUsdCents) {
         UUID addressId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO address (id, full_name, line1, city, state, postal_code, country, created_at)
@@ -997,7 +997,7 @@ class CurrencyConversionIT extends BaseIntegration {
                                             total_cents, currency, source, fulfillment_attempts,
                                             placed_at, created_at, updated_at)
                 VALUES (?, ?, ?, ?, 'PAID', ?, 0, 0, 0, ?, 'USD', 'PLATFORM', 0, now(), now(), now())
-                """, orderId, "TEST-" + orderId.toString().substring(0, 8), comprador, addressId, totalUsdCents,
+                """, orderId, "TEST-" + orderId.toString().substring(0, 8), buyer, addressId, totalUsdCents,
                 totalUsdCents);
 
         jdbcTemplate.update("""

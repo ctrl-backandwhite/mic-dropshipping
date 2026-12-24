@@ -69,7 +69,7 @@ public class GoogleIdTokenVerifier {
      * que los de la web (ver {@link ResilientOidcIdTokenDecoderFactory}), que con medio segundo fallaba de
      * forma intermitente.
      */
-    public static GoogleIdTokenVerifier contraGoogle(String clientId, Duration connection, Duration reading,
+    public static GoogleIdTokenVerifier forGoogle(String clientId, Duration connection, Duration reading,
             ConsumedGoogleIdTokens consumed) {
         SimpleClientHttpRequestFactory requests = new SimpleClientHttpRequestFactory();
         requests.setConnectTimeout(connection);
@@ -113,7 +113,7 @@ public class GoogleIdTokenVerifier {
             throw new GoogleSignInRejectedException(ErrorCode.GOOGLE_EMAIL_UNVERIFIED);
         }
         // Lo último, cuando ya se sabe que el token es bueno: si no, cualquiera llenaría el registro de basura.
-        if (!consumed.primerUso(identifier(jwt), jwt.getExpiresAt())) {
+        if (!consumed.isFirstUse(identifier(jwt), jwt.getExpiresAt())) {
             throw new GoogleSignInRejectedException(ErrorCode.GOOGLE_TOKEN_INVALID);
         }
         return new GoogleIdentity(email, jwt.getClaimAsString("given_name"), jwt.getClaimAsString("family_name"));

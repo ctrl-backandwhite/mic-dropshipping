@@ -144,9 +144,9 @@ class Cov04ShopConnectionSyncTest {
         withConnector();
         UUID ok = UUID.randomUUID();
         UUID ko = UUID.randomUUID();
-        ShopProductListing bueno = listing(ok);
+        ShopProductListing goodCode = listing(ok);
         ShopProductListing bad = listing(ko);
-        when(listingRepository.findByShopConnectionId(shopId)).thenReturn(List.of(bueno, bad));
+        when(listingRepository.findByShopConnectionId(shopId)).thenReturn(List.of(goodCode, bad));
         when(connector.push(any(), anyString(), any())).thenReturn(new ShopConnector.PushResult(true, "remote-1", null))
                 .thenReturn(new ShopConnector.PushResult(false, null, "429 rate limited"));
 
@@ -155,8 +155,8 @@ class Cov04ShopConnectionSyncTest {
         assertThat(result.getStatus()).isEqualTo("CONNECTED");
         assertThat(result.getLastSyncMessage()).isEqualTo("1 publicados, 1 con error.");
         assertThat(result.getLastSyncError()).isEqualTo("429 rate limited");
-        assertThat(bueno.getStatus()).isEqualTo("LISTED");
-        assertThat(bueno.getRemoteProductId()).isEqualTo("remote-1");
+        assertThat(goodCode.getStatus()).isEqualTo("LISTED");
+        assertThat(goodCode.getRemoteProductId()).isEqualTo("remote-1");
         assertThat(bad.getStatus()).isEqualTo("ERROR");
         assertThat(bad.getErrorMessage()).isEqualTo("429 rate limited");
     }
@@ -372,11 +372,11 @@ class Cov04ShopConnectionSyncTest {
     @Test
     void eachInboundSecretRotationGeneratesADifferentOne() {
         // Rotar tiene que invalidar el anterior; repetirlo dejaría válido un secreto ya filtrado.
-        ShopInboundSecret primero = useCase.rotateInboundSecret(userId, shopId);
-        ShopInboundSecret segundo = useCase.rotateInboundSecret(userId, shopId);
+        ShopInboundSecret first = useCase.rotateInboundSecret(userId, shopId);
+        ShopInboundSecret second = useCase.rotateInboundSecret(userId, shopId);
 
-        assertThat(primero.getInboundSecret()).isNotEqualTo(segundo.getInboundSecret());
-        assertThat(shop.getMetadata()).containsEntry("inboundSecret", segundo.getInboundSecret());
+        assertThat(first.getInboundSecret()).isNotEqualTo(second.getInboundSecret());
+        assertThat(shop.getMetadata()).containsEntry("inboundSecret", second.getInboundSecret());
     }
 
     @Test

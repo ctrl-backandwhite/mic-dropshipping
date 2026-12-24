@@ -424,18 +424,18 @@ class BulkProductRulesTest {
 
     @Test
     void aNonIsoCountryRejectsTheRowBeforeRebuildingAnything() {
-        com.nx036.dropshipping.catalog.api.dto.in.BulkProductDtoIn fila = new com.nx036.dropshipping.catalog.api.dto.in.BulkProductDtoIn();
-        fila.setStockCountries(java.util.List.of("ES", "XX"));
+        com.nx036.dropshipping.catalog.api.dto.in.BulkProductDtoIn row = new com.nx036.dropshipping.catalog.api.dto.in.BulkProductDtoIn();
+        row.setStockCountries(java.util.List.of("ES", "XX"));
 
-        assertThatThrownBy(() -> BulkProductRules.assertStockCountries(fila))
+        assertThatThrownBy(() -> BulkProductRules.assertStockCountries(row))
                 .isInstanceOf(com.nx036.dropshipping.common.api.exception.ArgumentException.class);
     }
 
     @Test
     void withNoCountriesOrValidOnesTheRowPasses() {
-        com.nx036.dropshipping.catalog.api.dto.in.BulkProductDtoIn fila = new com.nx036.dropshipping.catalog.api.dto.in.BulkProductDtoIn();
-        BulkProductRules.assertStockCountries(fila);
-        fila.setStockCountries(java.util.List.of("es", "CN"));
-        BulkProductRules.assertStockCountries(fila);
+        com.nx036.dropshipping.catalog.api.dto.in.BulkProductDtoIn row = new com.nx036.dropshipping.catalog.api.dto.in.BulkProductDtoIn();
+        BulkProductRules.assertStockCountries(row);
+        row.setStockCountries(java.util.List.of("es", "CN"));
+        BulkProductRules.assertStockCountries(row);
     }
 }

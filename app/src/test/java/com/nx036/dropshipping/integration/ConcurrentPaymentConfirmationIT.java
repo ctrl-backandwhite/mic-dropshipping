@@ -50,11 +50,11 @@ class ConcurrentPaymentConfirmationIT extends OrderLifecycleSupport {
     @DisplayName("webhook y vuelta a la vez: un solo asiento (compra al proveedor, correo) y ninguna falla")
     void twoSimultaneousConfirmationsPostOnce() throws Exception {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
-        UUID orderId = unpaidOrder(compradorId, productId, 2);
+        UUID buyerId = createBuyerWithBalance();
+        UUID orderId = unpaidOrder(buyerId, productId, 2);
         // El pago externo (tarjeta, pasarela simulada) que el comprador abre al elegir pagar el pedido.
         UUID payoutId = paymentUseCase
-                .initiateOrderPayment(orderId, compradorId, PaymentMethod.CARD, UUID.randomUUID().toString()).getId();
+                .initiateOrderPayment(orderId, buyerId, PaymentMethod.CARD, UUID.randomUUID().toString()).getId();
 
         CountDownLatch inside = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -69,7 +69,7 @@ class ConcurrentPaymentConfirmationIT extends OrderLifecycleSupport {
             Future<?> webhook = pool.submit(() -> paymentUseCase.confirmSucceeded(payoutId,
                     Map.of("stripe_payment_intent", "pi_test_concurrente")));
             assertThat(inside.await(10, TimeUnit.SECONDS)).as("el webhook llegó a enviar el correo").isTrue();
-            Future<?> round = pool.submit(() -> paymentUseCase.confirmOrderPayment(compradorId, orderId, payoutId));
+            Future<?> round = pool.submit(() -> paymentUseCase.confirmOrderPayment(buyerId, orderId, payoutId));
 
             webhook.get(30, TimeUnit.SECONDS);
             release.countDown();

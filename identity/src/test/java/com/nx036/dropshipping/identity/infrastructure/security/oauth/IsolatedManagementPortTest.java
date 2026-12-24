@@ -43,8 +43,8 @@ class IsolatedManagementPortTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "   ", "0", "-1", "nueve mil", "9090a"})
     @DisplayName("cualquier valor que no sea un puerto válido significa «no hay puerto aparte»")
-    void whatIsNotAPortDoesNotIsolate(String valor) {
-        assertThat(resolves(valor)).as("con el valor «%s» NO puede haber cadena permisiva", valor).isZero();
+    void whatIsNotAPortDoesNotIsolate(String value) {
+        assertThat(resolves(value)).as("con el valor «%s» NO puede haber cadena permisiva", value).isZero();
     }
 
     @Test

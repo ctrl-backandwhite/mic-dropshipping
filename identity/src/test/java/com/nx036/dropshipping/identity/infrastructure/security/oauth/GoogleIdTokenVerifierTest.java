@@ -33,14 +33,14 @@ class GoogleIdTokenVerifierTest {
     private static final String TOKEN = "testigo-del-intento";
 
     /** Generar un par RSA cuesta ~0,7 s: se hace una vez por clase, no por prueba. */
-    private static final KeyPair FROM_GOOGLE = par();
-    private static final KeyPair FOREIGN = par();
+    private static final KeyPair FROM_GOOGLE = pair();
+    private static final KeyPair FOREIGN = pair();
 
     private final GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier(
             NimbusJwtDecoder.withPublicKey((RSAPublicKey) FROM_GOOGLE.getPublic()).build(), WEB_CLIENT,
             new ConsumedGoogleIdTokens(null));
 
-    private static KeyPair par() {
+    private static KeyPair pair() {
         try {
             KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
             generator.initialize(2048);
@@ -152,12 +152,12 @@ class GoogleIdTokenVerifierTest {
         // Mismo contenido con otra cabecera: el texto cambia, la credencial es la misma. Si el registro mirara el
         // texto, bastaría con reescribirlo para repetir el acceso.
         Instant now = Instant.now();
-        String primero = token(c -> c.issueTime(Date.from(now)).jwtID("jti-1"));
-        verifier.verify(primero, TOKEN);
+        String first = token(c -> c.issueTime(Date.from(now)).jwtID("jti-1"));
+        verifier.verify(first, TOKEN);
 
         String rewritten = sign(new JWSHeader.Builder(JWSAlgorithm.RS256).type(JOSEObjectType.JWT).build(),
                 c -> c.issueTime(Date.from(now)).jwtID("jti-1"));
-        assertThat(rewritten).isNotEqualTo(primero);
+        assertThat(rewritten).isNotEqualTo(first);
         reject(rewritten, TOKEN, ErrorCode.GOOGLE_TOKEN_INVALID);
     }
 

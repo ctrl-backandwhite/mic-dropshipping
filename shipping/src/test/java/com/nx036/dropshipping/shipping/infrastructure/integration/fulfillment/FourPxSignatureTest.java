@@ -268,13 +268,13 @@ class FourPxSignatureTest {
         }
     }
 
-    private static void set(Object destination, String campo, String valor) {
+    private static void set(Object destination, String field, String value) {
         try {
-            Field f = destination.getClass().getDeclaredField(campo);
+            Field f = destination.getClass().getDeclaredField(field);
             f.setAccessible(true);
-            f.set(destination, valor);
+            f.set(destination, value);
         } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("no se pudo inyectar " + campo, e);
+            throw new IllegalStateException("no se pudo inyectar " + field, e);
         }
     }
 }

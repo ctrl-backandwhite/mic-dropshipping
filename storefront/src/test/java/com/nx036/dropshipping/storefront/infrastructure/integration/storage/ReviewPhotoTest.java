@@ -106,7 +106,7 @@ class ReviewPhotoTest {
     @Test
     @DisplayName("una foto con demasiados megapíxeles se rechaza leyendo solo la cabecera")
     void tooManyPixels() {
-        when(compressor.dimensiones(any())).thenReturn(new int[]{9000, 9000});
+        when(compressor.dimensions(any())).thenReturn(new int[]{9000, 9000});
         assertThatThrownBy(() -> service.save(List.of(fakeJpeg(1000)))).isInstanceOfSatisfying(
                 ReviewImageException.class, e -> assertThat(e.getCode()).isEqualTo("REVIEW_IMAGE_INVALID"));
         verify(compressor, never()).reencode(any());
@@ -128,7 +128,7 @@ class ReviewPhotoTest {
     @Test
     @DisplayName("si la recodificación falla la foto se rechaza y no se sube el original")
     void reencodingFails() {
-        when(compressor.dimensiones(any())).thenReturn(new int[]{100, 100});
+        when(compressor.dimensions(any())).thenReturn(new int[]{100, 100});
         when(compressor.reencode(any())).thenThrow(new IllegalStateException("roto"));
         assertThatThrownBy(() -> service.save(List.of(fakeJpeg(1000)))).isInstanceOfSatisfying(
                 ReviewImageException.class, e -> assertThat(e.getCode()).isEqualTo("REVIEW_IMAGE_INVALID"));
@@ -138,7 +138,7 @@ class ReviewPhotoTest {
     @Test
     @DisplayName("si una de las cuatro es inválida no se sube NINGUNA")
     void allOrNothing() {
-        when(compressor.dimensiones(any())).thenReturn(new int[]{100, 100});
+        when(compressor.dimensions(any())).thenReturn(new int[]{100, 100});
         when(compressor.reencode(any()))
                 .thenReturn(new ImageCompressor.CompressedImage(new byte[]{1, 2, 3}, "webp", "image/webp", 100, 100));
         assertThatThrownBy(() -> service.save(List.of(fakeJpeg(500), TestPhotos.text("hola mundo!!"))))
@@ -149,7 +149,7 @@ class ReviewPhotoTest {
     @Test
     @DisplayName("cuatro fotos válidas: se recodifican y suben con la clave por hash, en orden")
     void happyPath() {
-        when(compressor.dimensiones(any())).thenReturn(new int[]{800, 600});
+        when(compressor.dimensions(any())).thenReturn(new int[]{800, 600});
         when(compressor.reencode(any()))
                 .thenReturn(new ImageCompressor.CompressedImage(new byte[]{1, 2, 3}, "webp", "image/webp", 800, 600));
         when(storage.upload(anyString(), any(), eq("image/webp"))).thenAnswer(i -> "https://cdn/" + i.getArgument(0));
@@ -179,7 +179,7 @@ class ReviewPhotoTest {
     @DisplayName("el tope por defecto admite una foto de 24 MP y rechaza una de 30 MP")
     void defaultPixelCap() {
         ReviewPhoto withDefaults = new ReviewPhoto(storage, compressor);
-        when(compressor.dimensiones(any())).thenReturn(new int[]{6000, 5000});
+        when(compressor.dimensions(any())).thenReturn(new int[]{6000, 5000});
         assertThatThrownBy(() -> withDefaults.save(List.of(fakeJpeg(1000)))).isInstanceOf(ReviewImageException.class);
         verify(compressor, never()).reencode(any());
     }
@@ -190,7 +190,7 @@ class ReviewPhotoTest {
         AtomicInteger inside = new AtomicInteger();
         AtomicInteger peak = new AtomicInteger();
         CountDownLatch releaser = new CountDownLatch(1);
-        when(compressor.dimensiones(any())).thenReturn(new int[]{100, 100});
+        when(compressor.dimensions(any())).thenReturn(new int[]{100, 100});
         when(compressor.reencode(any())).thenAnswer(call -> {
             peak.accumulateAndGet(inside.incrementAndGet(), Math::max);
             releaser.await(5, TimeUnit.SECONDS);

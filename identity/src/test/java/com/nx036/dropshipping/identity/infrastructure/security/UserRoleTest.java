@@ -26,9 +26,9 @@ class UserRoleTest {
      */
     @Test
     void createAdminUserDto_pattern_accepts_every_role() throws Exception {
-        String patron = CreateAdminUserDtoIn.class.getDeclaredField("role").getAnnotation(Pattern.class).regexp();
+        String pattern = CreateAdminUserDtoIn.class.getDeclaredField("role").getAnnotation(Pattern.class).regexp();
         for (UserRole role : UserRole.values()) {
-            assertThat(role.name()).as("el rol %s falta en el patrón %s", role, patron).matches(patron);
+            assertThat(role.name()).as("el rol %s falta en el patrón %s", role, pattern).matches(pattern);
         }
     }
 }

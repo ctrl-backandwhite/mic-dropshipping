@@ -668,12 +668,12 @@ class Cov05ProductMapperTest {
     @Test
     @DisplayName("un importe de cero o negativo no cuenta como subvención")
     void aZeroOrNegativeAmountDoesNotCount() {
-        ProductEntity cero = product();
-        cero.setShippingUserCny(BigDecimal.ZERO);
+        ProductEntity zero = product();
+        zero.setShippingUserCny(BigDecimal.ZERO);
         ProductEntity negative = product();
         negative.setShippingUserCny(new BigDecimal("-3"));
 
-        assertThat(mapper.toSummary(cero, "es").shippingCovered()).isFalse();
+        assertThat(mapper.toSummary(zero, "es").shippingCovered()).isFalse();
         assertThat(mapper.toSummary(negative, "es").shippingCovered()).isFalse();
     }
 

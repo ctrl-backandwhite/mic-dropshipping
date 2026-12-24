@@ -1039,7 +1039,7 @@ public class AffiliateProgramService implements ReferralProgram {
         }
         AffiliateEntity a = affiliateRepo.findById(affiliateId)
                 .orElseThrow(() -> new NotFoundException(PartnerErrorCode.AFFILIATE_NOT_FOUND));
-        BigDecimal anterior = a.getCommissionPercentOverride() != null
+        BigDecimal previous = a.getCommissionPercentOverride() != null
                 ? a.getCommissionPercentOverride()
                 : currentConfig().getDefaultPercent();
         a.setCommissionPercentOverride(percent);
@@ -1047,13 +1047,13 @@ public class AffiliateProgramService implements ReferralProgram {
         BigDecimal now = percent != null ? percent : currentConfig().getDefaultPercent();
         // Se avisa porque es dinero suyo: enterarse por el importe de la siguiente comisión es peor que
         // saberlo antes, y deja rastro de cuándo cambió.
-        if (a.getUser() != null && anterior.compareTo(now) != 0) {
+        if (a.getUser() != null && previous.compareTo(now) != 0) {
             notify(a.getUser().getId(), "AFFILIATE_COMMISSION_PERCENT", ServiceNoticeLabel.AFF_PERCENT_TITLE,
-                    ServiceNoticeLabel.AFF_PERCENT_BODY, Map.of("from", anterior.stripTrailingZeros().toPlainString(),
+                    ServiceNoticeLabel.AFF_PERCENT_BODY, Map.of("from", previous.stripTrailingZeros().toPlainString(),
                             "to", now.stripTrailingZeros().toPlainString()));
         }
         log.info("::> [AFFILIATE] Comisión de {} fijada a {} (antes {})", affiliateId,
-                percent != null ? percent + "%" : "la del programa", anterior);
+                percent != null ? percent + "%" : "la del programa", previous);
         return saved;
     }
 }

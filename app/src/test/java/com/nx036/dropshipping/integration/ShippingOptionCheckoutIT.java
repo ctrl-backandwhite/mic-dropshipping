@@ -147,13 +147,14 @@ class ShippingOptionCheckoutIT extends BaseIntegration {
         insertVat(COUNTRY, 2100);
 
         JsonNode cheap = quote(CHEAP_CHANNEL);
-        JsonNode cara = quote(EXPENSIVE_CHANNEL);
+        JsonNode expensive = quote(EXPENSIVE_CHANNEL);
 
         int cheapVat = textCents(cheap.get("taxFormatted").asText());
-        int expensiveVat = textCents(cara.get("taxFormatted").asText());
+        int expensiveVat = textCents(expensive.get("taxFormatted").asText());
         assertThat(cheapVat).isEqualTo(vatOf(UNIT_CENTS + CHEAP_FREIGHT));
         assertThat(expensiveVat).isEqualTo(vatOf(UNIT_CENTS + EXPENSIVE_FREIGHT));
-        assertThat(textCents(cara.get("totalFormatted").asText()) - textCents(cheap.get("totalFormatted").asText()))
+        assertThat(
+                textCents(expensive.get("totalFormatted").asText()) - textCents(cheap.get("totalFormatted").asText()))
                 .as("la diferencia de total es la del porte MÁS su impuesto")
                 .isEqualTo(EXPENSIVE_FREIGHT - CHEAP_FREIGHT + (expensiveVat - cheapVat));
     }
@@ -163,8 +164,8 @@ class ShippingOptionCheckoutIT extends BaseIntegration {
     void theOrderStoresTheChosenChannel() {
         JsonNode order = checkout(EXPENSIVE_CHANNEL);
 
-        assertThat(centimos(order, "shipping")).isEqualTo(EXPENSIVE_FREIGHT);
-        assertThat(centimos(order, "total")).isEqualTo(UNIT_CENTS + EXPENSIVE_FREIGHT);
+        assertThat(cents(order, "shipping")).isEqualTo(EXPENSIVE_FREIGHT);
+        assertThat(cents(order, "total")).isEqualTo(UNIT_CENTS + EXPENSIVE_FREIGHT);
         assertThat(savedChannel()).as("sin la columna, la guía saldría por un canal distinto del cotizado")
                 .isEqualTo(EXPENSIVE_CHANNEL);
     }
@@ -180,7 +181,7 @@ class ShippingOptionCheckoutIT extends BaseIntegration {
 
         JsonNode order = checkout("CNDWA");
 
-        assertThat(centimos(order, "shipping")).isEqualTo(CHEAP_FREIGHT);
+        assertThat(cents(order, "shipping")).isEqualTo(CHEAP_FREIGHT);
         assertThat(savedChannel()).isEqualTo(CHEAP_CHANNEL);
     }
 
@@ -189,7 +190,7 @@ class ShippingOptionCheckoutIT extends BaseIntegration {
     void withoutChoosingTheCheapestIsCharged() {
         JsonNode order = checkout(null);
 
-        assertThat(centimos(order, "shipping")).isEqualTo(CHEAP_FREIGHT);
+        assertThat(cents(order, "shipping")).isEqualTo(CHEAP_FREIGHT);
         assertThat(savedChannel()).isEqualTo(CHEAP_CHANNEL);
     }
 
@@ -201,9 +202,9 @@ class ShippingOptionCheckoutIT extends BaseIntegration {
         JsonNode previousOne = quote(EXPENSIVE_CHANNEL);
         JsonNode order = checkout(EXPENSIVE_CHANNEL);
 
-        assertThat(previousOne.get("amountUsdCents").asInt()).isEqualTo(centimos(order, "shipping"));
-        assertThat(textCents(previousOne.get("taxFormatted").asText())).isEqualTo(centimos(order, "tax"));
-        assertThat(textCents(previousOne.get("totalFormatted").asText())).isEqualTo(centimos(order, "total"));
+        assertThat(previousOne.get("amountUsdCents").asInt()).isEqualTo(cents(order, "shipping"));
+        assertThat(textCents(previousOne.get("taxFormatted").asText())).isEqualTo(cents(order, "tax"));
+        assertThat(textCents(previousOne.get("totalFormatted").asText())).isEqualTo(cents(order, "total"));
     }
 
     /** El 21% de una base, al céntimo y redondeando como el sistema (mitad hacia arriba). */
@@ -250,10 +251,10 @@ class ShippingOptionCheckoutIT extends BaseIntegration {
                 + " VALUES (?, ?, 'USER', true, 'es', now(), now())", id, email);
     }
 
-    private void creditWallet(UUID id, long centimos) {
+    private void creditWallet(UUID id, long cents) {
         jdbcTemplate.update("INSERT INTO wallet (id, user_id, balance_usd_cents, hold_usd_cents,"
                 + " currency_default, status, created_at, updated_at)"
-                + " VALUES (gen_random_uuid(), ?, ?, 0, 'USD', 'ACTIVE', now(), now())", id, centimos);
+                + " VALUES (gen_random_uuid(), ?, ?, 0, 'USD', 'ACTIVE', now(), now())", id, cents);
     }
 
     private UUID insertProduct(String basePrice) {
@@ -299,10 +300,10 @@ class ShippingOptionCheckoutIT extends BaseIntegration {
         }
     }
 
-    private static int centimos(JsonNode node, String campo) {
-        JsonNode valor = node.get(campo);
-        assertThat(valor).as("falta el campo monetario «%s» en la respuesta: %s", campo, node).isNotNull();
-        return valor.decimalValue().movePointRight(2).setScale(0, RoundingMode.HALF_UP).intValueExact();
+    private static int cents(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        assertThat(value).as("falta el campo monetario «%s» en la respuesta: %s", field, node).isNotNull();
+        return value.decimalValue().movePointRight(2).setScale(0, RoundingMode.HALF_UP).intValueExact();
     }
 
     /** Céntimos de un importe ya formateado por el backend ("$17.85"). */

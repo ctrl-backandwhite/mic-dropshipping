@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ChineseFreeIngestionIT extends BaseIntegration {
 
     private static final String FACTORY = "商丘市睢阳区时隅服装厂";
-    private static final String LATINA = "Shangqiu Suiyang Shiyu Garment Factory";
+    private static final String LATIN = "Shangqiu Suiyang Shiyu Garment Factory";
     private static final String TITLE_ZH = "儿童纯棉睡衣套装";
 
     @Autowired
@@ -59,8 +59,8 @@ class ChineseFreeIngestionIT extends BaseIntegration {
 
         Map<String, Object> product = jdbcTemplate.queryForMap("SELECT p.brand, p.ship_from, s.name, s.name_zh "
                 + "FROM product p JOIN supplier s ON s.id = p.supplier_id WHERE p.external_id = 'BULK-SUCIO'");
-        assertThat(product).containsEntry("brand", LATINA).containsEntry("ship_from", "Jinhua, Zhejiang")
-                .containsEntry("name", LATINA).containsEntry("name_zh", FACTORY);
+        assertThat(product).containsEntry("brand", LATIN).containsEntry("ship_from", "Jinhua, Zhejiang")
+                .containsEntry("name", LATIN).containsEntry("name_zh", FACTORY);
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM supplier", Integer.class)).isEqualTo(1);
 
         Map<String, Object> china = jdbcTemplate.queryForMap("SELECT t.title, t.short_description, t.description, "

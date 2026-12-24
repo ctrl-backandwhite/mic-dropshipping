@@ -38,7 +38,7 @@ import static org.mockito.Mockito.when;
  */
 class CategoryRuleReachesSubcategoriesTest {
 
-    private static final BigDecimal COSTE = new BigDecimal("10");
+    private static final BigDecimal COST = new BigDecimal("10");
 
     // Árbol: moda › calzado › {zapatillas, botas}
     private final UUID fashion = UUID.randomUUID();
@@ -49,7 +49,7 @@ class CategoryRuleReachesSubcategoriesTest {
     private final PriceRuleRepository rules = mock(PriceRuleRepository.class);
     private final CategoryRepository categories = mock(CategoryRepository.class);
     private final List<Object[]> tree = new ArrayList<>(
-            List.of(fila(fashion, null), fila(footwear, fashion), fila(sneakers, footwear), fila(boots, footwear)));
+            List.of(row(fashion, null), row(footwear, fashion), row(sneakers, footwear), row(boots, footwear)));
 
     @AfterEach
     void clearsTheCountry() {
@@ -64,8 +64,8 @@ class CategoryRuleReachesSubcategoriesTest {
                 mock(CrossReplicaPriceInvalidation.class), categories);
     }
 
-    private static Object[] fila(UUID id, UUID padre) {
-        return new Object[]{id, padre};
+    private static Object[] row(UUID id, UUID parent) {
+        return new Object[]{id, parent};
     }
 
     private static PriceRuleEntity rule(PriceRuleScope scope, UUID scopeId, String pct) {
@@ -87,7 +87,7 @@ class CategoryRuleReachesSubcategoriesTest {
     }
 
     private static BigDecimal pct(MarginService s, ProductEntity p) {
-        return s.apply(COSTE, p, null).appliedPercentage();
+        return s.apply(COST, p, null).appliedPercentage();
     }
 
     @Test
@@ -111,11 +111,11 @@ class CategoryRuleReachesSubcategoriesTest {
     @Test
     @DisplayName("el nivel manda sobre la posición: la regla más cercana gana aunque esté más abajo en la lista")
     void theLevelWinsOverThePosition() {
-        PriceRuleEntity padre = rule(PriceRuleScope.CATEGORY, fashion, "100");
-        padre.setPosition(0);
+        PriceRuleEntity parent = rule(PriceRuleScope.CATEGORY, fashion, "100");
+        parent.setPosition(0);
         PriceRuleEntity child = rule(PriceRuleScope.CATEGORY, sneakers, "60");
         child.setPosition(99);
-        MarginService s = service(padre, child);
+        MarginService s = service(parent, child);
 
         assertThat(pct(s, product(sneakers))).isEqualByComparingTo("60");
     }
@@ -170,7 +170,7 @@ class CategoryRuleReachesSubcategoriesTest {
     @DisplayName("un ciclo en los datos del árbol no cuelga el cálculo del precio")
     void aCycleDoesNotHang() {
         // Un padre mal metido a mano (calzado ← zapatillas ← calzado) colgaría cada ficha del catálogo.
-        tree.set(1, fila(footwear, sneakers));
+        tree.set(1, row(footwear, sneakers));
         MarginService s = service(rule(PriceRuleScope.GLOBAL, null, "30"));
 
         assertThat(pct(s, product(sneakers))).isEqualByComparingTo("30");
@@ -180,12 +180,12 @@ class CategoryRuleReachesSubcategoriesTest {
     @DisplayName("si una categoría cambia de padre, tras recargar manda el padre nuevo")
     void theTreeIsReloaded() {
         UUID household = UUID.randomUUID();
-        tree.add(fila(household, null));
+        tree.add(row(household, null));
         MarginService s = service(rule(PriceRuleScope.CATEGORY, fashion, "100"),
                 rule(PriceRuleScope.CATEGORY, household, "50"));
         assertThat(pct(s, product(boots))).isEqualByComparingTo("100");
 
-        tree.set(1, fila(footwear, household));
+        tree.set(1, row(footwear, household));
         s.invalidateCache();
 
         assertThat(pct(s, product(boots))).isEqualByComparingTo("50");

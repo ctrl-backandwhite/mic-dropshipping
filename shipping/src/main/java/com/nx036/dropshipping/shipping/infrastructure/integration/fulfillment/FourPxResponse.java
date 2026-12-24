@@ -46,12 +46,12 @@ public record FourPxResponse(boolean ok, String result, String msg, List<FourPxR
         String result = envelope.path("result").asText("");
         boolean ok = "1".equals(result);
         String msg = envelope.path("msg").asText("");
-        List<Error> errores = new ArrayList<>();
+        List<Error> errors = new ArrayList<>();
         for (JsonNode node : envelope.path("errors")) {
-            errores.add(new Error(node.path("error_code").asText(""), node.path("error_msg").asText(""),
+            errors.add(new Error(node.path("error_code").asText(""), node.path("error_msg").asText(""),
                     node.path("reference_code").asText("")));
         }
-        return new FourPxResponse(ok, result, msg, List.copyOf(errores), normalizeData(envelope.get("data"), json));
+        return new FourPxResponse(ok, result, msg, List.copyOf(errors), normalizeData(envelope.get("data"), json));
     }
 
     private static JsonNode normalizeData(JsonNode data, ObjectMapper json) {

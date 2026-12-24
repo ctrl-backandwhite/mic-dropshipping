@@ -515,14 +515,14 @@ class OrderUseCaseImplTest {
                 .builder().id(paymentId).status(com.nx036.dropshipping.orders.domain.enums.PaymentStatus.REFUNDED)
                 .provider("stripe").method(com.nx036.dropshipping.orders.domain.enums.PaymentMethod.CARD)
                 .settlementCurrency("EUR").build();
-        com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity comprador = new com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity();
-        comprador.setEmail("comprador@example.com");
-        comprador.setLanguage("es");
+        com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity orderBuyer = new com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity();
+        orderBuyer.setEmail("comprador@example.com");
+        orderBuyer.setLanguage("es");
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
         // Primero el pago está cobrado; tras el reembolso en el proveedor, ya figura reembolsado.
         when(paymentUseCase.listOrderPayments(id)).thenReturn(List.of(charged)).thenReturn(List.of(refunded));
-        when(userRepository.findById(buyer)).thenReturn(Optional.of(comprador));
+        when(userRepository.findById(buyer)).thenReturn(Optional.of(orderBuyer));
 
         orderUseCase.cancelOrder(id);
 
@@ -540,14 +540,14 @@ class OrderUseCaseImplTest {
         Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).orderNumber("NX-20").totalCents(1000)
                 .currency("USD").build();
         order.setId(id);
-        com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity comprador = new com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity();
-        comprador.setEmail("comprador@example.com");
-        comprador.setLanguage("es");
+        com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity orderBuyer = new com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity();
+        orderBuyer.setEmail("comprador@example.com");
+        orderBuyer.setLanguage("es");
         when(orderChargeService.paidWithBalance(id)).thenReturn(true);
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
         when(paymentUseCase.listOrderPayments(id)).thenReturn(List.of());
-        when(userRepository.findById(buyer)).thenReturn(Optional.of(comprador));
+        when(userRepository.findById(buyer)).thenReturn(Optional.of(orderBuyer));
         org.mockito.Mockito.doThrow(new IllegalStateException("buzon caido")).when(notificationUseCase)
                 .orderRefunded(any(), any(), any(), any());
 

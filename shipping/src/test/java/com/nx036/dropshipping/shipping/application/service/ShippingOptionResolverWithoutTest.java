@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ShippingOptionResolverWithoutTest {
 
     private static final ShippingOption CHEAP = new ShippingOption("QC", "Standard", 400, 15, 17, "FOURPX");
-    private static final ShippingOption CARA = new ShippingOption("THPHR", "Global", 700, 5, 25, "YUNEXPRESS");
+    private static final ShippingOption EXPENSIVE = new ShippingOption("THPHR", "Global", 700, 5, 25, "YUNEXPRESS");
 
     private static ShippingQuote quote(ShippingOption... options) {
         return new ShippingQuote(true, "RS", 400, "4PX", "4PX", 15, 17, "EU", List.of(options));
@@ -24,13 +24,13 @@ class ShippingOptionResolverWithoutTest {
     void whenTheCheapOneIsRemovedTheNextOnePrevails() {
         // Si la cabecera siguiera siendo la de la opción retirada, el resumen cobraría un porte que ya
         // no se ofrece.
-        ShippingQuote remaining = ShippingOptionResolver.without(quote(CHEAP, CARA), List.of(CHEAP));
+        ShippingQuote remaining = ShippingOptionResolver.without(quote(CHEAP, EXPENSIVE), List.of(CHEAP));
 
-        assertThat(remaining.options()).containsExactly(CARA);
+        assertThat(remaining.options()).containsExactly(EXPENSIVE);
         assertThat(remaining.amountUsdCents()).isEqualTo(700);
         assertThat(remaining.etaMinDays()).isEqualTo(5);
         assertThat(ShippingOptionResolver.resolve(remaining, "QC", null)).as("la retirada ya no se puede elegir")
-                .isEqualTo(CARA);
+                .isEqualTo(EXPENSIVE);
     }
 
     @Test
@@ -46,7 +46,7 @@ class ShippingOptionResolverWithoutTest {
     @Test
     @DisplayName("sin nada que retirar, la cotización no se toca")
     void withoutRemovalsNothingChanges() {
-        ShippingQuote original = quote(CHEAP, CARA);
+        ShippingQuote original = quote(CHEAP, EXPENSIVE);
 
         assertThat(ShippingOptionResolver.without(original, List.of())).isSameAs(original);
         assertThat(ShippingOptionResolver.without(original, null)).isSameAs(original);

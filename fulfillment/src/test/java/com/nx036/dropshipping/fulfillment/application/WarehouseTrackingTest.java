@@ -111,10 +111,10 @@ class WarehouseTrackingTest {
         return new WarehouseOrderStatus(e, e == null ? "9" : e.code(), arrivals, packed, outbound, incidents, 1750L);
     }
 
-    private static Map<String, Instant> arrivals(Object... pares) {
+    private static Map<String, Instant> arrivals(Object... pairs) {
         Map<String, Instant> m = new LinkedHashMap<>();
-        for (int i = 0; i < pares.length; i += 2) {
-            m.put((String) pares[i], (Instant) pares[i + 1]);
+        for (int i = 0; i < pairs.length; i += 2) {
+            m.put((String) pairs[i], (Instant) pairs[i + 1]);
         }
         return m;
     }
@@ -331,9 +331,9 @@ class WarehouseTrackingTest {
         when(client.queryOrder("OTRA")).thenThrow(new IllegalStateException("bug inesperado"));
         theWarehouseResponds(status(WarehouseStatus.EN_REVISION, arrivals("SF1", null), null, null, List.of()));
 
-        int vistas = service.trackOrders();
+        int views = service.trackOrders();
 
-        assertThat(vistas).isEqualTo(1);
+        assertThat(views).isEqualTo(1);
         assertThat(reg.getCheckedAt()).isNotNull();
     }
 

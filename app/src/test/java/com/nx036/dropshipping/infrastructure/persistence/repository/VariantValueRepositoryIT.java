@@ -136,7 +136,7 @@ class VariantValueRepositoryIT extends PersistenceITBase {
         Instant cutoff = Instant.parse("2026-09-18T11:55:00Z");
         VariantValueEntity oldOne = values.save(value("roja", "https://src/r.jpg", null, oneHourAgo));
         VariantValueEntity recent = values.save(value("azul", "https://src/a.jpg", null, justNow));
-        VariantValueEntity sana = values.save(value("verde", "https://src/v.jpg", null, null));
+        VariantValueEntity healthy = values.save(value("verde", "https://src/v.jpg", null, null));
 
         int touched = values.requeueFailed(cutoff, 100);
 
@@ -146,7 +146,7 @@ class VariantValueRepositoryIT extends PersistenceITBase {
         assertThat(values.findById(recent.getId()).orElseThrow().getImageMirrorFailedAt())
                 .as("lo que acaba de fallar espera su turno: reintentarlo ya repetiría la avalancha")
                 .isEqualTo(justNow);
-        assertThat(values.findById(sana.getId()).orElseThrow().getImageMirrorFailedAt()).isNull();
+        assertThat(values.findById(healthy.getId()).orElseThrow().getImageMirrorFailedAt()).isNull();
     }
 
     /** El tope existe para no reencolar decenas de miles de golpe, que es lo que tumbó el espejado. */

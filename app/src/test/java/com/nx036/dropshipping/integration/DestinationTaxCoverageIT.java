@@ -118,12 +118,12 @@ class DestinationTaxCoverageIT extends PersistenceITBase {
         // está entre ellas y viaja como país en carrier_shipping_zone, así que rateBpsFor('PR') cae
         // directo a country_tax_rate. Si algún día se añade PR como región de US, esta prueba avisa de que
         // hay dos sitios donde mirar el mismo impuesto.
-        Integer comoRegion = jdbcTemplate.queryForObject(
+        Integer asRegion = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM country_region WHERE country_code = 'US' AND region_code = 'PR'", Integer.class);
         Integer asCountry = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM carrier_shipping_zone WHERE country_code = 'PR' AND enabled", Integer.class);
 
-        assertThat(comoRegion).isZero();
+        assertThat(asRegion).isZero();
         assertThat(asCountry).isEqualTo(1);
         assertThat(rateOf("PR")).as("IVU 10,5% estatal + 1% municipal").isEqualTo(1150);
     }

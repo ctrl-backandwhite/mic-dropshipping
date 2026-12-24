@@ -72,14 +72,14 @@ class YunExpressLimitPerChannelTest {
         ReflectionTestUtils.setField(limits, "maxParcelWeightGramsGlobal", 2000);
         ReflectionTestUtils.setField(limits, "volumetricDivisorGlobal", 6000);
 
-        fila(CLOTHING, "*", 30000, 0, 0);
-        fila(CLOTHING, "DK", 15000, 0, 0);
-        fila(CLOTHING, "US", 30000, 0, 30);
-        fila(GENERAL_CARGO, "*", 30000, 8000, 0);
+        row(CLOTHING, "*", 30000, 0, 0);
+        row(CLOTHING, "DK", 15000, 0, 0);
+        row(CLOTHING, "US", 30000, 0, 30);
+        row(GENERAL_CARGO, "*", 30000, 8000, 0);
     }
 
     /** Una fila de {@code carrier_channel_limit} tal y como la deja la migración v145. */
-    private void fila(String channel, String country, int maxWeight, int divisor, int minChargeable) {
+    private void row(String channel, String country, int maxWeight, int divisor, int minChargeable) {
         CarrierChannelLimitEntity e = new CarrierChannelLimitEntity();
         e.setChannelCode(channel);
         e.setCountryCode(country);
@@ -172,27 +172,27 @@ class YunExpressLimitPerChannelTest {
     // ─────────────────────────────────────────────────── peso volumétrico
 
     /** Chaqueta voluminosa: 38 × 30 × 10 cm = 11.400 cm³ y 800 g reales. */
-    private static final ParcelSpec CHAQUETA = new ParcelSpec(800, 380, 300, 100, false);
+    private static final ParcelSpec JACKET = new ParcelSpec(800, 380, 300, 100, false);
 
     @Test
     @DisplayName("la línea de ropa NO aplica peso volumétrico: factura el peso real")
     void theClothingLineDoesNotApplyVolumetric() {
         // «所有国家：包裹实际重量不计材积». Con el divisor global de 6000 se habrían facturado 1.900 g:
         // 1.100 g de más por bulto que el transportista no cobra y el cliente sí pagaba.
-        assertThat(service().chargeableWeightGrams(CHAQUETA, CLOTHING, "ES")).isEqualTo(800);
+        assertThat(service().chargeableWeightGrams(JACKET, CLOTHING, "ES")).isEqualTo(800);
     }
 
     @Test
     @DisplayName("la línea de carga general sí lo aplica, y divide entre 8000")
     void theGeneralCargoLineDividesBy8000() {
         // 11.400 / 8000 = 1,425 kg. Con el divisor de 6000 saldrían 1,9 kg.
-        assertThat(service().chargeableWeightGrams(CHAQUETA, GENERAL_CARGO, "ES")).isEqualTo(1425);
+        assertThat(service().chargeableWeightGrams(JACKET, GENERAL_CARGO, "ES")).isEqualTo(1425);
     }
 
     @Test
     @DisplayName("el canal del sandbox conserva el divisor de la configuración")
     void theSandboxChannelKeepsTheConfiguredDivisor() {
-        assertThat(service().chargeableWeightGrams(CHAQUETA, SANDBOX, "ES")).isEqualTo(1900);
+        assertThat(service().chargeableWeightGrams(JACKET, SANDBOX, "ES")).isEqualTo(1900);
     }
 
     @Test

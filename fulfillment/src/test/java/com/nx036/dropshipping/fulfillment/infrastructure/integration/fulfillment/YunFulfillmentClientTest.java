@@ -346,7 +346,7 @@ class YunFulfillmentClientTest {
         assertThat(e.departedAt()).isNull();
         assertThat(e.incidents()).isEmpty();
         // Qué se rompe: sumar la tarifa en dólares como si fueran yuanes inflaría el coste del almacén.
-        assertThat(e.costeCnyCents()).isEqualTo(1750L);
+        assertThat(e.costCnyCents()).isEqualTo(1750L);
     }
 
     @Test

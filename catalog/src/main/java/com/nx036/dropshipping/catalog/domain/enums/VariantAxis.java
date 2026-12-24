@@ -47,11 +47,11 @@ public enum VariantAxis {
     FORMATO_PRODUCTO("Formato del producto", "产品规格");
 
     private final String canonical;
-    private final String[] enChino;
+    private final String[] inChinese;
 
-    VariantAxis(String canonical, String... enChino) {
+    VariantAxis(String canonical, String... inChinese) {
         this.canonical = canonical;
-        this.enChino = enChino;
+        this.inChinese = inChinese;
     }
 
     public String canonical() {
@@ -70,7 +70,7 @@ public enum VariantAxis {
             return Optional.empty();
         }
         String cleaned = nameZh.trim();
-        return Arrays.stream(values()).filter(axis -> Arrays.stream(axis.enChino).anyMatch(cleaned::equals))
+        return Arrays.stream(values()).filter(axis -> Arrays.stream(axis.inChinese).anyMatch(cleaned::equals))
                 .map(VariantAxis::canonical).findFirst();
     }
 }

@@ -270,12 +270,12 @@ public class PackOrderExportService {
             issues.add(new PackOrderIssue(order.getId(), order.getOrderNumber(), mismatch));
             return null;
         }
-        Set<UUID> enCola = new LinkedHashSet<>();
-        queue.forEach(p -> enCola.add(p.getId()));
+        Set<UUID> queued = new LinkedHashSet<>();
+        queue.forEach(p -> queued.add(p.getId()));
         Map<UUID, String> labels = lineLabels(order);
         List<ReadyGroup> groups = new ArrayList<>();
         for (Group g : DispatchGroups.group(inForceOnes, linePurchase, parcels)) {
-            if (g.purchases().stream().noneMatch(p -> enCola.contains(p.getId()))) {
+            if (g.purchases().stream().noneMatch(p -> queued.contains(p.getId()))) {
                 // Nada pendiente en este grupo: ya se registró o se volcó, y no hay nada que decir.
                 continue;
             }
@@ -283,7 +283,7 @@ public class PackOrderExportService {
                     skipBlockedByRegistration, issues)) {
                 continue;
             }
-            List<String> problems = validateGroup(g, enCola);
+            List<String> problems = validateGroup(g, queued);
             if (!problems.isEmpty()) {
                 problems.forEach(r -> issues.add(new PackOrderIssue(order.getId(), order.getOrderNumber(), r)));
                 continue;
@@ -353,7 +353,7 @@ public class PackOrderExportService {
     }
 
     /** Lo que el almacén rechazaría de UN grupo de salida, todo junto para que el admin lo arregle de una vez. */
-    private List<String> validateGroup(Group g, Set<UUID> enCola) {
+    private List<String> validateGroup(Group g, Set<UUID> queued) {
         List<String> problems = new ArrayList<>();
         String purchases = g.purchases().stream().map(p -> p.getId().toString()).reduce((a, b) -> a + ", " + b)
                 .orElse("");
@@ -367,7 +367,7 @@ public class PackOrderExportService {
             return problems;
         }
         for (SupplierPurchaseEntity p : g.purchases()) {
-            if (!enCola.contains(p.getId())) {
+            if (!queued.contains(p.getId())) {
                 problems.add(FulfillmentMessage.GROUP_HALF_REGISTERED.of(LocaleHolder.get(), p.getId()));
             }
         }

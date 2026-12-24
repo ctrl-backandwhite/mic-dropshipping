@@ -201,15 +201,15 @@ class CatalogBusAnnouncementTest {
     /** «Cambiados desde el anuncio» respeta el tope y avisa de que queda más para repetir la llamada. */
     @Test
     void reannouncingChangedRespectsTheCapAndSaysMoreRemain() {
-        List<UUID> tres = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
-        when(productJpaRepository.verifiedIdsChangedSinceAnnouncement(any())).thenReturn(tres);
+        List<UUID> three = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        when(productJpaRepository.verifiedIdsChangedSinceAnnouncement(any())).thenReturn(three);
         when(productJpaRepository.markForAnnouncementByIds(any())).thenReturn(2);
 
         ReannouncementView r = useCase.reannounceToBus(null, true, 2);
 
         assertThat(r.marcados()).isEqualTo(2);
         assertThat(r.quedanMas()).isTrue();
-        verify(productJpaRepository).markForAnnouncementByIds(tres.subList(0, 2));
+        verify(productJpaRepository).markForAnnouncementByIds(three.subList(0, 2));
     }
 
     // ────────────────────────────────────────────── el panel de anuncios fallidos
@@ -228,10 +228,10 @@ class CatalogBusAnnouncementTest {
                 List.of(BusAnnouncementStatus.FALLIDO, BusAnnouncementStatus.RECHAZADO_EN_DESTINO)))
                 .thenReturn(List.of(failed, rejected));
 
-        List<FailedBusAnnouncementView> vista = useCase.failedBusAnnouncements();
+        List<FailedBusAnnouncementView> view = useCase.failedBusAnnouncements();
 
-        assertThat(vista).extracting(FailedBusAnnouncementView::estado).containsExactly("FALLIDO",
+        assertThat(view).extracting(FailedBusAnnouncementView::estado).containsExactly("FALLIDO",
                 "RECHAZADO_EN_DESTINO");
-        assertThat(vista.get(0).error()).startsWith("ADUANA_INCOMPLETA");
+        assertThat(view.get(0).error()).startsWith("ADUANA_INCOMPLETA");
     }
 }

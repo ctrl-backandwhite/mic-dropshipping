@@ -97,10 +97,10 @@ class FullJourneyOverBusIT extends BaseIntegration {
         destinationProduct = catalog.createProductManual(oldOne);
 
         // Lo que nace en PRO y no existe en PRE: una reseña de un comprador, un listado y una señal.
-        UUID comprador = UUID.randomUUID();
+        UUID buyer = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO users (id, email, role, active, created_at, updated_at, google_linked, "
                 + "marketing_opt_out, free_trial_used) VALUES (?, 'bus@nx036.test', 'USER', true, now(), now(), false, "
-                + "false, false)", comprador);
+                + "false, false)", buyer);
         jdbcTemplate.update(
                 "INSERT INTO product_review (id, product_id, rating, body, source, language) "
                         + "VALUES (gen_random_uuid(), ?, 4, 'reseña de un comprador', 'CUSTOMER', 'es')",
@@ -111,7 +111,7 @@ class FullJourneyOverBusIT extends BaseIntegration {
                 + "FROM product_review WHERE product_id = ? AND source = 'CUSTOMER'", destinationProduct);
         UUID store = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO user_shop_connection (id, user_id, platform, shop_handle) "
-                + "VALUES (?, ?, 'shopify', 'mi-tienda')", store, comprador);
+                + "VALUES (?, ?, 'shopify', 'mi-tienda')", store, buyer);
         jdbcTemplate.update("INSERT INTO shop_product_listing (id, user_shop_connection_id, product_id, status) "
                 + "VALUES (gen_random_uuid(), ?, ?, 'LISTED')", store, destinationProduct);
         jdbcTemplate.update("INSERT INTO trend_signal (id, product_id, source, signal_type, value) "
@@ -121,9 +121,9 @@ class FullJourneyOverBusIT extends BaseIntegration {
     @Test
     @DisplayName("La réplica es fiel campo a campo y lo que nace en destino sobrevive")
     void fullJourney() throws Exception {
-        ProductEntity origen = productVerifiedInPre();
-        BulkProductDtoIn sheet = exporter.toBulk(origen, List.of(), List.of(), List.of(),
-                List.of(sourceReview(origen)));
+        ProductEntity source = productVerifiedInPre();
+        BulkProductDtoIn sheet = exporter.toBulk(source, List.of(), List.of(), List.of(),
+                List.of(sourceReview(source)));
         // Serializa y deserializa EXACTAMENTE como lo hace el bus: texto plano.
         String message = BUS.writeValueAsString(CertifiedProduct.de(sheet));
 
@@ -133,15 +133,15 @@ class FullJourneyOverBusIT extends BaseIntegration {
         Map<String, Object> p = jdbcTemplate.queryForMap("SELECT p.*, c.slug AS categoria FROM product p "
                 + "JOIN category c ON c.id = p.category_id WHERE p.external_id = ?", EXTERNAL_ID);
         assertThat(p.get("id")).isEqualTo(destinationProduct); // se actualiza en sitio: mismo id
-        assertThat(p.get("hs_code")).isEqualTo(origen.getHsCode());
+        assertThat(p.get("hs_code")).isEqualTo(source.getHsCode());
         // NONE explícito de origen frente a un perfil de categoría CON batería: manda lo recibido.
         assertThat(p.get("battery_type")).isEqualTo("NONE");
         assertThat(p.get("country_of_origin")).isEqualTo("CN");
-        assertThat(p.get("customs_material")).isEqualTo(origen.getCustomsMaterial());
+        assertThat(p.get("customs_material")).isEqualTo(source.getCustomsMaterial());
         // Uso vacío en origen: queda vacío en destino, no el del perfil ni el viejo.
         assertThat(p.get("customs_usage")).isNull();
-        assertThat(p.get("weight_grams")).isEqualTo(origen.getWeightGrams());
-        assertThat(p.get("package_weight_grams")).isEqualTo(origen.getPackageWeightGrams());
+        assertThat(p.get("weight_grams")).isEqualTo(source.getWeightGrams());
+        assertThat(p.get("package_weight_grams")).isEqualTo(source.getPackageWeightGrams());
         assertThat(p.get("categoria")).isEqualTo("cat-a");
         assertThat(p.get("status")).isEqualTo("ACTIVE");
         assertThat(p.get("verified")).isEqualTo(true);
@@ -153,14 +153,14 @@ class FullJourneyOverBusIT extends BaseIntegration {
         assertThat(variants).hasSize(3);
         Map<String, Object> red = byColor(variants, "Rojo");
         Map<String, Object> blue = byColor(variants, "Azul");
-        Map<String, Object> verde = byColor(variants, "Verde");
+        Map<String, Object> green = byColor(variants, "Verde");
         assertThat(red.get("weight_grams")).isEqualTo(120);
         assertThat(red.get("active")).isEqualTo(true);
         assertThat(blue.get("weight_grams")).isEqualTo(130);
         // Inactiva en origen: inactiva en destino (antes llegaba activa).
         assertThat(blue.get("active")).isEqualTo(false);
-        assertThat(verde.get("weight_grams")).isEqualTo(140);
-        assertThat(verde.get("active")).isEqualTo(true);
+        assertThat(green.get("weight_grams")).isEqualTo(140);
+        assertThat(green.get("active")).isEqualTo(true);
         // El id de la variante que ya existía (Rojo/M, sin SKU) se conserva: un carrito o un pedido que
         // apuntara a ella sigue apuntándola.
         assertThat(red.get("id")).isEqualTo(previousVariantId);
@@ -181,9 +181,9 @@ class FullJourneyOverBusIT extends BaseIntegration {
     @Test
     @DisplayName("Una ficha sin partida no nace ACTIVE en destino y no toca lo que ya había")
     void incompleteSheetTouchesNothing() throws Exception {
-        ProductEntity origen = productVerifiedInPre();
-        origen.setHsCode(null);
-        BulkProductDtoIn sheet = exporter.toBulk(origen, List.of(), List.of(), List.of(), List.of());
+        ProductEntity source = productVerifiedInPre();
+        source.setHsCode(null);
+        BulkProductDtoIn sheet = exporter.toBulk(source, List.of(), List.of(), List.of(), List.of());
         String message = BUS.writeValueAsString(CertifiedProduct.de(sheet));
         when(busMock.send(anyString(), anyString(), any())).thenReturn(CompletableFuture.completedFuture(null));
 
@@ -199,9 +199,9 @@ class FullJourneyOverBusIT extends BaseIntegration {
     @Test
     @DisplayName("Una categoría que no existe en destino no se descarta: el mensaje se reintenta")
     void missingCategoryIsRetried() throws Exception {
-        ProductEntity origen = productVerifiedInPre();
-        origen.getCategory().setSlug("no-existe");
-        BulkProductDtoIn sheet = exporter.toBulk(origen, List.of(), List.of(), List.of(), List.of());
+        ProductEntity source = productVerifiedInPre();
+        source.getCategory().setSlug("no-existe");
+        BulkProductDtoIn sheet = exporter.toBulk(source, List.of(), List.of(), List.of(), List.of());
         String message = BUS.writeValueAsString(CertifiedProduct.de(sheet));
         CatalogBusConsumer consumer = new CatalogBusConsumer(catalog, categories, products, busMock);
 
@@ -289,8 +289,8 @@ class FullJourneyOverBusIT extends BaseIntegration {
                 .orElseThrow(() -> new AssertionError("falta la variante " + color + ": " + variants));
     }
 
-    private int count(String tabla, String condition) {
-        return jdbcTemplate.queryForObject("SELECT count(*) FROM " + tabla + " WHERE product_id = ? AND " + condition,
+    private int count(String table, String condition) {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM " + table + " WHERE product_id = ? AND " + condition,
                 Integer.class, destinationProduct);
     }
 

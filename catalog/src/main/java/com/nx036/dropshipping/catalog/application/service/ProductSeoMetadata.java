@@ -87,7 +87,7 @@ public final class ProductSeoMetadata {
      * del raspado.
      */
     private static boolean needsRegenerating(String current, boolean zh) {
-        return !has(current) || (zh ? !ChineseProductSheetText.esUtil(current) : hasCjk(current));
+        return !has(current) || (zh ? !ChineseProductSheetText.isUseful(current) : hasCjk(current));
     }
 
     /**

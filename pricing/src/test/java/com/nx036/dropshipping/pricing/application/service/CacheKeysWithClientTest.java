@@ -51,8 +51,8 @@ class CacheKeysWithClientTest {
     @DisplayName("la clave de la ficha, por slug y por id, cambia entre la app y la web")
     void productSheetKey() throws NoSuchMethodException {
         for (String method : new String[]{"getProductBySlug", "getProductById"}) {
-            Class<?> primero = method.endsWith("Slug") ? String.class : UUID.class;
-            String expression = CatalogUseCaseImpl.class.getMethod(method, primero, String.class)
+            Class<?> first = method.endsWith("Slug") ? String.class : UUID.class;
+            String expression = CatalogUseCaseImpl.class.getMethod(method, first, String.class)
                     .getAnnotation(Cacheable.class).key();
             StandardEvaluationContext context = new StandardEvaluationContext();
             context.setVariable(method.endsWith("Slug") ? "slug" : "id",

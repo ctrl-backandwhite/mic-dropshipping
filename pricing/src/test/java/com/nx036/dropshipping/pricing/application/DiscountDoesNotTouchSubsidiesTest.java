@@ -114,11 +114,11 @@ class DiscountDoesNotTouchSubsidiesTest {
         assertThat(price.displayAmount()).isEqualByComparingTo("10.50");
     }
 
-    private static ProductEntity product(BigDecimal coste, BigDecimal shippingSubsidy, BigDecimal dutySubsidy) {
-        ProductEntity p = ProductEntity.builder().source("1688").externalId("X").basePrice(coste).currency("CNY")
+    private static ProductEntity product(BigDecimal cost, BigDecimal shippingSubsidy, BigDecimal dutySubsidy) {
+        ProductEntity p = ProductEntity.builder().source("1688").externalId("X").basePrice(cost).currency("CNY")
                 .internalMarginPct(new BigDecimal("50")).surchargePct(BigDecimal.ZERO).shippingUserCny(shippingSubsidy)
                 .dutyUserEur(dutySubsidy).build();
-        ProductVariantEntity v = ProductVariantEntity.builder().product(p).sku("SKU-1").price(coste).stock(5)
+        ProductVariantEntity v = ProductVariantEntity.builder().product(p).sku("SKU-1").price(cost).stock(5)
                 .options(Map.of()).active(true).build();
         p.setVariants(List.of(v));
         return p;

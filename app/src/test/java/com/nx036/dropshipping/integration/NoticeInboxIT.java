@@ -23,12 +23,12 @@ class NoticeInboxIT extends BaseIntegration {
     @Autowired
     NotificationRepository notices;
 
-    private UUID yo;
+    private UUID me;
     private UUID other;
 
     @BeforeEach
     void users() {
-        yo = createUser();
+        me = createUser();
         other = createUser();
     }
 
@@ -55,22 +55,22 @@ class NoticeInboxIT extends BaseIntegration {
 
     private int titled(String title) {
         return jdbcTemplate.queryForObject("SELECT count(*) FROM notification WHERE user_id = ? AND title = ?",
-                Integer.class, yo, title);
+                Integer.class, me, title);
     }
 
     private void store(String kind, Map<String, Object> data) {
-        notices.save(PlatformNotification.builder().userId(yo).eventType(kind).title("nuevo").body("b").payload(data)
+        notices.save(PlatformNotification.builder().userId(me).eventType(kind).title("nuevo").body("b").payload(data)
                 .build());
     }
 
     @Test
     void theLastThreeHundredRemainAndOthersAreUntouched() {
-        seed(yo, 305);
+        seed(me, 305);
         seed(other, 305);
 
         store("ORDER_PAID", Map.of());
 
-        assertThat(count(yo)).isEqualTo(300);
+        assertThat(count(me)).isEqualTo(300);
         assertThat(titled("nuevo")).isEqualTo(1);
         assertThat(titled("aviso 6")).as("se van los seis más antiguos").isZero();
         assertThat(titled("aviso 7")).isEqualTo(1);
@@ -80,17 +80,17 @@ class NoticeInboxIT extends BaseIntegration {
     /** Una solicitud de contacto abierta es trabajo del personal: borrarla sería perder a un cliente. */
     @Test
     void anUnresolvedContactRequestIsNotDeletedForBeingOld() {
-        seed(yo, 302);
+        seed(me, 302);
         jdbcTemplate.update("UPDATE notification SET event_type = 'CONTACT_REQUEST', status = 'OPEN'"
-                + " WHERE user_id = ? AND title = 'aviso 1'", yo);
+                + " WHERE user_id = ? AND title = 'aviso 1'", me);
         jdbcTemplate.update("UPDATE notification SET event_type = 'CONTACT_REQUEST', status = 'RESOLVED'"
-                + " WHERE user_id = ? AND title = 'aviso 2'", yo);
+                + " WHERE user_id = ? AND title = 'aviso 2'", me);
 
         store("ORDER_PAID", Map.of());
 
         assertThat(titled("aviso 1")).isEqualTo(1);
         assertThat(titled("aviso 2")).isZero();
-        assertThat(count(yo)).isEqualTo(301);
+        assertThat(count(me)).isEqualTo(301);
     }
 
     @Test
@@ -99,7 +99,7 @@ class NoticeInboxIT extends BaseIntegration {
 
         for (String lang : new String[]{"es", "de", "zh"}) {
             client.get().uri("/api/me/notifications").header("X-Lang", lang)
-                    .header("Authorization", "Bearer " + jwt.userToken(yo, "yo@test", "USER")).exchange().expectStatus()
+                    .header("Authorization", "Bearer " + jwt.userToken(me, "yo@test", "USER")).exchange().expectStatus()
                     .isOk().expectBody().jsonPath("$[0].title").isEqualTo(OrderEmailLabel.PAID_TITLE.of(lang));
         }
     }

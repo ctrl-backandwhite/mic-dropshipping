@@ -104,8 +104,8 @@ public final class CanonicalSize {
      * selector de talla junto al 27, al 28 y al 29, el comprador elige «tallas 27-31, lote de 5 pares»
      * creyendo que compra un par. Antes se traducía; ahora el valor no llega a existir.
      */
-    public static boolean isBundleOfPairs(String valorZh) {
-        return valorZh != null && BUNDLE_OF_PAIRS.matcher(valorZh).find();
+    public static boolean isBundleOfPairs(String valueZh) {
+        return valueZh != null && BUNDLE_OF_PAIRS.matcher(valueZh).find();
     }
 
     /**
@@ -114,15 +114,15 @@ public final class CanonicalSize {
      * <p>Vacío significa «no sé escribir esto mejor que el traductor»: el llamante se queda con lo que
      * le llegó. Nunca devuelve una frase a medias.
      */
-    public static Optional<String> forTarget(String valorZh, String language) {
-        if (valorZh == null || language == null) {
+    public static Optional<String> forTarget(String valueZh, String language) {
+        if (valueZh == null || language == null) {
             return Optional.empty();
         }
         String[] p = WORDS.get(language.toLowerCase());
         if (p == null) {
             return Optional.empty();
         }
-        String zh = valorZh.trim();
+        String zh = valueZh.trim();
 
         // TALLA CON MEDIDA, con el formato que fijó el titular el 25-sep-2026: «Talla 15 : largo
         // interior 12,3 cm». El separador es DOS PUNTOS y no una coma porque lo que va detrás es una

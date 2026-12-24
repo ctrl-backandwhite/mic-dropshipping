@@ -83,8 +83,8 @@ class PromotionShowcaseServiceTest {
         disabled.setActive(false);
         PromotionEntity expired = discount("Caducada", 50, PromotionScope.ALL);
         expired.setEndsAt(Instant.now().minus(1, ChronoUnit.DAYS));
-        PromotionEntity viva = discount("Invierno", 30, PromotionScope.ALL);
-        when(promotionRepository.findAll()).thenReturn(List.of(disabled, expired, viva));
+        PromotionEntity alive = discount("Invierno", 30, PromotionScope.ALL);
+        when(promotionRepository.findAll()).thenReturn(List.of(disabled, expired, alive));
 
         List<LivePromotionView> out = service.live("es");
 

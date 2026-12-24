@@ -45,13 +45,13 @@ class PushNoticesAndVersionIT extends BaseIntegration {
     @Autowired
     NotificationUseCase notifications;
 
-    private UUID yo;
+    private UUID me;
     private String token;
 
     @BeforeEach
     void userAndSeed() {
-        yo = createUser("yo-" + UUID.randomUUID() + "@test", "es");
-        token = jwt.userToken(yo, "yo@test", "USER");
+        me = createUser("yo-" + UUID.randomUUID() + "@test", "es");
+        token = jwt.userToken(me, "yo@test", "USER");
         jdbcTemplate.update("INSERT INTO app_release (platform, latest_version_code, min_version_code, store_url)"
                 + " VALUES ('android', 8, 0, ?)", URL);
     }
@@ -92,10 +92,10 @@ class PushNoticesAndVersionIT extends BaseIntegration {
 
         client.get().uri("/api/me/push-preferences").header("Authorization", bearer(token)).exchange().expectStatus()
                 .isOk().expectBody().jsonPath("$.marketing").isEqualTo(false).jsonPath("$.orders").isEqualTo(true);
-        assertThat(jdbcTemplate.queryForObject("SELECT push_marketing FROM users WHERE id = ?", Boolean.class, yo))
+        assertThat(jdbcTemplate.queryForObject("SELECT push_marketing FROM users WHERE id = ?", Boolean.class, me))
                 .isFalse();
         // Los interruptores de la app y la baja del correo son cosas distintas: una no mueve la otra.
-        assertThat(jdbcTemplate.queryForObject("SELECT marketing_opt_out FROM users WHERE id = ?", Boolean.class, yo))
+        assertThat(jdbcTemplate.queryForObject("SELECT marketing_opt_out FROM users WHERE id = ?", Boolean.class, me))
                 .isFalse();
     }
 
@@ -104,7 +104,7 @@ class PushNoticesAndVersionIT extends BaseIntegration {
         client.put().uri("/api/me/push-preferences").header("Authorization", bearer(token))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(Map.of("marketing", false)).exchange().expectStatus()
                 .isBadRequest();
-        assertThat(jdbcTemplate.queryForObject("SELECT push_marketing FROM users WHERE id = ?", Boolean.class, yo))
+        assertThat(jdbcTemplate.queryForObject("SELECT push_marketing FROM users WHERE id = ?", Boolean.class, me))
                 .isTrue();
     }
 
@@ -233,9 +233,9 @@ class PushNoticesAndVersionIT extends BaseIntegration {
     @Test
     void theAnnouncementGoesOnlyToOldDevicesAndSkipsTheInbox() {
         UUID ana = createUser("ana-" + UUID.randomUUID() + "@test", "en");
-        device(yo, "viejo", "android", 7);
+        device(me, "viejo", "android", 7);
         device(ana, "sin-version", "android", null);
-        device(yo, "al-dia", "android", 8);
+        device(me, "al-dia", "android", 8);
         device(ana, "ios", "ios", 1);
         when(sender.splitByDevices(any(), any(), any(), any()))
                 .thenAnswer(i -> ((List<UserDevice>) i.getArgument(0)).size());
@@ -274,13 +274,13 @@ class PushNoticesAndVersionIT extends BaseIntegration {
 
         notifications.newProducts(turnedOff, "es", null, null);
         notifications.newProducts(unsubscribed, "es", null, null);
-        notifications.newProducts(yo, "es", "camiseta", null);
+        notifications.newProducts(me, "es", "camiseta", null);
 
         // El buzón guarda los tres: solo se filtra el push.
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM notification WHERE event_type = 'NEW_PRODUCTS'",
                 Integer.class)).isEqualTo(3);
         ArgumentCaptor<Map<String, Object>> data = ArgumentCaptor.forClass(Map.class);
-        verify(sender, timeout(5000)).allocate(eq(yo), any(), any(), data.capture());
+        verify(sender, timeout(5000)).allocate(eq(me), any(), any(), data.capture());
         assertThat(data.getValue()).containsEntry("target", "PRODUCT").containsEntry("productSlug", "camiseta")
                 .containsEntry("eventType", "NEW_PRODUCTS");
         verify(sender, after(300).never()).allocate(eq(turnedOff), any(), any(), any());
@@ -292,10 +292,10 @@ class PushNoticesAndVersionIT extends BaseIntegration {
     void theRefundGoesOutAsOrderPushWithTheOrder() {
         UUID order = UUID.randomUUID();
 
-        notifications.orderRefunded(yo, order, "NX-1", "es");
+        notifications.orderRefunded(me, order, "NX-1", "es");
 
         ArgumentCaptor<Map<String, Object>> data = ArgumentCaptor.forClass(Map.class);
-        verify(sender, timeout(5000)).allocate(eq(yo), any(), any(), data.capture());
+        verify(sender, timeout(5000)).allocate(eq(me), any(), any(), data.capture());
         assertThat(data.getValue()).containsEntry("target", "ORDER").containsEntry("orderId", order.toString())
                 .containsEntry("eventType", "ORDER_REFUNDED");
     }

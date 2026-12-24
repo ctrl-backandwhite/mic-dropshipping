@@ -119,7 +119,7 @@ class YunExpressSplitOrderTest {
         // Las dos líneas llevan 2 kg por bulto y dividen el volumen entre 8000, como en el contrato.
         for (String channel : List.of("THPHR", "THZXR")) {
             when(channelLimits.resolve(eq(YUN_NAME), eq(channel), anyString())).thenReturn(new ChannelLimit(channel,
-                    "ES", 2000, 8000, 0, 0, 0, 0, false, CarrierChannelLimitService.LimitSource.CANAL));
+                    "ES", 2000, 8000, 0, 0, 0, 0, false, CarrierChannelLimitService.LimitSource.CHANNEL));
         }
     }
 
@@ -131,11 +131,11 @@ class YunExpressSplitOrderTest {
         }
     }
 
-    private OrderItem line(String hs, String battery, int grams, int largo, int width, int alto, int quantity,
+    private OrderItem line(String hs, String battery, int grams, int length, int width, int height, int quantity,
             int cents) {
         UUID id = UUID.randomUUID();
         ProductEntity product = ProductEntity.builder().externalId("1000019252366").source("1688").hsCode(hs)
-                .batteryType(battery).weightGrams(grams).lengthMm(largo).widthMm(width).heightMm(alto).build();
+                .batteryType(battery).weightGrams(grams).lengthMm(length).widthMm(width).heightMm(height).build();
         product.setId(id);
         when(productRepository.findById(id)).thenReturn(Optional.of(product));
         OrderItem item = new OrderItem();

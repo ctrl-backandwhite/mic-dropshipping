@@ -90,7 +90,7 @@ class TrendScoreIT {
     }
 
     /** Pedido con una línea, en el estado y la antigüedad dados. */
-    private void pedido(UUID productId, int units, String status, int daysAgo) {
+    private void placeOrder(UUID productId, int units, String status, int daysAgo) {
         UUID order = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO customer_order (id, order_number, user_id, shipping_address_id, status,
@@ -117,10 +117,10 @@ class TrendScoreIT {
         UUID old = product("antiguo", BigDecimal.ZERO, "ACTIVE");
         UUID atTheEdge = product("borde", BigDecimal.ZERO, "ACTIVE");
         UUID empty = product("vacio", BigDecimal.ZERO, "ACTIVE");
-        pedido(cancelled, 25, "CANCELLED", 2);
-        pedido(refunded, 25, "REFUNDED", 2);
-        pedido(old, 25, "DELIVERED", 40);
-        pedido(atTheEdge, 10, "DELIVERED", 29);
+        placeOrder(cancelled, 25, "CANCELLED", 2);
+        placeOrder(refunded, 25, "REFUNDED", 2);
+        placeOrder(old, 25, "DELIVERED", 40);
+        placeOrder(atTheEdge, 10, "DELIVERED", 29);
 
         trendScoreService.recompute();
 
@@ -144,12 +144,12 @@ class TrendScoreIT {
         UUID veryMuch = product("muchisimo", BigDecimal.ZERO, "ACTIVE");
         UUID one = product("uno", BigDecimal.ZERO, "ACTIVE");
         UUID chunked = product("troceado", BigDecimal.ZERO, "ACTIVE");
-        pedido(sells, 20, "DELIVERED", 3);
-        pedido(much, 25, "DELIVERED", 1);
-        pedido(veryMuch, 5000, "DELIVERED", 1);
-        pedido(one, 10, "DELIVERED", 1);
-        pedido(chunked, 4, "DELIVERED", 1);
-        pedido(chunked, 6, "DELIVERED", 2);
+        placeOrder(sells, 20, "DELIVERED", 3);
+        placeOrder(much, 25, "DELIVERED", 1);
+        placeOrder(veryMuch, 5000, "DELIVERED", 1);
+        placeOrder(one, 10, "DELIVERED", 1);
+        placeOrder(chunked, 4, "DELIVERED", 1);
+        placeOrder(chunked, 6, "DELIVERED", 2);
 
         trendScoreService.recompute();
 
@@ -168,7 +168,7 @@ class TrendScoreIT {
         UUID inactive = product("inactivo", new BigDecimal("5.0"), "DRAFT");
         UUID steady = product("estable", new BigDecimal("4.0"), "ACTIVE");
         jdbc.update("UPDATE product SET trend_score = 0.9999 WHERE id = ?", inactive);
-        pedido(steady, 7, "DELIVERED", 5);
+        placeOrder(steady, 7, "DELIVERED", 5);
 
         trendScoreService.recompute();
         BigDecimal first = scoreOf(steady);
@@ -186,9 +186,9 @@ class TrendScoreIT {
     void countsProductsNotOrders() {
         UUID a = product("a", BigDecimal.ZERO, "ACTIVE");
         UUID b = product("b", BigDecimal.ZERO, "ACTIVE");
-        pedido(a, 1, "DELIVERED", 1);
-        pedido(a, 1, "DELIVERED", 2);
-        pedido(b, 1, "DELIVERED", 3);
+        placeOrder(a, 1, "DELIVERED", 1);
+        placeOrder(a, 1, "DELIVERED", 2);
+        placeOrder(b, 1, "DELIVERED", 3);
 
         assertThat(trendScoreService.recompute()).isEqualTo(2);
     }

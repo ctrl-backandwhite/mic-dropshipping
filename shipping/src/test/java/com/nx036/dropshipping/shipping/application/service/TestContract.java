@@ -60,23 +60,23 @@ final class TestContract {
         lenient().when(rules.findByCarrierIgnoreCaseAndChannelCodeIgnoreCase(any(), any())).thenAnswer(call -> {
             String carrier = call.getArgument(0);
             String channel = call.getArgument(1);
-            CarrierChannelRuleEntity fila = rows.get(clave(carrier, channel));
-            if (fila == null && freeOnes.contains(carrier.toUpperCase(Locale.ROOT))) {
-                fila = CarrierChannelRuleEntity.builder().carrier(carrier).channelCode(channel).allowsBattery(false)
+            CarrierChannelRuleEntity row = rows.get(key(carrier, channel));
+            if (row == null && freeOnes.contains(carrier.toUpperCase(Locale.ROOT))) {
+                row = CarrierChannelRuleEntity.builder().carrier(carrier).channelCode(channel).allowsBattery(false)
                         .active(true).build();
             }
-            return Optional.ofNullable(fila);
+            return Optional.ofNullable(row);
         });
         return new CarrierContractService(rules, conditions, mock(CurrencyRateService.class));
     }
 
     private static void put(Map<String, CarrierChannelRuleEntity> rows, String carrier, String channel, String chapters,
             boolean battery) {
-        rows.put(clave(carrier, channel), CarrierChannelRuleEntity.builder().carrier(carrier).channelCode(channel)
+        rows.put(key(carrier, channel), CarrierChannelRuleEntity.builder().carrier(carrier).channelCode(channel)
                 .allowedChapters(chapters).allowsBattery(battery).active(true).build());
     }
 
-    private static String clave(String carrier, String channel) {
+    private static String key(String carrier, String channel) {
         return (carrier + "|" + channel).toUpperCase(Locale.ROOT);
     }
 }

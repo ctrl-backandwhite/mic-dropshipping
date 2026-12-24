@@ -103,12 +103,12 @@ public final class PublicHttpUrl {
      */
     private static boolean isInternalV4(byte[] b) {
         int one = b[0] & 0xff;
-        int dos = b[1] & 0xff;
-        int tres = b[2] & 0xff;
-        return one == 0 || one == 10 || one == 127 || one >= 224 || (one == 100 && dos >= 64 && dos <= 127)
-                || (one == 169 && dos == 254) || (one == 172 && dos >= 16 && dos <= 31) || (one == 192 && dos == 168)
-                || (one == 192 && dos == 0 && (tres == 0 || tres == 2)) || (one == 198 && (dos == 18 || dos == 19))
-                || (one == 198 && dos == 51 && tres == 100) || (one == 203 && dos == 0 && tres == 113);
+        int two = b[1] & 0xff;
+        int three = b[2] & 0xff;
+        return one == 0 || one == 10 || one == 127 || one >= 224 || (one == 100 && two >= 64 && two <= 127)
+                || (one == 169 && two == 254) || (one == 172 && two >= 16 && two <= 31) || (one == 192 && two == 168)
+                || (one == 192 && two == 0 && (three == 0 || three == 2)) || (one == 198 && (two == 18 || two == 19))
+                || (one == 198 && two == 51 && three == 100) || (one == 203 && two == 0 && three == 113);
     }
 
     /**
@@ -116,9 +116,9 @@ public final class PublicHttpUrl {
      * llevan una IPv4 dentro (::a.b.c.d, ::ffff:a.b.c.d, 64:ff9b::), las redes locales (fc00::/7) y lo reservado.
      */
     private static boolean isInternalV6(byte[] b) {
-        int primero = ((b[0] & 0xff) << 8) | (b[1] & 0xff);
-        int segundo = ((b[2] & 0xff) << 8) | (b[3] & 0xff);
-        return (primero & 0xe000) != 0x2000 || primero == 0x2002 || (primero == 0x2001 && segundo == 0x0db8);
+        int first = ((b[0] & 0xff) << 8) | (b[1] & 0xff);
+        int second = ((b[2] & 0xff) << 8) | (b[3] & 0xff);
+        return (first & 0xe000) != 0x2000 || first == 0x2002 || (first == 0x2001 && second == 0x0db8);
     }
 
     /** Igual que {@link #assertPublic}, pero devolviendo un booleano para quien no quiera capturar. */

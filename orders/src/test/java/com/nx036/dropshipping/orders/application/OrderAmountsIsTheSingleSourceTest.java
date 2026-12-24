@@ -64,12 +64,12 @@ class OrderAmountsIsTheSingleSourceTest {
     void setUp() {
         currencyRateService = new CurrencyRateService(repo);
         amounts = new OrderAmounts(currencyRateService);
-        when(repo.findAll()).thenReturn(tabla());
+        when(repo.findAll()).thenReturn(table());
         currencyRateService.warm();
     }
 
     /** Las tasas de la certificación. Se re-siembran enteras porque la caché sólo se recarga entera. */
-    private static List<CurrencyRateEntity> tabla() {
+    private static List<CurrencyRateEntity> table() {
         return List.of(rate("EUR", "0.87717"), rate("JPY", "163.508502"), rate("CLP", "934.879702"),
                 rate("GBP", "0.751900"), rate("MXN", "17.450000"));
     }
@@ -82,7 +82,7 @@ class OrderAmountsIsTheSingleSourceTest {
      * importes escritos a mano en el javadoc se puedan comprobar con una calculadora.
      */
     private void euroA(String rate) {
-        List<CurrencyRateEntity> withOwnEuro = new ArrayList<>(tabla());
+        List<CurrencyRateEntity> withOwnEuro = new ArrayList<>(table());
         // La caché se rellena por código: el último gana, así que este euro sustituye al de la tabla.
         withOwnEuro.add(rate("EUR", rate));
         when(repo.findAll()).thenReturn(withOwnEuro);
@@ -96,7 +96,7 @@ class OrderAmountsIsTheSingleSourceTest {
         return e;
     }
 
-    private static Order pedido() {
+    private static Order placeOrder() {
         return Order.builder().currency("USD").subtotalCents(SUBTOTAL).discountCents(DISCOUNT).shippingCents(SHIPPING)
                 .taxCents(TAXES).totalCents(TOTAL)
                 .items(List.of(OrderItem.builder().unitPriceCents(1698).quantity(4).build())).build();
@@ -114,7 +114,7 @@ class OrderAmountsIsTheSingleSourceTest {
 
     @Test
     void totalIsTheOneShownAndChargedToTheCustomer() {
-        OrderAmounts.Breakdown b = amounts.of(pedido(), "EUR");
+        OrderAmounts.Breakdown b = amounts.of(placeOrder(), "EUR");
 
         // 67,92 × 0,87717 = 59,5773... → 59,58 · −5,96 · +9,75 · +13,31 = 76,68 €
         assertThat(b.subtotal()).isEqualByComparingTo("59.58");
@@ -126,7 +126,7 @@ class OrderAmountsIsTheSingleSourceTest {
 
     @Test
     void lineAmountIsConvertedAlreadyMultipliedNotOncePerUnit() {
-        OrderAmounts.Breakdown b = amounts.of(pedido(), "EUR");
+        OrderAmounts.Breakdown b = amounts.of(placeOrder(), "EUR");
 
         // 4 × 16,98 $ = 67,92 $, y ESO es lo que se convierte: 59,58 €.
         assertThat(b.subtotal()).isEqualByComparingTo(currencyRateService.usdTo(new BigDecimal("67.92"), "EUR"));
@@ -206,7 +206,7 @@ class OrderAmountsIsTheSingleSourceTest {
 
     @Test
     void breakdownAlwaysAddsUpToTheTotal() {
-        OrderAmounts.Breakdown b = amounts.of(pedido(), "EUR");
+        OrderAmounts.Breakdown b = amounts.of(placeOrder(), "EUR");
 
         assertThat(b.subtotal().subtract(b.discount()).add(b.shipping()).add(b.tax())).isEqualByComparingTo(b.total());
     }
@@ -214,7 +214,7 @@ class OrderAmountsIsTheSingleSourceTest {
     @ParameterizedTest
     @ValueSource(strings = {"EUR", "JPY", "CLP", "GBP", "MXN", "USD"})
     void breakdownBalancesInAnyCurrency(String currency) {
-        OrderAmounts.Breakdown b = amounts.of(pedido(), currency);
+        OrderAmounts.Breakdown b = amounts.of(placeOrder(), currency);
 
         assertThat(b.subtotal().subtract(b.discount()).add(b.shipping()).add(b.tax())).isEqualByComparingTo(b.total());
         assertThat(b.currency()).isEqualTo(currency);
@@ -226,7 +226,7 @@ class OrderAmountsIsTheSingleSourceTest {
         // El yen y el peso chileno no tienen decimales, así que el redondeo del unitario es de una unidad
         // ENTERA de moneda: multiplicarlo por la cantidad amplificaba el error hasta hacerlo visible
         // (4 × 2.776 ¥ = 11.104 ¥ frente a los 11.105 ¥ que valen 67,92 $). Se convierte la línea entera.
-        OrderAmounts.Breakdown b = amounts.of(pedido(), currency);
+        OrderAmounts.Breakdown b = amounts.of(placeOrder(), currency);
 
         BigDecimal unit = currencyRateService.usdTo(new BigDecimal("16.98"), currency);
         assertThat(unit.scale()).isZero();
@@ -238,7 +238,7 @@ class OrderAmountsIsTheSingleSourceTest {
     void anOrderWithoutLoadedLinesUsesItsOwnSubtotal() {
         // La ficha del panel no siempre trae las líneas: entonces el subtotal del pedido es lo mejor
         // disponible, y desde luego mejor que un total a cero.
-        Order withoutLines = pedido();
+        Order withoutLines = placeOrder();
         withoutLines.setItems(null);
 
         assertThat(amounts.of(withoutLines, "EUR").subtotal())
@@ -247,7 +247,7 @@ class OrderAmountsIsTheSingleSourceTest {
 
     @Test
     void anOrderWithoutDiscountSubtractsNothing() {
-        Order withoutDiscount = pedido();
+        Order withoutDiscount = placeOrder();
         withoutDiscount.setDiscountCents(0);
 
         OrderAmounts.Breakdown b = amounts.of(withoutDiscount, "EUR");
@@ -316,7 +316,7 @@ class OrderAmountsIsTheSingleSourceTest {
     @Test
     @DisplayName("sin arancel, el envío es todo el envío")
     void withoutDutyShippingDoesNotChange() {
-        OrderAmounts.Breakdown d = amounts.of(pedido(), "USD");
+        OrderAmounts.Breakdown d = amounts.of(placeOrder(), "USD");
 
         assertThat(d.customsDuty()).isEqualByComparingTo("0.00");
         assertThat(d.shipping()).isEqualByComparingTo("11.12");

@@ -266,21 +266,21 @@ class SupplierPurchaseServiceTest {
     void registeringViaApiNotesTheOrderWithoutMovingThePhysicalParcelStatus() {
         // El registro ocurre con el bulto aún en tránsito: pasarlo a PACKED borraría el seguimiento de
         // llegada que el admin necesita para saber cuándo corre el reloj de los 30 días.
-        SupplierPurchaseEntity viva = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+        SupplierPurchaseEntity alive = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.IN_TRANSIT).build();
         SupplierPurchaseEntity cancelled = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.CANCELLED).build();
-        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(viva, cancelled));
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(alive, cancelled));
         when(purchaseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service.markRegisteredByApi(ORDER_ID, List.of(), "OC-9", "REPACKAGING");
 
-        assertThat(viva.getStatus()).isEqualTo(SupplierPurchaseStatus.IN_TRANSIT);
-        assertThat(viva.getPackOrderNo()).isEqualTo("OC-9");
-        assertThat(viva.getPackServiceType()).isEqualTo("REPACKAGING");
-        assertThat(viva.getPackSubmittedAt()).isNotNull();
+        assertThat(alive.getStatus()).isEqualTo(SupplierPurchaseStatus.IN_TRANSIT);
+        assertThat(alive.getPackOrderNo()).isEqualTo("OC-9");
+        assertThat(alive.getPackServiceType()).isEqualTo("REPACKAGING");
+        assertThat(alive.getPackSubmittedAt()).isNotNull();
         // exportedAt la saca de la cola del .xls.
-        assertThat(viva.getExportedAt()).isNotNull();
+        assertThat(alive.getExportedAt()).isNotNull();
         assertThat(cancelled.getPackOrderNo()).isNull();
         verify(purchaseRepository, never()).save(cancelled);
     }
@@ -320,15 +320,15 @@ class SupplierPurchaseServiceTest {
 
     @Test
     void registeringViaApiKeepsTheExistingExportDate() {
-        Instant antes = Instant.now().minus(2, ChronoUnit.DAYS);
+        Instant before = Instant.now().minus(2, ChronoUnit.DAYS);
         SupplierPurchaseEntity p = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
-                .status(SupplierPurchaseStatus.IN_TRANSIT).exportedAt(antes).build();
+                .status(SupplierPurchaseStatus.IN_TRANSIT).exportedAt(before).build();
         when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(p));
         when(purchaseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service.markRegisteredByApi(ORDER_ID, List.of(), "OC-9", "CONSOLIDATE");
 
-        assertThat(p.getExportedAt()).isEqualTo(antes);
+        assertThat(p.getExportedAt()).isEqualTo(before);
     }
 
     @Test
@@ -440,7 +440,7 @@ class SupplierPurchaseServiceTest {
                 .status(SupplierPurchaseStatus.IN_TRANSIT).build();
         Order order = Order.builder().id(ORDER_ID).orderNumber("NX-1").trackingNumber("YT1").build();
         when(purchaseRepository.queueByBuyer(anyCollection(), any(), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(fila(purchase.getId(), 3)), PageRequest.of(0, 25), 1));
+                .thenReturn(new PageImpl<>(List.of(row(purchase.getId(), 3)), PageRequest.of(0, 25), 1));
         when(purchaseRepository.findAllById(any())).thenReturn(List.of(purchase));
         when(purchaseRepository.buyersOf(Set.of(ORDER_ID))).thenReturn(List.of());
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order));
@@ -452,7 +452,7 @@ class SupplierPurchaseServiceTest {
                 .satisfies(v -> assertThat(v.orderTracking()).isEqualTo("YT1, YT2"));
     }
 
-    private static QueueRow fila(UUID id, int purchases) {
+    private static QueueRow row(UUID id, int purchases) {
         return new QueueRow() {
             @Override
             public UUID getId() {

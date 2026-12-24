@@ -86,10 +86,10 @@ class AppHiddenCategoriesIT extends BaseIntegration {
         product(CHILD, "Body de encaje", child);
     }
 
-    private UUID category(String slug, UUID padre, boolean hidden) {
+    private UUID category(String slug, UUID parent, boolean hidden) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO category (id, slug, parent_id, name_zh, position, active, source,"
-                + " oculta_en_app) VALUES (?, ?, ?, ?, 0, true, '1688', ?)", id, slug, padre, slug, hidden);
+                + " oculta_en_app) VALUES (?, ?, ?, ?, 0, true, '1688', ?)", id, slug, parent, slug, hidden);
         jdbcTemplate.update("INSERT INTO category_translation (id, category_id, language, name)"
                 + " VALUES (gen_random_uuid(), ?, 'es', ?)", id, slug);
         return id;

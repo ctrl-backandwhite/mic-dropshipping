@@ -24,7 +24,7 @@ import static org.mockito.Mockito.verify;
  * existían en producción, sin ningún error visible.
  */
 @DisplayName("Lectura de descartes en el entorno que publica")
-class DescartesBusConsumerTest {
+class RejectionsBusConsumerTest {
 
     private static final long WHEN = 1_700_000_000_000L;
 
@@ -37,19 +37,19 @@ class DescartesBusConsumerTest {
         consumer = new RejectionsBusConsumer(products);
     }
 
-    private ConsumerRecord<String, String> record(String key, String valor) {
-        return new ConsumerRecord<>(BusEvent.DESCARTES, 0, 0L, WHEN,
-                org.apache.kafka.common.record.TimestampType.CREATE_TIME, 0, 0, key, valor,
+    private ConsumerRecord<String, String> record(String key, String value) {
+        return new ConsumerRecord<>(BusEvent.REJECTIONS, 0, 0L, WHEN,
+                org.apache.kafka.common.record.TimestampType.CREATE_TIME, 0, 0, key, value,
                 new org.apache.kafka.common.header.internals.RecordHeaders(), java.util.Optional.empty());
     }
 
     @Test
     @DisplayName("El rechazo explícito del destino se anota con su identificador y su motivo")
     void explicitRejection() {
-        String valor = "{\"version\":4,\"evento\":\"producto.descartado\",\"externalId\":\"P-1\","
+        String value = "{\"version\":4,\"evento\":\"producto.descartado\",\"externalId\":\"P-1\","
                 + "\"motivo\":\"ADUANA_INCOMPLETA: P-1: falta partida\"}";
 
-        consumer.receive(record("P-1", valor));
+        consumer.receive(record("P-1", value));
 
         verify(products).markRejectedAtDestination("P-1", "ADUANA_INCOMPLETA: P-1: falta partida",
                 Instant.ofEpochMilli(WHEN));
@@ -88,8 +88,8 @@ class DescartesBusConsumerTest {
     @Test
     @DisplayName("El motivo largo se recorta para que quepa en el panel")
     void trimmedReason() {
-        String largo = "x".repeat(900);
-        consumer.receive(record("P-3", "{\"externalId\":\"P-3\",\"motivo\":\"" + largo + "\"}"));
+        String length = "x".repeat(900);
+        consumer.receive(record("P-3", "{\"externalId\":\"P-3\",\"motivo\":\"" + length + "\"}"));
 
         verify(products).markRejectedAtDestination(eq("P-3"),
                 org.mockito.ArgumentMatchers.argThat(m -> m.length() == 500), any(Instant.class));

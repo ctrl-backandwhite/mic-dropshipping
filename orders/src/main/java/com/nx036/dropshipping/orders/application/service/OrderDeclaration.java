@@ -81,7 +81,7 @@ public class OrderDeclaration {
      * Una línea de la declaración aduanera, en forma neutra: ni los nombres de campo de YunExpress ni
      * los de 4PX.
      *
-     * <p>{@code marca} y {@code origen} están aquí porque <b>4PX los exige</b> —la marca en los dos
+     * <p>{@code brand} y {@code originCountry} están aquí porque <b>4PX los exige</b> —la marca en los dos
      * sentidos, con {@code none} si no hay— y YunExpress no los pide. Que el que no los use no los mande
      * es decisión del proveedor; que se calculen igual para los dos, no.
      *
@@ -89,22 +89,22 @@ public class OrderDeclaration {
      * varios artículos en una línea se suma la cantidad y se promedia el precio, que es lo que admite
      * una línea de declaración. Lo que no cambia al promediar es el valor total declarado.
      *
-     * <p>{@code urlVenta} es la URL del proveedor (la sigue usando 4PX). Los campos nuevos son para la UE:
+     * <p>{@code supplierUrl} es la URL del proveedor (la sigue usando 4PX). Los campos nuevos son para la UE:
      * {@code mpid}, {@code nspid} y {@code spid} llevan los PID de todos los artículos fusionados en la
      * línea, distintos y separados por coma, y {@code salesUrl} es la ficha en la tienda (vacía si el
      * producto no tiene slug; jamás la de 1688).
      */
-    public record Line(String nameEn, String localName, String tariffLine, String brand, String origen, int quantity,
-            double unitAmount, String currency, double unitWeightKg, String material, String uso, String sku,
-            String saleUrl, String mpid, String nspid, String spid, String salesUrl, String manufacturer,
-            String specification) {
+    public record Line(String nameEn, String localName, String tariffLine, String brand, String originCountry,
+            int quantity, double unitAmount, String currency, double unitWeightKg, String material, String purpose,
+            String sku, String supplierUrl, String mpid, String nspid, String spid, String salesUrl,
+            String manufacturer, String specification) {
 
         /** Linea sin fabricante ni especificacion (quien no los declara). */
-        public Line(String nameEn, String localName, String tariffLine, String brand, String origen, int quantity,
-                double unitAmount, String currency, double unitWeightKg, String material, String uso, String sku,
-                String saleUrl, String mpid, String nspid, String spid, String salesUrl) {
-            this(nameEn, localName, tariffLine, brand, origen, quantity, unitAmount, currency, unitWeightKg, material,
-                    uso, sku, saleUrl, mpid, nspid, spid, salesUrl, null, null);
+        public Line(String nameEn, String localName, String tariffLine, String brand, String originCountry,
+                int quantity, double unitAmount, String currency, double unitWeightKg, String material, String purpose,
+                String sku, String supplierUrl, String mpid, String nspid, String spid, String salesUrl) {
+            this(nameEn, localName, tariffLine, brand, originCountry, quantity, unitAmount, currency, unitWeightKg,
+                    material, purpose, sku, supplierUrl, mpid, nspid, spid, salesUrl, null, null);
         }
     }
 
@@ -138,8 +138,8 @@ public class OrderDeclaration {
      * mercancía neta de descuento más, donde el transportista cobra sobre lo declarado, su parte del porte y
      * de los derechos, con el unitario redondeado hacia arriba.
      */
-    public List<Line> parcelLines(Order order, ParcelSplitter.Bin parcel, OrderDeclaredValue.Parcel valor) {
-        return lines(order, parcel, valor);
+    public List<Line> parcelLines(Order order, ParcelSplitter.Bin parcel, OrderDeclaredValue.Parcel value) {
+        return lines(order, parcel, value);
     }
 
     /**
@@ -166,8 +166,8 @@ public class OrderDeclaration {
                 order.getChargedDutyCents(), order.getShippingCents(), order.getCustomsDutyCents());
         // Descuento 0: los bultos salen de unitsOf(), cuyas unidades YA son netas. Restarlo otra vez sería un doble
         // descuento y se declararía de menos.
-        return OrderDeclaredValue.allocate(new OrderDeclaredValue.Entry(units, ratesCents, 0, chargedOnes.porteCents(),
-                chargedOnes.dutyCents(), withAdditions));
+        return OrderDeclaredValue.allocate(new OrderDeclaredValue.Entry(units, ratesCents, 0,
+                chargedOnes.shippingCents(), chargedOnes.dutyCents(), withAdditions));
     }
 
     /** La clave de la línea de declaración de un artículo: la misma con la que se cuentan los derechos. */
@@ -181,7 +181,7 @@ public class OrderDeclaration {
         return lines(order, parcel, null);
     }
 
-    private List<Line> lines(Order order, ParcelSplitter.Bin parcel, OrderDeclaredValue.Parcel valor) {
+    private List<Line> lines(Order order, ParcelSplitter.Bin parcel, OrderDeclaredValue.Parcel value) {
         String currency = order.getCurrency() != null && !order.getCurrency().isBlank()
                 ? order.getCurrency().toUpperCase()
                 : "USD";
@@ -196,11 +196,11 @@ public class OrderDeclaration {
             ProductEntity product = productOf(item);
             String nameEn = nameInEnglish(item, product);
             String tariffLine = product != null ? product.getHsCode() : null;
-            String origen = product != null ? product.getCountryOfOrigin() : null;
+            String source = product != null ? product.getCountryOfOrigin() : null;
             ProductIdentifiers.Ids pid = ProductIdentifiers.de(product, variantOf(product, item));
-            byLine.computeIfAbsent(DeclarationLine.keyOf(tariffLine, nameEn, origen, item.getProductId()),
+            byLine.computeIfAbsent(DeclarationLine.keyOf(tariffLine, nameEn, source, item.getProductId()),
                     key -> new Accumulator(new Line(nameEn, nameInChinese(item, product), tariffLine,
-                            DeclaredBrand.de(product != null ? product.getBrand() : null), origen, 0, 0.0, currency,
+                            DeclaredBrand.de(product != null ? product.getBrand() : null), source, 0, 0.0, currency,
                             unitWeightKg(product, item), product != null ? product.getCustomsMaterial() : null,
                             product != null ? product.getCustomsUsage() : null, item.getSkuSnapshot(),
                             item.getProductSourceUrl(), null, null, null, saleUrl(product), manufacturerOf(product),
@@ -210,7 +210,7 @@ public class OrderDeclaration {
         }
         List<Line> out = new ArrayList<>();
         for (Map.Entry<String, Accumulator> e : byLine.entrySet()) {
-            out.addAll(e.getValue().close(valor == null ? null : valor.de(e.getKey())));
+            out.addAll(e.getValue().close(value == null ? null : value.de(e.getKey())));
         }
         return out;
     }
@@ -254,17 +254,17 @@ public class OrderDeclaration {
         return spec.length() > MAX_SPECIFICATION ? spec.substring(0, MAX_SPECIFICATION) : spec;
     }
 
-    private static String englishTranslation(ProductEntity product, String valorEnChino) {
+    private static String englishTranslation(ProductEntity product, String chineseValue) {
         for (VariantOptionEntity option : product.getVariantOptions()) {
             if (option.getValues() == null) {
                 continue;
             }
-            for (VariantValueEntity valor : option.getValues()) {
-                if (valor.getValueZh() == null || !valor.getValueZh().equals(valorEnChino)
-                        || valor.getTranslations() == null) {
+            for (VariantValueEntity value : option.getValues()) {
+                if (value.getValueZh() == null || !value.getValueZh().equals(chineseValue)
+                        || value.getTranslations() == null) {
                     continue;
                 }
-                for (VariantValueTranslationEntity t : valor.getTranslations()) {
+                for (VariantValueTranslationEntity t : value.getTranslations()) {
                     if ("en".equalsIgnoreCase(t.getLanguage()) && t.getValue() != null && !t.getValue().isBlank()
                             && !HAN.matcher(t.getValue()).find()) {
                         return t.getValue().trim();
@@ -299,9 +299,9 @@ public class OrderDeclaration {
         List<String> gaps = new ArrayList<>();
         for (Line line : lines) {
             String who = line.sku() != null ? line.sku() : line.nameEn();
-            for (CustomsDataCheck.CustomsField campo : CustomsDataCheck.missingInLine(line.nameEn(), line.localName(),
+            for (CustomsDataCheck.CustomsField field : CustomsDataCheck.missingInLine(line.nameEn(), line.localName(),
                     line.tariffLine(), line.unitWeightKg(), line.unitAmount())) {
-                gaps.add(CatalogMessage.WITHOUT_FIELD.of(LocaleHolder.get(), campo.label(), who));
+                gaps.add(CatalogMessage.WITHOUT_FIELD.of(LocaleHolder.get(), field.label(), who));
             }
         }
         return gaps;
@@ -501,8 +501,8 @@ public class OrderDeclaration {
             this.template = template;
         }
 
-        private Accumulator sum(int quantity, long valorCents, ProductIdentifiers.Ids pid, String specification) {
-            contributions.add(new Contribution(quantity, valorCents, pid, specification));
+        private Accumulator sum(int quantity, long valueCents, ProductIdentifiers.Ids pid, String specification) {
+            contributions.add(new Contribution(quantity, valueCents, pid, specification));
             return this;
         }
 
@@ -524,13 +524,13 @@ public class OrderDeclaration {
             chunks.add(chunk);
             // Con valor declarado, el total de la línea se reparte entre los trozos por su mercancía (resto
             // mayor), de modo que partir una línea por sus PID no cambia lo que se declara.
-            long[] totales = declaredOne == null
+            long[] totals = declaredOne == null
                     ? null
                     : OrderDeclaredValue.splitProportionally(declaredOne.totalCents(), chunks.stream()
-                            .mapToLong(t -> t.stream().mapToLong(Contribution::valorCents).sum()).toArray());
+                            .mapToLong(t -> t.stream().mapToLong(Contribution::valueCents).sum()).toArray());
             List<Line> out = new ArrayList<>();
             for (int i = 0; i < chunks.size(); i++) {
-                out.add(line(chunks.get(i), totales == null ? null : totales[i]));
+                out.add(line(chunks.get(i), totals == null ? null : totals[i]));
             }
             return out;
         }
@@ -539,29 +539,29 @@ public class OrderDeclaration {
             List<Contribution> withIt = new ArrayList<>(chunk);
             withIt.add(newOne);
             return ProductIdentifiers
-                    .joinedLength(withIt.stream().map(a -> a.pid().mpid()).toList()) <= ProductIdentifiers.MAX_CAMPO
+                    .joinedLength(withIt.stream().map(a -> a.pid().mpid()).toList()) <= ProductIdentifiers.MAX_FIELD
                     && ProductIdentifiers.joinedLength(
-                            withIt.stream().map(a -> a.pid().nspid()).toList()) <= ProductIdentifiers.MAX_CAMPO
+                            withIt.stream().map(a -> a.pid().nspid()).toList()) <= ProductIdentifiers.MAX_FIELD
                     && ProductIdentifiers.joinedLength(
-                            withIt.stream().map(a -> a.pid().spid()).toList()) <= ProductIdentifiers.MAX_CAMPO;
+                            withIt.stream().map(a -> a.pid().spid()).toList()) <= ProductIdentifiers.MAX_FIELD;
         }
 
         private Line line(List<Contribution> chunk, Long totalDeclaredCents) {
             int quantity = chunk.stream().mapToInt(Contribution::quantity).sum();
-            long valorCents = chunk.stream().mapToLong(Contribution::valorCents).sum();
+            long valueCents = chunk.stream().mapToLong(Contribution::valueCents).sum();
             // Con valor declarado, el unitario se redondea HACIA ARRIBA al céntimo: nunca se declara menos
             // de lo cobrado. Sin él (declaración antigua, 4PX) se conserva el promedio sin redondear.
             double unitAmount = quantity == 0
                     ? 0.0
                     : totalDeclaredCents != null
                             ? Math.ceilDiv(totalDeclaredCents, (long) quantity) / 100.0
-                            : valorCents / 100.0 / quantity;
+                            : valueCents / 100.0 / quantity;
             return new Line(template.nameEn(), template.localName(), template.tariffLine(), template.brand(),
-                    template.origen(), quantity, unitAmount, template.currency(), template.unitWeightKg(),
-                    template.material(), template.uso(), template.sku(), template.saleUrl(),
-                    ProductIdentifiers.une(chunk.stream().map(a -> a.pid().mpid()).toList()),
-                    ProductIdentifiers.une(chunk.stream().map(a -> a.pid().nspid()).toList()),
-                    ProductIdentifiers.une(chunk.stream().map(a -> a.pid().spid()).toList()), template.salesUrl(),
+                    template.originCountry(), quantity, unitAmount, template.currency(), template.unitWeightKg(),
+                    template.material(), template.purpose(), template.sku(), template.supplierUrl(),
+                    ProductIdentifiers.join(chunk.stream().map(a -> a.pid().mpid()).toList()),
+                    ProductIdentifiers.join(chunk.stream().map(a -> a.pid().nspid()).toList()),
+                    ProductIdentifiers.join(chunk.stream().map(a -> a.pid().spid()).toList()), template.salesUrl(),
                     template.manufacturer(), commonSpecification(chunk));
         }
 
@@ -573,6 +573,6 @@ public class OrderDeclaration {
     }
 
     /** Lo que aporta un artículo a una línea fusionada: unidades, valor en céntimos y sus PID. */
-    private record Contribution(int quantity, long valorCents, ProductIdentifiers.Ids pid, String specification) {
+    private record Contribution(int quantity, long valueCents, ProductIdentifiers.Ids pid, String specification) {
     }
 }

@@ -33,7 +33,7 @@ class VariantLabelTest {
         label = new VariantLabel(variants);
     }
 
-    private static VariantValueEntity valor(String zh, Map<String, String> translations) {
+    private static VariantValueEntity value(String zh, Map<String, String> translations) {
         VariantValueEntity v = VariantValueEntity.builder().valueZh(zh).value(zh).build();
         List<VariantValueTranslationEntity> ts = new ArrayList<>();
         translations.forEach(
@@ -46,9 +46,9 @@ class VariantLabelTest {
     private void boots() {
         VariantOptionEntity color = VariantOptionEntity.builder().name("Color").nameZh("颜色").build();
         color.setValues(new ArrayList<>(
-                List.of(valor("黑色加绒", Map.of("es", "Negro con forro polar", "en", "Black fleece lined")))));
+                List.of(value("黑色加绒", Map.of("es", "Negro con forro polar", "en", "Black fleece lined")))));
         VariantOptionEntity sizeValue = VariantOptionEntity.builder().name("Talla").nameZh("尺码").build();
-        sizeValue.setValues(new ArrayList<>(List.of(valor("38", Map.of()))));
+        sizeValue.setValues(new ArrayList<>(List.of(value("38", Map.of()))));
         ProductEntity product = new ProductEntity();
         product.setVariantOptions(new ArrayList<>(List.of(color, sizeValue)));
         Map<String, String> options = new LinkedHashMap<>();

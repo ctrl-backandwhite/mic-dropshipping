@@ -46,8 +46,8 @@ class CustomsDutyLinesPerChannelLimitTest {
         CarrierChannelLimitService limits = new CarrierChannelLimitService(limitRepository);
         ReflectionTestUtils.setField(limits, "maxParcelWeightGramsGlobal", 0);
         ReflectionTestUtils.setField(limits, "volumetricDivisorGlobal", 6000);
-        fila(CLOTHING, "*", 30000);
-        fila(CLOTHING, "DK", 15000);
+        row(CLOTHING, "*", 30000);
+        row(CLOTHING, "DK", 15000);
 
         service = new CustomsDutyLinesService(limits);
         // Sin topes de valor ni de unidades: lo que se mide aquí es el peso.
@@ -56,7 +56,7 @@ class CustomsDutyLinesPerChannelLimitTest {
         ReflectionTestUtils.setField(service, "maxParcelUnits", 0);
     }
 
-    private void fila(String channel, String country, int maxWeight) {
+    private void row(String channel, String country, int maxWeight) {
         CarrierChannelLimitEntity e = new CarrierChannelLimitEntity();
         e.setChannelCode(channel);
         e.setCountryCode(country);

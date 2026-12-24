@@ -375,7 +375,7 @@ class FourPxFulfillmentServiceTest {
 
         private final UUID productId = UUID.randomUUID();
 
-        private Order pedido(String country) {
+        private Order placeOrder(String country) {
             ProductEntity p = new ProductEntity();
             p.setId(productId);
             p.setHsCode("6109.10.00");
@@ -421,7 +421,7 @@ class FourPxFulfillmentServiceTest {
          */
         @Test
         void declaresTheParcelAndEachLineNet() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             o.setDiscountCents(500);
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
@@ -442,7 +442,7 @@ class FourPxFulfillmentServiceTest {
         @Test
         void iossDoesNotTravelOutsideTheEu() {
             ReflectionTestUtils.setField(service, "iossNumber", "IM2760000742");
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             withPurchaseInTransit(o);
             when(customsValuation.valuate(anyString(), anyInt(), anyInt(), any())).thenReturn(new CustomsValuation("KE",
                     TaxMode.DDP, 3000, false, OverThresholdPolicy.ALLOW, 0, false, null, true));
@@ -455,7 +455,7 @@ class FourPxFulfillmentServiceTest {
         @Test
         void iossTravelsInTheEuUnderDdpBelowTheAllowance() {
             ReflectionTestUtils.setField(service, "iossNumber", "IM2760000742");
-            Order o = pedido("ES");
+            Order o = placeOrder("ES");
             withPurchaseInTransit(o);
             when(customsValuation.valuate(anyString(), anyInt(), anyInt(), any())).thenReturn(new CustomsValuation("ES",
                     TaxMode.DDP, 3000, false, OverThresholdPolicy.ALLOW, 0, false, null, true));
@@ -484,7 +484,7 @@ class FourPxFulfillmentServiceTest {
          */
         @Test
         void doesNotIssueAWaybillUntilTheGoodsAreOnTheWayToTheWarehouse() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             SupplierPurchaseEntity withoutWaybill = new SupplierPurchaseEntity();
             withoutWaybill.setOrderId(o.getId());
             when(purchases.findByOrderId(o.getId())).thenReturn(List.of(withoutWaybill));
@@ -501,7 +501,7 @@ class FourPxFulfillmentServiceTest {
          */
         @Test
         void withSeveralPurchasesAllMustBeInTransit() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             SupplierPurchaseEntity onTheWay = new SupplierPurchaseEntity();
             onTheWay.setOrderId(o.getId());
             onTheWay.setDomesticTracking("YD1");
@@ -514,7 +514,7 @@ class FourPxFulfillmentServiceTest {
 
         @Test
         void anOrderFromBeforePurchasesExistedDoesNotStayFrozen() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             when(purchases.findByOrderId(o.getId())).thenReturn(List.of());
 
             assertThat(service.readyToShip(o)).isTrue();
@@ -527,7 +527,7 @@ class FourPxFulfillmentServiceTest {
          */
         @Test
         void theCreationAnnouncesTheGoodsWithTheirNestedInternalWaybill() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
 
@@ -546,7 +546,7 @@ class FourPxFulfillmentServiceTest {
          */
         @Test
         void bothBrandsTravelAndNeverWithTheFactoryName() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
 
@@ -564,7 +564,7 @@ class FourPxFulfillmentServiceTest {
         /** La etiqueta se imprime desde street: con numero de casa va «calle numero», y house_number lo lleva solo. */
         @Test
         void theHouseNumberTravelsInHouseNumberAndAppendedToTheStreet() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             o.setShippingHouseNumber("12B");
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
@@ -578,7 +578,7 @@ class FourPxFulfillmentServiceTest {
 
         @Test
         void withoutHouseNumberTheStreetGoesAsIsAndHouseNumberEmpty() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
 
@@ -591,7 +591,7 @@ class FourPxFulfillmentServiceTest {
         /** Su guía recomienda el mismo unitario en los dos sentidos: distintos abren dos bases imponibles. */
         @Test
         void bothUnitPricesAreDeclaredEqual() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
 
@@ -606,7 +606,7 @@ class FourPxFulfillmentServiceTest {
         /** Dentro de la Unión todo el mensaje va en euros, importes convertidos incluidos. */
         @Test
         void toTheEuItIsDeclaredInEurosWithConvertedAmounts() {
-            Order o = pedido("ES");
+            Order o = placeOrder("ES");
             withPurchaseInTransit(o);
             withoutSpecialValuation("ES");
 
@@ -621,7 +621,7 @@ class FourPxFulfillmentServiceTest {
 
         @Test
         void weightGoesInWholeGramsAndDimensionsInCentimeters() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
             ParcelSplitter.Bin withDimensions = new ParcelSplitter.Bin(
@@ -645,7 +645,7 @@ class FourPxFulfillmentServiceTest {
          */
         @Test
         void ifTheShipmentAlreadyExistedItIsReusedInsteadOfDuplicatingTheWaybill() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             covers("KE");
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
@@ -665,7 +665,7 @@ class FourPxFulfillmentServiceTest {
 
         @Test
         void ifItDidNotExistItIsCreatedAndTheReturnedNumbersSaved() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             covers("KE");
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
@@ -691,7 +691,7 @@ class FourPxFulfillmentServiceTest {
         /** La copia archivada SÍ lleva marca y origen: a 4PX se le transmiten de verdad. */
         @Test
         void theArchivedCopyKeepsWhatWasActuallyTransmitted() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             covers("KE");
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
@@ -714,7 +714,7 @@ class FourPxFulfillmentServiceTest {
 
         @Test
         void switchedOffCreatesNoShipmentsAndReportsItAsTransient() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             turnOff();
 
             assertThatThrownBy(() -> service.createShipments(o)).isInstanceOf(FulfillmentFailure.class)
@@ -728,7 +728,7 @@ class FourPxFulfillmentServiceTest {
          */
         @Test
         void anIncompleteDeclarationStopsTheShipmentAsPermanent() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             ProductEntity withoutHsCode = new ProductEntity();
             withoutHsCode.setId(productId);
             withoutHsCode.setPackageWeightGrams(300);
@@ -744,7 +744,7 @@ class FourPxFulfillmentServiceTest {
          */
         @Test
         void beforeIssuingTheOrderAndEachParcelAreRevalidated() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             covers("KE");
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
@@ -762,7 +762,7 @@ class FourPxFulfillmentServiceTest {
 
         @Test
         void ifTheParcelIsNotAllowedTheCarrierIsNotCalled() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             covers("KE");
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
@@ -781,7 +781,7 @@ class FourPxFulfillmentServiceTest {
          */
         @Test
         void withoutConfiguredOrChosenChannelNoneIsMadeUp() {
-            Order o = pedido("KE");
+            Order o = placeOrder("KE");
             o.setShippingChannelCode(null);
             covers("KE");
             withPurchaseInTransit(o);

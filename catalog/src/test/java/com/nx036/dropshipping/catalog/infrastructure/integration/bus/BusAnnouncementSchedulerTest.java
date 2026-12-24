@@ -129,12 +129,12 @@ class BusAnnouncementSchedulerTest {
      */
     @Test
     void theEventGoesOutWithTheStateAtPublishTime() {
-        ProductEntity enLaCola = pending(true);
+        ProductEntity inTheQueue = pending(true);
         ProductEntity alreadyDecertified = pending(false);
-        alreadyDecertified.setId(enLaCola.getId());
+        alreadyDecertified.setId(inTheQueue.getId());
         when(productRepository.findTop50ByBusStatusOrderByUpdatedAtAsc(BusAnnouncementStatus.PENDIENTE))
-                .thenReturn(List.of(enLaCola));
-        when(productRepository.findById(enLaCola.getId())).thenReturn(Optional.of(alreadyDecertified));
+                .thenReturn(List.of(inTheQueue));
+        when(productRepository.findById(inTheQueue.getId())).thenReturn(Optional.of(alreadyDecertified));
 
         scheduler.announceBatch();
 
@@ -275,17 +275,17 @@ class BusAnnouncementSchedulerTest {
     @Test
     void aFailingProductDoesNotStopTheRest() {
         ProductEntity bad = pending(true);
-        ProductEntity bueno = pending(true);
+        ProductEntity goodCode = pending(true);
         when(productRepository.findTop50ByBusStatusOrderByUpdatedAtAsc(BusAnnouncementStatus.PENDIENTE))
-                .thenReturn(List.of(bad, bueno));
+                .thenReturn(List.of(bad, goodCode));
         when(productRepository.findById(bad.getId())).thenReturn(Optional.of(bad));
-        when(productRepository.findById(bueno.getId())).thenReturn(Optional.of(bueno));
+        when(productRepository.findById(goodCode.getId())).thenReturn(Optional.of(goodCode));
         when(catalogUseCase.exportProduct(bad.getId())).thenThrow(new IllegalStateException("roto"));
-        when(catalogUseCase.exportProduct(bueno.getId())).thenReturn(new BulkProductDtoIn());
+        when(catalogUseCase.exportProduct(goodCode.getId())).thenReturn(new BulkProductDtoIn());
 
         assertThat(scheduler.announceBatch()).isEqualTo(1);
 
-        verify(productRepository).markBusAnnounced(eq(bueno.getId()), any(Instant.class));
+        verify(productRepository).markBusAnnounced(eq(goodCode.getId()), any(Instant.class));
         verify(productRepository).recordAnnouncementFailure(eq(bad.getId()), anyString());
     }
 
@@ -411,9 +411,9 @@ class BusAnnouncementSchedulerTest {
         return p;
     }
 
-    private void set(String campo, Object valor) throws Exception {
-        Field f = BusAnnouncementScheduler.class.getDeclaredField(campo);
+    private void set(String field, Object value) throws Exception {
+        Field f = BusAnnouncementScheduler.class.getDeclaredField(field);
         f.setAccessible(true);
-        f.set(scheduler, valor);
+        f.set(scheduler, value);
     }
 }

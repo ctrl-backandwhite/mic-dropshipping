@@ -101,13 +101,13 @@ class StripeServiceTest {
     void createSetupIntent_buildsCardSetupIntentForCustomer() throws Exception {
         SetupIntent intent = mock(SetupIntent.class);
         ArgumentCaptor<SetupIntentCreateParams> captor = ArgumentCaptor.forClass(SetupIntentCreateParams.class);
-        try (MockedStatic<SetupIntent> si = mockStatic(SetupIntent.class)) {
-            si.when(() -> SetupIntent.create(any(SetupIntentCreateParams.class))).thenReturn(intent);
+        try (MockedStatic<SetupIntent> stripeStatic = mockStatic(SetupIntent.class)) {
+            stripeStatic.when(() -> SetupIntent.create(any(SetupIntentCreateParams.class))).thenReturn(intent);
 
             SetupIntent result = service.createSetupIntent("cus_1");
 
             assertThat(result).isSameAs(intent);
-            si.verify(() -> SetupIntent.create(captor.capture()));
+            stripeStatic.verify(() -> SetupIntent.create(captor.capture()));
             Map<String, Object> raw = captor.getValue().toMap();
             assertThat(raw).containsEntry("customer", "cus_1");
             assertThat(raw.get("payment_method_types"))

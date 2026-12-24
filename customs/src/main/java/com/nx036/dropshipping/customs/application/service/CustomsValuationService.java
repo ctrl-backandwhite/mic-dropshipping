@@ -366,7 +366,7 @@ public class CustomsValuationService {
     }
 
     /** Tope de valor declarado por paquete en México: 300 USD (contrato de THPHR citado en schema-v149). */
-    static final int TOPE_MEXICO_USD_CENTS = 30_000;
+    static final int MEXICO_CAP_USD_CENTS = 30_000;
 
     /**
      * Cómo se declara un pedido a ese destino: si el transportista cobra su impuesto sobre el valor declarado
@@ -374,10 +374,10 @@ public class CustomsValuationService {
      * cuál es el tope de valor declarado por bulto.
      *
      * @param cobraSobreLoDeclarado {@code true} en la UE con el prepago V1 (IOSS) y en México (33,5 %)
-     * @param topeCents             a partir de este valor declarado (>=) el transportista rechaza el bulto, en
+     * @param capCents             a partir de este valor declarado (>=) el transportista rechaza el bulto, en
      *                              céntimos USD; 0 = sin tope
      */
-    public record DeclaredValueRule(boolean chargesOnDeclared, int topeCents) {
+    public record DeclaredValueRule(boolean chargesOnDeclared, int capCents) {
 
         /** Destino donde se declara solo la mercancía neta de descuento. */
         public static final DeclaredValueRule GOODS_ONLY = new DeclaredValueRule(false, 0);
@@ -406,11 +406,11 @@ public class CustomsValuationService {
         if (!ddp || !r.isCarrierPrepaysVat() || !(ue || mexico)) {
             return DeclaredValueRule.GOODS_ONLY;
         }
-        int tope = carrierLimitCents(r);
-        if (tope <= 0 && mexico) {
-            tope = TOPE_MEXICO_USD_CENTS;
+        int cap = carrierLimitCents(r);
+        if (cap <= 0 && mexico) {
+            cap = MEXICO_CAP_USD_CENTS;
         }
-        return new DeclaredValueRule(true, Math.max(0, tope));
+        return new DeclaredValueRule(true, Math.max(0, cap));
     }
 
     /** Modo de despacho fiscal configurado para el país (DDP si no hay regla). */

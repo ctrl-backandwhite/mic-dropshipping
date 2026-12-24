@@ -98,7 +98,7 @@ public class DefaultSecurityConfig {
     public GoogleIdTokenVerifier googleIdTokenVerifier(
             @Value("${spring.security.oauth2.client.registration.google.client-id}") String clientId,
             ConsumedGoogleIdTokens consumed) {
-        return GoogleIdTokenVerifier.contraGoogle(clientId, Duration.ofSeconds(3), Duration.ofSeconds(5), consumed);
+        return GoogleIdTokenVerifier.forGoogle(clientId, Duration.ofSeconds(3), Duration.ofSeconds(5), consumed);
     }
 
     @Bean
@@ -169,8 +169,8 @@ public class DefaultSecurityConfig {
             return 0;
         }
         try {
-            int puerto = Integer.parseInt(managementPort.trim());
-            return puerto > 0 && puerto != applicationPort ? puerto : 0;
+            int port = Integer.parseInt(managementPort.trim());
+            return port > 0 && port != applicationPort ? port : 0;
         } catch (NumberFormatException e) {
             return 0;
         }

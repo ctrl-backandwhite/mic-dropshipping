@@ -121,8 +121,8 @@ class AffiliateNoticesByLanguageTest {
         PlatformNotification n = savedNotice();
         assertThat(n.getTitle()).isEqualTo("Affiliate-Antrag eingegangen");
         assertThat(n.getBody()).startsWith("Wir haben deinen Antrag");
-        LocalizedNotice lector = new LocalizedNotice(mock(CatalogNames.class));
-        assertThat(lector.en("es", List.of(n)).getFirst().getTitle()).as("si después cambia la web a español")
+        LocalizedNotice reader = new LocalizedNotice(mock(CatalogNames.class));
+        assertThat(reader.en("es", List.of(n)).getFirst().getTitle()).as("si después cambia la web a español")
                 .isEqualTo("Solicitud de afiliado recibida");
     }
 

@@ -318,10 +318,10 @@ class OrderSavesTheCarrierTest {
 
     /** El porte base con el que el pedido calculó sus totales: el de la opción que se resolvió. */
     private int chargedBaseShipping() {
-        org.mockito.ArgumentCaptor<Integer> porte = org.mockito.ArgumentCaptor.forClass(Integer.class);
+        org.mockito.ArgumentCaptor<Integer> shipping = org.mockito.ArgumentCaptor.forClass(Integer.class);
         org.mockito.Mockito.verify(checkoutTotalsService).computeWithCap(any(), any(), anyInt(), anyInt(), any(),
-                porte.capture(), any(), anyList(), any(), any(), any());
-        return porte.getValue();
+                shipping.capture(), any(), anyList(), any(), any(), any());
+        return shipping.getValue();
     }
 
     @Test

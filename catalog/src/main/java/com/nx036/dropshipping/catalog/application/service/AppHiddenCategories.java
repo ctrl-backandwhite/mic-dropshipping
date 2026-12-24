@@ -111,12 +111,12 @@ public class AppHiddenCategories {
     }
 
     private Set<UUID> allOnes() {
-        Snapshot actual = snapshot;
+        Snapshot current = snapshot;
         long now = System.nanoTime();
-        if (actual == null || now - actual.loadedAt() > TTL.toNanos()) {
-            actual = new Snapshot(Set.copyOf(categories.idsHiddenInApp()), now);
-            snapshot = actual;
+        if (current == null || now - current.loadedAt() > TTL.toNanos()) {
+            current = new Snapshot(Set.copyOf(categories.idsHiddenInApp()), now);
+            snapshot = current;
         }
-        return actual.ids();
+        return current.ids();
     }
 }

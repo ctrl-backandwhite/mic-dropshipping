@@ -162,13 +162,13 @@ class Cov08FulfillmentShipmentsTest {
      */
     @Test
     void withoutRecipientEmailTheCarrierGetsTheAccountOne() {
-        UUID compradorId = UUID.randomUUID();
-        order.setUserId(compradorId);
+        UUID buyerId = UUID.randomUUID();
+        order.setUserId(buyerId);
         order.setShippingEmail(" ");
         UserRepository users = mock(UserRepository.class);
-        User comprador = new User();
-        comprador.setEmail("cuenta@x.com");
-        when(users.getById(compradorId)).thenReturn(comprador);
+        User buyer = new User();
+        buyer.setEmail("cuenta@x.com");
+        when(users.getById(buyerId)).thenReturn(buyer);
         FulfillmentService withUsers = new FulfillmentService(orderRepository, trackingRepository,
                 aSingleCarrier(provider), users, mock(OrderEmailService.class), new ObjectMapper(),
                 mock(YunExpressEventCipher.class), mock(OpsAlertService.class), shipmentRepository,
@@ -231,9 +231,9 @@ class Cov08FulfillmentShipmentsTest {
      */
     @Test
     void ifAParcelFailsTheWaybillsAlreadyIssuedAreStillSaved() {
-        FulfillmentResult primero = new FulfillmentResult("YunExpress", "YT-1", "WB-1", 15, 1, 500, 1200, "CH01");
+        FulfillmentResult first = new FulfillmentResult("YunExpress", "YT-1", "WB-1", 15, 1, 500, 1200, "CH01");
         when(provider.createShipments(order)).thenThrow(
-                new PartialShipmentException(List.of(primero), new IllegalStateException("502 del transportista")));
+                new PartialShipmentException(List.of(first), new IllegalStateException("502 del transportista")));
 
         service.createShipment(order.getId());
 
@@ -256,8 +256,8 @@ class Cov08FulfillmentShipmentsTest {
     void theRetryOnlyRequestsParcelsThatStillHaveNoWaybill() {
         OrderShipmentEntity alreadyIssued = shipment(1, "WB-1", "YT-1");
         when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(alreadyIssued));
-        FulfillmentResult segundo = new FulfillmentResult("YunExpress", "YT-2", "WB-2", 15, 2, 800, 1500, "CH01");
-        when(provider.createShipments(order, java.util.Set.of(1))).thenReturn(List.of(segundo));
+        FulfillmentResult second = new FulfillmentResult("YunExpress", "YT-2", "WB-2", 15, 2, 800, 1500, "CH01");
+        when(provider.createShipments(order, java.util.Set.of(1))).thenReturn(List.of(second));
 
         service.createShipment(order.getId());
 
@@ -291,8 +291,8 @@ class Cov08FulfillmentShipmentsTest {
         order.setTrackingNumber("YT-1");
         order.setStatus(OrderStatus.SHIPPED);
         OrderShipmentEntity one = shipment(1, "WB-1", "YT-1");
-        OrderShipmentEntity dos = shipment(2, "WB-2", "YT-2");
-        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(one, dos));
+        OrderShipmentEntity two = shipment(2, "WB-2", "YT-2");
+        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(one, two));
         when(provider.track(eq("WB-1"), any(), eq("ES"))).thenReturn(snapshot(OrderStatus.DELIVERED, "Entregado"));
         when(provider.track(eq("WB-2"), any(), eq("ES"))).thenReturn(snapshot(OrderStatus.SHIPPED, "En tránsito"));
 
@@ -307,8 +307,8 @@ class Cov08FulfillmentShipmentsTest {
         order.setTrackingNumber("YT-1");
         order.setStatus(OrderStatus.SHIPPED);
         OrderShipmentEntity one = shipment(1, "WB-1", "YT-1");
-        OrderShipmentEntity dos = shipment(2, "WB-2", "YT-2");
-        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(one, dos));
+        OrderShipmentEntity two = shipment(2, "WB-2", "YT-2");
+        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(one, two));
         when(provider.track(eq("WB-1"), any(), eq("ES"))).thenReturn(snapshot(OrderStatus.DELIVERED, "Entregado 1"));
         when(provider.track(eq("WB-2"), any(), eq("ES"))).thenReturn(snapshot(OrderStatus.DELIVERED, "Entregado 2"));
 
@@ -316,7 +316,7 @@ class Cov08FulfillmentShipmentsTest {
 
         assertThat(progress.target()).isEqualTo(OrderStatus.DELIVERED);
         assertThat(one.getStatus()).isEqualTo(OrderStatus.DELIVERED.name());
-        assertThat(dos.getStatus()).isEqualTo(OrderStatus.DELIVERED.name());
+        assertThat(two.getStatus()).isEqualTo(OrderStatus.DELIVERED.name());
     }
 
     @Test
@@ -403,14 +403,14 @@ class Cov08FulfillmentShipmentsTest {
         // "Paquete 1 de 1" no aporta nada al comprador: la lista global y la raíz ya lo dicen todo. El admin
         // sí lo recibe (ver la prueba siguiente), porque en el bulto están la etiqueta y las incidencias.
         order.setStatus(OrderStatus.SHIPPED);
-        UUID comprador = UUID.randomUUID();
-        order.setUserId(comprador);
+        UUID buyer = UUID.randomUUID();
+        order.setUserId(buyer);
         when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId())).thenReturn(List.of());
         when(trackingViewMapper.toEventViews(anyList())).thenReturn(List.of());
         when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId()))
                 .thenReturn(List.of(shipment(1, "WB-1", "YT-1")));
 
-        TrackingView view = service.myTrackingView(comprador, order.getId());
+        TrackingView view = service.myTrackingView(buyer, order.getId());
 
         assertThat(view.shipments()).isEmpty();
         verify(trackingViewMapper, never()).toShipmentView(any(), anyList(), anyList(), any(), any(), any(), any());
@@ -438,12 +438,12 @@ class Cov08FulfillmentShipmentsTest {
     void withSeveralParcelsEachPackageShowsItsOwnEvents() {
         order.setStatus(OrderStatus.SHIPPED);
         OrderShipmentEntity one = shipment(1, "WB-1", "YT-1");
-        OrderShipmentEntity dos = shipment(2, "WB-2", "YT-2");
+        OrderShipmentEntity two = shipment(2, "WB-2", "YT-2");
         OrderTrackingEventEntity parcelOneEvent = OrderTrackingEventEntity.builder().orderId(order.getId())
                 .shipmentId(one.getId()).status("SHIPPED").description("En tránsito").build();
         when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId())).thenReturn(List.of(parcelOneEvent));
         when(trackingViewMapper.toEventViews(anyList())).thenReturn(List.of());
-        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(one, dos));
+        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(one, two));
         when(trackingViewMapper.toShipmentView(any(), anyList(), anyList(), any(), any(), any(), any()))
                 .thenReturn(new ShipmentTrackingView(1, "YunExpress", "YT-1", "SHIPPED", 500, null, List.of(),
                         List.of(), null, null, null, null, null));
@@ -552,8 +552,8 @@ class Cov08FulfillmentShipmentsTest {
         line.setId(lineId);
         order.setItems(List.of(line));
         OrderShipmentEntity one = shipment(1, "WB-1", "YT-1");
-        OrderShipmentEntity dos = shipment(2, "WB-2", "YT-2");
-        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(one, dos));
+        OrderShipmentEntity two = shipment(2, "WB-2", "YT-2");
+        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(one, two));
         when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId())).thenReturn(List.of());
         when(trackingViewMapper.toEventViews(anyList())).thenReturn(List.of());
         when(shipmentItemRepository.findByShipmentIdIn(anyCollection())).thenReturn(List
@@ -698,8 +698,8 @@ class Cov08FulfillmentShipmentsTest {
      */
     @Test
     void theDeclarationDoesNotAppearInTheBuyerTracking() {
-        UUID comprador = UUID.randomUUID();
-        order.setUserId(comprador);
+        UUID buyer = UUID.randomUUID();
+        order.setUserId(buyer);
         order.setStatus(OrderStatus.SHIPPED);
         OrderShipmentEntity parcel = shipment(1, "WB-1", "YT-1");
         parcel.setDeclaration(archivedDeclaration());
@@ -707,7 +707,7 @@ class Cov08FulfillmentShipmentsTest {
         when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId())).thenReturn(List.of());
         when(trackingViewMapper.toEventViews(anyList())).thenReturn(List.of());
 
-        TrackingView view = service.myTrackingView(comprador, order.getId());
+        TrackingView view = service.myTrackingView(buyer, order.getId());
 
         assertThat(view.declarations()).isEmpty();
     }

@@ -87,23 +87,23 @@ public final class ParcelAggregator {
     }
 
     /** Igual, partiendo también por el valor declarado máximo por bulto (0 = sin tope de valor). */
-    public java.util.List<ParcelSpec> parcels(int maxWeightGrams, int maxValorCentimos) {
-        return parcels(new Limits(maxWeightGrams, maxValorCentimos, 0));
+    public java.util.List<ParcelSpec> parcels(int maxWeightGrams, int maxValueCents) {
+        return parcels(new Limits(maxWeightGrams, maxValueCents, 0));
     }
 
     /**
      * Los topes por bulto con que se reparte para COTIZAR.
      *
      * @param maxPesoGramos       peso máximo por bulto; 0 = sin tope
-     * @param maxValorCentimos    valor declarado máximo por bulto; 0 = sin tope
+     * @param maxValueCents    valor declarado máximo por bulto; 0 = sin tope
      * @param volumetricDivisor  divisor del peso volumétrico (mm³/g); 0 = el reparto solo mira el peso real. La
      *                            cotización usa el MÁS restrictivo de las líneas contratadas
      *                            ({@code nexadrop.envio.divisor-volumetrico-por-bulto}, 8000)
      */
-    public record Limits(int maxWeightGrams, int maxValorCentimos, int volumetricDivisor) {
+    public record Limits(int maxWeightGrams, int maxValueCents, int volumetricDivisor) {
 
-        ParcelSplitter.Limits limites() {
-            return new ParcelSplitter.Limits(maxWeightGrams, maxValorCentimos, 0).withDivisor(volumetricDivisor);
+        ParcelSplitter.Limits limits() {
+            return new ParcelSplitter.Limits(maxWeightGrams, maxValueCents, 0).withDivisor(volumetricDivisor);
         }
     }
 
@@ -114,7 +114,7 @@ public final class ParcelAggregator {
             return java.util.List.of(build());
         }
         java.util.List<ParcelSpec> parcels = new java.util.ArrayList<>(
-                ParcelSplitter.split(units, caps.limites()).stream().map(ParcelSplitter.Bin::spec).toList());
+                ParcelSplitter.split(units, caps.limits()).stream().map(ParcelSplitter.Bin::spec).toList());
         // Pasado el tope de artículos expandidos, el peso que queda va en bultos llenos: los bultos tienen que
         // sumar SIEMPRE el peso del carrito, o se cotizaría (y cobraría) menos envío del que se paga.
         int expanded = units.stream().mapToInt(ParcelSplitter.Unit::weightGrams).sum();
@@ -141,25 +141,25 @@ public final class ParcelAggregator {
      * deje un pedido de almacén {@code mixto} ({@link SplitByClass#leaveOrderMixed}): decisión del titular, 19-dic-2026.
      */
     public boolean allowsSplit(Limits caps) {
-        return hasMix() && !SplitByClass.leaveOrderMixed(units, caps.limites(), caps.limites());
+        return hasMix() && !SplitByClass.leaveOrderMixed(units, caps.limits(), caps.limits());
     }
 
     /** Los bultos del plan dividido, ya separados por clase (la general, primero). */
-    public record ByClass(java.util.List<ParcelSpec> generales, java.util.List<ParcelSpec> batteries) {
+    public record ByClass(java.util.List<ParcelSpec> generalParcels, java.util.List<ParcelSpec> batteries) {
 
         /** Reparte una lista de bultos ya formados por clase: con batería o sin ella, conservando el orden. */
         public static ByClass de(java.util.List<ParcelSpec> parcels) {
-            java.util.List<ParcelSpec> generales = new java.util.ArrayList<>();
+            java.util.List<ParcelSpec> generalParcels = new java.util.ArrayList<>();
             java.util.List<ParcelSpec> batteries = new java.util.ArrayList<>();
             for (ParcelSpec b : parcels) {
-                (b.withBattery() ? batteries : generales).add(b);
+                (b.withBattery() ? batteries : generalParcels).add(b);
             }
-            return new ByClass(generales, batteries);
+            return new ByClass(generalParcels, batteries);
         }
 
         /** Todos los bultos, en el orden en que se emiten: primero los generales. */
         public java.util.List<ParcelSpec> all() {
-            java.util.List<ParcelSpec> allOnes = new java.util.ArrayList<>(generales);
+            java.util.List<ParcelSpec> allOnes = new java.util.ArrayList<>(generalParcels);
             allOnes.addAll(batteries);
             return allOnes;
         }
@@ -170,12 +170,12 @@ public final class ParcelAggregator {
      * ({@link SplitByClass}) que usan también la aduana y la emisión.
      */
     public ByClass parcelsByClass(Limits caps) {
-        java.util.List<ParcelSpec> generales = new java.util.ArrayList<>();
+        java.util.List<ParcelSpec> generalParcels = new java.util.ArrayList<>();
         java.util.List<ParcelSpec> batteries = new java.util.ArrayList<>();
-        for (ParcelSplitter.Bin bin : SplitByClass.allocate(units, caps.limites(), caps.limites())) {
-            (bin.spec().withBattery() ? batteries : generales).add(bin.spec());
+        for (ParcelSplitter.Bin bin : SplitByClass.allocate(units, caps.limits(), caps.limits())) {
+            (bin.spec().withBattery() ? batteries : generalParcels).add(bin.spec());
         }
-        return new ByClass(generales, batteries);
+        return new ByClass(generalParcels, batteries);
     }
 
     /** El bulto agregado, listo para {@code ShippingCarrier.quote}. */

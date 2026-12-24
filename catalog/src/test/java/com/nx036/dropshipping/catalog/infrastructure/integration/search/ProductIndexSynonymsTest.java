@@ -58,13 +58,13 @@ class ProductIndexSynonymsTest {
     @DisplayName("el campo del título usa el analizador CON sinónimos al buscar")
     void theTitleSearchesWithSynonyms() {
         for (String language : LANGUAGES) {
-            JsonNode campo = schema.path("mappings").path("properties")
+            JsonNode field = schema.path("mappings").path("properties")
                     .path("title" + Character.toUpperCase(language.charAt(0)) + language.substring(1));
-            assertThat(campo.isMissingNode()).as("falta el campo del título de %s", language).isFalse();
+            assertThat(field.isMissingNode()).as("falta el campo del título de %s", language).isFalse();
             // El de indexar NO lleva sinónimos: expandirlos al guardar multiplicaría el índice y haría
             // imposible distinguir después qué palabra traía de verdad el título.
-            assertThat(campo.path("analyzer").asText()).isEqualTo("nx_" + language);
-            assertThat(campo.path("search_analyzer").asText()).as("el título de %s busca sin sinónimos", language)
+            assertThat(field.path("analyzer").asText()).isEqualTo("nx_" + language);
+            assertThat(field.path("search_analyzer").asText()).as("el título de %s busca sin sinónimos", language)
                     .isEqualTo("nx_" + language + "_search");
         }
     }

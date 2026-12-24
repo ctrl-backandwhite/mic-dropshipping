@@ -52,7 +52,7 @@ class DeviceSessionServiceTest {
     private static final String OTHER_TOKEN = "9988776655443322110011223344aabb";
     private static final String TOKEN_ONE = "0123456789abcdef0123456789abcdef";
     private static final String FOREIGN_TOKEN = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
-    private static final String TOKEN_ACTUAL = "ffeeddccbbaa00998877665544332211";
+    private static final String CURRENT_TOKEN = "ffeeddccbbaa00998877665544332211";
 
     @Mock
     UserSessionRepository repository;
@@ -176,11 +176,11 @@ class DeviceSessionServiceTest {
         UUID userId = UUID.randomUUID();
         UUID currentId = UUID.randomUUID();
         UUID otherId = UUID.randomUUID();
-        UserSessionEntity current = session(currentId, userId, TOKEN_ACTUAL, Instant.now(), null);
+        UserSessionEntity current = session(currentId, userId, CURRENT_TOKEN, Instant.now(), null);
         UserSessionEntity other = session(otherId, userId, OTHER_TOKEN, Instant.now().minusSeconds(60), null);
         when(repository.findByUserIdAndRevokedAtIsNullOrderByLastSeenAtDesc(userId))
                 .thenReturn(List.of(current, other));
-        HttpServletRequest req = requestWith(TOKEN_ACTUAL, "Chrome", "1.1.1.1");
+        HttpServletRequest req = requestWith(CURRENT_TOKEN, "Chrome", "1.1.1.1");
 
         List<DeviceSessionService.SessionView> views = service.list(userId, null, req);
 
@@ -198,11 +198,12 @@ class DeviceSessionServiceTest {
     @Test
     void list_theCurrentDeviceComesFromTheTokenNotTheCookie() {
         UUID userId = UUID.randomUUID();
-        UserSessionEntity este = session(UUID.randomUUID(), userId, TOKEN_ACTUAL, Instant.now(), null);
+        UserSessionEntity thisOne = session(UUID.randomUUID(), userId, CURRENT_TOKEN, Instant.now(), null);
         UserSessionEntity other = session(UUID.randomUUID(), userId, OTHER_TOKEN, Instant.now(), null);
-        when(repository.findByUserIdAndRevokedAtIsNullOrderByLastSeenAtDesc(userId)).thenReturn(List.of(este, other));
+        when(repository.findByUserIdAndRevokedAtIsNullOrderByLastSeenAtDesc(userId))
+                .thenReturn(List.of(thisOne, other));
 
-        List<DeviceSessionService.SessionView> views = service.list(userId, este.getId(),
+        List<DeviceSessionService.SessionView> views = service.list(userId, thisOne.getId(),
                 requestWith(OTHER_TOKEN, "Chrome", "1.1.1.1"));
 
         assertThat(views).extracting(DeviceSessionService.SessionView::current).containsExactly(true, false);
@@ -446,17 +447,17 @@ class DeviceSessionServiceTest {
     @Test
     void list_marksAsCurrentTheSessionArrivingByHeader() {
         HttpServletRequest req = requestWith(null, "NX036/0.1.0 (Android 14)", "9.9.9.9");
-        when(req.getHeader(DeviceSessionService.DEVICE_HEADER)).thenReturn(TOKEN_ACTUAL);
+        when(req.getHeader(DeviceSessionService.DEVICE_HEADER)).thenReturn(CURRENT_TOKEN);
         UUID userId = UUID.randomUUID();
         when(repository.findByUserIdAndRevokedAtIsNullOrderByLastSeenAtDesc(userId)).thenReturn(List.of(
-                UserSessionEntity.builder().id(UUID.randomUUID()).userId(userId).deviceToken(TOKEN_ACTUAL)
+                UserSessionEntity.builder().id(UUID.randomUUID()).userId(userId).deviceToken(CURRENT_TOKEN)
                         .device("App NX036 · Android").createdAt(Instant.now()).lastSeenAt(Instant.now()).build(),
                 UserSessionEntity.builder().id(UUID.randomUUID()).userId(userId).deviceToken(OTHER_TOKEN)
                         .device("Chrome · Windows").createdAt(Instant.now()).lastSeenAt(Instant.now()).build()));
 
-        List<DeviceSessionService.SessionView> vistas = service.list(userId, null, req);
+        List<DeviceSessionService.SessionView> views = service.list(userId, null, req);
 
-        assertThat(vistas).extracting(DeviceSessionService.SessionView::current).containsExactly(true, false);
+        assertThat(views).extracting(DeviceSessionService.SessionView::current).containsExactly(true, false);
     }
 
     @Test
@@ -522,21 +523,21 @@ class DeviceSessionServiceTest {
         UUID owner = UUID.randomUUID();
         UUID id = UUID.randomUUID();
         when(repository.save(any())).thenAnswer(i -> {
-            UserSessionEntity fila = i.getArgument(0);
-            fila.setId(id);
-            return fila;
+            UserSessionEntity row = i.getArgument(0);
+            row.setId(id);
+            return row;
         });
         service.recordLogin(owner, new org.springframework.mock.web.MockHttpServletRequest(),
                 new org.springframework.mock.web.MockHttpServletResponse());
-        org.mockito.ArgumentCaptor<UserSessionEntity> fila = org.mockito.ArgumentCaptor
+        org.mockito.ArgumentCaptor<UserSessionEntity> row = org.mockito.ArgumentCaptor
                 .forClass(UserSessionEntity.class);
-        org.mockito.Mockito.verify(repository).save(fila.capture());
-        when(repository.findById(id)).thenReturn(Optional.of(fila.getValue()));
+        org.mockito.Mockito.verify(repository).save(row.capture());
+        when(repository.findById(id)).thenReturn(Optional.of(row.getValue()));
         java.time.Duration margin = java.time.Duration.ofMinutes(15);
 
         assertThat(service.justIdentified(owner, id, margin)).isTrue();
 
-        fila.getValue().setAuthenticatedAt(java.time.Instant.now().minus(margin));
+        row.getValue().setAuthenticatedAt(java.time.Instant.now().minus(margin));
         assertThat(service.justIdentified(owner, id, margin)).isFalse();
     }
 }

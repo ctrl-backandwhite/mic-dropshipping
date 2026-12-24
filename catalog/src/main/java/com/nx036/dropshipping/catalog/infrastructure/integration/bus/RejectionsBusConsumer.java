@@ -50,7 +50,7 @@ public class RejectionsBusConsumer {
         this.products = products;
     }
 
-    @KafkaListener(topics = BusEvent.DESCARTES, containerFactory = "busListenerContainerFactory")
+    @KafkaListener(topics = BusEvent.REJECTIONS, containerFactory = "busListenerContainerFactory")
     public void receive(ConsumerRecord<String, String> record) {
         try {
             record(record);
@@ -60,7 +60,7 @@ public class RejectionsBusConsumer {
     }
 
     private void record(ConsumerRecord<String, String> record) {
-        JsonNode message = leer(record.value());
+        JsonNode message = read(record.value());
         String externalId = externalIdOf(message, record.key());
         if (externalId == null) {
             // Una categoría u otro mensaje que no es de un producto: no hay producto al que anotarle nada.
@@ -73,9 +73,9 @@ public class RejectionsBusConsumer {
     }
 
     /** El valor puede venir como objeto JSON o como TEXTO que contiene el JSON (la copia cruda del descarte). */
-    private static JsonNode leer(String valor) {
+    private static JsonNode read(String value) {
         try {
-            JsonNode node = MAPPER.readTree(valor);
+            JsonNode node = MAPPER.readTree(value);
             return node.isTextual() ? MAPPER.readTree(node.asText()) : node;
         } catch (Exception e) {
             throw new IllegalArgumentException("Descarte ilegible", e);

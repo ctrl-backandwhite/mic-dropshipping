@@ -107,9 +107,9 @@ public class CdnGeolocation {
     }
 
     /** Un aviso cada diez minutos: la condición la provoca quien llama y no puede inundar el registro. */
-    private static boolean touches(AtomicLong ultimo) {
+    private static boolean touches(AtomicLong last) {
         long now = System.currentTimeMillis();
-        long antes = ultimo.get();
-        return now - antes >= NOTICE_INTERVAL && ultimo.compareAndSet(antes, now);
+        long before = last.get();
+        return now - before >= NOTICE_INTERVAL && last.compareAndSet(before, now);
     }
 }

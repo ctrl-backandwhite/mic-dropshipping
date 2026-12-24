@@ -89,10 +89,10 @@ class WebSessionIT extends BaseIntegration {
 
         assertThat(access.getResponseBody()).contains(EMAIL).doesNotContain("eyJ");
         assertThat(orders(id)).isEqualTo(200);
-        Map<String, Object> fila = jdbcTemplate.queryForMap("select * from web_session");
-        assertThat(fila.values()).noneMatch(v -> String.valueOf(v).contains(id))
+        Map<String, Object> row = jdbcTemplate.queryForMap("select * from web_session");
+        assertThat(row.values()).noneMatch(v -> String.valueOf(v).contains(id))
                 .noneMatch(v -> String.valueOf(v).contains("eyJ"));
-        assertThat(String.valueOf(fila.get("access_token"))).startsWith("gcm:");
+        assertThat(String.valueOf(row.get("access_token"))).startsWith("gcm:");
     }
 
     @Test
@@ -240,7 +240,7 @@ class WebSessionIT extends BaseIntegration {
     @DisplayName("la limpieza borra las muertas y deja las vivas")
     void cleanup() {
         logsIn("web");
-        String viva = cookie(logsIn("web"), SESSION);
+        String alive = cookie(logsIn("web"), SESSION);
         jdbcTemplate.update("update web_session set closed_at = now() where id_hash = "
                 + "(select id_hash from web_session where closed_at is null order by created_at limit 1)");
 
@@ -249,6 +249,6 @@ class WebSessionIT extends BaseIntegration {
         assertThat(jdbcTemplate.queryForObject("select count(*) from web_session where closed_at is not null",
                 Integer.class)).isZero();
         assertThat(jdbcTemplate.queryForObject("select count(*) from web_session", Integer.class)).isOne();
-        assertThat(viva).isNotBlank();
+        assertThat(alive).isNotBlank();
     }
 }

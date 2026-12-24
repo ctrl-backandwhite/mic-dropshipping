@@ -48,9 +48,9 @@ public final class OrderDeclaredValue {
     /**
      * Una unidad física dentro de un bulto.
      *
-     * @param clave la línea de declaración (partida + descripción + origen), la misma que cuenta los derechos
+     * @param key la línea de declaración (partida + descripción + origen), la misma que cuenta los derechos
      */
-    public record Unit(int weightGrams, int valorCents, String key) {
+    public record Unit(int weightGrams, int valueCents, String key) {
     }
 
     /**
@@ -81,7 +81,7 @@ public final class OrderDeclaredValue {
     public record Parcel(List<Line> lines) {
 
         /** Valor declarado del bulto: la suma de lo que declara cada línea. */
-        public long valorCents() {
+        public long valueCents() {
             return lines.stream().mapToLong(Line::declaredCents).sum();
         }
 
@@ -92,7 +92,7 @@ public final class OrderDeclaredValue {
     }
 
     /** Porte y arancel realmente cobrados. */
-    public record ChargedAmounts(int porteCents, int dutyCents) {
+    public record ChargedAmounts(int shippingCents, int dutyCents) {
     }
 
     /**
@@ -131,21 +131,21 @@ public final class OrderDeclaredValue {
         }
 
         long[][] duties = new long[parcels.size()][];
-        long[] porte = new long[parcels.size()];
+        long[] shipping = new long[parcels.size()];
         for (int b = 0; b < parcels.size(); b++) {
             duties[b] = new long[byParcel.get(b).size()];
         }
         if (input.withAdditions()) {
             splitParts(input.chargedDutyCents(), byParcel, duties);
             long[] weights = freightWeights(parcels, input.ratesCents());
-            porte = splitProportionally(Math.max(0, input.chargedFreightCents()), weights);
+            shipping = splitProportionally(Math.max(0, input.chargedFreightCents()), weights);
         }
 
         List<Parcel> out = new ArrayList<>();
         for (int b = 0; b < parcels.size(); b++) {
             Map<String, long[]> keys = byParcel.get(b);
             long[] goods = keys.values().stream().mapToLong(v -> v[0]).toArray();
-            long[] lineFreight = splitProportionally(porte[b], goods);
+            long[] lineFreight = splitProportionally(shipping[b], goods);
             List<Line> lines = new ArrayList<>();
             int n = 0;
             for (Map.Entry<String, long[]> e : keys.entrySet()) {
@@ -195,7 +195,7 @@ public final class OrderDeclaredValue {
         int k = 0;
         for (List<Unit> parcel : parcels) {
             for (Unit u : parcel) {
-                values[k++] = Math.max(0, u.valorCents());
+                values[k++] = Math.max(0, u.valueCents());
             }
         }
         long total = Arrays.stream(values).sum();

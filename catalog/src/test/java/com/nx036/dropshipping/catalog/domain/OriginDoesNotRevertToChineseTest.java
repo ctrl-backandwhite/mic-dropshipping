@@ -16,9 +16,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("La procedencia romanizada no vuelve al chino en una reimportación")
 class OriginDoesNotRevertToChineseTest {
 
-    private static BulkProductDtoIn withOrigin(String valor) {
+    private static BulkProductDtoIn withOrigin(String value) {
         BulkProductDtoIn r = new BulkProductDtoIn();
-        r.setShipFrom(valor);
+        r.setShipFrom(value);
         return r;
     }
 

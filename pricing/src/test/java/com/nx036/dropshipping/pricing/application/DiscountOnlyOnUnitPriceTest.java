@@ -70,8 +70,8 @@ class DiscountOnlyOnUnitPriceTest {
         // nada que recortar y estas pruebas no medirían la rebaja que dicen medir.
         MarginService marginService = mock(MarginService.class);
         when(marginService.apply(Mockito.any(), Mockito.any(), Mockito.any())).thenAnswer(i -> {
-            BigDecimal coste = i.getArgument(0);
-            return new MarginService.PriceWithMargin(coste, coste.multiply(new BigDecimal("1.40")), null,
+            BigDecimal cost = i.getArgument(0);
+            return new MarginService.PriceWithMargin(cost, cost.multiply(new BigDecimal("1.40")), null,
                     new BigDecimal("40"));
         });
 

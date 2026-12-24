@@ -64,13 +64,13 @@ class TrackingAdminEndpointsTest {
 
     @Test
     void theInboxPassesFiltersAndPaginationToTheService() {
-        IncidentView fila = new IncidentView(UUID.randomUUID(), UUID.randomUUID(), "NX-1", 1, "4PX", "TRK", "FPX_Q_IP",
+        IncidentView row = new IncidentView(UUID.randomUUID(), UUID.randomUUID(), "NX-1", 1, "4PX", "TRK", "FPX_Q_IP",
                 "marca", true, "OPEN", null, null, null, null);
-        when(incidents.page("4PX", "OPEN", 1, 10)).thenReturn(new PageImpl<>(List.of(fila)));
+        when(incidents.page("4PX", "OPEN", 1, 10)).thenReturn(new PageImpl<>(List.of(row)));
 
         PageResponse<IncidentView> currentPage = inbox.list(1, 10, "4PX", "OPEN").getBody();
 
-        assertThat(currentPage.items()).containsExactly(fila);
+        assertThat(currentPage.items()).containsExactly(row);
     }
 
     @Test

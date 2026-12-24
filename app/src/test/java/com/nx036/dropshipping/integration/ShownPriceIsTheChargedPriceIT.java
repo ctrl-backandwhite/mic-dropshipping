@@ -66,7 +66,7 @@ class ShownPriceIsTheChargedPriceIT extends BaseIntegration {
     private static final String BUYER_COUNTRY = "MX";
 
     private static final int IVA_BPS = 2100;
-    private static final int PORTE_CENTS = 785;
+    private static final int SHIPPING_CENTS = 785;
     private static final String BASE_PRICE = "20.0000";
     private static final long INITIAL_BALANCE_CENTS = 5_000_000L;
 
@@ -131,9 +131,9 @@ class ShownPriceIsTheChargedPriceIT extends BaseIntegration {
         // El transportista se identifica y cotiza UN canal: sin nombre no hay regla que lo admita, y sin
         // canal no hay pedido (la cotización de reserva de la tabla de zonas ya no se puede comprar).
         when(fulfillment.name()).thenReturn("YUNEXPRESS");
-        when(fulfillment.quote(anyString(), any()))
-                .thenReturn(new ShippingQuote(true, DESTINATION, PORTE_CENTS, "Standard Shipping", "Standard Shipping",
-                        5, 8, "EU", List.of(new ShippingOption("THPHR", "Global line", PORTE_CENTS, 5, 8))));
+        when(fulfillment.quote(anyString(), any())).thenReturn(
+                new ShippingQuote(true, DESTINATION, SHIPPING_CENTS, "Standard Shipping", "Standard Shipping", 5, 8,
+                        "EU", List.of(new ShippingOption("THPHR", "Global line", SHIPPING_CENTS, 5, 8))));
     }
 
     /* ================================================================================== */
@@ -249,8 +249,8 @@ class ShownPriceIsTheChargedPriceIT extends BaseIntegration {
      * Del texto formateado al número. Se compara sobre el TEXTO que viaja al navegador —no sobre los
      * céntimos canónicos— porque es lo que el cliente tiene delante y lo que suma con el dedo.
      */
-    private static BigDecimal amount(JsonNode node, String campo, String currency) {
-        String text = node.get(campo).asText().replace(" ", "").replace(" ", "").replace("‏", "")
+    private static BigDecimal amount(JsonNode node, String field, String currency) {
+        String text = node.get(field).asText().replace(" ", "").replace(" ", "").replace("‏", "")
                 .replaceAll("[^0-9,.-]", "");
         boolean comaEsDecimal = text.lastIndexOf(',') > text.lastIndexOf('.');
         String normalized = comaEsDecimal ? text.replace(".", "").replace(',', '.') : text.replace(",", "");

@@ -43,8 +43,8 @@ class WarehouseServicesOverBusTest {
         return p;
     }
 
-    private static BulkProductDtoIn travelsThroughTheBus(ProductEntity origen) throws Exception {
-        BulkProductDtoIn sheet = new ProductBulkExportMapper().toBulk(origen, List.of(), List.of(), List.of(),
+    private static BulkProductDtoIn travelsThroughTheBus(ProductEntity source) throws Exception {
+        BulkProductDtoIn sheet = new ProductBulkExportMapper().toBulk(source, List.of(), List.of(), List.of(),
                 List.of());
         String json = MAPPER.writeValueAsString(CertifiedProduct.de(sheet));
         return MAPPER.readValue(json, CertifiedProduct.class).ficha();
@@ -116,10 +116,10 @@ class WarehouseServicesOverBusTest {
         ProductEntity existing = new ProductEntity();
         existing.setLabelingCny(new BigDecimal("1.5"));
         existing.setRepackagingCny(new BigDecimal("2"));
-        BulkProductDtoIn fila = new BulkProductDtoIn();
-        fila.setReempaquetadoCny(new BigDecimal("0.7"));
+        BulkProductDtoIn row = new BulkProductDtoIn();
+        row.setReempaquetadoCny(new BigDecimal("0.7"));
 
-        BulkProductFields.applyWarehouseServices(existing, fila, SheetOrigin.CARGA_MANUAL);
+        BulkProductFields.applyWarehouseServices(existing, row, SheetOrigin.CARGA_MANUAL);
 
         assertThat(existing.getLabelingCny()).isEqualByComparingTo("1.5");
         assertThat(existing.getRepackagingCny()).isEqualByComparingTo("0.7");

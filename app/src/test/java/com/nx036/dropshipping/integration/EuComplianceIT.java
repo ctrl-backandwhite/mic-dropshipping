@@ -394,10 +394,10 @@ class EuComplianceIT extends BaseIntegration {
                 + "ON CONFLICT (code) DO NOTHING");
     }
 
-    private UUID insertCategory(String slug, UUID padre, String nameEs) {
+    private UUID insertCategory(String slug, UUID parent, String nameEs) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO category (id, slug, parent_id, name_zh, position, active, source) "
-                + "VALUES (?, ?, ?, ?, 0, true, '1688')", id, slug, padre, nameEs);
+                + "VALUES (?, ?, ?, ?, 0, true, '1688')", id, slug, parent, nameEs);
         jdbcTemplate.update("INSERT INTO category_translation (id, category_id, language, name) "
                 + "VALUES (gen_random_uuid(), ?, 'es', ?)", id, nameEs);
         return id;

@@ -216,7 +216,7 @@ public class ViewedProductsDigestService {
     private List<List<Map<String, Object>>> buildGrid(List<ProductSummaryView> products,
             Map<String, String> attachedImages) {
         List<List<Map<String, Object>>> rows = new ArrayList<>();
-        List<Map<String, Object>> fila = new ArrayList<>();
+        List<Map<String, Object>> row = new ArrayList<>();
         int index = 0;
         for (ProductSummaryView p : products) {
             Map<String, Object> cell = new HashMap<>();
@@ -229,19 +229,19 @@ public class ViewedProductsDigestService {
                 attachedImages.put(cid, image);
                 cell.put("image", "cid:" + cid);
             }
-            fila.add(cell);
+            row.add(cell);
             index++;
-            if (fila.size() == COLUMNS) {
-                rows.add(fila);
-                fila = new ArrayList<>();
+            if (row.size() == COLUMNS) {
+                rows.add(row);
+                row = new ArrayList<>();
             }
         }
-        if (!fila.isEmpty()) {
+        if (!row.isEmpty()) {
             // Solo si hay filas encima: una única fila corta se queda como está y sale centrada.
-            while (!rows.isEmpty() && fila.size() < COLUMNS) {
-                fila.add(Map.of());
+            while (!rows.isEmpty() && row.size() < COLUMNS) {
+                row.add(Map.of());
             }
-            rows.add(fila);
+            rows.add(row);
         }
         return rows;
     }
@@ -258,12 +258,12 @@ public class ViewedProductsDigestService {
      * contaminaría el correo del siguiente.
      */
     private <T> T withCurrency(String currency, Supplier<T> action) {
-        String anterior = CurrencyHolder.get();
+        String previous = CurrencyHolder.get();
         try {
             CurrencyHolder.set(currency);
             return action.get();
         } finally {
-            CurrencyHolder.set(anterior);
+            CurrencyHolder.set(previous);
         }
     }
 

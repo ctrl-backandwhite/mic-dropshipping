@@ -142,15 +142,15 @@ class Cov10AffiliateSearchServiceTest {
 
     @Test
     void aCorruptIdIsDiscardedWithoutDroppingTheWholePage() {
-        UUID bueno = UUID.randomUUID();
+        UUID goodCode = UUID.randomUUID();
         reply.set("{\"hits\":{\"total\":{\"value\":3},\"hits\":[" + "{\"_id\":\"no-es-un-uuid\",\"_source\":{}},"
-                + "{\"_id\":\"x\",\"_source\":{\"id\":\"\"}}," + "{\"_id\":\"x\",\"_source\":{\"id\":\"" + bueno
+                + "{\"_id\":\"x\",\"_source\":{\"id\":\"\"}}," + "{\"_id\":\"x\",\"_source\":{\"id\":\"" + goodCode
                 + "\"}}]}}");
 
         Optional<IdPage> page = service.pageIds(null, null, 0, 25);
 
         assertThat(page).isPresent();
-        assertThat(page.get().ids()).containsExactly(bueno);
+        assertThat(page.get().ids()).containsExactly(goodCode);
     }
 
     /* ---------- caídas al listado de base de datos ---------- */

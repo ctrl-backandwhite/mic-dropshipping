@@ -467,11 +467,11 @@ class ProductRepositoryIT extends PersistenceITBase {
      */
     @Test
     void searchAdmin_boundsByLoadDateWithExclusiveUpperLimit() {
-        Instant elQuince = Instant.parse("2026-09-15T10:00:00Z");
+        Instant theFifteenth = Instant.parse("2026-09-15T10:00:00Z");
         Instant theSeventeenth = Instant.parse("2026-09-17T23:30:00Z");
         // JUSTO en el límite: es el único dato que distingue un tope exclusivo de uno inclusivo.
         Instant theEighteenth = Instant.parse("2026-09-18T00:00:00Z");
-        repo.save(baseProduct("cargado-el-15", "FEC-15").ingestedAt(elQuince).build());
+        repo.save(baseProduct("cargado-el-15", "FEC-15").ingestedAt(theFifteenth).build());
         repo.save(baseProduct("cargado-el-17", "FEC-17").ingestedAt(theSeventeenth).build());
         repo.save(baseProduct("cargado-el-18", "FEC-18").ingestedAt(theEighteenth).build());
         // La columna es opcional y hay fichas viejas sin ella: entran cuando NO se acota, y no cuando sí.

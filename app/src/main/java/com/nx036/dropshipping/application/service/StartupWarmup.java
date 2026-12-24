@@ -45,7 +45,7 @@ public class StartupWarmup implements HealthIndicator {
 
     private final CatalogWarmer warmer;
     private final boolean active;
-    private final Duration tope;
+    private final Duration cap;
     private final Clock clock;
     private final AtomicReference<Instant> startup;
     private final AtomicBoolean finished;
@@ -56,15 +56,15 @@ public class StartupWarmup implements HealthIndicator {
         this(warmer, active, Duration.ofSeconds(capSeconds), Clock.systemUTC());
     }
 
-    StartupWarmup(CatalogWarmer warmer, boolean active, Duration tope, Clock clock) {
-        this(warmer, active, tope, clock, new AtomicReference<>(), new AtomicBoolean(!active));
+    StartupWarmup(CatalogWarmer warmer, boolean active, Duration cap, Clock clock) {
+        this(warmer, active, cap, clock, new AtomicReference<>(), new AtomicBoolean(!active));
     }
 
-    private StartupWarmup(CatalogWarmer warmer, boolean active, Duration tope, Clock clock,
+    private StartupWarmup(CatalogWarmer warmer, boolean active, Duration cap, Clock clock,
             AtomicReference<Instant> startup, AtomicBoolean finished) {
         this.warmer = warmer;
         this.active = active;
-        this.tope = tope;
+        this.cap = cap;
         this.clock = clock;
         this.startup = startup;
         this.finished = finished;
@@ -72,7 +72,7 @@ public class StartupWarmup implements HealthIndicator {
 
     /** La misma instancia vista con otro reloj: comparte el estado. Solo para probar el tope. */
     StartupWarmup withClock(Clock other) {
-        return new StartupWarmup(warmer, active, tope, other, startup, finished);
+        return new StartupWarmup(warmer, active, cap, other, startup, finished);
     }
 
     /**
@@ -114,9 +114,9 @@ public class StartupWarmup implements HealthIndicator {
             return Health.up().build();
         }
         Instant from = startup.get();
-        if (from != null && !clock.instant().isBefore(from.plus(tope))) {
+        if (from != null && !clock.instant().isBefore(from.plus(cap))) {
             // Se registra una vez por sondeo, no importa: solo pasa si el calentamiento se ha atascado.
-            log.warn("::> [ARRANQUE] Calentamiento sin terminar a los {} s; el pod entra en frío", tope.toSeconds());
+            log.warn("::> [ARRANQUE] Calentamiento sin terminar a los {} s; el pod entra en frío", cap.toSeconds());
             return Health.up().withDetail("calentamiento", "tope superado").build();
         }
         return Health.outOfService().withDetail("calentamiento", "en curso").build();

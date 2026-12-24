@@ -37,7 +37,7 @@ class TwoFactorChangesTest {
 
     @Test
     @DisplayName("empezar el alta")
-    void alta() {
+    void signUp() {
         doThrow(no).when(reauthentication).requirePasswordOrRecentSession(userId, "x", device);
 
         assertThatThrownBy(() -> service.setup(userId, "x", device)).isSameAs(no);

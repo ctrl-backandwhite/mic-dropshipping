@@ -53,9 +53,9 @@ public record NoticeTarget(Target target, String productSlug) {
         return order != null && !order.toString().isBlank();
     }
 
-    private static Target parse(String valor) {
+    private static Target parse(String value) {
         try {
-            return Target.valueOf(valor.trim());
+            return Target.valueOf(value.trim());
         } catch (IllegalArgumentException e) {
             return null;
         }

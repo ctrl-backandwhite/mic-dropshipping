@@ -173,7 +173,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
             // notificación best-effort
         }
         LoginDtoOut access = buildLogin(user, authorities(auth), device);
-        return esLaWeb(httpRequest) ? storeOnServer(access, user, device, httpResponse) : access;
+        return isTheWeb(httpRequest) ? storeOnServer(access, user, device, httpResponse) : access;
     }
 
     @Override
@@ -267,7 +267,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
     }
 
     /** La web se identifica con {@code X-Client: web}; la app, con {@code mobile}, y los scripts no mandan nada. */
-    private static boolean esLaWeb(HttpServletRequest req) {
+    private static boolean isTheWeb(HttpServletRequest req) {
         return "web".equalsIgnoreCase(req.getHeader(PaymentClientHolder.HEADER));
     }
 

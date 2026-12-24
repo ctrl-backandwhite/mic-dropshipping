@@ -542,12 +542,12 @@ class PricingCalculationIT extends BaseIntegration {
     }
 
     /** Comprueba un importe de una respuesta JSON al céntimo, llegue con el tipo que llegue. */
-    private static void amountJson(Object valor, String expected) {
-        assertThat(new BigDecimal(String.valueOf(valor))).isEqualByComparingTo(expected);
+    private static void amountJson(Object value, String expected) {
+        assertThat(new BigDecimal(String.valueOf(value))).isEqualByComparingTo(expected);
     }
 
     /** Y el contrapunto: que un importe NO sea el indicado (p. ej. el coste en yuanes del proveedor). */
-    private static void differentAmountJson(Object valor, String forbidden) {
-        assertThat(new BigDecimal(String.valueOf(valor))).isNotEqualByComparingTo(forbidden);
+    private static void differentAmountJson(Object value, String forbidden) {
+        assertThat(new BigDecimal(String.valueOf(value))).isNotEqualByComparingTo(forbidden);
     }
 }

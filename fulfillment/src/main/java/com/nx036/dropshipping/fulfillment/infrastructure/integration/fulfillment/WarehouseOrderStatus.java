@@ -15,8 +15,8 @@ import java.util.Map;
  * @param repackedAt {@code date_packed}
  * @param salidaEl       {@code date_outbound}
  * @param incidencias    los textos de {@code exceptions}; vacío si no hay
- * @param costeCnyCents  suma de las tarifas en yuanes, en céntimos; otras monedas se ignoran
+ * @param costCnyCents  suma de las tarifas en yuanes, en céntimos; otras monedas se ignoran
  */
 public record WarehouseOrderStatus(WarehouseStatus status, String statusCode, Map<String, Instant> arrivals,
-        Instant repackedAt, Instant departedAt, List<String> incidents, long costeCnyCents) {
+        Instant repackedAt, Instant departedAt, List<String> incidents, long costCnyCents) {
 }

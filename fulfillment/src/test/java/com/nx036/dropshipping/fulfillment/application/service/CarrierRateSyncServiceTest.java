@@ -93,7 +93,7 @@ class CarrierRateSyncServiceTest {
     }
 
     /** Una recta de toda la vida: registro + precio por kilo. */
-    private static IntFunction<Double> recta(double record, double pricePerKg) {
+    private static IntFunction<Double> straightLine(double record, double pricePerKg) {
         return g -> record + pricePerKg * g / 1000.0;
     }
 
@@ -124,7 +124,7 @@ class CarrierRateSyncServiceTest {
     @Test
     @DisplayName("con una tarifa que SÍ es una recta, los tramos la reproducen al céntimo")
     void reproducesAStraightLine() {
-        quotes("FZZXR", recta(18, 69)); // la línea de ropa a España
+        quotes("FZZXR", straightLine(18, 69)); // la línea de ropa a España
 
         synchronizer.refreshDestination("ES");
 
@@ -172,15 +172,15 @@ class CarrierRateSyncServiceTest {
     @Test
     @DisplayName("el primer tramo va con pendiente CERO: es el suelo del canal, no una recta desde cero")
     void theFirstTierIsFlat() {
-        quotes("FZZXR", recta(18, 69));
+        quotes("FZZXR", straightLine(18, 69));
 
         synchronizer.refreshDestination("ES");
 
-        CarrierRateEntity primero = savedRows().stream().min(Comparator.comparingInt(CarrierRateEntity::getUpToGrams))
+        CarrierRateEntity first = savedRows().stream().min(Comparator.comparingInt(CarrierRateEntity::getUpToGrams))
                 .orElseThrow();
-        assertThat(primero.getUpToGrams()).isEqualTo(POLLS[0]);
-        assertThat(primero.getPricePerKgRmb()).isEqualByComparingTo("0.00");
-        assertThat(primero.getRegistrationRmb()).isEqualByComparingTo("18.07");
+        assertThat(first.getUpToGrams()).isEqualTo(POLLS[0]);
+        assertThat(first.getPricePerKgRmb()).isEqualByComparingTo("0.00");
+        assertThat(first.getRegistrationRmb()).isEqualByComparingTo("18.07");
     }
 
     @Test
@@ -210,7 +210,7 @@ class CarrierRateSyncServiceTest {
     @Test
     @DisplayName("se escribe un tramo por cada peso medido, y el último llega al tope del contrato")
     void oneTierPerMeasuredWeight() {
-        quotes("FZZXR", recta(18, 69));
+        quotes("FZZXR", straightLine(18, 69));
 
         assertThat(synchronizer.refreshDestination("ES")).isEqualTo(POLLS.length);
 
@@ -221,7 +221,7 @@ class CarrierRateSyncServiceTest {
     @Test
     @DisplayName("el nombre y el plazo se guardan en todos los tramos, para no volver a preguntarlos")
     void storesNameAndDeliveryTime() {
-        quotes("FZZXR", recta(18, 69));
+        quotes("FZZXR", straightLine(18, 69));
 
         synchronizer.refreshDestination("ES");
 
@@ -237,7 +237,7 @@ class CarrierRateSyncServiceTest {
     @Test
     @DisplayName("el canal se guarda en mayúsculas aunque llegue en minúsculas")
     void normalizesTheChannel() {
-        quotes("fzzxr", recta(18, 69));
+        quotes("fzzxr", straightLine(18, 69));
 
         synchronizer.refreshDestination("ES");
 
@@ -269,7 +269,7 @@ class CarrierRateSyncServiceTest {
                 .deviationRmb(BigDecimal.ZERO).active(false).build();
         when(rateRepository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndUpToGrams(
                 "YUNEXPRESS", "FZZXR", "ES", 2_000)).thenReturn(Optional.of(previousOne));
-        quotes("FZZXR", recta(18, 69));
+        quotes("FZZXR", straightLine(18, 69));
 
         synchronizer.refreshDestination("ES");
 
@@ -281,7 +281,7 @@ class CarrierRateSyncServiceTest {
     @Test
     @DisplayName("los importes se guardan con dos decimales, como los cobra el transportista")
     void twoDecimals() {
-        quotes("THZXR", recta(18, 99));
+        quotes("THZXR", straightLine(18, 99));
 
         synchronizer.refreshDestination("ES");
 
@@ -298,7 +298,7 @@ class CarrierRateSyncServiceTest {
     void detectsTheStep() {
         // Emiratos con la línea de ropa: 110 y 200 g cuestan lo mismo porque redondea a 100 g. Sin
         // detectarlo, un bulto de 150 g se cotizaba 3,65 RMB por debajo de lo que pasa el carrier.
-        quotes("FZZXR", recta(22, 73));
+        quotes("FZZXR", straightLine(22, 73));
         when(carrier.probeRateRmb("ES", 101))
                 .thenReturn(Map.of("FZZXR", new Poll(new BigDecimal("36.60"), "Ropa", 4, 14)));
         when(carrier.probeRateRmb("ES", 200))
@@ -314,7 +314,7 @@ class CarrierRateSyncServiceTest {
     void noStepWhenItIsContinuous() {
         // Es el caso de la mayoría —España, Alemania, Suecia, Francia, EE.UU.—, y por eso inventarle
         // un escalón a todos habría cobrado de más justo donde ahora se cobra bien.
-        quotes("FZZXR", recta(18, 69));
+        quotes("FZZXR", straightLine(18, 69));
         when(carrier.probeRateRmb("ES", 101))
                 .thenReturn(Map.of("FZZXR", new Poll(new BigDecimal("24.97"), "Ropa", 4, 14)));
 
@@ -347,7 +347,7 @@ class CarrierRateSyncServiceTest {
     @Test
     @DisplayName("se mide SIN dimensiones: lo que se busca es la tarifa por peso limpia")
     void probesWithoutDimensions() {
-        quotes("FZZXR", recta(18, 69));
+        quotes("FZZXR", straightLine(18, 69));
 
         synchronizer.refreshDestination("ES");
 
@@ -444,10 +444,10 @@ class CarrierRateSyncServiceTest {
         // cuesta medio céntimo exacto —135 g son 27,315— y ahí la tabla redondea hacia arriba
         // mientras BigDecimal.valueOf(double) deja 27,3149…, así que fallaría por un céntimo que no
         // existe. Con 70 no hay empates y la comprobación mide lo que dice medir.
-        IntFunction<Double> continua = recta(18, 70);
-        quotes("FZZXR", continua);
+        IntFunction<Double> continuous = straightLine(18, 70);
+        quotes("FZZXR", continuous);
         when(carrier.probeRateRmb("ES", 101)).thenReturn(Map.of("FZZXR",
-                new Poll(BigDecimal.valueOf(continua.apply(101)).setScale(2, RoundingMode.HALF_UP), "Ropa", 4, 14)));
+                new Poll(BigDecimal.valueOf(continuous.apply(101)).setScale(2, RoundingMode.HALF_UP), "Ropa", 4, 14)));
 
         synchronizer.refreshDestination("ES");
 
@@ -455,7 +455,7 @@ class CarrierRateSyncServiceTest {
         assertThat(tiers).allSatisfy(t -> assertThat(t.getStepGrams()).isZero());
         for (int g : new int[]{101, 135, 275, 875}) {
             assertThat(accordingToTheTable(tiers, g)).as("a %d g", g)
-                    .isEqualByComparingTo(BigDecimal.valueOf(continua.apply(g)).setScale(2, RoundingMode.HALF_UP));
+                    .isEqualByComparingTo(BigDecimal.valueOf(continuous.apply(g)).setScale(2, RoundingMode.HALF_UP));
         }
     }
 
@@ -487,7 +487,7 @@ class CarrierRateSyncServiceTest {
                 .build();
         when(rateRepository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("YUNEXPRESS",
                 "FZZXR", "ES")).thenReturn(List.of(orphan));
-        quotes("FZZXR", recta(18, 70));
+        quotes("FZZXR", straightLine(18, 70));
 
         synchronizer.refreshDestination("ES");
 
@@ -502,7 +502,7 @@ class CarrierRateSyncServiceTest {
         // El borrado solo alcanza a los canales que esta pasada ha medido. Si se borrara por destino,
         // un canal que falle una vez se quedaría sin tarifa hasta la pasada siguiente, y el checkout
         // dejaría de ofrecerlo. Una tarifa de hace tres horas sirve; ninguna, no.
-        quotes("FZZXR", recta(18, 70));
+        quotes("FZZXR", straightLine(18, 70));
 
         synchronizer.refreshDestination("ES");
 

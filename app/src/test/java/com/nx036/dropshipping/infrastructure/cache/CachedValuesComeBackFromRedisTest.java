@@ -55,13 +55,13 @@ class CachedValuesComeBackFromRedisTest {
 
     /** Ida y vuelta por el serializador DE ESA CACHÉ, que es lo que usaría Redis. */
     @SuppressWarnings("unchecked")
-    private Object roundTrip(String cache, Object valor) {
+    private Object roundTrip(String cache, Object value) {
         Cache c = manager.getCache(cache);
         assertThat(c).as("la caché %s no está declarada en RedisCacheConfig", cache).isNotNull();
         Cache target = c instanceof TransactionAwareCacheDecorator d ? d.getTargetCache() : c;
-        RedisSerializationContext.SerializationPair<Object> par = (RedisSerializationContext.SerializationPair<Object>) ((RedisCache) target)
+        RedisSerializationContext.SerializationPair<Object> pair = (RedisSerializationContext.SerializationPair<Object>) ((RedisCache) target)
                 .getCacheConfiguration().getValueSerializationPair();
-        return par.read(par.write(valor));
+        return pair.read(pair.write(value));
     }
 
     @Test

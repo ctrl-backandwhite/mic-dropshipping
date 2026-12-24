@@ -17,25 +17,25 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class InMemoryBuckets {
 
-    static final long TOPE = 100_000;
+    static final long CAP = 100_000;
     private static final Duration UNUSED = Duration.ofHours(25);
 
-    private final long tope;
+    private final long cap;
     private final Map<String, Cache<String, Bucket>> byRule = new ConcurrentHashMap<>();
 
     public InMemoryBuckets() {
-        this(TOPE);
+        this(CAP);
     }
 
-    InMemoryBuckets(long tope) {
-        this.tope = tope;
+    InMemoryBuckets(long cap) {
+        this.cap = cap;
     }
 
     public Bucket bucket(String key, long capacity, Duration period) {
         int cutoff = key.indexOf(':');
         String rule = cutoff < 0 ? key : key.substring(0, cutoff);
         Cache<String, Bucket> buckets = byRule.computeIfAbsent(rule,
-                r -> Caffeine.newBuilder().maximumSize(tope).expireAfterAccess(UNUSED).executor(Runnable::run).build());
+                r -> Caffeine.newBuilder().maximumSize(cap).expireAfterAccess(UNUSED).executor(Runnable::run).build());
         return buckets.get(key, k -> Bucket.builder()
                 .addLimit(Bandwidth.builder().capacity(capacity).refillIntervally(capacity, period).build()).build());
     }

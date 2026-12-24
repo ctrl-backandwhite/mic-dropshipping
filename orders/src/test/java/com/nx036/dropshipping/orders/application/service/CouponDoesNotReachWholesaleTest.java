@@ -69,7 +69,7 @@ class CouponDoesNotReachWholesaleTest {
             currency, products, tiers, dutyLines, affiliate, promotions, orderAmounts, declarationGroups);
 
     /** El que se lleva mil unidades: cae en el segundo escalón de su escalera. */
-    private final UUID alMayor = UUID.randomUUID();
+    private final UUID wholesale = UUID.randomUUID();
     /** El que se lleva una: precio unitario de toda la vida. */
     private final UUID perUnit = UUID.randomUUID();
 
@@ -102,7 +102,7 @@ class CouponDoesNotReachWholesaleTest {
         fiftyPercentCoupon();
         when(pricing.isWholesalePrice(any(), eq(1000))).thenReturn(true);
 
-        service.compute("ES", null, List.of(new CheckoutPreviewService.Line(alMayor, null, 1000),
+        service.compute("ES", null, List.of(new CheckoutPreviewService.Line(wholesale, null, 1000),
                 new CheckoutPreviewService.Line(perUnit, null, 40)), UUID.randomUUID(), "REBAJA50");
 
         @SuppressWarnings("unchecked")
@@ -122,13 +122,13 @@ class CouponDoesNotReachWholesaleTest {
         // catálogo entero sin dar un solo error.
         fiftyPercentCoupon();
 
-        service.compute("ES", null, List.of(new CheckoutPreviewService.Line(alMayor, null, 1000),
+        service.compute("ES", null, List.of(new CheckoutPreviewService.Line(wholesale, null, 1000),
                 new CheckoutPreviewService.Line(perUnit, null, 40)), UUID.randomUUID(), "REBAJA50");
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<UUID, Integer>> scope = ArgumentCaptor.forClass(Map.class);
         verify(promotions, times(2)).reachableGrossCents(any(), scope.capture());
-        assertThat(scope.getAllValues().get(0)).containsOnlyKeys(alMayor, perUnit).containsEntry(alMayor, 100_000);
+        assertThat(scope.getAllValues().get(0)).containsOnlyKeys(wholesale, perUnit).containsEntry(wholesale, 100_000);
     }
 
     @Test
@@ -140,7 +140,7 @@ class CouponDoesNotReachWholesaleTest {
         when(pricing.isWholesalePrice(any(), eq(1000))).thenReturn(true);
         lenient().when(affiliate.referralDiscountCents(any(), anyLong())).thenReturn(0L);
 
-        service.compute("ES", null, List.of(new CheckoutPreviewService.Line(alMayor, null, 1000),
+        service.compute("ES", null, List.of(new CheckoutPreviewService.Line(wholesale, null, 1000),
                 new CheckoutPreviewService.Line(perUnit, null, 40)), UUID.randomUUID());
 
         // 40 $ de la línea unitaria, no los 1.040 $ del carrito.
@@ -159,7 +159,7 @@ class CouponDoesNotReachWholesaleTest {
         when(pricing.isWholesalePrice(any(), anyInt())).thenReturn(true);
 
         CheckoutPreviewService.Preview preview = service.compute("ES", null,
-                List.of(new CheckoutPreviewService.Line(alMayor, null, 1000)), UUID.randomUUID(), "REBAJA50");
+                List.of(new CheckoutPreviewService.Line(wholesale, null, 1000)), UUID.randomUUID(), "REBAJA50");
 
         assertThat(preview.couponError()).isEqualTo("Los precios por cantidad no admiten cupones.");
         assertThat(preview.discountUsdCents()).isZero();

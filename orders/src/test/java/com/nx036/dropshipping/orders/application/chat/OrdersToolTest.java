@@ -34,7 +34,7 @@ class OrdersToolTest {
         tool = new OrdersTool(orders, mapper);
     }
 
-    private Order pedido(String number, Instant date, OrderStatus status) {
+    private Order placeOrder(String number, Instant date, OrderStatus status) {
         Order o = new Order();
         o.setOrderNumber(number);
         o.setPlacedAt(date);
@@ -73,12 +73,12 @@ class OrdersToolTest {
     void returnsTheLastFive() throws Exception {
         Instant now = Instant.parse("2026-08-26T10:00:00Z");
         Mockito.when(orders.listMyOrders(whoAsks))
-                .thenReturn(List.of(pedido("NX-1", now.minusSeconds(600), OrderStatus.DELIVERED),
-                        pedido("NX-2", now.minusSeconds(300), OrderStatus.SHIPPED),
-                        pedido("NX-3", now.minusSeconds(100), OrderStatus.PAID),
-                        pedido("NX-4", now.minusSeconds(90), OrderStatus.PAID),
-                        pedido("NX-5", now.minusSeconds(80), OrderStatus.PAID),
-                        pedido("NX-6", now.minusSeconds(70), OrderStatus.PAID)));
+                .thenReturn(List.of(placeOrder("NX-1", now.minusSeconds(600), OrderStatus.DELIVERED),
+                        placeOrder("NX-2", now.minusSeconds(300), OrderStatus.SHIPPED),
+                        placeOrder("NX-3", now.minusSeconds(100), OrderStatus.PAID),
+                        placeOrder("NX-4", now.minusSeconds(90), OrderStatus.PAID),
+                        placeOrder("NX-5", now.minusSeconds(80), OrderStatus.PAID),
+                        placeOrder("NX-6", now.minusSeconds(70), OrderStatus.PAID)));
 
         JsonNode output = mapper.readTree(tool.execute(mapper.createObjectNode(), new ChatContext(whoAsks, "es")));
 
@@ -91,7 +91,7 @@ class OrdersToolTest {
     @DisplayName("El resumen lleva seguimiento e importe pagado, que son datos de esa persona")
     void summaryWithTracking() throws Exception {
         Mockito.when(orders.listMyOrders(whoAsks))
-                .thenReturn(List.of(pedido("NX-9", Instant.parse("2026-08-20T09:00:00Z"), OrderStatus.SHIPPED)));
+                .thenReturn(List.of(placeOrder("NX-9", Instant.parse("2026-08-20T09:00:00Z"), OrderStatus.SHIPPED)));
 
         JsonNode output = mapper.readTree(tool.execute(mapper.createObjectNode(), new ChatContext(whoAsks, "es")));
         JsonNode one = output.get("pedidos").get(0);

@@ -38,7 +38,7 @@ public class MePushPreferencesController {
     @GetMapping
     @Transactional(readOnly = true)
     public ResponseEntity<PushPreferencesDto> get(Authentication auth) {
-        return ResponseEntity.ok(vista(user(auth)));
+        return ResponseEntity.ok(view(user(auth)));
     }
 
     @Operation(summary = "Guarda los interruptores de push (los dos campos son obligatorios)")
@@ -48,7 +48,7 @@ public class MePushPreferencesController {
         UserEntity u = user(auth);
         u.setPushMarketing(body.marketing());
         u.setPushOrders(body.orders());
-        return ResponseEntity.ok(vista(userRepository.save(u)));
+        return ResponseEntity.ok(view(userRepository.save(u)));
     }
 
     private UserEntity user(Authentication auth) {
@@ -56,7 +56,7 @@ public class MePushPreferencesController {
                 .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
     }
 
-    private static PushPreferencesDto vista(UserEntity u) {
+    private static PushPreferencesDto view(UserEntity u) {
         return new PushPreferencesDto(u.isPushMarketing(), u.isPushOrders());
     }
 }

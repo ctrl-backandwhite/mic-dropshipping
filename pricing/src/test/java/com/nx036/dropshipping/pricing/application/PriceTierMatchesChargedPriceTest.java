@@ -75,8 +75,8 @@ class PriceTierMatchesChargedPriceTest {
     private ProductEntity product;
 
     /** Coste del proveedor y del tramo: el mismo, como en el producto que destapó el fallo. */
-    private static final BigDecimal COSTE_CNY = new BigDecimal("5.38");
-    private static final BigDecimal COSTE_USD = new BigDecimal("0.7526");
+    private static final BigDecimal COST_CNY = new BigDecimal("5.38");
+    private static final BigDecimal COST_USD = new BigDecimal("0.7526");
     private static final BigDecimal WITH_MARGIN_USD = new BigDecimal("1.9900");
     private static final BigDecimal IVA_CNY = new BigDecimal("2.00");
     /** El mismo importe de siempre, ahora en porcentaje sobre el coste: 37.175 % de 5.38. */
@@ -93,16 +93,16 @@ class PriceTierMatchesChargedPriceTest {
             return new PromotionService.Discounted(price, price, java.math.BigDecimal.ZERO, null, null);
         });
         product = new ProductEntity();
-        product.setBasePrice(COSTE_CNY);
+        product.setBasePrice(COST_CNY);
         product.setCurrency("CNY");
         product.setInternalMarginPct(MARGIN_PCT);
         product.setShippingCny(SHIPPING_CNY);
 
-        when(currencyRateService.toUsd(COSTE_CNY, "CNY")).thenReturn(COSTE_USD);
+        when(currencyRateService.toUsd(COST_CNY, "CNY")).thenReturn(COST_USD);
         when(currencyRateService.toUsd(IVA_CNY, "CNY")).thenReturn(IVA_USD);
         when(currencyRateService.toUsd(SHIPPING_CNY, "CNY")).thenReturn(SHIPPING_USD);
-        when(marginService.apply(eq(COSTE_USD), any(), any()))
-                .thenReturn(new PriceWithMargin(COSTE_USD, WITH_MARGIN_USD, null, new BigDecimal("150")));
+        when(marginService.apply(eq(COST_USD), any(), any()))
+                .thenReturn(new PriceWithMargin(COST_USD, WITH_MARGIN_USD, null, new BigDecimal("150")));
         // usdToDisplay en la misma moneda (USD): dos decimales, como hace el servicio real.
         when(currencyRateService.usdToDisplay(any())).thenAnswer(inv -> {
             BigDecimal v = inv.getArgument(0);
@@ -115,7 +115,7 @@ class PriceTierMatchesChargedPriceTest {
     @Test
     void theTierIsPricedWithTheSameFormulaAsTheChargedPrice() {
         PricedAmount charged = pricingService.priceFor(product, null);
-        PricedAmount fromTheTier = pricingService.priceForSupplierAmount(product, null, COSTE_CNY);
+        PricedAmount fromTheTier = pricingService.priceForSupplierAmount(product, null, COST_CNY);
 
         assertThat(fromTheTier.displayAmount()).isEqualByComparingTo(charged.displayAmount());
         assertThat(fromTheTier.displayFormatted()).isEqualTo(charged.displayFormatted());
@@ -123,7 +123,7 @@ class PriceTierMatchesChargedPriceTest {
 
     @Test
     void theTierIncludesVatAndShipping() {
-        PricedAmount fromTheTier = pricingService.priceForSupplierAmount(product, null, COSTE_CNY);
+        PricedAmount fromTheTier = pricingService.priceForSupplierAmount(product, null, COST_CNY);
 
         // 1,99 (base con margen) + 0,74 (IVA con margen) + 3,44 (envío con margen) = 6,17.
         //
@@ -154,7 +154,7 @@ class PriceTierMatchesChargedPriceTest {
 
     @Test
     void aTierOfAProductThatNoLongerExistsDoesNotBlowUp() {
-        assertThat(pricingService.priceForSupplierAmount(null, null, COSTE_CNY).displayAmount()).isNull();
+        assertThat(pricingService.priceForSupplierAmount(null, null, COST_CNY).displayAmount()).isNull();
     }
 
     /* ============ El recargo, ahora por tramo (23-sep-2026) ============ */
@@ -173,8 +173,8 @@ class PriceTierMatchesChargedPriceTest {
         // moneda —sale del coste, que ya está en dólares— así que aquí no hay nada que simular.
         product.setSurchargePct(new BigDecimal("55.753"));
 
-        PricedAmount withTheProductOne = pricingService.priceForSupplierAmount(product, null, COSTE_CNY);
-        PricedAmount withTheTierOne = pricingService.priceForSupplierAmount(product, null, COSTE_CNY,
+        PricedAmount withTheProductOne = pricingService.priceForSupplierAmount(product, null, COST_CNY);
+        PricedAmount withTheTierOne = pricingService.priceForSupplierAmount(product, null, COST_CNY,
                 new BigDecimal("9.288"));
 
         assertThat(withTheTierOne.displayAmount()).isLessThan(withTheProductOne.displayAmount());
@@ -193,8 +193,8 @@ class PriceTierMatchesChargedPriceTest {
     void aTierWithoutOwnSurchargeInheritsTheProductOne() {
         product.setSurchargePct(new BigDecimal("55.753"));
 
-        PricedAmount inherited = pricingService.priceForSupplierAmount(product, null, COSTE_CNY, null);
-        PricedAmount ofProduct = pricingService.priceForSupplierAmount(product, null, COSTE_CNY);
+        PricedAmount inherited = pricingService.priceForSupplierAmount(product, null, COST_CNY, null);
+        PricedAmount ofProduct = pricingService.priceForSupplierAmount(product, null, COST_CNY);
 
         assertThat(inherited.displayAmount()).isEqualByComparingTo(ofProduct.displayAmount());
     }
@@ -207,7 +207,7 @@ class PriceTierMatchesChargedPriceTest {
     void aZeroSurchargeOnTheTierCancelsTheProductOne() {
         product.setSurchargePct(new BigDecimal("55.753"));
 
-        PricedAmount noCharge = pricingService.priceForSupplierAmount(product, null, COSTE_CNY, BigDecimal.ZERO);
+        PricedAmount noCharge = pricingService.priceForSupplierAmount(product, null, COST_CNY, BigDecimal.ZERO);
 
         // 5,43 desde el 28-sep-2026, y el cambio es de fondo: un CERO escrito en el tramo ya no anula
         // solo el recargo del producto, anula TODOS sus porcentajes —también el margen interno—,
@@ -224,8 +224,7 @@ class PriceTierMatchesChargedPriceTest {
      */
     @Test
     void theTierSurchargeTouchesNeitherShippingNorDuty() {
-        PricedAmount withOwnSurcharge = pricingService.priceForSupplierAmount(product, null, COSTE_CNY,
-                BigDecimal.ZERO);
+        PricedAmount withOwnSurcharge = pricingService.priceForSupplierAmount(product, null, COST_CNY, BigDecimal.ZERO);
 
         assertThat(withOwnSurcharge.supplierShippingUsd()).isEqualByComparingTo(SHIPPING_USD);
     }
@@ -234,7 +233,7 @@ class PriceTierMatchesChargedPriceTest {
 
     /** La escalera del producto de esta prueba: 5,38 la unidad, 4,842 a partir de diez (un 10 % menos). */
     private static List<ProductPriceTierEntity> ladder() {
-        return List.of(ProductPriceTierEntity.builder().minQty(1).maxQty(9).unitPrice(COSTE_CNY).build(),
+        return List.of(ProductPriceTierEntity.builder().minQty(1).maxQty(9).unitPrice(COST_CNY).build(),
                 ProductPriceTierEntity.builder().minQty(10).unitPrice(new BigDecimal("4.842")).build());
     }
 
@@ -250,8 +249,8 @@ class PriceTierMatchesChargedPriceTest {
         when(currencyRateService.toUsd(any(), eq("CNY")))
                 .thenAnswer(inv -> inv.<BigDecimal>getArgument(0).multiply(new BigDecimal("0.1399")));
         when(marginService.apply(any(), any(), any())).thenAnswer(inv -> {
-            BigDecimal coste = inv.getArgument(0);
-            return new PriceWithMargin(coste, coste == null ? null : coste.multiply(new BigDecimal("2.6440")), null,
+            BigDecimal cost = inv.getArgument(0);
+            return new PriceWithMargin(cost, cost == null ? null : cost.multiply(new BigDecimal("2.6440")), null,
                     new BigDecimal("150"));
         });
     }
@@ -286,9 +285,10 @@ class PriceTierMatchesChargedPriceTest {
     /** Un producto sin escalera se tarifica como siempre, pase la cantidad que pase. */
     @Test
     void withoutTiersQuantityDoesNotChangeThePrice() {
-        PricedAmount mil = pricingService.priceFor(product, null, 1000, List.of());
+        PricedAmount thousand = pricingService.priceFor(product, null, 1000, List.of());
 
-        assertThat(mil.displayAmount()).isEqualByComparingTo(pricingService.priceFor(product, null).displayAmount());
+        assertThat(thousand.displayAmount())
+                .isEqualByComparingTo(pricingService.priceFor(product, null).displayAmount());
     }
 
     /**
@@ -303,11 +303,11 @@ class PriceTierMatchesChargedPriceTest {
     void theExpensiveVariantKeepsItsPremiumWhenApplyingTheTier() {
         exchangeRateAndMarginForAnyAmount();
         // Una variante que cuesta el doble que el encabezado de la escalera.
-        ProductVariantEntity cara = new ProductVariantEntity();
-        cara.setPrice(new BigDecimal("10.76"));
-        cara.setActive(true);
+        ProductVariantEntity expensive = new ProductVariantEntity();
+        expensive.setPrice(new BigDecimal("10.76"));
+        expensive.setActive(true);
 
-        pricingService.priceFor(product, cara, 10, ladder());
+        pricingService.priceFor(product, expensive, 10, ladder());
 
         // La base tarificada es el 90 % de SU precio (9,684), no los 4,842 del tramo.
         ArgumentCaptor<BigDecimal> base = ArgumentCaptor.forClass(BigDecimal.class);

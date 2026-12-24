@@ -43,10 +43,10 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("el recorrido completo PAID → FORWARDED → SHIPPED → DELIVERED avanza y sella cada marca de tiempo")
     void fullOrderJourney() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
         String admin = jwt.userToken(ADMIN);
 
-        UUID orderId = paidOrder(compradorId, productId, 1);
+        UUID orderId = paidOrder(buyerId, productId, 1);
         assertThat(statusOf(orderId)).as("pagar con saldo deja el pedido PAGADO").isEqualTo("PAID");
 
         assertThat(adminTransition(orderId, "forward", admin)).isEqualTo(200);
@@ -60,24 +60,24 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
 
         // Las marcas de tiempo son lo que ve el cliente en su seguimiento: si no se sellan, el pedido
         // aparece entregado sin fecha de entrega.
-        Map<String, Object> fila = jdbcTemplate.queryForMap("SELECT placed_at, forwarded_at, shipped_at,"
+        Map<String, Object> row = jdbcTemplate.queryForMap("SELECT placed_at, forwarded_at, shipped_at,"
                 + " delivered_at, cancelled_at FROM customer_order WHERE id = ?", orderId);
-        assertThat(fila.get("placed_at")).as("fecha del pedido").isNotNull();
-        assertThat(fila.get("forwarded_at")).as("fecha de reenvío al proveedor").isNotNull();
-        assertThat(fila.get("shipped_at")).as("fecha de salida").isNotNull();
-        assertThat(fila.get("delivered_at")).as("fecha de entrega").isNotNull();
-        assertThat(fila.get("cancelled_at")).as("un pedido entregado no puede tener fecha de cancelación").isNull();
+        assertThat(row.get("placed_at")).as("fecha del pedido").isNotNull();
+        assertThat(row.get("forwarded_at")).as("fecha de reenvío al proveedor").isNotNull();
+        assertThat(row.get("shipped_at")).as("fecha de salida").isNotNull();
+        assertThat(row.get("delivered_at")).as("fecha de entrega").isNotNull();
+        assertThat(row.get("cancelled_at")).as("un pedido entregado no puede tener fecha de cancelación").isNull();
     }
 
     @Test
     @DisplayName("un pago externo deja el pedido PENDING y desde ahí sí se puede reenviar al proveedor")
     void pendingPaymentOrderIsForwarded() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
 
-        UUID orderId = unpaidOrder(compradorId, productId, 1);
+        UUID orderId = unpaidOrder(buyerId, productId, 1);
         assertThat(statusOf(orderId)).as("con tarjeta el pedido queda pendiente de pago").isEqualTo("PENDING");
-        assertThat(balanceOf(compradorId)).as("un pago externo NO toca el monedero").isEqualTo(INITIAL_BALANCE_CENTS);
+        assertThat(balanceOf(buyerId)).as("un pago externo NO toca el monedero").isEqualTo(INITIAL_BALANCE_CENTS);
 
         assertThat(adminTransition(orderId, "forward", jwt.userToken(ADMIN))).isEqualTo(200);
         assertThat(statusOf(orderId)).isEqualTo("FORWARDED");
@@ -87,8 +87,8 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("AWAITING_PAYMENT también admite el reenvío al proveedor (estado forzado: no lo crea ningún endpoint)")
     void awaitingPaymentIsForwarded() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
-        UUID orderId = unpaidOrder(compradorId, productId, 1);
+        UUID buyerId = createBuyerWithBalance();
+        UUID orderId = unpaidOrder(buyerId, productId, 1);
         // Ningún flujo actual escribe AWAITING_PAYMENT, pero forwardOrder lo acepta explícitamente: si
         // alguien lo reintroduce (pasarela con confirmación diferida) esta casilla ya está cubierta.
         forceStatus(orderId, "AWAITING_PAYMENT");
@@ -198,9 +198,9 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("entregar un pedido ya entregado se rechaza con 422")
     void deliverAlreadyDelivered() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
         String admin = jwt.userToken(ADMIN);
-        UUID orderId = paidOrder(compradorId, productId, 1);
+        UUID orderId = paidOrder(buyerId, productId, 1);
         advanceTo(orderId, "DELIVERED", admin);
 
         assertThat(adminTransition(orderId, "deliver", admin)).isEqualTo(422);
@@ -213,10 +213,10 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("el cliente puede cancelar su pedido mientras está PAID (aún sin reenviar al proveedor)")
     void customerCancelsWhilePaid() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
-        UUID orderId = paidOrder(compradorId, productId, 1);
+        UUID buyerId = createBuyerWithBalance();
+        UUID orderId = paidOrder(buyerId, productId, 1);
 
-        assertThat(cancelAsCustomer(compradorId, orderId)).isEqualTo(200);
+        assertThat(cancelAsCustomer(buyerId, orderId)).isEqualTo(200);
         assertThat(statusOf(orderId)).isEqualTo("CANCELLED");
     }
 
@@ -226,12 +226,11 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("en cuanto el pedido sale de PAID la cancelación del cliente se rechaza con 422")
     void customerCannotCancelOutsidePaid(String sourceStatus) {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
-        UUID orderId = paidOrder(compradorId, productId, 1);
+        UUID buyerId = createBuyerWithBalance();
+        UUID orderId = paidOrder(buyerId, productId, 1);
         forceStatus(orderId, sourceStatus);
 
-        assertThat(cancelAsCustomer(compradorId, orderId)).as("cancelar como cliente en %s", sourceStatus)
-                .isEqualTo(422);
+        assertThat(cancelAsCustomer(buyerId, orderId)).as("cancelar como cliente en %s", sourceStatus).isEqualTo(422);
         assertThat(statusOf(orderId)).isEqualTo(sourceStatus);
     }
 
@@ -239,9 +238,9 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("el pedido de OTRO cliente responde 404 al cancelarlo y al consultarlo (nunca se filtra que existe)")
     void anotherUsersOrderIsNeitherSeenNorCancelled() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
         UUID intruderId = createBuyerWithBalance();
-        UUID orderId = paidOrder(compradorId, productId, 1);
+        UUID orderId = paidOrder(buyerId, productId, 1);
 
         assertThat(cancelAsCustomer(intruderId, orderId))
                 .as("un 403 confirmaría que el pedido existe; tiene que ser 404").isEqualTo(404);
@@ -258,10 +257,10 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("el OPERATOR puede procesar el pedido: reenviar, marcar en camino y entregar")
     void operatorCanProcess() {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
         UUID operatorId = createUser(OPERATOR);
         String operator = tokenOf(operatorId, OPERATOR);
-        UUID orderId = paidOrder(compradorId, productId, 1);
+        UUID orderId = paidOrder(buyerId, productId, 1);
 
         assertThat(adminTransition(orderId, "forward", operator)).isEqualTo(200);
         assertThat(adminTransition(orderId, "ship", operator)).isEqualTo(200);
@@ -356,12 +355,12 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
     @Test
     @DisplayName("el detalle de un pedido inexistente responde 404 tanto al admin como al cliente")
     void missingDetailReturns404() {
-        UUID compradorId = createBuyerWithBalance();
+        UUID buyerId = createBuyerWithBalance();
 
         client.get().uri(ADMIN_ORDERS + UUID.randomUUID()).header("Authorization", bearer(jwt.userToken(ADMIN)))
                 .exchange().expectStatus().isNotFound();
-        client.get().uri("/api/me/orders/" + UUID.randomUUID())
-                .header("Authorization", bearer(tokenOf(compradorId, USER))).exchange().expectStatus().isNotFound();
+        client.get().uri("/api/me/orders/" + UUID.randomUUID()).header("Authorization", bearer(tokenOf(buyerId, USER)))
+                .exchange().expectStatus().isNotFound();
     }
 
     /* ==================== Utilidades del bloque ==================== */
@@ -375,8 +374,8 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
      */
     private UUID orderInStatus(String status) {
         UUID productId = seedPurchaseScenario();
-        UUID compradorId = createBuyerWithBalance();
-        UUID orderId = paidOrder(compradorId, productId, 1);
+        UUID buyerId = createBuyerWithBalance();
+        UUID orderId = paidOrder(buyerId, productId, 1);
         if ("PAID".equals(status)) {
             return orderId;
         }

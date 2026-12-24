@@ -49,18 +49,18 @@ public final class SplitByClass {
      * volumétrico son del canal que la lleva). Sin unidades devuelve un solo bulto vacío, como
      * {@link ParcelSplitter#split}.
      */
-    public static List<Bin> allocate(List<Unit> units, Limits limitesGeneral, Limits batteryLimits) {
+    public static List<Bin> allocate(List<Unit> units, Limits generalLimits, Limits batteryLimits) {
         if (units.isEmpty()) {
-            return ParcelSplitter.split(units, limitesGeneral);
+            return ParcelSplitter.split(units, generalLimits);
         }
-        List<Unit> generales = new ArrayList<>();
+        List<Unit> generalParcels = new ArrayList<>();
         List<Unit> withBattery = new ArrayList<>();
         for (Unit u : units) {
-            (u.withBattery() ? withBattery : generales).add(u);
+            (u.withBattery() ? withBattery : generalParcels).add(u);
         }
         List<Bin> parcels = new ArrayList<>();
-        if (!generales.isEmpty()) {
-            parcels.addAll(ParcelSplitter.split(generales, limitesGeneral));
+        if (!generalParcels.isEmpty()) {
+            parcels.addAll(ParcelSplitter.split(generalParcels, generalLimits));
         }
         if (!withBattery.isEmpty()) {
             parcels.addAll(ParcelSplitter.split(withBattery, batteryLimits));
@@ -90,14 +90,14 @@ public final class SplitByClass {
      * <p>Es la misma regla con la que se forman los pedidos de almacén ({@link DisjointSets}), con un paquete de entrada por
      * proveedor ({@code Unit.group}). Las unidades sin proveedor no cuentan.
      */
-    public static boolean leaveOrderMixed(List<Unit> units, Limits limitesGeneral, Limits batteryLimits) {
+    public static boolean leaveOrderMixed(List<Unit> units, Limits generalLimits, Limits batteryLimits) {
         Map<String, Integer> suppliers = new LinkedHashMap<>();
         units.stream().map(Unit::group).filter(Objects::nonNull)
                 .forEach(g -> suppliers.putIfAbsent(g, suppliers.size()));
         if (suppliers.size() < 2) {
             return false;
         }
-        List<Bin> parcels = allocate(units, limitesGeneral, batteryLimits);
+        List<Bin> parcels = allocate(units, generalLimits, batteryLimits);
         DisjointSets links = new DisjointSets(suppliers.size() + parcels.size());
         for (int b = 0; b < parcels.size(); b++) {
             for (Unit u : parcels.get(b).units()) {

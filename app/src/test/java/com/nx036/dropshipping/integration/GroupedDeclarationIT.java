@@ -75,7 +75,7 @@ class GroupedDeclarationIT extends BaseIntegration {
     /** La terna que comparten los dos productos, tal y como se teclea en el catálogo. */
     private static final String HS6 = "620443";
     private static final String MATERIAL = "Polyester woven fabric";
-    private static final String USO = "Womens dress, daily wear";
+    private static final String USAGE = "Womens dress, daily wear";
 
     /** La descripción genérica aprobada: la que hace que la aduana cuente UNA línea en vez de dos. */
     private static final String GROUP_DESCRIPTION = "Women's or girls' dresses, of synthetic fibres";
@@ -83,7 +83,7 @@ class GroupedDeclarationIT extends BaseIntegration {
 
     /** Derecho por línea de declaración, sembrado en dólares para que no dependa de la tasa del día. */
     private static final int DUTY_PER_LINE_CENTS = 300;
-    private static final int PORTE_CENTS = 900;
+    private static final int SHIPPING_CENTS = 900;
 
     private static final String CHANNEL = "FZZXR";
     private static final String CARRIER = "YUNEXPRESS";
@@ -148,8 +148,8 @@ class GroupedDeclarationIT extends BaseIntegration {
         when(fulfillment.isSupported(anyString())).thenReturn(true);
         when(fulfillment.name()).thenReturn(CARRIER);
         when(fulfillment.quote(anyString(), any()))
-                .thenReturn(new ShippingQuote(true, COUNTRY, PORTE_CENTS, "Standard Shipping", "Standard Shipping", 5,
-                        8, "EU", List.of(new ShippingOption(CHANNEL, "Apparel line", PORTE_CENTS, 5, 8))));
+                .thenReturn(new ShippingQuote(true, COUNTRY, SHIPPING_CENTS, "Standard Shipping", "Standard Shipping",
+                        5, 8, "EU", List.of(new ShippingOption(CHANNEL, "Apparel line", SHIPPING_CENTS, 5, 8))));
 
         addressId = createAddress();
     }
@@ -278,7 +278,7 @@ class GroupedDeclarationIT extends BaseIntegration {
                 "INSERT INTO customs_declaration_group (id, hs6, material, usage_code, ename,"
                         + " cname, product_count, approved_at, approved_by, created_at, updated_at)"
                         + " VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, 2, ?, ?, now(), now())",
-                HS6, MATERIAL.toUpperCase(), USO.toUpperCase(), GROUP_DESCRIPTION, GROUP_DESCRIPTION_ZH,
+                HS6, MATERIAL.toUpperCase(), USAGE.toUpperCase(), GROUP_DESCRIPTION, GROUP_DESCRIPTION_ZH,
                 approvedAt == null ? null : java.sql.Timestamp.from(approvedAt),
                 approvedAt == null ? null : "admin@nx036.local");
     }
@@ -294,7 +294,7 @@ class GroupedDeclarationIT extends BaseIntegration {
                 + " base_price, currency, shipping_cny, iva_cny, weight_grams, hs_code, customs_material,"
                 + " customs_usage, country_of_origin, created_at, updated_at)"
                 + " VALUES (?, ?, ?, 'TEST', ?, 'ACTIVE', 1, 20.0000, 'USD', 0, 0, 300, ?, ?, ?, 'CN',"
-                + " now(), now())", id, "vestido-" + suffix, "ext-" + suffix, titleZh, HS6, MATERIAL, USO);
+                + " now(), now())", id, "vestido-" + suffix, "ext-" + suffix, titleZh, HS6, MATERIAL, USAGE);
         insertTranslation(id, "en", titleEn);
         insertTranslation(id, "zh", titleZh);
         insertTranslation(id, "es", titleEn);
@@ -311,10 +311,10 @@ class GroupedDeclarationIT extends BaseIntegration {
                 + " VALUES (?, ?, 'USER', true, 'es', now(), now())", id, email);
     }
 
-    private void creditWallet(UUID id, long centimos) {
+    private void creditWallet(UUID id, long cents) {
         jdbcTemplate.update("INSERT INTO wallet (id, user_id, balance_usd_cents, hold_usd_cents,"
                 + " currency_default, status, created_at, updated_at)"
-                + " VALUES (gen_random_uuid(), ?, ?, 0, 'USD', 'ACTIVE', now(), now())", id, centimos);
+                + " VALUES (gen_random_uuid(), ?, ?, 0, 'USD', 'ACTIVE', now(), now())", id, cents);
     }
 
     private void insertVat(String country, int rateBps) {

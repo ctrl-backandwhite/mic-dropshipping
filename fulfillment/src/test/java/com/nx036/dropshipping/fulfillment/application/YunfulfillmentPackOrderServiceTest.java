@@ -230,12 +230,12 @@ class YunfulfillmentPackOrderServiceTest {
         UUID other = UUID.randomUUID();
         Order order2 = Order.builder().id(other).orderNumber("NX-101").trackingNumber("YT888").build();
         List<SupplierPurchaseEntity> purchases2 = List.of(new SupplierPurchaseEntity());
-        ReadyOrder segundo = new ReadyOrder(order2, purchases2,
+        ReadyOrder second = new ReadyOrder(order2, purchases2,
                 List.of(new ReadyGroup(1, purchases2, new PackOrderRow(PackServiceType.REPACKAGING, "CNCHASHAN",
                         List.of("ZT1"), List.of("YT888"), false, false, true, ""))));
         when(repository.saveAndFlush(any())).thenThrow(new IllegalStateException("bd caída"))
                 .thenAnswer(i -> i.getArgument(0));
-        readyRegistration(ready(List.of("SF123")), segundo);
+        readyRegistration(ready(List.of("SF123")), second);
 
         assertThat(service.runPending().detected()).isEqualTo(1);
     }

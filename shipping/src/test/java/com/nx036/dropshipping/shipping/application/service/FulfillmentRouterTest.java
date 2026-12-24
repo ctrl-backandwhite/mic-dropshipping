@@ -45,7 +45,7 @@ class FulfillmentRouterTest {
     private static final String COUNTRY = "ES";
 
     private final ShippingCarrier yunexpress = mock(ShippingCarrier.class);
-    private final ShippingCarrier segundo = mock(ShippingCarrier.class);
+    private final ShippingCarrier second = mock(ShippingCarrier.class);
     /** Con canales de relleno admitidos: casi todas las pruebas inventan códigos y no van de la regla. */
     private final CarrierEligibilityService eligibility = new CarrierEligibilityService(
             TestContract.withTheContractedAndUnrestrictedLines("YUNEXPRESS", "SEGUNDO"));
@@ -73,15 +73,15 @@ class FulfillmentRouterTest {
 
     @BeforeEach
     void twoQuotingCarriers() {
-        router = new FulfillmentRouter(List.of(yunexpress, segundo), eligibility, 5);
+        router = new FulfillmentRouter(List.of(yunexpress, second), eligibility, 5);
         lenient().when(yunexpress.name()).thenReturn("YUNEXPRESS");
-        lenient().when(segundo.name()).thenReturn("SEGUNDO");
+        lenient().when(second.name()).thenReturn("SEGUNDO");
         lenient().when(yunexpress.isSupported(anyString())).thenReturn(true);
-        lenient().when(segundo.isSupported(anyString())).thenReturn(true);
+        lenient().when(second.isSupported(anyString())).thenReturn(true);
         lenient().when(yunexpress.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("FZZXR", "Apparel line", 785, 5, 8),
                         new ShippingOption("THPHR", "Global line", 900, 6, 10)));
-        lenient().when(segundo.quote(anyString(), any()))
+        lenient().when(second.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("1868922929754472449", "YunExpress Ordinary", 767, 8, 15),
                         new ShippingOption("1564849338719199233", "Segundo Ordinary", 883, 4, 8)));
     }
@@ -117,7 +117,7 @@ class FulfillmentRouterTest {
     @Test
     @DisplayName("a igual precio se ofrece antes la que llega antes")
     void atEqualPriceTheShorterLeadTimeWins() {
-        when(segundo.quote(anyString(), any()))
+        when(second.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("rapida", "Segundo Fast", 785, 3, 5)));
 
         List<ShippingOption> options = optionsFor(List.of(tshirt()));
@@ -151,7 +151,7 @@ class FulfillmentRouterTest {
     @Test
     @DisplayName("si un transportista falla, se sigue vendiendo con el otro")
     void aDownCarrierDoesNotLoseTheSale() {
-        when(segundo.quote(anyString(), any())).thenThrow(new IllegalStateException("SEGUNDO no responde"));
+        when(second.quote(anyString(), any())).thenThrow(new IllegalStateException("SEGUNDO no responde"));
 
         List<ShippingOption> options = optionsFor(List.of(tshirt()));
 
@@ -164,7 +164,7 @@ class FulfillmentRouterTest {
     @DisplayName("si fallan los dos, el checkout sigue en pie y sin opciones")
     void withBothDownCheckoutDoesNotBreak() {
         when(yunexpress.quote(anyString(), any())).thenThrow(new IllegalStateException("caído"));
-        when(segundo.quote(anyString(), any())).thenThrow(new IllegalStateException("caído"));
+        when(second.quote(anyString(), any())).thenThrow(new IllegalStateException("caído"));
 
         ShippingQuote quote = router.quote(COUNTRY, ShippingCarrier.ParcelSpec.ofWeight(500), List.of(tshirt()));
 
@@ -174,11 +174,11 @@ class FulfillmentRouterTest {
     @Test
     @DisplayName("a un transportista que no cubre el destino no se le pregunta")
     void carriersNotServingTheDestinationAreNotAsked() {
-        when(segundo.isSupported(COUNTRY)).thenReturn(false);
+        when(second.isSupported(COUNTRY)).thenReturn(false);
 
         optionsFor(List.of(tshirt()));
 
-        verify(segundo, never()).quote(anyString(), any());
+        verify(second, never()).quote(anyString(), any());
         verify(yunexpress).quote(anyString(), any());
     }
 
@@ -192,7 +192,7 @@ class FulfillmentRouterTest {
         // que para él son idénticas, y deja la tienda con pinta de estar cobrando de más.
         when(yunexpress.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("FZZXR", "Apparel line", 850, 8, 15)));
-        when(segundo.quote(anyString(), any()))
+        when(second.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("1868922929754472449", "YunExpress Ordinary", 767, 8, 15)));
 
         List<ShippingOption> options = optionsFor(List.of(tshirt()));
@@ -213,7 +213,7 @@ class FulfillmentRouterTest {
         // es la más barata de su tramo.
         when(yunexpress.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("FZZXR", "YunExpress Apparel", 1079, 5, 8)));
-        when(segundo.quote(anyString(), any()))
+        when(second.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("1868922929754472449", "YunExpress Ordinary", 960, 8, 15)));
 
         List<ShippingOption> options = optionsFor(List.of(tshirt()));
@@ -229,7 +229,7 @@ class FulfillmentRouterTest {
         // es el precio, no el transportista.
         when(yunexpress.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("FZZXR", "Apparel line", 700, 5, 8)));
-        when(segundo.quote(anyString(), any()))
+        when(second.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("otra", "Segundo Ordinary", 900, 5, 8)));
 
         List<ShippingOption> options = optionsFor(List.of(tshirt()));
@@ -257,7 +257,7 @@ class FulfillmentRouterTest {
         // cliente abandona. Se le enseña un abanico corto, y el criterio del recorte es el precio.
         when(yunexpress.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("cara", "Canal caro", 1500, 10, 12)));
-        when(segundo.quote(anyString(), any())).thenReturn(eightChannels());
+        when(second.quote(anyString(), any())).thenReturn(eightChannels());
 
         List<ShippingOption> options = optionsFor(List.of(tshirt()));
 
@@ -272,7 +272,7 @@ class FulfillmentRouterTest {
         when(yunexpress.quote(anyString(), any())).thenReturn(quote(new ShippingOption("y1", "Cara 1", 2000, 1, 3),
                 new ShippingOption("y2", "Cara 2", 2100, 2, 4), new ShippingOption("y3", "Cara 3", 2200, 3, 5),
                 new ShippingOption("y4", "Cara 4", 2300, 4, 6), new ShippingOption("y5", "Cara 5", 2400, 5, 7)));
-        when(segundo.quote(anyString(), any())).thenReturn(quote(new ShippingOption("barata", "Barata", 300, 9, 14)));
+        when(second.quote(anyString(), any())).thenReturn(quote(new ShippingOption("barata", "Barata", 300, 9, 14)));
 
         List<ShippingOption> options = optionsFor(List.of(tshirt()));
 
@@ -296,7 +296,7 @@ class FulfillmentRouterTest {
         // sobrevive siempre al recorte, porque el recorte empieza justo por ella.
         when(yunexpress.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("cara", "Canal caro", 1500, 10, 12)));
-        when(segundo.quote(anyString(), any())).thenReturn(eightChannels());
+        when(second.quote(anyString(), any())).thenReturn(eightChannels());
 
         ShippingQuote quote = router.quote(COUNTRY, ShippingCarrier.ParcelSpec.ofWeight(500), List.of(tshirt()));
 
@@ -306,10 +306,10 @@ class FulfillmentRouterTest {
     @Test
     @DisplayName("un tope de cero deja pasar todas: es la vía de escape para depurar")
     void aCapOfZeroDoesNotTrim() {
-        FulfillmentRouter uncapped = new FulfillmentRouter(List.of(yunexpress, segundo), eligibility, 0);
+        FulfillmentRouter uncapped = new FulfillmentRouter(List.of(yunexpress, second), eligibility, 0);
         when(yunexpress.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("cara", "Canal caro", 1500, 10, 12)));
-        when(segundo.quote(anyString(), any())).thenReturn(eightChannels());
+        when(second.quote(anyString(), any())).thenReturn(eightChannels());
 
         List<ShippingOption> options = uncapped
                 .quote(COUNTRY, ShippingCarrier.ParcelSpec.ofWeight(500), List.of(tshirt())).options();
@@ -327,7 +327,7 @@ class FulfillmentRouterTest {
         when(yunexpress.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("THPHR", "Global line", 900, 6, 10),
                         new ShippingOption("THZXR", "Battery", 950, 2, 25)));
-        when(segundo.quote(anyString(), any())).thenReturn(null);
+        when(second.quote(anyString(), any())).thenReturn(null);
 
         List<ShippingOption> options = router
                 .quote(COUNTRY, new ShippingCarrier.ParcelSpec(500, 0, 0, 0, true), List.of(mug())).options();
@@ -369,7 +369,7 @@ class FulfillmentRouterTest {
         assertThat(quote.options()).isEmpty();
         assertThat(quote.blockedReason()).isEqualTo(NoShippingReason.PRODUCTO_SIN_PARTIDA);
         verify(yunexpress, never()).quote(anyString(), any());
-        verify(segundo, never()).quote(anyString(), any());
+        verify(second, never()).quote(anyString(), any());
     }
 
     @Test
@@ -377,7 +377,7 @@ class FulfillmentRouterTest {
     void noAdmissibleChannelIsReportedAsSuch() {
         when(yunexpress.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("FZZXR", "Apparel line", 785, 5, 8)));
-        when(segundo.quote(anyString(), any())).thenReturn(null);
+        when(second.quote(anyString(), any())).thenReturn(null);
 
         ShippingQuote quote = router.quote(COUNTRY, ShippingCarrier.ParcelSpec.ofWeight(500), List.of(mug()));
 
@@ -391,9 +391,9 @@ class FulfillmentRouterTest {
         when(yunexpress.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("CANAL_NUEVO", "Sin sembrar", 500, 3, 5),
                         new ShippingOption("THPHR", "Global", 900, 6, 10)));
-        when(segundo.quote(anyString(), any())).thenReturn(null);
+        when(second.quote(anyString(), any())).thenReturn(null);
         // Aquí el contrato es el estricto: las doce líneas reales y nada más.
-        FulfillmentRouter strict = new FulfillmentRouter(List.of(yunexpress, segundo),
+        FulfillmentRouter strict = new FulfillmentRouter(List.of(yunexpress, second),
                 new CarrierEligibilityService(TestContract.withTheContractedLines()), 5);
 
         List<ShippingOption> options = strict.quote(COUNTRY, ShippingCarrier.ParcelSpec.ofWeight(500), List.of(mug()))
@@ -410,7 +410,7 @@ class FulfillmentRouterTest {
         // canal que al despachar caía en el transportista por defecto, sin mirar qué llevaba.
         when(yunexpress.quote(anyString(), any()))
                 .thenReturn(new ShippingQuote(true, COUNTRY, 1200, "YUNEXPRESS", "YUNEXPRESS", 8, 15, "EU"));
-        when(segundo.quote(anyString(), any())).thenReturn(null);
+        when(second.quote(anyString(), any())).thenReturn(null);
 
         ShippingQuote quote = router.quote(COUNTRY, ShippingCarrier.ParcelSpec.ofWeight(500), List.of(tshirt()));
 
@@ -428,7 +428,7 @@ class FulfillmentRouterTest {
         when(yunexpress.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("THPHR", "Global line", 900, 6, 10),
                         new ShippingOption("THZXR", "Battery", 950, 2, 25)));
-        when(segundo.quote(anyString(), any())).thenReturn(null);
+        when(second.quote(anyString(), any())).thenReturn(null);
 
         assertThat(optionsFor(List.of(mug()))).extracting(ShippingOption::code).containsExactly("THPHR");
     }
@@ -440,7 +440,7 @@ class FulfillmentRouterTest {
         // general. Retirarla sin más dejaba a esos dos destinos sin envío, que es perder la venta.
         when(yunexpress.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("THZXR", "Battery", 950, 2, 25)));
-        when(segundo.quote(anyString(), any())).thenReturn(null);
+        when(second.quote(anyString(), any())).thenReturn(null);
 
         assertThat(optionsFor(List.of(mug()))).extracting(ShippingOption::code).containsExactly("THZXR");
     }
@@ -450,7 +450,7 @@ class FulfillmentRouterTest {
     void theAlternativeMayBeFromAnotherCarrier() {
         when(yunexpress.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("THZXR", "Battery", 950, 2, 25)));
-        when(segundo.quote(anyString(), any()))
+        when(second.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("1564849338719199233", "Segundo Ordinary", 990, 4, 8)));
 
         assertThat(optionsFor(List.of(mug()))).extracting(ShippingOption::code).containsExactly("1564849338719199233");
@@ -580,12 +580,12 @@ class FulfillmentRouterTest {
         CarrierEligibilityService contract = new CarrierEligibilityService(
                 TestContract.withTheContractedAndUnrestrictedLines("SEGUNDO"));
         lenient().when(yunexpress.allowsSplitShipment()).thenReturn(true);
-        lenient().when(segundo.allowsSplitShipment()).thenReturn(true);
+        lenient().when(second.allowsSplitShipment()).thenReturn(true);
         when(yunexpress.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("THZXR", "Global battery", 990, 5, 8)));
-        when(segundo.quote(anyString(), any()))
+        when(second.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("G2", "Segundo general", 300, 4, 8)));
-        FulfillmentRouter router = new FulfillmentRouter(List.of(yunexpress, segundo), contract, 5);
+        FulfillmentRouter router = new FulfillmentRouter(List.of(yunexpress, second), contract, 5);
 
         ShippingQuote quote = quotesMixed(router, bag(), watchWithBattery());
 

@@ -110,13 +110,13 @@ class YunExpressWebhookHandshakeTest {
     /* ---------- Utilidades: se construye el sobre igual que lo construye YunExpress ---------- */
 
     /** {@code {"encrypt": base64(IV + AES-256-CBC(contenido))}}, con clave SHA-256 de la encrypt key. */
-    private static String envelope(String claro) throws Exception {
+    private static String envelope(String plainText) throws Exception {
         byte[] key = MessageDigest.getInstance("SHA-256").digest(KEY.getBytes(StandardCharsets.UTF_8));
         byte[] iv = new byte[16];
         new SecureRandom().nextBytes(iv);
         Cipher c = Cipher.getInstance("AES/CBC/PKCS5Padding");
         c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new IvParameterSpec(iv));
-        byte[] enc = c.doFinal(claro.getBytes(StandardCharsets.UTF_8));
+        byte[] enc = c.doFinal(plainText.getBytes(StandardCharsets.UTF_8));
         byte[] everything = new byte[iv.length + enc.length];
         System.arraycopy(iv, 0, everything, 0, iv.length);
         System.arraycopy(enc, 0, everything, iv.length, enc.length);

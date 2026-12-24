@@ -88,13 +88,13 @@ public class ReviewPhoto implements ReviewImageStore {
                 log.warn("::> [REVIEW-IMG] No se pudo subir la foto de reseña: {}", e.toString());
                 throw ReviewImageException.unavailable();
             }
-            storedOnes.add(new StoredReviewImage(url, list.width(), list.alto()));
+            storedOnes.add(new StoredReviewImage(url, list.width(), list.height()));
         }
         return storedOnes;
     }
 
     private ImageCompressor.CompressedImage reencode(byte[] photo) {
-        int[] measures = compressor.dimensiones(photo);
+        int[] measures = compressor.dimensions(photo);
         if (measures == null || measures[0] <= 0 || measures[1] <= 0) {
             throw ReviewImageException.invalid("No se pudieron leer las dimensiones de la imagen");
         }

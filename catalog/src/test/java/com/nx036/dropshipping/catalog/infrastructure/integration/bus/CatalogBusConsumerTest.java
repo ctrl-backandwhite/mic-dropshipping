@@ -79,15 +79,15 @@ class CatalogBusConsumerTest {
     @Test
     @DisplayName("El padre se resuelve por su CÓDIGO, porque el identificador de origen no existe aquí")
     void resolvesTheParentByCode() {
-        UUID idPadre = UUID.randomUUID();
-        CategoryEntity padre = CategoryEntity.builder().slug("moda-mujer").build();
-        padre.setId(idPadre);
-        when(categories.findBySlug("moda-mujer")).thenReturn(Optional.of(padre));
+        UUID parentId = UUID.randomUUID();
+        CategoryEntity parent = CategoryEntity.builder().slug("moda-mujer").build();
+        parent.setId(parentId);
+        when(categories.findBySlug("moda-mujer")).thenReturn(Optional.of(parent));
 
         consumer.receiveCategory(
                 json(PublishedCategory.de("moda-mujer-abrigos", Map.of("es", "Abrigos"), "moda-mujer", true)));
 
-        verify(catalog).applyCategoryFromBus(eq("moda-mujer-abrigos"), eq(idPadre), isNull(), eq(true), any());
+        verify(catalog).applyCategoryFromBus(eq("moda-mujer-abrigos"), eq(parentId), isNull(), eq(true), any());
     }
 
     @Test
@@ -159,7 +159,7 @@ class CatalogBusConsumerTest {
         consumer.receiveProduct(json(CertifiedProduct.de(ficha())));
 
         ArgumentCaptor<Object> rejection = ArgumentCaptor.captor();
-        verify(bus).send(eq(BusEvent.DESCARTES), eq("1688-987"), rejection.capture());
+        verify(bus).send(eq(BusEvent.REJECTIONS), eq("1688-987"), rejection.capture());
         RejectedProduct sent = (RejectedProduct) rejection.getValue();
         assertThat(sent.externalId()).isEqualTo("1688-987");
         assertThat(sent.motivo()).startsWith("ADUANA_INCOMPLETA");

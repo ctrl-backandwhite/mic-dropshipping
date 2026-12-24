@@ -953,13 +953,13 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         // la MISMA función, con los mismos totales guardados en el pedido, que usó el checkout para cobrar
         // el porte y los 5 EUR del bulto extra: lo cobrado y lo emitido no pueden contar bultos distintos.
         CustomsValuationService.DeclaredValueRule rule = declaredValueRule(order);
-        if (!rule.chargesOnDeclared() || rule.topeCents() <= 0) {
+        if (!rule.chargesOnDeclared() || rule.capCents() <= 0) {
             return byWeight;
         }
         OrderDeclaredValue.ChargedAmounts chargedOnes = OrderDeclaredValue.charged(order.getChargedFreightCents(),
                 order.getChargedDutyCents(), order.getShippingCents(), order.getCustomsDutyCents());
         // Descuento 0: los bultos salen de unitsOf(), con las unidades ya netas del descuento del pedido.
-        return SplitByDeclaredCap.aplica(byWeight, rule.topeCents(), 0, chargedOnes.porteCents(),
+        return SplitByDeclaredCap.applies(byWeight, rule.capCents(), 0, chargedOnes.shippingCents(),
                 chargedOnes.dutyCents());
     }
 
@@ -1023,14 +1023,14 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
 
     /** Crea la guía de UN bulto concreto del pedido. */
     private FulfillmentResult createShipmentForBin(Order order, ParcelSplitter.Bin bin, int sequenceNo,
-            OrderDeclaredValue.Parcel valor) {
+            OrderDeclaredValue.Parcel value) {
         int etaMax = parcelMaxEta(order, bin);
         CustomsValuation valuation = declarationFor(order);
         // Destinatario y líneas se arman UNA vez y sirven para dos cosas: mandarlos y dejar constancia de
         // lo mandado. Construirlos dos veces abriría la puerta a que lo archivado no fuese lo transmitido,
         // que es justo lo que este registro viene a evitar.
         YunExpressRequests.Receiver receiver = receiverOf(order);
-        List<YunExpressRequests.DeclarationLine> lines = declarationInfoOfBin(order, bin, valor);
+        List<YunExpressRequests.DeclarationLine> lines = declarationInfoOfBin(order, bin, value);
         // Lo que se declara de verdad, que es lo que se guarda: la suma de las líneas transmitidas.
         int declaredValueCents = declaredCentsOf(lines);
         FulfillmentProvider.ShipmentDeclaration declared = declaredCopy(receiver, lines);
@@ -1140,9 +1140,9 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * cantidades de otro artículo. Así cada bulto declara exactamente lo que lleva, con sus PID.
      */
     private List<YunExpressRequests.DeclarationLine> declarationInfoOfBin(Order order, ParcelSplitter.Bin bin,
-            OrderDeclaredValue.Parcel valor) {
+            OrderDeclaredValue.Parcel value) {
         List<YunExpressRequests.DeclarationLine> lines = new ArrayList<>();
-        for (OrderDeclaration.Line line : declaration.parcelLines(order, bin, valor)) {
+        for (OrderDeclaration.Line line : declaration.parcelLines(order, bin, value)) {
             ParcelDeclaration parcel = toParcel(line);
             lines.add(toDeclarationLine(parcel, parcel.quantity()));
         }
@@ -1280,10 +1280,10 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
 
     /** De la línea neutra a la forma de YunExpress; {@code sales_url} es la ficha de la tienda. */
     private static ParcelDeclaration toParcel(OrderDeclaration.Line line) {
-        return new ParcelDeclaration(line.nameEn(), line.localName(), line.tariffLine(), line.brand(), line.origen(),
-                line.quantity(), line.unitAmount(), line.currency(), line.unitWeightKg(), line.material(), line.uso(),
-                line.salesUrl(), line.sku(), line.mpid(), line.nspid(), line.spid(), line.manufacturer(),
-                line.specification());
+        return new ParcelDeclaration(line.nameEn(), line.localName(), line.tariffLine(), line.brand(),
+                line.originCountry(), line.quantity(), line.unitAmount(), line.currency(), line.unitWeightKg(),
+                line.material(), line.purpose(), line.salesUrl(), line.sku(), line.mpid(), line.nspid(), line.spid(),
+                line.manufacturer(), line.specification());
     }
 
     /**

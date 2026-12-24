@@ -246,12 +246,12 @@ public class NewProductsCampaignService {
      * reutiliza: dejarlo apuntando a la divisa del último usuario contaminaría lo siguiente que corriera.
      */
     private <T> T withCurrency(String currency, java.util.function.Supplier<T> action) {
-        String anterior = CurrencyHolder.get();
+        String previous = CurrencyHolder.get();
         try {
             CurrencyHolder.set(currency);
             return action.get();
         } finally {
-            CurrencyHolder.set(anterior);
+            CurrencyHolder.set(previous);
         }
     }
 

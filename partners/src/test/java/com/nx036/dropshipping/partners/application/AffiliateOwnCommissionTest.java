@@ -91,7 +91,7 @@ class AffiliateOwnCommissionTest {
 
     private final UUID goodReferrer = UUID.randomUUID();
     private final UUID otherAffiliate = UUID.randomUUID();
-    private final UUID comprador = UUID.randomUUID();
+    private final UUID buyer = UUID.randomUUID();
     private final UUID order = UUID.randomUUID();
 
     @BeforeEach
@@ -117,7 +117,7 @@ class AffiliateOwnCommissionTest {
         AffiliateEntity a = affiliate(goodReferrer, null);
         prepareSale(a);
 
-        service.onOrderPlaced(order, comprador, 10_000, "EUR"); // 100,00 EUR de venta
+        service.onOrderPlaced(order, buyer, 10_000, "EUR"); // 100,00 EUR de venta
 
         assertThat(savedCommission().getAmountCents()).isEqualTo(1_000); // 10,00 EUR
         assertThat(savedCommission().getPercentage()).isEqualByComparingTo("10.000");
@@ -129,7 +129,7 @@ class AffiliateOwnCommissionTest {
         AffiliateEntity a = affiliate(goodReferrer, new BigDecimal("18.000"));
         prepareSale(a);
 
-        service.onOrderPlaced(order, comprador, 10_000, "EUR");
+        service.onOrderPlaced(order, buyer, 10_000, "EUR");
 
         assertThat(savedCommission().getAmountCents()).isEqualTo(1_800); // 18,00 EUR
         assertThat(savedCommission().getPercentage()).isEqualByComparingTo("18.000");
@@ -149,7 +149,7 @@ class AffiliateOwnCommissionTest {
         // El otro afiliado, intacto: sigue cobrando el 10 % del programa.
         AffiliateEntity rest = affiliate(otherAffiliate, null);
         prepareSale(rest);
-        service.onOrderPlaced(order, comprador, 10_000, "EUR");
+        service.onOrderPlaced(order, buyer, 10_000, "EUR");
 
         assertThat(rest.getCommissionPercentOverride()).isNull();
         assertThat(savedCommission().getAmountCents()).isEqualTo(1_000);
@@ -166,7 +166,7 @@ class AffiliateOwnCommissionTest {
 
         assertThat(a.getCommissionPercentOverride()).isNull();
         prepareSale(a);
-        service.onOrderPlaced(order, comprador, 10_000, "EUR");
+        service.onOrderPlaced(order, buyer, 10_000, "EUR");
         assertThat(savedCommission().getAmountCents()).isEqualTo(1_000);
     }
 
@@ -182,7 +182,7 @@ class AffiliateOwnCommissionTest {
 
         assertThat(a.getCommissionPercentOverride()).isEqualByComparingTo("0");
         prepareSale(a);
-        service.onOrderPlaced(order, comprador, 10_000, "EUR");
+        service.onOrderPlaced(order, buyer, 10_000, "EUR");
         assertThat(savedCommission().getAmountCents()).isZero();
     }
 
@@ -209,7 +209,7 @@ class AffiliateOwnCommissionTest {
         pending.setActive(false);
         prepareSale(pending);
 
-        service.onOrderPlaced(order, comprador, 10_000, "EUR");
+        service.onOrderPlaced(order, buyer, 10_000, "EUR");
 
         verify(commissionRepo, org.mockito.Mockito.never()).save(any());
     }
@@ -228,9 +228,9 @@ class AffiliateOwnCommissionTest {
     /** Deja lista una venta atribuida a ese afiliado. */
     private void prepareSale(AffiliateEntity a) {
         when(conversionRepo.existsByOrderId(order)).thenReturn(false);
-        when(attrRepo.findTopByReferredUserIdAndExpiresAtAfterOrderByClickedAtDesc(eq(comprador), any()))
+        when(attrRepo.findTopByReferredUserIdAndExpiresAtAfterOrderByClickedAtDesc(eq(buyer), any()))
                 .thenReturn(Optional.of(AffiliateAttributionEntity.builder().affiliateId(a.getId())
-                        .referralCodeId(UUID.randomUUID()).referredUserId(comprador).clickedAt(Instant.now())
+                        .referralCodeId(UUID.randomUUID()).referredUserId(buyer).clickedAt(Instant.now())
                         .expiresAt(Instant.now().plusSeconds(86_400)).build()));
         when(affiliateRepo.findById(a.getId())).thenReturn(Optional.of(a));
     }

@@ -408,10 +408,10 @@ class Cov06OrderUseCaseImplTest {
     @Test
     void anOutOfRangeQuantityPerLineIsRejected() {
         ProductEntity product = product("10.00");
-        CreateOrderRequest cero = orderOf(product.getId(), 0);
+        CreateOrderRequest zero = orderOf(product.getId(), 0);
         CreateOrderRequest overflowing = orderOf(product.getId(), 100_001);
 
-        assertThatThrownBy(() -> useCase.createOrder(null, null, cero)).isInstanceOf(BusinessException.class)
+        assertThatThrownBy(() -> useCase.createOrder(null, null, zero)).isInstanceOf(BusinessException.class)
                 .hasMessageContaining("cantidad por línea");
         assertThatThrownBy(() -> useCase.createOrder(null, null, overflowing)).isInstanceOf(BusinessException.class);
         verify(productRepository, never()).findById(any());
@@ -622,14 +622,14 @@ class Cov06OrderUseCaseImplTest {
     /** Con el índice disponible la página se sirve de sus ids, respetando su orden y su total. */
     @Test
     void thePanelPageIsServedFromTheIndexWhenAvailable() {
-        UUID primero = UUID.randomUUID();
-        UUID segundo = UUID.randomUUID();
-        Order a = Order.builder().id(primero).status(OrderStatus.PAID).build();
-        Order b = Order.builder().id(segundo).status(OrderStatus.PAID).build();
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        Order a = Order.builder().id(first).status(OrderStatus.PAID).build();
+        Order b = Order.builder().id(second).status(OrderStatus.PAID).build();
         when(orderSearchService.pageIds(null, null, null, 0, 2))
-                .thenReturn(Optional.of(new OrderSearchService.IdPage(List.of(primero, segundo), 57)));
-        when(orderRepository.findById(primero)).thenReturn(Optional.of(a));
-        when(orderRepository.findById(segundo)).thenReturn(Optional.of(b));
+                .thenReturn(Optional.of(new OrderSearchService.IdPage(List.of(first, second), 57)));
+        when(orderRepository.findById(first)).thenReturn(Optional.of(a));
+        when(orderRepository.findById(second)).thenReturn(Optional.of(b));
 
         OrderUseCase.OrderPage currentPage = useCase.pageAdminOrders(null, null, null, 0, 2);
 
@@ -753,8 +753,8 @@ class Cov06OrderUseCaseImplTest {
         UUID id = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
         OrderItem cheap = OrderItem.builder().productId(productId).unitPriceCents(1000).quantity(1).build();
-        OrderItem cara = OrderItem.builder().productId(productId).unitPriceCents(1500).quantity(1).build();
-        Order order = Order.builder().id(id).status(OrderStatus.PAID).items(new ArrayList<>(List.of(cheap, cara)))
+        OrderItem expensive = OrderItem.builder().productId(productId).unitPriceCents(1500).quantity(1).build();
+        Order order = Order.builder().id(id).status(OrderStatus.PAID).items(new ArrayList<>(List.of(cheap, expensive)))
                 .build();
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
 

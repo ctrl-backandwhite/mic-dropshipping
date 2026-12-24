@@ -127,11 +127,11 @@ public class BusConfig {
      * repite. Apartado, la propagación continúa y el mensaje queda guardado para mirarlo.
      */
     private DefaultErrorHandler errorHandler(KafkaTemplate<String, Object> template) {
-        DeadLetterPublishingRecoverer aDescartes = new DeadLetterPublishingRecoverer(template,
-                (record, exception) -> new TopicPartition(BusEvent.DESCARTES, -1));
+        DeadLetterPublishingRecoverer toRejections = new DeadLetterPublishingRecoverer(template,
+                (record, exception) -> new TopicPartition(BusEvent.REJECTIONS, -1));
         // 5 intentos separados 15 s: cerca de un minuto de margen, suficiente para que llegue una
         // categoría que venía por detrás sin dejar la cola parada un cuarto de hora.
-        DefaultErrorHandler handler = new DefaultErrorHandler(aDescartes, new FixedBackOff(15_000L, 4));
+        DefaultErrorHandler handler = new DefaultErrorHandler(toRejections, new FixedBackOff(15_000L, 4));
         // Un mensaje ilegible no se arregla esperando: va derecho a descartes.
         handler.addNotRetryableExceptions(IllegalArgumentException.class);
         return handler;

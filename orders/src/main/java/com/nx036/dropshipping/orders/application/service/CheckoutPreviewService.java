@@ -202,7 +202,7 @@ public class CheckoutPreviewService {
         Map<UUID, Integer> grossByProduct = new HashMap<>();
         /** Margen de ganancia por producto, en céntimos: el techo de lo que el cupón puede descontar. */
         Map<UUID, Integer> marginByProduct = new HashMap<>();
-        BigDecimal subDispAcc = BigDecimal.ZERO;
+        BigDecimal subtotalDisplaySum = BigDecimal.ZERO;
         // Unidades de cada producto en TODA la compra, para resolver el tramo por cantidad igual que lo
         // resuelven la cesta y el cobro. Contar por línea daría un precio distinto en cada pantalla.
         Map<UUID, Integer> unitsPerProduct = new HashMap<>();
@@ -259,7 +259,7 @@ public class CheckoutPreviewService {
             // implícito y se PUBLICA junto al unitario (PreviewLine): el resumen enseña «0,14 € /ud ·
             // 13,80 €» y sumando lo que se ve se llega exactamente al total que se cobra.
             BigDecimal lineSubtotal = orderAmounts.lineSubtotal((long) unitCents, qty, displayCode);
-            subDispAcc = subDispAcc.add(lineSubtotal);
+            subtotalDisplaySum = subtotalDisplaySum.add(lineSubtotal);
             // El unitario que se PINTA sigue saliendo del precio de la ficha (displayAmount): es el que el
             // cliente ha visto en el catálogo y en el carrito, y cambiarlo aquí sería enseñarle otro.
             BigDecimal unitDisplay = unitPriceDisplay(it, unitsPerProduct, ladders);
@@ -372,7 +372,7 @@ public class CheckoutPreviewService {
         // desglose cuadre exactamente en pantalla (subtotal − descuento + envío + IVA = total). El
         // subtotal ya viene sumado de importes de línea redondeados, así que este setScale sólo fija la
         // escala; no vuelve a redondear nada.
-        BigDecimal subDisp = subDispAcc.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal subtotalDisplay = subtotalDisplaySum.setScale(2, RoundingMode.HALF_UP);
         BigDecimal discDisp = currencyService.usdToDisplay(usd(discountUsdCents)).setScale(2, RoundingMode.HALF_UP);
         BigDecimal shipDisp = currencyService.usdToDisplay(usd(totals.shippingCents())).setScale(2,
                 RoundingMode.HALF_UP);
@@ -381,13 +381,13 @@ public class CheckoutPreviewService {
         // Se convierte la SUMA de los dos descuentos, como hace el cobro (OrderAmounts convierte discount_cents, que
         // los lleva juntos), y la línea es la diferencia: convertirlos por separado podía enseñar un céntimo menos
         // de total del que se cobra.
-        BigDecimal ambosDisp = currencyService.usdToDisplay(usd(discountUsdCents + totals.purchaseDiscountCents()))
+        BigDecimal bothAvailable = currencyService.usdToDisplay(usd(discountUsdCents + totals.purchaseDiscountCents()))
                 .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal purchaseDisp = ambosDisp.subtract(discDisp);
-        BigDecimal totalDisp = subDisp.subtract(discDisp).subtract(purchaseDisp).add(shipDisp).add(taxDisp);
+        BigDecimal purchaseDisp = bothAvailable.subtract(discDisp);
+        BigDecimal totalDisp = subtotalDisplay.subtract(discDisp).subtract(purchaseDisp).add(shipDisp).add(taxDisp);
 
         return new Preview(quote, subtotalUsdCents, discountUsdCents, totals.shippingCents(), totals.taxCents(),
-                totals.taxRateBps(), subDisp, discDisp, shipDisp, taxDisp, totalDisp, totals,
+                totals.taxRateBps(), subtotalDisplay, discDisp, shipDisp, taxDisp, totalDisp, totals,
                 couponId != null ? couponCode.trim().toUpperCase(Locale.ROOT) : null, couponError, couponId,
                 List.copyOf(previewLines), shippingOption, Math.max(0, bags.shippingCents()), purchaseDisp);
     }
@@ -455,7 +455,7 @@ public class CheckoutPreviewService {
     }
 
     /** Un importe en dólares a céntimos, con el redondeo de siempre. Nulo cuenta como cero. */
-    private static int centimos(BigDecimal usd) {
+    private static int cents(BigDecimal usd) {
         return usd == null ? 0 : usd.setScale(2, RoundingMode.HALF_UP).movePointRight(2).intValueExact();
     }
 

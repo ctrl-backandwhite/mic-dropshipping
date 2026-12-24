@@ -241,7 +241,7 @@ class CartServiceTest {
     // ------------------------------------------------- vaciado de lo comprado al quedar el pedido PAGADO
 
     /** Pedido del {@code userId} de la clase con las líneas indicadas. */
-    private Order pedido(OrderItem... lines) {
+    private Order placeOrder(OrderItem... lines) {
         Order o = Order.builder().userId(userId).status(OrderStatus.PAID).items(Arrays.asList(lines)).build();
         o.setId(UUID.randomUUID());
         return o;
@@ -261,7 +261,7 @@ class CartServiceTest {
     void aPaidOrderRemovesOnlyItsLinesFromTheCart() {
         UUID otherProduct = UUID.randomUUID();
 
-        service.removePurchased(pedido(line(productId, variantId), line(otherProduct, null)));
+        service.removePurchased(placeOrder(line(productId, variantId), line(otherProduct, null)));
 
         verify(repo).deleteByUserIdAndProductIdAndVariantId(userId, productId, variantId);
         verify(repo).deleteByUserIdAndProductIdAndVariantId(userId, otherProduct, null);
@@ -292,7 +292,7 @@ class CartServiceTest {
     @Test
     @DisplayName("repetir el vaciado del mismo pedido no falla (webhook duplicado)")
     void repeatingTheClearingOfTheSameOrderDoesNotFail() {
-        Order o = pedido(line(productId, variantId));
+        Order o = placeOrder(line(productId, variantId));
 
         service.removePurchased(o);
         service.removePurchased(o);
@@ -312,7 +312,7 @@ class CartServiceTest {
         service.removePurchased(Order.builder().items(List.of(line(productId, variantId))).build());
         service.removePurchased(Order.builder().userId(userId).items(null).build());
         service.removePurchased(Order.builder().userId(userId).items(List.of()).build());
-        service.removePurchased(pedido(line(null, variantId)));
+        service.removePurchased(placeOrder(line(null, variantId)));
 
         verify(repo, never()).deleteByUserIdAndProductIdAndVariantId(any(), any(), any());
         verify(repo, never()).deleteByUserId(any());

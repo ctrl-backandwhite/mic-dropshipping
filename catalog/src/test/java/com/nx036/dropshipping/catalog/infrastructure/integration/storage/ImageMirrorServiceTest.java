@@ -222,9 +222,9 @@ class ImageMirrorServiceTest {
         when(variantRepository.findNeedingImageMirror(any(), any())).thenReturn(List.of());
         when(variantValueRepository.findNeedingImageMirror(any(), any())).thenReturn(List.of());
 
-        String viva = "https://cdn.example.com/media/ab/viva.jpg";
+        String alive = "https://cdn.example.com/media/ab/viva.jpg";
         String dead = "https://cdn.example.com/media/cd/muerta.jpg";
-        when(variantValueRepository.distinctImageCdnUrls(any())).thenReturn(List.of(viva, dead));
+        when(variantValueRepository.distinctImageCdnUrls(any())).thenReturn(List.of(alive, dead));
         when(variantRepository.distinctImageCdnUrls(any())).thenReturn(List.of(dead));
         when(variantValueRepository.unlinkImages(any())).thenReturn(1);
         when(variantRepository.unlinkImages(any())).thenReturn(1);

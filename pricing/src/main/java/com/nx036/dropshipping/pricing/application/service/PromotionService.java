@@ -79,7 +79,7 @@ public class PromotionService {
     /** Lo mismo que la petición, para una tarea de fondo que tarifica en tanda. Nulo fuera de ella. */
     private static final ThreadLocal<Map<String, Object>> TASK_MEMORY = new ThreadLocal<>();
 
-    private static final String MEMO_VIVAS = PromotionService.class.getName() + ".vivas";
+    private static final String LIVE_MEMO = PromotionService.class.getName() + ".vivas";
     private static final String DESTINATIONS_MEMO = PromotionService.class.getName() + ".destinos";
     private static final String ANCESTORS_MEMO = PromotionService.class.getName() + ".ancestros";
 
@@ -458,7 +458,7 @@ public class PromotionService {
      */
     @SuppressWarnings("unchecked")
     private List<PromotionEntity> liveAutomatic() {
-        return (List<PromotionEntity>) remember(MEMO_VIVAS, this::findLiveAutomatic);
+        return (List<PromotionEntity>) remember(LIVE_MEMO, this::findLiveAutomatic);
     }
 
     private List<PromotionEntity> findLiveAutomatic() {

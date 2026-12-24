@@ -166,13 +166,13 @@ class Cov10ProductBulkExportMapperTest {
     @Test
     void axesComeOutByPositionWithEachValuePhotoAndTranslations() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
-        VariantOptionEntity sizeValue = eje(1, "Talla", "尺码");
-        sizeValue.getValues().add(valor(0, "M", "中", null));
-        VariantOptionEntity color = eje(0, "Color", "颜色");
-        VariantValueEntity blank = valor(1, "Blanco", "白色", "https://origen/blanco.jpg");
+        VariantOptionEntity sizeValue = axis(1, "Talla", "尺码");
+        sizeValue.getValues().add(value(0, "M", "中", null));
+        VariantOptionEntity color = axis(0, "Color", "颜色");
+        VariantValueEntity blank = value(1, "Blanco", "白色", "https://origen/blanco.jpg");
         blank.getTranslations().add(VariantValueTranslationEntity.builder().language("en").value("White").build());
         color.getValues().add(blank);
-        color.getValues().add(valor(0, "Negro", "黑色", null));
+        color.getValues().add(value(0, "Negro", "黑色", null));
         p.getVariantOptions().add(sizeValue);
         p.getVariantOptions().add(color);
 
@@ -193,8 +193,8 @@ class Cov10ProductBulkExportMapperTest {
     @Test
     void anAxisWithoutTranslatedNameIsExportedWithTheChineseName() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
-        VariantOptionEntity withoutName = eje(0, null, "颜色");
-        withoutName.getValues().add(valor(0, null, "白色", null));
+        VariantOptionEntity withoutName = axis(0, null, "颜色");
+        withoutName.getValues().add(value(0, null, "白色", null));
         p.getVariantOptions().add(withoutName);
 
         BulkProductDtoIn d = mapper.toBulk(p, List.of(), List.of(), List.of(), List.of());
@@ -206,8 +206,8 @@ class Cov10ProductBulkExportMapperTest {
     @Test
     void aValueTranslationWithoutLanguageIsNotExported() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
-        VariantOptionEntity color = eje(0, "Color", "颜色");
-        VariantValueEntity blank = valor(0, "Blanco", "白色", null);
+        VariantOptionEntity color = axis(0, "Color", "颜色");
+        VariantValueEntity blank = value(0, "Blanco", "白色", null);
         blank.getTranslations().add(VariantValueTranslationEntity.builder().language(null).value("White").build());
         color.getValues().add(blank);
         p.getVariantOptions().add(color);
@@ -339,12 +339,12 @@ class Cov10ProductBulkExportMapperTest {
         return ProductTranslationEntity.builder().language(language).title(title).description(description).build();
     }
 
-    private static VariantOptionEntity eje(int position, String name, String nameZh) {
+    private static VariantOptionEntity axis(int position, String name, String nameZh) {
         return VariantOptionEntity.builder().position(position).name(name).nameZh(nameZh).values(new ArrayList<>())
                 .build();
     }
 
-    private static VariantValueEntity valor(int position, String value, String valueZh, String imageSourceUrl) {
+    private static VariantValueEntity value(int position, String value, String valueZh, String imageSourceUrl) {
         return VariantValueEntity.builder().position(position).value(value).valueZh(valueZh)
                 .imageSourceUrl(imageSourceUrl).translations(new ArrayList<>()).build();
     }

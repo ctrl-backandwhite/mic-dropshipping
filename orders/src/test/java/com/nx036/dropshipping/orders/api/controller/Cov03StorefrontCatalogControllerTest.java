@@ -524,12 +524,12 @@ class Cov03StorefrontCatalogControllerTest {
         when(rateRepository.findBySupplier_IdAndCountryCodeAndActiveTrue(s.getId(), "ES"))
                 .thenReturn(List.of(rate(s, 1234, 567, null, 3000)));
 
-        List<ShippingRateView> vistas = controller.shippingRates(s.getId(), "es");
+        List<ShippingRateView> views = controller.shippingRates(s.getId(), "es");
 
-        assertThat(vistas).hasSize(1);
-        assertThat(vistas.get(0).baseCost()).isEqualByComparingTo("12.34");
-        assertThat(vistas.get(0).perKgCost()).isEqualByComparingTo("5.67");
-        assertThat(vistas.get(0).maxWeightGrams()).isEqualTo(3000);
+        assertThat(views).hasSize(1);
+        assertThat(views.get(0).baseCost()).isEqualByComparingTo("12.34");
+        assertThat(views.get(0).perKgCost()).isEqualByComparingTo("5.67");
+        assertThat(views.get(0).maxWeightGrams()).isEqualTo(3000);
     }
 
     @Test
@@ -754,8 +754,8 @@ class Cov03StorefrontCatalogControllerTest {
         ProductEntity active = product();
         when(productRepository.findVisibleByTag(ProductStatus.ACTIVE, "oferta", PageRequest.of(0, 24)))
                 .thenReturn(List.of(active));
-        ProductSummaryView vista = summary(active.getId());
-        when(productMapper.toSummary(any(), anyString())).thenReturn(vista);
+        ProductSummaryView view = summary(active.getId());
+        when(productMapper.toSummary(any(), anyString())).thenReturn(view);
 
         assertThat(controller.productsByTag("oferta", "es", 5000)).hasSize(1);
     }
@@ -923,9 +923,9 @@ class Cov03StorefrontCatalogControllerTest {
         ProductEntity related = product();
         // El doble se construye ANTES del when(): crear un mock dentro de un thenReturn a medio escribir
         // deja a Mockito con un stub sin terminar.
-        ProductSummaryView vista = summary(related.getId());
+        ProductSummaryView view = summary(related.getId());
         when(productDetailQuery.relatedProducts(id, 4)).thenReturn(List.of(related));
-        when(productMapper.toSummary(related, "es")).thenReturn(vista);
+        when(productMapper.toSummary(related, "es")).thenReturn(view);
         when(productDetailQuery.attributes(id, "es")).thenReturn(Map.of("color", "rojo"));
         when(productDetailQuery.tags(id)).thenReturn(List.of("oferta"));
 

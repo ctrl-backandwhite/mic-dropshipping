@@ -32,8 +32,8 @@ public class ShopMetadataConverter implements AttributeConverter<Map<String, Obj
             return null;
         }
         Map<String, Object> copy = new HashMap<>(metadata);
-        if (copy.get(SECRET) instanceof String claro && !claro.isEmpty()) {
-            copy.put(SECRET, crypto.encrypt(claro));
+        if (copy.get(SECRET) instanceof String plainText && !plainText.isEmpty()) {
+            copy.put(SECRET, crypto.encrypt(plainText));
         }
         try {
             return JSON.writeValueAsString(copy);

@@ -23,13 +23,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FulfillmentProviderSelectorTest {
 
     private final FulfillmentProvider yunExpress = new TestCarrier("YUNEXPRESS");
-    private final FulfillmentProvider segundo = new TestCarrier("SEGUNDO");
+    private final FulfillmentProvider second = new TestCarrier("SEGUNDO");
 
-    private final FulfillmentProviderSelector selector = new FulfillmentProviderSelector(List.of(yunExpress, segundo));
+    private final FulfillmentProviderSelector selector = new FulfillmentProviderSelector(List.of(yunExpress, second));
 
     @Test
     void picksTheCarrierThatChargedTheFreight() {
-        assertThat(selector.forTarget(orderOf("SEGUNDO"))).contains(segundo);
+        assertThat(selector.forTarget(orderOf("SEGUNDO"))).contains(second);
         assertThat(selector.forTarget(orderOf("YUNEXPRESS"))).contains(yunExpress);
     }
 
@@ -55,7 +55,7 @@ class FulfillmentProviderSelectorTest {
         // El webhook de un transportista llega sin pedido: trae su propio identificador y hay que
         // localizar a quien sabe descifrarlo.
         assertThat(selector.named("YUNEXPRESS")).contains(yunExpress);
-        assertThat(selector.named("SEGUNDO")).contains(segundo);
+        assertThat(selector.named("SEGUNDO")).contains(second);
         assertThat(selector.named("DHL")).isEmpty();
         assertThat(selector.named(null)).isEmpty();
     }
@@ -72,7 +72,7 @@ class FulfillmentProviderSelectorTest {
     @Test
     void recognisesTheNameWithSpacesOrInLowercase() {
         // El valor viene de una columna de texto, no de un enum.
-        assertThat(selector.forTarget(orderOf("  segundo  "))).contains(segundo);
+        assertThat(selector.forTarget(orderOf("  segundo  "))).contains(second);
         assertThat(selector.forTarget(orderOf("YunExpress"))).contains(yunExpress);
     }
 

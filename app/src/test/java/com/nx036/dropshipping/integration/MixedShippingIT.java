@@ -92,11 +92,11 @@ class MixedShippingIT extends BaseIntegration {
         addressId = createAddress();
         // Los límites de las líneas por bulto, como en producción: 2 kg y volumétrico a 8000 (12000 en la económica). La
         // base de pruebas parte vacía y sin ellos el canal cae al escalar de reserva, que no aplica volumétrico.
-        for (Object[] fila : new Object[][]{{"THPHR", 8000}, {"THZXR", 8000}, {"ZBZXRPH", 12000}}) {
+        for (Object[] row : new Object[][]{{"THPHR", 8000}, {"THZXR", 8000}, {"ZBZXRPH", 12000}}) {
             jdbcTemplate.update("INSERT INTO carrier_channel_limit (id, carrier, channel_code, country_code,"
                     + " max_weight_grams, volumetric_divisor, min_billable_grams, max_length_mm, max_width_mm,"
                     + " max_height_mm, single_parcel_only, active, created_by) VALUES (gen_random_uuid(), 'YUNEXPRESS', ?, '*',"
-                    + " 2000, ?, 0, 0, 0, 0, false, true, 'it')", fila[0], fila[1]);
+                    + " 2000, ?, 0, 0, 0, 0, false, true, 'it')", row[0], row[1]);
         }
         when(fulfillment.quote(anyString(), any())).thenReturn(
                 new ShippingQuote(true, COUNTRY, 600, "Standard Shipping", "Standard Shipping", 5, 8, "EU", QUOTED));
@@ -134,12 +134,12 @@ class MixedShippingIT extends BaseIntegration {
         assertThat(totalCharged()).isEqualTo(4 * 1000 + 1590);
 
         // El pedido: canal del grupo general y el transportista común.
-        Map<String, Object> fila = jdbcTemplate.queryForMap(
+        Map<String, Object> row = jdbcTemplate.queryForMap(
                 "SELECT shipping_channel_code, shipping_carrier, shipping_channel_name FROM customer_order WHERE user_id = ?",
                 userId);
-        assertThat(fila.get("shipping_channel_code")).isEqualTo("THPHR");
-        assertThat(fila.get("shipping_carrier")).isEqualTo(CARRIER);
-        assertThat(fila.get("shipping_channel_name")).isEqualTo("Global general");
+        assertThat(row.get("shipping_channel_code")).isEqualTo("THPHR");
+        assertThat(row.get("shipping_carrier")).isEqualTo(CARRIER);
+        assertThat(row.get("shipping_channel_name")).isEqualTo("Global general");
 
         // Y su plan: una fila por clase, con la línea, el nombre y el porte de cada una.
         List<Map<String, Object>> groups = jdbcTemplate.queryForList(
@@ -206,7 +206,7 @@ class MixedShippingIT extends BaseIntegration {
 
     /* ---------- Siembra y lecturas ---------- */
 
-    private UUID insertProduct(String hs, String battery, int grams, int largo, int width, int alto) {
+    private UUID insertProduct(String hs, String battery, int grams, int length, int width, int height) {
         UUID id = UUID.randomUUID();
         String suffix = id.toString().substring(0, 8);
         jdbcTemplate.update(
@@ -214,7 +214,7 @@ class MixedShippingIT extends BaseIntegration {
                         + " shipping_cny, iva_cny, weight_grams, hs_code, battery_type, length_mm, width_mm, height_mm,"
                         + " created_at, updated_at) VALUES (?, ?, ?, 'TEST', 'Producto de prueba', 'ACTIVE', 1,"
                         + " 10.0000::numeric, 'USD', 0, 0, ?, ?, ?, ?, ?, ?, now(), now())",
-                id, "producto-" + suffix, "ext-" + suffix, grams, hs, battery, largo, width, alto);
+                id, "producto-" + suffix, "ext-" + suffix, grams, hs, battery, length, width, height);
         return id;
     }
 

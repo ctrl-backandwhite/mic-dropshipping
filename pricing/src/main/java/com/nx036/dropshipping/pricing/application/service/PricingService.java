@@ -159,9 +159,9 @@ public class PricingService implements ProductPricing {
         if (applicable == null || tiers == null || tiers.isEmpty()) {
             return false;
         }
-        ProductPriceTierEntity primero = tiers.stream().min(Comparator.comparingInt(ProductPriceTierEntity::getMinQty))
+        ProductPriceTierEntity first = tiers.stream().min(Comparator.comparingInt(ProductPriceTierEntity::getMinQty))
                 .orElse(null);
-        return primero != null && applicable != primero;
+        return first != null && applicable != first;
     }
 
     /**
@@ -173,17 +173,17 @@ public class PricingService implements ProductPricing {
         if (tier == null || tier.getUnitPrice() == null) {
             return null;
         }
-        ProductPriceTierEntity primero = tiers.stream().min(Comparator.comparingInt(ProductPriceTierEntity::getMinQty))
+        ProductPriceTierEntity first = tiers.stream().min(Comparator.comparingInt(ProductPriceTierEntity::getMinQty))
                 .orElse(null);
         // Sin un primer tramo utilizable no hay contra que medir la proporcion. Se deja el precio como
         // esta en vez de inventar una referencia: un factor mal calculado se cobra.
-        if (primero == null || primero.getUnitPrice() == null || primero.getUnitPrice().signum() <= 0) {
+        if (first == null || first.getUnitPrice() == null || first.getUnitPrice().signum() <= 0) {
             return null;
         }
-        if (tier == primero) {
+        if (tier == first) {
             return null;
         }
-        return tier.getUnitPrice().divide(primero.getUnitPrice(), 10, RoundingMode.HALF_UP);
+        return tier.getUnitPrice().divide(first.getUnitPrice(), 10, RoundingMode.HALF_UP);
     }
 
     /**

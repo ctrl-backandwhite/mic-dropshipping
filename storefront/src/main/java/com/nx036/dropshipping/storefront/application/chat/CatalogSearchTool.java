@@ -77,10 +77,10 @@ public class CatalogSearchTool implements ChatTool {
     /** Deja pasar solo los campos públicos y el título del idioma de la conversación. */
     private ObjectNode purge(Map<String, Object> source, String language) {
         ObjectNode cleaned = mapper.createObjectNode();
-        for (String campo : PUBLIC_FIELDS) {
-            Object valor = source.get(campo);
-            if (valor != null) {
-                cleaned.putPOJO(campo, valor);
+        for (String field : PUBLIC_FIELDS) {
+            Object value = source.get(field);
+            if (value != null) {
+                cleaned.putPOJO(field, value);
             }
         }
         Object title = source.get(titleInLanguage(language));

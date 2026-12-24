@@ -70,10 +70,10 @@ class CartSyncFlowIT extends BaseIntegration {
     void whatIsAddedOnTheWebAppearsInTheApp() {
         save(tokenWeb, line(productId, redVariant, 2));
 
-        List<Map<String, Object>> enLaApp = list(tokenApp);
+        List<Map<String, Object>> inTheApp = list(tokenApp);
 
-        assertThat(enLaApp).hasSize(1);
-        assertThat(enLaApp.get(0)).containsEntry("productId", productId.toString())
+        assertThat(inTheApp).hasSize(1);
+        assertThat(inTheApp.get(0)).containsEntry("productId", productId.toString())
                 .containsEntry("variantId", redVariant.toString()).containsEntry("quantity", 2)
                 .containsEntry("title", "Camisa");
     }
@@ -98,12 +98,12 @@ class CartSyncFlowIT extends BaseIntegration {
         save(tokenWeb, line(productId, redVariant, 1));
         save(tokenWeb, line(productId, blueVariant, 3));
 
-        List<Map<String, Object>> cesta = list(tokenWeb);
+        List<Map<String, Object>> cart = list(tokenWeb);
 
-        assertThat(cesta).hasSize(2);
-        assertThat(cesta).extracting(l -> l.get("variantId")).containsExactlyInAnyOrder(redVariant.toString(),
+        assertThat(cart).hasSize(2);
+        assertThat(cart).extracting(l -> l.get("variantId")).containsExactlyInAnyOrder(redVariant.toString(),
                 blueVariant.toString());
-        assertThat(quantityOf(cesta, blueVariant)).isEqualTo(3);
+        assertThat(quantityOf(cart, blueVariant)).isEqualTo(3);
     }
 
     /** El producto base (sin variante) es una línea más, y no colisiona con las de sus variantes. */
@@ -114,10 +114,10 @@ class CartSyncFlowIT extends BaseIntegration {
         save(tokenWeb, line(productId, redVariant, 1));
         save(tokenWeb, line(productId, null, 4));
 
-        List<Map<String, Object>> cesta = list(tokenWeb);
+        List<Map<String, Object>> cart = list(tokenWeb);
 
-        assertThat(cesta).hasSize(2);
-        assertThat(quantityOf(cesta, null)).as("la línea sin variante se actualizó, no se duplicó").isEqualTo(4);
+        assertThat(cart).hasSize(2);
+        assertThat(quantityOf(cart, null)).as("la línea sin variante se actualizó, no se duplicó").isEqualTo(4);
     }
 
     /* ============================== Fusión al iniciar sesión ============================== */
@@ -287,9 +287,9 @@ class CartSyncFlowIT extends BaseIntegration {
     }
 
     /** Cantidad de la línea de esa variante ({@code null} = producto base), o 0 si no está en la cesta. */
-    private int quantityOf(List<Map<String, Object>> cesta, UUID variant) {
+    private int quantityOf(List<Map<String, Object>> cart, UUID variant) {
         String wanted = variant == null ? null : variant.toString();
-        return cesta.stream().filter(l -> Objects.equals(l.get("variantId"), wanted))
+        return cart.stream().filter(l -> Objects.equals(l.get("variantId"), wanted))
                 .map(l -> (Integer) l.get("quantity")).findFirst().orElse(0);
     }
 

@@ -40,7 +40,7 @@ public interface MirroredSourceImageRepository extends JpaRepository<MirroredSou
     @Modifying
     @Transactional
     @Query("UPDATE MirroredSourceImageEntity i SET i.cdnUrl = :nueva WHERE i.cdnUrl = :anterior")
-    int repoint(@Param("anterior") String anterior, @Param("nueva") String newOne);
+    int repoint(@Param("anterior") String previous, @Param("nueva") String newOne);
 
     /** Cuántas descargas se ha ahorrado esta tabla: la suma de reaprovechamientos por encima del primero. */
     @Query("SELECT COALESCE(SUM(i.timesUsed - 1), 0) FROM MirroredSourceImageEntity i")

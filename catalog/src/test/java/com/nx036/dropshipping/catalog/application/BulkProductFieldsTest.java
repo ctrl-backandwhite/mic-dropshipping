@@ -650,9 +650,9 @@ class BulkProductFieldsTest {
 
         BulkProductFields.applyExtraTranslations(p, r);
 
-        ProductTranslationEntity fila = p.getTranslations().iterator().next();
-        assertThat(fila.getShortDescription()).isEqualTo("浅色修身弹力九分裤");
-        assertThat(fila.getDescription()).isEqualTo("浅色修身弹力九分裤");
+        ProductTranslationEntity row = p.getTranslations().iterator().next();
+        assertThat(row.getShortDescription()).isEqualTo("浅色修身弹力九分裤");
+        assertThat(row.getDescription()).isEqualTo("浅色修身弹力九分裤");
     }
 
     @Test
@@ -666,8 +666,8 @@ class BulkProductFieldsTest {
 
         BulkProductFields.applyExtraTranslations(p, r);
 
-        ProductTranslationEntity fila = p.getTranslations().iterator().next();
-        assertThat(fila.getDescription()).isEqualTo("适合春季穿着的弹力长裤。");
-        assertThat(fila.getShortDescription()).isEqualTo("适合春季穿着的弹力长裤。");
+        ProductTranslationEntity row = p.getTranslations().iterator().next();
+        assertThat(row.getDescription()).isEqualTo("适合春季穿着的弹力长裤。");
+        assertThat(row.getShortDescription()).isEqualTo("适合春季穿着的弹力长裤。");
     }
 }

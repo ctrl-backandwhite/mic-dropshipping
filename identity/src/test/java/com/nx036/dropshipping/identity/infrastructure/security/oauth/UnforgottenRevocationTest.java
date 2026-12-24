@@ -17,17 +17,17 @@ import static org.mockito.Mockito.when;
 /** Redis puede desalojar claves: una revocación desalojada no puede devolver la vida a un testigo. */
 class UnforgottenRevocationTest {
 
-    private final Map<String, Long> tabla = new HashMap<>();
+    private final Map<String, Long> table = new HashMap<>();
 
     private final StoredRevocations storedOnes = new StoredRevocations() {
         @Override
         public void store(String subject, long epochSeconds) {
-            tabla.merge(subject, epochSeconds, Math::max);
+            table.merge(subject, epochSeconds, Math::max);
         }
 
         @Override
         public OptionalLong lookUp(String subject) {
-            return tabla.containsKey(subject) ? OptionalLong.of(tabla.get(subject)) : OptionalLong.empty();
+            return table.containsKey(subject) ? OptionalLong.of(table.get(subject)) : OptionalLong.empty();
         }
     };
 
@@ -41,21 +41,21 @@ class UnforgottenRevocationTest {
     @Test
     @DisplayName("la revocación sigue en pie aunque Redis haya desalojado la clave y el proceso sea otro")
     void survivesEviction() {
-        long antes = Instant.now().getEpochSecond() - 60;
+        long before = Instant.now().getEpochSecond() - 60;
         new JwtRevocationService(emptyRedis(), storedOnes).revokeAllForClient("usuario");
 
         JwtRevocationService anotherReplica = new JwtRevocationService(emptyRedis(), storedOnes);
 
-        assertThat(anotherReplica.isStillValid("usuario", antes)).isFalse();
-        assertThat(anotherReplica.isStillValid("otro", antes)).isTrue();
+        assertThat(anotherReplica.isStillValid("usuario", before)).isFalse();
+        assertThat(anotherReplica.isStillValid("otro", before)).isTrue();
     }
 
     @Test
     @DisplayName("si la base no contesta, no se deja a todo el mundo fuera")
     void withoutDatabase() {
-        StoredRevocations rota = mock(StoredRevocations.class);
-        when(rota.lookUp("usuario")).thenThrow(new IllegalStateException("sin conexión"));
+        StoredRevocations broken = mock(StoredRevocations.class);
+        when(broken.lookUp("usuario")).thenThrow(new IllegalStateException("sin conexión"));
 
-        assertThat(new JwtRevocationService(emptyRedis(), rota).isStillValid("usuario", 1)).isTrue();
+        assertThat(new JwtRevocationService(emptyRedis(), broken).isStillValid("usuario", 1)).isTrue();
     }
 }

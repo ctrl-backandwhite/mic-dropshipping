@@ -126,10 +126,10 @@ class BillingInvoiceDtoMapperTest {
     void theRestOfTheInvoiceDataTravelsIntact() {
         // El importe en unidades mínimas y su divisa siguen saliendo: los consumen las integraciones por
         // API, que sí hacen sus propias cuentas. Lo que no puede hacer cuentas es la pantalla.
-        InvoiceView origen = new InvoiceView("F-2026-0001", 9900L, "eur", "paid", 1750000000L,
+        InvoiceView source = new InvoiceView("F-2026-0001", 9900L, "eur", "paid", 1750000000L,
                 "https://stripe.test/f.pdf", "https://stripe.test/f");
 
-        BillingInvoiceDtoOut dto = mapper.toDtoOut(origen);
+        BillingInvoiceDtoOut dto = mapper.toDtoOut(source);
 
         assertThat(dto.getNumber()).isEqualTo("F-2026-0001");
         assertThat(dto.getTotal()).isEqualTo(9900L);

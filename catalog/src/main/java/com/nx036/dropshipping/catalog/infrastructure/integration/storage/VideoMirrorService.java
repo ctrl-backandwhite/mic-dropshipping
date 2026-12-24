@@ -245,13 +245,13 @@ public class VideoMirrorService {
      * deja pasar: un vídeo sin ese dato es anterior a este mecanismo y no tiene sentido retenerlo.
      */
     private boolean waitElapsed(ProductEntity p, Instant now) {
-        Instant ultimo = p.getUpdatedAt();
-        if (ultimo == null) {
+        Instant last = p.getUpdatedAt();
+        if (last == null) {
             return true;
         }
         int attempts = p.getVideoMirrorAttempts() == null ? 0 : p.getVideoMirrorAttempts();
         long minutes = (long) retryBaseMinutes << Math.min(attempts, 16);
-        return !ultimo.plus(Duration.ofMinutes(minutes)).isAfter(now);
+        return !last.plus(Duration.ofMinutes(minutes)).isAfter(now);
     }
 
     /** Espeja un lote de la cola. Devuelve cuántos se consiguieron. */
@@ -282,8 +282,8 @@ public class VideoMirrorService {
         List<Future<Boolean>> tasks = new ArrayList<>(products.size());
         for (ProductEntity p : products) {
             UUID id = p.getId();
-            String origen = p.getVideoUrl();
-            tasks.add(pool().submit(() -> mirrorOne(id, origen)));
+            String source = p.getVideoUrl();
+            tasks.add(pool().submit(() -> mirrorOne(id, source)));
         }
         // El lote entero tiene un plazo, y se cuenta desde aquí. Sin esto, esperar un Future que no
         // vuelve deja colgado al HILO DEL PLANIFICADOR, que es UNO para las 18 tareas programadas:
@@ -317,22 +317,22 @@ public class VideoMirrorService {
         return ok;
     }
 
-    private boolean mirrorOne(UUID id, String origen) {
-        if (origen == null || origen.isBlank() || !origen.startsWith("http")) {
+    private boolean mirrorOne(UUID id, String source) {
+        if (source == null || source.isBlank() || !source.startsWith("http")) {
             // Sin un origen del que traerlo no hay nada que reintentar, pero se cuenta el intento igual:
             // así agota su cupo y deja de aparecer en cada barrido ocupando el sitio de uno recuperable.
             productRepository.markVideoFailedAndCountAttempt(id);
             return false;
         }
         try {
-            Saved g = fetchAndStore(origen.trim());
+            Saved g = fetchAndStore(source.trim());
             productRepository.markVideoMirrored(id, g.url(), g.bytes(), g.hash(), MirrorStatus.MIRRORED, Instant.now());
             return true;
         } catch (Exception e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            log.debug("Espejado de vídeo falló para {} ({}): {}", id, origen, e.toString());
+            log.debug("Espejado de vídeo falló para {} ({}): {}", id, source, e.toString());
             productRepository.markVideoFailedAndCountAttempt(id);
             return false;
         }
@@ -358,8 +358,8 @@ public class VideoMirrorService {
      * del redirector se revalida contra SSRF, y el contenido tiene que ser un MP4 de verdad según sus
      * primeros bytes, no según lo que diga la cabecera del origen.
      */
-    private Saved fetchAndStore(String origen) throws IOException, InterruptedException {
-        HttpResponse<byte[]> res = fetchFollowingRedirects(origen, 5);
+    private Saved fetchAndStore(String source) throws IOException, InterruptedException {
+        HttpResponse<byte[]> res = fetchFollowingRedirects(source, 5);
         byte[] data = res.body();
         if (res.statusCode() / 100 != 2 || data == null || data.length == 0) {
             throw new IllegalStateException("HTTP " + res.statusCode());
@@ -376,7 +376,7 @@ public class VideoMirrorService {
     private HttpResponse<byte[]> fetchFollowingRedirects(String url, int maxHops)
             throws IOException, InterruptedException {
         String actual = url;
-        for (int salto = 0; salto <= maxHops; salto++) {
+        for (int hop = 0; hop <= maxHops; hop++) {
             URI uri = URI.create(actual);
             PublicHttpUrl.assertPublic(uri);
             HttpResponse<byte[]> res = http.send(

@@ -43,8 +43,8 @@ public class GuestShowcase {
         if (guest && page > 0) {
             throw new SessionRequiredException();
         }
-        int tope = guest ? guestLimit : LIMIT_WITH_SESSION;
-        return PageRequest.of(Math.max(0, page), Math.clamp(size, 1, tope));
+        int cap = guest ? guestLimit : LIMIT_WITH_SESSION;
+        return PageRequest.of(Math.max(0, page), Math.clamp(size, 1, cap));
     }
 
     public boolean isGuest() {

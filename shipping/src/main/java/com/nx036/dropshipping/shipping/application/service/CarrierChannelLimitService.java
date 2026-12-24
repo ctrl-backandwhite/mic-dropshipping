@@ -70,7 +70,7 @@ public class CarrierChannelLimitService {
         /** Fila exacta {@code (canal, país)}: la excepción publicada para ese destino. */
         EXACT,
         /** Fila {@code (canal, *)}: el valor por defecto del canal. */
-        CANAL,
+        CHANNEL,
         /** Configuración global: el canal no está en la tabla (caso del {@code BPA} del sandbox). */
         GLOBAL
     }
@@ -86,7 +86,7 @@ public class CarrierChannelLimitService {
      */
     public record ChannelLimit(String channelCode, String countryCode, int maxWeightGrams, int volumetricDivisor,
             int minBillableGrams, int maxLengthMm, int maxWidthMm, int maxHeightMm, boolean singleParcelOnly,
-            LimitSource origen) {
+            LimitSource source) {
 
         /**
          * ¿Este canal factura por peso volumétrico? Un divisor 0 significa que NO, no que se use el
@@ -136,7 +136,7 @@ public class CarrierChannelLimitService {
         }
         Optional<CarrierChannelLimitEntity> byDefault = isActiveEntry(requestedCarrier, channel, ANY_COUNTRY);
         if (byDefault.isPresent()) {
-            return from(byDefault.get(), LimitSource.CANAL);
+            return from(byDefault.get(), LimitSource.CHANNEL);
         }
         // Ni excepción ni valor por defecto: el canal no está sembrado. Es el caso del sandbox.
         log.debug("Sin límites sembrados para el canal {} de {} ({}): se usa la configuración global", channel,
@@ -151,11 +151,11 @@ public class CarrierChannelLimitService {
                 .filter(CarrierChannelLimitEntity::isActive);
     }
 
-    private static ChannelLimit from(CarrierChannelLimitEntity e, LimitSource origen) {
+    private static ChannelLimit from(CarrierChannelLimitEntity e, LimitSource source) {
         return new ChannelLimit(e.getChannelCode(), e.getCountryCode(), Math.max(0, e.getMaxWeightGrams()),
                 Math.max(0, e.getVolumetricDivisor()), Math.max(0, e.getMinBillableGrams()),
                 Math.max(0, e.getMaxLengthMm()), Math.max(0, e.getMaxWidthMm()), Math.max(0, e.getMaxHeightMm()),
-                e.isSingleParcelOnly(), origen);
+                e.isSingleParcelOnly(), source);
     }
 
     /**

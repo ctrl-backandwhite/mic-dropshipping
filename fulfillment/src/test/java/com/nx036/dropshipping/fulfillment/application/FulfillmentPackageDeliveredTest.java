@@ -54,8 +54,8 @@ class FulfillmentPackageDeliveredTest {
     private ShipmentPhaseNotifier notifier;
     private FulfillmentService service;
     private Order order;
-    private OrderShipmentEntity primero;
-    private OrderShipmentEntity segundo;
+    private OrderShipmentEntity first;
+    private OrderShipmentEntity second;
 
     @BeforeEach
     void prepareScenario() {
@@ -83,9 +83,9 @@ class FulfillmentPackageDeliveredTest {
         order.setForwardedAt(Instant.parse("2026-12-01T08:00:00Z"));
         when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
 
-        primero = parcel(1, "WB-1");
-        segundo = parcel(2, "WB-2");
-        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(primero, segundo));
+        first = parcel(1, "WB-1");
+        second = parcel(2, "WB-2");
+        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(first, second));
     }
 
     @Test
@@ -95,14 +95,14 @@ class FulfillmentPackageDeliveredTest {
 
         service.pollEvents(order.getId());
 
-        verify(notifier).notifyParcelDelivered(order, primero, 2);
-        verify(notifier, never()).notifyParcelDelivered(any(), eq(segundo), anyInt());
+        verify(notifier).notifyParcelDelivered(order, first, 2);
+        verify(notifier, never()).notifyParcelDelivered(any(), eq(second), anyInt());
     }
 
     @Test
     void aPackageAlreadyDeliveredDoesNotNotifyAgain() {
-        primero.setStatus("DELIVERED");
-        primero.setPhase("ENTREGADO");
+        first.setStatus("DELIVERED");
+        first.setPhase("ENTREGADO");
         count("WB-1", OrderStatus.DELIVERED, ShipmentPhase.ENTREGADO);
         count("WB-2", OrderStatus.SHIPPED, ShipmentPhase.EN_TRANSITO);
 
@@ -114,8 +114,8 @@ class FulfillmentPackageDeliveredTest {
     /** Con el último ya sale «Tu pedido ha sido entregado»: «el resto sigue en camino» sería falso. */
     @Test
     void withTheLastPackageOnlyTheOrderDeliveredGoesOut() {
-        primero.setStatus("DELIVERED");
-        primero.setPhase("ENTREGADO");
+        first.setStatus("DELIVERED");
+        first.setPhase("ENTREGADO");
         count("WB-1", OrderStatus.DELIVERED, ShipmentPhase.ENTREGADO);
         count("WB-2", OrderStatus.DELIVERED, ShipmentPhase.ENTREGADO);
 

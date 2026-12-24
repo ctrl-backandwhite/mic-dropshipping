@@ -44,15 +44,15 @@ public final class SplitByDeclaredCap {
 
     /**
      * @param porPeso            el reparto por límites físicos del canal
-     * @param topeCents          el tope por bulto en céntimos USD (se rechaza a partir de él); {@code <= 0} = sin tope
+     * @param capCents          el tope por bulto en céntimos USD (se rechaza a partir de él); {@code <= 0} = sin tope
      * @param descuentoCents     descuento del pedido
      * @param porteCobradoCents  porte total cobrado
      * @param arancelCobradoCents arancel total cobrado
      * @return los mismos bultos si ninguno llega al tope, o el reparto partido
      */
-    public static List<Bin> aplica(List<Bin> byWeight, int topeCents, int discountCents, int chargedFreightCents,
+    public static List<Bin> applies(List<Bin> byWeight, int capCents, int discountCents, int chargedFreightCents,
             int chargedDutyCents) {
-        if (topeCents <= 0 || byWeight == null || byWeight.isEmpty()) {
+        if (capCents <= 0 || byWeight == null || byWeight.isEmpty()) {
             return byWeight;
         }
         List<List<Unit>> parcels = new ArrayList<>();
@@ -65,15 +65,15 @@ public final class SplitByDeclaredCap {
         // para al llegar al tope de bultos de la cotización, que por encima rechaza el pedido de todos modos.
         int rounds = Math.min(parcels.stream().mapToInt(List::size).sum(), FulfillmentRouter.MAX_PARCELS_PER_ORDER);
         for (int v = 0; v < rounds && parcels.size() < FulfillmentRouter.MAX_PARCELS_PER_ORDER; v++) {
-            int excess = parcelReachingTheCap(parcels, topeCents, discountCents, chargedFreightCents, chargedDutyCents);
+            int excess = parcelReachingTheCap(parcels, capCents, discountCents, chargedFreightCents, chargedDutyCents);
             if (excess < 0) {
                 break;
             }
-            List<Unit> origen = parcels.get(excess);
+            List<Unit> source = parcels.get(excess);
             // Se mueve la de MAYOR valor neto; a igual valor exacto, la de menor lineIndex y luego la de menor clave, para
             // que no decida el orden en que lleguen. El céntimo del prorrateo sí puede romper un empate entre unidades de
             // igual precio, y no importa: cobro y emisión reparten las MISMAS unidades netas.
-            Unit mover = origen
+            Unit mover = source
                     .stream().max(
                             Comparator.comparingInt(Unit::valueCents)
                                     .thenComparing(
@@ -83,12 +83,12 @@ public final class SplitByDeclaredCap {
                                                     Comparator.nullsFirst(Comparator.<String>naturalOrder()))
                                             .reversed()))
                     .orElseThrow();
-            origen.remove(mover);
+            source.remove(mover);
             parcels.add(new ArrayList<>(List.of(mover)));
             split = true;
         }
-        if (parcels.size() >= FulfillmentRouter.MAX_PARCELS_PER_ORDER && parcelReachingTheCap(parcels, topeCents,
-                discountCents, chargedFreightCents, chargedDutyCents) >= 0) {
+        if (parcels.size() >= FulfillmentRouter.MAX_PARCELS_PER_ORDER
+                && parcelReachingTheCap(parcels, capCents, discountCents, chargedFreightCents, chargedDutyCents) >= 0) {
             // FALLA CERRADO: al tope de bultos y todavía hay uno que el transportista rechazaría. No se devuelve un
             // reparto que incumple el tope; se rechaza como cualquier pedido que ningún canal admite.
             throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE);
@@ -102,16 +102,16 @@ public final class SplitByDeclaredCap {
     }
 
     /** El primer bulto con varias unidades cuyo valor declarado alcanza el tope; -1 si ninguno. */
-    private static int parcelReachingTheCap(List<List<Unit>> parcels, int tope, int discount, int porte, int duty) {
+    private static int parcelReachingTheCap(List<List<Unit>> parcels, int cap, int discount, int shipping, int duty) {
         List<List<OrderDeclaredValue.Unit>> input = new ArrayList<>();
         for (List<Unit> parcel : parcels) {
             input.add(parcel.stream().map(u -> new OrderDeclaredValue.Unit(u.weightGrams(), u.valueCents(), u.key()))
                     .toList());
         }
         List<OrderDeclaredValue.Parcel> splitPlan = OrderDeclaredValue
-                .allocate(new Entry(input, null, discount, porte, duty, true));
+                .allocate(new Entry(input, null, discount, shipping, duty, true));
         for (int b = 0; b < parcels.size(); b++) {
-            if (parcels.get(b).size() > 1 && splitPlan.get(b).valorCents() >= tope) {
+            if (parcels.get(b).size() > 1 && splitPlan.get(b).valueCents() >= cap) {
                 return b;
             }
         }

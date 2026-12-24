@@ -27,21 +27,21 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
         // Se busca por TOKEN y no por usuario: si ese dispositivo ya estaba —del mismo dueño o de
         // otro— la fila se reasigna. Insertar sin más chocaría con la clave única, y dejar la fila
         // vieja haría que el teléfono de quien lo vendió siguiera recibiendo los avisos anteriores.
-        UserDeviceEntity fila = jpa.findByPushToken(pushToken).orElseGet(
+        UserDeviceEntity row = jpa.findByPushToken(pushToken).orElseGet(
                 () -> UserDeviceEntity.builder().id(UUID.randomUUID()).pushToken(pushToken).createdAt(now).build());
 
         UserEntity owner = new UserEntity();
         owner.setId(userId);
-        fila.setUser(owner);
-        fila.setPlatform(platform == null || platform.isBlank() ? "UNKNOWN" : platform);
-        fila.setLastSeenAt(now);
+        row.setUser(owner);
+        row.setPlatform(platform == null || platform.isBlank() ? "UNKNOWN" : platform);
+        row.setLastSeenAt(now);
         if (appVersionCode != null) {
-            fila.setAppVersionCode(appVersionCode);
+            row.setAppVersionCode(appVersionCode);
         }
-        if (fila.getCreatedAt() == null) {
-            fila.setCreatedAt(now);
+        if (row.getCreatedAt() == null) {
+            row.setCreatedAt(now);
         }
-        return toModel(jpa.save(fila));
+        return toModel(jpa.save(row));
     }
 
     @Override
@@ -60,8 +60,8 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public List<UserDevice> outdated(String platform, int ultima) {
-        return jpa.findOutdated(platform == null ? "" : platform.trim(), ultima).stream().map(e -> {
+    public List<UserDevice> outdated(String platform, int last) {
+        return jpa.findOutdated(platform == null ? "" : platform.trim(), last).stream().map(e -> {
             UserDevice model = toModel(e);
             model.setLanguage(e.getUser().getLanguage());
             return model;

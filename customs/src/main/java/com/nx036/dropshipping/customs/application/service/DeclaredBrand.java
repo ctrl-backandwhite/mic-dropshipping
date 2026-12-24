@@ -43,15 +43,15 @@ public final class DeclaredBrand {
         /** Marcador de ausencia en chino. */
         WU("无");
 
-        private final String valor;
+        private final String value;
 
-        GenericBrand(String valor) {
-            this.valor = valor;
+        GenericBrand(String value) {
+            this.value = value;
         }
 
         static boolean isGeneric(String lowerCased) {
             for (GenericBrand value : values()) {
-                if (value.valor.equals(lowerCased)) {
+                if (value.value.equals(lowerCased)) {
                     return true;
                 }
             }
@@ -86,7 +86,7 @@ public final class DeclaredBrand {
      * allí el chino es lo que se EXIGE (el nombre declarado en chino es obligatorio); aquí es lo que
      * descarta, porque una marca en chino en nuestro catálogo es el nombre del fabricante.
      */
-    private static boolean hasIdeograms(String valor) {
-        return valor.codePoints().anyMatch(cp -> Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN);
+    private static boolean hasIdeograms(String value) {
+        return value.codePoints().anyMatch(cp -> Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN);
     }
 }

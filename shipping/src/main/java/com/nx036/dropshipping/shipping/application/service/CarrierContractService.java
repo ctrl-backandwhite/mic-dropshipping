@@ -115,8 +115,8 @@ public class CarrierContractService {
             warnOnce(carrier.trim(), codeText);
             return ChannelRule.UNKNOWN;
         }
-        CarrierChannelRuleEntity fila = rule.get();
-        return new ChannelRule(prefixesOf(fila.getAllowedChapters()), fila.isAllowsBattery(), true);
+        CarrierChannelRuleEntity row = rule.get();
+        return new ChannelRule(prefixesOf(row.getAllowedChapters()), row.isAllowsBattery(), true);
     }
 
     private void warnOnce(String carrier, String channel) {
@@ -139,7 +139,7 @@ public class CarrierContractService {
      * en ese país. Sin ninguna de las dos no hay tope que aplicar: lo que el contrato no limita, pasa.
      */
     @Transactional(readOnly = true)
-    public Optional<String> rejectionByValue(String carrier, String channel, String country, int valorUsdCents) {
+    public Optional<String> rejectionByValue(String carrier, String channel, String country, int valueUsdCents) {
         if (isBlankValue(carrier) || isBlankValue(country)) {
             return Optional.empty();
         }
@@ -147,7 +147,7 @@ public class CarrierContractService {
             // Opción mixta (`THPHR+THZXR`): manda el límite de CUALQUIERA de sus dos líneas, que cada una lleva
             // su guía y su contrato.
             for (String part : channel.split(java.util.regex.Pattern.quote(ShippingOption.MIXED_SEPARATOR))) {
-                Optional<String> rejection = rejectionByValue(carrier, part, country, valorUsdCents);
+                Optional<String> rejection = rejectionByValue(carrier, part, country, valueUsdCents);
                 if (rejection.isPresent()) {
                     return rejection;
                 }
@@ -159,12 +159,12 @@ public class CarrierContractService {
             return Optional.empty();
         }
         CarrierDestinationTermsEntity c = condition.get();
-        int max = aCentimosUsd(c.getMaxValue(), c.getValueCurrency());
-        if (max > 0 && (c.isStrictLimit() ? valorUsdCents >= max : valorUsdCents > max)) {
+        int max = toUsdCents(c.getMaxValue(), c.getValueCurrency());
+        if (max > 0 && (c.isStrictLimit() ? valueUsdCents >= max : valueUsdCents > max)) {
             return Optional.of(label(c.getMaxValue(), c.getValueCurrency()));
         }
-        int minimum = aCentimosUsd(c.getMinValue(), c.getValueCurrency());
-        if (minimum > 0 && valorUsdCents < minimum) {
+        int minimum = toUsdCents(c.getMinValue(), c.getValueCurrency());
+        if (minimum > 0 && valueUsdCents < minimum) {
             return Optional.of(
                     ShippingMessage.MINIMUM_VALUE.of(LocaleHolder.get(), label(c.getMinValue(), c.getValueCurrency())));
         }
@@ -179,13 +179,13 @@ public class CarrierContractService {
      * en que no quedaría ninguna.
      */
     @Transactional(readOnly = true)
-    public List<ShippingOption> thatRejectValue(ShippingQuote quote, String country, int valorUsdCents) {
+    public List<ShippingOption> thatRejectValue(ShippingQuote quote, String country, int valueUsdCents) {
         if (quote == null || quote.options() == null || quote.options().isEmpty()) {
             return List.of();
         }
         List<ShippingOption> rejected = new ArrayList<>();
         for (ShippingOption option : quote.options()) {
-            if (rejectionByValue(option.carrier(), option.code(), country, valorUsdCents).isPresent()) {
+            if (rejectionByValue(option.carrier(), option.code(), country, valueUsdCents).isPresent()) {
                 rejected.add(option);
             }
         }
@@ -223,22 +223,22 @@ public class CarrierContractService {
      * en un tope de 40.000 USD y dejaría pasar cualquier cosa. Se devuelve cero —«sin tope evaluable»— y
      * se avisa, porque lo contrario sería inventarse un cambio.
      */
-    private int aCentimosUsd(BigDecimal amount, String currency) {
+    private int toUsdCents(BigDecimal amount, String currency) {
         if (amount == null || amount.signum() <= 0) {
             return 0;
         }
         if (isBlankValue(currency) || USD.equalsIgnoreCase(currency.trim())) {
-            return aCentimos(amount);
+            return toCents(amount);
         }
         if (currencies.find(currency.trim()).isEmpty()) {
             log.warn("Tope de valor del transportista en una divisa sin cotización ({}): no se puede evaluar",
                     currency);
             return 0;
         }
-        return aCentimos(currencies.toUsd(amount, currency.trim()));
+        return toCents(currencies.toUsd(amount, currency.trim()));
     }
 
-    private static int aCentimos(BigDecimal amount) {
+    private static int toCents(BigDecimal amount) {
         return amount.movePointRight(2).setScale(0, RoundingMode.HALF_UP).intValueExact();
     }
 

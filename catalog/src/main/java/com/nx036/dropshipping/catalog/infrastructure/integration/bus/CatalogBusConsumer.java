@@ -70,7 +70,7 @@ public class CatalogBusConsumer {
     }
 
     private void applyCategory(String message) {
-        PublishedCategory event = leer(message, PublishedCategory.class);
+        PublishedCategory event = read(message, PublishedCategory.class);
         // El padre se busca por su CÓDIGO: el identificador que trae el origen no existe aquí.
         //
         // Con el repositorio de JPA y no con el de dominio: el de dominio construye la categoría
@@ -78,17 +78,17 @@ public class CatalogBusConsumer {
         // transacción abierta, así que reventaba con «Cannot lazily initialize collection of role
         // CategoryEntity.translations» y ninguna categoría hija llegaba a crearse. De todo el
         // objeto solo hace falta el identificador.
-        UUID padre = event.padre() == null
+        UUID parent = event.padre() == null
                 ? null
                 : categoriesJpa.findBySlug(event.padre()).map(CategoryEntity::getId).orElse(null);
-        if (event.padre() != null && padre == null) {
+        if (event.padre() != null && parent == null) {
             // Se lanza para que el mensaje se reintente: la categoría padre puede estar aún en
             // camino. Crearla sin padre la dejaría colgando de la raíz del escaparate, y nadie se
             // daría cuenta hasta ver el árbol torcido.
             throw new IllegalStateException(
                     "Todavía no ha llegado la categoría padre " + event.padre() + " de " + event.codigo());
         }
-        catalog.applyCategoryFromBus(event.codigo(), padre, event.nombre().get("zh"), event.activa(),
+        catalog.applyCategoryFromBus(event.codigo(), parent, event.nombre().get("zh"), event.activa(),
                 withoutChinese(event.nombre()));
         log.info("Bus -> categoría {} aplicada", event.codigo());
     }
@@ -99,7 +99,7 @@ public class CatalogBusConsumer {
     }
 
     private void applyProduct(String message) {
-        CertifiedProduct event = leer(message, CertifiedProduct.class);
+        CertifiedProduct event = read(message, CertifiedProduct.class);
         // El importador hace upsert por identificador de origen: reprocesar el mismo mensaje deja
         // el producto igual, no duplicado. Es lo que permite reintentar sin miedo.
         try {
@@ -122,7 +122,7 @@ public class CatalogBusConsumer {
      */
     private void discard(ProductSheetRejectedException rejection) {
         try {
-            bus.send(BusEvent.DESCARTES, rejection.externalId(),
+            bus.send(BusEvent.REJECTIONS, rejection.externalId(),
                     RejectedProduct.de(rejection.externalId(), rejection.getMessage()))
                     .get(REJECTION_WAIT_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
@@ -140,7 +140,7 @@ public class CatalogBusConsumer {
     }
 
     private void applyWithdrawal(String message) {
-        WithdrawnProduct event = leer(message, WithdrawnProduct.class);
+        WithdrawnProduct event = read(message, WithdrawnProduct.class);
         Optional<ProductEntity> product = products.findFirstByExternalId(event.externalId());
         if (product.isEmpty()) {
             // Retirar algo que aquí nunca llegó a existir no es un error: se da por hecho.
@@ -159,7 +159,7 @@ public class CatalogBusConsumer {
                 .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
-    private <T> T leer(String message, Class<T> kind) {
+    private <T> T read(String message, Class<T> kind) {
         try {
             return MAPPER.readValue(message, kind);
         } catch (Exception e) {

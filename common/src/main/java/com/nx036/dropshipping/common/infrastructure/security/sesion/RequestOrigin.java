@@ -28,7 +28,7 @@ public final class RequestOrigin {
             // «same-site» también queda fuera: argo., grafana. o minio. no tienen por qué operar en nombre de nadie.
             return "same-origin".equals(site);
         }
-        String origen = req.getHeader(HttpHeaders.ORIGIN);
-        return origen != null && ownOrigins.contains(origen);
+        String source = req.getHeader(HttpHeaders.ORIGIN);
+        return source != null && ownOrigins.contains(source);
     }
 }

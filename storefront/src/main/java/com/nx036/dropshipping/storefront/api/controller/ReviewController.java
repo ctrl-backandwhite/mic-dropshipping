@@ -51,12 +51,12 @@ public class ReviewController implements ReviewApi {
             List<MultipartFile> images, Authentication auth) {
         // Los campos de fichero vacíos (un navegador manda una parte `images` vacía si no se eligió nada) no
         // cuentan. El tope de 4 se mira ANTES de leer ni un byte: son las fotos de más las que cuestan.
-        List<MultipartFile> reales = images == null ? List.of() : images.stream().filter(f -> !f.isEmpty()).toList();
-        if (reales.size() > ReviewImageStore.MAX_PHOTOS) {
-            throw ReviewImageException.tooMany(reales.size());
+        List<MultipartFile> realOnes = images == null ? List.of() : images.stream().filter(f -> !f.isEmpty()).toList();
+        if (realOnes.size() > ReviewImageStore.MAX_PHOTOS) {
+            throw ReviewImageException.tooMany(realOnes.size());
         }
         List<byte[]> bytes = new ArrayList<>();
-        for (MultipartFile f : reales) {
+        for (MultipartFile f : realOnes) {
             try {
                 bytes.add(f.getBytes());
             } catch (IOException e) {

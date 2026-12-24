@@ -184,13 +184,13 @@ class PromotionServiceTest {
         // que listar cada subcategoría a mano y las nuevas se quedarían fuera sin que nadie lo note.
         UUID parent = UUID.randomUUID();
         UUID child = UUID.randomUUID();
-        CategoryEntity padre = new CategoryEntity();
-        padre.setId(parent);
+        CategoryEntity parentEntity = new CategoryEntity();
+        parentEntity.setId(parent);
         CategoryEntity sub = new CategoryEntity();
         sub.setId(child);
-        sub.setParent(padre);
+        sub.setParent(parentEntity);
         when(categoryRepository.findById(child)).thenReturn(Optional.of(sub));
-        when(categoryRepository.findById(parent)).thenReturn(Optional.of(padre));
+        when(categoryRepository.findById(parent)).thenReturn(Optional.of(parentEntity));
 
         PromotionEntity p = promo("Ropa de mujer -25%", "25", PromotionScope.CATEGORY, PromotionKind.SEASONAL);
         live(p);
@@ -418,10 +418,10 @@ class PromotionServiceTest {
         when(promotionRepository.findById(promo))
                 .thenReturn(Optional.of(promo("X", "10", PromotionScope.ALL, PromotionKind.COUPON)));
         when(promotionRepository.reserveUse(eq(promo), any())).thenReturn(0);
-        UUID comprador = UUID.randomUUID();
+        UUID buyer = UUID.randomUUID();
         UUID order = UUID.randomUUID();
 
-        assertThatThrownBy(() -> service.recordUse(promo, comprador, order, 500)).isInstanceOf(BusinessException.class)
+        assertThatThrownBy(() -> service.recordUse(promo, buyer, order, 500)).isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("code", "COUPON_JUST_EXHAUSTED");
         verify(redemptionRepository, never()).save(any());
     }
@@ -430,16 +430,16 @@ class PromotionServiceTest {
     @Test
     void thePerPersonCapIsCheckedAgainWithTheCouponReserved() {
         UUID promo = UUID.randomUUID();
-        UUID comprador = UUID.randomUUID();
+        UUID buyer = UUID.randomUUID();
         UUID order = UUID.randomUUID();
         PromotionEntity p = promo("X", "10", PromotionScope.ALL, PromotionKind.COUPON);
         p.setId(promo);
         p.setMaxUsesPerUser(1);
         when(promotionRepository.findById(promo)).thenReturn(Optional.of(p));
         when(promotionRepository.reserveUse(eq(promo), any())).thenReturn(1);
-        when(redemptionRepository.countByPromotionIdAndUserId(promo, comprador)).thenReturn(1L);
+        when(redemptionRepository.countByPromotionIdAndUserId(promo, buyer)).thenReturn(1L);
 
-        assertThatThrownBy(() -> service.recordUse(promo, comprador, order, 500)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.recordUse(promo, buyer, order, 500)).isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -482,20 +482,20 @@ class PromotionServiceTest {
     /** Alcance por categoría: cuenta la jerarquía (un producto de una subcategoría de la objetivo entra). */
     @Test
     void reachFilterByCategoryCountsTheHierarchy() {
-        UUID padre = UUID.randomUUID();
+        UUID parentEntity = UUID.randomUUID();
         UUID child = UUID.randomUUID();
-        CategoryEntity catPadre = new CategoryEntity();
-        catPadre.setId(padre);
+        CategoryEntity parentCategory = new CategoryEntity();
+        parentCategory.setId(parentEntity);
         CategoryEntity childCategory = new CategoryEntity();
         childCategory.setId(child);
-        childCategory.setParent(catPadre);
+        childCategory.setParent(parentCategory);
         when(categoryRepository.findById(child)).thenReturn(java.util.Optional.of(childCategory));
-        when(categoryRepository.findById(padre)).thenReturn(java.util.Optional.of(catPadre));
+        when(categoryRepository.findById(parentEntity)).thenReturn(java.util.Optional.of(parentCategory));
 
         PromotionEntity p = promo("Ropa", "25", PromotionScope.CATEGORY, PromotionKind.SEASONAL);
         when(promotionRepository.findById(p.getId())).thenReturn(java.util.Optional.of(p));
         when(targetRepository.findByPromotionId(p.getId()))
-                .thenReturn(List.of(PromotionTargetEntity.builder().categoryId(padre).build()));
+                .thenReturn(List.of(PromotionTargetEntity.builder().categoryId(parentEntity).build()));
 
         java.util.function.Predicate<ProductEntity> f = service.reachFilter(p.getId()).orElseThrow();
         assertThat(f.test(product(child))).isTrue(); // subcategoría de la objetivo

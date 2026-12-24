@@ -37,7 +37,7 @@ class CategoryTranslationMigrationTest {
 
     private static final Path CHANGELOG = Path.of("src/main/resources/db/changelog");
     private static final Path MIGRATION = CHANGELOG.resolve("schema-v160-categorias-chino.sql");
-    private static final Path MAESTRO = CHANGELOG.resolve("db.changelog-master.yaml");
+    private static final Path MASTER = CHANGELOG.resolve("db.changelog-master.yaml");
 
     /** Los ocho idiomas del catálogo: los mismos que tiene cada producto en {@code product_translation}. */
     private static final Set<String> LANGUAGES = new TreeSet<>(Set.of("es", "en", "pt", "zh", "fr", "de", "it", "nl"));
@@ -52,7 +52,7 @@ class CategoryTranslationMigrationTest {
     @Test
     @DisplayName("la migración está incluida en el maestro, o no se aplicaría en ningún entorno")
     void includedInTheMasterChangelog() throws IOException {
-        assertThat(Files.readString(MAESTRO, StandardCharsets.UTF_8))
+        assertThat(Files.readString(MASTER, StandardCharsets.UTF_8))
                 .contains("db/changelog/schema-v160-categorias-chino.sql");
     }
 

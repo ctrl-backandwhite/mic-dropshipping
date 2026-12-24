@@ -146,8 +146,8 @@ class PromotionAnnouncedByLanguageTest {
         // Los ocho textos se calculan una sola vez, no uno por usuario.
         assertThat(calls.get()).isEqualTo(8);
         // Y van guardados: quien cambia la web a francés lee la campaña en francés.
-        LocalizedNotice lector = new LocalizedNotice(mock(CatalogNames.class));
-        assertThat(lector.en("fr", captor.getAllValues())).extracting(PlatformNotification::getBody)
+        LocalizedNotice reader = new LocalizedNotice(mock(CatalogNames.class));
+        assertThat(reader.en("fr", captor.getAllValues())).extracting(PlatformNotification::getBody)
                 .containsOnly("cuerpo-fr");
     }
 }

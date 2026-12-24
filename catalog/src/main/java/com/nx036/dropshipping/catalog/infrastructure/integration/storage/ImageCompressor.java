@@ -70,7 +70,7 @@ public class ImageCompressor {
     private int minimumToTouch;
 
     /** Lo que se guarda: los bytes finales, su tipo, y el tamaño en píxeles para poder anotarlo. */
-    public record CompressedImage(byte[] data, String kind, String contentType, int width, int alto) {
+    public record CompressedImage(byte[] data, String kind, String contentType, int width, int height) {
     }
 
     /**
@@ -80,18 +80,18 @@ public class ImageCompressor {
      * tal cual y el producto sigue teniendo su imagen. Fallar aquí dejaría fichas sin foto, que es mucho
      * peor que una foto pesada.
      */
-    public CompressedImage compress(byte[] originales, String originalType) {
+    public CompressedImage compress(byte[] originals, String originalType) {
         try {
-            BufferedImage image = ImageIO.read(new ByteArrayInputStream(originales));
+            BufferedImage image = ImageIO.read(new ByteArrayInputStream(originals));
             if (image == null) {
-                return untouched(originales, originalType);
+                return untouched(originals, originalType);
             }
             int width = image.getWidth();
-            int alto = image.getHeight();
-            boolean isLarge = Math.max(width, alto) > maxSide;
-            if (!isLarge && originales.length < minimumToTouch) {
+            int height = image.getHeight();
+            boolean isLarge = Math.max(width, height) > maxSide;
+            if (!isLarge && originals.length < minimumToTouch) {
                 // Pequeña y ligera: se deja como está, pero ya sabemos sus medidas.
-                return new CompressedImage(originales, originalType, contentTypeOf(originalType), width, alto);
+                return new CompressedImage(originals, originalType, contentTypeOf(originalType), width, height);
             }
 
             BufferedImage list = isLarge
@@ -99,18 +99,18 @@ public class ImageCompressor {
                     : image;
 
             byte[] webp = aWebp(list);
-            if (webp == null || webp.length >= originales.length) {
+            if (webp == null || webp.length >= originals.length) {
                 // Si no se pudo escribir WebP, o si pesa MÁS que el original —pasa con imágenes muy
                 // pequeñas o ya optimizadas—, se conserva el original: el objetivo era aligerar.
-                return new CompressedImage(originales, originalType, contentTypeOf(originalType), width, alto);
+                return new CompressedImage(originals, originalType, contentTypeOf(originalType), width, height);
             }
-            log.debug("Imagen comprimida: {} -> {} bytes ({}x{} -> {}x{})", originales.length, webp.length, width, alto,
-                    list.getWidth(), list.getHeight());
+            log.debug("Imagen comprimida: {} -> {} bytes ({}x{} -> {}x{})", originals.length, webp.length, width,
+                    height, list.getWidth(), list.getHeight());
             return new CompressedImage(webp, "webp", "image/webp", list.getWidth(), list.getHeight());
         } catch (Exception e) {
-            log.warn("No se pudo comprimir la imagen ({} bytes): {}. Se guarda tal cual.", originales.length,
+            log.warn("No se pudo comprimir la imagen ({} bytes): {}. Se guarda tal cual.", originals.length,
                     e.toString());
-            return untouched(originales, originalType);
+            return untouched(originals, originalType);
         }
     }
 
@@ -121,17 +121,17 @@ public class ImageCompressor {
      * pero no a costa de volver a tumbar el proceso. Se conservan las medidas, que sí se pueden leer
      * sin codificar nada.
      */
-    public CompressedImage uncompressed(byte[] originales, String originalType) {
+    public CompressedImage uncompressed(byte[] originals, String originalType) {
         try {
-            BufferedImage image = ImageIO.read(new ByteArrayInputStream(originales));
+            BufferedImage image = ImageIO.read(new ByteArrayInputStream(originals));
             if (image == null) {
-                return untouched(originales, originalType);
+                return untouched(originals, originalType);
             }
-            return new CompressedImage(originales, originalType, contentTypeOf(originalType), image.getWidth(),
+            return new CompressedImage(originals, originalType, contentTypeOf(originalType), image.getWidth(),
                     image.getHeight());
         } catch (Exception e) {
-            log.warn("No se pudieron leer las medidas de la imagen ({} bytes): {}", originales.length, e.toString());
-            return untouched(originales, originalType);
+            log.warn("No se pudieron leer las medidas de la imagen ({} bytes): {}", originals.length, e.toString());
+            return untouched(originals, originalType);
         }
     }
 
@@ -142,21 +142,21 @@ public class ImageCompressor {
      * <p>Sirve para rechazar una foto de decenas de megapíxeles antes de reservar la memoria que
      * costaría abrirla ({@code ancho x alto x 4} bytes).
      */
-    public int[] dimensiones(byte[] data) {
+    public int[] dimensions(byte[] data) {
         try (ImageInputStream flow = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
             if (flow == null) {
                 return null;
             }
-            Iterator<ImageReader> lectores = ImageIO.getImageReaders(flow);
-            if (!lectores.hasNext()) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(flow);
+            if (!readers.hasNext()) {
                 return null;
             }
-            ImageReader lector = lectores.next();
+            ImageReader reader = readers.next();
             try {
-                lector.setInput(flow, true, true);
-                return new int[]{lector.getWidth(0), lector.getHeight(0)};
+                reader.setInput(flow, true, true);
+                return new int[]{reader.getWidth(0), reader.getHeight(0)};
             } finally {
-                lector.dispose();
+                reader.dispose();
             }
         } catch (Exception e) {
             log.debug("No se pudieron leer las dimensiones: {}", e.toString());
@@ -177,9 +177,9 @@ public class ImageCompressor {
      * {@link IllegalStateException} y quien llama rechaza la foto. Una foto con metadatos guardada «por si
      * acaso» es justo el fallo que esto evita. La codificación va bajo {@link #NATIVE_LOCK}.
      */
-    public CompressedImage reencode(byte[] originales) {
+    public CompressedImage reencode(byte[] originals) {
         try {
-            int[] measures = dimensiones(originales);
+            int[] measures = dimensions(originals);
             if (measures == null) {
                 throw new IllegalStateException("Contenido no decodificable como imagen");
             }
@@ -187,9 +187,9 @@ public class ImageCompressor {
             // `scale(1.0)` aplica la orientación sin agrandar; `size` solo se usa al reducir, porque
             // Thumbnailator también AMPLIARÍA una foto pequeña.
             BufferedImage list = isLarge
-                    ? Thumbnails.of(new ByteArrayInputStream(originales)).size(maxSide, maxSide).keepAspectRatio(true)
+                    ? Thumbnails.of(new ByteArrayInputStream(originals)).size(maxSide, maxSide).keepAspectRatio(true)
                             .asBufferedImage()
-                    : Thumbnails.of(new ByteArrayInputStream(originales)).scale(1.0).asBufferedImage();
+                    : Thumbnails.of(new ByteArrayInputStream(originals)).scale(1.0).asBufferedImage();
             byte[] webp = aWebp(list);
             if (webp == null) {
                 throw new IllegalStateException("No hay escritor de WebP");
@@ -285,13 +285,13 @@ public class ImageCompressor {
     }
 
     /** Pasa la imagen a RGB. Un PNG con transparencia se compone sobre blanco, que es el fondo de la ficha. */
-    private static BufferedImage withoutAlpha(BufferedImage origen) {
-        if (origen.getType() == BufferedImage.TYPE_INT_RGB) {
-            return origen;
+    private static BufferedImage withoutAlpha(BufferedImage source) {
+        if (source.getType() == BufferedImage.TYPE_INT_RGB) {
+            return source;
         }
-        BufferedImage rgb = new BufferedImage(origen.getWidth(), origen.getHeight(), BufferedImage.TYPE_INT_RGB);
+        BufferedImage rgb = new BufferedImage(source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_RGB);
         java.awt.Graphics2D g = rgb.createGraphics();
-        g.drawImage(origen, 0, 0, java.awt.Color.WHITE, null);
+        g.drawImage(source, 0, 0, java.awt.Color.WHITE, null);
         g.dispose();
         return rgb;
     }

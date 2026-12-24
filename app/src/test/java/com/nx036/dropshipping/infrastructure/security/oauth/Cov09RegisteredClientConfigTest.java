@@ -71,18 +71,18 @@ class Cov09RegisteredClientConfigTest {
     void buildSubject() {
         when(passwordEncoder.encode(any())).thenAnswer(i -> "enc(" + i.getArgument(0) + ")");
         secret("s3cret0");
-        campo("paidSecret", "otro-s3cret0");
+        field("paidSecret", "otro-s3cret0");
     }
 
-    private void secret(String valor) {
-        campo("partnerSecret", valor);
+    private void secret(String value) {
+        field("partnerSecret", value);
     }
 
-    private void campo(String name, String valor) {
+    private void field(String name, String value) {
         try {
             Field f = RegisteredClientConfig.class.getDeclaredField(name);
             f.setAccessible(true);
-            f.set(subject, valor);
+            f.set(subject, value);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
@@ -139,7 +139,7 @@ class Cov09RegisteredClientConfigTest {
 
     @Test
     void withoutOwnSecretThePaidClientIsNeitherRegisteredNorSurvives() {
-        campo("paidSecret", " ");
+        field("paidSecret", " ");
 
         subject.seedClients(null);
 
@@ -152,7 +152,7 @@ class Cov09RegisteredClientConfigTest {
 
     @Test
     void inARealEnvironmentThePaidSecretCannotBeDerivedFromTheSandboxOne() {
-        campo("paidSecret", "s3cret0-paid");
+        field("paidSecret", "s3cret0-paid");
         when(environment.acceptsProfiles(any(org.springframework.core.env.Profiles.class))).thenReturn(true);
 
         assertThatThrownBy(() -> subject.seedClients(null)).isInstanceOf(IllegalStateException.class)
@@ -196,8 +196,8 @@ class Cov09RegisteredClientConfigTest {
         return claimsBuilder.build();
     }
 
-    private static ClientSettings settings(String key, String valor) {
-        return valor == null ? ClientSettings.builder().build() : ClientSettings.builder().setting(key, valor).build();
+    private static ClientSettings settings(String key, String value) {
+        return value == null ? ClientSettings.builder().build() : ClientSettings.builder().setting(key, value).build();
     }
 
     private static List<CustomerSubscriptionEntity> subscriptionWith(String planCode) {

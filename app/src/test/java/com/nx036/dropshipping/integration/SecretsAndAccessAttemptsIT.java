@@ -42,7 +42,7 @@ class SecretsAndAccessAttemptsIT extends BaseIntegration {
     private UUID userId;
 
     @BeforeEach
-    void alta() {
+    void signUp() {
         String email = "secretos-" + UUID.randomUUID() + "@nx036.test";
         userId = userUseCase
                 .register(User.builder().email(email).displayName("Ana").language("es").build(), "Str0ngP@ssword!")

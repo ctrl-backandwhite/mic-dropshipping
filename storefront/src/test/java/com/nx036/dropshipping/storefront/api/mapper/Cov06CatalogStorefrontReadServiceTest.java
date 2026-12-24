@@ -209,10 +209,10 @@ class Cov06CatalogStorefrontReadServiceTest {
         when(categoryRepository.findByParentIsNullOrderByPositionAsc()).thenReturn(List.of(root));
         when(categoryRepository.productCountByCategory()).thenReturn(List.of());
 
-        List<CategoryView> plano = service.categoriesFlat("es");
+        List<CategoryView> flat = service.categoriesFlat("es");
 
-        assertThat(plano).hasSize(1);
-        assertThat(plano.get(0).children()).isEmpty();
+        assertThat(flat).hasSize(1);
+        assertThat(flat.get(0).children()).isEmpty();
     }
 
     /* ============================ proveedores ============================ */
@@ -220,14 +220,14 @@ class Cov06CatalogStorefrontReadServiceTest {
     /** Con el índice disponible los proveedores salen de ahí y no se toca la base de datos. */
     @Test
     void suppliersAreServedFromTheIndexWhenAvailable() {
-        IndexedSupplier fila = new IndexedSupplier(UUID.randomUUID(), "ext", "Fábrica", "工厂", "CN", "Yiwu",
+        IndexedSupplier row = new IndexedSupplier(UUID.randomUUID(), "ext", "Fábrica", "工厂", "CN", "Yiwu",
                 new BigDecimal("4.5"), 6, true, false, 21);
-        when(supplierSearchService.listFromIndex(null)).thenReturn(Optional.of(List.of(fila)));
+        when(supplierSearchService.listFromIndex(null)).thenReturn(Optional.of(List.of(row)));
 
-        List<SupplierView> vistas = service.suppliers();
+        List<SupplierView> views = service.suppliers();
 
-        assertThat(vistas).hasSize(1);
-        assertThat(vistas.get(0).productCount()).isEqualTo(21);
+        assertThat(views).hasSize(1);
+        assertThat(views.get(0).productCount()).isEqualTo(21);
         verify(supplierRepository, never()).findAll();
     }
 
@@ -239,9 +239,9 @@ class Cov06CatalogStorefrontReadServiceTest {
         when(supplierSearchService.listFromIndex(null)).thenReturn(Optional.empty());
         when(supplierRepository.findAll()).thenReturn(List.of(zeta, alpha));
 
-        List<SupplierView> vistas = service.suppliers();
+        List<SupplierView> views = service.suppliers();
 
-        assertThat(vistas).extracting(SupplierView::name).containsExactly("Alfa", "zeta");
+        assertThat(views).extracting(SupplierView::name).containsExactly("Alfa", "zeta");
     }
 
     @Test
@@ -261,9 +261,9 @@ class Cov06CatalogStorefrontReadServiceTest {
         when(variantRepository.findByProductId(productId))
                 .thenReturn(List.of(variant("SKU-A", true), variant("SKU-B", false)));
 
-        List<VariantView> vistas = service.variantsForProduct(productId);
+        List<VariantView> views = service.variantsForProduct(productId);
 
-        assertThat(vistas).extracting(VariantView::sku).containsExactly("SKU-A");
+        assertThat(views).extracting(VariantView::sku).containsExactly("SKU-A");
     }
 
     /** La foto espejada en nuestro almacenamiento manda sobre la del proveedor (la de origen caduca). */
@@ -663,12 +663,12 @@ class Cov06CatalogStorefrontReadServiceTest {
         when(productRepository.countByCategoryId(root.getId())).thenReturn(15L);
         when(productRepository.countByCategoryId(child.getId())).thenReturn(4L);
 
-        CategoryView vista = service.categoryDetail("moda", "es");
+        CategoryView view = service.categoryDetail("moda", "es");
 
-        assertThat(vista.directProductCount()).isEqualTo(15);
-        assertThat(vista.children()).hasSize(1);
-        assertThat(vista.children().get(0).directProductCount()).isEqualTo(4);
-        assertThat(vista.parentId()).isNull();
+        assertThat(view.directProductCount()).isEqualTo(15);
+        assertThat(view.children()).hasSize(1);
+        assertThat(view.children().get(0).directProductCount()).isEqualTo(4);
+        assertThat(view.parentId()).isNull();
     }
 
     /** Los hijos de una categoría se devuelven SIN sus propios descendientes (el menú los carga al abrir). */

@@ -188,7 +188,7 @@ class CatalogFillWriterTest {
 
     private static final String WIDGET = "{\"styleType\":\"offer-type-1\",\"items\":\"1044957431501\"}";
 
-    private static ProductTranslationEntity fila(ProductEntity p, String lang) {
+    private static ProductTranslationEntity row(ProductEntity p, String lang) {
         return p.getTranslations().stream().filter(t -> lang.equals(t.getLanguage())).findFirst().orElseThrow();
     }
 
@@ -199,9 +199,9 @@ class CatalogFillWriterTest {
         writer.write(req("954159512484", CHINESE_TITLE), "Vaqueros", "Jeans", "Calças", CHINESE_TITLE, "desc es",
                 "desc en", "desc pt", WIDGET, null);
 
-        assertThat(fila(p, "zh").getDescription()).isEqualTo(CHINESE_TITLE);
-        assertThat(fila(p, "zh").getShortDescription()).isEqualTo(CHINESE_TITLE);
-        assertThat(fila(p, "es").getDescription()).isEqualTo("desc es");
+        assertThat(row(p, "zh").getDescription()).isEqualTo(CHINESE_TITLE);
+        assertThat(row(p, "zh").getShortDescription()).isEqualTo(CHINESE_TITLE);
+        assertThat(row(p, "es").getDescription()).isEqualTo("desc es");
     }
 
     @Test
@@ -213,7 +213,7 @@ class CatalogFillWriterTest {
         writer.write(req("954159512484", CHINESE_TITLE), "Vaqueros", "Jeans", "Calças", CHINESE_TITLE, "desc es",
                 "desc en", "desc pt", "null null null", null);
 
-        assertThat(fila(p, "zh").getDescription()).isEqualTo("浅色修身弹力，适合春季穿着。");
+        assertThat(row(p, "zh").getDescription()).isEqualTo("浅色修身弹力，适合春季穿着。");
     }
 
     /** Sin título en chino no hay reserva: nada es mejor que el JSON de un widget. */
@@ -224,7 +224,7 @@ class CatalogFillWriterTest {
         writer.write(req("954159512484", "Vaqueros"), "Vaqueros", "Jeans", "Calças", "Vaqueros", "desc es", "desc en",
                 "desc pt", WIDGET, null);
 
-        assertThat(fila(p, "zh").getDescription()).isNull();
-        assertThat(fila(p, "zh").getShortDescription()).isNull();
+        assertThat(row(p, "zh").getDescription()).isNull();
+        assertThat(row(p, "zh").getShortDescription()).isNull();
     }
 }

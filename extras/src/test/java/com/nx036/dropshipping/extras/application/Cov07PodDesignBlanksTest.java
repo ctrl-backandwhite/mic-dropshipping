@@ -207,11 +207,11 @@ class Cov07PodDesignBlanksTest {
 
         PodDesign one = useCase.create(UUID.randomUUID(),
                 PodDesign.builder().productId(productId).name("gatos").build());
-        PodDesign dos = useCase.create(UUID.randomUUID(),
+        PodDesign two = useCase.create(UUID.randomUUID(),
                 PodDesign.builder().productId(productId).name("gatos").build());
 
         // Determinista a propósito: el diseño tiene que conservar su mockup entre recargas.
-        assertThat(one.getMockupUrl()).isEqualTo(dos.getMockupUrl()).startsWith("https://images.unsplash.com/");
+        assertThat(one.getMockupUrl()).isEqualTo(two.getMockupUrl()).startsWith("https://images.unsplash.com/");
     }
 
     @Test

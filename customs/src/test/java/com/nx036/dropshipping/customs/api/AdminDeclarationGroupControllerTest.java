@@ -114,11 +114,11 @@ class AdminDeclarationGroupControllerTest {
         CustomsDeclarationGroupEntity drafted = group("Women's or girls' dresses, of synthetic fibres", null);
         when(groupRepository.findAllByOrderByProductCountDesc()).thenReturn(List.of(filler, drafted));
 
-        List<AdminDeclarationGroupDtoOut> vistas = controller.list().getBody();
+        List<AdminDeclarationGroupDtoOut> views = controller.list().getBody();
 
-        assertThat(vistas).isNotNull();
-        assertThat(vistas.get(0).sinRedactar()).isTrue();
-        assertThat(vistas.get(1).sinRedactar()).isFalse();
+        assertThat(views).isNotNull();
+        assertThat(views.get(0).sinRedactar()).isTrue();
+        assertThat(views.get(1).sinRedactar()).isFalse();
     }
 
     @Test
@@ -130,11 +130,11 @@ class AdminDeclarationGroupControllerTest {
         when(groupRepository.findById(ID)).thenReturn(Optional.of(g));
         when(groupRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        AdminDeclarationGroupDtoOut vista = controller.unapprove(ID).getBody();
+        AdminDeclarationGroupDtoOut view = controller.unapprove(ID).getBody();
 
         assertThat(g.getApprovedAt()).isNull();
-        assertThat(vista).isNotNull();
-        assertThat(vista.approved()).isFalse();
+        assertThat(view).isNotNull();
+        assertThat(view.approved()).isFalse();
     }
 
     @Test
@@ -144,10 +144,10 @@ class AdminDeclarationGroupControllerTest {
         when(groupRepository.findAllByOrderByProductCountDesc())
                 .thenReturn(List.of(group("Dresses", Instant.now()), group("Gloves", null)));
 
-        List<AdminDeclarationGroupDtoOut> vista = controller.list().getBody();
+        List<AdminDeclarationGroupDtoOut> view = controller.list().getBody();
 
-        assertThat(vista).extracting(AdminDeclarationGroupDtoOut::ename).containsExactly("Dresses", "Gloves");
-        assertThat(vista).extracting(AdminDeclarationGroupDtoOut::approved).containsExactly(true, false);
+        assertThat(view).extracting(AdminDeclarationGroupDtoOut::ename).containsExactly("Dresses", "Gloves");
+        assertThat(view).extracting(AdminDeclarationGroupDtoOut::approved).containsExactly(true, false);
     }
 
     @Test

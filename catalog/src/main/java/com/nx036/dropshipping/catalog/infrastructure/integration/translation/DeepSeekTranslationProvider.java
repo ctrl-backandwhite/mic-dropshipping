@@ -95,7 +95,7 @@ public class DeepSeekTranslationProvider implements TranslationProvider {
         }
     }
 
-    private HttpRequest request(String text, String origen, String destination) {
+    private HttpRequest request(String text, String source, String destination) {
         ObjectNode body = MAPPER.createObjectNode();
         body.put("model", model);
         // Temperatura 0: el mismo título tiene que traducirse igual en cada entorno y en cada pasada.
@@ -104,7 +104,7 @@ public class DeepSeekTranslationProvider implements TranslationProvider {
         ArrayNode messages = body.putArray("messages");
         ObjectNode system = messages.addObject();
         system.put("role", "system");
-        system.put("content", instruction(origen, destination));
+        system.put("content", instruction(source, destination));
         ObjectNode user = messages.addObject();
         user.put("role", "user");
         user.put("content", text);
@@ -119,8 +119,8 @@ public class DeepSeekTranslationProvider implements TranslationProvider {
      * saludar, a explicar sus decisiones o a envolver la respuesta en comillas, y todo eso acabaría
      * pintado tal cual en la ficha del producto.
      */
-    private String instruction(String origen, String destination) {
-        String originName = LANGUAGES.getOrDefault(origen, origen);
+    private String instruction(String source, String destination) {
+        String originName = LANGUAGES.getOrDefault(source, source);
         String destinationName = LANGUAGES.getOrDefault(destination, destination);
         return """
                 Traduce del %s al %s. Es el texto de una tienda de ropa y complementos: puede ser el \

@@ -86,8 +86,8 @@ class Cov08AdminCatalogControllerTest {
     }
 
     /** Una página del volcado con las filas dadas, diciendo si detrás queda alguna más. */
-    private static ProductExportBatch batch(boolean hayMas, BulkProductDtoIn... rows) {
-        return new ProductExportBatch(List.of(rows), hayMas);
+    private static ProductExportBatch batch(boolean hasMore, BulkProductDtoIn... rows) {
+        return new ProductExportBatch(List.of(rows), hasMore);
     }
 
     private static HttpServletRequest body(String ndjson) {

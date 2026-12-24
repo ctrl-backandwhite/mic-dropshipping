@@ -160,13 +160,13 @@ class ActivationWithCodeTest {
     @DisplayName("tras 5 fallos el código deja de valer aunque luego llegue el bueno")
     void onFifthFailureTheCodeDies() {
         User ana = annaSignup();
-        String bueno = codeFromEmail();
-        String bad = anotherCode(bueno);
+        String goodCode = codeFromEmail();
+        String bad = anotherCode(goodCode);
         for (int i = 0; i < UserUseCaseImpl.ACTIVATION_CODE_MAX_ATTEMPTS; i++) {
             assertThatThrownBy(() -> useCase.activate(EMAIL, bad)).isInstanceOf(BusinessException.class);
         }
 
-        assertThatThrownBy(() -> useCase.activate(EMAIL, bueno)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> useCase.activate(EMAIL, goodCode)).isInstanceOf(BusinessException.class);
         assertThat(ana.isActive()).isFalse();
     }
 
@@ -174,10 +174,10 @@ class ActivationWithCodeTest {
     @DisplayName("sin intento reservado ni se compara: el código bueno tampoco entra")
     void withoutAReservedAttemptNothingIsCompared() {
         annaSignup();
-        String bueno = codeFromEmail();
+        String goodCode = codeFromEmail();
         when(userRepository.reserveActivationAttempt(any(UUID.class), anyInt(), anyInt())).thenReturn(false);
 
-        assertThatThrownBy(() -> useCase.activate(EMAIL, bueno)).isInstanceOf(BusinessException.class)
+        assertThatThrownBy(() -> useCase.activate(EMAIL, goodCode)).isInstanceOf(BusinessException.class)
                 .extracting("code").isEqualTo("ACTIVATION_CODE_INVALID");
     }
 
@@ -203,17 +203,17 @@ class ActivationWithCodeTest {
     @DisplayName("pedir otro código pone los intentos a cero y el anterior deja de valer")
     void resendingGivesANewCode() {
         User ana = annaSignup();
-        String primero = codeFromEmail();
-        assertThatThrownBy(() -> useCase.activate(EMAIL, anotherCode(primero))).isInstanceOf(BusinessException.class);
+        String first = codeFromEmail();
+        assertThatThrownBy(() -> useCase.activate(EMAIL, anotherCode(first))).isInstanceOf(BusinessException.class);
 
         useCase.resendActivation(EMAIL);
-        String segundo = codeFromEmail();
+        String second = codeFromEmail();
 
         assertThat(ana.getActivationAttempts()).isZero();
-        if (!segundo.equals(primero)) {
-            assertThatThrownBy(() -> useCase.activate(EMAIL, primero)).isInstanceOf(BusinessException.class);
+        if (!second.equals(first)) {
+            assertThatThrownBy(() -> useCase.activate(EMAIL, first)).isInstanceOf(BusinessException.class);
         }
-        assertThat(useCase.activate(EMAIL, segundo).isActive()).isTrue();
+        assertThat(useCase.activate(EMAIL, second).isActive()).isTrue();
     }
 
     @Test

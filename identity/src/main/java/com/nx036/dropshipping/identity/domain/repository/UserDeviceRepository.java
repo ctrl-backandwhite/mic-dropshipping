@@ -23,10 +23,10 @@ public interface UserDeviceRepository {
     List<UserDevice> ofUser(UUID userId);
 
     /**
-     * Dispositivos de esa plataforma (sin distinguir mayúsculas) con versión anterior a {@code ultima} o sin
+     * Dispositivos de esa plataforma (sin distinguir mayúsculas) con versión anterior a {@code last} o sin
      * versión conocida, con el idioma de su dueño. Es a quienes se anuncia «versión nueva».
      */
-    List<UserDevice> outdated(String platform, int ultima);
+    List<UserDevice> outdated(String platform, int last);
 
     /** Retira un token que la pasarela de avisos ha declarado inservible. */
     void removeToken(String pushToken);

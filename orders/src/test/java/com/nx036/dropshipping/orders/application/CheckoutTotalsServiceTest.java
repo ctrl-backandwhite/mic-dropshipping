@@ -567,9 +567,9 @@ class CheckoutTotalsServiceTest {
         givenDdu(1000);
         givenCustoms(0, false, false);
 
-        CheckoutTotals totales = service.compute("JP", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)));
+        CheckoutTotals totals = service.compute("JP", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)));
 
-        assertThat(totales.taxCents()).isZero();
+        assertThat(totals.taxCents()).isZero();
     }
 
     @Test
@@ -579,9 +579,9 @@ class CheckoutTotalsServiceTest {
         givenDdu(1000);
         givenCustoms(0, false, false);
 
-        CheckoutTotals totales = service.compute("JP", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)));
+        CheckoutTotals totals = service.compute("JP", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)));
 
-        assertThat(totales.taxRateBps()).isZero();
+        assertThat(totals.taxRateBps()).isZero();
     }
 
     @Test
@@ -603,11 +603,11 @@ class CheckoutTotalsServiceTest {
         givenDdu(1000);
         givenCustoms(0, false, false);
 
-        CheckoutTotals totales = service.compute("JP", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
+        CheckoutTotals totals = service.compute("JP", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 new CheckoutTotalsService.Subsidy(20_00, 0));
 
-        assertThat(totales.taxCents()).isZero();
-        assertThat(totales.shippingCents()).isZero();
+        assertThat(totals.taxCents()).isZero();
+        assertThat(totals.shippingCents()).isZero();
     }
 
     // ── El régimen lo decide QUIEN LLEVA el paquete, no el país ──────────────────────────────────
@@ -627,11 +627,11 @@ class CheckoutTotalsServiceTest {
         // y el paquete salía con el impuesto a cargo del destinatario. Si esto falla, ha vuelto.
         countryIsDdpButThisCarrierDoesNotCollect();
 
-        CheckoutTotals totales = service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
+        CheckoutTotals totals = service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.ShippingCharge("FOURPX", "QC", 100_00));
 
-        assertThat(totales.taxCents()).isZero();
-        assertThat(totales.taxRateBps()).isZero();
+        assertThat(totals.taxCents()).isZero();
+        assertThat(totals.taxRateBps()).isZero();
     }
 
     @Test
@@ -655,12 +655,12 @@ class CheckoutTotalsServiceTest {
         givenCustoms(0, false, false);
         when(carriers.taxModeOf("YUNEXPRESS", "RS")).thenReturn(Optional.of(TaxMode.DDP));
 
-        CheckoutTotals totales = service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
+        CheckoutTotals totals = service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 CheckoutTotalsService.Subsidy.NONE,
                 new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 100_00));
 
-        assertThat(totales.taxCents()).isEqualTo(24_00);
-        assertThat(totales.taxRateBps()).isEqualTo(2000);
+        assertThat(totals.taxCents()).isEqualTo(24_00);
+        assertThat(totals.taxRateBps()).isEqualTo(2000);
     }
 
     @Test
@@ -671,10 +671,10 @@ class CheckoutTotalsServiceTest {
         givenCustoms(0, false, false);
         when(carriers.taxModeOf("NADIE", "ES")).thenReturn(Optional.empty());
 
-        CheckoutTotals totales = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
+        CheckoutTotals totals = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.ShippingCharge("NADIE", "X", 100_00));
 
-        assertThat(totales.taxCents()).isEqualTo(25_20);
+        assertThat(totals.taxCents()).isEqualTo(25_20);
     }
 
     // ── El tope de valor es del contrato del transportista ───────────────────────────────────────

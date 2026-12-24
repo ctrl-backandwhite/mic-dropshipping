@@ -26,7 +26,7 @@ public final class BusEvent {
      * para siempre: el consumidor lo reintentaría sin fin y ningún producto posterior llegaría a la
      * tienda. Apartándolo aquí, la propagación sigue y el mensaje queda entero para repescarlo.
      */
-    public static final String DESCARTES = "catalogo.descartes";
+    public static final String REJECTIONS = "catalogo.descartes";
 
     /**
      * Versión del formato de los mensajes.

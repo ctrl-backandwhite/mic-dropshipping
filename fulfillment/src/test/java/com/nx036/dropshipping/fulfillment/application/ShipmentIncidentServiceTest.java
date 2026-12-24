@@ -105,10 +105,10 @@ class ShipmentIncidentServiceTest {
 
     @Test
     void theInboxResolvesTheOrderAndParcelOfEachRow() {
-        ShipmentIncidentEntity fila = ShipmentIncidentEntity.builder().id(UUID.randomUUID()).shipmentId(parcel.getId())
+        ShipmentIncidentEntity row = ShipmentIncidentEntity.builder().id(UUID.randomUUID()).shipmentId(parcel.getId())
                 .orderId(parcel.getOrderId()).carrier("4PX").code("FPX_Q_IP").cause("marca").ourFault(true).build();
         when(incidents.search(eq("4PX"), eq(Status.OPEN), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(fila)));
+                .thenReturn(new PageImpl<>(List.of(row)));
         when(shipments.findAllById(any())).thenReturn(List.of(parcel));
         CustomerOrderEntity order = CustomerOrderEntity.builder().orderNumber("NX-9").build();
         order.setId(parcel.getOrderId());
@@ -142,31 +142,32 @@ class ShipmentIncidentServiceTest {
 
     @Test
     void resolvingClosesWithNoteAndAuthor() {
-        ShipmentIncidentEntity fila = ShipmentIncidentEntity.builder().id(UUID.randomUUID()).shipmentId(parcel.getId())
+        ShipmentIncidentEntity row = ShipmentIncidentEntity.builder().id(UUID.randomUUID()).shipmentId(parcel.getId())
                 .orderId(parcel.getOrderId()).code("FPX_Y_DS").build();
-        when(incidents.findById(fila.getId())).thenReturn(Optional.of(fila));
+        when(incidents.findById(row.getId())).thenReturn(Optional.of(row));
         when(shipments.findById(parcel.getId())).thenReturn(Optional.of(parcel));
 
-        IncidentView vista = service.resolve(fila.getId(), "reenviado", "admin-1");
+        IncidentView view = service.resolve(row.getId(), "reenviado", "admin-1");
 
-        assertThat(vista.status()).isEqualTo("RESOLVED");
-        assertThat(vista.note()).isEqualTo("reenviado");
-        assertThat(vista.resolvedBy()).isEqualTo("admin-1");
-        assertThat(fila.getResolvedAt()).isNotNull();
-        verify(incidents).save(fila);
+        assertThat(view.status()).isEqualTo("RESOLVED");
+        assertThat(view.note()).isEqualTo("reenviado");
+        assertThat(view.resolvedBy()).isEqualTo("admin-1");
+        assertThat(row.getResolvedAt()).isNotNull();
+        verify(incidents).save(row);
     }
 
     @Test
     void closingAnAlreadyClosedOneChangesNothing() {
-        Instant antes = Instant.parse("2026-11-01T00:00:00Z");
-        ShipmentIncidentEntity fila = ShipmentIncidentEntity.builder().id(UUID.randomUUID()).shipmentId(parcel.getId())
-                .orderId(parcel.getOrderId()).code("X").status(Status.RESOLVED).resolvedAt(antes).note("antes").build();
-        when(incidents.findById(fila.getId())).thenReturn(Optional.of(fila));
+        Instant before = Instant.parse("2026-11-01T00:00:00Z");
+        ShipmentIncidentEntity row = ShipmentIncidentEntity.builder().id(UUID.randomUUID()).shipmentId(parcel.getId())
+                .orderId(parcel.getOrderId()).code("X").status(Status.RESOLVED).resolvedAt(before).note("antes")
+                .build();
+        when(incidents.findById(row.getId())).thenReturn(Optional.of(row));
 
-        service.resolve(fila.getId(), "otra", "otro");
+        service.resolve(row.getId(), "otra", "otro");
 
-        assertThat(fila.getNote()).isEqualTo("antes");
-        assertThat(fila.getResolvedAt()).isEqualTo(antes);
+        assertThat(row.getNote()).isEqualTo("antes");
+        assertThat(row.getResolvedAt()).isEqualTo(before);
         verify(incidents, never()).save(any());
     }
 

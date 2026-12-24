@@ -92,10 +92,10 @@ class ReviewImagesIT extends BaseIntegration {
     }
 
     @org.springframework.boot.test.web.server.LocalServerPort
-    private int puertoLocal;
+    private int localPort;
 
-    private int puerto() {
-        return puertoLocal;
+    private int port() {
+        return localPort;
     }
 
     private String url(UUID p) {
@@ -114,8 +114,8 @@ class ReviewImagesIT extends BaseIntegration {
         return (bearer == null ? req : req.header("Authorization", bearer)).exchange();
     }
 
-    private long rows(String tabla) {
-        return jdbcTemplate.queryForObject("SELECT count(*) FROM " + tabla, Long.class);
+    private long rows(String table) {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM " + table, Long.class);
     }
 
     @Test
@@ -178,7 +178,7 @@ class ReviewImagesIT extends BaseIntegration {
         assertThat(rows("product_review")).isZero();
         assertThat(rows("product_review_image")).isZero();
         verify(compressor, never()).reencode(any());
-        verify(compressor, never()).dimensiones(any());
+        verify(compressor, never()).dimensions(any());
         verify(storage, never()).upload(anyString(), any(), anyString());
     }
 
@@ -291,7 +291,7 @@ class ReviewImagesIT extends BaseIntegration {
                 .exists("Retry-After").expectBody().jsonPath("$.code").isEqualTo("REVIEW_RATE_LIMITED");
 
         // Cortada en el filtro: ni se leyeron las fotos.
-        verify(compressor, never()).dimensiones(any());
+        verify(compressor, never()).dimensions(any());
         verify(compressor, never()).reencode(any());
         verify(storage, never()).upload(anyString(), any(), anyString());
     }
@@ -395,14 +395,14 @@ class ReviewImagesIT extends BaseIntegration {
         // Spring casa la ruta ya decodificada, así que /%72eviews llega al controlador de reseñas. Si el límite
         // se decidiera por una regex sobre la URI cruda, esta ruta lo esquivaba y se podía publicar sin freno.
         java.net.URI encoded = java.net.URI
-                .create("http://localhost:" + puerto() + "/api/catalog/products/" + product + "/%72eviews");
-        int ultimo = 0;
+                .create("http://localhost:" + port() + "/api/catalog/products/" + product + "/%72eviews");
+        int last = 0;
         for (int i = 0; i < 4; i++) {
-            ultimo = client.post().uri(encoded).header("Authorization", "Bearer " + token)
+            last = client.post().uri(encoded).header("Authorization", "Bearer " + token)
                     .contentType(MediaType.APPLICATION_JSON).bodyValue(REVIEW_JSON).exchange()
                     .returnResult(String.class).getStatus().value();
         }
-        assertThat(ultimo).isEqualTo(429);
+        assertThat(last).isEqualTo(429);
         assertThat(rows("product_review")).isLessThanOrEqualTo(1);
     }
 
@@ -435,6 +435,6 @@ class ReviewImagesIT extends BaseIntegration {
         multipart(product, null, photo).expectStatus().isEqualTo(429).expectHeader()
                 .valueEquals("X-RateLimit-Policy", "review.ip.pre").expectHeader().exists("Retry-After").expectBody()
                 .jsonPath("$.code").isEqualTo("REVIEW_RATE_LIMITED");
-        verify(compressor, never()).dimensiones(any());
+        verify(compressor, never()).dimensions(any());
     }
 }

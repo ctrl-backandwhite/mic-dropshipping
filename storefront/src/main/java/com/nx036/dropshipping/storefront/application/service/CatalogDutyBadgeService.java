@@ -184,8 +184,8 @@ public class CatalogDutyBadgeService {
 
     /** El país de origen comparable: en mayúsculas, sin espacios y con el nulo como cadena vacía. */
     private static String normalizedOrigin(ProductEntity p) {
-        String origen = p.getCountryOfOrigin();
-        return origen == null ? "" : origen.trim().toUpperCase(java.util.Locale.ROOT);
+        String source = p.getCountryOfOrigin();
+        return source == null ? "" : source.trim().toUpperCase(java.util.Locale.ROOT);
     }
 
     /**

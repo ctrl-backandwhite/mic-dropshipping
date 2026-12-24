@@ -212,9 +212,9 @@ class SubscriptionLifecycleTest {
 
     @Test
     void aStillRunningTrialMonthIsNotCancelled() {
-        CustomerSubscription viva = subscription("FREE", 0, SubscriptionStatus.ACTIVE,
+        CustomerSubscription alive = subscription("FREE", 0, SubscriptionStatus.ACTIVE,
                 Instant.now().plus(10, ChronoUnit.DAYS), null);
-        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(viva));
+        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(alive));
 
         useCase.expireFreeTrials();
 
@@ -246,13 +246,13 @@ class SubscriptionLifecycleTest {
 
     @Test
     void withSeveralLiveSubscriptionsTheMostRecentPrevails() {
-        CustomerSubscription antigua = CustomerSubscription.builder().id(UUID.randomUUID()).userId(userId)
+        CustomerSubscription previous = CustomerSubscription.builder().id(UUID.randomUUID()).userId(userId)
                 .planCode("FREE").status(SubscriptionStatus.ACTIVE).createdAt(Instant.now().minus(60, ChronoUnit.DAYS))
                 .build();
         CustomerSubscription recent = CustomerSubscription.builder().id(UUID.randomUUID()).userId(userId)
                 .planCode("PRO").status(SubscriptionStatus.ACTIVE).createdAt(Instant.now().minus(1, ChronoUnit.DAYS))
                 .build();
-        when(customerSubscriptionRepository.findByUserId(userId)).thenReturn(List.of(antigua, recent));
+        when(customerSubscriptionRepository.findByUserId(userId)).thenReturn(List.of(previous, recent));
 
         assertThat(useCase.currentSubscription(userId).getPlanCode()).isEqualTo("PRO");
     }

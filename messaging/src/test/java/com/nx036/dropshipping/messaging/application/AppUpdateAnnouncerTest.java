@@ -35,10 +35,10 @@ import static org.mockito.Mockito.when;
 @DisplayName("Anuncio de versión nueva · solo a versiones viejas, en el idioma de cada uno")
 class AppUpdateAnnouncerTest {
 
-    private final AppVersionService versiones = mock(AppVersionService.class);
+    private final AppVersionService versions = mock(AppVersionService.class);
     private final UserDeviceRepository devices = mock(UserDeviceRepository.class);
     private final FcmPushSender sender = mock(FcmPushSender.class);
-    private final AppUpdateAnnouncer announcer = new AppUpdateAnnouncer(versiones, devices, sender);
+    private final AppUpdateAnnouncer announcer = new AppUpdateAnnouncer(versions, devices, sender);
 
     private static UserDevice device(String language, Integer version) {
         return UserDevice.builder().id(UUID.randomUUID()).userId(UUID.randomUUID()).pushToken("tok-" + language)
@@ -48,7 +48,7 @@ class AppUpdateAnnouncerTest {
     @SuppressWarnings("unchecked")
     @Test
     void notifiesOnlyOutdatedOnesGroupedByLanguage() {
-        when(versiones.get("android")).thenReturn(new AppVersion("android", 9, 0, "https://play.google.com/x"));
+        when(versions.get("android")).thenReturn(new AppVersion("android", 9, 0, "https://play.google.com/x"));
         UserDevice es1 = device("es", 7);
         UserDevice es2 = device("es", null);
         UserDevice en = device("en", 8);
@@ -70,7 +70,7 @@ class AppUpdateAnnouncerTest {
 
     @Test
     void anUnknownOrNullLanguageFallsBackToSpanish() {
-        when(versiones.get("android")).thenReturn(new AppVersion("android", 9, 0, "https://x.test/a"));
+        when(versions.get("android")).thenReturn(new AppVersion("android", 9, 0, "https://x.test/a"));
         when(devices.outdated("android", 9)).thenReturn(List.of(device(null, 1), device("xx", 1)));
         when(sender.splitByDevices(any(), anyString(), anyString(), any())).thenReturn(2);
 
@@ -82,7 +82,7 @@ class AppUpdateAnnouncerTest {
 
     @Test
     void withoutOutdatedOnesNothingIsSent() {
-        when(versiones.get("android")).thenReturn(new AppVersion("android", 9, 0, "https://x.test/a"));
+        when(versions.get("android")).thenReturn(new AppVersion("android", 9, 0, "https://x.test/a"));
         when(devices.outdated("android", 9)).thenReturn(List.of());
 
         assertThat(announcer.announce("android")).isZero();
@@ -92,14 +92,14 @@ class AppUpdateAnnouncerTest {
 
     @Test
     void withoutPublishedVersionIs404() {
-        when(versiones.get("ios")).thenThrow(new NotFoundException(MessagingErrorCode.APP_RELEASE_NOT_FOUND));
+        when(versions.get("ios")).thenThrow(new NotFoundException(MessagingErrorCode.APP_RELEASE_NOT_FOUND));
 
         assertThatThrownBy(() -> announcer.announce("ios")).isInstanceOf(NotFoundException.class);
     }
 
     @Test
     void theReturnedNumberIsTheOneActuallyAttempted() {
-        when(versiones.get("android")).thenReturn(new AppVersion("android", 9, 0, "https://x.test/a"));
+        when(versions.get("android")).thenReturn(new AppVersion("android", 9, 0, "https://x.test/a"));
         when(devices.outdated("android", 9)).thenReturn(List.of(device("es", 1)));
         // El envío está desactivado en este entorno: no se ha avisado a nadie y no se cuenta como avisado.
         when(sender.splitByDevices(any(), anyString(), anyString(), any())).thenReturn(0);

@@ -95,7 +95,7 @@ public class FulfillmentService {
      * definición el hito viene de YunExpress. 4PX no tiene webhook —lo que lo parece, su
      * {@code ds.xms.g2g.push.track}, va en el otro sentido—, así que no hay equivalente.
      */
-    private static final String ORIGEN_PUSH_YUNEXPRESS = "YUNEXPRESS";
+    private static final String ORIGIN_PUSH_YUNEXPRESS = "YUNEXPRESS";
 
     /**
      * Intentos de creación del envío antes de dejarlo en manos del admin. Tres intentos separados por
@@ -564,13 +564,13 @@ public class FulfillmentService {
             }
             completeTrackingNumber(o, shipment, carrier, shipments.size(), unthrottled);
             TrackingSnapshot own = query(carrier, reference, o, unthrottled);
-            OrderStatus anterior = parseTrackingStatus(shipment.getStatus());
-            OrderStatus effective = anterior != null ? anterior : OrderStatus.FORWARDED;
+            OrderStatus previous = parseTrackingStatus(shipment.getStatus());
+            OrderStatus effective = previous != null ? previous : OrderStatus.FORWARDED;
             if (!own.withoutData()) {
                 withData = true;
-                effective = appliesToParcel(o, shipment, own, anterior, shipments.size(), ddu, notices);
+                effective = appliesToParcel(o, shipment, own, previous, shipments.size(), ddu, notices);
                 all.addAll(own.steps());
-                if (effective == OrderStatus.DELIVERED && anterior != OrderStatus.DELIVERED) {
+                if (effective == OrderStatus.DELIVERED && previous != OrderStatus.DELIVERED) {
                     justDelivered.add(shipment);
                 }
             }
@@ -606,8 +606,8 @@ public class FulfillmentService {
      * esos ya salió, hito a hito, el correo antiguo, y avisar ahora sería repetirse al desplegar.
      */
     private OrderStatus appliesToParcel(Order o, OrderShipmentEntity shipment, TrackingSnapshot own,
-            OrderStatus anterior, int totalParcels, boolean ddu, List<PendingNotice> notices) {
-        OrderStatus newOne = advanceStatus(anterior, own.currentStatus());
+            OrderStatus previous, int totalParcels, boolean ddu, List<PendingNotice> notices) {
+        OrderStatus newOne = advanceStatus(previous, own.currentStatus());
         ShipmentPhase previousPhase = ShipmentPhase.fromName(shipment.getPhase());
         ShipmentPhase newPhase = ShipmentPhase.advances(previousPhase, own.phase());
         List<OrderTrackingEventEntity> existingOnes = trackingRepository
@@ -1020,7 +1020,7 @@ public class FulfillmentService {
         // Ya no se avisa por cada paso: el aviso es por FASE del bulto y lo da el sondeo (uno por bulto y
         // fase). El push solo completa el timeline y adelanta el estado.
         for (TrackingStep step : snap.steps()) {
-            changed |= appendIfNew(o, known, step, ORIGEN_PUSH_YUNEXPRESS);
+            changed |= appendIfNew(o, known, step, ORIGIN_PUSH_YUNEXPRESS);
         }
         if (changed) {
             o.setLastTrackedAt(Instant.now());

@@ -46,9 +46,9 @@ import java.util.function.Supplier;
 @Service
 public class FcmPushSender {
 
-    static final String ENLACE_FCM = "https://fcm.googleapis.com";
+    static final String FCM_LINK = "https://fcm.googleapis.com";
     static final String SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
-    static final String CANAL = "default";
+    static final String CHANNEL = "default";
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Duration MAX_TIME = Duration.ofSeconds(10);
@@ -67,7 +67,7 @@ public class FcmPushSender {
             @Value("${nexadrop.push.enabled:false}") boolean enabled,
             @Value("${nexadrop.push.fcm.project-id:}") String projectId,
             @Value("${nexadrop.push.fcm.credentials:}") String credentials,
-            @Value("${nexadrop.push.fcm.base-url:" + ENLACE_FCM + "}") String baseUrl) {
+            @Value("${nexadrop.push.fcm.base-url:" + FCM_LINK + "}") String baseUrl) {
         this(webClientBuilder, devices, enabled ? tokenProvider(projectId, credentials) : null, projectId, baseUrl);
     }
 
@@ -179,7 +179,7 @@ public class FcmPushSender {
         data.put("title", title == null ? "" : title);
         data.put("message", body == null ? "" : body);
         data.put("body", bodyJson);
-        data.put("channelId", CANAL);
+        data.put("channelId", CHANNEL);
         Map<String, Object> message = new LinkedHashMap<>();
         message.put("token", token);
         message.put("data", data);

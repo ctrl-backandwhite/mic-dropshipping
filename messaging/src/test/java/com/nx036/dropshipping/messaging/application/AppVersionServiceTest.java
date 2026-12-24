@@ -32,14 +32,14 @@ class AppVersionServiceTest {
     private final AppReleaseRepository repo = mock(AppReleaseRepository.class);
     private final AppVersionService service = new AppVersionService(repo);
 
-    private static AppReleaseEntity fila() {
+    private static AppReleaseEntity row() {
         return AppReleaseEntity.builder().platform("android").latestVersionCode(8).minVersionCode(0).storeUrl(URL)
                 .build();
     }
 
     @Test
     void readsTheVersionOfAPlatform() {
-        when(repo.findById("android")).thenReturn(Optional.of(fila()));
+        when(repo.findById("android")).thenReturn(Optional.of(row()));
 
         AppVersion v = service.get("android");
 
@@ -51,7 +51,7 @@ class AppVersionServiceTest {
 
     @Test
     void thePlatformIsNormalizedToLowercase() {
-        when(repo.findById("android")).thenReturn(Optional.of(fila()));
+        when(repo.findById("android")).thenReturn(Optional.of(row()));
 
         assertThat(service.get(" Android ").platform()).isEqualTo("android");
     }
@@ -71,7 +71,7 @@ class AppVersionServiceTest {
 
     @Test
     void updatesRecordingWhoDidIt() {
-        when(repo.findById("android")).thenReturn(Optional.of(fila()));
+        when(repo.findById("android")).thenReturn(Optional.of(row()));
         when(repo.save(any(AppReleaseEntity.class))).thenAnswer(i -> i.getArgument(0));
 
         AppVersion v = service.update("android", 9, 7, URL, "admin@nx036.com");
@@ -102,7 +102,7 @@ class AppVersionServiceTest {
 
     @Test
     void minimumEqualToLatestIsAllowed() {
-        when(repo.findById("android")).thenReturn(Optional.of(fila()));
+        when(repo.findById("android")).thenReturn(Optional.of(row()));
         when(repo.save(any(AppReleaseEntity.class))).thenAnswer(i -> i.getArgument(0));
 
         assertThat(service.update("android", 8, 8, URL, "a").minVersionCode()).isEqualTo(8);

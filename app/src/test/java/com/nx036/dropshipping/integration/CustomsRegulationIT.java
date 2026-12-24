@@ -135,10 +135,10 @@ class CustomsRegulationIT extends BaseIntegration {
     }
 
     /** Fija los topes del canal de transporte (0 = sin tope) sobre el bean real del contexto. */
-    private void limitParcels(int maxUnitsPerParcel, int maxValorCentimos) {
+    private void limitParcels(int maxUnitsPerParcel, int maxValueCents) {
         CustomsDutyLinesService target = AopTestUtils.getTargetObject(dutyLines);
         ReflectionTestUtils.setField(target, "maxParcelUnits", maxUnitsPerParcel);
-        ReflectionTestUtils.setField(target, "maxParcelValueCents", maxValorCentimos);
+        ReflectionTestUtils.setField(target, "maxParcelValueCents", maxValueCents);
         ReflectionTestUtils.setField(target, "maxParcelWeightGrams", 0);
     }
 
@@ -146,7 +146,7 @@ class CustomsRegulationIT extends BaseIntegration {
      * Da de alta un producto con el {@code hs_code} que se quiere probar y devuelve una línea de pedido que
      * lo referencia. La partida viaja tal y como se lee de la columna, que es lo que hace el checkout real.
      */
-    private Line productWithTariffLine(String hsCode, int quantity, int unitPriceCentimos) {
+    private Line productWithTariffLine(String hsCode, int quantity, int unitPriceCents) {
         UUID id = UUID.randomUUID();
         String suffix = id.toString().substring(0, 8);
         jdbcTemplate.update(
@@ -159,7 +159,7 @@ class CustomsRegulationIT extends BaseIntegration {
         // que afirman —la clasificación arancelaria— y no el texto del título.
         // 100 g por unidad: estos casos miden cómo se cuentan las partidas DENTRO de un bulto, así que el
         // pedido tiene que caber en uno (2 kg desde el 13-dic-2026) salvo donde se dice lo contrario.
-        return new Line(id, readNotice, null, "CN", quantity, unitPriceCentimos, 100, 0, 0, 0, false);
+        return new Line(id, readNotice, null, "CN", quantity, unitPriceCents, 100, 0, 0, 0, false);
     }
 
     /** Valor intrínseco del pedido: lo que el cliente paga por los bienes, sin envío ni impuestos. */
@@ -366,11 +366,11 @@ class CustomsRegulationIT extends BaseIntegration {
         List<Line> order = List.of(productWithTariffLine(HS_JEANS, 1, ALLOWANCE));
         List<DutyParcel> parcels = dutyLines.parcelsOf(order);
 
-        CheckoutTotals totales = checkoutTotals.compute(EU_DESTINATION, null, ALLOWANCE, 5_000, parcels);
+        CheckoutTotals totals = checkoutTotals.compute(EU_DESTINATION, null, ALLOWANCE, 5_000, parcels);
 
-        assertThat(totales.customs().declaredValueCents()).isEqualTo(ALLOWANCE);
-        assertThat(totales.customs().deMinimisExceeded()).isFalse();
-        assertThat(totales.customsHandlingCents()).isEqualTo(DUTY_PER_LINE);
+        assertThat(totals.customs().declaredValueCents()).isEqualTo(ALLOWANCE);
+        assertThat(totals.customs().deMinimisExceeded()).isFalse();
+        assertThat(totals.customsHandlingCents()).isEqualTo(DUTY_PER_LINE);
     }
 
     /* ==================== Alcance de la norma ==================== */

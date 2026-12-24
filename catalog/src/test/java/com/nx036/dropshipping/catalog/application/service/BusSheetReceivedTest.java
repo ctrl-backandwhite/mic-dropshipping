@@ -65,11 +65,11 @@ class BusSheetReceivedTest {
         Map<String, String> reversed = new LinkedHashMap<>();
         reversed.put("Talla", "M");
         reversed.put("Color", "Rojo");
-        Map<String, String> enChino = new LinkedHashMap<>();
-        enChino.put("颜色", "Rojo");
-        enChino.put("尺码", "M");
+        Map<String, String> inChinese = new LinkedHashMap<>();
+        inChinese.put("颜色", "Rojo");
+        inChinese.put("尺码", "M");
 
-        assertThat(VariantSignature.de(reversed)).isEqualTo(VariantSignature.de(enChino));
+        assertThat(VariantSignature.de(reversed)).isEqualTo(VariantSignature.de(inChinese));
         assertThat(VariantSignature.de(null)).isEmpty();
         assertThat(VariantSignature.de(Map.of())).isEmpty();
         assertThat(VariantSignature.de(options("Rojo", "M"))).isNotEqualTo(VariantSignature.de(options("Rojo", "L")));
@@ -87,12 +87,12 @@ class BusSheetReceivedTest {
         b.setVariants(List.of(variant(null, options("Azul", "M"), 200, null),
                 variant(null, options("Rojo", "M"), 100, null)));
 
-        List<IngestVariant> ida = BulkProductStructure.variantsOf(a, "X", "t", BigDecimal.ONE);
+        List<IngestVariant> outbound = BulkProductStructure.variantsOf(a, "X", "t", BigDecimal.ONE);
         List<IngestVariant> idb = BulkProductStructure.variantsOf(b, "X", "t", BigDecimal.ONE);
 
-        assertThat(ida.get(0).externalId()).isEqualTo(idb.get(1).externalId());
-        assertThat(ida.get(1).externalId()).isEqualTo(idb.get(0).externalId());
-        assertThat(ida.get(0).externalId()).isNotEqualTo(ida.get(1).externalId());
+        assertThat(outbound.get(0).externalId()).isEqualTo(idb.get(1).externalId());
+        assertThat(outbound.get(1).externalId()).isEqualTo(idb.get(0).externalId());
+        assertThat(outbound.get(0).externalId()).isNotEqualTo(outbound.get(1).externalId());
     }
 
     @Test

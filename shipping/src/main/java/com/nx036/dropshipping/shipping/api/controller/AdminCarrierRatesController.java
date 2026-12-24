@@ -161,19 +161,19 @@ public class AdminCarrierRatesController {
         String carrier = in.carrier().trim().toUpperCase(Locale.ROOT);
         String channel = in.channelCode().trim().toUpperCase(Locale.ROOT);
         String country = in.countryCode().trim().toUpperCase(Locale.ROOT);
-        CarrierRateEntity fila = repository
+        CarrierRateEntity row = repository
                 .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndUpToGrams(carrier, channel,
                         country, in.hastaGramos())
                 .orElseGet(() -> CarrierRateEntity.builder().carrier(carrier).channelCode(channel).countryCode(country)
                         .upToGrams(in.hastaGramos()).deviationRmb(BigDecimal.ZERO).build());
-        fila.setRegistrationRmb(in.registroRmb());
-        fila.setPricePerKgRmb(in.precioRmbKg());
-        fila.setMinGrams(in.minGramos());
-        fila.setMinDays(in.diasMin());
-        fila.setMaxDays(in.diasMax());
-        fila.setChannelName(in.nombreCanal());
-        fila.setActive(in.activo());
-        CarrierRateEntity stored = repository.save(fila);
+        row.setRegistrationRmb(in.registroRmb());
+        row.setPricePerKgRmb(in.precioRmbKg());
+        row.setMinGrams(in.minGramos());
+        row.setMinDays(in.diasMin());
+        row.setMaxDays(in.diasMax());
+        row.setChannelName(in.nombreCanal());
+        row.setActive(in.activo());
+        CarrierRateEntity stored = repository.save(row);
         rateService.invalidate();
         return ResponseEntity.ok(CarrierRateDtoOut.from(stored, false));
     }

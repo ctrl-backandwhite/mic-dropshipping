@@ -59,7 +59,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CartSuggestionServiceTest {
 
     private static final int REGISTRATION = 300;
-    private static final int TOPE = 2000;
+    private static final int CAP = 2000;
 
     private CatalogDutyBadgeService dutyBadges;
     private CatalogStorefrontReadService storefrontRead;
@@ -110,7 +110,7 @@ class CartSuggestionServiceTest {
         Mockito.when(customsValuation.deMinimisUsdCentsFor(Mockito.any())).thenReturn(15_000);
         Mockito.when(eligibility.acceptsChannel(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.anyBoolean()))
                 .thenReturn(true);
-        Mockito.when(shippingQuotes.caps()).thenReturn(new ParcelAggregator.Limits(TOPE, 0, 8000));
+        Mockito.when(shippingQuotes.caps()).thenReturn(new ParcelAggregator.Limits(CAP, 0, 8000));
         Mockito.when(shippingQuotes.parcelsOf(Mockito.any(), Mockito.anyBoolean()))
                 .thenAnswer(i -> parcels(i.<List<ShippingQuoteService.Line>>getArgument(0).stream()
                         .mapToInt(l -> weight(l.productId(), l.variantId()) * l.quantity()).sum()));
@@ -134,12 +134,12 @@ class CartSuggestionServiceTest {
         });
         Mockito.when(storefrontRead.productListFull(Mockito.anyInt(), Mockito.anyInt(), Mockito.any(),
                 Mockito.any(ProductListFilters.class), Mockito.any())).thenAnswer(i -> {
-                    List<ProductSummaryView> vistas = catalog.keySet().stream().filter(sameCustomsLine::contains)
-                            .map(this::vista).toList();
-                    return new PageResponse<>(vistas, 0, 12, vistas.size(), 1);
+                    List<ProductSummaryView> views = catalog.keySet().stream().filter(sameCustomsLine::contains)
+                            .map(this::view).toList();
+                    return new PageResponse<>(views, 0, 12, views.size(), 1);
                 });
         Mockito.when(storefrontRead.summaryFor(Mockito.any(), Mockito.any()))
-                .thenAnswer(i -> vista(i.<ProductEntity>getArgument(0).getId()));
+                .thenAnswer(i -> view(i.<ProductEntity>getArgument(0).getId()));
         Mockito.when(productRepository.findAllById(Mockito.any())).thenAnswer(i -> {
             List<ProductEntity> output = new ArrayList<>();
             i.<Iterable<UUID>>getArgument(0).forEach(id -> output.add(catalog.get(id)));
@@ -161,8 +161,8 @@ class CartSuggestionServiceTest {
 
     private static List<ParcelSpec> parcels(int grams) {
         List<ParcelSpec> output = new ArrayList<>();
-        for (int rest = grams; rest > 0; rest -= TOPE) {
-            output.add(ParcelSpec.ofWeight(Math.min(rest, TOPE)));
+        for (int rest = grams; rest > 0; rest -= CAP) {
+            output.add(ParcelSpec.ofWeight(Math.min(rest, CAP)));
         }
         return output;
     }
@@ -186,12 +186,12 @@ class CartSuggestionServiceTest {
         int duty = lines.stream().mapToInt(l -> netDuty.getOrDefault(l.productId(), 0)).sum();
         int subtotal = lines.stream().mapToInt(l -> prices.get(l.productId()) * l.quantity()).sum();
         CustomsValuationService.CustomsValuation customs = Mockito.mock(CustomsValuationService.CustomsValuation.class);
-        CheckoutTotalsService.CheckoutTotals totales = new CheckoutTotalsService.CheckoutTotals(rate, duty,
+        CheckoutTotalsService.CheckoutTotals totals = new CheckoutTotalsService.CheckoutTotals(rate, duty,
                 rate - covered + duty, 0, 0, customs, covered, 0);
         ShippingOption option = new ShippingOption("FZZXR", "Ropa", rate, 5, 9, "YUNEXPRESS");
         return new CheckoutPreviewService.Preview(
                 new ShippingQuote(true, "ES", rate, "YUNEXPRESS", "Ropa", 5, 9, "EU", List.of(option)), subtotal, 0, 0,
-                0, 0, null, null, null, null, null, totales, null, null, null, List.of(), option, bag);
+                0, 0, null, null, null, null, null, totals, null, null, null, List.of(), option, bag);
     }
 
     private UUID product(UUID id, int grams, int bag) {
@@ -221,7 +221,7 @@ class CartSuggestionServiceTest {
         return v.getId();
     }
 
-    private ProductSummaryView vista(UUID id) {
+    private ProductSummaryView view(UUID id) {
         return new ProductSummaryView(id, id.toString(), "Producto", "http://img", null, null, null, 0, 0, null, null,
                 null, BigDecimal.valueOf(prices.get(id)).movePointLeft(2), null, null, null, null, null, false, null,
                 null, null, null, null, null, false, false);
@@ -295,11 +295,11 @@ class CartSuggestionServiceTest {
     void dropsOrBecomesFree() {
         product(inCart, 70, 0);
         UUID unsubscribed = product(30, 100);
-        UUID gratis = product(40, 900);
+        UUID free = product(40, 900);
 
         Suggestions output = query();
 
-        assertEquals(List.of(gratis, unsubscribed), ids(output));
+        assertEquals(List.of(free, unsubscribed), ids(output));
         assertEquals(ShippingEffect.QUEDA_GRATIS, output.items().get(0).effect());
         assertEquals(ShippingEffect.BAJA, output.items().get(1).effect());
         assertEquals("0.70 €", output.items().get(1).differenceFormatted());
@@ -385,12 +385,12 @@ class CartSuggestionServiceTest {
             bulksUp.setWidthMm(250);
             bulksUp.setHeightMm(100);
         }
-        ProductEntity fino = catalog.get(product(20, 0));
-        fino.setLengthMm(200);
-        fino.setWidthMm(150);
-        fino.setHeightMm(20);
+        ProductEntity thin = catalog.get(product(20, 0));
+        thin.setLengthMm(200);
+        thin.setWidthMm(150);
+        thin.setHeightMm(20);
 
-        assertEquals(List.of(fino.getId()), ids(query()));
+        assertEquals(List.of(thin.getId()), ids(query()));
         Mockito.verify(checkoutPreview, Mockito.times(2)).compute(Mockito.any(), Mockito.any(), Mockito.any(),
                 Mockito.any());
     }
@@ -461,9 +461,9 @@ class CartSuggestionServiceTest {
     void aRejectedCandidateDoesNotBreakTheRest() {
         product(inCart, 70, 0);
         thePaymentRejectsIt.add(product(20, 0));
-        UUID bueno = product(30, 0);
+        UUID goodCode = product(30, 0);
 
-        assertEquals(List.of(bueno), ids(query()));
+        assertEquals(List.of(goodCode), ids(query()));
     }
 
     @Test

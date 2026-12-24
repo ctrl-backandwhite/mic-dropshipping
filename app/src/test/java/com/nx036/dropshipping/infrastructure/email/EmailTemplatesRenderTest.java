@@ -235,11 +235,11 @@ class EmailTemplatesRenderTest {
         return check(template, template, variables);
     }
 
-    /** {@code vista} es el nombre del fichero de {@code target/correos}: una plantilla puede tener varias. */
-    private String check(String vista, String template, Map<String, Object> variables) throws IOException {
+    /** {@code view} es el nombre del fichero de {@code target/correos}: una plantilla puede tener varias. */
+    private String check(String view, String template, Map<String, Object> variables) throws IOException {
         String html = EmailTemplate.render(motor, "emails/" + template, variables);
         verify(html);
-        writeView(vista, html);
+        writeView(view, html);
         return html;
     }
 
@@ -281,8 +281,8 @@ class EmailTemplatesRenderTest {
     private static void writeView(String name, String html) throws IOException {
         Path icons = OUTPUT.resolve("email-icons");
         Files.createDirectories(icons);
-        try (var origen = Files.list(Path.of("../messaging/src/main/resources/email-icons"))) {
-            for (Path png : origen.toList()) {
+        try (var source = Files.list(Path.of("../messaging/src/main/resources/email-icons"))) {
+            for (Path png : source.toList()) {
                 Files.copy(png, icons.resolve(png.getFileName()), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
         }

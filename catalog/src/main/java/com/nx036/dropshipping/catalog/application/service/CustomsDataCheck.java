@@ -168,8 +168,8 @@ public final class CustomsDataCheck {
      */
     public static String describe(String whichProduct, List<CustomsField> missingOnes) {
         List<String> labels = new ArrayList<>();
-        for (CustomsField campo : missingOnes) {
-            labels.add(campo.label());
+        for (CustomsField field : missingOnes) {
+            labels.add(field.label());
         }
         return CatalogMessage.MISSING_DATA.of(LocaleHolder.get(), whichProduct, String.join(", ", labels));
     }
@@ -232,12 +232,12 @@ public final class CustomsDataCheck {
         return variants.stream().allMatch(v -> isPositive(v.getPrice()));
     }
 
-    private static boolean isPositive(Integer valor) {
-        return valor != null && valor > 0;
+    private static boolean isPositive(Integer value) {
+        return value != null && value > 0;
     }
 
-    private static boolean isPositive(BigDecimal valor) {
-        return valor != null && valor.signum() > 0;
+    private static boolean isPositive(BigDecimal value) {
+        return value != null && value.signum() > 0;
     }
 
     private static boolean isBlankValue(String text) {

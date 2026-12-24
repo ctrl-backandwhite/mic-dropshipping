@@ -18,7 +18,7 @@ public final class ChineseProductSheetText {
     }
 
     /** ¿Vale como texto chino de una ficha? Lleva ideogramas y no es el widget de 1688. */
-    public static boolean esUtil(String text) {
+    public static boolean isUseful(String text) {
         return ProductSeoMetadata.hasCjk(text) && !WIDGET_FROM_1688.matcher(text).find();
     }
 
@@ -27,12 +27,12 @@ public final class ChineseProductSheetText {
      * si no, la reserva (el título chino). Nulo cuando nada vale: mejor vacío que el JSON de un widget.
      */
     public static String choose(String incoming, String stored, String reservation) {
-        if (esUtil(incoming)) {
+        if (isUseful(incoming)) {
             return incoming.trim();
         }
-        if (esUtil(stored)) {
+        if (isUseful(stored)) {
             return stored;
         }
-        return esUtil(reservation) ? reservation.trim() : null;
+        return isUseful(reservation) ? reservation.trim() : null;
     }
 }

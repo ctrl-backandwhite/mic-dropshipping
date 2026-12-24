@@ -27,19 +27,19 @@ class ConsumedGoogleIdTokensTest {
     void without_redis_the_same_token_works_only_once() {
         ConsumedGoogleIdTokens consumed = new ConsumedGoogleIdTokens(null);
 
-        assertThat(consumed.primerUso("token-a", IN_ONE_HOUR)).isTrue();
-        assertThat(consumed.primerUso("token-a", IN_ONE_HOUR)).isFalse();
-        assertThat(consumed.primerUso("token-b", IN_ONE_HOUR)).isTrue();
+        assertThat(consumed.isFirstUse("token-a", IN_ONE_HOUR)).isTrue();
+        assertThat(consumed.isFirstUse("token-a", IN_ONE_HOUR)).isFalse();
+        assertThat(consumed.isFirstUse("token-b", IN_ONE_HOUR)).isTrue();
     }
 
     @Test
     void without_expiry_or_already_expired_it_is_recorded_anyway() {
         ConsumedGoogleIdTokens consumed = new ConsumedGoogleIdTokens(null);
 
-        assertThat(consumed.primerUso("sin-fecha", null)).isTrue();
-        assertThat(consumed.primerUso("sin-fecha", null)).isFalse();
-        assertThat(consumed.primerUso("viejo", Instant.now().minus(Duration.ofHours(2)))).isTrue();
-        assertThat(consumed.primerUso("viejo", Instant.now().minus(Duration.ofHours(2)))).isFalse();
+        assertThat(consumed.isFirstUse("sin-fecha", null)).isTrue();
+        assertThat(consumed.isFirstUse("sin-fecha", null)).isFalse();
+        assertThat(consumed.isFirstUse("viejo", Instant.now().minus(Duration.ofHours(2)))).isTrue();
+        assertThat(consumed.isFirstUse("viejo", Instant.now().minus(Duration.ofHours(2)))).isFalse();
     }
 
     @Test
@@ -51,8 +51,8 @@ class ConsumedGoogleIdTokensTest {
         when(values.setIfAbsent(anyString(), eq("1"), any(Duration.class))).thenReturn(true, false);
         ConsumedGoogleIdTokens consumed = new ConsumedGoogleIdTokens(redis);
 
-        assertThat(consumed.primerUso("eyJ.secreto.firma", IN_ONE_HOUR)).isTrue();
-        assertThat(consumed.primerUso("eyJ.secreto.firma", IN_ONE_HOUR)).isFalse();
+        assertThat(consumed.isFirstUse("eyJ.secreto.firma", IN_ONE_HOUR)).isTrue();
+        assertThat(consumed.isFirstUse("eyJ.secreto.firma", IN_ONE_HOUR)).isFalse();
         // Un token en claro en Redis sería una credencial en reposo: se guarda su SHA-256.
         verify(values, times(2)).setIfAbsent(startsWith("nx:google:id-token:"), eq("1"), any(Duration.class));
         verify(values, never()).setIfAbsent(eq("nx:google:id-token:eyJ.secreto.firma"), anyString(),
@@ -69,7 +69,7 @@ class ConsumedGoogleIdTokensTest {
                 .thenThrow(new RedisConnectionFailureException("caído"));
         ConsumedGoogleIdTokens consumed = new ConsumedGoogleIdTokens(redis);
 
-        assertThat(consumed.primerUso("token", IN_ONE_HOUR)).isTrue();
-        assertThat(consumed.primerUso("token", IN_ONE_HOUR)).isFalse();
+        assertThat(consumed.isFirstUse("token", IN_ONE_HOUR)).isTrue();
+        assertThat(consumed.isFirstUse("token", IN_ONE_HOUR)).isFalse();
     }
 }

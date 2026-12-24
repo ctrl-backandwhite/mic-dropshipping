@@ -263,16 +263,16 @@ class CatalogUseCaseImplTest {
     void deleteProductImages_emptiesAtOnceAndReindexesOnlyOnce() {
         UUID productId = UUID.randomUUID();
         UUID one = UUID.randomUUID();
-        UUID dos = UUID.randomUUID();
+        UUID two = UUID.randomUUID();
         UUID foreign = UUID.randomUUID();
         ProductEntity p = ProductEntity.builder().build();
         p.setId(productId);
-        p.setImages(new java.util.ArrayList<>(List.of(image(one), image(dos), image(foreign))));
+        p.setImages(new java.util.ArrayList<>(List.of(image(one), image(two), image(foreign))));
         when(productJpaRepository.findById(productId)).thenReturn(java.util.Optional.of(p));
 
-        List<UUID> deleted = useCase.deleteProductImages(productId, List.of(one, dos));
+        List<UUID> deleted = useCase.deleteProductImages(productId, List.of(one, two));
 
-        assertThat(deleted).containsExactlyInAnyOrder(one, dos);
+        assertThat(deleted).containsExactlyInAnyOrder(one, two);
         assertThat(p.getImages()).extracting(ProductImageEntity::getId).containsExactly(foreign);
         verify(productIndexer, times(1)).indexProduct(productId);
     }

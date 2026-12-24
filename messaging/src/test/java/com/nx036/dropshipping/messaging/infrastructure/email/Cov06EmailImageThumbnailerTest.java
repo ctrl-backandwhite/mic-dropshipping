@@ -119,12 +119,12 @@ class Cov06EmailImageThumbnailerTest {
     }
 
     /** PNG opaco de un color plano, del tamaño pedido. */
-    private static byte[] png(int width, int alto, Color color) throws IOException {
-        BufferedImage img = new BufferedImage(width, alto, BufferedImage.TYPE_INT_RGB);
+    private static byte[] png(int width, int height, Color color) throws IOException {
+        BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = img.createGraphics();
         try {
             g.setColor(color);
-            g.fillRect(0, 0, width, alto);
+            g.fillRect(0, 0, width, height);
         } finally {
             g.dispose();
         }

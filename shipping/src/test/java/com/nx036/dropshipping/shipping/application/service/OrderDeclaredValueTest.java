@@ -17,17 +17,17 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class OrderDeclaredValueTest {
 
-    private static Unit u(int measuredWeight, int valor, String key) {
-        return new Unit(measuredWeight, valor, key);
+    private static Unit u(int measuredWeight, int value, String key) {
+        return new Unit(measuredWeight, value, key);
     }
 
-    private static Entry input(List<List<Unit>> parcels, List<Integer> rates, int discount, int porte, int duty,
+    private static Entry input(List<List<Unit>> parcels, List<Integer> rates, int discount, int shipping, int duty,
             boolean withAdditions) {
-        return new Entry(parcels, rates, discount, porte, duty, withAdditions);
+        return new Entry(parcels, rates, discount, shipping, duty, withAdditions);
     }
 
     private static long declaredTotal(List<Parcel> parcels) {
-        return parcels.stream().mapToLong(Parcel::valorCents).sum();
+        return parcels.stream().mapToLong(Parcel::valueCents).sum();
     }
 
     @Test
@@ -38,7 +38,7 @@ class OrderDeclaredValueTest {
                 .allocate(input(List.of(List.of(u(900, 795, "A"))), null, 0, 1599, 543, true));
 
         assertThat(r).hasSize(1);
-        assertThat(r.get(0).valorCents()).isEqualTo(2937);
+        assertThat(r.get(0).valueCents()).isEqualTo(2937);
         assertThat(r.get(0).lines().get(0).unitCents()).isEqualTo(2937);
     }
 
@@ -104,8 +104,8 @@ class OrderDeclaredValueTest {
                 List.of(List.of(u(2000, 1000, "A")), List.of(u(100, 1000, "A"))), List.of(300, 100), 0, 800, 0, true));
 
         // El bulto de 2 kg paga 3 veces la tarifa del pequeño: 600 y 200, no 400 y 400.
-        assertThat(r.get(0).valorCents()).isEqualTo(1600);
-        assertThat(r.get(1).valorCents()).isEqualTo(1200);
+        assertThat(r.get(0).valueCents()).isEqualTo(1600);
+        assertThat(r.get(1).valueCents()).isEqualTo(1200);
     }
 
     @Test
@@ -113,8 +113,8 @@ class OrderDeclaredValueTest {
         List<Parcel> r = OrderDeclaredValue.allocate(
                 input(List.of(List.of(u(1500, 1000, "A")), List.of(u(500, 1000, "A"))), null, 0, 800, 0, true));
 
-        assertThat(r.get(0).valorCents()).isEqualTo(1600);
-        assertThat(r.get(1).valorCents()).isEqualTo(1200);
+        assertThat(r.get(0).valueCents()).isEqualTo(1600);
+        assertThat(r.get(1).valueCents()).isEqualTo(1200);
     }
 
     @Test
@@ -133,7 +133,7 @@ class OrderDeclaredValueTest {
                 input(List.of(List.of(u(100, 333, "A"), u(100, 333, "A"), u(100, 334, "A"))), null, 0, 0, 0, true));
 
         assertThat(r.get(0).lines().get(0).unitCents()).isEqualTo(334);
-        assertThat(r.get(0).valorCents()).isEqualTo(1002);
+        assertThat(r.get(0).valueCents()).isEqualTo(1002);
     }
 
     @Test
@@ -142,12 +142,12 @@ class OrderDeclaredValueTest {
                 List.of(u(1100, 2999, "C"), u(900, 15, "B"), u(100, 15, "B")), List.of(u(50, 1, "D")));
         int goods = 1233 * 2 + 877 + 2999 + 15 + 15 + 1;
         int discount = 333;
-        int porte = 2142 - 543;
+        int shipping = 2142 - 543;
         int duty = 543;
-        int base = goods - discount + porte + duty;
+        int base = goods - discount + shipping + duty;
 
         List<Parcel> r = OrderDeclaredValue
-                .allocate(input(parcels, List.of(500, 700, 150), discount, porte, duty, true));
+                .allocate(input(parcels, List.of(500, 700, 150), discount, shipping, duty, true));
 
         long declared = declaredTotal(r);
         long lines = r.stream().mapToLong(b -> b.lines().size()).sum();
@@ -160,7 +160,7 @@ class OrderDeclaredValueTest {
     void discountLargerThanTheGoodsLeavesNoNegativeAmounts() {
         List<Parcel> r = OrderDeclaredValue.allocate(input(List.of(List.of(u(500, 100, "A"))), null, 5000, 0, 0, true));
 
-        assertThat(r.get(0).valorCents()).isZero();
+        assertThat(r.get(0).valueCents()).isZero();
     }
 
     @Test
@@ -172,25 +172,25 @@ class OrderDeclaredValueTest {
     void oldOrderWithoutColumns_dutyIsMinOfDutiesAndShippingAndFreightTheRest() {
         ChargedAmounts c = OrderDeclaredValue.charged(null, null, 2142, 543);
         assertThat(c.dutyCents()).isEqualTo(543);
-        assertThat(c.porteCents()).isEqualTo(1599);
+        assertThat(c.shippingCents()).isEqualTo(1599);
 
         // Derechos mayores que el envío cobrado (la subvención se llevó el resto): no pueden pasarse.
         ChargedAmounts capped = OrderDeclaredValue.charged(null, null, 300, 543);
         assertThat(capped.dutyCents()).isEqualTo(300);
-        assertThat(capped.porteCents()).isZero();
+        assertThat(capped.shippingCents()).isZero();
     }
 
     @Test
     void aNewOrderUsesTheColumns() {
         ChargedAmounts c = OrderDeclaredValue.charged(1000, 200, 1200, 543);
-        assertThat(c.porteCents()).isEqualTo(1000);
+        assertThat(c.shippingCents()).isEqualTo(1000);
         assertThat(c.dutyCents()).isEqualTo(200);
     }
 
     // ── Unidades netas (19-dic-2026): lo que miden los topes y la franquicia ───────────────────────────────
 
-    private static com.nx036.dropshipping.shipping.application.service.ParcelSplitter.Unit unit(int line, int valor) {
-        return new com.nx036.dropshipping.shipping.application.service.ParcelSplitter.Unit(line, 100, valor, 0, 0, 0,
+    private static com.nx036.dropshipping.shipping.application.service.ParcelSplitter.Unit unit(int line, int value) {
+        return new com.nx036.dropshipping.shipping.application.service.ParcelSplitter.Unit(line, 100, value, 0, 0, 0,
                 false);
     }
 

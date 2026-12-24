@@ -254,8 +254,8 @@ public class CatalogStorefrontReadService {
     @Transactional(readOnly = true)
     public List<StockCountryView> stockCountries() {
         List<StockCountryView> accounts = new ArrayList<>();
-        for (Object[] fila : productRepository.countVisibleByStockCountry(ProductStatus.ACTIVE)) {
-            accounts.add(new StockCountryView((String) fila[0], ((Number) fila[1]).longValue()));
+        for (Object[] row : productRepository.countVisibleByStockCountry(ProductStatus.ACTIVE)) {
+            accounts.add(new StockCountryView((String) row[0], ((Number) row[1]).longValue()));
         }
         return List.copyOf(accounts);
     }
@@ -426,9 +426,9 @@ public class CatalogStorefrontReadService {
         // reordena por el precio que se pinta. Ordenar o filtrar por un número que la base no conoce
         // obliga a tarificar todo lo que casa; sin precio de por medio, solo se tarifica la página.
         if (priceFilter || certFilter || promoFilter != null || orderByPrice) {
-            List<ProductEntity> sweep = barre(search, false, sortSpec);
+            List<ProductEntity> sweep = sweep(search, false, sortSpec);
             if (needle != null && sweep.isEmpty()) {
-                sweep = barre(search, true, sortSpec);
+                sweep = sweep(search, true, sortSpec);
             }
             return paginate(byDisplayPrice(priceAndFilter(sweep, postFilters), sort), safePage, safeSize, pageable,
                     lang);
@@ -514,7 +514,7 @@ public class CatalogStorefrontReadService {
      * de precio, certificación o promoción más allá de esa fila no aparecía nunca, y con una semilla esas
      * 5.000 cambiaban en cada recarga. El tope que queda es de seguridad, muy por encima del catálogo.
      */
-    private static List<ProductEntity> barre(BiFunction<Boolean, Pageable, Page<ProductEntity>> search, boolean widened,
+    private static List<ProductEntity> sweep(BiFunction<Boolean, Pageable, Page<ProductEntity>> search, boolean widened,
             Sort order) {
         List<ProductEntity> allOnes = new ArrayList<>();
         for (int currentPage = 0; currentPage * SWEEP_BATCH < MAX_SWEEP; currentPage++) {

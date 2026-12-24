@@ -23,11 +23,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class SplitIntoParcelsOf2KgTest {
 
-    private static final Limits DOS_KG = new Limits(2000, 0, 0);
+    private static final Limits TWO_KG = new Limits(2000, 0, 0);
 
     @Test
     void five_kilos_from_one_supplier_are_three_parcels_of_2_kg_at_most() {
-        List<Bin> parcels = ParcelSplitter.split(units(10, 500, "X", "A"), DOS_KG);
+        List<Bin> parcels = ParcelSplitter.split(units(10, 500, "X", "A"), TWO_KG);
 
         assertThat(parcels).hasSize(3);
         assertThat(parcels).allMatch(b -> b.spec().weightGrams() <= 2000);
@@ -44,7 +44,7 @@ class SplitIntoParcelsOf2KgTest {
             alternating.add(unit(500, "X", "B"));
         }
 
-        List<Bin> parcels = ParcelSplitter.split(alternating, DOS_KG);
+        List<Bin> parcels = ParcelSplitter.split(alternating, TWO_KG);
 
         assertThat(parcels).hasSize(2);
         assertThat(parcels).allMatch(b -> hsCodes(b).size() == 1);
@@ -59,7 +59,7 @@ class SplitIntoParcelsOf2KgTest {
         order.addAll(units(1, 600, "Y", "B"));
         order.addAll(units(1, 800, "Z", "C"));
 
-        List<Bin> parcels = ParcelSplitter.split(order, DOS_KG);
+        List<Bin> parcels = ParcelSplitter.split(order, TWO_KG);
 
         assertThat(parcels).hasSize(3);
         assertThat(parcels).allMatch(b -> b.spec().weightGrams() <= 2000);
@@ -74,7 +74,7 @@ class SplitIntoParcelsOf2KgTest {
         List<Unit> order = new ArrayList<>(units(5, 500, "X", "A"));
         order.addAll(units(2, 700, "Y", "B"));
 
-        List<Bin> respecting = ParcelSplitter.split(order, DOS_KG);
+        List<Bin> respecting = ParcelSplitter.split(order, TWO_KG);
         List<Bin> free = ParcelSplitter.split(order, new Limits(2000, 0, 0, false));
 
         assertThat(respecting).hasSize(3);
@@ -87,7 +87,7 @@ class SplitIntoParcelsOf2KgTest {
         List<Unit> order = new ArrayList<>(units(1, 2500, "X", "A"));
         order.addAll(units(2, 600, "X", "B"));
 
-        List<Bin> parcels = ParcelSplitter.split(order, DOS_KG);
+        List<Bin> parcels = ParcelSplitter.split(order, TWO_KG);
 
         assertThat(parcels).hasSize(2);
         assertThat(parcels).anyMatch(b -> b.units().size() == 1 && b.spec().weightGrams() == 2500);
@@ -103,7 +103,7 @@ class SplitIntoParcelsOf2KgTest {
             order.add(new Unit(0, 900, 0, 0, 0, 0, false));
         }
 
-        List<Bin> parcels = ParcelSplitter.split(order, DOS_KG);
+        List<Bin> parcels = ParcelSplitter.split(order, TWO_KG);
 
         assertThat(parcels).hasSize(3);
         assertThat(parcels).allMatch(b -> b.spec().weightGrams() <= 2000);

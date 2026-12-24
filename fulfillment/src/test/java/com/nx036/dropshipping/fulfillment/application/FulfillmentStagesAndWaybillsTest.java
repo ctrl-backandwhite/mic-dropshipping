@@ -107,22 +107,22 @@ class FulfillmentStagesAndWaybillsTest {
         when(provider.taxModeFor("RS")).thenReturn(TaxMode.DDU);
         when(provider.trackingUrl("TRK-1")).thenReturn("https://track.example/TRK-1");
 
-        TrackingView vista = service.myTrackingView(order.getUserId(), order.getId());
+        TrackingView view = service.myTrackingView(order.getUserId(), order.getId());
 
-        assertThat(vista.phase()).isEqualTo("EN_ADUANA");
-        assertThat(vista.trackingUrl()).isEqualTo("https://track.example/TRK-1");
-        assertThat(vista.taxesOnDelivery()).isTrue();
+        assertThat(view.phase()).isEqualTo("EN_ADUANA");
+        assertThat(view.trackingUrl()).isEqualTo("https://track.example/TRK-1");
+        assertThat(view.taxesOnDelivery()).isTrue();
     }
 
     @Test
     void underDdpNoDestinationTaxNoticeAndAnOrderWithoutPhasesLeavesItNull() {
         when(provider.taxModeFor("RS")).thenReturn(TaxMode.DDP);
 
-        TrackingView vista = service.adminTrackingView(order.getId());
+        TrackingView view = service.adminTrackingView(order.getId());
 
-        assertThat(vista.taxesOnDelivery()).isFalse();
-        assertThat(vista.phase()).isNull();
-        assertThat(vista.trackingUrl()).isNull();
+        assertThat(view.taxesOnDelivery()).isFalse();
+        assertThat(view.phase()).isNull();
+        assertThat(view.trackingUrl()).isNull();
     }
 
     /**

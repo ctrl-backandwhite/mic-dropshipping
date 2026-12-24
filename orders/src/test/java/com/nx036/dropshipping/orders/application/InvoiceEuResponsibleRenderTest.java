@@ -85,7 +85,7 @@ class InvoiceEuResponsibleRenderTest {
                 "Zaragoza", "ES", "jfinol02@gmail.com", null, "IMPORTER", "Importador", true, true);
     }
 
-    private static Order pedido() {
+    private static Order placeOrder() {
         return Order.builder().orderNumber("NX-100").currency("EUR").shippingCents(500).taxCents(210)
                 .items(List.of(OrderItem.builder().unitPriceCents(4000).quantity(2).titleSnapshot("Blazer de mujer")
                         .skuSnapshot("SKU-1").build()))
@@ -93,7 +93,7 @@ class InvoiceEuResponsibleRenderTest {
     }
 
     private String invoiceIn(String locale) {
-        return service.renderHtml(pedido(), locale, "https://pagos.example.com/f/1");
+        return service.renderHtml(placeOrder(), locale, "https://pagos.example.com/f/1");
     }
 
     @Test

@@ -173,9 +173,9 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
 
     @Override
     public CategoryView categoryDetail(String idOrSlug, String lang) {
-        CategoryView vista = storefrontRead.categoryDetail(idOrSlug, lang);
-        hiddenInAppOnes.requireVisible(vista.id());
-        return withVisibleChildren(vista);
+        CategoryView view = storefrontRead.categoryDetail(idOrSlug, lang);
+        hiddenInAppOnes.requireVisible(view.id());
+        return withVisibleChildren(view);
     }
 
     @Override
@@ -206,19 +206,19 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
      * fuera de la caché del servicio de lectura, para que su entrada —por idioma— sirva igual a la web y a la
      * app: lo que cambia es lo que se le entrega a cada una.
      */
-    private List<CategoryView> withoutHiddenCategories(List<CategoryView> vistas) {
-        if (!hiddenInAppOnes.isActiveEntry() || vistas == null) {
-            return vistas;
+    private List<CategoryView> withoutHiddenCategories(List<CategoryView> views) {
+        if (!hiddenInAppOnes.isActiveEntry() || views == null) {
+            return views;
         }
-        return vistas.stream().filter(v -> !hiddenInAppOnes.hidden(v.id())).map(this::withVisibleChildren).toList();
+        return views.stream().filter(v -> !hiddenInAppOnes.hidden(v.id())).map(this::withVisibleChildren).toList();
     }
 
-    private CategoryView withVisibleChildren(CategoryView vista) {
-        if (!hiddenInAppOnes.isActiveEntry() || vista.children() == null || vista.children().isEmpty()) {
-            return vista;
+    private CategoryView withVisibleChildren(CategoryView view) {
+        if (!hiddenInAppOnes.isActiveEntry() || view.children() == null || view.children().isEmpty()) {
+            return view;
         }
-        return new CategoryView(vista.id(), vista.slug(), vista.name(), vista.nameZh(), vista.parentId(),
-                vista.position(), vista.icon(), vista.directProductCount(), withoutHiddenCategories(vista.children()));
+        return new CategoryView(view.id(), view.slug(), view.name(), view.nameZh(), view.parentId(), view.position(),
+                view.icon(), view.directProductCount(), withoutHiddenCategories(view.children()));
     }
 
     /* =========================== SUPPLIERS (shared read) =========================== */
@@ -385,7 +385,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     }
 
     private VariantView forAsker(VariantView variant) {
-        return variant == null || veElOrigen() ? variant : variant.withoutSource();
+        return variant == null || seesTheSource() ? variant : variant.withoutSource();
     }
 
     /** No existe para quien no administra: un 403 confirmaría que el proveedor está. */
@@ -396,7 +396,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     }
 
     /** El origen lo ven quien administra y quien revisa las fotos, que las coteja con la oferta. */
-    private static boolean veElOrigen() {
+    private static boolean seesTheSource() {
         return SecurityUtils.isAdmin() || SecurityUtils.isReviewer();
     }
 
@@ -473,7 +473,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     @Override
     public List<CatalogImageDtoOut> images(UUID id) {
         List<CatalogImageDtoOut> photos = catalogUseCase.listProductImages(id);
-        if (veElOrigen()) {
+        if (seesTheSource()) {
             return photos;
         }
         return photos.stream().filter(f -> f.getCdnUrl() != null && !f.getCdnUrl().isBlank())
@@ -814,12 +814,12 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
                 ? ""
                 : currencyService.formatDisplay(
                         currencyService.usdToDisplay(BigDecimal.valueOf(dutyUsdCents).movePointLeft(2)), currency);
-        int topeUsdCents = customsValuation.deMinimisUsdCentsFor(country);
+        int capUsdCents = customsValuation.deMinimisUsdCentsFor(country);
         return new StorefrontViews.WelcomeExamplesResponse(examples, entitlement, countryTaxService.rateBpsFor(country),
                 customsValuation.valuate(country, 0, 0, List.of()).deMinimisLabel(),
-                topeUsdCents <= 0
+                capUsdCents <= 0
                         ? BigDecimal.ZERO
-                        : currencyService.usdToDisplay(BigDecimal.valueOf(topeUsdCents).movePointLeft(2)));
+                        : currencyService.usdToDisplay(BigDecimal.valueOf(capUsdCents).movePointLeft(2)));
     }
 
     /**
@@ -845,8 +845,8 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
                 .filter(l -> l.quantity() > 0).map(l -> new CartMath.Line(l.productId(), Math.min(6, l.quantity())))
                 .toList();
         if (items.isEmpty()) {
-            String cero = currencyService.formatDisplay(BigDecimal.ZERO, currency);
-            return new StorefrontViews.WelcomeSimulationResponse(cero, cero, 0, cero, "", cero, "", cero, cero, 0, cero,
+            String zero = currencyService.formatDisplay(BigDecimal.ZERO, currency);
+            return new StorefrontViews.WelcomeSimulationResponse(zero, zero, 0, zero, "", zero, "", zero, zero, 0, zero,
                     0, false, "");
         }
         CartMath.Simulation t = cartMath.simulate(country, items);

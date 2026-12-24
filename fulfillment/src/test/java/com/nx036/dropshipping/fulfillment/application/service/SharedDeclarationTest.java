@@ -54,13 +54,13 @@ class SharedDeclarationTest {
                 null, null, null, shared(), null);
     }
 
-    private UUID product(String tariffLine, String brand, String origen, int grams) {
+    private UUID product(String tariffLine, String brand, String source, int grams) {
         UUID id = UUID.randomUUID();
         ProductEntity p = new ProductEntity();
         p.setId(id);
         p.setHsCode(tariffLine);
         p.setBrand(brand);
-        p.setCountryOfOrigin(origen);
+        p.setCountryOfOrigin(source);
         p.setPackageWeightGrams(grams);
         when(products.findById(id)).thenReturn(Optional.of(p));
         return id;
@@ -77,7 +77,7 @@ class SharedDeclarationTest {
         return it;
     }
 
-    private Order pedido(OrderItem... lines) {
+    private Order placeOrder(OrderItem... lines) {
         Order o = new Order();
         o.setOrderNumber("NX-DEC");
         o.setCurrency("USD");
@@ -89,7 +89,7 @@ class SharedDeclarationTest {
     @Test
     void whatYunExpressDeclaresComesFromTheCommonSourceFieldByField() {
         UUID tShirt = product("6109.10.00", "Zilla", "CN", 300);
-        Order o = pedido(line(tShirt, 2, 1500, "Cotton t-shirt", "棉质T恤"));
+        Order o = placeOrder(line(tShirt, 2, 1500, "Cotton t-shirt", "棉质T恤"));
 
         List<OrderDeclaration.Line> shared = shared().linesOf(o);
         List<ParcelDeclaration> fromYunExpress = yunExpress().declaredParcels(o);
@@ -101,7 +101,7 @@ class SharedDeclarationTest {
         assertThat(y.cName()).isEqualTo(c.localName());
         assertThat(y.hsCode()).isEqualTo(c.tariffLine());
         assertThat(y.brand()).isEqualTo(c.brand());
-        assertThat(y.originCountry()).isEqualTo(c.origen());
+        assertThat(y.originCountry()).isEqualTo(c.originCountry());
         assertThat(y.quantity()).isEqualTo(c.quantity());
         assertThat(y.unitPrice()).isEqualTo(c.unitAmount());
         assertThat(y.unitWeightKg()).isEqualTo(c.unitWeightKg());
@@ -116,7 +116,7 @@ class SharedDeclarationTest {
     void groupingIntoLinesIsTheSameThroughBothPaths() {
         UUID tShirt = product("6109.10.00", "Zilla", "CN", 300);
         UUID anotherEqual = product("6109.10.00", "Zilla", "CN", 320);
-        Order o = pedido(line(tShirt, 1, 1500, "Cotton t-shirt", "棉质T恤"),
+        Order o = placeOrder(line(tShirt, 1, 1500, "Cotton t-shirt", "棉质T恤"),
                 line(anotherEqual, 1, 1700, "Cotton t-shirt", "棉质T恤"));
 
         assertThat(shared().linesOf(o)).hasSize(1);
@@ -131,7 +131,7 @@ class SharedDeclarationTest {
     void mergingAddsUpTheQuantityAndLeavesTheTotalValueUnchanged() {
         UUID tShirt = product("6109.10.00", null, "CN", 300);
         UUID anotherEqual = product("6109.10.00", null, "CN", 300);
-        Order o = pedido(line(tShirt, 1, 1500, "Cotton t-shirt", "棉质T恤"),
+        Order o = placeOrder(line(tShirt, 1, 1500, "Cotton t-shirt", "棉质T恤"),
                 line(anotherEqual, 1, 1700, "Cotton t-shirt", "棉质T恤"));
 
         OrderDeclaration.Line merged = shared().linesOf(o).getFirst();
@@ -146,7 +146,7 @@ class SharedDeclarationTest {
     @Test
     void customsGapsAreTheSameThroughBothPaths() {
         UUID withoutHsCode = product(null, null, "CN", 300);
-        Order o = pedido(line(withoutHsCode, 1, 1500, "Cotton t-shirt", "棉质T恤"));
+        Order o = placeOrder(line(withoutHsCode, 1, 1500, "Cotton t-shirt", "棉质T恤"));
 
         List<String> shared = shared().customsGaps(shared().linesOf(o));
         YunExpressFulfillmentService yun = yunExpress();
@@ -159,7 +159,7 @@ class SharedDeclarationTest {
     @Test
     void physicalUnitsComeFromTheCommonSource() {
         UUID tShirt = product("6109.10.00", null, "CN", 400);
-        Order o = pedido(line(tShirt, 3, 1500, "Cotton t-shirt", "棉质T恤"));
+        Order o = placeOrder(line(tShirt, 3, 1500, "Cotton t-shirt", "棉质T恤"));
 
         assertThat(shared().unitsOf(o)).hasSize(3).allSatisfy(u -> assertThat(u.weightGrams()).isEqualTo(400))
                 .allSatisfy(u -> assertThat(u.lineIndex()).isZero());

@@ -215,15 +215,15 @@ class MirroringSavesDownloadsTest {
         // 272.758 son de variante —el 61%—, porque una variante de color usa la misma foto en todas
         // sus tallas. Si esta prueba falla, volvemos a bajar de 1688 imágenes que ya tenemos.
         UUID variant = UUID.randomUUID();
-        ProductVariantEntity fila = ProductVariantEntity.builder().build();
-        fila.setId(variant);
-        fila.setImageSourceUrl(URL);
+        ProductVariantEntity row = ProductVariantEntity.builder().build();
+        row.setId(variant);
+        row.setImageSourceUrl(URL);
         when(mirroredSources.findById(ImageMirrorService.hashOfUrl(URL)))
                 .thenReturn(Optional.of(MirroredSourceImageEntity.builder().urlHash(ImageMirrorService.hashOfUrl(URL))
                         .sourceUrl(URL).cdnUrl("https://img.nx036.com/product-images/media/ab/abcd.webp").bytes(1234L)
                         .hash("abcd").width(800).height(600).compressed(true).createdAt(Instant.now())
                         .usedAt(Instant.now()).timesUsed(1).build()));
-        when(variantRepository.findNeedingImageMirrorByProducts(any(), any())).thenReturn(List.of(fila));
+        when(variantRepository.findNeedingImageMirrorByProducts(any(), any())).thenReturn(List.of(row));
         when(variantValueRepository.findNeedingImageMirrorByProducts(any(), any())).thenReturn(List.of());
         when(storage.isReady()).thenReturn(true);
         when(storage.publicUrl()).thenReturn("https://img.nx036.com/product-images");

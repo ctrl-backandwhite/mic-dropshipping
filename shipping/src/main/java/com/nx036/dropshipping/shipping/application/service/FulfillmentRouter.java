@@ -218,13 +218,13 @@ public class FulfillmentRouter {
             log.warn("Pedido de {} bultos a {}: por encima del tope, no se cotiza", totalParcels, country);
             return ShippingQuote.unsupported(country, NoShippingReason.SIN_CANAL_ADMISIBLE);
         }
-        List<ProductEntity> generales = products.stream().filter(p -> !ParcelAggregator.hasBattery(p)).toList();
+        List<ProductEntity> generalParcels = products.stream().filter(p -> !ParcelAggregator.hasBattery(p)).toList();
         List<ProductEntity> withBattery = products.stream().filter(ParcelAggregator::hasBattery).toList();
 
         Reply ofJoint = jointOnes == null || jointOnes.isEmpty()
                 ? new Reply(List.of(), null)
                 : optionsOf(country, jointOnes, products);
-        Reply ofGeneral = optionsOf(country, byClass.generales(), generales);
+        Reply ofGeneral = optionsOf(country, byClass.generalParcels(), generalParcels);
         Reply ofBattery = optionsOf(country, byClass.batteries(), withBattery);
         // La clase general se trata como una cesta sin batería: fuera las líneas con batería si hay otra.
         List<ShippingOption> generalOnes = withoutBatteryLinesIfAlternative(ofGeneral.options());
@@ -276,9 +276,9 @@ public class FulfillmentRouter {
      * Cada línea general con la opción con batería más barata de su MISMO transportista. Si es la misma línea
      * en las dos clases no se combina: esa opción ya existe como envío junto.
      */
-    private static List<ShippingOption> combine(List<ShippingOption> generales, List<ShippingOption> batteries) {
+    private static List<ShippingOption> combine(List<ShippingOption> generalParcels, List<ShippingOption> batteries) {
         List<ShippingOption> mixedOnes = new ArrayList<>();
-        for (ShippingOption general : generales) {
+        for (ShippingOption general : generalParcels) {
             batteries.stream()
                     .filter(b -> b.carrier() != null && b.carrier().equalsIgnoreCase(general.carrier())
                             && !b.code().equalsIgnoreCase(general.code()))
@@ -303,9 +303,9 @@ public class FulfillmentRouter {
             List<ShippingOption> candidates) {
         List<ShippingOption> out = new ArrayList<>(trimmedOnes);
         for (boolean mixed : new boolean[]{true, false}) {
-            boolean hay = out.stream().anyMatch(o -> o.isMixed() == mixed);
+            boolean available = out.stream().anyMatch(o -> o.isMixed() == mixed);
             ShippingOption missing = candidates.stream().filter(o -> o.isMixed() == mixed).findFirst().orElse(null);
-            if (hay || missing == null) {
+            if (available || missing == null) {
                 continue;
             }
             for (int i = out.size() - 1; i >= 0; i--) {
@@ -460,8 +460,8 @@ public class FulfillmentRouter {
         LinkedHashMap<String, ShippingOption> byDeadline = new LinkedHashMap<>();
         for (ShippingOption option : options) {
             String key = option.etaMinDays() + "-" + option.etaMaxDays();
-            ShippingOption anterior = byDeadline.get(key);
-            if (anterior == null || option.amountUsdCents() < anterior.amountUsdCents()) {
+            ShippingOption previous = byDeadline.get(key);
+            if (previous == null || option.amountUsdCents() < previous.amountUsdCents()) {
                 byDeadline.put(key, option);
             }
         }

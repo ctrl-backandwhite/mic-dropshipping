@@ -27,8 +27,8 @@ public record PublishedCategory(int version, String evento, /**
                                                               */
 String ocurrido, String codigo, Map<String, String> nombre, String padre, boolean activa) {
 
-    public static PublishedCategory de(String codeText, Map<String, String> name, String padre, boolean active) {
+    public static PublishedCategory de(String codeText, Map<String, String> name, String parent, boolean active) {
         return new PublishedCategory(BusEvent.VERSION, "categoria.publicada", Instant.now().toString(), codeText, name,
-                padre, active);
+                parent, active);
     }
 }

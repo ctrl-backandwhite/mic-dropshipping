@@ -314,12 +314,12 @@ public class ImageMirrorService {
      * no tiene sentido retenerla para siempre.
      */
     private boolean waitElapsed(ProductImageEntity img, Instant now) {
-        Instant ultimo = img.getUpdatedAt();
-        if (ultimo == null) {
+        Instant last = img.getUpdatedAt();
+        if (last == null) {
             return true;
         }
         long minutes = (long) retryBaseMinutes << Math.min(img.getMirrorAttempts(), 16);
-        return !ultimo.plus(Duration.ofMinutes(minutes)).isAfter(now);
+        return !last.plus(Duration.ofMinutes(minutes)).isAfter(now);
     }
 
     /**
@@ -465,7 +465,7 @@ public class ImageMirrorService {
      * sale el identificador y a qué repositorio se le cuenta el final. El fallo de una NO corta el grupo:
      * se marca y se sigue, que es lo que impide que una foto muerta deje sin espejar a las demás.
      */
-    private <T> int mirrorInParallel(List<T> rows, Function<T, UUID> id, Function<T, String> origen,
+    private <T> int mirrorInParallel(List<T> rows, Function<T, UUID> id, Function<T, String> source,
             BiConsumer<UUID, String> onSuccess, BiConsumer<UUID, Instant> onFailure, String what) {
         if (rows.isEmpty()) {
             return 0;
@@ -485,7 +485,7 @@ public class ImageMirrorService {
         // su propio despliegue. Si el codificador WebP nativo se lleva la máquina virtual por delante
         // —que es lo que pasó el 5-sep-2026—, cae un trabajador reponible, no el escaparate.
         List<Future<String>> orders = rows.stream()
-                .map(fila -> pool().submit(() -> mirrorRemembering(origen.apply(fila)))).toList();
+                .map(row -> pool().submit(() -> mirrorRemembering(source.apply(row)))).toList();
         int ok = 0;
         for (int i = 0; i < orders.size(); i++) {
             UUID which = id.apply(rows.get(i));
@@ -500,7 +500,7 @@ public class ImageMirrorService {
                 onFailure.accept(which, Instant.now());
                 return ok;
             } catch (ExecutionException e) {
-                log.debug("Mirror imagen de {} {} falló ({}): {}", what, which, origen.apply(rows.get(i)),
+                log.debug("Mirror imagen de {} {} falló ({}): {}", what, which, source.apply(rows.get(i)),
                         e.getCause() != null ? e.getCause().toString() : e.toString());
                 onFailure.accept(which, Instant.now());
             }
@@ -693,7 +693,7 @@ public class ImageMirrorService {
     /**
      * Cuánto falta para tener el histórico comprimido.
      *
-     * <p>{@code enCola} es lo que el espejador está procesando AHORA. El panel lo necesita para encadenar
+     * <p>{@code queued} es lo que el espejador está procesando AHORA. El panel lo necesita para encadenar
      * lotes sin amontonarlos: pedir otro lote con la cola todavía llena no acelera nada —el espejador va a
      * su ritmo— y sí deja miles de imágenes marcadas como pendientes, que es el estado en el que una caída
      * del proceso hace más daño.
@@ -705,7 +705,7 @@ public class ImageMirrorService {
     }
 
     /** Lo que queda por comprimir y lo que el espejador tiene ahora mismo entre manos. */
-    public record CompressionStatus(long pendingOnes, long enCola) {
+    public record CompressionStatus(long pendingOnes, long queued) {
     }
 
     private void recordChanges(int howMany) {
@@ -783,7 +783,7 @@ public class ImageMirrorService {
             try {
                 Stored s = fetchAndStore(candidate, false);
                 imageRepository.markMirrored(id, s.url(), s.bytes(), s.hash(), integerOrNull(s.width()),
-                        integerOrNull(s.alto()), MirrorStatus.MIRRORED, Instant.now());
+                        integerOrNull(s.height()), MirrorStatus.MIRRORED, Instant.now());
                 imageRepository.resetAttempts(id);
                 rememberSource(candidate, s, false);
                 return true;
@@ -842,7 +842,7 @@ public class ImageMirrorService {
             return 0;
         }
         int lightened = 0;
-        long bytesAntes = 0;
+        long bytesBefore = 0;
         long bytesAfter = 0;
         for (ProductImageEntity img : pendingOnes) {
             try {
@@ -861,7 +861,7 @@ public class ImageMirrorService {
                 String hash = sha256(list.data());
                 String key = "media/" + hash.substring(0, 2) + "/" + hash + "." + list.kind();
                 String url = storage.upload(key, list.data(), list.contentType());
-                String anterior = img.getCdnUrl();
+                String previous = img.getCdnUrl();
                 // SOLO VIVE LA COMPRIMIDA (regla del titular, 25-sep-2026). Dejar el original en el cubo
                 // es guardar dos copias de la misma foto y pagar dos veces por servir una.
                 //
@@ -875,21 +875,21 @@ public class ImageMirrorService {
                 //
                 // Y se borra DESPUÉS de haber reapuntado, nunca antes: si se borrara primero y fallara la
                 // escritura, quedarían todas huérfanas.
-                imageRepository.repointThoseSharingOriginal(anterior, url, (long) list.data().length, hash,
+                imageRepository.repointThoseSharingOriginal(previous, url, (long) list.data().length, hash,
                         Instant.now());
-                if (anterior != null && !anterior.equals(url)) {
+                if (previous != null && !previous.equals(url)) {
                     // Y la MEMORIA de descargas también, o reencolar la imagen deja de arreglarla: el
                     // espejador consulta esa tabla, encuentra la URL vieja y da la foto por espejada sin
                     // bajar ni subir nada. La fila vuelve a MIRRORED apuntando al objeto que se acaba de
                     // borrar, y el auto-sanado la reencola en bucle sin que nada cambie.
                     // Y las de VARIANTE, que viven en otras dos tablas y comparten el mismo objeto:
                     // reapuntar solo la galería dejaba la muestra de color apuntando a lo borrado.
-                    variantValueRepository.repointImagesSharingOriginal(anterior, url);
-                    variantRepository.repointImagesSharingOriginal(anterior, url);
-                    mirroredSources.repoint(anterior, url);
-                    storage.deleteByPublicUrl(anterior);
+                    variantValueRepository.repointImagesSharingOriginal(previous, url);
+                    variantRepository.repointImagesSharingOriginal(previous, url);
+                    mirroredSources.repoint(previous, url);
+                    storage.deleteByPublicUrl(previous);
                 }
-                bytesAntes += original.length;
+                bytesBefore += original.length;
                 bytesAfter += list.data().length;
                 lightened++;
             } catch (Exception e) {
@@ -905,7 +905,7 @@ public class ImageMirrorService {
         recordChanges(lightened);
         if (lightened > 0) {
             log.info("Compresión diferida: {} de {} aligeradas, {} kB -> {} kB (quedan {} por comprimir)", lightened,
-                    pendingOnes.size(), bytesAntes / 1024, bytesAfter / 1024,
+                    pendingOnes.size(), bytesBefore / 1024, bytesAfter / 1024,
                     imageRepository.countPendingCompression());
         }
         return lightened;
@@ -957,7 +957,7 @@ public class ImageMirrorService {
             Instant now = Instant.now();
             mirroredSources.save(MirroredSourceImageEntity.builder().urlHash(hashOfUrl(url))
                     .sourceUrl(url.length() > 800 ? url.substring(0, 800) : url).cdnUrl(s.url()).bytes(s.bytes())
-                    .hash(s.hash()).width(integerOrNull(s.width())).height(integerOrNull(s.alto()))
+                    .hash(s.hash()).width(integerOrNull(s.width())).height(integerOrNull(s.height()))
                     .compressed(compressed).createdAt(now).usedAt(now).timesUsed(1).build());
         } catch (RuntimeException e) {
             log.debug("No se pudo recordar el origen {}: {}", url, e.toString());
@@ -982,13 +982,13 @@ public class ImageMirrorService {
     /** Resultado de subir una imagen al storage: URL pública navegable + metadatos para auditoría/dedup. */
     /** Un cero es «no se pudo averiguar», y eso se guarda como nulo: decir que una foto mide cero
      *  píxeles es peor que no decir nada, porque el navegador reservaría un hueco vacío. */
-    private static Integer integerOrNull(int valor) {
-        return valor > 0 ? valor : null;
+    private static Integer integerOrNull(int value) {
+        return value > 0 ? value : null;
     }
 
     /** Lo que quedó guardado. El ancho y el alto van a la base para que la ficha pueda reservar el hueco
      *  de la foto antes de que llegue: sin ellos, el texto salta cuando cada imagen termina de cargar. */
-    private record Stored(String url, long bytes, String hash, int width, int alto) {
+    private record Stored(String url, long bytes, String hash, int width, int height) {
     }
 
     /**
@@ -1025,7 +1025,7 @@ public class ImageMirrorService {
         String type = sniffRasterImage(data); // jpg/png/webp/gif o lanza (descarta SVG/HTML/otros)
 
         // Abrir una foto cuesta ancho x alto x 4 bytes: las medidas se leen de la cabecera ANTES de decodificar.
-        int[] measures = compressor.dimensiones(data);
+        int[] measures = compressor.dimensions(data);
         if (measures != null && (long) measures[0] * measures[1] > MAX_PIXELS) {
             throw new IllegalStateException("imagen de " + measures[0] + "x" + measures[1] + ", por encima del tope");
         }
@@ -1043,7 +1043,7 @@ public class ImageMirrorService {
         String hash = sha256(list.data());
         String key = "media/" + hash.substring(0, 2) + "/" + hash + "." + list.kind();
         return new Stored(storage.upload(key, list.data(), list.contentType()), list.data().length, hash, list.width(),
-                list.alto());
+                list.height());
     }
 
     /** Sigue redirects MANUALMENTE (máx {@code maxHops}), validando cada URL contra SSRF antes de pedirla. */

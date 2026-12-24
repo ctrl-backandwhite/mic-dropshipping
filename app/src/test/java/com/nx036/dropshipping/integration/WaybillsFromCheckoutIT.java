@@ -180,11 +180,11 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
                     rate[0], rate[0], rate[0], rate[1]);
         }
         // Los límites de las líneas por bulto, como en PRE: 2 kg y volumétrico a 8000 (12000 en la económica).
-        for (Object[] fila : new Object[][]{{"THPHR", 8000}, {"THZXR", 8000}, {"ZBZXRPH", 12000}}) {
+        for (Object[] row : new Object[][]{{"THPHR", 8000}, {"THZXR", 8000}, {"ZBZXRPH", 12000}}) {
             jdbcTemplate.update("INSERT INTO carrier_channel_limit (id, carrier, channel_code, country_code,"
                     + " max_weight_grams, volumetric_divisor, min_billable_grams, max_length_mm, max_width_mm,"
                     + " max_height_mm, single_parcel_only, active, created_by) VALUES (gen_random_uuid(), 'YUNEXPRESS',"
-                    + " ?, '*', 2000, ?, 0, 0, 0, 0, false, true, 'it')", fila[0], fila[1]);
+                    + " ?, '*', 2000, ?, 0, 0, 0, 0, false, true, 'it')", row[0], row[1]);
         }
         for (String country : List.of("ES", "MX")) {
             // Cobertura del destino y tarifa guardada de cada línea (un tramo hasta 2 kg, tarifa plana por bulto).
@@ -392,12 +392,12 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
                 java.util.stream.IntStream.rangeClosed(1, waybills.size()).mapToObj(i -> p.number + "-" + i).toList());
         for (int i = 0; i < waybills.size(); i++) {
             Waybill g = waybills.get(i);
-            Map<String, Object> fila = rows.get(i);
-            assertThat(fila.get("product_code")).as("canal guardado en la guía %d", i + 1).isEqualTo(g.productCode);
-            assertThat(((Number) fila.get("declared_value_cents")).intValue()).as("lo archivado es lo transmitido")
+            Map<String, Object> row = rows.get(i);
+            assertThat(row.get("product_code")).as("canal guardado en la guía %d", i + 1).isEqualTo(g.productCode);
+            assertThat(((Number) row.get("declared_value_cents")).intValue()).as("lo archivado es lo transmitido")
                     .isEqualTo(g.declaredCents());
-            assertThat(((Number) fila.get("weight_grams")).intValue()).isEqualTo(g.weightGrams());
-            assertThat(fila.get("waybill_number")).isNotNull();
+            assertThat(((Number) row.get("weight_grams")).intValue()).isEqualTo(g.weightGrams());
+            assertThat(row.get("waybill_number")).isNotNull();
         }
 
         // 2 · Cantidades: las unidades del pedido, por partida, sumadas entre bultos.
@@ -425,7 +425,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
         // 5 · Lo que todo cuerpo debe llevar.
         for (Waybill g : waybills) {
             assertThat(g.hasTokenAndSignature).as("petición autenticada y firmada").isTrue();
-            assertThat(g.pesoKg).as("peso del bulto en kg").isGreaterThan(BigDecimal.ZERO);
+            assertThat(g.weightKg).as("peso del bulto en kg").isGreaterThan(BigDecimal.ZERO);
             assertThat(g.platformOrderNumber).isEqualTo(p.number);
             assertThat(g.destinationCountry).isEqualTo(country);
             assertThat(g.name).isEqualTo("Comprador");
@@ -496,8 +496,8 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
                 n(f, "porte_cobrado_cents"), n(f, "arancel_cobrado_cents"), n(f, "descuento_compra_cents"));
     }
 
-    private static int n(Map<String, Object> fila, String column) {
-        Object v = fila.get(column);
+    private static int n(Map<String, Object> row, String column) {
+        Object v = row.get(column);
         return v == null ? 0 : ((Number) v).intValue();
     }
 
@@ -557,7 +557,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
         String productCode;
         String customerOrderNumber;
         String platformOrderNumber;
-        BigDecimal pesoKg;
+        BigDecimal weightKg;
         List<DeclaredLine> lines = new ArrayList<>();
         List<String> extraServices = new ArrayList<>();
         String iossCode;
@@ -577,7 +577,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
             g.productCode = c.path("product_code").asText();
             g.customerOrderNumber = c.path("customer_order_number").asText();
             g.platformOrderNumber = c.path("order_numbers").path("platform_order_number").asText();
-            g.pesoKg = c.path("packages").get(0).path("weight").decimalValue();
+            g.weightKg = c.path("packages").get(0).path("weight").decimalValue();
             JsonNode r = c.path("receiver");
             g.destinationCountry = r.path("country_code").asText();
             g.name = r.path("first_name").asText();
@@ -615,7 +615,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
         }
 
         int weightGrams() {
-            return pesoKg.movePointRight(3).intValue();
+            return weightKg.movePointRight(3).intValue();
         }
 
         boolean has(String hs) {
@@ -636,7 +636,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
     }
 
     private UUID product(String hs, String battery, int grams, double price, double subsidyEur, String titleEn,
-            int largo, int width, int alto) {
+            int length, int width, int height) {
         UUID id = UUID.randomUUID();
         String suffix = id.toString().substring(0, 8);
         jdbcTemplate.update(
@@ -646,7 +646,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
                         + " VALUES (?, ?, ?, 'TEST', '测试商品', 'ACTIVE', 1, ?::numeric, 'USD', 0, 0, ?, ?, ?, ?, ?, ?,"
                         + " 'Cotton', 'Daily wear', 'CN', ?::numeric, now(), now())",
                 id, "producto-" + suffix, "ext-" + suffix, String.format(java.util.Locale.ROOT, "%.4f", price), grams,
-                hs, battery, largo, width, alto, String.format(java.util.Locale.ROOT, "%.2f", subsidyEur));
+                hs, battery, length, width, height, String.format(java.util.Locale.ROOT, "%.2f", subsidyEur));
         jdbcTemplate.update("INSERT INTO product_translation (id, product_id, language, title, created_at, updated_at)"
                 + " VALUES (gen_random_uuid(), ?, 'en', ?, now(), now())", id, titleEn);
         return id;

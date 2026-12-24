@@ -25,12 +25,12 @@ class MobilePaymentBridgeProfileConfigTest {
 
     private static final String KEY = "nexadrop.mobile.payment-bridge-base-url";
 
-    private String valorEn(String file) throws IOException {
-        List<PropertySource<?>> fuentes = new YamlPropertySourceLoader().load(file, new ClassPathResource(file));
-        for (PropertySource<?> source : fuentes) {
-            Object valor = source.getProperty(KEY);
-            if (valor != null) {
-                return valor.toString();
+    private String valueIn(String file) throws IOException {
+        List<PropertySource<?>> sources = new YamlPropertySourceLoader().load(file, new ClassPathResource(file));
+        for (PropertySource<?> source : sources) {
+            Object value = source.getProperty(KEY);
+            if (value != null) {
+                return value.toString();
             }
         }
         return null;
@@ -39,21 +39,21 @@ class MobilePaymentBridgeProfileConfigTest {
     @Test
     @DisplayName("pre apunta el puente de pago al API de preproduccion, no al local")
     void pre() throws IOException {
-        assertThat(valorEn("application-pre.yml"))
+        assertThat(valueIn("application-pre.yml"))
                 .isEqualTo("${MOBILE_PAYMENT_BRIDGE_BASE_URL:https://api-pre.nx036.com}").doesNotContain("10.0.2.2");
     }
 
     @Test
     @DisplayName("pro apunta el puente de pago al API de produccion, no al local")
     void pro() throws IOException {
-        assertThat(valorEn("application-pro.yml")).isEqualTo("${MOBILE_PAYMENT_BRIDGE_BASE_URL:https://api.nx036.com}")
+        assertThat(valueIn("application-pro.yml")).isEqualTo("${MOBILE_PAYMENT_BRIDGE_BASE_URL:https://api.nx036.com}")
                 .doesNotContain("10.0.2.2");
     }
 
     @Test
     @DisplayName("des apunta el puente de pago al API de desarrollo, no al local")
     void des() throws IOException {
-        assertThat(valorEn("application-des.yml"))
+        assertThat(valueIn("application-des.yml"))
                 .isEqualTo("${MOBILE_PAYMENT_BRIDGE_BASE_URL:https://api-dev.nx036.com}").doesNotContain("10.0.2.2");
     }
 }

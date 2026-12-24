@@ -220,16 +220,16 @@ public abstract class BaseIntegration {
      * el detector de interbloqueos ya ha esperado su propio plazo antes de contestar.
      */
     private void truncateRetryingOnDeadlock(String statement) {
-        ConcurrencyFailureException ultimo = null;
+        ConcurrencyFailureException last = null;
         for (int attempt = 1; attempt <= TRUNCATE_ATTEMPTS; attempt++) {
             try {
                 jdbcTemplate.execute(statement);
                 return;
             } catch (ConcurrencyFailureException e) {
-                ultimo = e;
+                last = e;
             }
         }
-        throw ultimo;
+        throw last;
     }
 
     protected String bearer(String token) {

@@ -48,7 +48,7 @@ class ImageCompressorTest {
 
         ImageCompressor.CompressedImage output = compressor.compress(original, "jpg");
 
-        assertThat(Math.max(output.width(), output.alto())).isEqualTo(1600);
+        assertThat(Math.max(output.width(), output.height())).isEqualTo(1600);
         assertThat(output.data().length).isLessThan(original.length);
         // Y sigue siendo una imagen que se puede abrir: comprimir no puede producir un fichero roto.
         assertThat(ImageIO.read(new ByteArrayInputStream(output.data()))).isNotNull();
@@ -65,7 +65,7 @@ class ImageCompressorTest {
 
         ImageCompressor.CompressedImage output = compressor.compress(original, "jpg");
 
-        assertThat((double) output.width() / output.alto()).isCloseTo(2.0, org.assertj.core.data.Offset.offset(0.02));
+        assertThat((double) output.width() / output.height()).isCloseTo(2.0, org.assertj.core.data.Offset.offset(0.02));
     }
 
     /**
@@ -85,7 +85,7 @@ class ImageCompressorTest {
         assertThat(output.kind()).isEqualTo("jpg");
         // Aunque no se toque, sus medidas sí se averiguan: es lo que permite a la ficha reservar el hueco.
         assertThat(output.width()).isEqualTo(400);
-        assertThat(output.alto()).isEqualTo(300);
+        assertThat(output.height()).isEqualTo(300);
     }
 
     /**
@@ -142,28 +142,28 @@ class ImageCompressorTest {
      * <p>Esto se parece más a una foto de producto: zonas de color con bordes y un degradado encima. Se
      * comprime como se comprimiría una prenda sobre un fondo, que es lo que hay en este catálogo.
      */
-    private static byte[] jpegPhoto(int width, int alto) throws Exception {
-        BufferedImage img = new BufferedImage(width, alto, BufferedImage.TYPE_INT_RGB);
-        int[] pixels = new int[width * alto];
-        for (int y = 0; y < alto; y++) {
+    private static byte[] jpegPhoto(int width, int height) throws Exception {
+        BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        int[] pixels = new int[width * height];
+        for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
-                int banda = (x / 64 + y / 64) % 3;
-                int suave = (x * 255 / width + y * 255 / alto) / 2;
-                int r = banda == 0 ? suave : 40;
-                int g = banda == 1 ? suave : 90;
-                int b = banda == 2 ? suave : 140;
+                int band = (x / 64 + y / 64) % 3;
+                int soft = (x * 255 / width + y * 255 / height) / 2;
+                int r = band == 0 ? soft : 40;
+                int g = band == 1 ? soft : 90;
+                int b = band == 2 ? soft : 140;
                 pixels[y * width + x] = (r << 16) | (g << 8) | b;
             }
         }
-        img.setRGB(0, 0, width, alto, pixels, 0, width);
+        img.setRGB(0, 0, width, height, pixels, 0, width);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ImageIO.write(img, "jpg", out);
         return out.toByteArray();
     }
 
-    private void set(String campo, Object valor) throws Exception {
-        Field f = ImageCompressor.class.getDeclaredField(campo);
+    private void set(String field, Object value) throws Exception {
+        Field f = ImageCompressor.class.getDeclaredField(field);
         f.setAccessible(true);
-        f.set(compressor, valor);
+        f.set(compressor, value);
     }
 }

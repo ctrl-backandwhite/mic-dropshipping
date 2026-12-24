@@ -78,7 +78,7 @@ public interface ProductViewRepository extends JpaRepository<ProductViewEntity, 
     int deleteByViewedAtBefore(@Param("limite") Instant limit);
 
     /**
-     * Deja en el historial del usuario solo las {@code tope} visitas más recientes; el resto se borra.
+     * Deja en el historial del usuario solo las {@code cap} visitas más recientes; el resto se borra.
      *
      * <p>El historial es una VENTANA, no un archivo: la ficha número cincuenta y uno empuja fuera a la
      * más antigua. Antes solo había un tope de lectura —se guardaban todas y se leían las primeras—, así
@@ -93,5 +93,5 @@ public interface ProductViewRepository extends JpaRepository<ProductViewEntity, 
     @Modifying(clearAutomatically = true)
     @Query(value = "DELETE FROM product_view WHERE user_id = :userId AND id NOT IN ("
             + "SELECT id FROM product_view WHERE user_id = :userId ORDER BY viewed_at DESC LIMIT :tope)", nativeQuery = true)
-    int pruneExcess(@Param("userId") UUID userId, @Param("tope") int tope);
+    int pruneExcess(@Param("userId") UUID userId, @Param("tope") int cap);
 }

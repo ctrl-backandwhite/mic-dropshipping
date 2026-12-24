@@ -27,13 +27,13 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AdminAppVersionController {
 
-    private final AppVersionService versiones;
+    private final AppVersionService versions;
     private final AppUpdateAnnouncer announcer;
 
     @Operation(summary = "Publica la última versión y la mínima de una plataforma")
     @PutMapping
     public ResponseEntity<AppVersion> update(Authentication auth, @Valid @RequestBody AppVersionDtoIn body) {
-        return ResponseEntity.ok(versiones.update(body.platform(), body.latestVersionCode(), body.minVersionCode(),
+        return ResponseEntity.ok(versions.update(body.platform(), body.latestVersionCode(), body.minVersionCode(),
                 body.storeUrl(), who(auth)));
     }
 

@@ -232,8 +232,8 @@ public class CatalogWarmer {
      */
     private void priceWholeCatalog() {
         int currentPage = 0;
-        boolean hayMas = true;
-        while (hayMas) {
+        boolean hasMore = true;
+        while (hasMore) {
             final int current = currentPage;
             Boolean next = PromotionService.inOneBatch(() -> forReading().execute(status -> {
                 Page<ProductEntity> chunk = productRepository.findByStatus(ProductStatus.ACTIVE,
@@ -242,7 +242,7 @@ public class CatalogWarmer {
                 chunk.forEach(pricingService::repriceFor);
                 return chunk.hasNext();
             }));
-            hayMas = Boolean.TRUE.equals(next);
+            hasMore = Boolean.TRUE.equals(next);
             currentPage++;
         }
     }

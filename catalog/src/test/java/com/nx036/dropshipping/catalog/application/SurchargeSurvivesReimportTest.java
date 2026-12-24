@@ -56,10 +56,10 @@ class SurchargeSurvivesReimportTest {
         // cambiar el recargo desde el bulk, que es una vía legítima.
         ProductEntity p = new ProductEntity();
         p.setSurchargePct(new BigDecimal("50.000"));
-        BulkProductDtoIn fila = rowWithoutSurcharge();
-        fila.setSurchargePct(new BigDecimal("20.000"));
+        BulkProductDtoIn row = rowWithoutSurcharge();
+        row.setSurchargePct(new BigDecimal("20.000"));
 
-        BulkProductFields.applySurcharge(p, fila);
+        BulkProductFields.applySurcharge(p, row);
 
         assertThat(p.getSurchargePct()).isEqualByComparingTo("20.000");
     }
@@ -69,10 +69,10 @@ class SurchargeSurvivesReimportTest {
     void anExplicitZeroErasesTheSurcharge() {
         ProductEntity p = new ProductEntity();
         p.setSurchargePct(new BigDecimal("50.000"));
-        BulkProductDtoIn fila = rowWithoutSurcharge();
-        fila.setSurchargePct(BigDecimal.ZERO);
+        BulkProductDtoIn row = rowWithoutSurcharge();
+        row.setSurchargePct(BigDecimal.ZERO);
 
-        BulkProductFields.applySurcharge(p, fila);
+        BulkProductFields.applySurcharge(p, row);
 
         assertThat(p.getSurchargePct()).isEqualByComparingTo("0");
     }
@@ -88,11 +88,11 @@ class SurchargeSurvivesReimportTest {
     @DisplayName("un JSON viejo con el recargo en yuanes se convierte a porcentaje contra su base")
     void theOldAmountIsConverted() {
         ProductEntity p = new ProductEntity();
-        BulkProductDtoIn fila = rowWithoutSurcharge();
-        fila.setPrice(new BigDecimal("8.00"));
-        fila.setSurchargeCny(new BigDecimal("2.00"));
+        BulkProductDtoIn row = rowWithoutSurcharge();
+        row.setPrice(new BigDecimal("8.00"));
+        row.setSurchargeCny(new BigDecimal("2.00"));
 
-        BulkProductFields.applySurcharge(p, fila);
+        BulkProductFields.applySurcharge(p, row);
 
         assertThat(p.getSurchargePct()).isEqualByComparingTo("25.000");
     }
@@ -105,10 +105,10 @@ class SurchargeSurvivesReimportTest {
         // porque la conversión se rendía al no encontrar precio con el que dividir.
         ProductEntity p = new ProductEntity();
         p.setSurchargePct(new BigDecimal("50.000"));
-        BulkProductDtoIn fila = rowWithoutSurcharge();
-        fila.setSurchargeCny(BigDecimal.ZERO);
+        BulkProductDtoIn row = rowWithoutSurcharge();
+        row.setSurchargeCny(BigDecimal.ZERO);
 
-        BulkProductFields.applySurcharge(p, fila);
+        BulkProductFields.applySurcharge(p, row);
 
         assertThat(p.getSurchargePct()).isEqualByComparingTo("0");
     }
@@ -119,12 +119,12 @@ class SurchargeSurvivesReimportTest {
         // EL control de la conversión: un JSON de transición puede traer ambos, y el que vale es el
         // nuevo. Si mandara el viejo, corregir el recargo desde el panel y reexportar lo desharía.
         ProductEntity p = new ProductEntity();
-        BulkProductDtoIn fila = rowWithoutSurcharge();
-        fila.setPrice(new BigDecimal("8.00"));
-        fila.setSurchargeCny(new BigDecimal("2.00"));
-        fila.setSurchargePct(new BigDecimal("10.000"));
+        BulkProductDtoIn row = rowWithoutSurcharge();
+        row.setPrice(new BigDecimal("8.00"));
+        row.setSurchargeCny(new BigDecimal("2.00"));
+        row.setSurchargePct(new BigDecimal("10.000"));
 
-        BulkProductFields.applySurcharge(p, fila);
+        BulkProductFields.applySurcharge(p, row);
 
         assertThat(p.getSurchargePct()).isEqualByComparingTo("10.000");
     }

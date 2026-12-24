@@ -44,8 +44,8 @@ public final class VariantMeasures {
             product.setWidthMm(packageBox.widthMm());
             product.setHeightMm(packageBox.heightMm());
         }
-        for (AdminMeasuresDtoIn.VariantData fila : rows) {
-            escribe(byId.get(fila.id()), fila);
+        for (AdminMeasuresDtoIn.VariantData row : rows) {
+            escribe(byId.get(row.id()), row);
         }
         if (!rows.isEmpty()) {
             recalculateProductWeight(product);
@@ -60,14 +60,14 @@ public final class VariantMeasures {
     }
 
     private static void checkRows(List<AdminMeasuresDtoIn.VariantData> rows, Set<UUID> ofProduct) {
-        Set<UUID> vistas = new HashSet<>();
-        for (AdminMeasuresDtoIn.VariantData fila : rows) {
-            if (!ofProduct.contains(fila.id()) || !vistas.add(fila.id())) {
-                throw error(ErrorCode.VARIANT_NOT_OF_PRODUCT, "variante: " + fila.id());
+        Set<UUID> views = new HashSet<>();
+        for (AdminMeasuresDtoIn.VariantData row : rows) {
+            if (!ofProduct.contains(row.id()) || !views.add(row.id())) {
+                throw error(ErrorCode.VARIANT_NOT_OF_PRODUCT, "variante: " + row.id());
             }
-            if (!between(fila.weightGrams(), MAX_WEIGHT_GRAMS) || !emptyOrValid(fila.lengthMm())
-                    || !emptyOrValid(fila.widthMm()) || !emptyOrValid(fila.heightMm())) {
-                throw error(ErrorCode.MEASURES_OUT_OF_RANGE, "variante: " + fila);
+            if (!between(row.weightGrams(), MAX_WEIGHT_GRAMS) || !emptyOrValid(row.lengthMm())
+                    || !emptyOrValid(row.widthMm()) || !emptyOrValid(row.heightMm())) {
+                throw error(ErrorCode.MEASURES_OUT_OF_RANGE, "variante: " + row);
             }
         }
     }
@@ -76,15 +76,15 @@ public final class VariantMeasures {
      * El peso va al campo que MANDA al cotizar ({@link ProductWeight#unitGrams}): el del paquete si la
      * variante lo tiene y, si no, el neto. Escribir siempre el neto dejaría el cambio sin efecto y sin error.
      */
-    private static void escribe(ProductVariantEntity variant, AdminMeasuresDtoIn.VariantData fila) {
+    private static void escribe(ProductVariantEntity variant, AdminMeasuresDtoIn.VariantData row) {
         if (variant.getPackageWeightGrams() != null && variant.getPackageWeightGrams() > 0) {
-            variant.setPackageWeightGrams(fila.weightGrams());
+            variant.setPackageWeightGrams(row.weightGrams());
         } else {
-            variant.setWeightGrams(fila.weightGrams());
+            variant.setWeightGrams(row.weightGrams());
         }
-        variant.setLengthMm(fila.lengthMm());
-        variant.setWidthMm(fila.widthMm());
-        variant.setHeightMm(fila.heightMm());
+        variant.setLengthMm(row.lengthMm());
+        variant.setWidthMm(row.widthMm());
+        variant.setHeightMm(row.heightMm());
     }
 
     /** El peso del producto es el de su variante activa más ligera, el «desde» de la ficha. */
@@ -98,11 +98,11 @@ public final class VariantMeasures {
         return measure == null || between(measure, MAX_MEASURE_MM);
     }
 
-    private static boolean between(Integer valor, int max) {
-        return valor != null && valor >= 1 && valor <= max;
+    private static boolean between(Integer value, int max) {
+        return value != null && value >= 1 && value <= max;
     }
 
-    private static BaseException error(ErrorCode codeText, String dato) {
-        return new ArgumentException(codeText).withDetail(List.of(dato));
+    private static BaseException error(ErrorCode codeText, String datum) {
+        return new ArgumentException(codeText).withDetail(List.of(datum));
     }
 }
