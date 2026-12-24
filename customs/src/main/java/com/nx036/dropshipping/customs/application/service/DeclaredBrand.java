@@ -49,9 +49,9 @@ public final class DeclaredBrand {
             this.valor = valor;
         }
 
-        static boolean esGenerica(String minusculas) {
+        static boolean isGeneric(String lowerCased) {
             for (GenericBrand value : values()) {
-                if (value.valor.equals(minusculas)) {
+                if (value.valor.equals(lowerCased)) {
                     return true;
                 }
             }
@@ -73,7 +73,7 @@ public final class DeclaredBrand {
             return NO_BRAND;
         }
         String cleanedOne = catalogBrand.trim();
-        if (hasIdeograms(cleanedOne) || GenericBrand.esGenerica(cleanedOne.toLowerCase())) {
+        if (hasIdeograms(cleanedOne) || GenericBrand.isGeneric(cleanedOne.toLowerCase())) {
             return NO_BRAND;
         }
         return cleanedOne;

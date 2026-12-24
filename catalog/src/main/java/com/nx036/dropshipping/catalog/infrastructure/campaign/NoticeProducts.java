@@ -28,21 +28,21 @@ public final class NoticeProducts {
      * vacíos.
      */
     @SuppressWarnings("unchecked")
-    public static List<Map<String, Object>> deNovedades(List<Map<String, Object>> categorias) {
+    public static List<Map<String, Object>> ofNewArrivals(List<Map<String, Object>> categories) {
         List<Map<String, Object>> groups = new ArrayList<>();
-        if (categorias == null) {
+        if (categories == null) {
             return groups;
         }
-        for (Map<String, Object> category : categorias) {
+        for (Map<String, Object> category : categories) {
             if (groups.size() >= MAX_GROUPS) {
                 break;
             }
             List<Map<String, Object>> products = new ArrayList<>();
             Object origen = category.get("products");
-            if (origen instanceof List<?> lista) {
-                for (Object o : lista) {
+            if (origen instanceof List<?> list) {
+                for (Object o : list) {
                     Map<String, Object> p = (Map<String, Object>) o;
-                    anade(products, (String) p.get("slug"), (String) p.get("title"), (String) p.get("image"),
+                    add(products, (String) p.get("slug"), (String) p.get("title"), (String) p.get("image"),
                             (String) p.get("price"));
                 }
             }
@@ -60,21 +60,21 @@ public final class NoticeProducts {
 
     /** Un único grupo, sin nombre ni categoría, con los productos vistos; vacío si ninguno tiene slug. */
     public static List<Map<String, Object>> fromViewed(List<ProductSummaryView> products) {
-        List<Map<String, Object>> lista = new ArrayList<>();
+        List<Map<String, Object>> list = new ArrayList<>();
         if (products != null) {
             for (ProductSummaryView p : products) {
-                anade(lista, p.slug(), p.title(), p.mainImage(), p.displayFormatted());
+                add(list, p.slug(), p.title(), p.mainImage(), p.displayFormatted());
             }
         }
-        if (lista.isEmpty()) {
+        if (list.isEmpty()) {
             return List.of();
         }
         Map<String, Object> group = new LinkedHashMap<>();
-        group.put("products", lista);
+        group.put("products", list);
         return List.of(group);
     }
 
-    private static void anade(List<Map<String, Object>> destination, String slug, String title, String image,
+    private static void add(List<Map<String, Object>> destination, String slug, String title, String image,
             String price) {
         if (slug == null || slug.isBlank()) {
             return;

@@ -176,7 +176,7 @@ public final class CustomsDataCheck {
 
     /** Título en inglés declarado: la traducción {@code en} del catálogo. */
     private static String englishName(ProductEntity product) {
-        return tituloTraducido(product, "en");
+        return translatedTitle(product, "en");
     }
 
     /**
@@ -184,20 +184,20 @@ public final class CustomsDataCheck {
      * {@code title_zh}. En ambos casos tiene que llevar ideogramas de verdad.
      */
     private static String chineseName(ProductEntity product) {
-        String traducido = tituloTraducido(product, "zh");
-        if (hasIdeograms(traducido)) {
-            return traducido;
+        String translated = translatedTitle(product, "zh");
+        if (hasIdeograms(translated)) {
+            return translated;
         }
         return product.getTitleZh();
     }
 
-    private static String tituloTraducido(ProductEntity product, String language) {
+    private static String translatedTitle(ProductEntity product, String language) {
         if (product.getTranslations() == null) {
             return null;
         }
-        for (ProductTranslationEntity traduccion : product.getTranslations()) {
-            if (language.equalsIgnoreCase(traduccion.getLanguage()) && !isBlankValue(traduccion.getTitle())) {
-                return traduccion.getTitle();
+        for (ProductTranslationEntity translation : product.getTranslations()) {
+            if (language.equalsIgnoreCase(translation.getLanguage()) && !isBlankValue(translation.getTitle())) {
+                return translation.getTitle();
             }
         }
         return null;

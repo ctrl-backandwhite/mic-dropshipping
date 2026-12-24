@@ -18,8 +18,8 @@ class CanonicalOptionKeysTest {
     @Test
     @DisplayName("las dos que se vieron en la báscula tienen término canónico")
     void theWeightAndDimensionKeys() {
-        assertThat(VariantAxis.canonicoDe("尺码")).contains("Talla");
-        assertThat(VariantAxis.canonicoDe("颜色")).contains("Color");
+        assertThat(VariantAxis.canonicalOf("尺码")).contains("Talla");
+        assertThat(VariantAxis.canonicalOf("颜色")).contains("Color");
     }
 
     /**
@@ -29,7 +29,7 @@ class CanonicalOptionKeysTest {
     @Test
     @DisplayName("lo desconocido no se pierde, se devuelve vacío para que quien llama lo conserve")
     void unknownValuesAreNotLost() {
-        assertThat(VariantAxis.canonicoDe("材质成分")).isEmpty();
-        assertThat(VariantAxis.canonicoDe("Talla")).as("un término ya canónico no se recanoniza").isEmpty();
+        assertThat(VariantAxis.canonicalOf("材质成分")).isEmpty();
+        assertThat(VariantAxis.canonicalOf("Talla")).as("un término ya canónico no se recanoniza").isEmpty();
     }
 }

@@ -122,7 +122,7 @@ class CustomsRegulationIT extends BaseIntegration {
      * Regla aduanera del país con todos los recargos comerciales a cero, para que el importe resultante sea
      * exclusivamente el derecho temporal y se pueda comparar al céntimo.
      */
-    private void seedRule(String pais, String allowance, String allowanceCurrency, String entitlement,
+    private void seedRule(String country, String allowance, String allowanceCurrency, String entitlement,
             String dutyCurrency) {
         jdbcTemplate.update(
                 "INSERT INTO country_customs_rule (id, country_code, tax_mode, de_minimis_amount, "
@@ -131,7 +131,7 @@ class CustomsRegulationIT extends BaseIntegration {
                         + "per_article_fee_amount, per_article_fee_currency, active) "
                         + "VALUES (gen_random_uuid(), ?, 'DDP', CAST(? AS numeric), ?, 'SURCHARGE', 0, 0, 0, 0, 0, "
                         + "CAST(? AS numeric), ?, true)",
-                pais, allowance, allowanceCurrency, entitlement, dutyCurrency);
+                country, allowance, allowanceCurrency, entitlement, dutyCurrency);
     }
 
     /** Fija los topes del canal de transporte (0 = sin tope) sobre el bean real del contexto. */
@@ -163,23 +163,23 @@ class CustomsRegulationIT extends BaseIntegration {
     }
 
     /** Valor intrínseco del pedido: lo que el cliente paga por los bienes, sin envío ni impuestos. */
-    private static int intrinsicValue(List<Line> lineas) {
+    private static int intrinsicValue(List<Line> lines) {
         int total = 0;
-        for (Line linea : lineas) {
-            total += linea.quantity() * linea.unitPriceCents();
+        for (Line line : lines) {
+            total += line.quantity() * line.unitPriceCents();
         }
         return total;
     }
 
     /** Valoración aduanera completa del pedido: reparte en bultos y aplica la regla del país. */
-    private CustomsValuation evaluate(String pais, List<Line> lineas) {
-        List<DutyParcel> parcels = dutyLines.parcelsOf(lineas);
-        return valuation.valuate(pais, intrinsicValue(lineas), 0, parcels);
+    private CustomsValuation evaluate(String country, List<Line> lines) {
+        List<DutyParcel> parcels = dutyLines.parcelsOf(lines);
+        return valuation.valuate(country, intrinsicValue(lines), 0, parcels);
     }
 
     /** Solo el derecho arancelario, en céntimos (el resto de recargos está sembrado a cero). */
-    private int dutyOf(String pais, List<Line> lineas) {
-        return evaluate(pais, lineas).handlingFeeCents();
+    private int dutyOf(String country, List<Line> lines) {
+        return evaluate(country, lines).handlingFeeCents();
     }
 
     /* ==================== La unidad de cobro: la línea de declaración ==================== */
@@ -554,9 +554,9 @@ class CustomsRegulationIT extends BaseIntegration {
     /* ==================== Destinos SIN franquicia (v153) ==================== */
 
     /** Marca el país como destino sin franquicia y con la política de rechazo, igual que hace la v153. */
-    private void markWithoutAllowance(String pais) {
+    private void markWithoutAllowance(String country) {
         jdbcTemplate.update("UPDATE country_customs_rule SET de_minimis_applies = false, "
-                + "over_threshold_policy = 'BLOCK' WHERE country_code = ?", pais);
+                + "over_threshold_policy = 'BLOCK' WHERE country_code = ?", country);
     }
 
     /**

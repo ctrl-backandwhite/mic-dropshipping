@@ -248,7 +248,7 @@ class Cov04YunExpressQuoteTest {
                 .registrationRmb(new BigDecimal("18.00")).pricePerKgRmb(new BigDecimal("69.00")).minGrams(0)
                 .stepGrams(0).deviationRmb(BigDecimal.ZERO).channelName("Ropa").minDays(4).maxDays(14).active(true)
                 .build();
-        when(rates.canalesDe(YUN_NAME, "ES")).thenReturn(List.of("FZZXR"));
+        when(rates.channelsOf(YUN_NAME, "ES")).thenReturn(List.of("FZZXR"));
         when(rates.rateFor(YUN_NAME, "FZZXR", "ES", 250)).thenReturn(Optional.of(fila));
         when(rates.freightRmb(YUN_NAME, "FZZXR", "ES", 250)).thenReturn(Optional.of(new BigDecimal("35.25")));
         YunExpressFulfillmentService withTable = new YunExpressFulfillmentService(zoneRepository, client,

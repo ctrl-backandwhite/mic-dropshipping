@@ -78,7 +78,7 @@ class TrendScoreIT {
     }
 
     /** Producto activo con la valoración dada. Devuelve su id. */
-    private UUID producto(String name, BigDecimal rating, String status) {
+    private UUID product(String name, BigDecimal rating, String status) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO product (id, external_id, source, slug, title_zh, status, category_id,
@@ -90,7 +90,7 @@ class TrendScoreIT {
     }
 
     /** Pedido con una línea, en el estado y la antigüedad dados. */
-    private void pedido(UUID productId, int unidades, String status, int daysAgo) {
+    private void pedido(UUID productId, int units, String status, int daysAgo) {
         UUID order = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO customer_order (id, order_number, user_id, shipping_address_id, status,
@@ -102,21 +102,21 @@ class TrendScoreIT {
                 INSERT INTO order_item (id, order_id, product_id, quantity, unit_price_cents, cost_cents,
                                         line_total_cents)
                 VALUES (?, ?, ?, ?, 100, 50, ?)
-                """, UUID.randomUUID(), order, productId, unidades, unidades * 100);
+                """, UUID.randomUUID(), order, productId, units, units * 100);
     }
 
-    private BigDecimal scoreDe(UUID productId) {
+    private BigDecimal scoreOf(UUID productId) {
         return jdbc.queryForObject("SELECT trend_score FROM product WHERE id = ?", BigDecimal.class, productId);
     }
 
     @Test
     @DisplayName("qué cuenta como venta: no lo cancelado, no lo reembolsado, no lo viejo")
     void whatCountsAsASale() {
-        UUID cancelled = producto("cancelado", BigDecimal.ZERO, "ACTIVE");
-        UUID refunded = producto("reembolsado", BigDecimal.ZERO, "ACTIVE");
-        UUID old = producto("antiguo", BigDecimal.ZERO, "ACTIVE");
-        UUID atTheEdge = producto("borde", BigDecimal.ZERO, "ACTIVE");
-        UUID empty = producto("vacio", BigDecimal.ZERO, "ACTIVE");
+        UUID cancelled = product("cancelado", BigDecimal.ZERO, "ACTIVE");
+        UUID refunded = product("reembolsado", BigDecimal.ZERO, "ACTIVE");
+        UUID old = product("antiguo", BigDecimal.ZERO, "ACTIVE");
+        UUID atTheEdge = product("borde", BigDecimal.ZERO, "ACTIVE");
+        UUID empty = product("vacio", BigDecimal.ZERO, "ACTIVE");
         pedido(cancelled, 25, "CANCELLED", 2);
         pedido(refunded, 25, "REFUNDED", 2);
         pedido(old, 25, "DELIVERED", 40);
@@ -127,23 +127,23 @@ class TrendScoreIT {
         // Un pedido cancelado o reembolsado no es una venta: contarlo pondría en «Tendencia ahora» algo
         // que nadie se quedó. Y una venta de hace 40 días tampoco, o la sección se congelaría igual que
         // estaba antes del arreglo.
-        assertThat(scoreDe(cancelled)).isEqualByComparingTo("0");
-        assertThat(scoreDe(refunded)).isEqualByComparingTo("0");
-        assertThat(scoreDe(old)).isEqualByComparingTo("0");
-        assertThat(scoreDe(empty)).isEqualByComparingTo("0");
+        assertThat(scoreOf(cancelled)).isEqualByComparingTo("0");
+        assertThat(scoreOf(refunded)).isEqualByComparingTo("0");
+        assertThat(scoreOf(old)).isEqualByComparingTo("0");
+        assertThat(scoreOf(empty)).isEqualByComparingTo("0");
         // Valor límite por el otro lado: 29 días SÍ entra.
-        assertThat(scoreDe(atTheEdge)).isGreaterThan(BigDecimal.ZERO);
+        assertThat(scoreOf(atTheEdge)).isGreaterThan(BigDecimal.ZERO);
     }
 
     @Test
     @DisplayName("cómo se pondera: las ventas mandan, saturan y se suman entre pedidos")
     void howItIsWeighted() {
-        UUID sells = producto("vende", new BigDecimal("3.0"), "ACTIVE");
-        UUID onlyStars = producto("estrellas", new BigDecimal("5.0"), "ACTIVE");
-        UUID much = producto("mucho", BigDecimal.ZERO, "ACTIVE");
-        UUID veryMuch = producto("muchisimo", BigDecimal.ZERO, "ACTIVE");
-        UUID one = producto("uno", BigDecimal.ZERO, "ACTIVE");
-        UUID chunked = producto("troceado", BigDecimal.ZERO, "ACTIVE");
+        UUID sells = product("vende", new BigDecimal("3.0"), "ACTIVE");
+        UUID onlyStars = product("estrellas", new BigDecimal("5.0"), "ACTIVE");
+        UUID much = product("mucho", BigDecimal.ZERO, "ACTIVE");
+        UUID veryMuch = product("muchisimo", BigDecimal.ZERO, "ACTIVE");
+        UUID one = product("uno", BigDecimal.ZERO, "ACTIVE");
+        UUID chunked = product("troceado", BigDecimal.ZERO, "ACTIVE");
         pedido(sells, 20, "DELIVERED", 3);
         pedido(much, 25, "DELIVERED", 1);
         pedido(veryMuch, 5000, "DELIVERED", 1);
@@ -155,37 +155,37 @@ class TrendScoreIT {
 
         // Vender gana a estar bien valorado: es la razón de ser del cambio. Antes encabezaba la sección
         // quien tenía el dato de 1688, no quien vendía.
-        assertThat(scoreDe(sells)).isGreaterThan(scoreDe(onlyStars));
+        assertThat(scoreOf(sells)).isGreaterThan(scoreOf(onlyStars));
         // Sin tope, un único pedido mayorista dejaría al resto del catálogo pegado al cero para siempre.
-        assertThat(scoreDe(much)).isEqualByComparingTo(scoreDe(veryMuch));
+        assertThat(scoreOf(much)).isEqualByComparingTo(scoreOf(veryMuch));
         // Diez unidades en un pedido o repartidas en dos: la demanda es la misma.
-        assertThat(scoreDe(chunked)).isEqualByComparingTo(scoreDe(one));
+        assertThat(scoreOf(chunked)).isEqualByComparingTo(scoreOf(one));
     }
 
     @Test
     @DisplayName("no toca los inactivos y recalcular dos veces da lo mismo")
     void scopeAndIdempotency() {
-        UUID inactive = producto("inactivo", new BigDecimal("5.0"), "DRAFT");
-        UUID steady = producto("estable", new BigDecimal("4.0"), "ACTIVE");
+        UUID inactive = product("inactivo", new BigDecimal("5.0"), "DRAFT");
+        UUID steady = product("estable", new BigDecimal("4.0"), "ACTIVE");
         jdbc.update("UPDATE product SET trend_score = 0.9999 WHERE id = ?", inactive);
         pedido(steady, 7, "DELIVERED", 5);
 
         trendScoreService.recompute();
-        BigDecimal first = scoreDe(steady);
+        BigDecimal first = scoreOf(steady);
         trendScoreService.recompute();
 
         // Un inactivo no compite en el escaparate: se le deja lo que tuviera.
-        assertThat(scoreDe(inactive)).isEqualByComparingTo("0.9999");
+        assertThat(scoreOf(inactive)).isEqualByComparingTo("0.9999");
         // El barrido corre cada noche sobre el catálogo entero: si cada pasada moviera los valores, el
         // orden del escaparate cambiaría solo, sin que nadie hubiera comprado nada.
-        assertThat(scoreDe(steady)).isEqualByComparingTo(first);
+        assertThat(scoreOf(steady)).isEqualByComparingTo(first);
     }
 
     @Test
     @DisplayName("devuelve cuántos productos DISTINTOS tienen ventas, no cuántos pedidos hay")
     void countsProductsNotOrders() {
-        UUID a = producto("a", BigDecimal.ZERO, "ACTIVE");
-        UUID b = producto("b", BigDecimal.ZERO, "ACTIVE");
+        UUID a = product("a", BigDecimal.ZERO, "ACTIVE");
+        UUID b = product("b", BigDecimal.ZERO, "ACTIVE");
         pedido(a, 1, "DELIVERED", 1);
         pedido(a, 1, "DELIVERED", 2);
         pedido(b, 1, "DELIVERED", 3);

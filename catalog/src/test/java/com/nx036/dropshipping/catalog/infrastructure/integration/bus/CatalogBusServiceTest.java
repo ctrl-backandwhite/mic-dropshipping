@@ -36,12 +36,12 @@ import static org.mockito.Mockito.verify;
 class CatalogBusServiceTest {
 
     private EventPublisher publicador;
-    private CatalogoBusService servicio;
+    private CatalogBusPublisher servicio;
 
     @BeforeEach
     void setUp() {
         publicador = mock(EventPublisher.class);
-        servicio = new CatalogoBusService(publicador);
+        servicio = new CatalogBusPublisher(publicador);
     }
 
     @Test
@@ -50,7 +50,7 @@ class CatalogBusServiceTest {
         // Sin esta cabecera el catálogo saldría por el broker de la tienda, donde no lo espera nadie.
         servicio.publishCertified(ficha());
 
-        assertThat(cabeceras(BusEvent.CERTIFIED_PRODUCT)).containsEntry(OutboxDispatcher.DESTINATION_HEADER,
+        assertThat(headers(BusEvent.CERTIFIED_PRODUCT)).containsEntry(OutboxDispatcher.DESTINATION_HEADER,
                 OutboxDispatcher.BUS_DESTINATION);
     }
 
@@ -119,7 +119,7 @@ class CatalogBusServiceTest {
     void categoryGoesToTheBus() {
         servicio.publishCategory(category());
 
-        assertThat(cabeceras(BusEvent.CATEGORIA_PUBLICADA)).containsEntry(OutboxDispatcher.DESTINATION_HEADER,
+        assertThat(headers(BusEvent.CATEGORIA_PUBLICADA)).containsEntry(OutboxDispatcher.DESTINATION_HEADER,
                 OutboxDispatcher.BUS_DESTINATION);
     }
 
@@ -160,8 +160,8 @@ class CatalogBusServiceTest {
         // de preproducción.
         //
         // Y de la raíz hacia abajo porque cada una necesita que su madre exista antes.
-        CategoryEntity raiz = CategoryEntity.builder().slug("moda").active(true).build();
-        CategoryEntity media = CategoryEntity.builder().slug("moda-calzado").parent(raiz).active(true).build();
+        CategoryEntity root = CategoryEntity.builder().slug("moda").active(true).build();
+        CategoryEntity media = CategoryEntity.builder().slug("moda-calzado").parent(root).active(true).build();
         CategoryEntity sheetPage = CategoryEntity.builder().slug("moda-cal-30").parent(media).active(true).build();
 
         servicio.publishCategoryWithAncestors(sheetPage);
@@ -193,7 +193,7 @@ class CatalogBusServiceTest {
     }
 
     /** Las cabeceras con las que se ha encolado el evento del tema indicado. */
-    private Map<String, String> cabeceras(String topic) {
+    private Map<String, String> headers(String topic) {
         ArgumentCaptor<Map<String, String>> captor = ArgumentCaptor.captor();
         verify(publicador).publish(eq(topic), anyString(), anyString(), anyString(), any(), captor.capture());
         return captor.getValue();

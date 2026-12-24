@@ -12,31 +12,31 @@ class ShipmentPhaseTest {
 
     @Test
     void thePhaseOnlyMovesForward() {
-        assertThat(ShipmentPhase.avanza(ShipmentPhase.EN_REPARTO, ShipmentPhase.EN_ADUANA))
+        assertThat(ShipmentPhase.advances(ShipmentPhase.EN_REPARTO, ShipmentPhase.EN_ADUANA))
                 .isEqualTo(ShipmentPhase.EN_REPARTO);
-        assertThat(ShipmentPhase.avanza(ShipmentPhase.EN_ADUANA, ShipmentPhase.EN_REPARTO))
+        assertThat(ShipmentPhase.advances(ShipmentPhase.EN_ADUANA, ShipmentPhase.EN_REPARTO))
                 .isEqualTo(ShipmentPhase.EN_REPARTO);
-        assertThat(ShipmentPhase.avanza(null, ShipmentPhase.EN_TRANSITO)).isEqualTo(ShipmentPhase.EN_TRANSITO);
-        assertThat(ShipmentPhase.avanza(ShipmentPhase.EN_TRANSITO, null)).isEqualTo(ShipmentPhase.EN_TRANSITO);
+        assertThat(ShipmentPhase.advances(null, ShipmentPhase.EN_TRANSITO)).isEqualTo(ShipmentPhase.EN_TRANSITO);
+        assertThat(ShipmentPhase.advances(ShipmentPhase.EN_TRANSITO, null)).isEqualTo(ShipmentPhase.EN_TRANSITO);
     }
 
     @Test
     void anIncidentCanArriveAtAnyPointAndClosesWhenTheJourneyContinues() {
-        assertThat(ShipmentPhase.avanza(ShipmentPhase.EN_REPARTO, ShipmentPhase.INCIDENCIA))
+        assertThat(ShipmentPhase.advances(ShipmentPhase.EN_REPARTO, ShipmentPhase.INCIDENCIA))
                 .isEqualTo(ShipmentPhase.INCIDENCIA);
-        assertThat(ShipmentPhase.avanza(ShipmentPhase.INCIDENCIA, ShipmentPhase.EN_TRANSITO))
+        assertThat(ShipmentPhase.advances(ShipmentPhase.INCIDENCIA, ShipmentPhase.EN_TRANSITO))
                 .isEqualTo(ShipmentPhase.EN_TRANSITO);
     }
 
     @Test
     void aDeliveredOrReturnedParcelNoLongerChanges() {
-        assertThat(ShipmentPhase.avanza(ShipmentPhase.ENTREGADO, ShipmentPhase.DEVUELTO))
+        assertThat(ShipmentPhase.advances(ShipmentPhase.ENTREGADO, ShipmentPhase.DEVUELTO))
                 .isEqualTo(ShipmentPhase.ENTREGADO);
-        assertThat(ShipmentPhase.avanza(ShipmentPhase.ENTREGADO, ShipmentPhase.EN_ALMACEN))
+        assertThat(ShipmentPhase.advances(ShipmentPhase.ENTREGADO, ShipmentPhase.EN_ALMACEN))
                 .isEqualTo(ShipmentPhase.ENTREGADO);
-        assertThat(ShipmentPhase.avanza(ShipmentPhase.DEVUELTO, ShipmentPhase.EN_REPARTO))
+        assertThat(ShipmentPhase.advances(ShipmentPhase.DEVUELTO, ShipmentPhase.EN_REPARTO))
                 .isEqualTo(ShipmentPhase.DEVUELTO);
-        assertThat(ShipmentPhase.avanza(ShipmentPhase.EN_REPARTO, ShipmentPhase.DEVUELTO))
+        assertThat(ShipmentPhase.advances(ShipmentPhase.EN_REPARTO, ShipmentPhase.DEVUELTO))
                 .isEqualTo(ShipmentPhase.DEVUELTO);
     }
 
@@ -54,7 +54,7 @@ class ShipmentPhaseTest {
 
     @Test
     void theBuyerIsOnlyNotifiedOfPhasesNotCoveredByTheOrderNotice() {
-        assertThat(Arrays.stream(ShipmentPhase.values()).filter(ShipmentPhase::avisaAlComprador))
+        assertThat(Arrays.stream(ShipmentPhase.values()).filter(ShipmentPhase::notifiesBuyer))
                 .containsExactly(ShipmentPhase.EN_REPARTO, ShipmentPhase.INCIDENCIA, ShipmentPhase.DEVUELTO);
         assertThat(ShipmentPhase.ENTREGADO.eventType()).isEqualTo("ORDER_DELIVERED");
         assertThat(ShipmentPhase.EN_TRANSITO.eventType()).isEqualTo("ORDER_SHIPPED");

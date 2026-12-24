@@ -66,13 +66,13 @@ class Cov09YunExpressClientTest {
         server.createContext(TOKEN_PATH, ex -> {
             requestedTokens.incrementAndGet();
             registrar(ex);
-            Reply r = siguiente(tokenScript,
+            Reply r = next(tokenScript,
                     new Reply(200, "{\"accessToken\":\"tok-" + requestedTokens.get() + "\",\"expiresIn\":7200}"));
             respond(ex, r);
         });
         server.createContext(BUSINESS_PATH, ex -> {
             registrar(ex);
-            respond(ex, siguiente(dash, new Reply(200, "{\"success\":true}")));
+            respond(ex, next(dash, new Reply(200, "{\"success\":true}")));
         });
         server.start();
 
@@ -97,7 +97,7 @@ class Cov09YunExpressClientTest {
         received.add(new RequestData(ex.getRequestMethod(), ex.getRequestURI().toString(), headers, body));
     }
 
-    private static Reply siguiente(Deque<Reply> cola, Reply byDefault) {
+    private static Reply next(Deque<Reply> cola, Reply byDefault) {
         return cola.isEmpty() ? byDefault : (cola.size() == 1 ? cola.peek() : cola.poll());
     }
 

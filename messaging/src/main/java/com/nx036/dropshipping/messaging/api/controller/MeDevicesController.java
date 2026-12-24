@@ -29,20 +29,20 @@ public class MeDevicesController implements MeDevicesApi {
     @Override
     public ResponseEntity<Void> register(Authentication auth, DeviceRegistrationDtoIn body, String appVersion) {
         String token = body.getToken().trim();
-        if (esTokenDeExpo(token)) {
+        if (isExpoToken(token)) {
             // Los testigos de Expo no sirven para FCM: aceptarlos dejaría una fila a la que nunca llega nada.
             throw new ArgumentException(MessagingErrorCode.PUSH_TOKEN_INVALID);
         }
-        devices.registra(UUID.fromString(auth.getName()), token, body.getPlatform(), versionDe(appVersion));
+        devices.register(UUID.fromString(auth.getName()), token, body.getPlatform(), versionOf(appVersion));
         return ResponseEntity.noContent().build();
     }
 
-    private static boolean esTokenDeExpo(String token) {
+    private static boolean isExpoToken(String token) {
         return token.startsWith("ExponentPushToken[") || token.startsWith("ExpoPushToken[");
     }
 
     /** El versionCode de la cabecera, o {@code null} si falta, no es un entero o es negativo. */
-    private static Integer versionDe(String header) {
+    private static Integer versionOf(String header) {
         if (header == null) {
             return null;
         }
@@ -56,7 +56,7 @@ public class MeDevicesController implements MeDevicesApi {
 
     @Override
     public ResponseEntity<Void> unregister(Authentication auth, String token) {
-        devices.olvida(UUID.fromString(auth.getName()), token);
+        devices.forget(UUID.fromString(auth.getName()), token);
         return ResponseEntity.noContent().build();
     }
 }

@@ -170,7 +170,7 @@ class WalletFlowIT extends BaseIntegration {
     void chargingOneCentMoreThanTheBalanceIsRejected() {
         seedBalance(customerId, 7_325L);
 
-        peticion(HttpMethod.POST, String.format(ADMIN_ADJUST, customerId), adminToken,
+        request(HttpMethod.POST, String.format(ADMIN_ADJUST, customerId), adminToken,
                 Map.of(AMOUNT_FIELD, -7_326L, DESCRIPTION_FIELD, "un céntimo de más", CLAVE_IDEM, "borde-1"), null)
                 .expectStatus().isEqualTo(UNPROCESSABLE);
 
@@ -278,9 +278,9 @@ class WalletFlowIT extends BaseIntegration {
 
         List<Callable<Integer>> attempts = new ArrayList<>();
         for (int i = 0; i < 2; i++) {
-            final String clave = "retirada-simultanea-" + i;
-            attempts.add(() -> peticion(HttpMethod.POST, String.format(ADMIN_ADJUST, customerId), adminToken,
-                    Map.of(AMOUNT_FIELD, -5_000L, DESCRIPTION_FIELD, "retirada total", CLAVE_IDEM, clave), null)
+            final String key = "retirada-simultanea-" + i;
+            attempts.add(() -> request(HttpMethod.POST, String.format(ADMIN_ADJUST, customerId), adminToken,
+                    Map.of(AMOUNT_FIELD, -5_000L, DESCRIPTION_FIELD, "retirada total", CLAVE_IDEM, key), null)
                     .expectBody().returnResult().getStatus().value());
         }
 
@@ -381,15 +381,15 @@ class WalletFlowIT extends BaseIntegration {
                 .isEqualByComparingTo("10.00");
 
         // 100,00 MXN / 17,00 = 5,8824 USD → 588 céntimos. Se muestra en MXN pero se liquida en USD.
-        Map<String, Object> enPesos = json(HttpMethod.POST, ME_RECHARGE, customerToken,
+        Map<String, Object> inPesos = json(HttpMethod.POST, ME_RECHARGE, customerToken,
                 Map.of("method", CARD_METHOD, DISPLAY_CURRENCY, "MXN", DISPLAY_AMOUNT, new BigDecimal("100.00")), 200);
-        assertThat(number(enPesos, AMOUNT_USD_FIELD)).isEqualTo(588L);
-        assertThat(String.valueOf(enPesos.get("chargeCurrency"))).as("cualquier otra divisa liquida en USD")
+        assertThat(number(inPesos, AMOUNT_USD_FIELD)).isEqualTo(588L);
+        assertThat(String.valueOf(inPesos.get("chargeCurrency"))).as("cualquier otra divisa liquida en USD")
                 .isEqualTo("USD");
-        assertThat(settledAmount(paymentId(enPesos))).isEqualByComparingTo("5.88");
+        assertThat(settledAmount(paymentId(inPesos))).isEqualByComparingTo("5.88");
 
         json(HttpMethod.POST, String.format(ME_CONFIRM_MOCK, paymentId(enEuros)), customerToken, null, 200);
-        json(HttpMethod.POST, String.format(ME_CONFIRM_MOCK, paymentId(enPesos)), customerToken, null, 200);
+        json(HttpMethod.POST, String.format(ME_CONFIRM_MOCK, paymentId(inPesos)), customerToken, null, 200);
         assertThat(balanceOverHttp(customerToken)).as("1111 + 588, sin arrastrar redondeos").isEqualTo(1_699L);
     }
 
@@ -397,7 +397,7 @@ class WalletFlowIT extends BaseIntegration {
     @Test
     @DisplayName("una recarga por debajo del mínimo de un dólar se rechaza")
     void topUpBelowMinimumIsRejected() {
-        peticion(HttpMethod.POST, ME_RECHARGE, customerToken,
+        request(HttpMethod.POST, ME_RECHARGE, customerToken,
                 Map.of("method", CARD_METHOD, DISPLAY_CURRENCY, "USD", DISPLAY_AMOUNT, new BigDecimal("0.99")), null)
                 .expectStatus().isEqualTo(UNPROCESSABLE);
 
@@ -408,7 +408,7 @@ class WalletFlowIT extends BaseIntegration {
     @Test
     @DisplayName("una recarga por encima del tope se rechaza")
     void topUpAboveCapIsRejected() {
-        peticion(HttpMethod.POST, ME_RECHARGE, customerToken,
+        request(HttpMethod.POST, ME_RECHARGE, customerToken,
                 Map.of("method", CARD_METHOD, DISPLAY_CURRENCY, "USD", DISPLAY_AMOUNT, new BigDecimal("2000000")), null)
                 .expectStatus().isBadRequest();
 
@@ -450,7 +450,7 @@ class WalletFlowIT extends BaseIntegration {
     void zeroAmountAdjustmentIsRejected() {
         seedBalance(customerId, 1_000L);
 
-        peticion(HttpMethod.POST, String.format(ADMIN_ADJUST, customerId), adminToken,
+        request(HttpMethod.POST, String.format(ADMIN_ADJUST, customerId), adminToken,
                 Map.of(AMOUNT_FIELD, 0L, DESCRIPTION_FIELD, "nada", CLAVE_IDEM, "aj-cero"), null).expectStatus()
                 .isEqualTo(UNPROCESSABLE);
 
@@ -467,7 +467,7 @@ class WalletFlowIT extends BaseIntegration {
         Map<String, Object> body = new HashMap<>();
         body.put(AMOUNT_FIELD, 500L);
         body.put(DESCRIPTION_FIELD, "   ");
-        peticion(HttpMethod.POST, String.format(ADMIN_ADJUST, customerId), adminToken, body, null).expectStatus()
+        request(HttpMethod.POST, String.format(ADMIN_ADJUST, customerId), adminToken, body, null).expectStatus()
                 .isBadRequest();
 
         assertThat(balanceInDb(customerId)).isEqualTo(1_000L);
@@ -478,9 +478,9 @@ class WalletFlowIT extends BaseIntegration {
     @Test
     @DisplayName("un alta manual de importe cero o negativo se rechaza")
     void manualDepositOfNonPositiveAmountIsRejected() {
-        peticion(HttpMethod.POST, String.format(ADMIN_TOPUP, customerId), adminToken,
+        request(HttpMethod.POST, String.format(ADMIN_TOPUP, customerId), adminToken,
                 Map.of(AMOUNT_FIELD, 0L, DESCRIPTION_FIELD, "cero"), null).expectStatus().isBadRequest();
-        peticion(HttpMethod.POST, String.format(ADMIN_TOPUP, customerId), adminToken,
+        request(HttpMethod.POST, String.format(ADMIN_TOPUP, customerId), adminToken,
                 Map.of(AMOUNT_FIELD, -100L, DESCRIPTION_FIELD, "negativo"), null).expectStatus().isBadRequest();
 
         assertThat(balanceInDb(customerId)).isZero();
@@ -570,12 +570,12 @@ class WalletFlowIT extends BaseIntegration {
         seedBalance(intruderId, 100L);
 
         // Las palancas de dinero del panel son exclusivas del administrador.
-        peticion(HttpMethod.POST, String.format(ADMIN_TOPUP, customerId), intruderToken,
+        request(HttpMethod.POST, String.format(ADMIN_TOPUP, customerId), intruderToken,
                 Map.of(AMOUNT_FIELD, 100_000L, DESCRIPTION_FIELD, "me regalo saldo"), null).expectStatus()
                 .isForbidden();
-        peticion(HttpMethod.POST, String.format(ADMIN_ADJUST, customerId), intruderToken,
+        request(HttpMethod.POST, String.format(ADMIN_ADJUST, customerId), intruderToken,
                 Map.of(AMOUNT_FIELD, -5_000L, DESCRIPTION_FIELD, "te vacío"), null).expectStatus().isForbidden();
-        peticion(HttpMethod.GET, String.format(ADMIN_DETAIL, customerId), intruderToken, null, null).expectStatus()
+        request(HttpMethod.GET, String.format(ADMIN_DETAIL, customerId), intruderToken, null, null).expectStatus()
                 .isForbidden();
 
         // Cada uno ve SU saldo, nunca el del otro.
@@ -608,10 +608,10 @@ class WalletFlowIT extends BaseIntegration {
     @Test
     @DisplayName("el extracto de quien no tiene wallet va vacío y no la crea")
     void theStatementOfAUserWithoutWalletDoesNotCreateIt() {
-        Map<String, Object> pagina = json(HttpMethod.GET, ME_WALLET_TX, customerToken, null, 200);
+        Map<String, Object> currentPage = json(HttpMethod.GET, ME_WALLET_TX, customerToken, null, 200);
 
-        assertThat((List<?>) pagina.get("items")).isEmpty();
-        assertThat(number(pagina, "totalElements")).isZero();
+        assertThat((List<?>) currentPage.get("items")).isEmpty();
+        assertThat(number(currentPage, "totalElements")).isZero();
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM wallet WHERE user_id = ?", Long.class, customerId))
                 .as("consultar el extracto no abre monedero").isZero();
     }
@@ -670,22 +670,22 @@ class WalletFlowIT extends BaseIntegration {
      * serializada añadiría una dependencia del formato de fecha que no aporta nada.
      */
     private List<Map<String, Object>> movementsOldestFirst(String token) {
-        Map<String, Object> pagina = json(HttpMethod.GET, ME_WALLET_TX, token, null, 200);
+        Map<String, Object> currentPage = json(HttpMethod.GET, ME_WALLET_TX, token, null, 200);
         @SuppressWarnings("unchecked")
-        List<Map<String, Object>> items = (List<Map<String, Object>>) pagina.get("items");
+        List<Map<String, Object>> items = (List<Map<String, Object>>) currentPage.get("items");
         List<Map<String, Object>> sorted = new ArrayList<>(items);
         Collections.reverse(sorted);
         return sorted;
     }
 
-    private Map<String, Object> adminCredit(UUID userId, long centimos, String reason, String clave) {
+    private Map<String, Object> adminCredit(UUID userId, long centimos, String reason, String key) {
         return json(HttpMethod.POST, String.format(ADMIN_TOPUP, userId), adminToken,
-                Map.of(AMOUNT_FIELD, centimos, DESCRIPTION_FIELD, reason, CLAVE_IDEM, clave), 200);
+                Map.of(AMOUNT_FIELD, centimos, DESCRIPTION_FIELD, reason, CLAVE_IDEM, key), 200);
     }
 
-    private Map<String, Object> adminAdjustment(UUID userId, long centimos, String reason, String clave) {
+    private Map<String, Object> adminAdjustment(UUID userId, long centimos, String reason, String key) {
         return json(HttpMethod.POST, String.format(ADMIN_ADJUST, userId), adminToken,
-                Map.of(AMOUNT_FIELD, centimos, DESCRIPTION_FIELD, reason, CLAVE_IDEM, clave), 200);
+                Map.of(AMOUNT_FIELD, centimos, DESCRIPTION_FIELD, reason, CLAVE_IDEM, key), 200);
     }
 
     /** Inicia una recarga en USD por el importe canónico indicado (en céntimos). */
@@ -720,11 +720,11 @@ class WalletFlowIT extends BaseIntegration {
 
     private Map<String, Object> json(HttpMethod method, String uri, String token, Object body, int expectedStatus,
             String idempotencyKey) {
-        return peticion(method, uri, token, body, idempotencyKey).expectStatus().isEqualTo(expectedStatus)
+        return request(method, uri, token, body, idempotencyKey).expectStatus().isEqualTo(expectedStatus)
                 .expectBody(JSON).returnResult().getResponseBody();
     }
 
-    private WebTestClient.ResponseSpec peticion(HttpMethod method, String uri, String token, Object body,
+    private WebTestClient.ResponseSpec request(HttpMethod method, String uri, String token, Object body,
             String idempotencyKey) {
         WebTestClient.RequestBodySpec spec = client.method(method).uri(uri).contentType(MediaType.APPLICATION_JSON);
         if (token != null) {

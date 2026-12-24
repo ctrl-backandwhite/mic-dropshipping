@@ -188,7 +188,7 @@ public final class BulkProductFields {
         // lo que PRE ya validó, pero una carga manual puede traer cualquier cosa.
         if (r.getStockCountries() != null) {
             p.getStockCountries().clear();
-            p.getStockCountries().addAll(ProductCountries.normaliza(r.getStockCountries()));
+            p.getStockCountries().addAll(ProductCountries.normalize(r.getStockCountries()));
         }
         if (has(r.getVideoUrl())) {
             // cambiarVideoUrl y no setVideoUrl: si la dirección es otra, deja el vídeo en cola para
@@ -337,7 +337,7 @@ public final class BulkProductFields {
      * vieja: nulo aporta cero en el cálculo y significa «nadie ha fijado recargo aquí».
      */
     public static void applySurcharge(ProductEntity p, BulkProductDtoIn r) {
-        BigDecimal pct = surchargePctDe(r);
+        BigDecimal pct = surchargePctOf(r);
         if (pct != null) {
             p.setSurchargePct(pct);
         }
@@ -367,7 +367,7 @@ public final class BulkProductFields {
      * <p>Devuelve nulo cuando la fila no habla del recargo: entonces no se toca lo que hubiera. Ausente
      * NO es cero — poner cero borraría en silencio el recargo que alguien fijó a mano en el panel.
      */
-    private static BigDecimal surchargePctDe(BulkProductDtoIn r) {
+    private static BigDecimal surchargePctOf(BulkProductDtoIn r) {
         if (r.getSurchargePct() != null) {
             return r.getSurchargePct();
         }
@@ -557,7 +557,7 @@ public final class BulkProductFields {
                 // Y se hace al ENTRAR, no al pintar: en la vista dejaría al buscador, al export y al
                 // bus viendo el texto viejo.
                 String text = CanonicalSize.forTarget(vv.getValueZh(), language)
-                        .orElseGet(() -> TranslatedText.normaliza(e.getValue(), language));
+                        .orElseGet(() -> TranslatedText.normalize(e.getValue(), language));
                 vv.getTranslations().add(VariantValueTranslationEntity.builder().variantValue(vv).language(language)
                         .value(text).build());
             }

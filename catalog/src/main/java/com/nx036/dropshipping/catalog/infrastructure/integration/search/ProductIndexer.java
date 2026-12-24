@@ -208,13 +208,13 @@ public class ProductIndexer {
      *         lista, «lo que falta» sería todo el catálogo y esto se convertiría en un reindexado).
      */
     public int completeMissing() {
-        Set<String> alreadyThere = idsEnElIndice();
+        Set<String> alreadyThere = idsInIndex();
         if (alreadyThere == null) {
             return -1;
         }
         List<UUID> ids = reading.execute(status -> productRepository.findAllIds());
         int placed = 0;
-        int fallados = 0;
+        int failed = 0;
         for (UUID id : Objects.requireNonNullElse(ids, List.<UUID>of())) {
             if (alreadyThere.contains(id.toString())) {
                 continue;
@@ -222,11 +222,11 @@ public class ProductIndexer {
             if (indexOne(id)) {
                 placed++;
             } else {
-                fallados++;
+                failed++;
             }
         }
-        if (fallados > 0) {
-            log.error("::> [COMPLETAR] {} productos NO se pudieron indexar en '{}' (ver errores arriba)", fallados,
+        if (failed > 0) {
+            log.error("::> [COMPLETAR] {} productos NO se pudieron indexar en '{}' (ver errores arriba)", failed,
                     index);
         }
         log.info("::> [COMPLETAR] {} productos añadidos a '{}' ({} ya estaban; sin purgar)", placed, index,
@@ -243,13 +243,13 @@ public class ProductIndexer {
      *
      * @return los ids, o {@code null} si el índice no se pudo leer (que no es lo mismo que vacío).
      */
-    private Set<String> idsEnElIndice() {
+    private Set<String> idsInIndex() {
         Set<String> ids = new HashSet<>();
         List<String> from = null;
         try {
             while (true) {
                 final List<String> cursor = from;
-                SearchResponse<Map> pagina = client.search(s -> {
+                SearchResponse<Map> currentPage = client.search(s -> {
                     s.index(index).size(PAGINA_DE_IDS).query(q -> q.matchAll(m -> m)).source(src -> src.fetch(false))
                             .sort(srt -> srt.field(f -> f.field("id").order(SortOrder.Asc)));
                     if (cursor != null) {
@@ -257,7 +257,7 @@ public class ProductIndexer {
                     }
                     return s;
                 }, Map.class);
-                List<Hit<Map>> hits = pagina.hits().hits();
+                List<Hit<Map>> hits = currentPage.hits().hits();
                 if (hits.isEmpty()) {
                     break;
                 }
@@ -303,7 +303,7 @@ public class ProductIndexer {
      * {@code ReindexTransactionBoundariesIT}.
      */
     private boolean indexOne(UUID productId) {
-        Map<String, Object> doc = reading.execute(status -> construyeDoc(productId));
+        Map<String, Object> doc = reading.execute(status -> buildDoc(productId));
         if (doc == null) {
             return false;
         }
@@ -324,7 +324,7 @@ public class ProductIndexer {
      * Arma el documento de un producto. Corre SIEMPRE dentro de {@link #reading}: recorre colecciones
      * perezosas y fuera de sesión reventaría. Devuelve {@code null} si el producto ya no existe.
      */
-    private Map<String, Object> construyeDoc(UUID productId) {
+    private Map<String, Object> buildDoc(UUID productId) {
         ProductEntity p = productRepository.findWithDetailsById(productId).orElse(null);
         if (p == null)
             return null;
@@ -344,14 +344,14 @@ public class ProductIndexer {
         // falda cuya descripción dice "combina con botas" no es un resultado de "botas"); solo se rastrean
         // en el segundo intento, cuando el título/atributo/variante no ha encontrado nada.
         StringBuilder descriptions = new StringBuilder();
-        String tituloChino = null;
+        String chineseTitle = null;
         for (ProductTranslationEntity t : p.getTranslations()) {
             // El chino tiene su propio campo con analizador `cjk`, así que no pasa por normalizeLang.
             // Antes se descartaba aquí y `titleZh` se llenaba solo desde la columna de origen: como esa
             // columna guarda español en la mayoría de las referencias, el buscador en chino veía 868
             // productos de los 5.292 traducidos, y teclear el nombre chino de un artículo no lo encontraba.
             if ("zh".equalsIgnoreCase(t.getLanguage()) && esChino(t.getTitle())) {
-                tituloChino = t.getTitle();
+                chineseTitle = t.getTitle();
             }
             String lang = normalizeLang(t.getLanguage());
             if (lang == null) {
@@ -365,7 +365,7 @@ public class ProductIndexer {
         // lleva ideogramas. Indexar texto español en un campo con analizador `cjk` —que no conoce las
         // palabras vacías del español— convertía cada "de", "con" o "para" en ~4.300 coincidencias con
         // peso 3: buscar "Blazer de" devolvía 4.368 resultados con el blazer buscado en tercer lugar.
-        doc.put("titleZh", tituloChino != null ? tituloChino : (esChino(p.getTitleZh()) ? p.getTitleZh() : null));
+        doc.put("titleZh", chineseTitle != null ? chineseTitle : (esChino(p.getTitleZh()) ? p.getTitleZh() : null));
         doc.put("descAll", descriptions.toString());
         // Atributos y variantes: son el otro sitio donde el usuario espera acertar ("Botas de nieve" vive
         // en un atributo del proveedor, "rojo"/"talla 38" en las variantes). Se indexan aplanados porque a
@@ -402,12 +402,12 @@ public class ProductIndexer {
         // Las fotos de la DESCRIPCION no cuentan: el escaparate filtra por `hasImage` para no enseñar
         // productos cuya imagen no renderiza, y un producto cuya unica foto espejada fuese un cartel
         // de la descripcion saldria en el listado sin una sola foto de galeria que enseñar.
-        List<ProductImageEntity> deGaleria = p.getImages().stream().filter(i -> !"DETAIL".equalsIgnoreCase(i.getRole()))
-                .toList();
-        boolean hasMirroredImage = deGaleria.stream().anyMatch(i -> i.getCdnUrl() != null);
+        List<ProductImageEntity> fromGallery = p.getImages().stream()
+                .filter(i -> !"DETAIL".equalsIgnoreCase(i.getRole())).toList();
+        boolean hasMirroredImage = fromGallery.stream().anyMatch(i -> i.getCdnUrl() != null);
         doc.put("hasImage", hasMirroredImage);
-        if (!deGaleria.isEmpty()) {
-            ProductImageEntity img = deGaleria.get(0);
+        if (!fromGallery.isEmpty()) {
+            ProductImageEntity img = fromGallery.get(0);
             doc.put("mainImage", img.getCdnUrl() != null ? img.getCdnUrl() : img.getSourceUrl());
         }
         return doc;

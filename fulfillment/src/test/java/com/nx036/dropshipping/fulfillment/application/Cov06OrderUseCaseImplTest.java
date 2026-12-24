@@ -199,7 +199,7 @@ class Cov06OrderUseCaseImplTest {
     @Test
     void walletCheckoutChargesTheTotalAndLeavesTheOrderPaid() {
         UUID userId = UUID.randomUUID();
-        ProductEntity product = producto("12.50");
+        ProductEntity product = product("12.50");
         prepareCatalog(product, "12.50");
         when(userRepository.findById(userId)).thenReturn(Optional.of(user("comprador@x.com", "es")));
 
@@ -222,7 +222,7 @@ class Cov06OrderUseCaseImplTest {
     @Test
     void cardCheckoutDoesNotChargeTheWallet() {
         UUID userId = UUID.randomUUID();
-        ProductEntity product = producto("12.50");
+        ProductEntity product = product("12.50");
         prepareCatalog(product, "12.50");
         when(userRepository.findById(userId)).thenReturn(Optional.of(user("comprador@x.com", "es")));
 
@@ -248,7 +248,7 @@ class Cov06OrderUseCaseImplTest {
     void retryingTheSameCartReusesTheOrderAndDoesNotDuplicateNotices() {
         UUID userId = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();
-        ProductEntity product = producto("12.50");
+        ProductEntity product = product("12.50");
         Order existing = Order.builder().id(orderId).orderNumber("NX-1").status(OrderStatus.PENDING).currency("USD")
                 .subtotalCents(1250).totalCents(1250).items(new ArrayList<>()).build();
         CustomerOrderEntity entity = new CustomerOrderEntity();
@@ -270,7 +270,7 @@ class Cov06OrderUseCaseImplTest {
     @Test
     void checkoutStampsTheIdempotencyKeyOnTheNewOrder() {
         UUID userId = UUID.randomUUID();
-        ProductEntity product = producto("12.50");
+        ProductEntity product = product("12.50");
         prepareCatalog(product, "12.50");
         CustomerOrderEntity entity = new CustomerOrderEntity();
         when(orderEntityRepository.findById(any())).thenReturn(Optional.of(entity));
@@ -289,7 +289,7 @@ class Cov06OrderUseCaseImplTest {
     @Test
     void theAffiliateCommissionIsComputedOnTheProductWithoutShippingOrTax() {
         UUID userId = UUID.randomUUID();
-        ProductEntity product = producto("100.00");
+        ProductEntity product = product("100.00");
         prepareCatalog(product, "100.00");
         when(referralProgram.referralDiscountCents(userId, 10000L)).thenReturn(1000L);
         when(router.quote(any(), any(ShippingCarrier.ParcelSpec.class), anyList()))
@@ -322,7 +322,7 @@ class Cov06OrderUseCaseImplTest {
     @Test
     void checkoutFromASavedAddressCopiesTheHouseNumberAndItsEmail() {
         UUID userId = UUID.randomUUID();
-        ProductEntity product = producto("12.50");
+        ProductEntity product = product("12.50");
         prepareCatalog(product, "12.50");
         UserEntity account = user("cuenta@x.com", "es");
         account.setId(userId);
@@ -345,7 +345,7 @@ class Cov06OrderUseCaseImplTest {
     @Test
     void aSavedAddressWithoutEmailUsesTheBuyerAccountEmail() {
         UUID userId = UUID.randomUUID();
-        ProductEntity product = producto("12.50");
+        ProductEntity product = product("12.50");
         prepareCatalog(product, "12.50");
         UserEntity account = user("cuenta@x.com", "es");
         account.setId(userId);
@@ -407,7 +407,7 @@ class Cov06OrderUseCaseImplTest {
      */
     @Test
     void anOutOfRangeQuantityPerLineIsRejected() {
-        ProductEntity product = producto("10.00");
+        ProductEntity product = product("10.00");
         CreateOrderRequest cero = orderOf(product.getId(), 0);
         CreateOrderRequest overflowing = orderOf(product.getId(), 100_001);
 
@@ -430,8 +430,8 @@ class Cov06OrderUseCaseImplTest {
      */
     @Test
     void theLineFreezesTheVariantPhotoBeforeTheProductPhoto() {
-        ProductEntity product = producto("10.00");
-        product.setImages(new ArrayList<>(List.of(imagen("https://1688/producto.jpg"))));
+        ProductEntity product = product("10.00");
+        product.setImages(new ArrayList<>(List.of(image("https://1688/producto.jpg"))));
         ProductVariantEntity variant = ProductVariantEntity.builder().product(product).sku("V1")
                 .price(new BigDecimal("10.00")).active(true).imageCdnUrl("https://cdn/variante.jpg")
                 .imageSourceUrl("https://1688/variante.jpg").build();
@@ -448,8 +448,8 @@ class Cov06OrderUseCaseImplTest {
     /** Sin variante (o sin foto en ella) se congela la primera imagen del producto. */
     @Test
     void withoutVariantTheFirstProductImageIsFrozen() {
-        ProductEntity product = producto("10.00");
-        product.setImages(new ArrayList<>(List.of(imagen("https://1688/producto.jpg"))));
+        ProductEntity product = product("10.00");
+        product.setImages(new ArrayList<>(List.of(image("https://1688/producto.jpg"))));
         prepareCatalog(product, "10.00");
 
         Order order = useCase.createOrder(null, null, orderOf(product.getId(), 1));
@@ -464,9 +464,9 @@ class Cov06OrderUseCaseImplTest {
     @Test
     void theTitleIsFrozenInTheBuyerLanguage() {
         UUID userId = UUID.randomUUID();
-        ProductEntity product = producto("10.00");
+        ProductEntity product = product("10.00");
         product.setTranslations(new ArrayList<>(
-                List.of(traduccion(product, "en", "Blue jacket"), traduccion(product, "fr", "Veste bleue"))));
+                List.of(translation(product, "en", "Blue jacket"), translation(product, "fr", "Veste bleue"))));
         prepareCatalog(product, "10.00");
         when(userRepository.findById(userId)).thenReturn(Optional.of(user("fr@x.com", "fr")));
 
@@ -479,8 +479,8 @@ class Cov06OrderUseCaseImplTest {
     @Test
     void withoutTranslationInTheirLanguageTheTitleFallsBackToEnglish() {
         UUID userId = UUID.randomUUID();
-        ProductEntity product = producto("10.00");
-        product.setTranslations(new ArrayList<>(List.of(traduccion(product, "en", "Blue jacket"))));
+        ProductEntity product = product("10.00");
+        product.setTranslations(new ArrayList<>(List.of(translation(product, "en", "Blue jacket"))));
         prepareCatalog(product, "10.00");
         when(userRepository.findById(userId)).thenReturn(Optional.of(user("nl@x.com", "nl")));
 
@@ -492,7 +492,7 @@ class Cov06OrderUseCaseImplTest {
     /** Sin ninguna traducción queda el título chino: es lo único que hay, pero nunca se guarda vacío. */
     @Test
     void withoutAnyTranslationTheChineseTitleRemains() {
-        ProductEntity product = producto("10.00");
+        ProductEntity product = product("10.00");
         prepareCatalog(product, "10.00");
 
         Order order = useCase.createOrder(null, null, orderOf(product.getId(), 1));
@@ -517,14 +517,14 @@ class Cov06OrderUseCaseImplTest {
     @Test
     void deliveryCreditsTheOperatorCommission() {
         UUID id = UUID.randomUUID();
-        Order enCamino = Order.builder().id(id).status(OrderStatus.SHIPPED).build();
-        when(orderRepository.findById(id)).thenReturn(Optional.of(enCamino));
+        Order onTheWay = Order.builder().id(id).status(OrderStatus.SHIPPED).build();
+        when(orderRepository.findById(id)).thenReturn(Optional.of(onTheWay));
 
         useCase.deliverOrder(id);
 
-        assertThat(enCamino.getStatus()).isEqualTo(OrderStatus.DELIVERED);
-        assertThat(enCamino.getDeliveredAt()).isNotNull();
-        verify(operatorCommissionService).recordDelivery(enCamino);
+        assertThat(onTheWay.getStatus()).isEqualTo(OrderStatus.DELIVERED);
+        assertThat(onTheWay.getDeliveredAt()).isNotNull();
+        verify(operatorCommissionService).recordDelivery(onTheWay);
     }
 
     @Test
@@ -631,10 +631,10 @@ class Cov06OrderUseCaseImplTest {
         when(orderRepository.findById(primero)).thenReturn(Optional.of(a));
         when(orderRepository.findById(segundo)).thenReturn(Optional.of(b));
 
-        OrderUseCase.OrderPage pagina = useCase.pageAdminOrders(null, null, null, 0, 2);
+        OrderUseCase.OrderPage currentPage = useCase.pageAdminOrders(null, null, null, 0, 2);
 
-        assertThat(pagina.items()).containsExactly(a, b);
-        assertThat(pagina.total()).isEqualTo(57);
+        assertThat(currentPage.items()).containsExactly(a, b);
+        assertThat(currentPage.total()).isEqualTo(57);
         verify(orderRepository, never()).findAll();
     }
 
@@ -665,11 +665,11 @@ class Cov06OrderUseCaseImplTest {
         Order otherWithoutChannel = adminOrder("NX-3", null, null, OrderStatus.PAID, Instant.now().minusSeconds(120));
         when(orderRepository.findAll()).thenReturn(List.of(withoutChannel, withChannel, otherWithoutChannel));
 
-        OrderUseCase.OrderPage pagina = useCase.pageAdminOrders(null, null, null,
+        OrderUseCase.OrderPage currentPage = useCase.pageAdminOrders(null, null, null,
                 o -> o.getShippingChannelCode() == null, 0, 1);
 
-        assertThat(pagina.items()).containsExactly(withoutChannel);
-        assertThat(pagina.total()).as("el total es el del filtro completo, no el de la página").isEqualTo(2);
+        assertThat(currentPage.items()).containsExactly(withoutChannel);
+        assertThat(currentPage.total()).as("el total es el del filtro completo, no el de la página").isEqualTo(2);
         verify(orderSearchService, never()).pageIds(any(), any(), any(), anyInt(), anyInt());
     }
 
@@ -767,14 +767,14 @@ class Cov06OrderUseCaseImplTest {
         UUID id = UUID.randomUUID();
         OrderItem inTheirLanguage = OrderItem.builder().productId(UUID.randomUUID()).unitPriceCents(100)
                 .productTitles(Map.of("es", "Chaqueta", "en", "Jacket")).build();
-        OrderItem soloIngles = OrderItem.builder().productId(UUID.randomUUID()).unitPriceCents(200)
+        OrderItem englishOnly = OrderItem.builder().productId(UUID.randomUUID()).unitPriceCents(200)
                 .productTitles(Map.of("en", "Jacket")).build();
         OrderItem onlyFrozen = OrderItem.builder().productId(UUID.randomUUID()).unitPriceCents(300)
                 .titleSnapshot("Congelado").build();
-        OrderItem soloChino = OrderItem.builder().productId(UUID.randomUUID()).unitPriceCents(400)
+        OrderItem chineseOnly = OrderItem.builder().productId(UUID.randomUUID()).unitPriceCents(400)
                 .productTitleZh("蓝色外套").build();
         Order order = Order.builder().id(id).userId(UUID.randomUUID()).status(OrderStatus.PAID)
-                .items(new ArrayList<>(List.of(inTheirLanguage, soloIngles, onlyFrozen, soloChino))).build();
+                .items(new ArrayList<>(List.of(inTheirLanguage, englishOnly, onlyFrozen, chineseOnly))).build();
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
 
         Order detail = useCase.getMyOrderDetail(order.getUserId(), id, "ES");
@@ -878,8 +878,8 @@ class Cov06OrderUseCaseImplTest {
 
     /* ============================ «Mis pedidos» paginado ============================ */
 
-    private Order myOrder(UUID userId, String numero, OrderStatus status, String instant) {
-        return Order.builder().id(UUID.randomUUID()).userId(userId).orderNumber(numero).status(status)
+    private Order myOrder(UUID userId, String number, OrderStatus status, String instant) {
+        return Order.builder().id(UUID.randomUUID()).userId(userId).orderNumber(number).status(status)
                 .placedAt(Instant.parse(instant)).build();
     }
 
@@ -1018,13 +1018,13 @@ class Cov06OrderUseCaseImplTest {
         return new CheckoutTotalsService.CheckoutTotals(shippingCents, 0, shippingCents, 0, 0, customs);
     }
 
-    private static PricedAmount precio(String retail) {
+    private static PricedAmount price(String retail) {
         BigDecimal r = new BigDecimal(retail);
         return new PricedAmount(r, r, r, "USD", "$", null, null, BigDecimal.ZERO, r, BigDecimal.ZERO, BigDecimal.ZERO,
                 null, null, null);
     }
 
-    private static ProductEntity producto(String priceCny) {
+    private static ProductEntity product(String priceCny) {
         ProductEntity p = ProductEntity.builder().status(ProductStatus.ACTIVE).slug("chaqueta").titleZh("蓝色外套").moq(1)
                 .basePrice(new BigDecimal(priceCny)).images(new ArrayList<>()).translations(new ArrayList<>()).build();
         p.setId(UUID.randomUUID());
@@ -1033,14 +1033,14 @@ class Cov06OrderUseCaseImplTest {
 
     private void prepareCatalog(ProductEntity product, String retailUsd) {
         when(productRepository.findById(product.getId())).thenReturn(Optional.of(product));
-        when(pricingService.priceFor(any(), any(), anyInt(), any())).thenReturn(precio(retailUsd));
+        when(pricingService.priceFor(any(), any(), anyInt(), any())).thenReturn(price(retailUsd));
     }
 
-    private static ProductImageEntity imagen(String sourceUrl) {
+    private static ProductImageEntity image(String sourceUrl) {
         return ProductImageEntity.builder().sourceUrl(sourceUrl).position(0).build();
     }
 
-    private static ProductTranslationEntity traduccion(ProductEntity p, String lang, String title) {
+    private static ProductTranslationEntity translation(ProductEntity p, String lang, String title) {
         return ProductTranslationEntity.builder().product(p).language(lang).title(title).build();
     }
 
@@ -1052,8 +1052,8 @@ class Cov06OrderUseCaseImplTest {
         return u;
     }
 
-    private static AddressInput address(String pais) {
-        return new AddressInput("Ana Pérez", "555", "ana@x.com", "Calle 1", null, "Madrid", "M", "28001", pais);
+    private static AddressInput address(String country) {
+        return new AddressInput("Ana Pérez", "555", "ana@x.com", "Calle 1", null, "Madrid", "M", "28001", country);
     }
 
     private static CreateOrderRequest orderOf(UUID productId, int quantity) {
@@ -1072,9 +1072,9 @@ class Cov06OrderUseCaseImplTest {
         return req;
     }
 
-    private static Order adminOrder(String numero, String external, String recipient, OrderStatus status,
+    private static Order adminOrder(String number, String external, String recipient, OrderStatus status,
             Instant date) {
-        return Order.builder().id(UUID.randomUUID()).orderNumber(numero).externalOrderId(external)
+        return Order.builder().id(UUID.randomUUID()).orderNumber(number).externalOrderId(external)
                 .shippingFullName(recipient).status(status).placedAt(date).items(new ArrayList<>()).build();
     }
 }

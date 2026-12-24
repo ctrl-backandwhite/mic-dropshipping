@@ -20,8 +20,8 @@ public final class SupplierImage {
         if (url == null) {
             return false;
         }
-        String minuscula = url.toLowerCase(Locale.ROOT);
-        return DOMAINS.stream().anyMatch(minuscula::contains);
+        String lowerCased = url.toLowerCase(Locale.ROOT);
+        return DOMAINS.stream().anyMatch(lowerCased::contains);
     }
 
     /** La dirección si es nuestra; nada si es del proveedor. */

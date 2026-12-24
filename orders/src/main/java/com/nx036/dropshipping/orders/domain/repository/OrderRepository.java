@@ -69,7 +69,7 @@ public interface OrderRepository extends BaseRepository<Order, Order, UUID> {
      * mucho {@code max}. Lo usa la caducidad de pedidos sin pagar: por lotes acotados y por el índice
      * parcial de los estados sin pagar, nunca con un {@code findAll()}.
      */
-    List<UUID> findIdsByStatusInAndCreatedAtBefore(Collection<OrderStatus> statuses, Instant limite, int max);
+    List<UUID> findIdsByStatusInAndCreatedAtBefore(Collection<OrderStatus> statuses, Instant limit, int max);
 
     /**
      * De esos pedidos, los que alguna vez movieron dinero: un pago cobrado o reembolsado, o un movimiento del

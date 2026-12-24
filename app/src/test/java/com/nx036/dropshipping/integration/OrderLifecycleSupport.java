@@ -134,20 +134,20 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
     }
 
     /** Cobertura del transportista para el destino: sin fila, el checkout rechaza el país. */
-    protected void enableShipping(String pais, int baseCents) {
+    protected void enableShipping(String country, int baseCents) {
         jdbcTemplate.update(
                 "INSERT INTO carrier_shipping_zone (id, carrier, country_code, country_name, zone,"
                         + " base_cents, per_kg_cents, eta_min_days, eta_max_days, enabled, created_at)"
                         + " VALUES (?, 'YUNEXPRESS', ?, ?, 'EU', ?, 0, 8, 18, true, now())",
-                UUID.randomUUID(), pais, "Pais de prueba", baseCents);
+                UUID.randomUUID(), country, "Pais de prueba", baseCents);
     }
 
     /** Tasa nacional del destino. Se lee sin caché, así que basta con insertarla. */
-    protected void setVat(String pais, int bps) {
+    protected void setVat(String country, int bps) {
         jdbcTemplate.update(
                 "INSERT INTO country_tax_rate (id, country_code, label, rate_bps, active,"
                         + " created_at, updated_at) VALUES (?, ?, 'IVA', ?, true, now(), now())",
-                UUID.randomUUID(), pais, bps);
+                UUID.randomUUID(), country, bps);
     }
 
     /** Producto ACTIVO con proveedor (para la cola de compras), traducción y una variante comprable. */
@@ -219,7 +219,7 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
         return userId;
     }
 
-    protected String tokenDe(UUID userId, String role) {
+    protected String tokenOf(UUID userId, String role) {
         return jwt.userToken(userId, emailOf(userId), role);
     }
 
@@ -235,7 +235,7 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
         return jdbcTemplate.queryForObject("SELECT status FROM customer_order WHERE id = ?", String.class, orderId);
     }
 
-    protected int totalDe(UUID orderId) {
+    protected int totalOf(UUID orderId) {
         Integer total = jdbcTemplate.queryForObject("SELECT total_cents FROM customer_order WHERE id = ?",
                 Integer.class, orderId);
         return total == null ? 0 : total;
@@ -269,8 +269,8 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
      * Checkout del comprador. {@code metodo} = WALLET cobra en el acto y deja el pedido PAID; cualquier
      * otro (CARD/PAYPAL) lo deja PENDING a la espera del pago externo.
      */
-    protected Map<String, Object> checkout(UUID userId, UUID productId, int quantity, String method, String claveIdem) {
-        return checkout(userId, productId, null, quantity, method, claveIdem);
+    protected Map<String, Object> checkout(UUID userId, UUID productId, int quantity, String method, String idemKey) {
+        return checkout(userId, productId, null, quantity, method, idemKey);
     }
 
     /**
@@ -279,8 +279,8 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
      * que es la única forma de observar si el inventario se mueve.
      */
     protected Map<String, Object> checkout(UUID userId, UUID productId, UUID variantId, int quantity, String method,
-            String claveIdem) {
-        return requestCheckout(userId, productId, variantId, quantity, method, claveIdem).expectStatus().isCreated()
+            String idemKey) {
+        return requestCheckout(userId, productId, variantId, quantity, method, idemKey).expectStatus().isCreated()
                 .expectBody(MAP).returnResult().getResponseBody();
     }
 
@@ -291,7 +291,7 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
     }
 
     private WebTestClient.ResponseSpec requestCheckout(UUID userId, UUID productId, UUID variantId, int quantity,
-            String method, String claveIdem) {
+            String method, String idemKey) {
         Map<String, Object> address = new LinkedHashMap<>();
         address.put("fullName", "Cliente Ciclo");
         address.put("phone", "+34600000001");
@@ -302,40 +302,40 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
         address.put("postalCode", "28001");
         address.put("country", COUNTRY);
 
-        Map<String, Object> linea = new LinkedHashMap<>();
-        linea.put("productId", productId.toString());
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("productId", productId.toString());
         if (variantId != null) {
-            linea.put("variantId", variantId.toString());
+            line.put("variantId", variantId.toString());
         }
-        linea.put("quantity", quantity);
+        line.put("quantity", quantity);
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("shippingAddressInline", address);
-        body.put("items", List.of(linea));
+        body.put("items", List.of(line));
         body.put("paymentMethod", method);
 
-        return client.post().uri(CHECKOUT).header("Authorization", bearer(tokenDe(userId, "USER")))
+        return client.post().uri(CHECKOUT).header("Authorization", bearer(tokenOf(userId, "USER")))
                 .contentType(MediaType.APPLICATION_JSON).headers(h -> {
                     // Los endpoints de dinero EXIGEN la clave: identifica el INTENTO. Sin ella el
                     // servidor responde 400 en vez de abrir un segundo cobro. Clave nueva por
                     // llamada —cada petición es un intento distinto—; quien quiere un REENVÍO del
                     // mismo intento pasa la suya y se respeta.
                     {
-                        h.set("Idempotency-Key", claveIdem != null ? claveIdem : UUID.randomUUID().toString());
+                        h.set("Idempotency-Key", idemKey != null ? idemKey : UUID.randomUUID().toString());
                     }
                 }).bodyValue(body).exchange();
     }
 
     /** Pedido PAGADO con saldo, listo para recorrer el ciclo. Devuelve su id. */
     protected UUID paidOrder(UUID userId, UUID productId, int quantity) {
-        Map<String, Object> creado = checkout(userId, productId, quantity, "WALLET", null);
-        return UUID.fromString(String.valueOf(creado.get("id")));
+        Map<String, Object> created = checkout(userId, productId, quantity, "WALLET", null);
+        return UUID.fromString(String.valueOf(created.get("id")));
     }
 
     /** Pedido PAGADO comprando una VARIANTE concreta (para observar el inventario). Devuelve su id. */
     protected UUID paidOrderWithVariant(UUID userId, UUID productId, UUID variantId, int quantity) {
-        Map<String, Object> creado = checkout(userId, productId, variantId, quantity, "WALLET", null);
-        return UUID.fromString(String.valueOf(creado.get("id")));
+        Map<String, Object> created = checkout(userId, productId, variantId, quantity, "WALLET", null);
+        return UUID.fromString(String.valueOf(created.get("id")));
     }
 
     /** Variante sembrada del producto (solo hay una). */
@@ -345,7 +345,7 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
     }
 
     /** Stock declarado de una variante (informativo en dropshipping: no debería moverse nunca). */
-    protected int stockDe(UUID variantId) {
+    protected int stockOf(UUID variantId) {
         Integer stock = jdbcTemplate.queryForObject("SELECT stock FROM product_variant WHERE id = ?", Integer.class,
                 variantId);
         return stock == null ? 0 : stock;
@@ -353,8 +353,8 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
 
     /** Pedido creado pero SIN pagar (pago externo pendiente). Devuelve su id. */
     protected UUID unpaidOrder(UUID userId, UUID productId, int quantity) {
-        Map<String, Object> creado = checkout(userId, productId, quantity, "CARD", null);
-        return UUID.fromString(String.valueOf(creado.get("id")));
+        Map<String, Object> created = checkout(userId, productId, quantity, "CARD", null);
+        return UUID.fromString(String.valueOf(created.get("id")));
     }
 
     /** Transición del panel de administración. Devuelve el código HTTP tal cual para poder afirmarlo. */
@@ -373,7 +373,7 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
     /** Cancelación por el propio cliente; el dinero vuelve por donde vino. */
     protected int cancelAsCustomer(UUID userId, UUID orderId) {
         return client.post().uri("/api/me/orders/" + orderId + "/cancel")
-                .header("Authorization", bearer(tokenDe(userId, "USER"))).exchange().returnResult(Void.class)
+                .header("Authorization", bearer(tokenOf(userId, "USER"))).exchange().returnResult(Void.class)
                 .getStatus().value();
     }
 
@@ -390,9 +390,10 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
             steps.add("deliver");
         }
         for (String step : steps) {
-            int codigo = adminTransition(orderId, step, token);
-            if (codigo != 200) {
-                throw new IllegalStateException("No se pudo avanzar a " + status + " (" + step + " → " + codigo + ")");
+            int codeText = adminTransition(orderId, step, token);
+            if (codeText != 200) {
+                throw new IllegalStateException(
+                        "No se pudo avanzar a " + status + " (" + step + " → " + codeText + ")");
             }
         }
     }
@@ -415,18 +416,18 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
     protected Map<String, UUID> seedReferringAffiliate(UUID compradorId) {
         UUID affiliateUserId = createUser("USER");
         UUID affiliateId = UUID.randomUUID();
-        String codigo = "ref-" + affiliateId.toString().substring(0, 8);
+        String codeText = "ref-" + affiliateId.toString().substring(0, 8);
         jdbcTemplate.update(
                 "INSERT INTO affiliate (id, user_id, code, earnings_usd_cents, payout_usd_cents,"
                         + " referrals_count, active, status, payout_method, created_at, updated_at)"
                         + " VALUES (?, ?, ?, 0, 0, 0, true, 'ACTIVE', 'WALLET', now(), now())",
-                affiliateId, affiliateUserId, codigo);
+                affiliateId, affiliateUserId, codeText);
 
         UUID codeId = UUID.randomUUID();
         jdbcTemplate.update(
                 "INSERT INTO affiliate_referral_code (id, affiliate_id, code, label, active,"
                         + " clicks, created_at, updated_at) VALUES (?, ?, ?, 'Primary', true, 1, now(), now())",
-                codeId, affiliateId, codigo);
+                codeId, affiliateId, codeText);
 
         // Atribución viva: el clic apunta ya al comprador y no caduca durante la prueba.
         jdbcTemplate.update(

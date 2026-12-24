@@ -55,7 +55,7 @@ class ShipmentDeclarationPersistenceIT extends PersistenceITBase {
         return order.getId();
     }
 
-    private static OrderShipmentEntity bulto(UUID orderId, String waybill, Map<String, Object> declaration) {
+    private static OrderShipmentEntity parcel(UUID orderId, String waybill, Map<String, Object> declaration) {
         return OrderShipmentEntity.builder().orderId(orderId).sequenceNo(1).carrier("Standard Shipping")
                 .productCode("BPA").waybillNumber(waybill).trackingNumber(waybill).status("FORWARDED").weightGrams(500)
                 .declaredValueCents(1200).declaration(declaration).createdAt(Instant.now()).build();
@@ -70,25 +70,25 @@ class ShipmentDeclarationPersistenceIT extends PersistenceITBase {
         receptor.put("city", "Zaragoza");
         receptor.put("postalCode", "50001");
         receptor.put("addressLines", List.of("Calle Mayor 1"));
-        Map<String, Object> linea = new LinkedHashMap<>();
-        linea.put("nameEn", "Cotton T-shirt");
-        linea.put("nameLocal", "棉T恤");
-        linea.put("hsCode", "610910");
-        linea.put("quantity", 2);
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("nameEn", "Cotton T-shirt");
+        line.put("nameLocal", "棉T恤");
+        line.put("hsCode", "610910");
+        line.put("quantity", 2);
         // Identificadores de producto de la UE (desde el 1-nov-2026): sin migración, viajan dentro del jsonb.
-        linea.put("mpid", "NX036-1000019252366-6115376535433,NX036-1000019252366-6115376535434");
-        linea.put("nspid", "1688-1000019252366-7654321");
-        linea.put("spid", "4006381333931");
-        linea.put("salesUrl", "https://nx036.com/catalog/reloj-1000019252366");
+        line.put("mpid", "NX036-1000019252366-6115376535433,NX036-1000019252366-6115376535434");
+        line.put("nspid", "1688-1000019252366-7654321");
+        line.put("spid", "4006381333931");
+        line.put("salesUrl", "https://nx036.com/catalog/reloj-1000019252366");
         Map<String, Object> declaration = new LinkedHashMap<>();
         declaration.put("receiver", receptor);
-        declaration.put("lines", List.of(linea));
+        declaration.put("lines", List.of(line));
         return declaration;
     }
 
     @Test
     void theDeclarationIsStoredAndReadBackExactlyAsTransmitted() {
-        shipments.saveAndFlush(bulto(pedido("NX-DECL-1"), "WB-DECL-1", declaration()));
+        shipments.saveAndFlush(parcel(pedido("NX-DECL-1"), "WB-DECL-1", declaration()));
         em.clear(); // sin vaciar la sesión se leería el objeto en memoria, no lo que hay en la columna
 
         Optional<OrderShipmentEntity> reread = shipments.findByWaybillNumber("WB-DECL-1");
@@ -101,10 +101,10 @@ class ShipmentDeclarationPersistenceIT extends PersistenceITBase {
         assertThat(receptor).containsEntry("city", "Zaragoza").containsEntry("countryCode", "ES");
         assertThat(receptor.get("addressLines")).isEqualTo(List.of("Calle Mayor 1"));
         @SuppressWarnings("unchecked")
-        List<Map<String, Object>> lineas = (List<Map<String, Object>>) archived.get("lines");
+        List<Map<String, Object>> lines = (List<Map<String, Object>>) archived.get("lines");
         // Los ideogramas del CName tienen que llegar intactos: es el campo por el que el transportista
         // rechaza la guía si viene mal.
-        assertThat(lineas).singleElement().satisfies(l -> {
+        assertThat(lines).singleElement().satisfies(l -> {
             assertThat(l).containsEntry("hsCode", "610910").containsEntry("nameLocal", "棉T恤");
             assertThat(l).containsEntry("quantity", 2);
             // Si la aduana retiene el paquete, esta copia es lo que hay que poder mirar: qué PID salieron.
@@ -116,7 +116,7 @@ class ShipmentDeclarationPersistenceIT extends PersistenceITBase {
 
     @Test
     void aShipmentWithoutDeclarationIsStoredAnywayAndReadBackEmpty() {
-        shipments.saveAndFlush(bulto(pedido("NX-DECL-2"), "WB-DECL-2", null));
+        shipments.saveAndFlush(parcel(pedido("NX-DECL-2"), "WB-DECL-2", null));
         em.clear();
 
         Optional<OrderShipmentEntity> reread = shipments.findByWaybillNumber("WB-DECL-2");

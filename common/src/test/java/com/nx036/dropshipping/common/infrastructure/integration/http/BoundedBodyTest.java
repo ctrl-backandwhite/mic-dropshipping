@@ -67,14 +67,14 @@ class BoundedBodyTest {
 
     @Test
     void aHugeConfirmationIsCutAtTheCap() throws Exception {
-        HttpResponse<String> res = client.send(peticion("/grande"), BoundedBody.text(1_000, Duration.ofSeconds(5)));
+        HttpResponse<String> res = client.send(request("/grande"), BoundedBody.text(1_000, Duration.ofSeconds(5)));
 
         assertThat(res.body()).hasSize(1_000);
     }
 
     @Test
     void aFileOverTheCapIsRejectedInsteadOfBeingStoredTruncated() {
-        assertThatThrownBy(() -> client.send(peticion("/grande"), BoundedBody.fullBytes(1_000, Duration.ofSeconds(5))))
+        assertThatThrownBy(() -> client.send(request("/grande"), BoundedBody.fullBytes(1_000, Duration.ofSeconds(5))))
                 .isInstanceOf(IOException.class).hasMessageContaining("1000");
     }
 
@@ -82,13 +82,13 @@ class BoundedBodyTest {
     void aBodyThatNeverFinishesArrivingTimesOut() {
         long antes = System.nanoTime();
 
-        assertThatThrownBy(() -> client.send(peticion("/atascado"), BoundedBody.text(1_000, Duration.ofMillis(300))))
+        assertThatThrownBy(() -> client.send(request("/atascado"), BoundedBody.text(1_000, Duration.ofMillis(300))))
                 .isInstanceOf(IOException.class);
 
         assertThat(Duration.ofNanos(System.nanoTime() - antes)).isLessThan(Duration.ofSeconds(10));
     }
 
-    private HttpRequest peticion(String path) {
+    private HttpRequest request(String path) {
         return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + path))
                 .timeout(Duration.ofSeconds(5)).build();
     }

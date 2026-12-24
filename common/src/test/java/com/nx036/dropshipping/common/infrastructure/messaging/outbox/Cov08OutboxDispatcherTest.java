@@ -58,7 +58,7 @@ class Cov08OutboxDispatcherTest {
     /** Instante ya vencido con el que se dan de alta los eventos del outbox. */
     private static final Instant ALREADY_DUE = Instant.parse("2026-07-01T00:00:00Z");
 
-    private static EventOutboxEntity evento(String topic, int previousAttempts) {
+    private static EventOutboxEntity event(String topic, int previousAttempts) {
         EventOutboxEntity e = EventOutboxEntity.builder().aggregateType("Order").aggregateId("NX-1").topic(topic)
                 .partitionKey("NX-1").payload(Map.of("k", "v")).attempts(previousAttempts).nextAttemptAt(ALREADY_DUE)
                 .build();
@@ -102,8 +102,8 @@ class Cov08OutboxDispatcherTest {
     @Test
     void anEventIsOnlyMarkedAsSentWhenTheBrokerConfirmsIt() {
         // El ack y el marcado van juntos: marcar antes del ack perdería el evento si el envío falla.
-        EventOutboxEntity one = evento("orders.paid", 0);
-        EventOutboxEntity dos = evento("orders.shipped", 0);
+        EventOutboxEntity one = event("orders.paid", 0);
+        EventOutboxEntity dos = event("orders.shipped", 0);
         outboxBatch(one, dos);
         kafkaConfirms();
 
@@ -117,7 +117,7 @@ class Cov08OutboxDispatcherTest {
 
     @Test
     void aBrokerFailureSchedulesAnotherAttemptAndRecordsTheReason() {
-        EventOutboxEntity one = evento("orders.paid", 0);
+        EventOutboxEntity one = event("orders.paid", 0);
         outboxBatch(one);
         kafkaFalla("orders.paid");
 
@@ -136,7 +136,7 @@ class Cov08OutboxDispatcherTest {
     void theWaitBetweenAttemptsGrowsWithEachFailureButNeverExceedsOneHour() {
         // Sin techo, un evento con muchos intentos quedaría programado para dentro de días y el bache
         // duraría mucho más que la caída que lo provocó.
-        EventOutboxEntity heavilyRetried = evento("orders.paid", 10);
+        EventOutboxEntity heavilyRetried = event("orders.paid", 10);
         outboxBatch(heavilyRetried);
         kafkaFalla("orders.paid");
 
@@ -150,7 +150,7 @@ class Cov08OutboxDispatcherTest {
     @Test
     void afterTwelveAttemptsTheEventIsGivenUpAndNoLongerRetried() {
         // Reintentar para siempre convierte una fila envenenada en un bucle que nadie mira.
-        EventOutboxEntity soldOut = evento("orders.paid", 11);
+        EventOutboxEntity soldOut = event("orders.paid", 11);
         outboxBatch(soldOut);
         kafkaFalla("orders.paid");
 
@@ -164,8 +164,8 @@ class Cov08OutboxDispatcherTest {
 
     @Test
     void theFailureOfOneEventDoesNotPreventPublishingTheRestOfTheBatch() {
-        EventOutboxEntity broken = evento("orders.broken", 0);
-        EventOutboxEntity healthy = evento("orders.paid", 0);
+        EventOutboxEntity broken = event("orders.broken", 0);
+        EventOutboxEntity healthy = event("orders.paid", 0);
         outboxBatch(broken, healthy);
         kafkaFalla("orders.broken");
         when(kafka.send(eq("orders.paid"), anyString(), any()))
@@ -182,7 +182,7 @@ class Cov08OutboxDispatcherTest {
     @Test
     @DisplayName("Sin cabecera de destino el evento va al Kafka interno, no al bus")
     void withoutHeaderGoesToTheInternalBroker() {
-        EventOutboxEntity e = evento(null);
+        EventOutboxEntity e = event(null);
         when(repo.claimBatch(any(), any(Pageable.class))).thenReturn(List.of(e));
         when(kafka.send(anyString(), anyString(), any()))
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
@@ -198,7 +198,7 @@ class Cov08OutboxDispatcherTest {
     void withHeaderGoesToTheBus() {
         // Es la separación que impide que el catálogo que ven los clientes se mezcle con el tráfico
         // interno de la tienda, y al revés.
-        EventOutboxEntity e = evento(Map.of(OutboxDispatcher.DESTINATION_HEADER, OutboxDispatcher.BUS_DESTINATION));
+        EventOutboxEntity e = event(Map.of(OutboxDispatcher.DESTINATION_HEADER, OutboxDispatcher.BUS_DESTINATION));
         when(repo.claimBatch(any(), any(Pageable.class))).thenReturn(List.of(e));
         when(busKafka.send(anyString(), anyString(), any()))
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
@@ -214,7 +214,7 @@ class Cov08OutboxDispatcherTest {
     void busDisabledRetries() {
         // Descartarlo en silencio dejaría un producto certificado que nunca llega a la tienda.
         when(proveedorBus.getIfAvailable()).thenReturn(null);
-        EventOutboxEntity e = evento(Map.of(OutboxDispatcher.DESTINATION_HEADER, OutboxDispatcher.BUS_DESTINATION));
+        EventOutboxEntity e = event(Map.of(OutboxDispatcher.DESTINATION_HEADER, OutboxDispatcher.BUS_DESTINATION));
         when(repo.claimBatch(any(), any(Pageable.class))).thenReturn(List.of(e));
 
         dispatcher.drain();
@@ -226,7 +226,7 @@ class Cov08OutboxDispatcherTest {
     }
 
     /** Evento del outbox listo para enviarse, con las cabeceras que se quieran probar. */
-    private EventOutboxEntity evento(Map<String, String> headers) {
+    private EventOutboxEntity event(Map<String, String> headers) {
         EventOutboxEntity e = new EventOutboxEntity();
         e.setId(UUID.randomUUID());
         e.setTopic("catalogo.producto.certificado");

@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.catalog.application;
 
-import com.nx036.dropshipping.catalog.api.dto.in.AdminMedidasDtoIn;
-import com.nx036.dropshipping.catalog.api.dto.in.AdminMedidasDtoIn.PackageBox;
-import com.nx036.dropshipping.catalog.api.dto.in.AdminMedidasDtoIn.VariantData;
+import com.nx036.dropshipping.catalog.api.dto.in.AdminMeasuresDtoIn;
+import com.nx036.dropshipping.catalog.api.dto.in.AdminMeasuresDtoIn.PackageBox;
+import com.nx036.dropshipping.catalog.api.dto.in.AdminMeasuresDtoIn.VariantData;
 import com.nx036.dropshipping.catalog.application.service.ProductWeight;
 import com.nx036.dropshipping.catalog.application.service.VariantMeasures;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
@@ -40,18 +40,18 @@ class VariantMeasuresTest {
         product.setHeightMm(50);
     }
 
-    private static ProductVariantEntity variant(int peso, boolean active) {
-        ProductVariantEntity v = ProductVariantEntity.builder().weightGrams(peso).active(active).build();
+    private static ProductVariantEntity variant(int measuredWeight, boolean active) {
+        ProductVariantEntity v = ProductVariantEntity.builder().weightGrams(measuredWeight).active(active).build();
         v.setId(UUID.randomUUID());
         return v;
     }
 
-    private static VariantData peso(ProductVariantEntity v, Integer grams) {
+    private static VariantData weight(ProductVariantEntity v, Integer grams) {
         return new VariantData(v.getId(), grams, null, null, null);
     }
 
     private void aplica(PackageBox packageBox, VariantData... rows) {
-        VariantMeasures.aplica(product, new AdminMedidasDtoIn(packageBox, List.of(rows)));
+        VariantMeasures.apply(product, new AdminMeasuresDtoIn(packageBox, List.of(rows)));
     }
 
     @Test
@@ -69,7 +69,7 @@ class VariantMeasuresTest {
     void packageWeightChangesTheOneUsedToQuoteShipping() {
         l.setPackageWeightGrams(500);
 
-        aplica(null, peso(l, 420));
+        aplica(null, weight(l, 420));
 
         assertThat(ProductWeight.unitGrams(product, l)).isEqualTo(420);
         assertThat(l.getWeightGrams()).isEqualTo(375);
@@ -79,14 +79,14 @@ class VariantMeasuresTest {
     void productWeightIsThatOfItsLightestActiveVariant() {
         product.getVariants().add(variant(100, false));
 
-        aplica(null, peso(s, 400), peso(l, 390));
+        aplica(null, weight(s, 400), weight(l, 390));
 
         assertThat(product.getWeightGrams()).isEqualTo(390);
     }
 
     @Test
     void packageMeasuresChangeWithoutTouchingAnyWeight() {
-        VariantMeasures.aplica(product, new AdminMedidasDtoIn(new PackageBox(300, 200, 30), null));
+        VariantMeasures.apply(product, new AdminMeasuresDtoIn(new PackageBox(300, 200, 30), null));
 
         assertThat(List.of(product.getLengthMm(), product.getWidthMm(), product.getHeightMm())).containsExactly(300,
                 200, 30);
@@ -97,7 +97,7 @@ class VariantMeasuresTest {
     void aVariantMeasureCanBeCleared() {
         l.setLengthMm(300);
 
-        aplica(null, peso(l, 375));
+        aplica(null, weight(l, 375));
 
         assertThat(l.getLengthMm()).isNull();
     }
@@ -107,7 +107,7 @@ class VariantMeasuresTest {
     @NullSource
     @ValueSource(ints = {0, -5, 100_001})
     void anImpossibleWeightSavesNothing(Integer bad) {
-        assertThatThrownBy(() -> aplica(new PackageBox(1, 1, 1), peso(s, 350), peso(l, bad)))
+        assertThatThrownBy(() -> aplica(new PackageBox(1, 1, 1), weight(s, 350), weight(l, bad)))
                 .isInstanceOf(ArgumentException.class);
 
         assertThat(s.getWeightGrams()).isEqualTo(330);
@@ -131,8 +131,8 @@ class VariantMeasuresTest {
     void aForeignOrRepeatedVariantIsRejected() {
         ProductVariantEntity foreign = variant(200, true);
 
-        assertThatThrownBy(() -> aplica(null, peso(foreign, 210))).isInstanceOf(ArgumentException.class);
-        assertThatThrownBy(() -> aplica(null, peso(l, 380), peso(l, 390))).isInstanceOf(ArgumentException.class);
+        assertThatThrownBy(() -> aplica(null, weight(foreign, 210))).isInstanceOf(ArgumentException.class);
+        assertThatThrownBy(() -> aplica(null, weight(l, 380), weight(l, 390))).isInstanceOf(ArgumentException.class);
         assertThat(l.getWeightGrams()).isEqualTo(375);
     }
 }

@@ -38,7 +38,7 @@ class NoticeProductsTest {
 
     @Test
     void newArrivalsCarryNoStorefrontUrls() {
-        List<Map<String, Object>> groups = NoticeProducts.deNovedades(List.of(category("Moda", "a")));
+        List<Map<String, Object>> groups = NoticeProducts.ofNewArrivals(List.of(category("Moda", "a")));
 
         assertThat(groups).hasSize(1);
         assertThat(groups.get(0)).containsKeys("name", "categoryId", "products").doesNotContainKey("url");
@@ -48,11 +48,11 @@ class NoticeProductsTest {
     @Test
     void newArrivalsSkipProductsWithoutSlugAndEmptyGroups() {
         Map<String, Object> withoutSlug = category("Vacía", " ");
-        assertThat(NoticeProducts.deNovedades(List.of(withoutSlug))).isEmpty();
-        assertThat(NoticeProducts.deNovedades(null)).isEmpty();
+        assertThat(NoticeProducts.ofNewArrivals(List.of(withoutSlug))).isEmpty();
+        assertThat(NoticeProducts.ofNewArrivals(null)).isEmpty();
         Map<String, Object> withoutProducts = category("X", "a");
         withoutProducts.remove("products");
-        assertThat(NoticeProducts.deNovedades(List.of(withoutProducts))).isEmpty();
+        assertThat(NoticeProducts.ofNewArrivals(List.of(withoutProducts))).isEmpty();
     }
 
     @Test
@@ -62,7 +62,7 @@ class NoticeProductsTest {
             many.add(category("C" + i, "p" + i));
         }
 
-        assertThat(NoticeProducts.deNovedades(many)).hasSize(NoticeProducts.MAX_GROUPS).hasSize(20);
+        assertThat(NoticeProducts.ofNewArrivals(many)).hasSize(NoticeProducts.MAX_GROUPS).hasSize(20);
     }
 
     @Test

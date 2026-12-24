@@ -84,7 +84,7 @@ class ResilientOidcIdTokenDecoderFactoryTest {
     void decodesEvenIfTheProviderTakesOverHalfASecondToServeItsKeys() throws IOException {
         // Medio segundo es justo el límite que concede el descodificador por omisión: este proveedor lo pasa.
         String jwkSetUri = startKeyServer(Duration.ofMillis(1200), new AtomicInteger());
-        JwtDecoder decoder = new ResilientOidcIdTokenDecoderFactory().createDecoder(registro(jwkSetUri));
+        JwtDecoder decoder = new ResilientOidcIdTokenDecoderFactory().createDecoder(record(jwkSetUri));
 
         Jwt jwt = decoder.decode(idToken(ISSUER, CLIENT_ID, Instant.now().plusSeconds(300)));
 
@@ -107,7 +107,7 @@ class ResilientOidcIdTokenDecoderFactoryTest {
         // Y sigue siendo un canario, ahora en el sentido contrario: si Spring volviera a acortar el
         // plazo, esta prueba se pondría en rojo y avisaría.
         String jwkSetUri = startKeyServer(Duration.ofMillis(1200), new AtomicInteger());
-        JwtDecoder byDefault = new OidcIdTokenDecoderFactory().createDecoder(registro(jwkSetUri));
+        JwtDecoder byDefault = new OidcIdTokenDecoderFactory().createDecoder(record(jwkSetUri));
         String token = idToken(ISSUER, CLIENT_ID, Instant.now().plusSeconds(300));
 
         assertThat(byDefault.decode(token).getSubject()).isEqualTo("105815860537719339869");
@@ -118,7 +118,7 @@ class ResilientOidcIdTokenDecoderFactoryTest {
         AtomicInteger downloads = new AtomicInteger();
         String jwkSetUri = startKeyServer(Duration.ZERO, downloads);
         ResilientOidcIdTokenDecoderFactory factory = new ResilientOidcIdTokenDecoderFactory();
-        ClientRegistration record = registro(jwkSetUri);
+        ClientRegistration record = record(jwkSetUri);
 
         for (int i = 0; i < 3; i++) {
             factory.createDecoder(record).decode(idToken(ISSUER, CLIENT_ID, Instant.now().plusSeconds(300)));
@@ -131,7 +131,7 @@ class ResilientOidcIdTokenDecoderFactoryTest {
     void reusesTheDecoderOfEachProvider() throws IOException {
         String jwkSetUri = startKeyServer(Duration.ZERO, new AtomicInteger());
         ResilientOidcIdTokenDecoderFactory factory = new ResilientOidcIdTokenDecoderFactory();
-        ClientRegistration google = registro(jwkSetUri);
+        ClientRegistration google = record(jwkSetUri);
         ClientRegistration github = ClientRegistration.withClientRegistration(google).registrationId("github").build();
 
         assertThat(factory.createDecoder(google)).isSameAs(factory.createDecoder(google));
@@ -141,7 +141,7 @@ class ResilientOidcIdTokenDecoderFactoryTest {
     @Test
     void rejectsAnIdTokenFromAnotherIssuer() throws IOException {
         String jwkSetUri = startKeyServer(Duration.ZERO, new AtomicInteger());
-        JwtDecoder decoder = new ResilientOidcIdTokenDecoderFactory().createDecoder(registro(jwkSetUri));
+        JwtDecoder decoder = new ResilientOidcIdTokenDecoderFactory().createDecoder(record(jwkSetUri));
         String token = idToken("https://impostor.example.com", CLIENT_ID, Instant.now().plusSeconds(300));
 
         assertThatThrownBy(() -> decoder.decode(token)).isInstanceOf(JwtException.class);
@@ -150,7 +150,7 @@ class ResilientOidcIdTokenDecoderFactoryTest {
     @Test
     void rejectsAnIdTokenIssuedForAnotherClient() throws IOException {
         String jwkSetUri = startKeyServer(Duration.ZERO, new AtomicInteger());
-        JwtDecoder decoder = new ResilientOidcIdTokenDecoderFactory().createDecoder(registro(jwkSetUri));
+        JwtDecoder decoder = new ResilientOidcIdTokenDecoderFactory().createDecoder(record(jwkSetUri));
         String token = idToken(ISSUER, "otro-cliente", Instant.now().plusSeconds(300));
 
         assertThatThrownBy(() -> decoder.decode(token)).isInstanceOf(JwtException.class);
@@ -159,7 +159,7 @@ class ResilientOidcIdTokenDecoderFactoryTest {
     @Test
     void rejectsAnExpiredIdToken() throws IOException {
         String jwkSetUri = startKeyServer(Duration.ZERO, new AtomicInteger());
-        JwtDecoder decoder = new ResilientOidcIdTokenDecoderFactory().createDecoder(registro(jwkSetUri));
+        JwtDecoder decoder = new ResilientOidcIdTokenDecoderFactory().createDecoder(record(jwkSetUri));
         String token = idToken(ISSUER, CLIENT_ID, Instant.now().minusSeconds(600));
 
         assertThatThrownBy(() -> decoder.decode(token)).isInstanceOf(JwtException.class);
@@ -204,7 +204,7 @@ class ResilientOidcIdTokenDecoderFactoryTest {
         }
     }
 
-    private static ClientRegistration registro(String jwkSetUri) {
+    private static ClientRegistration record(String jwkSetUri) {
         return ClientRegistration.withRegistrationId("google").clientId(CLIENT_ID).clientSecret("secreto")
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                 .redirectUri("http://localhost/login/oauth2/code/google").scope("openid")

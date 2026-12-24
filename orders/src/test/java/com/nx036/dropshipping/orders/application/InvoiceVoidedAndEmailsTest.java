@@ -227,7 +227,7 @@ class InvoiceVoidedAndEmailsTest {
 
         service.paymentConfirmed(pedido(OrderStatus.PAID), "buyer@x.com", "es", "CARD", "EUR");
 
-        OutboundEmailEntity sent = guardado(repo);
+        OutboundEmailEntity sent = saved(repo);
         assertThat(sent.getAttachmentFilename()).isEqualTo("factura-NX-100.pdf");
         assertThat(new String(sent.getAttachmentBytes(), 0, 4, StandardCharsets.US_ASCII)).isEqualTo("%PDF");
         assertThat(text(sent.getAttachmentBytes())).containsIgnoringCase("Pagada");
@@ -243,7 +243,7 @@ class InvoiceVoidedAndEmailsTest {
 
         service.refunded(pedido(OrderStatus.CANCELLED), "buyer@x.com", "es", false, "EUR", "CARD");
 
-        OutboundEmailEntity sent = guardado(repo);
+        OutboundEmailEntity sent = saved(repo);
         assertThat(sent.getTemplate()).isEqualTo("emails/notification");
         assertThat(sent.getAttachmentFilename()).isEqualTo("factura-NX-100.pdf");
         assertThat(new String(sent.getAttachmentBytes(), 0, 4, StandardCharsets.US_ASCII)).isEqualTo("%PDF");
@@ -258,7 +258,7 @@ class InvoiceVoidedAndEmailsTest {
 
         service.refunded(pedido(OrderStatus.REFUNDED), "buyer@x.com", "es", true, "EUR", "WALLET");
 
-        assertThat(text(guardado(repo).getAttachmentBytes())).containsIgnoringCase("Reembolsada");
+        assertThat(text(saved(repo).getAttachmentBytes())).containsIgnoringCase("Reembolsada");
     }
 
     @Test
@@ -291,14 +291,14 @@ class InvoiceVoidedAndEmailsTest {
                 Map.of("title", "T", "bodyHtml", "<p>x</p>"), Map.of("img-1", "http://storage/a.jpg"),
                 "%PDF-1.4".getBytes(StandardCharsets.US_ASCII), "factura-NX-1.pdf");
 
-        OutboundEmailEntity e = guardado(repo);
+        OutboundEmailEntity e = saved(repo);
         assertThat(e.getReplyTo()).isEqualTo("soporte@x.com");
         assertThat(e.getInlineImages()).contains("img-1");
         assertThat(e.getAttachmentFilename()).isEqualTo("factura-NX-1.pdf");
         assertThat(e.getAttachmentBytes()).isNotEmpty();
     }
 
-    private static OutboundEmailEntity guardado(OutboundEmailRepository repo) {
+    private static OutboundEmailEntity saved(OutboundEmailRepository repo) {
         ArgumentCaptor<OutboundEmailEntity> cap = ArgumentCaptor.forClass(OutboundEmailEntity.class);
         verify(repo).save(cap.capture());
         return cap.getValue();

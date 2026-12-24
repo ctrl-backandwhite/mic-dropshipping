@@ -261,8 +261,8 @@ class EuComplianceServiceTest {
         existing.setCategoryId(cat);
         existing.setCode("BUTTON_BATTERY");
         existing.setActive(true);
-        existing.getTranslations().add(traduccion(existing.getId(), "es", "Texto ES"));
-        existing.getTranslations().add(traduccion(existing.getId(), "fr", "Texte FR"));
+        existing.getTranslations().add(translation(existing.getId(), "es", "Texto ES"));
+        existing.getTranslations().add(translation(existing.getId(), "fr", "Texte FR"));
         when(warningRepository.findByCategoryIdOrderByPositionAsc(cat)).thenReturn(List.of(existing));
         when(warningRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -291,7 +291,7 @@ class EuComplianceServiceTest {
         assertThat(v.texts()).containsOnlyKeys("es");
     }
 
-    private static CategorySafetyWarningTranslationEntity traduccion(UUID warningId, String lang, String text) {
+    private static CategorySafetyWarningTranslationEntity translation(UUID warningId, String lang, String text) {
         CategorySafetyWarningTranslationEntity t = new CategorySafetyWarningTranslationEntity();
         t.setId(UUID.randomUUID());
         t.setWarningId(warningId);

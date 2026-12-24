@@ -93,15 +93,15 @@ public class ProductVariantEntity extends BaseEntity {
      * pedido se cotizara sin flete. Quien llame decide qué hacer sin tarifa —hoy, caer al importe
      * por tramos de {@code shippingCny}—, pero esa decisión no se toma aquí.
      */
-    public BigDecimal porteDe(int unidades) {
+    public BigDecimal freightOf(int units) {
         if (supplierShipFirstCny == null) {
             return null;
         }
-        if (unidades <= 0) {
+        if (units <= 0) {
             return BigDecimal.ZERO;
         }
         BigDecimal next = supplierShipExtraCny == null ? BigDecimal.ZERO : supplierShipExtraCny;
-        return supplierShipFirstCny.add(next.multiply(BigDecimal.valueOf(unidades - 1L)));
+        return supplierShipFirstCny.add(next.multiply(BigDecimal.valueOf(units - 1L)));
     }
 
     @Column(name = "length_mm")

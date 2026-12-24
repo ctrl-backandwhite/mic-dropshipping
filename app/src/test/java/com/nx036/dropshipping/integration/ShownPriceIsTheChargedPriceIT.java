@@ -159,12 +159,12 @@ class ShownPriceIsTheChargedPriceIT extends BaseIntegration {
     void theBreakdownAddsUp(String currency) {
         JsonNode previousOne = quote(currency);
 
-        BigDecimal subtotal = importe(previousOne, "subtotalFormatted", currency);
-        BigDecimal envio = importe(previousOne, "shippingFormatted", currency);
-        BigDecimal tax = importe(previousOne, "taxFormatted", currency);
-        BigDecimal total = importe(previousOne, "totalFormatted", currency);
+        BigDecimal subtotal = amount(previousOne, "subtotalFormatted", currency);
+        BigDecimal shipment = amount(previousOne, "shippingFormatted", currency);
+        BigDecimal tax = amount(previousOne, "taxFormatted", currency);
+        BigDecimal total = amount(previousOne, "totalFormatted", currency);
 
-        assertThat(subtotal.add(envio).add(tax))
+        assertThat(subtotal.add(shipment).add(tax))
                 .as("en %s el cliente suma lo que ve; si no da el total, la pantalla miente", currency)
                 .isEqualByComparingTo(total);
     }
@@ -210,7 +210,7 @@ class ShownPriceIsTheChargedPriceIT extends BaseIntegration {
                 {"country":"%s","region":null,"couponCode":null,"shippingOptionCode":null,
                  "items":[{"productId":"%s","quantity":1}]}
                 """.formatted(DESTINATION, productId);
-        return body(peticion("/api/shipping/quote", currency, buyerCountry).bodyValue(body).exchange().expectStatus()
+        return body(request("/api/shipping/quote", currency, buyerCountry).bodyValue(body).exchange().expectStatus()
                 .isOk());
     }
 
@@ -223,11 +223,11 @@ class ShownPriceIsTheChargedPriceIT extends BaseIntegration {
                 {"shippingAddressId":"%s","paymentMethod":"WALLET",
                  "items":[{"productId":"%s","quantity":1}]}
                 """.formatted(addressId, productId);
-        return body(peticion("/api/me/orders/checkout", currency, buyerCountry).bodyValue(body).exchange()
-                .expectStatus().isCreated());
+        return body(request("/api/me/orders/checkout", currency, buyerCountry).bodyValue(body).exchange().expectStatus()
+                .isCreated());
     }
 
-    private WebTestClient.RequestBodySpec peticion(String uri, String currency, String buyerCountry) {
+    private WebTestClient.RequestBodySpec request(String uri, String currency, String buyerCountry) {
         return client.post().uri(uri).header(HttpHeaders.AUTHORIZATION, bearer(customerToken))
                 .header("X-Currency", currency).header("X-Country", buyerCountry)
                 .header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON);
@@ -249,7 +249,7 @@ class ShownPriceIsTheChargedPriceIT extends BaseIntegration {
      * Del texto formateado al número. Se compara sobre el TEXTO que viaja al navegador —no sobre los
      * céntimos canónicos— porque es lo que el cliente tiene delante y lo que suma con el dedo.
      */
-    private static BigDecimal importe(JsonNode node, String campo, String currency) {
+    private static BigDecimal amount(JsonNode node, String campo, String currency) {
         String text = node.get(campo).asText().replace(" ", "").replace(" ", "").replace("‏", "")
                 .replaceAll("[^0-9,.-]", "");
         boolean comaEsDecimal = text.lastIndexOf(',') > text.lastIndexOf('.');
@@ -290,13 +290,13 @@ class ShownPriceIsTheChargedPriceIT extends BaseIntegration {
     }
 
     /** Regla de margen del canal escaparate. Sin país = la global, con país = la excepción de ese país. */
-    private void seedMargin(String pais, String percentage) {
+    private void seedMargin(String country, String percentage) {
         jdbcTemplate.update("""
                 INSERT INTO price_rule (id, scope, scope_id, margin_type, margin_value, active, position,
                                         channel, country_code, description, created_at, updated_at)
                 VALUES (gen_random_uuid(), 'GLOBAL', NULL, 'PERCENTAGE', CAST(? AS NUMERIC), true, 0,
                         'STOREFRONT', ?, 'Margen de laboratorio', now(), now())
-                """, percentage, pais);
+                """, percentage, country);
     }
 
     /**
@@ -324,11 +324,12 @@ class ShownPriceIsTheChargedPriceIT extends BaseIntegration {
         currencyRateService.applyBulkSync(rates);
     }
 
-    private void insertCurrency(String codigo, String name, String symbol, String pais, String locale, String rate) {
+    private void insertCurrency(String codeText, String name, String symbol, String country, String locale,
+            String rate) {
         jdbcTemplate.update("""
                 INSERT INTO currency_rate (id, code, name, symbol, country_code, locale, rate_vs_usd, active,
                                            last_synced_at, created_at, updated_at)
                 VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, CAST(? AS NUMERIC), true, now(), now(), now())
-                """, codigo, name, symbol, pais, locale, rate);
+                """, codeText, name, symbol, country, locale, rate);
     }
 }

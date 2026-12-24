@@ -66,7 +66,7 @@ class ConcurrentCompressorTest {
     @DisplayName("ocho hilos comprimiendo a la vez no rompen nada y todos devuelven imagen válida")
     void eight_threads_at_once() throws Exception {
         int threads = 8;
-        byte[] original = jpegDe(900, 700);
+        byte[] original = jpegOf(900, 700);
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         try {
             List<Callable<byte[]>> tasks = new ArrayList<>();
@@ -86,7 +86,7 @@ class ConcurrentCompressorTest {
         }
     }
 
-    private static byte[] jpegDe(int width, int alto) throws Exception {
+    private static byte[] jpegOf(int width, int alto) throws Exception {
         BufferedImage img = new BufferedImage(width, alto, BufferedImage.TYPE_INT_RGB);
         int[] pixels = new int[width * alto];
         for (int y = 0; y < alto; y++) {

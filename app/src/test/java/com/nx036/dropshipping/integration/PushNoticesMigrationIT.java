@@ -73,7 +73,7 @@ class PushNoticesMigrationIT extends PersistenceITBase {
         assertThat(u.isPushOrders()).isTrue();
     }
 
-    private void dispositivo(UUID owner, String token, String platform, Integer version) {
+    private void device(UUID owner, String token, String platform, Integer version) {
         jdbc.update(
                 "INSERT INTO user_device (id, user_id, push_token, plataforma, creado_el, ultima_senal,"
                         + " app_version_code) VALUES (?, ?, ?, ?, now(), now(), ?)",
@@ -83,14 +83,14 @@ class PushNoticesMigrationIT extends PersistenceITBase {
     @Test
     void outdatedOnesAreThoseWithOlderOrNullVersionOnTHATPlatform() {
         UUID owner = user("dev@test");
-        dispositivo(owner, "viejo", "android", 7);
-        dispositivo(owner, "sin-version", "android", null);
-        dispositivo(owner, "al-dia", "android", 8);
-        dispositivo(owner, "mas-nuevo", "android", 9);
-        dispositivo(owner, "otra-plataforma", "ios", 1);
-        dispositivo(owner, "mayusculas", "Android", 2);
+        device(owner, "viejo", "android", 7);
+        device(owner, "sin-version", "android", null);
+        device(owner, "al-dia", "android", 8);
+        device(owner, "mas-nuevo", "android", 9);
+        device(owner, "otra-plataforma", "ios", 1);
+        device(owner, "mayusculas", "Android", 2);
 
-        List<UserDeviceEntity> r = devices.findDesactualizados("android", 8);
+        List<UserDeviceEntity> r = devices.findOutdated("android", 8);
 
         assertThat(r).extracting(UserDeviceEntity::getPushToken).containsExactlyInAnyOrder("viejo", "sin-version",
                 "mayusculas");

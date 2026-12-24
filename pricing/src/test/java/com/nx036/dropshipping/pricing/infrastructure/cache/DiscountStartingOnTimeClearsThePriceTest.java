@@ -43,10 +43,10 @@ class DiscountStartingOnTimeClearsThePriceTest {
     @Test
     @DisplayName("una promoción que cruza su inicio o fin en el último minuto vacía las cachés de esta réplica")
     void boundaryCrossed() {
-        clock.avanza(60);
+        clock.advances(60);
         when(promotions.countWithValidityChange(STARTUP, STARTUP.plusSeconds(60))).thenReturn(1L);
 
-        vigilante.revisa();
+        vigilante.check();
 
         verify(invalidation).clearOnlyLocalOnes();
     }
@@ -54,10 +54,10 @@ class DiscountStartingOnTimeClearsThePriceTest {
     @Test
     @DisplayName("sin fronteras cruzadas no se toca nada")
     void withoutBoundary() {
-        clock.avanza(60);
+        clock.advances(60);
         when(promotions.countWithValidityChange(STARTUP, STARTUP.plusSeconds(60))).thenReturn(0L);
 
-        vigilante.revisa();
+        vigilante.check();
 
         verify(invalidation, never()).clearOnlyLocalOnes();
     }
@@ -65,12 +65,12 @@ class DiscountStartingOnTimeClearsThePriceTest {
     @Test
     @DisplayName("la ventana de cada vuelta empieza donde acabó la anterior: ninguna frontera se cuela entre dos")
     void adjacentWindows() {
-        clock.avanza(60);
-        vigilante.revisa();
-        clock.avanza(60);
+        clock.advances(60);
+        vigilante.check();
+        clock.advances(60);
         when(promotions.countWithValidityChange(STARTUP.plusSeconds(60), STARTUP.plusSeconds(120))).thenReturn(2L);
 
-        vigilante.revisa();
+        vigilante.check();
 
         verify(invalidation).clearOnlyLocalOnes();
     }
@@ -78,14 +78,14 @@ class DiscountStartingOnTimeClearsThePriceTest {
     @Test
     @DisplayName("si la base falla, no revienta el planificador y la ventana se reintenta")
     void fallaLaBase() {
-        clock.avanza(60);
+        clock.advances(60);
         when(promotions.countWithValidityChange(STARTUP, STARTUP.plusSeconds(60)))
                 .thenThrow(new IllegalStateException("bd caída")).thenReturn(1L);
 
-        vigilante.revisa();
+        vigilante.check();
         verifyNoInteractions(invalidation);
 
-        vigilante.revisa();
+        vigilante.check();
         verify(invalidation).clearOnlyLocalOnes();
     }
 
@@ -97,8 +97,8 @@ class DiscountStartingOnTimeClearsThePriceTest {
             this.now = now;
         }
 
-        void avanza(long segundos) {
-            now = now.plusSeconds(segundos);
+        void advances(long seconds) {
+            now = now.plusSeconds(seconds);
         }
 
         @Override

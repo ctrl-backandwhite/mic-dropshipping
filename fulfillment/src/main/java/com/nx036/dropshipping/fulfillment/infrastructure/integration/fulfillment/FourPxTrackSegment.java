@@ -167,11 +167,11 @@ public enum FourPxTrackSegment {
         if (businessLinkCode == null) {
             return null;
         }
-        String codigo = businessLinkCode.trim().toUpperCase();
-        if (!codigo.startsWith(PREFIX) || codigo.length() <= PREFIX.length()) {
+        String codeText = businessLinkCode.trim().toUpperCase();
+        if (!codeText.startsWith(PREFIX) || codeText.length() <= PREFIX.length()) {
             return null;
         }
-        char letter = codigo.charAt(PREFIX.length());
+        char letter = codeText.charAt(PREFIX.length());
         for (FourPxTrackSegment segment : values()) {
             if (segment.letter == letter) {
                 return segment;

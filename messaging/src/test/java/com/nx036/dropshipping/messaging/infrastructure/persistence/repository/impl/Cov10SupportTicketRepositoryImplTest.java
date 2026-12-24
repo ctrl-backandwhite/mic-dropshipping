@@ -58,7 +58,7 @@ class Cov10SupportTicketRepositoryImplTest {
 
         repository.save(SupportTicket.builder().userId(userId).subject("No me llega").build());
 
-        assertThat(guardado().getUser()).isSameAs(user);
+        assertThat(saved().getUser()).isSameAs(user);
     }
 
     @Test
@@ -82,7 +82,7 @@ class Cov10SupportTicketRepositoryImplTest {
         repository.update(SupportTicket.builder().id(id).userId(UUID.randomUUID()).build());
 
         // Si se reasignara, cualquiera podría llevarse el ticket (y su historial) de otro usuario.
-        assertThat(guardado().getUser()).isSameAs(owner);
+        assertThat(saved().getUser()).isSameAs(owner);
         verify(userRepository, never()).findById(any());
     }
 
@@ -105,7 +105,7 @@ class Cov10SupportTicketRepositoryImplTest {
 
         repository.save(SupportTicket.builder().userId(userId).orderId(orderId).build());
 
-        assertThat(guardado().getOrderId()).isEqualTo(orderId);
+        assertThat(saved().getOrderId()).isEqualTo(orderId);
     }
 
     @Test
@@ -119,7 +119,7 @@ class Cov10SupportTicketRepositoryImplTest {
         repository.save(SupportTicket.builder().userId(userId).orderId(orderId).build());
 
         // Ni se enlaza el pedido de otra persona ni un pedido borrado bloquea la atención al cliente.
-        assertThat(guardado().getOrderId()).isNull();
+        assertThat(saved().getOrderId()).isNull();
     }
 
     @Test
@@ -131,7 +131,7 @@ class Cov10SupportTicketRepositoryImplTest {
         repository.save(SupportTicket.builder().userId(userId).build());
 
         verify(ticketOrders, never()).belongsTo(any(), any());
-        assertThat(guardado().getOrderId()).isNull();
+        assertThat(saved().getOrderId()).isNull();
     }
 
     @Test
@@ -145,8 +145,8 @@ class Cov10SupportTicketRepositoryImplTest {
         repository.update(SupportTicket.builder().id(id).build());
 
         // Editar el asunto no puede reabrir un ticket ya en curso ni bajarle la prioridad.
-        assertThat(guardado().getStatus()).isEqualTo("IN_PROGRESS");
-        assertThat(guardado().getPriority()).isEqualTo("HIGH");
+        assertThat(saved().getStatus()).isEqualTo("IN_PROGRESS");
+        assertThat(saved().getPriority()).isEqualTo("HIGH");
     }
 
     @Test
@@ -159,8 +159,8 @@ class Cov10SupportTicketRepositoryImplTest {
 
         repository.update(SupportTicket.builder().id(id).status("CLOSED").priority("LOW").build());
 
-        assertThat(guardado().getStatus()).isEqualTo("CLOSED");
-        assertThat(guardado().getPriority()).isEqualTo("LOW");
+        assertThat(saved().getStatus()).isEqualTo("CLOSED");
+        assertThat(saved().getPriority()).isEqualTo("LOW");
     }
 
     @Test
@@ -198,7 +198,7 @@ class Cov10SupportTicketRepositoryImplTest {
         assertThat(repository.existsById(id)).isFalse();
     }
 
-    private SupportTicketEntity guardado() {
+    private SupportTicketEntity saved() {
         ArgumentCaptor<SupportTicketEntity> captor = ArgumentCaptor.forClass(SupportTicketEntity.class);
         verify(supportTicketJpaRepositoryAdapter).save(captor.capture());
         return captor.getValue();

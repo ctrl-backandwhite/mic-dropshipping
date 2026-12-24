@@ -54,7 +54,7 @@ class CarrierCoexistenceTest {
     void theSameChannelInTwoCarriersDoesNotClash() {
         CarrierRateRepository repo = mock(CarrierRateRepository.class);
         when(repo.findByActiveTrue())
-                .thenReturn(List.of(tarifa(YUN, SHARED_CHANNEL, 18, 74), tarifa(FOURPX, SHARED_CHANNEL, 18, 69)));
+                .thenReturn(List.of(rate(YUN, SHARED_CHANNEL, 18, 74), rate(FOURPX, SHARED_CHANNEL, 18, 69)));
         CarrierRateService service = new CarrierRateService(repo);
 
         // Medio kilo: 18 de registro + la mitad del precio por kilo.
@@ -67,18 +67,18 @@ class CarrierCoexistenceTest {
     void channelsAreNotMixed() {
         CarrierRateRepository repo = mock(CarrierRateRepository.class);
         when(repo.findByActiveTrue())
-                .thenReturn(List.of(tarifa(YUN, "FZZXR", 18, 69), tarifa(FOURPX, SHARED_CHANNEL, 18, 69)));
+                .thenReturn(List.of(rate(YUN, "FZZXR", 18, 69), rate(FOURPX, SHARED_CHANNEL, 18, 69)));
         CarrierRateService service = new CarrierRateService(repo);
 
-        assertThat(service.canalesDe(YUN, "ES")).containsExactly("FZZXR");
-        assertThat(service.canalesDe(FOURPX, "ES")).containsExactly(SHARED_CHANNEL);
+        assertThat(service.channelsOf(YUN, "ES")).containsExactly("FZZXR");
+        assertThat(service.channelsOf(FOURPX, "ES")).containsExactly(SHARED_CHANNEL);
     }
 
     @Test
     @DisplayName("preguntar por un transportista que no tiene tarifa medida devuelve vacío, no la del otro")
     void withoutOwnRateTheNeighborsIsNotBorrowed() {
         CarrierRateRepository repo = mock(CarrierRateRepository.class);
-        when(repo.findByActiveTrue()).thenReturn(List.of(tarifa(YUN, SHARED_CHANNEL, 18, 74)));
+        when(repo.findByActiveTrue()).thenReturn(List.of(rate(YUN, SHARED_CHANNEL, 18, 74)));
         CarrierRateService service = new CarrierRateService(repo);
 
         assertThat(service.freightRmb(FOURPX, SHARED_CHANNEL, "ES", 500))
@@ -97,14 +97,14 @@ class CarrierCoexistenceTest {
                 eq(SHARED_CHANNEL), eq("ES"))).thenReturn(Optional.of(limit(FOURPX, 2_000)));
         CarrierChannelLimitService service = new CarrierChannelLimitService(repo);
 
-        ChannelLimit deYun = service.resolve(YUN, SHARED_CHANNEL, "ES");
-        ChannelLimit deFourPx = service.resolve(FOURPX, SHARED_CHANNEL, "ES");
+        ChannelLimit fromYun = service.resolve(YUN, SHARED_CHANNEL, "ES");
+        ChannelLimit fromFourPx = service.resolve(FOURPX, SHARED_CHANNEL, "ES");
 
-        assertThat(deYun.maxWeightGrams()).isEqualTo(30_000);
-        assertThat(deYun.origen()).isEqualTo(Origen.EXACTA);
+        assertThat(fromYun.maxWeightGrams()).isEqualTo(30_000);
+        assertThat(fromYun.origen()).isEqualTo(Origen.EXACTA);
         // Y aquí está el dinero: de ese tope depende en cuántos bultos se parte el pedido, y cada bulto
         // son 3 EUR de arancel en la UE. Coger el tope del otro transportista parte de más o de menos.
-        assertThat(deFourPx.maxWeightGrams()).isEqualTo(2_000);
+        assertThat(fromFourPx.maxWeightGrams()).isEqualTo(2_000);
     }
 
     @Test
@@ -141,19 +141,19 @@ class CarrierCoexistenceTest {
         lenient().when(fourpx.supportedCountries())
                 .thenReturn(List.of(new SupportedCountry("ES", "España"), new SupportedCountry("KE", "Kenia")));
 
-        List<SupportedCountry> paises = new FulfillmentRouter(List.of(yun, fourpx),
+        List<SupportedCountry> countries = new FulfillmentRouter(List.of(yun, fourpx),
                 new CarrierEligibilityService(TestContract.withTheContractedLines()), 5).coveredCountries();
 
-        assertThat(paises).extracting(SupportedCountry::countryCode).containsExactly("ES", "KE", "TR");
+        assertThat(countries).extracting(SupportedCountry::countryCode).containsExactly("ES", "KE", "TR");
     }
 
     // ── Arnés ────────────────────────────────────────────────────────────────────────────────────
 
-    private static CarrierRateEntity tarifa(String carrier, String canal, double record, double pricePerKg) {
-        CarrierRateEntity t = CarrierRateEntity.builder().carrier(carrier).channelCode(canal).countryCode("ES")
+    private static CarrierRateEntity rate(String carrier, String channel, double record, double pricePerKg) {
+        CarrierRateEntity t = CarrierRateEntity.builder().carrier(carrier).channelCode(channel).countryCode("ES")
                 .upToGrams(2_000).registrationRmb(BigDecimal.valueOf(record))
                 .pricePerKgRmb(BigDecimal.valueOf(pricePerKg)).minGrams(0).deviationRmb(BigDecimal.ZERO).minDays(6)
-                .maxDays(12).channelName(canal).active(true).build();
+                .maxDays(12).channelName(channel).active(true).build();
         t.setMeasuredAt(Instant.now());
         return t;
     }
@@ -166,13 +166,13 @@ class CarrierCoexistenceTest {
     }
 
     /** Un transportista que solo cubre ese país y que cotiza cualquier cosa. */
-    private static ShippingCarrier coverage(String name, String pais) {
+    private static ShippingCarrier coverage(String name, String country) {
         ShippingCarrier t = mock(ShippingCarrier.class);
         lenient().when(t.name()).thenReturn(name);
-        lenient().when(t.isSupported(eq(pais))).thenReturn(true);
-        lenient().when(t.supportedCountries()).thenReturn(List.of(new SupportedCountry(pais, pais)));
-        lenient().when(t.quote(eq(pais), any(ShippingCarrier.ParcelSpec.class)))
-                .thenReturn(ShippingQuote.unsupported(pais));
+        lenient().when(t.isSupported(eq(country))).thenReturn(true);
+        lenient().when(t.supportedCountries()).thenReturn(List.of(new SupportedCountry(country, country)));
+        lenient().when(t.quote(eq(country), any(ShippingCarrier.ParcelSpec.class)))
+                .thenReturn(ShippingQuote.unsupported(country));
         return t;
     }
 

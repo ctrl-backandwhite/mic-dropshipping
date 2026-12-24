@@ -68,8 +68,8 @@ class MirroringSavesDownloadsTest {
     @Test
     void anAlreadyDownloadedUrlIsReusedWithoutTouchingTheNetworkAgain() {
         UUID id = UUID.randomUUID();
-        when(mirroredSources.findById(ImageMirrorService.hashDeUrl(URL)))
-                .thenReturn(Optional.of(MirroredSourceImageEntity.builder().urlHash(ImageMirrorService.hashDeUrl(URL))
+        when(mirroredSources.findById(ImageMirrorService.hashOfUrl(URL)))
+                .thenReturn(Optional.of(MirroredSourceImageEntity.builder().urlHash(ImageMirrorService.hashOfUrl(URL))
                         .sourceUrl(URL).cdnUrl("https://img.nx036.com/product-images/media/ab/abcd.webp").bytes(1234L)
                         .hash("abcd").width(800).height(600).compressed(true).createdAt(Instant.now())
                         .usedAt(Instant.now()).timesUsed(1).build()));
@@ -81,7 +81,7 @@ class MirroringSavesDownloadsTest {
         verify(imageRepository).markMirrored(eq(id), eq("https://img.nx036.com/product-images/media/ab/abcd.webp"),
                 eq(1234L), eq("abcd"), eq(800), eq(600), eq(MirrorStatus.MIRRORED), any(Instant.class));
         // Y se anota el reaprovechamiento: es la única forma de saber si esta memoria sirve de algo.
-        verify(mirroredSources).anotaUso(eq(ImageMirrorService.hashDeUrl(URL)), any(Instant.class));
+        verify(mirroredSources).recordUse(eq(ImageMirrorService.hashOfUrl(URL)), any(Instant.class));
         // Venía comprimida, así que la segunda pasada no tiene nada que hacer con ella.
         verify(imageRepository).markUncompressed(eq(id), any(Instant.class));
         // Nada tocó el almacenamiento para subir: no hubo descarga.
@@ -106,12 +106,12 @@ class MirroringSavesDownloadsTest {
     void theUrlHashIsStableAndTellsSimilarUrlsApart() {
         // La clave de la memoria de orígenes. Si dejara de ser estable, cada arranque volvería a bajar
         // el catálogo entero; si no distinguiera, una ficha acabaría con la foto de otra.
-        assertThat(ImageMirrorService.hashDeUrl(URL)).isEqualTo(ImageMirrorService.hashDeUrl(URL));
-        assertThat(ImageMirrorService.hashDeUrl(URL)).hasSize(64);
-        assertThat(ImageMirrorService.hashDeUrl(URL))
-                .isNotEqualTo(ImageMirrorService.hashDeUrl(URL.replace("123", "124")));
+        assertThat(ImageMirrorService.hashOfUrl(URL)).isEqualTo(ImageMirrorService.hashOfUrl(URL));
+        assertThat(ImageMirrorService.hashOfUrl(URL)).hasSize(64);
+        assertThat(ImageMirrorService.hashOfUrl(URL))
+                .isNotEqualTo(ImageMirrorService.hashOfUrl(URL.replace("123", "124")));
         // Los espacios de sobra no cuentan: la misma URL con un salto de línea pegado es la misma URL.
-        assertThat(ImageMirrorService.hashDeUrl("  " + URL + "\n")).isEqualTo(ImageMirrorService.hashDeUrl(URL));
+        assertThat(ImageMirrorService.hashOfUrl("  " + URL + "\n")).isEqualTo(ImageMirrorService.hashOfUrl(URL));
     }
 
     @Test
@@ -122,7 +122,7 @@ class MirroringSavesDownloadsTest {
         //
         // Se coordina con cerrojos y no con esperas de reloj: las seis tareas entran y se quedan
         // retenidas hasta que la prueba las suelta, así el recuento es exacto y no depende del tiempo.
-        PerOriginDownloadLimiter limite = new PerOriginDownloadLimiter(2, 30);
+        PerOriginDownloadLimiter limit = new PerOriginDownloadLimiter(2, 30);
         CountDownLatch twoInside = new CountDownLatch(2);
         CountDownLatch releaser = new CountDownLatch(1);
         AtomicInteger entered = new AtomicInteger();
@@ -131,7 +131,7 @@ class MirroringSavesDownloadsTest {
         for (int i = 0; i < 6; i++) {
             threads.add(Thread.ofVirtual().start(() -> {
                 try {
-                    limite.withPermission(URL, () -> {
+                    limit.withPermission(URL, () -> {
                         entered.incrementAndGet();
                         twoInside.countDown();
                         releaser.await();
@@ -145,7 +145,7 @@ class MirroringSavesDownloadsTest {
 
         assertThat(twoInside.await(30, TimeUnit.SECONDS)).isTrue();
         // Con dos retenidas dentro, las otras cuatro están esperando turno: ni una más ha pasado.
-        assertThat(limite.inFlight().get("cbu01.alicdn.com")).isEqualTo(2);
+        assertThat(limit.inFlight().get("cbu01.alicdn.com")).isEqualTo(2);
         assertThat(entered.get()).isEqualTo(2);
 
         releaser.countDown();
@@ -158,13 +158,13 @@ class MirroringSavesDownloadsTest {
 
     @Test
     void eachSupplierHasItsOwnCeilingAndASlowOneDoesNotHoldBackTheOther() throws Exception {
-        PerOriginDownloadLimiter limite = new PerOriginDownloadLimiter(1, 5);
+        PerOriginDownloadLimiter limit = new PerOriginDownloadLimiter(1, 5);
         // Con el único permiso de alicdn cogido, otro host tiene que poder pasar igualmente.
         CountDownLatch inside = new CountDownLatch(1);
         CountDownLatch releaser = new CountDownLatch(1);
         Thread occupier = Thread.ofVirtual().start(() -> {
             try {
-                limite.withPermission(URL, () -> {
+                limit.withPermission(URL, () -> {
                     inside.countDown();
                     releaser.await();
                     return null;
@@ -175,7 +175,7 @@ class MirroringSavesDownloadsTest {
         });
 
         assertThat(inside.await(5, TimeUnit.SECONDS)).isTrue();
-        String otherSupplier = limite.withPermission("https://otro-proveedor.example/foto.jpg", () -> "pasó");
+        String otherSupplier = limit.withPermission("https://otro-proveedor.example/foto.jpg", () -> "pasó");
         assertThat(otherSupplier).isEqualTo("pasó");
         releaser.countDown();
         occupier.join();
@@ -192,9 +192,9 @@ class MirroringSavesDownloadsTest {
         when(imageRepository.findPendingCompression(any())).thenReturn(List.of(img));
         when(storage.bytesFromPublicUrl(img.getCdnUrl())).thenReturn(new byte[0]);
 
-        int aligeradas = service.compressPendingBatch(10);
+        int lightened = service.compressPendingBatch(10);
 
-        assertThat(aligeradas).isZero();
+        assertThat(lightened).isZero();
         verify(imageRepository).markUncompressed(eq(img.getId()), any(Instant.class));
         verify(storage, never()).upload(any(), any(), any());
     }
@@ -218,8 +218,8 @@ class MirroringSavesDownloadsTest {
         ProductVariantEntity fila = ProductVariantEntity.builder().build();
         fila.setId(variant);
         fila.setImageSourceUrl(URL);
-        when(mirroredSources.findById(ImageMirrorService.hashDeUrl(URL)))
-                .thenReturn(Optional.of(MirroredSourceImageEntity.builder().urlHash(ImageMirrorService.hashDeUrl(URL))
+        when(mirroredSources.findById(ImageMirrorService.hashOfUrl(URL)))
+                .thenReturn(Optional.of(MirroredSourceImageEntity.builder().urlHash(ImageMirrorService.hashOfUrl(URL))
                         .sourceUrl(URL).cdnUrl("https://img.nx036.com/product-images/media/ab/abcd.webp").bytes(1234L)
                         .hash("abcd").width(800).height(600).compressed(true).createdAt(Instant.now())
                         .usedAt(Instant.now()).timesUsed(1).build()));
@@ -232,7 +232,7 @@ class MirroringSavesDownloadsTest {
 
         // La variante queda apuntando a lo que ya teníamos, sin descargar ni subir nada.
         verify(variantRepository).markImageCdn(variant, "https://img.nx036.com/product-images/media/ab/abcd.webp");
-        verify(mirroredSources).anotaUso(eq(ImageMirrorService.hashDeUrl(URL)), any(Instant.class));
+        verify(mirroredSources).recordUse(eq(ImageMirrorService.hashOfUrl(URL)), any(Instant.class));
         verify(storage, never()).upload(any(), any(), any());
     }
 }

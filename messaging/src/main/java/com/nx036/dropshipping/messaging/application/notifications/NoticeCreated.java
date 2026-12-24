@@ -17,6 +17,6 @@ import java.util.UUID;
  * @param target      {@code data.target} del push, ya resuelto (ver {@link NoticeTarget.Target})
  * @param productSlug {@code data.productSlug}, solo con {@code target=PRODUCT}; si no, {@code null}
  */
-public record NoticeCreated(UUID userId, UUID noticeId, String titulo, String body, String eventType, String orderId,
+public record NoticeCreated(UUID userId, UUID noticeId, String title, String body, String eventType, String orderId,
         String target, String productSlug) {
 }

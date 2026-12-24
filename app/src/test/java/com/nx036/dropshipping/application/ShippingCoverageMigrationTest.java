@@ -58,12 +58,12 @@ class ShippingCoverageMigrationTest {
         Set<String> seeded = seededCountries();
         Set<String> withdrawn = withdrawnCountries();
 
-        Set<String> quedan = new TreeSet<>(seeded);
-        quedan.removeAll(withdrawn);
+        Set<String> remaining = new TreeSet<>(seeded);
+        remaining.removeAll(withdrawn);
 
         // Se comparan como conjuntos ordenados para que el mensaje de fallo diga qué código sobra o falta;
         // con 45 elementos, un «expected X but was Y» sin ordenar no se puede leer.
-        assertThat(quedan).as("destinos que la tienda anunciaría tras aplicar la v130")
+        assertThat(remaining).as("destinos que la tienda anunciaría tras aplicar la v130")
                 .containsExactlyElementsOf(EXPECTED);
     }
 
@@ -84,9 +84,9 @@ class ShippingCoverageMigrationTest {
         Matcher m = Pattern.compile("se esperaban (\\d+)").matcher(Files.readString(TRIM, StandardCharsets.UTF_8));
         assertThat(m.find()).as("la v130 debe declarar cuántos destinos espera").isTrue();
 
-        Set<String> quedan = new TreeSet<>(seededCountries());
-        quedan.removeAll(withdrawnCountries());
-        assertThat(Integer.parseInt(m.group(1))).as("total declarado en la migración").isEqualTo(quedan.size());
+        Set<String> remaining = new TreeSet<>(seededCountries());
+        remaining.removeAll(withdrawnCountries());
+        assertThat(Integer.parseInt(m.group(1))).as("total declarado en la migración").isEqualTo(remaining.size());
     }
 
     /** Códigos de país de los {@code VALUES} de la siembra: {@code (gen_random_uuid(),'ES','España',…)}. */
@@ -103,12 +103,12 @@ class ShippingCoverageMigrationTest {
     /** Códigos del {@code IN (…)} del recorte, ignorando los comentarios que lo acompañan. */
     private Set<String> withdrawnCountries() throws IOException {
         String sql = Files.readString(TRIM, StandardCharsets.UTF_8);
-        String lista = sql.substring(sql.indexOf("country_code IN ("), sql.indexOf(");"));
+        String list = sql.substring(sql.indexOf("country_code IN ("), sql.indexOf(");"));
         // Fuera los comentarios: llevan palabras en mayúsculas (AE, SA, IL) que si no se colarían como
         // países retirados — y son justo los que SÍ se quedan.
-        lista = lista.replaceAll("--[^\\n]*", "");
+        list = list.replaceAll("--[^\\n]*", "");
         Set<String> out = new LinkedHashSet<>();
-        Matcher m = Pattern.compile("'([A-Z]{2})'").matcher(lista);
+        Matcher m = Pattern.compile("'([A-Z]{2})'").matcher(list);
         while (m.find()) {
             out.add(m.group(1));
         }

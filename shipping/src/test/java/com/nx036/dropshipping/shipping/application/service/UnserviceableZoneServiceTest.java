@@ -27,9 +27,9 @@ class UnserviceableZoneServiceTest {
     private UnserviceableZoneRepository repository;
     private UnserviceableZoneService service;
 
-    private static UnserviceableZoneEntity range(String pais, String from, String until) {
+    private static UnserviceableZoneEntity range(String country, String from, String until) {
         UnserviceableZoneEntity z = new UnserviceableZoneEntity();
-        z.setCountryCode(pais);
+        z.setCountryCode(country);
         z.setPostalFrom(from);
         z.setPostalTo(until);
         return z;

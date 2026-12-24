@@ -24,18 +24,18 @@ public final class VariantSignature {
     }
 
     /** La firma de un mapa de opciones; vacía ({@code ""}) si no hay ninguna. */
-    public static String de(Map<String, String> opciones) {
-        if (opciones == null || opciones.isEmpty()) {
+    public static String de(Map<String, String> options) {
+        if (options == null || options.isEmpty()) {
             return "";
         }
         // TreeMap: el orden de las claves no puede cambiar la firma.
         Map<String, String> sorted = new TreeMap<>();
-        for (Map.Entry<String, String> e : opciones.entrySet()) {
+        for (Map.Entry<String, String> e : options.entrySet()) {
             if (e.getKey() == null || e.getValue() == null) {
                 continue;
             }
-            String clave = VariantAxis.canonicoDe(e.getKey()).orElse(e.getKey().trim());
-            sorted.put(clave, e.getValue().trim());
+            String key = VariantAxis.canonicalOf(e.getKey()).orElse(e.getKey().trim());
+            sorted.put(key, e.getValue().trim());
         }
         StringBuilder signature = new StringBuilder();
         sorted.forEach((k, v) -> signature.append(k).append('=').append(v).append('\u0001'));

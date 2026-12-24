@@ -74,7 +74,7 @@ class GoogleSignInFromAppTest {
 
     @BeforeEach
     void googleIdentity() {
-        when(googleIdTokenVerifier.verifica("id-token", "testigo"))
+        when(googleIdTokenVerifier.verify("id-token", "testigo"))
                 .thenReturn(new GoogleIdTokenVerifier.GoogleIdentity("ana@example.com", "Ana", "López"));
         when(cdn.trustedCountry(request)).thenReturn("ES");
     }
@@ -83,7 +83,7 @@ class GoogleSignInFromAppTest {
         when(userUseCase.resolveGoogleLogin("ana@example.com", "Ana", "López", "ES")).thenReturn(outcome);
     }
 
-    private void rechaza(ErrorCode reason) {
+    private void reject(ErrorCode reason) {
         assertThatThrownBy(() -> useCase.loginWithGoogle(httpRequest, request, response))
                 .isInstanceOf(GoogleSignInRejectedException.class)
                 .satisfies(e -> assertThat(((GoogleSignInRejectedException) e).getCodigo()).isEqualTo(reason));
@@ -121,20 +121,20 @@ class GoogleSignInFromAppTest {
     @Test
     void an_email_with_unlinked_password_account_says_so() {
         resolvesTo(new GoogleLoginOutcome(null, true, "ana@example.com"));
-        rechaza(ErrorCode.SOCIAL_LINK_REQUIRED);
+        reject(ErrorCode.SOCIAL_LINK_REQUIRED);
     }
 
     @Test
     void a_deactivated_account_cannot_sign_in() {
         user.setActive(false);
         resolvesTo(new GoogleLoginOutcome(user, false, user.getEmail()));
-        rechaza(ErrorCode.SOCIAL_ACCOUNT_DISABLED);
+        reject(ErrorCode.SOCIAL_ACCOUNT_DISABLED);
     }
 
     @Test
     void with_second_factor_google_login_is_denied() {
         resolvesTo(new GoogleLoginOutcome(user, false, user.getEmail()));
         when(totpService.isEnabled(user.getId())).thenReturn(true);
-        rechaza(ErrorCode.SOCIAL_MFA_REQUIRED);
+        reject(ErrorCode.SOCIAL_MFA_REQUIRED);
     }
 }

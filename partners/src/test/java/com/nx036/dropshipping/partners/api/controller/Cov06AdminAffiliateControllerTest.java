@@ -112,11 +112,11 @@ class Cov06AdminAffiliateControllerTest {
     @Test
     void thePayeeNamePrefersDisplayNameAndFallsBackToEmail() {
         UUID withName = UUID.randomUUID();
-        UUID soloEmail = UUID.randomUUID();
+        UUID emailOnly = UUID.randomUUID();
         UUID withoutUser = UUID.randomUUID();
         when(service.allAffiliates()).thenReturn(List.of(affiliate(withName, user("Ana", "ana@x.com")),
-                affiliate(soloEmail, user("   ", "bob@x.com")), affiliate(withoutUser, null)));
-        when(service.pendingPayouts()).thenReturn(List.of(payout(withName), payout(soloEmail), payout(withoutUser)));
+                affiliate(emailOnly, user("   ", "bob@x.com")), affiliate(withoutUser, null)));
+        when(service.pendingPayouts()).thenReturn(List.of(payout(withName), payout(emailOnly), payout(withoutUser)));
         when(currencyRateService.formatDisplay(any(), eq("EUR"))).thenReturn("25,00 €");
 
         List<PendingPayoutView> vistas = controller.pendingPayouts().getBody();

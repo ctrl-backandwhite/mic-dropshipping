@@ -44,9 +44,10 @@ public record ProductListFilters(String q, UUID categoryId, UUID supplierId, Big
     }
 
     /** El mismo filtro pidiendo además un país. */
-    public ProductListFilters withStockCountry(String pais) {
+    public ProductListFilters withStockCountry(String country) {
         return new ProductListFilters(q, categoryId, supplierId, minPrice, maxPrice, shipFrom, shippingSubsidy,
-                selfPickup, hasVideo, minRating, inventoryMin, certification, verified, promotionId, dutyLines, pais);
+                selfPickup, hasVideo, minRating, inventoryMin, certification, verified, promotionId, dutyLines,
+                country);
     }
 
     /**

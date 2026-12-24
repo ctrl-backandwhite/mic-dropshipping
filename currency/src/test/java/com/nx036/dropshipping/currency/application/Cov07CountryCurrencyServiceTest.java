@@ -41,7 +41,7 @@ class Cov07CountryCurrencyServiceTest {
     @InjectMocks
     private CountryCurrencyService service;
 
-    private static CurrencyRateEntity divisa(String code, boolean active) {
+    private static CurrencyRateEntity currency(String code, boolean active) {
         CurrencyRateEntity e = new CurrencyRateEntity();
         e.setCode(code);
         e.setActive(active);
@@ -51,7 +51,7 @@ class Cov07CountryCurrencyServiceTest {
     @Test
     @DisplayName("un país de la zona euro con la divisa activa devuelve EUR")
     void countryWithActiveCurrency() {
-        when(currencyRateService.find("EUR")).thenReturn(Optional.of(divisa("EUR", true)));
+        when(currencyRateService.find("EUR")).thenReturn(Optional.of(currency("EUR", true)));
 
         assertThat(service.forCountry("ES")).isEqualTo("EUR");
     }
@@ -61,7 +61,7 @@ class Cov07CountryCurrencyServiceTest {
     void inactiveCurrency() {
         // El país existe y su divisa también (COP), pero si no está activa no se puede cobrar en ella:
         // mostrar un precio en una divisa que no se acepta sería peor que mostrarlo en dólares.
-        when(currencyRateService.find("COP")).thenReturn(Optional.of(divisa("COP", false)));
+        when(currencyRateService.find("COP")).thenReturn(Optional.of(currency("COP", false)));
 
         assertThat(service.forCountry("CO")).isEqualTo("USD");
     }
@@ -85,7 +85,7 @@ class Cov07CountryCurrencyServiceTest {
     @Test
     @DisplayName("tolera minúsculas y espacios alrededor")
     void toleratesFormatting() {
-        when(currencyRateService.find("EUR")).thenReturn(Optional.of(divisa("EUR", true)));
+        when(currencyRateService.find("EUR")).thenReturn(Optional.of(currency("EUR", true)));
 
         assertThat(service.forCountry(" es ")).isEqualTo("EUR");
         assertThat(service.forCountry("Es")).isEqualTo("EUR");

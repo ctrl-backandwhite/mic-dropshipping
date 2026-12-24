@@ -42,31 +42,31 @@ class MyOrdersDoesNotQueryPerOrderIT extends OrderLifecycleSupport {
     @Test
     void sevenPurchasesCostTheSameAsOne() {
         UUID comprador = createBuyerWithBalance();
-        compra(comprador, seedPurchaseScenario());
+        purchase(comprador, seedPurchaseScenario());
         myOrdersQueries(comprador, 1); // la primera calienta lo que se guarda en memoria
         long withOne = myOrdersQueries(comprador, 1);
 
         for (int i = 0; i < 6; i++) {
-            compra(comprador, createActiveProduct());
+            purchase(comprador, createActiveProduct());
         }
 
         // El margen es para una tarea de fondo que coincida; por pedido serían al menos seis consultas más.
         assertThat(myOrdersQueries(comprador, 7)).isLessThanOrEqualTo(withOne + 3);
     }
 
-    private void compra(UUID comprador, UUID product) {
+    private void purchase(UUID comprador, UUID product) {
         addColors(product);
         paidOrderWithVariant(comprador, product, mainVariant(product), 1);
     }
 
     /** Dos colores con su traducción: la línea enseña «Negro» y para eso hay que cruzar opción, valor e idioma. */
     private void addColors(UUID product) {
-        UUID opcion = UUID.randomUUID();
-        jdbcTemplate.update("INSERT INTO variant_option (id, product_id, name_zh) VALUES (?, ?, '颜色')", opcion,
+        UUID option = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO variant_option (id, product_id, name_zh) VALUES (?, ?, '颜色')", option,
                 product);
         for (Map.Entry<String, String> color : Map.of("黑色", "Negro", "白色", "Blanco").entrySet()) {
             UUID valor = UUID.randomUUID();
-            jdbcTemplate.update("INSERT INTO variant_value (id, option_id, value_zh) VALUES (?, ?, ?)", valor, opcion,
+            jdbcTemplate.update("INSERT INTO variant_value (id, option_id, value_zh) VALUES (?, ?, ?)", valor, option,
                     color.getKey());
             jdbcTemplate.update("INSERT INTO variant_value_translation (id, variant_value_id, language, value)"
                     + " VALUES (gen_random_uuid(), ?, 'es', ?)", valor, color.getValue());
@@ -77,7 +77,7 @@ class MyOrdersDoesNotQueryPerOrderIT extends OrderLifecycleSupport {
 
     private long myOrdersQueries(UUID comprador, int expected) {
         statistics.clear();
-        client.get().uri("/api/me/orders?page=0&size=10").header("Authorization", bearer(tokenDe(comprador, "USER")))
+        client.get().uri("/api/me/orders?page=0&size=10").header("Authorization", bearer(tokenOf(comprador, "USER")))
                 .exchange().expectStatus().isOk().expectBody().jsonPath("$.items.length()").isEqualTo(expected);
         return statistics.getPrepareStatementCount();
     }

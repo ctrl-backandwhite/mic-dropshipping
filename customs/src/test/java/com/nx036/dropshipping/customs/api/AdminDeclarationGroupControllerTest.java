@@ -110,9 +110,9 @@ class AdminDeclarationGroupControllerTest {
     /** El panel tiene que poder distinguir «por redactar» de «redactado y pendiente de firma». */
     @Test
     void theViewSaysWhetherTheDescriptionIsStillThePlaceholder() {
-        CustomsDeclarationGroupEntity relleno = group("Goods of HS heading 620443 · Cotton", null);
+        CustomsDeclarationGroupEntity filler = group("Goods of HS heading 620443 · Cotton", null);
         CustomsDeclarationGroupEntity drafted = group("Women's or girls' dresses, of synthetic fibres", null);
-        when(groupRepository.findAllByOrderByProductCountDesc()).thenReturn(List.of(relleno, drafted));
+        when(groupRepository.findAllByOrderByProductCountDesc()).thenReturn(List.of(filler, drafted));
 
         List<AdminDeclarationGroupDtoOut> vistas = controller.list().getBody();
 

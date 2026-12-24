@@ -54,7 +54,7 @@ public class PromotionShowcaseService {
         // rebaja que solo existe en la app.
         List<PromotionEntity> vivas = promotionRepository.findAll().stream()
                 .filter(p -> p.getCode() == null || p.getCode().isBlank()).filter(p -> p.getKind().isAutomatic())
-                .filter(p -> p.getAudience().alcanza(app)).filter(p -> p.isLiveAt(now))
+                .filter(p -> p.getAudience().reaches(app)).filter(p -> p.isLiveAt(now))
                 .sorted(Comparator.comparing(this::apparentDiscount).reversed()).toList();
 
         List<LivePromotionView> out = new ArrayList<>();

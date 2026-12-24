@@ -58,7 +58,7 @@ public class ShopifyConnector implements ShopConnector {
             return CurrencyResult.fail(PartnerMessage.SHOP_ADDRESS_INVALID, ADDRESS_EXAMPLE);
         }
         try {
-            HttpResponse<String> res = send(peticion(host, "/shop.json", decryptedToken).GET().build());
+            HttpResponse<String> res = send(request(host, "/shop.json", decryptedToken).GET().build());
             if (res.statusCode() / 100 != 2) {
                 return CurrencyResult.fail(PartnerMessage.SHOP_REJECTED, NAME, res.statusCode());
             }
@@ -86,7 +86,7 @@ public class ShopifyConnector implements ShopConnector {
                             List.of(Map.of("price", product.price().toPlainString()))));
             String json = objectMapper.writeValueAsString(body);
             HttpResponse<String> res = send(
-                    peticion(host, "/products.json", decryptedToken).header("Content-Type", "application/json")
+                    request(host, "/products.json", decryptedToken).header("Content-Type", "application/json")
                             .POST(HttpRequest.BodyPublishers.ofString(json)).build());
             if (res.statusCode() / 100 == 2) {
                 JsonNode root = objectMapper.readTree(res.body());
@@ -102,7 +102,7 @@ public class ShopifyConnector implements ShopConnector {
         }
     }
 
-    private static HttpRequest.Builder peticion(String host, String path, String token) {
+    private static HttpRequest.Builder request(String host, String path, String token) {
         URI uri = URI.create("https://" + host + "/admin/api/" + API_VERSION + path);
         return HttpRequest.newBuilder(uri).timeout(TIMEOUT).header("X-Shopify-Access-Token", token);
     }

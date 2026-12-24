@@ -49,9 +49,9 @@ public final class DispatchGroups {
      *
      * @param numero posición del grupo en el pedido, de 1 en adelante, estable mientras no cambie el reparto
      */
-    public record Group(int numero, List<SupplierPurchaseEntity> purchases, List<Parcel> parcels) {
+    public record Group(int number, List<SupplierPurchaseEntity> purchases, List<Parcel> parcels) {
 
-        public List<String> guias() {
+        public List<String> waybills() {
             return parcels.stream().map(Parcel::waybill).toList();
         }
 
@@ -66,7 +66,7 @@ public final class DispatchGroups {
      * @param compraDeLinea qué compra cubre cada línea del pedido
      * @param bultos los bultos del pedido con su contenido
      */
-    public static List<Group> agrupa(List<SupplierPurchaseEntity> purchases, Map<UUID, UUID> linePurchase,
+    public static List<Group> group(List<SupplierPurchaseEntity> purchases, Map<UUID, UUID> linePurchase,
             List<Parcel> parcels) {
         int n = purchases.size();
         DisjointSets links = new DisjointSets(n + parcels.size());
@@ -76,8 +76,8 @@ public final class DispatchGroups {
         }
         boolean[] withPurchase = new boolean[parcels.size()];
         for (int b = 0; b < parcels.size(); b++) {
-            for (UUID linea : parcels.get(b).unitsPerLine().keySet()) {
-                Integer purchase = purchaseIndex.get(linePurchase.get(linea));
+            for (UUID line : parcels.get(b).unitsPerLine().keySet()) {
+                Integer purchase = purchaseIndex.get(linePurchase.get(line));
                 if (purchase != null) {
                     links.join(n + b, purchase);
                     withPurchase[b] = true;
@@ -152,9 +152,9 @@ public final class DispatchGroups {
                         e.getValue(), Integer::sum);
                 total += e.getValue();
             }
-            List<String> lineas = new ArrayList<>();
-            byLabel.forEach((sku, units) -> lineas.add(sku + "×" + units));
-            detail.add(b.waybill() + ": " + String.join(", ", lineas));
+            List<String> lines = new ArrayList<>();
+            byLabel.forEach((sku, units) -> lines.add(sku + "×" + units));
+            detail.add(b.waybill() + ": " + String.join(", ", lines));
             summary.add(b.waybill() + ": " + total + " uds");
         }
         String complete = String.join("; ", detail);

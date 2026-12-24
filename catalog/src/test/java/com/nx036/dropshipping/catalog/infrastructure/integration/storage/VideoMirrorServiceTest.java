@@ -83,7 +83,7 @@ class VideoMirrorServiceTest {
     }
 
     @Test
-    void unJsonDeErrorNoEsUnVideo() {
+    void anErrorJsonIsNotAVideo() {
         // Es lo que devuelve Alibaba cuando su moderación tumba un vídeo: {"code":1003,...}. Sin esta
         // comprobación se guardarían 38 bytes de JSON como si fueran el vídeo del producto.
         byte[] json = "{\"code\":1003,\"message\":\"视频审核不通过\"}".getBytes(StandardCharsets.UTF_8);

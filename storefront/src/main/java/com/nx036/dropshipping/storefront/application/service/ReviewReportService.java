@@ -80,7 +80,7 @@ public class ReviewReportService {
             String body = review.getBody() == null
                     ? ""
                     : truncate(review.getBody().replaceAll("\\s+", " "), EXCERPT_MAX);
-            return new Notice(reviewId.toString(), tituloDe(review.getProduct()), reason.name(), body);
+            return new Notice(reviewId.toString(), titleOf(review.getProduct()), reason.name(), body);
         });
         if (notice != null) {
             notifyTeam(notice);
@@ -135,10 +135,10 @@ public class ReviewReportService {
                 reviewUseCase.setApproved(report.getReviewId(), false);
                 List<ReviewReportEntity> open = reports.findByReviewIdAndStatus(report.getReviewId(),
                         ReviewReportStatus.OPEN);
-                open.forEach(r -> cierra(r, ReviewReportStatus.ACTIONED, cleanNote, resolvedBy, now));
+                open.forEach(r -> close(r, ReviewReportStatus.ACTIONED, cleanNote, resolvedBy, now));
                 reports.saveAll(open);
             } else {
-                cierra(report, ReviewReportStatus.DISMISSED, cleanNote, resolvedBy, now);
+                close(report, ReviewReportStatus.DISMISSED, cleanNote, resolvedBy, now);
                 reports.save(report);
             }
         }
@@ -146,7 +146,7 @@ public class ReviewReportService {
         return toView(report, review, reports.countByReviewId(report.getReviewId()));
     }
 
-    private static void cierra(ReviewReportEntity r, ReviewReportStatus status, String note, String by, Instant now) {
+    private static void close(ReviewReportEntity r, ReviewReportStatus status, String note, String by, Instant now) {
         r.setStatus(status);
         r.setNote(note);
         r.setResolvedBy(by);
@@ -156,15 +156,15 @@ public class ReviewReportService {
     private static ReportView toView(ReviewReportEntity r, ProductReviewEntity review, long count) {
         ProductEntity product = review == null ? null : review.getProduct();
         return new ReportView(r.getId(), r.getReviewId(), product == null ? null : product.getId(),
-                product == null ? null : product.getSlug(), tituloDe(product),
-                review == null ? null : review.getTitle(), review == null ? null : review.getBody(),
-                review == null ? null : review.getLanguage(), review == null ? null : review.getAuthorName(),
-                review != null && !review.isApproved(), r.getReason().name(), r.getComment(), r.getStatus().name(),
-                count, r.getCreatedAt(), r.getResolvedAt(), r.getResolvedBy(), r.getNote());
+                product == null ? null : product.getSlug(), titleOf(product), review == null ? null : review.getTitle(),
+                review == null ? null : review.getBody(), review == null ? null : review.getLanguage(),
+                review == null ? null : review.getAuthorName(), review != null && !review.isApproved(),
+                r.getReason().name(), r.getComment(), r.getStatus().name(), count, r.getCreatedAt(), r.getResolvedAt(),
+                r.getResolvedBy(), r.getNote());
     }
 
     /** Título legible para el equipo: la traducción española si existe, si no el título de origen. */
-    private static String tituloDe(ProductEntity product) {
+    private static String titleOf(ProductEntity product) {
         if (product == null) {
             return null;
         }

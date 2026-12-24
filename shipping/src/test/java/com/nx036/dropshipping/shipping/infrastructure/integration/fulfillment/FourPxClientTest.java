@@ -73,7 +73,7 @@ class FourPxClientTest {
         }
         server.createContext(PATH, ex -> {
             registrar(ex);
-            respond(ex, siguiente());
+            respond(ex, next());
         });
         server.start();
 
@@ -241,7 +241,7 @@ class FourPxClientTest {
 
     // ── Arnés ────────────────────────────────────────────────────────────────────────────────────
 
-    private Reply siguiente() {
+    private Reply next() {
         if (dash.isEmpty()) {
             return new Reply(200, "{\"result\":\"1\",\"data\":[]}");
         }

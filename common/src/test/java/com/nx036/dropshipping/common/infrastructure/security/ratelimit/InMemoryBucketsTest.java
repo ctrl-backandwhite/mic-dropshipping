@@ -29,7 +29,7 @@ class InMemoryBucketsTest {
     void capAndDrain() {
         InMemoryBuckets buckets = new InMemoryBuckets(1);
         buckets.bucket("r:a", 1, HORA).tryConsume(1);
-        buckets.vacia();
+        buckets.clear();
 
         assertThat(buckets.bucket("r:a", 1, HORA).tryConsume(1)).isTrue();
     }

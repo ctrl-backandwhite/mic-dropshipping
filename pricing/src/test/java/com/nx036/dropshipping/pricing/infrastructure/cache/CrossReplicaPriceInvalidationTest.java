@@ -103,12 +103,12 @@ class CrossReplicaPriceInvalidationTest {
         Cache pricing = mock(Cache.class);
         Cache pdp = mock(Cache.class);
         Cache summary = mock(Cache.class);
-        Cache lista = mock(Cache.class);
+        Cache list = mock(Cache.class);
         Cache homePage = mock(Cache.class);
         when(cacheManager.getCache("pricing")).thenReturn(pricing);
         when(cacheManager.getCache("pdp")).thenReturn(pdp);
         when(cacheManager.getCache("summary")).thenReturn(summary);
-        when(cacheManager.getCache("product-list")).thenReturn(lista);
+        when(cacheManager.getCache("product-list")).thenReturn(list);
         when(cacheManager.getCache("home-sections")).thenReturn(homePage);
 
         invalidation.receive("otra-replica");
@@ -116,7 +116,7 @@ class CrossReplicaPriceInvalidationTest {
         verify(pricing).clear();
         verify(pdp).clear();
         verify(summary).clear();
-        verify(lista).clear();
+        verify(list).clear();
         verify(homePage).clear();
         verify(service).forgetRead();
     }
@@ -212,13 +212,13 @@ class CrossReplicaPriceInvalidationTest {
         UUID edited = UUID.randomUUID();
         UUID other = UUID.randomUUID();
         CaffeineCache prices = pricesOf(edited, other);
-        Cache lista = mock(Cache.class);
-        when(cacheManager.getCache("product-list")).thenReturn(lista);
+        Cache list = mock(Cache.class);
+        when(cacheManager.getCache("product-list")).thenReturn(list);
 
         invalidation.invalidateProductAfterCommit(edited);
 
         assertThat(prices.getNativeCache().asMap()).containsOnlyKeys(other + ":EUR:ES:STOREFRONT:web");
-        verify(lista).clear();
+        verify(list).clear();
         verify(margin, never()).invalidateCache();
 
         // Y la otra réplica, al recibir ese mismo aviso, hace lo mismo.

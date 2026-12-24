@@ -226,15 +226,15 @@ class ImageMirrorServiceTest {
         String dead = "https://cdn.example.com/media/cd/muerta.jpg";
         when(variantValueRepository.distinctImageCdnUrls(any())).thenReturn(List.of(viva, dead));
         when(variantRepository.distinctImageCdnUrls(any())).thenReturn(List.of(dead));
-        when(variantValueRepository.desapuntaImagenes(any())).thenReturn(1);
-        when(variantRepository.desapuntaImagenes(any())).thenReturn(1);
+        when(variantValueRepository.unlinkImages(any())).thenReturn(1);
+        when(variantRepository.unlinkImages(any())).thenReturn(1);
 
         service.mirrorPendingScheduled();
 
         // Se devuelve a la cola SOLO la muerta, en las dos tablas. La viva no se toca: desapuntarla
         // dejaría sin foto a un color que se está viendo bien.
-        verify(variantValueRepository).desapuntaImagenes(List.of(dead));
-        verify(variantRepository).desapuntaImagenes(List.of(dead));
+        verify(variantValueRepository).unlinkImages(List.of(dead));
+        verify(variantRepository).unlinkImages(List.of(dead));
     }
 
     @Test

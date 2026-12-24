@@ -138,7 +138,7 @@ public class ProductReviewUseCaseImpl implements ProductReviewUseCase {
                     .width(photo.width()).height(photo.height()).position(i).build());
         }
         ProductReviewEntity saved = reviewJpa.save(entity);
-        recalcularValoracion(product);
+        recalculateRating(product);
         return reviewEntityMapper.toDomain(saved);
     }
 
@@ -149,7 +149,7 @@ public class ProductReviewUseCaseImpl implements ProductReviewUseCase {
                 .orElseThrow(() -> new NotFoundException(StorefrontErrorCode.REVIEW_NOT_FOUND));
         entity.setApproved(approved);
         ProductReviewEntity saved = reviewJpa.save(entity);
-        recalcularValoracion(entity.getProduct());
+        recalculateRating(entity.getProduct());
         return reviewEntityMapper.toDomain(saved);
     }
 
@@ -167,7 +167,7 @@ public class ProductReviewUseCaseImpl implements ProductReviewUseCase {
     }
 
     /** Recalcula media y contador del producto con SOLO las reseñas aprobadas. */
-    private void recalcularValoracion(ProductEntity product) {
+    private void recalculateRating(ProductEntity product) {
         Map<Integer, Long> dist = productReviewRepository.ratingDistribution(product.getId());
         long total = dist.values().stream().mapToLong(Long::longValue).sum();
         double avg = total == 0

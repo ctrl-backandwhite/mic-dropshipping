@@ -65,7 +65,7 @@ class Cov03NotificationMailboxTest {
 
     private final UUID ownerId = UUID.randomUUID();
 
-    private PlatformNotification propia(UUID id) {
+    private PlatformNotification own(UUID id) {
         return PlatformNotification.builder().id(id).userId(ownerId).title("Contacto").build();
     }
 
@@ -111,7 +111,7 @@ class Cov03NotificationMailboxTest {
     @Test
     void archivingRemovesFromTrashSoItIsNotInTwoPlaces() {
         UUID id = UUID.randomUUID();
-        PlatformNotification n = propia(id);
+        PlatformNotification n = own(id);
         n.setDeletedAt(Instant.now());
         when(notificationRepository.getById(id)).thenReturn(n);
 
@@ -125,7 +125,7 @@ class Cov03NotificationMailboxTest {
     @Test
     void unarchivingReturnsItToTheInbox() {
         UUID id = UUID.randomUUID();
-        PlatformNotification n = propia(id);
+        PlatformNotification n = own(id);
         n.setArchivedAt(Instant.now());
         when(notificationRepository.getById(id)).thenReturn(n);
 
@@ -137,7 +137,7 @@ class Cov03NotificationMailboxTest {
     @Test
     void theTrashIsAReversibleSoftDelete() {
         UUID id = UUID.randomUUID();
-        PlatformNotification n = propia(id);
+        PlatformNotification n = own(id);
         when(notificationRepository.getById(id)).thenReturn(n);
 
         useCase.moveToTrash(id, ownerId);
@@ -151,7 +151,7 @@ class Cov03NotificationMailboxTest {
     @Test
     void permanentDeletionChecksOwnershipBeforeTouchingTheDb() {
         UUID id = UUID.randomUUID();
-        when(notificationRepository.getById(id)).thenReturn(propia(id));
+        when(notificationRepository.getById(id)).thenReturn(own(id));
 
         useCase.deletePermanently(id, ownerId);
 
@@ -164,7 +164,7 @@ class Cov03NotificationMailboxTest {
         // existen en los buzones ajenos.
         UUID foreign = UUID.randomUUID();
         UUID intruder = UUID.randomUUID();
-        when(notificationRepository.getById(foreign)).thenReturn(propia(foreign));
+        when(notificationRepository.getById(foreign)).thenReturn(own(foreign));
 
         assertThatThrownBy(() -> useCase.archive(foreign, intruder)).isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> useCase.moveToTrash(foreign, intruder)).isInstanceOf(NotFoundException.class);
@@ -184,7 +184,7 @@ class Cov03NotificationMailboxTest {
     @Test
     void withoutAnAuthenticatedUserNoNotificationCanBeChanged() {
         UUID id = UUID.randomUUID();
-        when(notificationRepository.getById(id)).thenReturn(propia(id));
+        when(notificationRepository.getById(id)).thenReturn(own(id));
 
         assertThatThrownBy(() -> useCase.unarchive(id, null)).isInstanceOf(NotFoundException.class);
     }
@@ -194,7 +194,7 @@ class Cov03NotificationMailboxTest {
     @Test
     void openingItForTheFirstTimeMovesItFromNewToReceived() {
         UUID id = UUID.randomUUID();
-        PlatformNotification n = propia(id);
+        PlatformNotification n = own(id);
         n.setStatus("NEW");
         when(notificationRepository.getById(id)).thenReturn(n);
 
@@ -208,7 +208,7 @@ class Cov03NotificationMailboxTest {
     void aHandledNotificationDoesNotGoBackWhenRead() {
         // Si markRead reescribiera el estado, abrir una incidencia RESUELTA la devolvería a la cola.
         UUID id = UUID.randomUUID();
-        PlatformNotification n = propia(id);
+        PlatformNotification n = own(id);
         n.setStatus("RESOLVED");
         n.setReadAt(Instant.now());
         when(notificationRepository.getById(id)).thenReturn(n);
@@ -222,7 +222,7 @@ class Cov03NotificationMailboxTest {
     @Test
     void changingStatusMarksItReadEvenIfNobodyOpenedIt() {
         UUID id = UUID.randomUUID();
-        PlatformNotification n = propia(id);
+        PlatformNotification n = own(id);
         when(notificationRepository.getById(id)).thenReturn(n);
 
         useCase.setStatus(id, ownerId, Status.IN_PROGRESS);
@@ -235,7 +235,7 @@ class Cov03NotificationMailboxTest {
     @Test
     void withoutAStatusAcknowledgementIsAssumed() {
         UUID id = UUID.randomUUID();
-        PlatformNotification n = propia(id);
+        PlatformNotification n = own(id);
         when(notificationRepository.getById(id)).thenReturn(n);
 
         useCase.setStatus(id, ownerId, null);
@@ -248,7 +248,7 @@ class Cov03NotificationMailboxTest {
     void initialStatusesSendNoEmailToTheRequester(Status status) {
         // El acuse de recibo ya se envía al crear la solicitud: repetirlo sería spam.
         UUID id = UUID.randomUUID();
-        PlatformNotification n = propia(id);
+        PlatformNotification n = own(id);
         n.setPayload(new HashMap<>(Map.of("email", "cliente@example.com")));
         when(notificationRepository.getById(id)).thenReturn(n);
 
@@ -261,7 +261,7 @@ class Cov03NotificationMailboxTest {
     @EnumSource(value = Status.class, names = {"IN_PROGRESS", "WAITING", "RESOLVED"})
     void eachManageableStatusNotifiesTheRequesterByEmail(Status status) {
         UUID id = UUID.randomUUID();
-        PlatformNotification n = propia(id);
+        PlatformNotification n = own(id);
         n.setPayload(new HashMap<>(Map.of("email", "cliente@example.com", "subject", "Mi pedido")));
         when(notificationRepository.getById(id)).thenReturn(n);
         when(userRepository.findByEmail("cliente@example.com")).thenReturn(Optional.empty());
@@ -277,7 +277,7 @@ class Cov03NotificationMailboxTest {
     void ifTheRequesterHasAnAccountTheyAlsoGetTheNoticeInTheirMailbox() {
         UUID id = UUID.randomUUID();
         UUID requester = UUID.randomUUID();
-        PlatformNotification n = propia(id);
+        PlatformNotification n = own(id);
         n.setPayload(new HashMap<>(Map.of("email", "Cliente@Example.com")));
         when(notificationRepository.getById(id)).thenReturn(n);
         when(userRepository.findByEmail("cliente@example.com"))
@@ -300,7 +300,7 @@ class Cov03NotificationMailboxTest {
     void theEmailBodyEscapesHtmlComingFromTheForm() {
         // El asunto lo escribe un desconocido: insertarlo tal cual en el HTML del correo es una inyección.
         UUID id = UUID.randomUUID();
-        PlatformNotification n = propia(id);
+        PlatformNotification n = own(id);
         n.setPayload(new HashMap<>(Map.of("email", "cliente@example.com", "subject", "<script>alert(1)</script>")));
         when(notificationRepository.getById(id)).thenReturn(n);
         when(userRepository.findByEmail(anyString())).thenReturn(Optional.empty());
@@ -315,8 +315,8 @@ class Cov03NotificationMailboxTest {
     @Test
     void withoutAValidEmailInTheRequestNothingIsSent() {
         UUID id = UUID.randomUUID();
-        PlatformNotification withoutPayload = propia(id);
-        PlatformNotification brokenEmail = propia(id);
+        PlatformNotification withoutPayload = own(id);
+        PlatformNotification brokenEmail = own(id);
         brokenEmail.setPayload(new HashMap<>(Map.of("email", "no-es-un-correo")));
         when(notificationRepository.getById(id)).thenReturn(withoutPayload, brokenEmail);
 

@@ -134,7 +134,7 @@ public class JwtRevocationService {
     public boolean isStillValid(String clientId, long issuedAtEpochSeconds) {
         if (clientId == null)
             return true;
-        Long revokedAt = leerRevocacion(clientId);
+        Long revokedAt = readRevocation(clientId);
         return revokedAt == null || issuedAtEpochSeconds > revokedAt;
     }
 
@@ -152,16 +152,16 @@ public class JwtRevocationService {
      * Redis esté caído una revocación podría no llegar a todos los pods. Se avisa
      * en el registro para que no pase inadvertido.
      */
-    private Long leerRevocacion(String clientId) {
-        Long rapida = leerDeRedis(clientId);
-        long durable = deLaBase.get(clientId, this::leerDeLaBase);
+    private Long readRevocation(String clientId) {
+        Long fast = readFromRedis(clientId);
+        long durable = deLaBase.get(clientId, this::readFromDatabase);
         if (durable == NOT_REVOKED) {
-            return rapida;
+            return fast;
         }
-        return rapida == null || durable > rapida ? durable : rapida;
+        return fast == null || durable > fast ? durable : fast;
     }
 
-    private Long leerDeRedis(String clientId) {
+    private Long readFromRedis(String clientId) {
         if (redis == null) {
             return fallback.get(clientId);
         }
@@ -178,7 +178,7 @@ public class JwtRevocationService {
     }
 
     /** Si la base falla, se sigue con lo que diga Redis: tumbar toda la autenticación sería peor. */
-    private Long leerDeLaBase(String clientId) {
+    private Long readFromDatabase(String clientId) {
         try {
             return storedOnes.lookUp(clientId).orElse(NOT_REVOKED);
         } catch (RuntimeException e) {

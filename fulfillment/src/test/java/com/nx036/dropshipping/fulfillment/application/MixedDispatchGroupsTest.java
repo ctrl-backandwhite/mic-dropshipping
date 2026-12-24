@@ -36,28 +36,28 @@ class MixedDispatchGroupsTest {
     private static final UUID WATCH_LINE_A = UUID.randomUUID();
     private static final UUID BAG_LINE_B = UUID.randomUUID();
 
-    private static SupplierPurchaseEntity compra() {
+    private static SupplierPurchaseEntity purchase() {
         return SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(UUID.randomUUID())
                 .status(SupplierPurchaseStatus.IN_TRANSIT).domesticTracking("SF1").build();
     }
 
-    private static Unit bag(int linea, String supplier) {
-        return new Unit(linea, 350, 3000, 280, 200, 110, false, supplier, "42|bolso");
+    private static Unit bag(int line, String supplier) {
+        return new Unit(line, 350, 3000, 280, 200, 110, false, supplier, "42|bolso");
     }
 
-    private static Unit reloj(int linea, String supplier) {
-        return new Unit(linea, 60, 1500, 120, 100, 80, true, supplier, "91|reloj");
+    private static Unit clock(int line, String supplier) {
+        return new Unit(line, 60, 1500, 120, 100, 80, true, supplier, "91|reloj");
     }
 
     /** Los bultos del reparto por clase, como los ve el agrupador: guía y unidades por línea. */
-    private static List<Parcel> parcelsOf(List<Bin> bins, UUID[] lineas) {
+    private static List<Parcel> parcelsOf(List<Bin> bins, UUID[] lines) {
         java.util.ArrayList<Parcel> out = new java.util.ArrayList<>();
         for (int i = 0; i < bins.size(); i++) {
-            Map<UUID, Integer> unidades = new HashMap<>();
+            Map<UUID, Integer> units = new HashMap<>();
             for (Unit u : bins.get(i).units()) {
-                unidades.merge(lineas[u.lineIndex()], 1, Integer::sum);
+                units.merge(lines[u.lineIndex()], 1, Integer::sum);
             }
-            out.add(new Parcel(i + 1, "YT" + (i + 1), unidades));
+            out.add(new Parcel(i + 1, "YT" + (i + 1), units));
         }
         return out;
     }
@@ -66,12 +66,12 @@ class MixedDispatchGroupsTest {
     void oneSupplierWithBagsAndWatchesIsSplitIntoTwoWaybillsNotMixed() {
         // Un paquete de entrada (el proveedor A lleva bolsos y relojes) que sale en DOS guías, una por clase: es
         // exactamente el «un paquete → varias guías» que el almacén sabe hacer.
-        List<Unit> unidades = List.of(bag(0, A), bag(0, A), reloj(1, A), reloj(1, A));
-        List<Bin> parcels = SplitByClass.reparte(unidades, LIMITS, LIMITS);
-        SupplierPurchaseEntity purchaseA = compra();
+        List<Unit> units = List.of(bag(0, A), bag(0, A), clock(1, A), clock(1, A));
+        List<Bin> parcels = SplitByClass.allocate(units, LIMITS, LIMITS);
+        SupplierPurchaseEntity purchaseA = purchase();
         Map<UUID, UUID> linePurchase = Map.of(BAG_LINE_A, purchaseA.getId(), WATCH_LINE_A, purchaseA.getId());
 
-        List<Group> groups = DispatchGroups.agrupa(List.of(purchaseA), linePurchase,
+        List<Group> groups = DispatchGroups.group(List.of(purchaseA), linePurchase,
                 parcelsOf(parcels, new UUID[]{BAG_LINE_A, WATCH_LINE_A}));
 
         assertThat(parcels).hasSize(2);
@@ -83,13 +83,13 @@ class MixedDispatchGroupsTest {
     @Test
     void twoIndependentSuppliersPerClassAreTwoCleanRepacks() {
         // El proveedor A solo vende los bolsos y el B solo los relojes: cada bulto es un paquete, cada uno su guía.
-        List<Unit> unidades = List.of(bag(0, A), reloj(1, B));
-        List<Bin> parcels = SplitByClass.reparte(unidades, LIMITS, LIMITS);
-        SupplierPurchaseEntity purchaseA = compra();
-        SupplierPurchaseEntity purchaseB = compra();
+        List<Unit> units = List.of(bag(0, A), clock(1, B));
+        List<Bin> parcels = SplitByClass.allocate(units, LIMITS, LIMITS);
+        SupplierPurchaseEntity purchaseA = purchase();
+        SupplierPurchaseEntity purchaseB = purchase();
         Map<UUID, UUID> linePurchase = Map.of(BAG_LINE_A, purchaseA.getId(), WATCH_LINE_A, purchaseB.getId());
 
-        List<Group> groups = DispatchGroups.agrupa(List.of(purchaseA, purchaseB), linePurchase,
+        List<Group> groups = DispatchGroups.group(List.of(purchaseA, purchaseB), linePurchase,
                 parcelsOf(parcels, new UUID[]{BAG_LINE_A, WATCH_LINE_A}));
 
         assertThat(groups).hasSize(2);
@@ -106,14 +106,14 @@ class MixedDispatchGroupsTest {
      */
     @Test
     void aSupplierSpanningBothClassesWithAGeneralGoodsOneStaysMixed() {
-        List<Unit> unidades = List.of(bag(0, A), reloj(1, A), bag(2, B));
-        List<Bin> parcels = SplitByClass.reparte(unidades, LIMITS, LIMITS);
-        SupplierPurchaseEntity purchaseA = compra();
-        SupplierPurchaseEntity purchaseB = compra();
+        List<Unit> units = List.of(bag(0, A), clock(1, A), bag(2, B));
+        List<Bin> parcels = SplitByClass.allocate(units, LIMITS, LIMITS);
+        SupplierPurchaseEntity purchaseA = purchase();
+        SupplierPurchaseEntity purchaseB = purchase();
         Map<UUID, UUID> linePurchase = Map.of(BAG_LINE_A, purchaseA.getId(), WATCH_LINE_A, purchaseA.getId(),
                 BAG_LINE_B, purchaseB.getId());
 
-        List<Group> groups = DispatchGroups.agrupa(List.of(purchaseA, purchaseB), linePurchase,
+        List<Group> groups = DispatchGroups.group(List.of(purchaseA, purchaseB), linePurchase,
                 parcelsOf(parcels, new UUID[]{BAG_LINE_A, WATCH_LINE_A, BAG_LINE_B}));
 
         assertThat(parcels).hasSize(2);

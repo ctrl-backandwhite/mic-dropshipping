@@ -66,22 +66,22 @@ class OrderDispatchCustomsDataTest {
 
     private final UUID productId = UUID.randomUUID();
 
-    private static ProductTranslationEntity traduccion(String language, String titulo) {
+    private static ProductTranslationEntity translation(String language, String title) {
         ProductTranslationEntity t = new ProductTranslationEntity();
         t.setLanguage(language);
-        t.setTitle(titulo);
+        t.setTitle(title);
         return t;
     }
 
     /** Producto con todo lo obligatorio; cada test le quita el dato que quiere provocar. */
-    private ProductEntity producto() {
+    private ProductEntity product() {
         ProductEntity p = new ProductEntity();
         p.setId(productId);
         p.setTitleZh("男士石英手表");
         p.setHsCode("9102190000");
         p.setWeightGrams(300);
         p.setBasePrice(new BigDecimal("12.50"));
-        p.setTranslations(List.of(traduccion("en", "Men's quartz watch"), traduccion("zh", "男士石英手表")));
+        p.setTranslations(List.of(translation("en", "Men's quartz watch"), translation("zh", "男士石英手表")));
         when(productRepository.findById(productId)).thenReturn(Optional.of(p));
         return p;
     }
@@ -104,7 +104,7 @@ class OrderDispatchCustomsDataTest {
     @Test
     @DisplayName("sin partida arancelaria el despacho se rechaza diciendo qué falta y de qué producto")
     void withoutHsCodeDispatchIsRejected() {
-        ProductEntity p = producto();
+        ProductEntity p = product();
         p.setHsCode(null);
         Order order = paidOrder();
 
@@ -121,7 +121,7 @@ class OrderDispatchCustomsDataTest {
     void aRejectedOrderStaysAsItWas() {
         // Lo importante para el cliente: su pedido pagado no queda en un estado intermedio del que haya
         // que rescatarlo a mano. Sigue PAGADO y el mismo botón vuelve a funcionar en cuanto se corrija.
-        ProductEntity p = producto();
+        ProductEntity p = product();
         p.setHsCode(null);
         Order order = paidOrder();
 
@@ -135,11 +135,11 @@ class OrderDispatchCustomsDataTest {
     @Test
     @DisplayName("se enumeran de golpe todos los datos que faltan del pedido")
     void allMissingDataIsListedAtOnce() {
-        ProductEntity p = producto();
+        ProductEntity p = product();
         p.setHsCode(null);
         p.setWeightGrams(null);
         p.setTitleZh("Reloj de pulsera"); // sin ideogramas: para YunExpress es como no tenerlo
-        p.setTranslations(List.of(traduccion("zh", "Reloj de pulsera")));
+        p.setTranslations(List.of(translation("zh", "Reloj de pulsera")));
         Order order = paidOrder();
 
         assertThatThrownBy(() -> orderUseCase.forwardOrder(order.getId()))
@@ -150,7 +150,7 @@ class OrderDispatchCustomsDataTest {
     @Test
     @DisplayName("con los datos completos el pedido se despacha con normalidad")
     void withCompleteDataTheOrderIsDispatched() {
-        producto();
+        product();
         Order order = paidOrder();
 
         assertThatCode(() -> orderUseCase.forwardOrder(order.getId())).doesNotThrowAnyException();

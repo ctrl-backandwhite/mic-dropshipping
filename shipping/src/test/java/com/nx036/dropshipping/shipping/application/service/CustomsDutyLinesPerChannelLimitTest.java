@@ -56,14 +56,14 @@ class CustomsDutyLinesPerChannelLimitTest {
         ReflectionTestUtils.setField(service, "maxParcelUnits", 0);
     }
 
-    private void fila(String canal, String pais, int maxWeight) {
+    private void fila(String channel, String country, int maxWeight) {
         CarrierChannelLimitEntity e = new CarrierChannelLimitEntity();
-        e.setChannelCode(canal);
-        e.setCountryCode(pais);
+        e.setChannelCode(channel);
+        e.setCountryCode(country);
         e.setMaxWeightGrams(maxWeight);
         e.setActive(true);
         when(limitRepository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("YUNEXPRESS",
-                canal, pais)).thenReturn(Optional.of(e));
+                channel, country)).thenReturn(Optional.of(e));
     }
 
     /** Cinco abrigos de 4 kg: 20 kg de una sola partida arancelaria. */

@@ -48,14 +48,15 @@ class CarrierContractServiceTest {
                 .thenAnswer(l -> ((BigDecimal) l.getArgument(0)).multiply(new BigDecimal("1.10")));
     }
 
-    private void condition(String canal, String pais, String minimum, String maximo, String currency, boolean strict) {
+    private void condition(String channel, String country, String minimum, String max, String currency,
+            boolean strict) {
         lenient()
                 .when(conditions.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("FOURPX",
-                        canal, pais))
-                .thenReturn(Optional.of(CarrierDestinationTermsEntity.builder().carrier("FOURPX").channelCode(canal)
-                        .countryCode(pais).minValue(minimum == null ? null : new BigDecimal(minimum))
-                        .maxValue(maximo == null ? null : new BigDecimal(maximo)).valueCurrency(currency)
-                        .strictLimit(strict).active(true).build()));
+                        channel, country))
+                .thenReturn(Optional.of(CarrierDestinationTermsEntity.builder().carrier("FOURPX").channelCode(channel)
+                        .countryCode(country).minValue(minimum == null ? null : new BigDecimal(minimum))
+                        .maxValue(max == null ? null : new BigDecimal(max)).valueCurrency(currency).strictLimit(strict)
+                        .active(true).build()));
     }
 
     @Test
@@ -136,20 +137,20 @@ class CarrierContractServiceTest {
     void onlyOptionsThatDoNotReachAreFlagged() {
         condition("*", "RS", null, "50.00", "EUR", false);
         ShippingOption fromFourPx = new ShippingOption("QC", "Standard", 400, 15, 17, "FOURPX");
-        ShippingOption deYunExpress = new ShippingOption("THPHR", "Global", 700, 5, 25, "YUNEXPRESS");
-        ShippingQuote cotizacion = new ShippingQuote(true, "RS", 400, "4PX", "4PX", 15, 17, "EU",
-                List.of(fromFourPx, deYunExpress));
+        ShippingOption fromYunExpress = new ShippingOption("THPHR", "Global", 700, 5, 25, "YUNEXPRESS");
+        ShippingQuote quote = new ShippingQuote(true, "RS", 400, "4PX", "4PX", 15, 17, "EU",
+                List.of(fromFourPx, fromYunExpress));
 
-        assertThat(contract.thatRejectValue(cotizacion, "RS", 116_00)).containsExactly(fromFourPx);
-        assertThat(contract.thatRejectValue(cotizacion, "RS", 30_00)).isEmpty();
+        assertThat(contract.thatRejectValue(quote, "RS", 116_00)).containsExactly(fromFourPx);
+        assertThat(contract.thatRejectValue(quote, "RS", 30_00)).isEmpty();
     }
 
     // ------------------------------------------------------------------ la regla de mercancía
 
-    private void fila(String carrier, String canal, String chapters, boolean bateria, boolean active) {
-        lenient().when(rules.findByCarrierIgnoreCaseAndChannelCodeIgnoreCase(carrier, canal))
-                .thenReturn(Optional.of(CarrierChannelRuleEntity.builder().carrier(carrier).channelCode(canal)
-                        .allowedChapters(chapters).allowsBattery(bateria).active(active).build()));
+    private void fila(String carrier, String channel, String chapters, boolean battery, boolean active) {
+        lenient().when(rules.findByCarrierIgnoreCaseAndChannelCodeIgnoreCase(carrier, channel))
+                .thenReturn(Optional.of(CarrierChannelRuleEntity.builder().carrier(carrier).channelCode(channel)
+                        .allowedChapters(chapters).allowsBattery(battery).active(active).build()));
     }
 
     @Test
@@ -186,8 +187,8 @@ class CarrierContractServiceTest {
         CarrierContractService.ChannelRule rule = contract.ruleOf("FOURPX", "S1427");
 
         assertThat(rule.knownOne()).isTrue();
-        assertThat(rule.esMercanciaGeneral()).isFalse();
-        assertThat(rule.admiteBateria()).isFalse();
+        assertThat(rule.isGeneralGoods()).isFalse();
+        assertThat(rule.acceptsBattery()).isFalse();
         assertThat(rule.allowedPrefixes()).containsExactly("61", "62", "65", "6302");
     }
 

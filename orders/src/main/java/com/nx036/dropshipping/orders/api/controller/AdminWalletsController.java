@@ -63,7 +63,7 @@ public class AdminWalletsController implements AdminWalletsApi {
 
     @Override
     public ResponseEntity<PageResponse<AdminWalletTxRowDtoOut>> transactions(UUID walletId, int page, int size) {
-        int capped = PageSizeLimit.acota(size);
+        int capped = PageSizeLimit.clamp(size);
         List<AdminWalletTxRowDtoOut> items = adminWalletMapper
                 .toTxRows(walletUseCase.adminTransactions(walletId, page, capped));
         long total = walletUseCase.countWalletTransactions(walletId);
@@ -75,7 +75,7 @@ public class AdminWalletsController implements AdminWalletsApi {
     public ResponseEntity<PageResponse<AdminWalletRowDtoOut>> list(String q, String status, String currency, int page,
             int size) {
         WalletUseCase.WalletPage p = walletUseCase.pageAdminWallets(q, status, currency, page,
-                PageSizeLimit.acota(size));
+                PageSizeLimit.clamp(size));
         List<AdminWalletRowDtoOut> items = adminWalletMapper.toRows(p.items());
         PageRequest pageable = PageRequest.of(Math.max(0, p.page()), Math.max(1, p.size()));
         return ResponseEntity.ok(PageResponse.from(new PageImpl<>(items, pageable, p.total())));

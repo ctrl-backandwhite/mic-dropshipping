@@ -118,8 +118,8 @@ class PercentageSurchargeTest {
     @DisplayName("el recargo del tramo manda sobre el global del producto")
     void theTierSurchargeWins() {
         ProductEntity p = productWith(new BigDecimal("10.00"), new BigDecimal("30.00"));
-        List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00"), null),
-                tramo(p, 100, new BigDecimal("10.00"), new BigDecimal("5.00")));
+        List<ProductPriceTierEntity> ladder = List.of(tier(p, 1, new BigDecimal("10.00"), null),
+                tier(p, 100, new BigDecimal("10.00"), new BigDecimal("5.00")));
 
         PricedAmount hundred = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
 
@@ -138,8 +138,8 @@ class PercentageSurchargeTest {
         // EL control de la precedencia: «nulo no es cero». Si el tramo sin recargo propio se tomara
         // como un cero, los 3.240 tramos que hoy heredan dejarían de cobrar el recargo del producto.
         ProductEntity p = productWith(new BigDecimal("10.00"), new BigDecimal("30.00"));
-        List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00"), null),
-                tramo(p, 100, new BigDecimal("10.00"), null));
+        List<ProductPriceTierEntity> ladder = List.of(tier(p, 1, new BigDecimal("10.00"), null),
+                tier(p, 100, new BigDecimal("10.00"), null));
 
         PricedAmount hundred = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
 
@@ -152,8 +152,8 @@ class PercentageSurchargeTest {
         // Cero y nulo dicen cosas distintas, y aquí se ve la diferencia: cero es una decisión —«este
         // tramo no lleva cargo»— y tiene que poder escribirse aunque el producto sí lo tenga.
         ProductEntity p = productWith(new BigDecimal("10.00"), new BigDecimal("30.00"));
-        List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00"), null),
-                tramo(p, 100, new BigDecimal("10.00"), BigDecimal.ZERO));
+        List<ProductPriceTierEntity> ladder = List.of(tier(p, 1, new BigDecimal("10.00"), null),
+                tier(p, 100, new BigDecimal("10.00"), BigDecimal.ZERO));
 
         PricedAmount hundred = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
 
@@ -184,8 +184,8 @@ class PercentageSurchargeTest {
     @DisplayName("el recargo baja con el tramo en la misma proporción que el coste")
     void theSurchargeDropsWithTheTier() {
         ProductEntity p = productWith(new BigDecimal("10.00"), new BigDecimal("30.00"));
-        List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00"), null),
-                tramo(p, 100, new BigDecimal("8.00"), null));
+        List<ProductPriceTierEntity> ladder = List.of(tier(p, 1, new BigDecimal("10.00"), null),
+                tier(p, 100, new BigDecimal("8.00"), null));
 
         PricedAmount one = pricingService.priceFor(p, p.getVariants().get(0), 1, ladder);
         PricedAmount hundred = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
@@ -230,7 +230,7 @@ class PercentageSurchargeTest {
         return p;
     }
 
-    private static ProductPriceTierEntity tramo(ProductEntity p, int minQty, BigDecimal unitPrice,
+    private static ProductPriceTierEntity tier(ProductEntity p, int minQty, BigDecimal unitPrice,
             BigDecimal surchargePct) {
         return ProductPriceTierEntity.builder().product(p).minQty(minQty).unitPrice(unitPrice)
                 .surchargePct(surchargePct).build();

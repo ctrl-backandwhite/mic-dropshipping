@@ -69,11 +69,11 @@ class ActivationWithCodeIT extends BaseIntegration {
         return m.group(1);
     }
 
-    private static String otro(String codigo) {
-        return "000000".equals(codigo) ? "111111" : "000000";
+    private static String otro(String codeText) {
+        return "000000".equals(codeText) ? "111111" : "000000";
     }
 
-    private int intentos() {
+    private int attempts() {
         return jdbcTemplate.queryForObject("SELECT activation_attempts FROM users WHERE email = ?", Integer.class,
                 email);
     }
@@ -90,7 +90,7 @@ class ActivationWithCodeIT extends BaseIntegration {
         assertThatThrownBy(() -> userUseCase.activate(email, otro(bueno))).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> userUseCase.activate(email, otro(bueno))).isInstanceOf(BusinessException.class);
 
-        assertThat(intentos()).isEqualTo(2);
+        assertThat(attempts()).isEqualTo(2);
         userUseCase.activate(email, bueno);
         assertThat(isActiveEntry()).isTrue();
     }
@@ -116,7 +116,7 @@ class ActivationWithCodeIT extends BaseIntegration {
                 assertThatThrownBy(() -> userUseCase.activate(email, bad)).isInstanceOf(BusinessException.class);
             }
             userUseCase.resendActivation(email);
-            assertThat(intentos()).as("el reenvío devuelve los intentos del código").isZero();
+            assertThat(attempts()).as("el reenvío devuelve los intentos del código").isZero();
         }
 
         assertThatThrownBy(() -> userUseCase.activate(email, lastCode())).isInstanceOf(BusinessException.class);
@@ -147,7 +147,7 @@ class ActivationWithCodeIT extends BaseIntegration {
             threads.shutdownNow();
         }
 
-        assertThat(intentos()).as("la reserva atómica no deja pasar de 5").isEqualTo(5);
+        assertThat(attempts()).as("la reserva atómica no deja pasar de 5").isEqualTo(5);
         assertThatThrownBy(() -> userUseCase.activate(email, lastCode())).isInstanceOf(BusinessException.class);
     }
 }

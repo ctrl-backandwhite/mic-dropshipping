@@ -89,7 +89,7 @@ class Cov04MeOrderControllerTest {
                 .thenReturn(MeOrderDetailDtoOut.builder().id(orderId).orderNumber("NX-100").build());
     }
 
-    private static PaymentEntity pago(PaymentMethod method, PaymentStatus status) {
+    private static PaymentEntity payment(PaymentMethod method, PaymentStatus status) {
         PaymentEntity p = new PaymentEntity();
         p.setMethod(method);
         p.setStatus(status);
@@ -160,7 +160,7 @@ class Cov04MeOrderControllerTest {
         when(adminOrderMapper.toMeRows(List.of(order, other))).thenReturn(List
                 .of(MeOrderRowDtoOut.builder().id(orderId).build(), MeOrderRowDtoOut.builder().id(otherId).build()));
         // Los cobros llegan juntos: si se repartieran mal, un pedido enseñaría lo que se cobró por otro.
-        PaymentEntity charge = pago(PaymentMethod.CARD, PaymentStatus.SUCCEEDED);
+        PaymentEntity charge = payment(PaymentMethod.CARD, PaymentStatus.SUCCEEDED);
         charge.setOrderId(orderId);
         when(paymentRepository.findByOrderIdInOrderByCreatedAtDesc(List.of(orderId, otherId)))
                 .thenReturn(List.of(charge));
@@ -239,7 +239,7 @@ class Cov04MeOrderControllerTest {
     void theDetailReturnsTheMethodOfThePaymentActuallyCharged() {
         when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(order);
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId))
-                .thenReturn(List.of(pago(PaymentMethod.PAYPAL, PaymentStatus.SUCCEEDED)));
+                .thenReturn(List.of(payment(PaymentMethod.PAYPAL, PaymentStatus.SUCCEEDED)));
 
         ResponseEntity<MeOrderDetailDtoOut> resp = controller.detail(auth, orderId, "es");
 
@@ -268,7 +268,7 @@ class Cov04MeOrderControllerTest {
         // Reembolsar a una tarjeta que nunca llegó a cobrarse sería devolver dinero a ninguna parte.
         when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(order);
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId))
-                .thenReturn(List.of(pago(PaymentMethod.CARD, PaymentStatus.FAILED)));
+                .thenReturn(List.of(payment(PaymentMethod.CARD, PaymentStatus.FAILED)));
 
         assertThat(controller.detail(auth, orderId, "es").getBody().getPaymentMethod()).isEqualTo("WALLET");
     }
@@ -297,7 +297,7 @@ class Cov04MeOrderControllerTest {
     void cancellingAlsoReturnsThePaymentMethodForTheRefund() {
         when(orderUseCase.getMyOrderDetail(userId, orderId, null)).thenReturn(order);
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId))
-                .thenReturn(List.of(pago(PaymentMethod.USDT, PaymentStatus.SUCCEEDED)));
+                .thenReturn(List.of(payment(PaymentMethod.USDT, PaymentStatus.SUCCEEDED)));
 
         ResponseEntity<MeOrderDetailDtoOut> resp = controller.cancel(auth, orderId, null);
 
@@ -326,7 +326,7 @@ class Cov04MeOrderControllerTest {
         // «WALLET» de un pedido cobrado y devuelto en la tarjeta, y la pantalla hablaba de la billetera.
         when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(order);
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId))
-                .thenReturn(List.of(pago(PaymentMethod.CARD, PaymentStatus.REFUNDED)));
+                .thenReturn(List.of(payment(PaymentMethod.CARD, PaymentStatus.REFUNDED)));
 
         assertThat(controller.cancel(auth, orderId, "es").getBody().getPaymentMethod()).isEqualTo("CARD");
     }
@@ -335,7 +335,7 @@ class Cov04MeOrderControllerTest {
     void aPaymentWithoutMethodIsNotOfferedAsRefundDestination() {
         when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(order);
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId))
-                .thenReturn(List.of(pago(null, PaymentStatus.SUCCEEDED)));
+                .thenReturn(List.of(payment(null, PaymentStatus.SUCCEEDED)));
 
         assertThat(controller.detail(auth, orderId, "es").getBody().getPaymentMethod()).isEqualTo("WALLET");
     }

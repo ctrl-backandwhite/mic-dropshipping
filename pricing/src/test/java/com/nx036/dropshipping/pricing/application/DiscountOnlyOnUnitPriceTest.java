@@ -110,9 +110,9 @@ class DiscountOnlyOnUnitPriceTest {
     @Test
     @DisplayName("el precio de un tramo de mayoreo TAMBIÉN se rebaja")
     void theWholesalePriceIsNotDiscounted() {
-        ProductEntity p = producto();
-        List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00")),
-                tramo(p, 100, new BigDecimal("8.00")));
+        ProductEntity p = product();
+        List<ProductPriceTierEntity> ladder = List.of(tier(p, 1, new BigDecimal("10.00")),
+                tier(p, 100, new BigDecimal("8.00")));
 
         PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
 
@@ -137,9 +137,9 @@ class DiscountOnlyOnUnitPriceTest {
         // EL control. Sin él, la forma fácil de cumplir la regla es apagar la rebaja en cuanto el
         // producto tenga tabla de cantidades, y como el primer escalón lo tienen TODOS los productos
         // eso apagaría las campañas del catálogo entero sin un solo error.
-        ProductEntity p = producto();
-        List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00")),
-                tramo(p, 100, new BigDecimal("8.00")));
+        ProductEntity p = product();
+        List<ProductPriceTierEntity> ladder = List.of(tier(p, 1, new BigDecimal("10.00")),
+                tier(p, 100, new BigDecimal("8.00")));
 
         PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 1, ladder);
 
@@ -158,7 +158,7 @@ class DiscountOnlyOnUnitPriceTest {
     void withoutQuantityTableItIsDiscounted() {
         // La inmensa mayoría de las compras son de pocas unidades y muchas fichas no tienen escalera:
         // ese camino no puede cambiar por esto.
-        ProductEntity p = producto();
+        ProductEntity p = product();
 
         PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 500, List.of());
 
@@ -171,11 +171,11 @@ class DiscountOnlyOnUnitPriceTest {
     void aWholesaleTierWithOnlyASurchargeIsNotDiscountedEither() {
         // El borde que se escapa si la regla se escribe sobre la proporción en vez de sobre el escalón:
         // un tramo sin precio propio pero con su recargo sigue siendo una venta al por mayor.
-        ProductEntity p = producto();
-        ProductPriceTierEntity wholesale = tramo(p, 100, null);
+        ProductEntity p = product();
+        ProductPriceTierEntity wholesale = tier(p, 100, null);
         // El 10 % de un coste de 10,00 son el mismo 1,00 de antes.
         wholesale.setSurchargePct(new BigDecimal("10.00"));
-        List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00")), wholesale);
+        List<ProductPriceTierEntity> ladder = List.of(tier(p, 1, new BigDecimal("10.00")), wholesale);
 
         PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
 
@@ -192,9 +192,9 @@ class DiscountOnlyOnUnitPriceTest {
     void isWholesalePriceDistinguishesTheFirstStep() {
         // Lo consultan el checkout y el pedido para dejar las líneas de mayoreo fuera del cupón y del
         // descuento de referido. Si esto se equivocara, los descuentos volverían por esa puerta.
-        ProductEntity p = producto();
-        List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00")),
-                tramo(p, 100, new BigDecimal("8.00")));
+        ProductEntity p = product();
+        List<ProductPriceTierEntity> ladder = List.of(tier(p, 1, new BigDecimal("10.00")),
+                tier(p, 100, new BigDecimal("8.00")));
 
         assertThat(pricingService.isWholesalePrice(ladder, 1)).isFalse();
         assertThat(pricingService.isWholesalePrice(ladder, 99)).isFalse();
@@ -203,7 +203,7 @@ class DiscountOnlyOnUnitPriceTest {
         assertThat(pricingService.isWholesalePrice(null, 1000)).isFalse();
     }
 
-    private static ProductEntity producto() {
+    private static ProductEntity product() {
         ProductEntity p = ProductEntity.builder().source("1688").externalId("X").basePrice(new BigDecimal("10.00"))
                 .currency("CNY").surchargePct(BigDecimal.ZERO).internalMarginPct(new BigDecimal("40")).build();
         ProductVariantEntity v = ProductVariantEntity.builder().product(p).sku("SKU-1").price(new BigDecimal("10.00"))
@@ -212,7 +212,7 @@ class DiscountOnlyOnUnitPriceTest {
         return p;
     }
 
-    private static ProductPriceTierEntity tramo(ProductEntity p, int minQty, BigDecimal unitPrice) {
+    private static ProductPriceTierEntity tier(ProductEntity p, int minQty, BigDecimal unitPrice) {
         return ProductPriceTierEntity.builder().product(p).minQty(minQty).unitPrice(unitPrice).build();
     }
 }

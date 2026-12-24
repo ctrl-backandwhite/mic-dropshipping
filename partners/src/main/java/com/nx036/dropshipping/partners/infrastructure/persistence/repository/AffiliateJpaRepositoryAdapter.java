@@ -29,5 +29,5 @@ public interface AffiliateJpaRepositoryAdapter extends JpaRepository<AffiliateEn
     /** La fila bloqueada hasta el final de la transacción, con lo último confirmado. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select x from AffiliateEntity x where x.id = :id")
-    Optional<AffiliateEntity> bloquea(@Param("id") UUID id);
+    Optional<AffiliateEntity> lock(@Param("id") UUID id);
 }

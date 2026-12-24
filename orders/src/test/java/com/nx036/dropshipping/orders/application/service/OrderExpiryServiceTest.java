@@ -44,12 +44,12 @@ class OrderExpiryServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Collection<OrderStatus>> statuses = ArgumentCaptor.forClass(Collection.class);
-        ArgumentCaptor<Instant> limite = ArgumentCaptor.forClass(Instant.class);
-        verify(orderRepository).findIdsByStatusInAndCreatedAtBefore(statuses.capture(), limite.capture(),
+        ArgumentCaptor<Instant> limit = ArgumentCaptor.forClass(Instant.class);
+        verify(orderRepository).findIdsByStatusInAndCreatedAtBefore(statuses.capture(), limit.capture(),
                 eq(OrderExpiryService.MAX_PER_PASS));
         // Solo PENDING y AWAITING_PAYMENT: tocar un PAID cancelaría un pedido cobrado.
         assertThat(statuses.getValue()).containsExactlyInAnyOrder(OrderStatus.PENDING, OrderStatus.AWAITING_PAYMENT);
-        assertThat(limite.getValue()).isBetween(antes.minus(Duration.ofHours(24)).minusSeconds(1),
+        assertThat(limit.getValue()).isBetween(antes.minus(Duration.ofHours(24)).minusSeconds(1),
                 Instant.now().minus(Duration.ofHours(24)).plusSeconds(1));
     }
 

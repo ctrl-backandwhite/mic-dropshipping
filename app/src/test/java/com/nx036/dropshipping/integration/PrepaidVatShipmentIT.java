@@ -195,10 +195,10 @@ class PrepaidVatShipmentIT extends BaseIntegration {
                 + " updated_at = now() WHERE country_code = 'DE'");
         dispatch(pedido("DE", 1, LOW_VALUE_CENTS));
 
-        List<YunExpressRequests.CreateShipment> altas = capturedRegistrations();
-        assertThat(altas).hasSize(2);
-        assertThat(altas.getFirst().extraServices()).as("sin la marca, no se pide").isNullOrEmpty();
-        assertThat(altas.getLast().extraServices()).as("con la marca, sí")
+        List<YunExpressRequests.CreateShipment> created = capturedRegistrations();
+        assertThat(created).hasSize(2);
+        assertThat(created.getFirst().extraServices()).as("sin la marca, no se pide").isNullOrEmpty();
+        assertThat(created.getLast().extraServices()).as("con la marca, sí")
                 .extracting(YunExpressRequests.ExtraService::extraCode).containsExactly(PREPAYMENT_SERVICE);
     }
 
@@ -252,10 +252,10 @@ class PrepaidVatShipmentIT extends BaseIntegration {
         // es un paquete que llega con el IVA sin liquidar: el cliente paga en destino lo que ya pagó.
         seedRule("ES", "DDP", true);
 
-        List<YunExpressRequests.CreateShipment> altas = shipmentRegistrations(pedido("ES", 2, LOW_VALUE_CENTS));
+        List<YunExpressRequests.CreateShipment> created = shipmentRegistrations(pedido("ES", 2, LOW_VALUE_CENTS));
 
-        assertThat(altas).as("dos unidades de 500 g no caben en un bulto de 600 g").hasSize(2);
-        assertThat(altas).allSatisfy(alta -> assertThat(alta.extraServices())
+        assertThat(created).as("dos unidades de 500 g no caben en un bulto de 600 g").hasSize(2);
+        assertThat(created).allSatisfy(alta -> assertThat(alta.extraServices())
                 .extracting(YunExpressRequests.ExtraService::extraCode).containsExactly(PREPAYMENT_SERVICE));
     }
 
@@ -310,9 +310,9 @@ class PrepaidVatShipmentIT extends BaseIntegration {
 
     /** El cuerpo de la ÚNICA alta de envío que produce el pedido. */
     private YunExpressRequests.CreateShipment shipmentRegistration(Order order) {
-        List<YunExpressRequests.CreateShipment> altas = shipmentRegistrations(order);
-        assertThat(altas).as("el pedido tenía que producir una sola guía").hasSize(1);
-        return altas.getFirst();
+        List<YunExpressRequests.CreateShipment> created = shipmentRegistrations(order);
+        assertThat(created).as("el pedido tenía que producir una sola guía").hasSize(1);
+        return created.getFirst();
     }
 
     /** Despacha el pedido y devuelve los cuerpos que se le iban a mandar al transportista, uno por bulto. */
@@ -362,22 +362,22 @@ class PrepaidVatShipmentIT extends BaseIntegration {
      * @param intrinsecoCents valor de los bienes que se declara: es sobre él sobre el que se mide la
      *                        franquicia, así que decide si el régimen simplificado aplica
      */
-    private Order pedido(String pais, int unidades, int intrinsicCents) {
-        OrderItem linea = new OrderItem();
-        linea.setProductId(productId);
-        linea.setQuantity(unidades);
-        linea.setUnitPriceCents(intrinsicCents / unidades);
-        linea.setTitleSnapshot("Cotton T-shirt");
+    private Order pedido(String country, int units, int intrinsicCents) {
+        OrderItem line = new OrderItem();
+        line.setProductId(productId);
+        line.setQuantity(units);
+        line.setUnitPriceCents(intrinsicCents / units);
+        line.setTitleSnapshot("Cotton T-shirt");
         // Nombre en chino: el transportista rechaza la guía si falta o si no lleva ideogramas.
-        linea.setProductTitleZh("棉T恤");
-        linea.setProductTitles(Map.of("en", "Cotton T-shirt"));
-        linea.setSkuSnapshot("SKU-1");
+        line.setProductTitleZh("棉T恤");
+        line.setProductTitles(Map.of("en", "Cotton T-shirt"));
+        line.setSkuSnapshot("SKU-1");
 
         Order order = new Order();
         order.setId(UUID.randomUUID());
-        order.setOrderNumber("NX-PREPAGO-" + pais);
+        order.setOrderNumber("NX-PREPAGO-" + country);
         order.setCurrency("USD");
-        order.setShippingCountry(pais);
+        order.setShippingCountry(country);
         // Con su transportista y su canal: sin ellos la guía no se emite.
         order.setShippingCarrier("YUNEXPRESS");
         order.setShippingChannelCode("THPHR");
@@ -387,7 +387,7 @@ class PrepaidVatShipmentIT extends BaseIntegration {
         order.setShippingPostalCode("50001");
         order.setSubtotalCents(intrinsicCents);
         order.setDiscountCents(0);
-        order.setItems(new ArrayList<>(List.of(linea)));
+        order.setItems(new ArrayList<>(List.of(line)));
         return order;
     }
 
@@ -399,22 +399,22 @@ class PrepaidVatShipmentIT extends BaseIntegration {
      * dependa de la tasa de cambio del día ni de la caché de divisas: lo que se mide es a qué lado del
      * umbral cae el pedido, no cuánto vale el umbral, que ya certifica {@code CustomsDutyIT}.
      */
-    private void seedRule(String pais, String taxMode, boolean carrierPrepays) {
-        seedRule(pais, taxMode, carrierPrepays, "V1");
+    private void seedRule(String country, String taxMode, boolean carrierPrepays) {
+        seedRule(country, taxMode, carrierPrepays, "V1");
     }
 
     /**
      * @param servicioDePrepago código que hay que pedirle al transportista, o {@code null} si el canal ya
      *                          va DDP por contrato y no hay que pedirle nada
      */
-    private void seedRule(String pais, String taxMode, boolean carrierPrepays, String prepaymentService) {
+    private void seedRule(String country, String taxMode, boolean carrierPrepays, String prepaymentService) {
         jdbcTemplate.update(
                 "INSERT INTO country_customs_rule (id, country_code, tax_mode,"
                         + " de_minimis_amount, de_minimis_currency, over_threshold_policy, handling_fee_cents,"
                         + " handling_percent_bps, carrier_prepays_vat, vat_prepay_service_code, active,"
                         + " created_at, updated_at)"
                         + " VALUES (?, ?, ?, ?, 'USD', 'SURCHARGE', 0, 0, ?, ?, true, now(), now())",
-                UUID.randomUUID(), pais, taxMode, DUTY_FREE_THRESHOLD_USD, carrierPrepays, prepaymentService);
+                UUID.randomUUID(), country, taxMode, DUTY_FREE_THRESHOLD_USD, carrierPrepays, prepaymentService);
     }
 
     /**

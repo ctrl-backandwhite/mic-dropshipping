@@ -114,7 +114,7 @@ class ReviewImagesIT extends BaseIntegration {
         return (bearer == null ? req : req.header("Authorization", bearer)).exchange();
     }
 
-    private long filas(String tabla) {
+    private long rows(String tabla) {
         return jdbcTemplate.queryForObject("SELECT count(*) FROM " + tabla, Long.class);
     }
 
@@ -125,8 +125,8 @@ class ReviewImagesIT extends BaseIntegration {
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(REVIEW_JSON).exchange().expectStatus().isCreated()
                 .expectBody().jsonPath("$.authorName").isEqualTo("Ana").jsonPath("$.source").isEqualTo("CUSTOMER")
                 .jsonPath("$.images.length()").isEqualTo(0);
-        assertThat(filas("product_review")).isEqualTo(1);
-        assertThat(filas("product_review_image")).isZero();
+        assertThat(rows("product_review")).isEqualTo(1);
+        assertThat(rows("product_review_image")).isZero();
         assertThat(jdbcTemplate.queryForObject("SELECT review_count FROM product WHERE id = ?", Integer.class, product))
                 .isEqualTo(1);
     }
@@ -141,7 +141,7 @@ class ReviewImagesIT extends BaseIntegration {
                 .jsonPath("$.images[0].height").isEqualTo(200).jsonPath("$.images[0].url")
                 .value(u -> assertThat((String) u).startsWith("https://img.test/media/").endsWith(".webp"));
 
-        assertThat(filas("product_review_image")).isEqualTo(1);
+        assertThat(rows("product_review_image")).isEqualTo(1);
         assertThat(objects).hasSize(1);
         byte[] stored = objects.values().iterator().next();
         assertThat(TestPhotos.contains(stored, "EXIF")).isFalse();
@@ -175,9 +175,9 @@ class ReviewImagesIT extends BaseIntegration {
                 .jsonPath("$.code").isEqualTo("REVIEW_TOO_MANY_IMAGES").jsonPath("$.message")
                 .value(m -> assertThat((String) m).contains("4 fotos"));
 
-        assertThat(filas("product_review")).isZero();
-        assertThat(filas("product_review_image")).isZero();
-        verify(compressor, never()).recodificar(any());
+        assertThat(rows("product_review")).isZero();
+        assertThat(rows("product_review_image")).isZero();
+        verify(compressor, never()).reencode(any());
         verify(compressor, never()).dimensiones(any());
         verify(storage, never()).upload(anyString(), any(), anyString());
     }
@@ -188,8 +188,8 @@ class ReviewImagesIT extends BaseIntegration {
         multipart(product, "Bearer " + token, TestPhotos.text("<svg xmlns='http://www.w3.org/2000/svg'/>"))
                 .expectStatus().isEqualTo(422).expectBody().jsonPath("$.code").isEqualTo("REVIEW_IMAGE_INVALID");
 
-        assertThat(filas("product_review")).isZero();
-        verify(compressor, never()).recodificar(any());
+        assertThat(rows("product_review")).isZero();
+        verify(compressor, never()).reencode(any());
         verify(storage, never()).upload(anyString(), any(), anyString());
     }
 
@@ -205,8 +205,8 @@ class ReviewImagesIT extends BaseIntegration {
                 .isEqualTo("REVIEW_IMAGE_TOO_LARGE").jsonPath("$.message")
                 .value(m -> assertThat((String) m).contains("5 MB"));
 
-        assertThat(filas("product_review")).isZero();
-        verify(compressor, never()).recodificar(any());
+        assertThat(rows("product_review")).isZero();
+        verify(compressor, never()).reencode(any());
     }
 
     @Test
@@ -217,8 +217,8 @@ class ReviewImagesIT extends BaseIntegration {
         multipart(product, "Bearer " + token, TestPhotos.jpeg(100, 100)).expectStatus().isEqualTo(503).expectBody()
                 .jsonPath("$.code").isEqualTo("REVIEW_IMAGES_UNAVAILABLE");
 
-        assertThat(filas("product_review")).isZero();
-        assertThat(filas("product_review_image")).isZero();
+        assertThat(rows("product_review")).isZero();
+        assertThat(rows("product_review_image")).isZero();
     }
 
     @Test
@@ -241,7 +241,7 @@ class ReviewImagesIT extends BaseIntegration {
         multipart(product, null, TestPhotos.jpeg(100, 100)).expectStatus().isUnauthorized();
         client.post().uri(url(product)).contentType(MediaType.APPLICATION_JSON).bodyValue(REVIEW_JSON).exchange()
                 .expectStatus().isUnauthorized();
-        assertThat(filas("product_review")).isZero();
+        assertThat(rows("product_review")).isZero();
     }
 
     @Test
@@ -251,9 +251,9 @@ class ReviewImagesIT extends BaseIntegration {
         multipart(product, "Bearer " + token, TestPhotos.jpeg(100, 100)).expectStatus().isEqualTo(409).expectBody()
                 .jsonPath("$.code").isEqualTo("REVIEW_ALREADY_EXISTS");
 
-        assertThat(filas("product_review")).isEqualTo(1);
+        assertThat(rows("product_review")).isEqualTo(1);
         // Rechazada antes de recodificar: el duplicado no cuesta CPU.
-        verify(compressor, never()).recodificar(any());
+        verify(compressor, never()).reencode(any());
     }
 
     @Test
@@ -275,7 +275,7 @@ class ReviewImagesIT extends BaseIntegration {
         } finally {
             pool.shutdownNow();
         }
-        assertThat(filas("product_review")).isEqualTo(1);
+        assertThat(rows("product_review")).isEqualTo(1);
     }
 
     @Test
@@ -292,7 +292,7 @@ class ReviewImagesIT extends BaseIntegration {
 
         // Cortada en el filtro: ni se leyeron las fotos.
         verify(compressor, never()).dimensiones(any());
-        verify(compressor, never()).recodificar(any());
+        verify(compressor, never()).reencode(any());
         verify(storage, never()).upload(anyString(), any(), anyString());
     }
 
@@ -351,7 +351,7 @@ class ReviewImagesIT extends BaseIntegration {
 
         assertThat(jdbcTemplate.queryForObject("SELECT hidden FROM product_review_image WHERE id = ?", Boolean.class,
                 photo)).isTrue();
-        assertThat(filas("product_review_image")).isEqualTo(2);
+        assertThat(rows("product_review_image")).isEqualTo(2);
         verify(storage, never()).deleteByPublicUrl(anyString());
         client.get().uri(url(product)).exchange().expectBody().jsonPath("$.items[0].images.length()").isEqualTo(1)
                 .jsonPath("$.items[0].images[0].width").isEqualTo(310);
@@ -385,8 +385,8 @@ class ReviewImagesIT extends BaseIntegration {
     void deleteProductWithPhotos() throws Exception {
         multipart(product, "Bearer " + token, TestPhotos.jpeg(100, 100)).expectStatus().isCreated();
         catalog.deleteProduct(product);
-        assertThat(filas("product_review")).isZero();
-        assertThat(filas("product_review_image")).isZero();
+        assertThat(rows("product_review")).isZero();
+        assertThat(rows("product_review_image")).isZero();
     }
 
     @Test
@@ -403,7 +403,7 @@ class ReviewImagesIT extends BaseIntegration {
                     .returnResult(String.class).getStatus().value();
         }
         assertThat(ultimo).isEqualTo(429);
-        assertThat(filas("product_review")).isLessThanOrEqualTo(1);
+        assertThat(rows("product_review")).isLessThanOrEqualTo(1);
     }
 
     @Test
@@ -421,7 +421,7 @@ class ReviewImagesIT extends BaseIntegration {
                     .contentType(MediaType.APPLICATION_JSON).bodyValue(REVIEW_JSON).exchange().expectStatus()
                     .isCreated();
         }
-        assertThat(filas("product_review")).isEqualTo(3);
+        assertThat(rows("product_review")).isEqualTo(3);
     }
 
     @Test

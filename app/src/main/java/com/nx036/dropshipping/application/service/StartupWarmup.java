@@ -43,36 +43,36 @@ import java.util.concurrent.atomic.AtomicReference;
 @Component
 public class StartupWarmup implements HealthIndicator {
 
-    private final CatalogWarmer precalentador;
+    private final CatalogWarmer warmer;
     private final boolean active;
     private final Duration tope;
     private final Clock clock;
     private final AtomicReference<Instant> startup;
-    private final AtomicBoolean terminado;
+    private final AtomicBoolean finished;
 
     @Autowired
-    public StartupWarmup(CatalogWarmer precalentador, @Value("${nexadrop.arranque.calentar:true}") boolean active,
+    public StartupWarmup(CatalogWarmer warmer, @Value("${nexadrop.arranque.calentar:true}") boolean active,
             @Value("${nexadrop.arranque.calentar-max-segundos:120}") long capSeconds) {
-        this(precalentador, active, Duration.ofSeconds(capSeconds), Clock.systemUTC());
+        this(warmer, active, Duration.ofSeconds(capSeconds), Clock.systemUTC());
     }
 
-    StartupWarmup(CatalogWarmer precalentador, boolean active, Duration tope, Clock clock) {
-        this(precalentador, active, tope, clock, new AtomicReference<>(), new AtomicBoolean(!active));
+    StartupWarmup(CatalogWarmer warmer, boolean active, Duration tope, Clock clock) {
+        this(warmer, active, tope, clock, new AtomicReference<>(), new AtomicBoolean(!active));
     }
 
-    private StartupWarmup(CatalogWarmer precalentador, boolean active, Duration tope, Clock clock,
-            AtomicReference<Instant> startup, AtomicBoolean terminado) {
-        this.precalentador = precalentador;
+    private StartupWarmup(CatalogWarmer warmer, boolean active, Duration tope, Clock clock,
+            AtomicReference<Instant> startup, AtomicBoolean finished) {
+        this.warmer = warmer;
         this.active = active;
         this.tope = tope;
         this.clock = clock;
         this.startup = startup;
-        this.terminado = terminado;
+        this.finished = finished;
     }
 
     /** La misma instancia vista con otro reloj: comparte el estado. Solo para probar el tope. */
     StartupWarmup withClock(Clock other) {
-        return new StartupWarmup(precalentador, active, tope, other, startup, terminado);
+        return new StartupWarmup(warmer, active, tope, other, startup, finished);
     }
 
     /**
@@ -85,7 +85,7 @@ public class StartupWarmup implements HealthIndicator {
             return;
         }
         markStartup();
-        Thread.ofVirtual().name("calentamiento-de-arranque").start(this::calienta);
+        Thread.ofVirtual().name("calentamiento-de-arranque").start(this::warm);
     }
 
     void markStartup() {
@@ -93,24 +93,24 @@ public class StartupWarmup implements HealthIndicator {
     }
 
     /** El precio primero: es la caché de ESTE pod. La portada vive en Redis y la comparten las réplicas. */
-    void calienta() {
+    void warm() {
         long start = System.nanoTime();
         try {
-            precalentador.warmPrice();
-            precalentador.precalienta();
+            warmer.warmPrice();
+            warmer.warmUp();
             log.info("::> [ARRANQUE] Precios y portada calientes en {} ms; el pod acepta tráfico",
                     (System.nanoTime() - start) / 1_000_000);
         } catch (RuntimeException e) {
             log.warn("::> [ARRANQUE] El calentamiento falló tras {} ms ({}); el pod acepta tráfico en frío",
                     (System.nanoTime() - start) / 1_000_000, e.toString());
         } finally {
-            terminado.set(true);
+            finished.set(true);
         }
     }
 
     @Override
     public Health health() {
-        if (terminado.get()) {
+        if (finished.get()) {
             return Health.up().build();
         }
         Instant from = startup.get();

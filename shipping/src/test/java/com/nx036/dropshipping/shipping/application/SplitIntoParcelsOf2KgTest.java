@@ -40,14 +40,14 @@ class SplitIntoParcelsOf2KgTest {
         // (4 líneas = 20 EUR); juntando cada partida son 2 líneas (10 EUR) con los mismos dos bultos.
         List<Unit> alternating = new ArrayList<>();
         for (int i = 0; i < 4; i++) {
-            alternating.add(unidad(500, "X", "A"));
-            alternating.add(unidad(500, "X", "B"));
+            alternating.add(unit(500, "X", "A"));
+            alternating.add(unit(500, "X", "B"));
         }
 
         List<Bin> parcels = ParcelSplitter.split(alternating, DOS_KG);
 
         assertThat(parcels).hasSize(2);
-        assertThat(parcels).allMatch(b -> partidas(b).size() == 1);
+        assertThat(parcels).allMatch(b -> hsCodes(b).size() == 1);
     }
 
     @Test
@@ -112,17 +112,17 @@ class SplitIntoParcelsOf2KgTest {
     private static List<Unit> units(int howMany, int grams, String supplier, String tariffLine) {
         List<Unit> out = new ArrayList<>();
         for (int i = 0; i < howMany; i++) {
-            out.add(unidad(grams, supplier, tariffLine));
+            out.add(unit(grams, supplier, tariffLine));
         }
         return out;
     }
 
-    private static Unit unidad(int grams, String supplier, String tariffLine) {
+    private static Unit unit(int grams, String supplier, String tariffLine) {
         return new Unit(0, grams, 100, 0, 0, 0, false, supplier, tariffLine);
     }
 
-    private static Set<String> partidas(Bin b) {
-        return b.units().stream().map(Unit::clave).collect(Collectors.toSet());
+    private static Set<String> hsCodes(Bin b) {
+        return b.units().stream().map(Unit::key).collect(Collectors.toSet());
     }
 
     private static Set<String> suppliers(Bin b) {

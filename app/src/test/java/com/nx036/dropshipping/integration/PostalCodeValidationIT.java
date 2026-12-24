@@ -90,7 +90,7 @@ class PostalCodeValidationIT extends BaseIntegration {
     void itDoesNotGetThroughOnEditEither() {
         String created = createAddress("ES", "28001").expectStatus().isCreated().expectBody(String.class).returnResult()
                 .getResponseBody();
-        String id = idDe(created);
+        String id = idOf(created);
 
         client.put().uri(ADDRESSES + "/" + id).header(HttpHeaders.AUTHORIZATION, bearer(token))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(body("ES", "07001A")).exchange().expectStatus()
@@ -98,7 +98,7 @@ class PostalCodeValidationIT extends BaseIntegration {
     }
 
     /** El identificador de la dirección recién creada, tal como lo devuelve la API. */
-    private static String idDe(String reply) {
+    private static String idOf(String reply) {
         Matcher m = Pattern.compile("\"id\"\\s*:\\s*\"([0-9a-fA-F-]{36})\"").matcher(reply);
         if (!m.find()) {
             throw new IllegalStateException("La respuesta no trae id: " + reply);
@@ -106,16 +106,16 @@ class PostalCodeValidationIT extends BaseIntegration {
         return m.group(1);
     }
 
-    private WebTestClient.ResponseSpec createAddress(String pais, String cp) {
+    private WebTestClient.ResponseSpec createAddress(String country, String cp) {
         return client.post().uri(ADDRESSES).header(HttpHeaders.AUTHORIZATION, bearer(token))
-                .contentType(MediaType.APPLICATION_JSON).bodyValue(body(pais, cp)).exchange();
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(body(country, cp)).exchange();
     }
 
-    private static String body(String pais, String cp) {
+    private static String body(String country, String cp) {
         String cpJson = cp == null ? "null" : "\"" + cp + "\"";
         return """
                 {"fullName":"Comprador de prueba","phone":"+34600000000","line1":"Gran Via 1",
                  "city":"Madrid","postalCode":%s,"country":"%s","isDefault":false}
-                """.formatted(cpJson, pais);
+                """.formatted(cpJson, country);
     }
 }

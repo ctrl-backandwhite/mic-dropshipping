@@ -82,7 +82,7 @@ class AuthUseCaseImplTest {
     @Mock
     TotpService totpService;
     @Mock
-    WebSessionService sesionWebService;
+    WebSessionService webSessionService;
     @Mock
     com.nx036.dropshipping.currency.application.service.CountryCurrencyService countryCurrencyService;
 
@@ -507,7 +507,7 @@ class AuthUseCaseImplTest {
         when(userUseCase.findById(id)).thenReturn(user);
         useCase.changePassword(auth, req);
 
-        verify(reauthentication).exigeContrasena(id, "oldPw");
+        verify(reauthentication).requirePassword(id, "oldPw");
         verify(userUseCase).changePassword(user, "Str0ngN3wP@ssw0rd!");
     }
 
@@ -519,7 +519,7 @@ class AuthUseCaseImplTest {
         ChangePasswordDtoIn req = ChangePasswordDtoIn.builder().currentPassword("wrong")
                 .newPassword("Str0ngN3wP@ssw0rd!").build();
         BusinessException badOne = new BusinessException(ErrorCode.INVALID_PASSWORD);
-        doThrow(badOne).when(reauthentication).exigeContrasena(id, "wrong");
+        doThrow(badOne).when(reauthentication).requirePassword(id, "wrong");
 
         assertThatThrownBy(() -> useCase.changePassword(auth, req)).isSameAs(badOne);
         verify(userUseCase, never()).changePassword(any(), any());

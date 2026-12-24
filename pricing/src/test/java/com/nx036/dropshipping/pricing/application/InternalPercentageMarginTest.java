@@ -75,7 +75,7 @@ class InternalPercentageMarginTest {
     void withFiftyPercentThePriceDoesNotMove() {
         // El caso real del catálogo: coste 18, «IVA» 9, envío 10 → 37. Con el 50 % en porcentaje
         // tiene que salir lo mismo, o el cambio de nombre habría movido el precio de 263 productos.
-        ProductEntity p = producto(new BigDecimal("50"));
+        ProductEntity p = product(new BigDecimal("50"));
 
         PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0));
 
@@ -87,7 +87,7 @@ class InternalPercentageMarginTest {
     void marginFollowsCost() {
         // Esta es la razón de guardarlo en porcentaje. Con el importe fijo, un coste que sube de 18 a
         // 30 dejaba el margen clavado en 9 —un 30 % en vez del 50 %— y nadie se enteraba.
-        ProductEntity p = producto(new BigDecimal("50"));
+        ProductEntity p = product(new BigDecimal("50"));
         p.getVariants().get(0).setPrice(new BigDecimal("30"));
 
         PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0));
@@ -104,7 +104,7 @@ class InternalPercentageMarginTest {
         // no puede encarecer nada, y un porcentaje inventado para los productos a los que les falta el
         // dato es exactamente eso, pero en silencio. El importador exige el campo, así que un producto
         // real siempre lo trae; el que no lo traiga se comporta como antes con el importe a nulo.
-        ProductEntity p = producto(null);
+        ProductEntity p = product(null);
 
         PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0));
 
@@ -115,7 +115,7 @@ class InternalPercentageMarginTest {
     @Test
     @DisplayName("un margen del cero por ciento se respeta: es una decisión, no un dato que falte")
     void zeroPercentIsRespected() {
-        ProductEntity p = producto(BigDecimal.ZERO);
+        ProductEntity p = product(BigDecimal.ZERO);
 
         PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0));
 
@@ -128,7 +128,7 @@ class InternalPercentageMarginTest {
     void withTierTheMarginDropsWithCost() {
         // Es lo que se espera de un PORCENTAJE y no pasaba con el importe fijo: al bajar el coste por
         // volumen, el margen absoluto bajaba con él solo si alguien lo recalculaba.
-        ProductEntity p = producto(new BigDecimal("50"));
+        ProductEntity p = product(new BigDecimal("50"));
         var ladder = List.of(
                 com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductPriceTierEntity.builder()
                         .product(p).minQty(1).unitPrice(new BigDecimal("18")).build(),
@@ -141,7 +141,7 @@ class InternalPercentageMarginTest {
         assertThat(price.displayAmount()).isEqualByComparingTo("23.50");
     }
 
-    private static ProductEntity producto(BigDecimal marginPct) {
+    private static ProductEntity product(BigDecimal marginPct) {
         ProductEntity p = ProductEntity.builder().source("1688").externalId("X").basePrice(new BigDecimal("18"))
                 .currency("CNY").surchargePct(BigDecimal.ZERO).shippingCny(new BigDecimal("10"))
                 .internalMarginPct(marginPct).build();

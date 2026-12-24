@@ -85,7 +85,7 @@ class ProductIndexSchemaWarningsTest {
 
         schema.createIfMissing("products");
 
-        assertThat(avisos()).anyMatch(m -> m.contains("faltan los analizadores de sinónimos") && m.contains("en")
+        assertThat(warnings()).anyMatch(m -> m.contains("faltan los analizadores de sinónimos") && m.contains("en")
                 && m.contains("de") && m.contains("nl"));
     }
 
@@ -96,7 +96,7 @@ class ProductIndexSchemaWarningsTest {
 
         schema.createIfMissing("products");
 
-        assertThat(avisos()).noneMatch(m -> m.contains("sinónimos"));
+        assertThat(warnings()).noneMatch(m -> m.contains("sinónimos"));
     }
 
     /**
@@ -131,14 +131,14 @@ class ProductIndexSchemaWarningsTest {
         when(generic.execute(any(Request.class))).thenAnswer(invocation -> {
             Request r = invocation.getArgument(0);
             if ("HEAD".equals(r.getMethod())) {
-                return respuesta(200, "");
+                return response(200, "");
             }
             throw new IOException("opensearch no contesta");
         });
 
         schema.createIfMissing("products");
 
-        assertThat(avisos()).anyMatch(m -> m.contains("No se pudieron comprobar los analizadores"))
+        assertThat(warnings()).anyMatch(m -> m.contains("No se pudieron comprobar los analizadores"))
                 .noneMatch(m -> m.contains("faltan los analizadores de sinónimos"));
     }
 
@@ -149,23 +149,23 @@ class ProductIndexSchemaWarningsTest {
         preparesResponses(settings, "{\"status\":{\"mapping\":{\"status\":{\"type\":\"keyword\"}}}}");
     }
 
-    private void preparesResponses(String settings, String mappingDeStatus) throws IOException {
+    private void preparesResponses(String settings, String statusMapping) throws IOException {
         when(generic.execute(any(Request.class))).thenAnswer(invocation -> {
             Request r = invocation.getArgument(0);
             if ("HEAD".equals(r.getMethod())) {
-                return respuesta(200, "");
+                return response(200, "");
             }
             if (r.getEndpoint().endsWith("/_settings")) {
-                return respuesta(200, settings);
+                return response(200, settings);
             }
             if (r.getEndpoint().contains("_mapping/field/status")) {
-                return respuesta(200, mappingDeStatus);
+                return response(200, statusMapping);
             }
-            return respuesta(200, "{}");
+            return response(200, "{}");
         });
     }
 
-    private static Response respuesta(int status, String body) {
+    private static Response response(int status, String body) {
         Response r = mock(Response.class);
         when(r.getStatus()).thenReturn(status);
         Body b = mock(Body.class);
@@ -174,15 +174,15 @@ class ProductIndexSchemaWarningsTest {
         return r;
     }
 
-    private List<String> avisos() {
-        return mensajes(Level.WARN);
+    private List<String> warnings() {
+        return messages(Level.WARN);
     }
 
     private List<String> errors() {
-        return mensajes(Level.ERROR);
+        return messages(Level.ERROR);
     }
 
-    private List<String> mensajes(Level level) {
+    private List<String> messages(Level level) {
         return recorder.list.stream().filter(e -> e.getLevel() == level).map(ILoggingEvent::getFormattedMessage)
                 .toList();
     }

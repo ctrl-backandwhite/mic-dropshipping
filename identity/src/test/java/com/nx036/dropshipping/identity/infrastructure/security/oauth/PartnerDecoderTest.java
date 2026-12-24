@@ -30,9 +30,9 @@ class PartnerDecoderTest {
     private static String token;
 
     @BeforeAll
-    static void firma() throws Exception {
-        RSAKey clave = new RSAKeyGenerator(2048).keyID("k").generate();
-        keys = new ImmutableJWKSet<>(new JWKSet(clave));
+    static void signature() throws Exception {
+        RSAKey key = new RSAKeyGenerator(2048).keyID("k").generate();
+        keys = new ImmutableJWKSet<>(new JWKSet(key));
         token = new NimbusJwtEncoder(keys).encode(JwtEncoderParameters.from(JwtClaimsSet.builder().issuer(ISSUER)
                 .subject("socio").issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(300)).build()))
                 .getTokenValue();

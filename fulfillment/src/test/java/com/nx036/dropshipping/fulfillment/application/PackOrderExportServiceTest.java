@@ -288,19 +288,19 @@ class PackOrderExportServiceTest {
                 .build();
     }
 
-    private static OrderShipmentEntity bulto(int n, String yt) {
+    private static OrderShipmentEntity parcel(int n, String yt) {
         return OrderShipmentEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID).sequenceNo(n).trackingNumber(yt)
                 .build();
     }
 
-    private static OrderShipmentItemEntity contenido(OrderShipmentEntity parcel, UUID linea, int units) {
-        return OrderShipmentItemEntity.builder().shipmentId(parcel.getId()).orderItemId(linea).quantity(units).build();
+    private static OrderShipmentItemEntity content(OrderShipmentEntity parcel, UUID line, int units) {
+        return OrderShipmentItemEntity.builder().shipmentId(parcel.getId()).orderItemId(line).quantity(units).build();
     }
 
     /** Declara qué línea y cuántas unidades cubre cada compra (lo comprado al proveedor). */
-    private void purchaseCovers(SupplierPurchaseEntity purchase, UUID linea, int units) {
+    private void purchaseCovers(SupplierPurchaseEntity purchase, UUID line, int units) {
         when(purchaseService.itemsOf(purchase.getId())).thenReturn(List.of(SupplierPurchaseItemEntity.builder()
-                .purchaseId(purchase.getId()).orderItemId(linea).quantity(units).build()));
+                .purchaseId(purchase.getId()).orderItemId(line).quantity(units).build()));
     }
 
     private void splitIntoParcels(List<OrderShipmentEntity> parcels, OrderShipmentItemEntity... contents) {
@@ -314,11 +314,10 @@ class PackOrderExportServiceTest {
     void aSupplierSplitAcrossThreeWaybillsIsRegisteredAsSplitWithContentsNote() {
         SupplierPurchaseEntity x = purchase("SF1");
         purchaseCovers(x, LINE_X, 3);
-        OrderShipmentEntity b1 = bulto(1, "YT1");
-        OrderShipmentEntity b2 = bulto(2, "YT2");
-        OrderShipmentEntity b3 = bulto(3, "YT3");
-        splitIntoParcels(List.of(b1, b2, b3), contenido(b1, LINE_X, 1), contenido(b2, LINE_X, 1),
-                contenido(b3, LINE_X, 1));
+        OrderShipmentEntity b1 = parcel(1, "YT1");
+        OrderShipmentEntity b2 = parcel(2, "YT2");
+        OrderShipmentEntity b3 = parcel(3, "YT3");
+        splitIntoParcels(List.of(b1, b2, b3), content(b1, LINE_X, 1), content(b2, LINE_X, 1), content(b3, LINE_X, 1));
         when(purchaseService.exportQueue()).thenReturn(List.of(x));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
@@ -340,11 +339,10 @@ class PackOrderExportServiceTest {
         SupplierPurchaseEntity y = purchase("JT2");
         purchaseCovers(x, LINE_X, 3);
         purchaseCovers(y, LINE_Y, 4);
-        OrderShipmentEntity b1 = bulto(1, "YT1");
-        OrderShipmentEntity b2 = bulto(2, "YT2");
-        OrderShipmentEntity b3 = bulto(3, "YT3");
-        splitIntoParcels(List.of(b1, b2, b3), contenido(b1, LINE_X, 2), contenido(b2, LINE_X, 1),
-                contenido(b3, LINE_Y, 4));
+        OrderShipmentEntity b1 = parcel(1, "YT1");
+        OrderShipmentEntity b2 = parcel(2, "YT2");
+        OrderShipmentEntity b3 = parcel(3, "YT3");
+        splitIntoParcels(List.of(b1, b2, b3), content(b1, LINE_X, 2), content(b2, LINE_X, 1), content(b3, LINE_Y, 4));
         when(purchaseService.exportQueue()).thenReturn(List.of(x, y));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x, y));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
@@ -375,9 +373,9 @@ class PackOrderExportServiceTest {
         purchaseCovers(x, LINE_X, 3);
         purchaseCovers(y, LINE_Y, 4);
         purchaseCovers(z, lineZ, 2);
-        OrderShipmentEntity b1 = bulto(1, "YT1");
-        OrderShipmentEntity b2 = bulto(2, "YT2");
-        splitIntoParcels(List.of(b1, b2), contenido(b1, LINE_X, 3), contenido(b1, LINE_Y, 4), contenido(b2, lineZ, 2));
+        OrderShipmentEntity b1 = parcel(1, "YT1");
+        OrderShipmentEntity b2 = parcel(2, "YT2");
+        splitIntoParcels(List.of(b1, b2), content(b1, LINE_X, 3), content(b1, LINE_Y, 4), content(b2, lineZ, 2));
         when(purchaseService.exportQueue()).thenReturn(List.of(x, y, z));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x, y, z));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
@@ -398,9 +396,9 @@ class PackOrderExportServiceTest {
         SupplierPurchaseEntity y = purchase("JT2");
         purchaseCovers(x, LINE_X, 3);
         purchaseCovers(y, LINE_Y, 4);
-        OrderShipmentEntity b1 = bulto(1, "YT1");
-        OrderShipmentEntity b2 = bulto(2, "YT2");
-        splitIntoParcels(List.of(b1, b2), contenido(b1, LINE_X, 2), contenido(b2, LINE_X, 1), contenido(b2, LINE_Y, 4));
+        OrderShipmentEntity b1 = parcel(1, "YT1");
+        OrderShipmentEntity b2 = parcel(2, "YT2");
+        splitIntoParcels(List.of(b1, b2), content(b1, LINE_X, 2), content(b2, LINE_X, 1), content(b2, LINE_Y, 4));
         when(purchaseService.exportQueue()).thenReturn(List.of(x, y));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x, y));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
@@ -418,9 +416,9 @@ class PackOrderExportServiceTest {
         // Un pedido antiguo, o con una guía sin emitir tras un fallo a mitad: no se sabe qué va en cada YT.
         SupplierPurchaseEntity x = purchase("SF1");
         purchaseCovers(x, LINE_X, 3);
-        OrderShipmentEntity b1 = bulto(1, "YT1");
-        OrderShipmentEntity b2 = bulto(2, "YT2");
-        splitIntoParcels(List.of(b1, b2), contenido(b1, LINE_X, 1));
+        OrderShipmentEntity b1 = parcel(1, "YT1");
+        OrderShipmentEntity b2 = parcel(2, "YT2");
+        splitIntoParcels(List.of(b1, b2), content(b1, LINE_X, 1));
         when(purchaseService.exportQueue()).thenReturn(List.of(x));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
@@ -438,9 +436,9 @@ class PackOrderExportServiceTest {
         SupplierPurchaseEntity y = purchase("JT2");
         purchaseCovers(x, LINE_X, 3);
         purchaseCovers(y, LINE_Y, 4);
-        OrderShipmentEntity b1 = bulto(1, null);
-        OrderShipmentEntity b2 = bulto(2, "YT2");
-        splitIntoParcels(List.of(b1, b2), contenido(b1, LINE_X, 3), contenido(b2, LINE_Y, 4));
+        OrderShipmentEntity b1 = parcel(1, null);
+        OrderShipmentEntity b2 = parcel(2, "YT2");
+        splitIntoParcels(List.of(b1, b2), content(b1, LINE_X, 3), content(b2, LINE_Y, 4));
         when(purchaseService.exportQueue()).thenReturn(List.of(x, y));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x, y));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
@@ -460,9 +458,9 @@ class PackOrderExportServiceTest {
         SupplierPurchaseEntity y = purchase("JT2");
         purchaseCovers(x, LINE_X, 3);
         purchaseCovers(y, LINE_Y, 4);
-        OrderShipmentEntity b1 = bulto(1, "YT1");
-        OrderShipmentEntity b2 = bulto(2, "YT2");
-        splitIntoParcels(List.of(b1, b2), contenido(b1, LINE_X, 3), contenido(b2, LINE_Y, 4));
+        OrderShipmentEntity b1 = parcel(1, "YT1");
+        OrderShipmentEntity b2 = parcel(2, "YT2");
+        splitIntoParcels(List.of(b1, b2), content(b1, LINE_X, 3), content(b2, LINE_Y, 4));
         when(purchaseService.exportQueue()).thenReturn(List.of(y));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x, y));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
@@ -482,9 +480,9 @@ class PackOrderExportServiceTest {
         SupplierPurchaseEntity y = purchase("JT2");
         purchaseCovers(x, LINE_X, 3);
         purchaseCovers(y, LINE_Y, 4);
-        OrderShipmentEntity b1 = bulto(1, "YT1");
-        OrderShipmentEntity b2 = bulto(2, "YT2");
-        splitIntoParcels(List.of(b1, b2), contenido(b1, LINE_X, 3), contenido(b2, LINE_Y, 4));
+        OrderShipmentEntity b1 = parcel(1, "YT1");
+        OrderShipmentEntity b2 = parcel(2, "YT2");
+        splitIntoParcels(List.of(b1, b2), content(b1, LINE_X, 3), content(b2, LINE_Y, 4));
         when(purchaseService.exportQueue()).thenReturn(List.of(x, y));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x, y));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
@@ -503,8 +501,8 @@ class PackOrderExportServiceTest {
     @Test
     void aSplitOrderOfAnotherCarrierDoesNotBelongToThisFile() {
         SupplierPurchaseEntity x = purchase("SF1");
-        OrderShipmentEntity b1 = bulto(1, "4PX1");
-        OrderShipmentEntity b2 = bulto(2, "4PX2");
+        OrderShipmentEntity b1 = parcel(1, "4PX1");
+        OrderShipmentEntity b2 = parcel(2, "4PX2");
         splitIntoParcels(List.of(b1, b2));
         Order order = orderWithLines();
         order.setShippingCarrier("4PX");
@@ -521,7 +519,7 @@ class PackOrderExportServiceTest {
     void aSplitOrderWithAllPurchasesCancelledHasNothingToRegister() {
         SupplierPurchaseEntity x = purchase("SF1");
         x.setStatus(SupplierPurchaseStatus.CANCELLED);
-        splitIntoParcels(List.of(bulto(1, "YT1"), bulto(2, "YT2")));
+        splitIntoParcels(List.of(parcel(1, "YT1"), parcel(2, "YT2")));
         when(purchaseService.exportQueue()).thenReturn(List.of(x));
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(x));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderWithLines()));
@@ -537,7 +535,7 @@ class PackOrderExportServiceTest {
         // Los pedidos de un bulto no cambian: la guía es la del pedido y no se mira el reparto.
         when(purchaseService.exportQueue()).thenReturn(List.of(purchase("SF1"), purchase("JT2")));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order("YT999")));
-        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(ORDER_ID)).thenReturn(List.of(bulto(1, "YT999")));
+        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(ORDER_ID)).thenReturn(List.of(parcel(1, "YT999")));
 
         PackOrderPlan plan = service.plan();
 

@@ -509,7 +509,7 @@ public class FulfillmentService {
             if (notice.deliveredParcel()) {
                 phaseNotifier.notifyParcelDelivered(o, shipment, notice.totalParcels());
             } else {
-                phaseNotifier.avisa(o, shipment, notice.phase(), notice.totalParcels(), notice.ddu());
+                phaseNotifier.notifyBuyer(o, shipment, notice.phase(), notice.totalParcels(), notice.ddu());
             }
         }
     }
@@ -609,7 +609,7 @@ public class FulfillmentService {
             OrderStatus anterior, int totalParcels, boolean ddu, List<PendingNotice> notices) {
         OrderStatus newOne = advanceStatus(anterior, own.currentStatus());
         ShipmentPhase previousPhase = ShipmentPhase.fromName(shipment.getPhase());
-        ShipmentPhase newPhase = ShipmentPhase.avanza(previousPhase, own.phase());
+        ShipmentPhase newPhase = ShipmentPhase.advances(previousPhase, own.phase());
         List<OrderTrackingEventEntity> existingOnes = trackingRepository
                 .findByShipmentIdOrderByOccurredAtAsc(shipment.getId());
         boolean beforePhases = previousPhase == null && existingOnes.stream().anyMatch(e -> e.getPhase() == null);
@@ -620,7 +620,7 @@ public class FulfillmentService {
         shipmentRepository.save(shipment);
         appendShipmentEvents(o, shipment, own, existingOnes);
         if (!own.incidents().isEmpty()) {
-            incidentService.registra(o.getOrderNumber(), shipment, milestoneOrigin(o), own.incidents());
+            incidentService.register(o.getOrderNumber(), shipment, milestoneOrigin(o), own.incidents());
         }
         if (newPhase != null && newPhase != previousPhase && !beforePhases) {
             notices.add(new PendingNotice(shipment.getId(), newPhase, totalParcels, ddu, false));
@@ -648,12 +648,12 @@ public class FulfillmentService {
             return;
         }
         carrier.definitiveTrackingNumber(parcelRefNo(o, shipment), unthrottled)
-                .filter(n -> !n.equals(shipment.getTrackingNumber())).ifPresent(numero -> {
+                .filter(n -> !n.equals(shipment.getTrackingNumber())).ifPresent(number -> {
                     String oldOne = shipment.getTrackingNumber();
-                    shipment.setTrackingNumber(numero);
+                    shipment.setTrackingNumber(number);
                     shipmentRepository.save(shipment);
                     if (Objects.equals(o.getTrackingNumber(), oldOne)) {
-                        o.setTrackingNumber(numero);
+                        o.setTrackingNumber(number);
                     }
                     log.info("Seguimiento: el bulto {} del pedido {} ya tiene su número definitivo", totalParcels,
                             o.getOrderNumber());
@@ -789,7 +789,7 @@ public class FulfillmentService {
         return new TrackingView(o.getStatus() != null ? o.getStatus().name() : null, o.getCarrier(),
                 o.getTrackingNumber(), o.getEstimatedDeliveryAt(), o.getLastTrackedAt(), events,
                 shipmentViews(o, all, shipments, carrier, forAdmin), forAdmin ? declarationViews(shipments) : List.of(),
-                phase != null ? phase.name() : null, urlDe(carrier, o.getTrackingNumber()), ddu);
+                phase != null ? phase.name() : null, urlOf(carrier, o.getTrackingNumber()), ddu);
     }
 
     /**
@@ -816,7 +816,7 @@ public class FulfillmentService {
                 .toList();
     }
 
-    private static String urlDe(FulfillmentProvider carrier, String trackingNumber) {
+    private static String urlOf(FulfillmentProvider carrier, String trackingNumber) {
         return carrier != null ? carrier.trackingUrl(trackingNumber) : null;
     }
 
@@ -876,17 +876,17 @@ public class FulfillmentService {
         Map<UUID, Integer> open = forAdmin
                 ? incidentService.openByParcel(shipments.stream().map(OrderShipmentEntity::getId).toList())
                 : Map.of();
-        Map<UUID, OrderItem> lineas = new HashMap<>();
+        Map<UUID, OrderItem> lines = new HashMap<>();
         if (o.getItems() != null) {
-            o.getItems().forEach(i -> lineas.put(i.getId(), i));
+            o.getItems().forEach(i -> lines.put(i.getId(), i));
         }
         List<ShipmentTrackingView> views = new ArrayList<>();
         for (OrderShipmentEntity shipment : shipments) {
             List<TrackingEventView> own = steps(
                     allEvents.stream().filter(e -> shipment.getId().equals(e.getShipmentId())).toList(), forAdmin);
             views.add(trackingViewMapper.toShipmentView(shipment, own,
-                    parcelItems(contents.getOrDefault(shipment.getId(), List.of()), lineas),
-                    urlDe(carrier, shipment.getTrackingNumber()), forAdmin ? shipment.getLastTrackedAt() : null,
+                    parcelItems(contents.getOrDefault(shipment.getId(), List.of()), lines),
+                    urlOf(carrier, shipment.getTrackingNumber()), forAdmin ? shipment.getLastTrackedAt() : null,
                     forAdmin ? shipment.getLabelUrl() : null,
                     forAdmin ? Integer.valueOf(open.getOrDefault(shipment.getId(), 0)) : null));
         }
@@ -899,14 +899,14 @@ public class FulfillmentService {
      * <p>Los envíos creados antes de que esto existiera no tienen contenido registrado: devuelven lista
      * vacía y el seguimiento se pinta como siempre, sin fotos, en vez de fallar.
      */
-    private List<ParcelItemView> parcelItems(List<OrderShipmentItemEntity> content, Map<UUID, OrderItem> lineas) {
+    private List<ParcelItemView> parcelItems(List<OrderShipmentItemEntity> content, Map<UUID, OrderItem> lines) {
         List<ParcelItemView> out = new ArrayList<>();
         for (OrderShipmentItemEntity item : content) {
-            OrderItem linea = lineas.get(item.getOrderItemId());
-            if (linea == null) {
+            OrderItem line = lines.get(item.getOrderItemId());
+            if (line == null) {
                 continue;
             }
-            out.add(new ParcelItemView(linea.getTitleSnapshot(), linea.getImageUrlSnapshot(), linea.getVariantName(),
+            out.add(new ParcelItemView(line.getTitleSnapshot(), line.getImageUrlSnapshot(), line.getVariantName(),
                     item.getQuantity()));
         }
         return out;
@@ -950,7 +950,7 @@ public class FulfillmentService {
         OrderShipmentEntity shipment = shipmentOf(orderId, sequenceNo);
         FulfillmentProvider carrier = carriers.forTarget(o)
                 .orElseThrow(() -> new BusinessException(ShippingErrorCode.CARRIER_UNAVAILABLE));
-        if (!carrier.anulaElEnvio(parcelRefNo(o, shipment), FulfillmentMessage.CANCELLED_BY_ADMIN.forTeam())) {
+        if (!carrier.cancelAtCarrier(parcelRefNo(o, shipment), FulfillmentMessage.CANCELLED_BY_ADMIN.forTeam())) {
             throw new ConflictException(ShippingErrorCode.LABEL_NOT_CANCELLED, sequenceNo);
         }
         shipment.setLabelUrl(null);

@@ -162,7 +162,7 @@ class AdminJourneyIT extends BaseIntegration {
     /* ── 1. Acceso ──────────────────────────────────────────────────────────────────────────────── */
 
     private List<DynamicTest> accessBlock() {
-        return List.of(paso("Entra con sus credenciales y recibe un token con el rol ADMIN", () -> {
+        return List.of(step("Entra con sus credenciales y recibe un token con el rol ADMIN", () -> {
             Reply r = call(HttpMethod.POST, "/api/auth/login", null,
                     Map.of("email", emailAdmin, "password", CLAVE_ADMIN));
             assertThat(r.status()).isEqualTo(200);
@@ -170,15 +170,15 @@ class AdminJourneyIT extends BaseIntegration {
             assertThat(r.body().get("user").get("role").asText()).isEqualTo("ADMIN");
         }),
 
-                paso("Con la contraseña equivocada no entra",
+                step("Con la contraseña equivocada no entra",
                         () -> assertThat(call(HttpMethod.POST, "/api/auth/login", null,
                                 Map.of("email", emailAdmin, "password", "NoEsLaMia1!")).status()).isEqualTo(401)),
 
-                paso("El panel de administración exige token: sin él responde 401",
+                step("El panel de administración exige token: sin él responde 401",
                         () -> assertThat(call(HttpMethod.GET, "/api/admin/dashboard/metrics", null, null).status())
                                 .isEqualTo(401)),
 
-                paso("Un usuario NORMAL no entra al panel: 403",
+                step("Un usuario NORMAL no entra al panel: 403",
                         () -> assertThat(
                                 call(HttpMethod.GET, "/api/admin/dashboard/metrics", regularUserToken, null).status())
                                 .isEqualTo(403)));
@@ -187,9 +187,9 @@ class AdminJourneyIT extends BaseIntegration {
     /* ── 2. Alta y edición de producto ──────────────────────────────────────────────────────────── */
 
     private List<DynamicTest> productBlock() {
-        return List.of(paso("Da de alta el producto y queda tarificado a 32,50 $", () -> {
+        return List.of(step("Da de alta el producto y queda tarificado a 32,50 $", () -> {
             Reply r = call(HttpMethod.POST, "/api/admin/catalog/products/create", tokenAdmin,
-                    producto("Camiseta de certificación", 80.0, 1));
+                    product("Camiseta de certificación", 80.0, 1));
             assertThat(r.status()).isEqualTo(200);
             productId = UUID.fromString(r.body().asText());
 
@@ -217,12 +217,12 @@ class AdminJourneyIT extends BaseIntegration {
             assertThat(detail.body().get("margenGananciaFormatted").asText()).isNotBlank();
         }),
 
-                paso("Un producto SIN título se rechaza y no deja nada a medias", () -> {
+                step("Un producto SIN título se rechaza y no deja nada a medias", () -> {
                     // El mensaje que sale al cliente es el genérico del catálogo de errores (BR001); el
                     // motivo concreto queda en el registro. Por eso se certifica el CÓDIGO y, sobre todo,
                     // que no se ha creado ningún producto.
                     int antes = integerInDb("SELECT count(*) FROM product");
-                    Map<String, Object> withoutTitle = producto(null, 80.0, 1);
+                    Map<String, Object> withoutTitle = product(null, 80.0, 1);
                     withoutTitle.remove("titleEs");
                     Reply r = call(HttpMethod.POST, "/api/admin/catalog/products/create", tokenAdmin, withoutTitle);
                     assertThat(r.status()).isEqualTo(422);
@@ -230,36 +230,36 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(integerInDb("SELECT count(*) FROM product")).isEqualTo(antes);
                 }),
 
-                paso("Un producto SIN precio se rechaza", () -> {
+                step("Un producto SIN precio se rechaza", () -> {
                     int antes = integerInDb("SELECT count(*) FROM product");
-                    Map<String, Object> withoutPrice = producto("Sin precio", 80.0, 1);
+                    Map<String, Object> withoutPrice = product("Sin precio", 80.0, 1);
                     withoutPrice.remove("price");
                     Reply r = call(HttpMethod.POST, "/api/admin/catalog/products/create", tokenAdmin, withoutPrice);
                     assertThat(r.status()).isEqualTo(422);
                     assertThat(integerInDb("SELECT count(*) FROM product")).isEqualTo(antes);
                 }),
 
-                paso("Un producto SIN envío ni IVA se rechaza: el precio no se podría componer", () -> {
-                    Map<String, Object> withoutShipping = producto("Sin envío", 80.0, 1);
+                step("Un producto SIN envío ni IVA se rechaza: el precio no se podría componer", () -> {
+                    Map<String, Object> withoutShipping = product("Sin envío", 80.0, 1);
                     withoutShipping.remove("shippingCny");
                     assertThat(call(HttpMethod.POST, "/api/admin/catalog/products/create", tokenAdmin, withoutShipping)
                             .status()).isEqualTo(422);
-                    Map<String, Object> withoutVat = producto("Sin IVA", 80.0, 1);
+                    Map<String, Object> withoutVat = product("Sin IVA", 80.0, 1);
                     withoutVat.remove("ivaCny");
                     assertThat(call(HttpMethod.POST, "/api/admin/catalog/products/create", tokenAdmin, withoutVat)
                             .status()).isEqualTo(422);
                 }),
 
-                paso("Un producto SIN imágenes se rechaza: el escaparate no podría enseñarlo", () -> {
+                step("Un producto SIN imágenes se rechaza: el escaparate no podría enseñarlo", () -> {
                     int antes = integerInDb("SELECT count(*) FROM product");
-                    Map<String, Object> withoutImage = producto("Sin imagen", 80.0, 1);
+                    Map<String, Object> withoutImage = product("Sin imagen", 80.0, 1);
                     withoutImage.remove("imageUrls");
                     Reply r = call(HttpMethod.POST, "/api/admin/catalog/products/create", tokenAdmin, withoutImage);
                     assertThat(r.status()).isEqualTo(422);
                     assertThat(integerInDb("SELECT count(*) FROM product")).isEqualTo(antes);
                 }),
 
-                paso("Edita el producto: título y marca, sin tocar el precio", () -> {
+                step("Edita el producto: título y marca, sin tocar el precio", () -> {
                     Reply r = call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "?lang=es", tokenAdmin,
                             Map.of("title", "Camiseta de certificación (editada)", "brand", "NX036"));
                     assertThat(r.status()).isEqualTo(200);
@@ -269,11 +269,11 @@ class AdminJourneyIT extends BaseIntegration {
                     exactAmount("el precio no cambia al editar textos", r.body().get("retailUsd"), "32.50");
                 }),
 
-                paso("Editar un producto inexistente responde 404",
+                step("Editar un producto inexistente responde 404",
                         () -> assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + UUID.randomUUID(),
                                 tokenAdmin, Map.of("title", "Fantasma")).status()).isEqualTo(404)),
 
-                paso("Cambia el precio del proveedor a 160 CNY y la venta pasa a 53,00 $", () -> {
+                step("Cambia el precio del proveedor a 160 CNY y la venta pasa a 53,00 $", () -> {
                     // 160/8 = 20 de coste → ×2,5 = 50 de base → +1 IVA +2 envío = 53,00. Al céntimo.
                     Reply r = call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "?lang=es", tokenAdmin,
                             Map.of("basePrice", 160.0));
@@ -286,7 +286,7 @@ class AdminJourneyIT extends BaseIntegration {
                             "32.50");
                 }),
 
-                paso("Devuelve el precio base a 80 CNY para el resto del recorrido", () -> {
+                step("Devuelve el precio base a 80 CNY para el resto del recorrido", () -> {
                     assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "?lang=es", tokenAdmin,
                             Map.of("basePrice", 80.0)).status()).isEqualTo(200);
                     clearCaches();
@@ -296,9 +296,9 @@ class AdminJourneyIT extends BaseIntegration {
     /* ── 3. Importación masiva ──────────────────────────────────────────────────────────────────── */
 
     private List<DynamicTest> bulkImportBlock() {
-        return List.of(paso("Importa DOS productos en lote y los dos entran", () -> {
-            Reply r = call(HttpMethod.POST, "/api/admin/catalog/products/bulk", tokenAdmin, List
-                    .of(producto("Gorra de certificación", 40.0, 1), producto("Bufanda de certificación", 24.0, 1)));
+        return List.of(step("Importa DOS productos en lote y los dos entran", () -> {
+            Reply r = call(HttpMethod.POST, "/api/admin/catalog/products/bulk", tokenAdmin,
+                    List.of(product("Gorra de certificación", 40.0, 1), product("Bufanda de certificación", 24.0, 1)));
             assertThat(r.status()).isEqualTo(200);
             assertThat(r.body().get("created").asInt()).isEqualTo(2);
             assertThat(r.body().get("failed").asInt()).isZero();
@@ -306,22 +306,21 @@ class AdminJourneyIT extends BaseIntegration {
             assertThat(integerInDb("SELECT count(*) FROM product")).isEqualTo(3);
         }),
 
-                paso("Reimportar el MISMO lote actualiza en el sitio y no duplica nada", () -> {
+                step("Reimportar el MISMO lote actualiza en el sitio y no duplica nada", () -> {
                     // La importación es un UPSERT por identificador externo: repetirla es idempotente.
-                    Reply r = call(HttpMethod.POST, "/api/admin/catalog/products/bulk", tokenAdmin,
-                            List.of(producto("Gorra de certificación", 40.0, 1),
-                                    producto("Bufanda de certificación", 24.0, 1)));
+                    Reply r = call(HttpMethod.POST, "/api/admin/catalog/products/bulk", tokenAdmin, List.of(
+                            product("Gorra de certificación", 40.0, 1), product("Bufanda de certificación", 24.0, 1)));
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("failed").asInt()).isZero();
                     assertThat(integerInDb("SELECT count(*) FROM product")).as("siguen siendo tres productos")
                             .isEqualTo(3);
                 }),
 
-                paso("Un lote con una fila rota importa las buenas y detalla la que falla", () -> {
-                    Map<String, Object> rota = producto("Rota", 10.0, 1);
+                step("Un lote con una fila rota importa las buenas y detalla la que falla", () -> {
+                    Map<String, Object> rota = product("Rota", 10.0, 1);
                     rota.remove("imageUrls");
                     Reply r = call(HttpMethod.POST, "/api/admin/catalog/products/bulk", tokenAdmin,
-                            List.of(producto("Calcetines de certificación", 16.0, 1), rota));
+                            List.of(product("Calcetines de certificación", 16.0, 1), rota));
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("created").asInt()).isEqualTo(1);
                     assertThat(r.body().get("failed").asInt()).isEqualTo(1);
@@ -330,16 +329,16 @@ class AdminJourneyIT extends BaseIntegration {
                             .startsWith("Fila 2:");
                 }),
 
-                paso("Un lote VACÍO no importa nada y tampoco falla", () -> {
+                step("Un lote VACÍO no importa nada y tampoco falla", () -> {
                     Reply r = call(HttpMethod.POST, "/api/admin/catalog/products/bulk", tokenAdmin, List.of());
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("created").asInt()).isZero();
                     assertThat(r.body().get("failed").asInt()).isZero();
                 }),
 
-                paso("Importa por líneas (NDJSON), el formato de los volcados grandes", () -> {
-                    String ndjson = writeJson(producto("Cinturón de certificación", 32.0, 1)) + "\n"
-                            + writeJson(producto("Guantes de certificación", 20.0, 1)) + "\n";
+                step("Importa por líneas (NDJSON), el formato de los volcados grandes", () -> {
+                    String ndjson = writeJson(product("Cinturón de certificación", 32.0, 1)) + "\n"
+                            + writeJson(product("Guantes de certificación", 20.0, 1)) + "\n";
                     Reply r = callForText(HttpMethod.POST, "/api/admin/catalog/products/import/ndjson", tokenAdmin,
                             ndjson, "application/x-ndjson");
                     assertThat(r.status()).isEqualTo(200);
@@ -347,7 +346,7 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(r.body().get("failed").asInt()).isZero();
                 }),
 
-                paso("Una línea NDJSON que no es JSON se anota como error de lectura", () -> {
+                step("Una línea NDJSON que no es JSON se anota como error de lectura", () -> {
                     Reply r = callForText(HttpMethod.POST, "/api/admin/catalog/products/import/ndjson", tokenAdmin,
                             "esto-no-es-json\n", "application/x-ndjson");
                     assertThat(r.status()).isEqualTo(200);
@@ -356,7 +355,7 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(r.body().get("errors").get(0).asText()).contains("parse: ");
                 }),
 
-                paso("El listado de administración pagina el catálogo importado", () -> {
+                step("El listado de administración pagina el catálogo importado", () -> {
                     Reply r = call(HttpMethod.GET, "/api/admin/catalog/products?page=0&size=3&lang=es", tokenAdmin,
                             null);
                     assertThat(r.status()).isEqualTo(200);
@@ -369,17 +368,17 @@ class AdminJourneyIT extends BaseIntegration {
     /* ── 4. Activar y desactivar ────────────────────────────────────────────────────────────────── */
 
     private List<DynamicTest> activateDeactivateBlock() {
-        return List.of(paso("Pausa el producto y desaparece del listado del escaparate al instante", () -> {
+        return List.of(step("Pausa el producto y desaparece del listado del escaparate al instante", () -> {
             assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "/status", tokenAdmin,
                     Map.of("status", "PAUSED")).status()).isEqualTo(204);
             assertThat(textInDb("SELECT status FROM product WHERE id = ?", productId)).isEqualTo("PAUSED");
             Reply listing = call(HttpMethod.GET, "/api/catalog/products?lang=es&size=100", customerToken, null);
-            List<String> visibles = new ArrayList<>();
-            listing.body().get("items").forEach(n -> visibles.add(n.get("id").asText()));
-            assertThat(visibles).as("el pausado ya no se ofrece en el catálogo").doesNotContain(productId.toString());
+            List<String> visible = new ArrayList<>();
+            listing.body().get("items").forEach(n -> visible.add(n.get("id").asText()));
+            assertThat(visible).as("el pausado ya no se ofrece en el catálogo").doesNotContain(productId.toString());
         }),
 
-                paso("La ficha del producto pausado deja de servirse por enlace directo", () -> {
+                step("La ficha del producto pausado deja de servirse por enlace directo", () -> {
                     // El listado ya lo ocultaba y el cobro ya lo rechazaba, pero getProductBySlug no filtraba
                     // por estado: un enlace directo (o un resultado indexado) seguía enseñando la ficha
                     // completa —con precio— de un producto retirado. Ahora es 404 para quien no es admin.
@@ -392,11 +391,11 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(forAdmin.body().get("status").asText()).isEqualTo("PAUSED");
                 }),
 
-                paso("Y comprar un producto pausado sí se rechaza, con el motivo identificable", () -> {
+                step("Y comprar un producto pausado sí se rechaza, con el motivo identificable", () -> {
                     Map<String, Object> purchase = new LinkedHashMap<>();
                     purchase.put("shippingAddressInline", Map.of("fullName", "Cliente Cert", "line1", "Calle 1", "city",
                             "Madrid", "postalCode", "28001", "country", "ES"));
-                    purchase.put("items", List.of(linea(productId, variantId, 1)));
+                    purchase.put("items", List.of(line(productId, variantId, 1)));
                     purchase.put("paymentMethod", "WALLET");
                     Reply r = call(HttpMethod.POST, "/api/me/orders/checkout", customerToken, purchase);
                     assertThat(r.status()).isEqualTo(422);
@@ -404,33 +403,33 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(customerBalance()).as("no se cobra nada").isEqualTo(INITIAL_BALANCE);
                 }),
 
-                paso("Un estado inventado se rechaza y el producto se queda como estaba", () -> {
+                step("Un estado inventado se rechaza y el producto se queda como estaba", () -> {
                     Reply r = call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "/status", tokenAdmin,
                             Map.of("status", "LO-QUE-SEA"));
                     assertThat(r.status()).isEqualTo(400);
                     assertThat(textInDb("SELECT status FROM product WHERE id = ?", productId)).isEqualTo("PAUSED");
                 }),
 
-                paso("Un estado VACÍO se rechaza por validación",
+                step("Un estado VACÍO se rechaza por validación",
                         () -> assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "/status",
                                 tokenAdmin, Map.of("status", "")).status()).isEqualTo(400)),
 
-                paso("Lo reactiva y vuelve a estar en el catálogo", () -> {
+                step("Lo reactiva y vuelve a estar en el catálogo", () -> {
                     assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "/status", tokenAdmin,
                             Map.of("status", "ACTIVE")).status()).isEqualTo(204);
                     Reply listing = call(HttpMethod.GET, "/api/catalog/products?lang=es&size=100", customerToken, null);
-                    List<String> visibles = new ArrayList<>();
-                    listing.body().get("items").forEach(n -> visibles.add(n.get("id").asText()));
-                    assertThat(visibles).contains(productId.toString());
+                    List<String> visible = new ArrayList<>();
+                    listing.body().get("items").forEach(n -> visible.add(n.get("id").asText()));
+                    assertThat(visible).contains(productId.toString());
                 }),
 
-                paso("Repetir el mismo estado es idempotente", () -> {
+                step("Repetir el mismo estado es idempotente", () -> {
                     assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "/status", tokenAdmin,
                             Map.of("status", "ACTIVE")).status()).isEqualTo(204);
                     assertThat(textInDb("SELECT status FROM product WHERE id = ?", productId)).isEqualTo("ACTIVE");
                 }),
 
-                paso("Pausa y reactiva EN LOTE, contando exactamente cuántos cambiaron", () -> {
+                step("Pausa y reactiva EN LOTE, contando exactamente cuántos cambiaron", () -> {
                     List<String> ids = jdbcTemplate.queryForList("SELECT id::text FROM product", String.class);
                     Reply pause = call(HttpMethod.PUT, "/api/admin/catalog/products/bulk-status", tokenAdmin,
                             Map.of("ids", ids, "status", "PAUSED"));
@@ -445,7 +444,7 @@ class AdminJourneyIT extends BaseIntegration {
                     clearCaches();
                 }),
 
-                paso("Un lote con un identificador inexistente lo cuenta como fallo sin tumbar el resto", () -> {
+                step("Un lote con un identificador inexistente lo cuenta como fallo sin tumbar el resto", () -> {
                     Reply r = call(HttpMethod.PUT, "/api/admin/catalog/products/bulk-status", tokenAdmin, Map.of("ids",
                             List.of(productId.toString(), UUID.randomUUID().toString()), "status", "ACTIVE"));
                     assertThat(r.status()).isEqualTo(200);
@@ -457,14 +456,14 @@ class AdminJourneyIT extends BaseIntegration {
     /* ── 5. Categorías ──────────────────────────────────────────────────────────────────────────── */
 
     private List<DynamicTest> categoriesBlock() {
-        return List.of(paso("Crea una categoría nueva y vacía", () -> {
+        return List.of(step("Crea una categoría nueva y vacía", () -> {
             Reply r = call(HttpMethod.POST, "/api/admin/catalog/categories", tokenAdmin, Map.of("slug",
                     EMPTY_CATEGORY_SLUG, "nameZh", "空", "position", 1, "nameTranslations", Map.of("es", "Vacía")));
             assertThat(r.status()).isEqualTo(200);
             emptyCategoryId = UUID.fromString(r.body().asText());
         }),
 
-                paso("Repetir el mismo identificador de categoría se rechaza y no la duplica", () -> {
+                step("Repetir el mismo identificador de categoría se rechaza y no la duplica", () -> {
                     Reply r = call(HttpMethod.POST, "/api/admin/catalog/categories", tokenAdmin,
                             Map.of("slug", EMPTY_CATEGORY_SLUG, "nameZh", "空"));
                     assertThat(r.status()).isEqualTo(422);
@@ -472,11 +471,11 @@ class AdminJourneyIT extends BaseIntegration {
                             .isEqualTo(1);
                 }),
 
-                paso("Una categoría sin identificador se rechaza por validación",
+                step("Una categoría sin identificador se rechaza por validación",
                         () -> assertThat(call(HttpMethod.POST, "/api/admin/catalog/categories", tokenAdmin,
                                 Map.of("slug", "", "nameZh", "空")).status()).isEqualTo(400)),
 
-                paso("El listado cuenta los productos que cuelgan de cada categoría", () -> {
+                step("El listado cuenta los productos que cuelgan de cada categoría", () -> {
                     Reply r = call(HttpMethod.GET, "/api/admin/catalog/categories", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     JsonNode withProducts = search(r.body(), "slug", CATEGORY_SLUG);
@@ -485,7 +484,7 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(empty.get("productCount").asInt()).isZero();
                 }),
 
-                paso("Renombra la categoría manteniendo su identificador", () -> {
+                step("Renombra la categoría manteniendo su identificador", () -> {
                     Reply r = call(HttpMethod.PUT, "/api/admin/catalog/categories/" + emptyCategoryId, tokenAdmin,
                             Map.of("slug", EMPTY_CATEGORY_SLUG, "nameZh", "空空", "active", true, "names",
                                     Map.of("es", "Vacía renombrada")));
@@ -493,41 +492,41 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(r.body().get("names").get("es").asText()).isEqualTo("Vacía renombrada");
                 }),
 
-                paso("Un identificador con mayúsculas o espacios se rechaza por el patrón",
+                step("Un identificador con mayúsculas o espacios se rechaza por el patrón",
                         () -> assertThat(call(HttpMethod.PUT, "/api/admin/catalog/categories/" + emptyCategoryId,
                                 tokenAdmin, Map.of("slug", "Slug Invalido", "nameZh", "空")).status()).isEqualTo(400)),
 
-                paso("Renombrarla al identificador de otra categoría se rechaza", () -> {
+                step("Renombrarla al identificador de otra categoría se rechaza", () -> {
                     Reply r = call(HttpMethod.PUT, "/api/admin/catalog/categories/" + emptyCategoryId, tokenAdmin,
                             Map.of("slug", CATEGORY_SLUG, "nameZh", "空"));
                     assertThat(r.status()).isEqualTo(422);
                 }),
 
-                paso("La apaga y la enciende con el interruptor", () -> {
+                step("La apaga y la enciende con el interruptor", () -> {
                     assertThat(call(HttpMethod.PUT, "/api/admin/catalog/categories/" + emptyCategoryId + "/toggle",
                             tokenAdmin, null).body().get("active").asBoolean()).isFalse();
                     assertThat(call(HttpMethod.PUT, "/api/admin/catalog/categories/" + emptyCategoryId + "/toggle",
                             tokenAdmin, null).body().get("active").asBoolean()).isTrue();
                 }),
 
-                paso("Activa y desactiva categorías EN LOTE", () -> {
-                    Reply apagar = call(HttpMethod.PUT, "/api/admin/catalog/categories/bulk-active", tokenAdmin,
+                step("Activa y desactiva categorías EN LOTE", () -> {
+                    Reply toTurnOff = call(HttpMethod.PUT, "/api/admin/catalog/categories/bulk-active", tokenAdmin,
                             Map.of("ids", List.of(categoryId.toString(), emptyCategoryId.toString()), "active", false));
-                    assertThat(apagar.status()).isEqualTo(200);
-                    assertThat(apagar.body().get("updated").asInt()).isEqualTo(2);
+                    assertThat(toTurnOff.status()).isEqualTo(200);
+                    assertThat(toTurnOff.body().get("updated").asInt()).isEqualTo(2);
                     Reply turnOn = call(HttpMethod.PUT, "/api/admin/catalog/categories/bulk-active", tokenAdmin,
                             Map.of("ids", List.of(categoryId.toString(), emptyCategoryId.toString()), "active", true));
                     assertThat(turnOn.body().get("updated").asInt()).isEqualTo(2);
                 }),
 
-                paso("Un lote de categorías con identificadores inexistentes no cambia nada", () -> {
+                step("Un lote de categorías con identificadores inexistentes no cambia nada", () -> {
                     Reply r = call(HttpMethod.PUT, "/api/admin/catalog/categories/bulk-active", tokenAdmin,
                             Map.of("ids", List.of(UUID.randomUUID().toString()), "active", false));
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("updated").asInt()).isZero();
                 }),
 
-                paso("Borrar una categoría CON productos se rechaza y no deja productos huérfanos", () -> {
+                step("Borrar una categoría CON productos se rechaza y no deja productos huérfanos", () -> {
                     Reply r = call(HttpMethod.DELETE, "/api/admin/catalog/categories/" + categoryId, tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(422);
                     assertThat(integerInDb("SELECT count(*) FROM category WHERE id = ?", categoryId)).isEqualTo(1);
@@ -535,13 +534,13 @@ class AdminJourneyIT extends BaseIntegration {
                             .isEqualTo(6);
                 }),
 
-                paso("Borrar la categoría vacía sí se permite", () -> {
+                step("Borrar la categoría vacía sí se permite", () -> {
                     assertThat(call(HttpMethod.DELETE, "/api/admin/catalog/categories/" + emptyCategoryId, tokenAdmin,
                             null).status()).isEqualTo(204);
                     assertThat(integerInDb("SELECT count(*) FROM category WHERE id = ?", emptyCategoryId)).isZero();
                 }),
 
-                paso("Borrarla otra vez responde 404 (estado imposible)", () -> assertThat(
+                step("Borrarla otra vez responde 404 (estado imposible)", () -> assertThat(
                         call(HttpMethod.DELETE, "/api/admin/catalog/categories/" + emptyCategoryId, tokenAdmin, null)
                                 .status())
                         .isEqualTo(404)));
@@ -550,7 +549,7 @@ class AdminJourneyIT extends BaseIntegration {
     /* ── 6. Precios, márgenes y MOQ ─────────────────────────────────────────────────────────────── */
 
     private List<DynamicTest> pricesAndMarginsBlock() {
-        return List.of(paso("Ve la regla global del 150 % que rige el escaparate", () -> {
+        return List.of(step("Ve la regla global del 150 % que rige el escaparate", () -> {
             Reply r = call(HttpMethod.GET, "/api/admin/pricing/rules", tokenAdmin, null);
             assertThat(r.status()).isEqualTo(200);
             assertThat(r.body()).hasSize(1);
@@ -559,23 +558,23 @@ class AdminJourneyIT extends BaseIntegration {
             assertThat(r.body().get(0).get("channel").asText()).isEqualTo("STOREFRONT");
         }),
 
-                paso("Una regla SIN descripción se rechaza: nadie debe tocar precios sin explicar por qué",
+                step("Una regla SIN descripción se rechaza: nadie debe tocar precios sin explicar por qué",
                         () -> assertThat(call(HttpMethod.POST, "/api/admin/pricing/rules", tokenAdmin,
                                 Map.of("scope", "GLOBAL", "marginType", "PERCENTAGE", "marginValue", 10)).status())
                                 .isEqualTo(400)),
 
-                paso("Una regla con un ámbito inventado se rechaza",
+                step("Una regla con un ámbito inventado se rechaza",
                         () -> assertThat(call(HttpMethod.POST, "/api/admin/pricing/rules", tokenAdmin,
                                 Map.of("scope", "GALAXIA", "marginType", "PERCENTAGE", "marginValue", 10, "description",
                                         "ámbito inventado"))
                                 .status()).isEqualTo(400)),
 
-                paso("Una regla sin valor de margen se rechaza",
+                step("Una regla sin valor de margen se rechaza",
                         () -> assertThat(call(HttpMethod.POST, "/api/admin/pricing/rules", tokenAdmin,
                                 Map.of("scope", "GLOBAL", "marginType", "PERCENTAGE", "description", "sin valor"))
                                 .status()).isEqualTo(400)),
 
-                paso("Crea un margen del 300 % SOLO para este producto y el precio pasa a 52,00 $", () -> {
+                step("Crea un margen del 300 % SOLO para este producto y el precio pasa a 52,00 $", () -> {
                     Reply r = call(HttpMethod.POST, "/api/admin/pricing/rules", tokenAdmin,
                             Map.of("scope", "PRODUCT", "scopeId", productId.toString(), "marginType", "PERCENTAGE",
                                     "marginValue", 300, "active", true, "position", 0, "description",
@@ -604,7 +603,7 @@ class AdminJourneyIT extends BaseIntegration {
                             .as("y el cliente ve exactamente ese precio").isEqualTo("$52.00");
                 }),
 
-                paso("El margen del producto MANDA sobre el global (el ámbito más específico gana)", () -> {
+                step("El margen del producto MANDA sobre el global (el ámbito más específico gana)", () -> {
                     Reply other = call(HttpMethod.GET, "/api/admin/catalog/products?q=Gorra&lang=es", tokenAdmin, null);
                     // La gorra no tiene regla propia: sigue con el global. 40 CNY / 8 = 5,00 → ×2,5 = 12,50.
                     // Su envío y su IVA en yuanes son los mismos del alta, y llevan el mismo factor 2,5
@@ -613,7 +612,7 @@ class AdminJourneyIT extends BaseIntegration {
                             other.body().get("items").get(0).get("displayPrice"), "20.00");
                 }),
 
-                paso("Un rango que empieza UN CÉNTIMO por encima del coste NO se aplica", () -> {
+                step("Un rango que empieza UN CÉNTIMO por encima del coste NO se aplica", () -> {
                     // El coste de la gorra son 40 CNY / 8 = 5,0000 $ exactos. Una regla que arranca en 5,01
                     // se queda a un céntimo: no debe tocar su precio.
                     Reply r = call(HttpMethod.POST, "/api/admin/pricing/rules", tokenAdmin,
@@ -631,7 +630,7 @@ class AdminJourneyIT extends BaseIntegration {
                     clearCaches();
                 }),
 
-                paso("Un rango que empieza EXACTAMENTE en el coste sí se aplica y baja el precio a 8,00 $", () -> {
+                step("Un rango que empieza EXACTAMENTE en el coste sí se aplica y baja el precio a 8,00 $", () -> {
                     // El otro lado del mismo borde: [5,00 , 5,00] contiene el coste exacto de la gorra
                     // y es el rango más ESTRECHO, así que gana a la regla global sin acotar.
                     // Margen 0 → base 5,00 + 1,00 de IVA + 2,00 de envío = 8,00.
@@ -656,7 +655,7 @@ class AdminJourneyIT extends BaseIntegration {
                     clearCaches();
                 }),
 
-                paso("Apaga el margen del producto y el precio vuelve a 32,50 $", () -> {
+                step("Apaga el margen del producto y el precio vuelve a 32,50 $", () -> {
                     Reply r = call(HttpMethod.PUT, "/api/admin/pricing/rules/" + productRuleId + "/toggle", tokenAdmin,
                             null);
                     assertThat(r.status()).isEqualTo(200);
@@ -667,11 +666,11 @@ class AdminJourneyIT extends BaseIntegration {
                     exactAmount("sin la regla del producto manda la global", detail.body().get("retailUsd"), "32.50");
                 }),
 
-                paso("Un lote de reglas SIN identificadores se rechaza",
+                step("Un lote de reglas SIN identificadores se rechaza",
                         () -> assertThat(call(HttpMethod.PUT, "/api/admin/pricing/rules/bulk-toggle", tokenAdmin,
                                 Map.of("ids", List.of(), "active", true)).status()).isEqualTo(400)),
 
-                paso("Borra la regla del producto y borrarla otra vez responde 404", () -> {
+                step("Borra la regla del producto y borrarla otra vez responde 404", () -> {
                     assertThat(call(HttpMethod.DELETE, "/api/admin/pricing/rules/" + productRuleId, tokenAdmin, null)
                             .status()).isEqualTo(204);
                     assertThat(call(HttpMethod.DELETE, "/api/admin/pricing/rules/" + productRuleId, tokenAdmin, null)
@@ -679,14 +678,14 @@ class AdminJourneyIT extends BaseIntegration {
                     clearCaches();
                 }),
 
-                paso("El ajuste por MOQ viene activo y a la mitad", () -> {
+                step("El ajuste por MOQ viene activo y a la mitad", () -> {
                     Reply r = call(HttpMethod.GET, "/api/admin/pricing/moq-rule", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("enabled").asBoolean()).isTrue();
                     exactAmount("factor del ajuste MOQ", r.body().get("factorPercent"), "50");
                 }),
 
-                paso("Con MOQ 1 el margen va entero: 32,50 $. Al exigir 2 unidades baja a 22,75 $", () -> {
+                step("Con MOQ 1 el margen va entero: 32,50 $. Al exigir 2 unidades baja a 22,75 $", () -> {
                     // El pedido mínimo se paga con margen: si el cliente tiene que llevarse 2 o más, el
                     // margen que le corresponda se reduce a la mitad. 150 % → 75 %:
                     //   10,00 de coste × (1 + 0,75) = 17,50 de base; el IVA y el envío llevan el mismo
@@ -706,7 +705,7 @@ class AdminJourneyIT extends BaseIntegration {
                             .isEqualTo("$10.00");
                 }),
 
-                paso("El BORDE del ajuste es MOQ 2: con MOQ 1 no aplica, con 2 sí", () -> {
+                step("El BORDE del ajuste es MOQ 2: con MOQ 1 no aplica, con 2 sí", () -> {
                     // La condición es moq > 1. Se comprueba el borde exacto por los dos lados.
                     assertThat(call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "?lang=es", tokenAdmin,
                             Map.of("moq", 1)).status()).isEqualTo(200);
@@ -717,7 +716,7 @@ class AdminJourneyIT extends BaseIntegration {
                             "32.50");
                 }),
 
-                paso("Apagar el ajuste devuelve el margen entero aunque el MOQ sea mayor que uno", () -> {
+                step("Apagar el ajuste devuelve el margen entero aunque el MOQ sea mayor que uno", () -> {
                     call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "?lang=es", tokenAdmin,
                             Map.of("moq", 5));
                     assertThat(call(HttpMethod.PUT, "/api/admin/pricing/moq-rule", tokenAdmin,
@@ -729,7 +728,7 @@ class AdminJourneyIT extends BaseIntegration {
                             "32.50");
                 }),
 
-                paso("Un factor del 0 % deja el producto con MOQ al precio de COSTE más IVA y envío", () -> {
+                step("Un factor del 0 % deja el producto con MOQ al precio de COSTE más IVA y envío", () -> {
                     // Valor límite por abajo: el margen se anula del todo → 10,00 + 1,00 + 2,00 = 13,00.
                     assertThat(call(HttpMethod.PUT, "/api/admin/pricing/moq-rule", tokenAdmin,
                             Map.of("enabled", true, "factorPercent", 0)).status()).isEqualTo(200);
@@ -740,15 +739,15 @@ class AdminJourneyIT extends BaseIntegration {
                             "13.00");
                 }),
 
-                paso("Un factor por encima de 100 se rechaza",
+                step("Un factor por encima de 100 se rechaza",
                         () -> assertThat(call(HttpMethod.PUT, "/api/admin/pricing/moq-rule", tokenAdmin,
                                 Map.of("enabled", true, "factorPercent", 101)).status()).isEqualTo(400)),
 
-                paso("Un factor negativo se rechaza",
+                step("Un factor negativo se rechaza",
                         () -> assertThat(call(HttpMethod.PUT, "/api/admin/pricing/moq-rule", tokenAdmin,
                                 Map.of("enabled", true, "factorPercent", -1)).status()).isEqualTo(400)),
 
-                paso("Deja el ajuste y el MOQ como estaban para el resto del recorrido", () -> {
+                step("Deja el ajuste y el MOQ como estaban para el resto del recorrido", () -> {
                     assertThat(call(HttpMethod.PUT, "/api/admin/pricing/moq-rule", tokenAdmin,
                             Map.of("enabled", true, "factorPercent", 50)).status()).isEqualTo(200);
                     call(HttpMethod.PUT, "/api/admin/catalog/products/" + productId + "?lang=es", tokenAdmin,
@@ -764,7 +763,7 @@ class AdminJourneyIT extends BaseIntegration {
     /* ── 6-bis. Promociones y cupones ───────────────────────────────────────────────────────────── */
 
     private List<DynamicTest> promotionsBlock() {
-        return List.of(paso("Crea una rebaja automática de 5 puntos de margen: 32,50 → 31,85 $", () -> {
+        return List.of(step("Crea una rebaja automática de 5 puntos de margen: 32,50 → 31,85 $", () -> {
             // Sin código: se aplica sola en el escaparate.
             //
             // El porcentaje de una campaña son PUNTOS DE MARGEN desde el 27-sep-2026, no un tanto por
@@ -793,7 +792,7 @@ class AdminJourneyIT extends BaseIntegration {
             assertThat(sheet.body().get("discountPercent").asInt()).isEqualTo(2);
         }),
 
-                paso("Ni la campaña MÁXIMA baja del suelo: el precio nunca cae bajo el coste", () -> {
+                step("Ni la campaña MÁXIMA baja del suelo: el precio nunca cae bajo el coste", () -> {
                     // Dos cosas de una vez, porque se sostienen la una a la otra.
                     //
                     // Primero, la conversión de puntos a por ciento con números redondos: 50 puntos
@@ -823,7 +822,7 @@ class AdminJourneyIT extends BaseIntegration {
                             .isGreaterThan(new BigDecimal("13.00"));
                 }),
 
-                paso("La rebaja se anuncia en el escaparate de promociones vivas", () -> {
+                step("La rebaja se anuncia en el escaparate de promociones vivas", () -> {
                     Reply r = call(HttpMethod.GET, "/api/catalog/promotions/live?lang=es", null, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body()).hasSize(1);
@@ -831,7 +830,7 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(r.body().get(0).get("products")).isNotEmpty();
                 }),
 
-                paso("Un cupón NUNCA se anuncia en el escaparate", () -> {
+                step("Un cupón NUNCA se anuncia en el escaparate", () -> {
                     // Es la diferencia con la rebaja: el cupón solo lo conoce quien recibe el código.
                     assertThat(call(HttpMethod.POST, "/api/admin/promotions", tokenAdmin,
                             promotion("Cupón de certificación", "ADMINCERT", new BigDecimal("20"), null)).status())
@@ -842,10 +841,10 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(announced).doesNotContain("Cupón de certificación");
                 }),
 
-                paso("Una rebaja solo para la app no se anuncia en la web y la audiencia se devuelve", () -> {
-                    Map<String, Object> soloApp = promotion("Solo en la app", null, new BigDecimal("5"), null);
-                    soloApp.put("audience", "APP");
-                    Reply created = call(HttpMethod.POST, "/api/admin/promotions", tokenAdmin, soloApp);
+                step("Una rebaja solo para la app no se anuncia en la web y la audiencia se devuelve", () -> {
+                    Map<String, Object> appOnly = promotion("Solo en la app", null, new BigDecimal("5"), null);
+                    appOnly.put("audience", "APP");
+                    Reply created = call(HttpMethod.POST, "/api/admin/promotions", tokenAdmin, appOnly);
                     assertThat(created.status()).isEqualTo(200);
                     assertThat(created.body().get("audience").asText()).isEqualTo("APP");
                     Reply r = call(HttpMethod.GET, "/api/catalog/promotions/live?lang=es", null, null);
@@ -856,39 +855,39 @@ class AdminJourneyIT extends BaseIntegration {
                             null);
                 }),
 
-                paso("Repetir el código de un cupón se rechaza",
+                step("Repetir el código de un cupón se rechaza",
                         () -> assertThat(call(HttpMethod.POST, "/api/admin/promotions", tokenAdmin,
                                 promotion("Otro", "ADMINCERT", new BigDecimal("20"), null)).status()).isEqualTo(422)),
 
-                paso("Pedir porcentaje E importe a la vez se rechaza",
+                step("Pedir porcentaje E importe a la vez se rechaza",
                         () -> assertThat(call(HttpMethod.POST, "/api/admin/promotions", tokenAdmin,
                                 promotion("Ambos", "CERTAMBOS", new BigDecimal("10"), 500)).status()).isEqualTo(422)),
 
-                paso("No indicar ni porcentaje ni importe también se rechaza",
+                step("No indicar ni porcentaje ni importe también se rechaza",
                         () -> assertThat(call(HttpMethod.POST, "/api/admin/promotions", tokenAdmin,
                                 promotion("Ninguno", "CERTNADA", null, null)).status()).isEqualTo(422)),
 
-                paso("Un 100 % se rechaza: el tope del porcentaje es 99", () ->
+                step("Un 100 % se rechaza: el tope del porcentaje es 99", () ->
                 // Valor límite por arriba: 99 vale, 100 no.
                 assertThat(call(HttpMethod.POST, "/api/admin/promotions", tokenAdmin,
                         promotion("Todo gratis", "CERT100", new BigDecimal("100"), null)).status()).isEqualTo(422)),
 
-                paso("Un 99 % sí se acepta (el borde por arriba)", () -> {
+                step("Un 99 % sí se acepta (el borde por arriba)", () -> {
                     Reply r = call(HttpMethod.POST, "/api/admin/promotions", tokenAdmin,
                             promotion("Casi gratis", "CERT99", new BigDecimal("99"), null));
                     assertThat(r.status()).isEqualTo(200);
                     call(HttpMethod.DELETE, "/api/admin/promotions/" + r.body().get("id").asText(), tokenAdmin, null);
                 }),
 
-                paso("Un 0 % se rechaza: el mínimo del porcentaje es 1",
+                step("Un 0 % se rechaza: el mínimo del porcentaje es 1",
                         () -> assertThat(call(HttpMethod.POST, "/api/admin/promotions", tokenAdmin,
                                 promotion("Cero", "CERT0", BigDecimal.ZERO, null)).status()).isEqualTo(422)),
 
-                paso("Un importe fijo de cero se rechaza",
+                step("Un importe fijo de cero se rechaza",
                         () -> assertThat(call(HttpMethod.POST, "/api/admin/promotions", tokenAdmin,
                                 promotion("Cero fijo", "CERT0F", null, 0)).status()).isEqualTo(422)),
 
-                paso("Una ventana que acaba ANTES de empezar se rechaza", () -> {
+                step("Una ventana que acaba ANTES de empezar se rechaza", () -> {
                     Map<String, Object> reversed = promotion("Al revés", "CERTREVES", new BigDecimal("10"), null);
                     reversed.put("startsAt", Instant.now().plus(5, ChronoUnit.DAYS).toString());
                     reversed.put("endsAt", Instant.now().plus(1, ChronoUnit.DAYS).toString());
@@ -896,7 +895,7 @@ class AdminJourneyIT extends BaseIntegration {
                             .isEqualTo(422);
                 }),
 
-                paso("Un alcance por CATEGORÍA sin categorías se rechaza", () -> {
+                step("Un alcance por CATEGORÍA sin categorías se rechaza", () -> {
                     Map<String, Object> withoutCategories = promotion("Sin categorías", "CERTSINCAT",
                             new BigDecimal("10"), null);
                     withoutCategories.put("scope", "CATEGORY");
@@ -904,13 +903,13 @@ class AdminJourneyIT extends BaseIntegration {
                             .isEqualTo(422);
                 }),
 
-                paso("Una promoción SIN nombre se rechaza por validación", () -> {
+                step("Una promoción SIN nombre se rechaza por validación", () -> {
                     Map<String, Object> withoutName = promotion("", "CERTSINNOMBRE", new BigDecimal("10"), null);
                     assertThat(call(HttpMethod.POST, "/api/admin/promotions", tokenAdmin, withoutName).status())
                             .isEqualTo(400);
                 }),
 
-                paso("Apaga la rebaja con el interruptor y el precio vuelve a 32,50 $", () -> {
+                step("Apaga la rebaja con el interruptor y el precio vuelve a 32,50 $", () -> {
                     Reply r = call(HttpMethod.POST, "/api/admin/promotions/" + promotionId + "/toggle", tokenAdmin,
                             null);
                     assertThat(r.status()).isEqualTo(200);
@@ -921,11 +920,11 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(sheet.body().get("discountPercent").isNull()).isTrue();
                 }),
 
-                paso("Editar una promoción que no existe responde 404",
+                step("Editar una promoción que no existe responde 404",
                         () -> assertThat(call(HttpMethod.PUT, "/api/admin/promotions/" + UUID.randomUUID(), tokenAdmin,
                                 productPromotion("Fantasma", new BigDecimal("10"))).status()).isEqualTo(404)),
 
-                paso("Borra la promoción; repetir el borrado es idempotente y no la resucita", () -> {
+                step("Borra la promoción; repetir el borrado es idempotente y no la resucita", () -> {
                     assertThat(
                             call(HttpMethod.DELETE, "/api/admin/promotions/" + promotionId, tokenAdmin, null).status())
                             .isEqualTo(204);
@@ -939,7 +938,7 @@ class AdminJourneyIT extends BaseIntegration {
                     clearCaches();
                 }),
 
-                paso("Limpia el cupón de administración para no alterar el resto del recorrido", () -> {
+                step("Limpia el cupón de administración para no alterar el resto del recorrido", () -> {
                     List<String> ids = jdbcTemplate
                             .queryForList("SELECT id::text FROM promotion WHERE code IS NOT NULL", String.class);
                     for (String id : ids) {
@@ -953,14 +952,14 @@ class AdminJourneyIT extends BaseIntegration {
     /* ── 7. El pedido del cliente: estados, envío, entrega y reembolso ──────────────────────────── */
 
     private List<DynamicTest> customerOrderBlock() {
-        return List.of(paso("Un cliente compra dos unidades y paga 91,95 $ con su monedero", () -> {
+        return List.of(step("Un cliente compra dos unidades y paga 91,95 $ con su monedero", () -> {
             Reply address = call(HttpMethod.POST, "/api/me/addresses", customerToken, Map.of("fullName", "Cliente Cert",
                     "line1", "Calle Mayor 1", "city", "Madrid", "postalCode", "28001", "country", "ES"));
             assertThat(address.status()).isEqualTo(201);
 
             Map<String, Object> purchase = new LinkedHashMap<>();
             purchase.put("shippingAddressId", address.body().get("id").asText());
-            purchase.put("items", List.of(linea(productId, variantId, 2)));
+            purchase.put("items", List.of(line(productId, variantId, 2)));
             purchase.put("paymentMethod", "WALLET");
             Reply r = call(HttpMethod.POST, "/api/me/orders/checkout", customerToken, purchase);
             assertThat(r.status()).isEqualTo(201);
@@ -969,7 +968,7 @@ class AdminJourneyIT extends BaseIntegration {
             assertThat(customerBalance()).isEqualTo(INITIAL_BALANCE - ORDER_TOTAL);
         }),
 
-                paso("El administrador ve el pedido en su bandeja con el importe exacto", () -> {
+                step("El administrador ve el pedido en su bandeja con el importe exacto", () -> {
                     Reply r = call(HttpMethod.GET, "/api/admin/orders?page=0&size=20", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("totalElements").asInt()).isEqualTo(1);
@@ -983,35 +982,35 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(fila.get("totalFormatted").asText()).isEqualTo("$91.95");
                 }),
 
-                paso("Filtrar la bandeja por un estado que nadie tiene la deja vacía", () -> {
+                step("Filtrar la bandeja por un estado que nadie tiene la deja vacía", () -> {
                     Reply r = call(HttpMethod.GET, "/api/admin/orders?status=DELIVERED", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("totalElements").asInt()).isZero();
                 }),
 
-                paso("El detalle del pedido trae la línea comprada con sus importes al céntimo", () -> {
+                step("El detalle del pedido trae la línea comprada con sus importes al céntimo", () -> {
                     Reply r = call(HttpMethod.GET, "/api/admin/orders/" + orderId + "?lang=es", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("status").asText()).isEqualTo("PAID");
                     assertThat(r.body().get("items")).hasSize(1);
-                    JsonNode linea = r.body().get("items").get(0);
-                    assertThat(linea.get("qty").asInt()).isEqualTo(2);
-                    assertThat(linea.get("unitPriceCents").asInt()).isEqualTo(UNIT_CENTS);
-                    assertThat(linea.get("lineTotalCents").asInt()).isEqualTo(UNIT_CENTS * 2);
+                    JsonNode line = r.body().get("items").get(0);
+                    assertThat(line.get("qty").asInt()).isEqualTo(2);
+                    assertThat(line.get("unitPriceCents").asInt()).isEqualTo(UNIT_CENTS);
+                    assertThat(line.get("lineTotalCents").asInt()).isEqualTo(UNIT_CENTS * 2);
                 }),
 
-                paso("Un pedido inexistente responde 404", () -> assertThat(
+                step("Un pedido inexistente responde 404", () -> assertThat(
                         call(HttpMethod.GET, "/api/admin/orders/" + UUID.randomUUID(), tokenAdmin, null).status())
                         .isEqualTo(404)),
 
-                paso("No se puede marcar EN CAMINO un pedido que aún no salió al proveedor", () -> {
+                step("No se puede marcar EN CAMINO un pedido que aún no salió al proveedor", () -> {
                     Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/ship", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(422);
                     assertThat(textInDb("SELECT status FROM customer_order WHERE id = ?", orderId))
                             .as("el estado no se mueve").isEqualTo("PAID");
                 }),
 
-                paso("No se puede ENTREGAR un pedido que no está en camino", () -> {
+                step("No se puede ENTREGAR un pedido que no está en camino", () -> {
                     Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/deliver", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(422);
                     assertThat(textInDb("SELECT status FROM customer_order WHERE id = ?", orderId)).isEqualTo("PAID");
@@ -1019,14 +1018,14 @@ class AdminJourneyIT extends BaseIntegration {
                             .as("una entrega rechazada no acredita comisión").isZero();
                 }),
 
-                paso("Lo envía al proveedor: pasa a REMITIDO y queda sellada la fecha", () -> {
+                step("Lo envía al proveedor: pasa a REMITIDO y queda sellada la fecha", () -> {
                     Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/forward", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("status").asText()).isEqualTo("FORWARDED");
                     assertThat(r.body().get("forwardedAt").isNull()).isFalse();
                 }),
 
-                paso("DEFECTO · reenviar al proveedor un pedido ya remitido no avisa de nada", () -> {
+                step("DEFECTO · reenviar al proveedor un pedido ya remitido no avisa de nada", () -> {
                     // Comportamiento REAL: forwardOrder solo actúa desde PENDING/AWAITING_PAYMENT/PAID y en
                     // cualquier otro estado devuelve 200 con el pedido intacto, en silencio. Enviar y
                     // entregar sí rechazan con 422, así que la incoherencia está en este único punto: el
@@ -1036,20 +1035,20 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(r.body().get("status").asText()).isEqualTo("FORWARDED");
                 }),
 
-                paso("Lo marca EN CAMINO", () -> {
+                step("Lo marca EN CAMINO", () -> {
                     Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/ship", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("status").asText()).isEqualTo("SHIPPED");
                     assertThat(r.body().get("shippedAt").isNull()).isFalse();
                 }),
 
-                paso("El cliente ve el cambio en el seguimiento de SU pedido", () -> {
+                step("El cliente ve el cambio en el seguimiento de SU pedido", () -> {
                     Reply r = call(HttpMethod.GET, "/api/me/orders/" + orderId + "/tracking", customerToken, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("status").asText()).isEqualTo("SHIPPED");
                 }),
 
-                paso("Volver a marcarlo en camino se rechaza (estado imposible)", () -> assertThat(
+                step("Volver a marcarlo en camino se rechaza (estado imposible)", () -> assertThat(
                         call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/ship", tokenAdmin, null).status())
                         .isEqualTo(422)));
     }
@@ -1057,14 +1056,14 @@ class AdminJourneyIT extends BaseIntegration {
     /* ── 8. Operadores y sus comisiones ─────────────────────────────────────────────────────────── */
 
     private List<DynamicTest> operatorsBlock() {
-        return List.of(paso("El OPERADOR entrega el pedido: es su trabajo y llega a esa ruta", () -> {
+        return List.of(step("El OPERADOR entrega el pedido: es su trabajo y llega a esa ruta", () -> {
             Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/deliver", operatorToken, null);
             assertThat(r.status()).isEqualTo(200);
             assertThat(r.body().get("status").asText()).isEqualTo("DELIVERED");
             assertThat(r.body().get("deliveredAt").isNull()).isFalse();
         }),
 
-                paso("La entrega le acredita 14,16 ¥ de comisión: el 10 % de la base sin IVA", () -> {
+                step("La entrega le acredita 14,16 ¥ de comisión: el 10 % de la base sin IVA", () -> {
                     // 80,00 ¥ × 2 = 160,00 ¥ brutos → /1,13 = 141,592920 de base → ×10 % = 14,159292
                     // → 1.416 fen al céntimo más cercano. Se comprueba contra el apunte guardado.
                     Map<String, Object> ledgerEntry = jdbcTemplate
@@ -1079,7 +1078,7 @@ class AdminJourneyIT extends BaseIntegration {
                             .usingComparator(BigDecimal::compareTo).isEqualTo(new BigDecimal("10"));
                 }),
 
-                paso("El informe de operadores del administrador suma esa comisión y ni una más", () -> {
+                step("El informe de operadores del administrador suma esa comisión y ni una más", () -> {
                     Reply r = call(HttpMethod.GET, "/api/admin/operators/report", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body()).hasSize(1);
@@ -1090,14 +1089,14 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(fila.get("currency").asText()).isEqualTo("CNY");
                 }),
 
-                paso("El propio operador consulta SUS ganancias por la ruta que sí tiene abierta", () -> {
+                step("El propio operador consulta SUS ganancias por la ruta que sí tiene abierta", () -> {
                     Reply r = call(HttpMethod.GET, "/api/admin/operator/earnings", operatorToken, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("totalCommissionCnyCents").asLong()).isEqualTo(COMMISSION_CNY_CENTS);
                     assertThat(r.body().get("operations").asInt()).isEqualTo(1);
                 }),
 
-                paso("Su histórico de operaciones muestra la entrega que hizo", () -> {
+                step("Su histórico de operaciones muestra la entrega que hizo", () -> {
                     Reply r = call(HttpMethod.GET, "/api/admin/operator/history?page=0&size=20", operatorToken, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("total").asInt()).isEqualTo(1);
@@ -1106,20 +1105,20 @@ class AdminJourneyIT extends BaseIntegration {
                             .isEqualTo(COMMISSION_CNY_CENTS);
                 }),
 
-                paso("El operador NO puede ver el informe global de todos los operadores", () ->
+                step("El operador NO puede ver el informe global de todos los operadores", () ->
                 // La ruta en plural es del administrador; la singular es la del propio operador.
                 // Una letra separa los dos niveles de acceso y así queda fijado por escrito.
                 assertThat(call(HttpMethod.GET, "/api/admin/operators/report", operatorToken, null).status())
                         .isEqualTo(403)),
 
-                paso("Un usuario NORMAL no llega a ninguna de las dos rutas", () -> {
+                step("Un usuario NORMAL no llega a ninguna de las dos rutas", () -> {
                     assertThat(call(HttpMethod.GET, "/api/admin/operators/report", regularUserToken, null).status())
                             .isEqualTo(403);
                     assertThat(call(HttpMethod.GET, "/api/admin/operator/earnings", regularUserToken, null).status())
                             .isEqualTo(403);
                 }),
 
-                paso("Entregar dos veces no acredita la comisión otra vez", () -> {
+                step("Entregar dos veces no acredita la comisión otra vez", () -> {
                     // La segunda entrega se rechaza por estado; el apunte sigue siendo uno solo.
                     assertThat(call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/deliver", operatorToken, null)
                             .status()).isEqualTo(422);
@@ -1127,7 +1126,7 @@ class AdminJourneyIT extends BaseIntegration {
                             .isEqualTo(1);
                 }),
 
-                paso("Reembolsa el pedido entregado y el cliente recupera 91,95 $ EXACTOS", () -> {
+                step("Reembolsa el pedido entregado y el cliente recupera 91,95 $ EXACTOS", () -> {
                     long antes = customerBalance();
                     Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/refund", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
@@ -1136,7 +1135,7 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(customerBalance()).as("vuelve al saldo de partida").isEqualTo(INITIAL_BALANCE);
                 }),
 
-                paso("Reembolsar otra vez es idempotente y NO devuelve el dinero dos veces", () -> {
+                step("Reembolsar otra vez es idempotente y NO devuelve el dinero dos veces", () -> {
                     long antes = customerBalance();
                     Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/refund", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
@@ -1144,7 +1143,7 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(customerBalance()).as("el dinero no se puede devolver dos veces").isEqualTo(antes);
                 }),
 
-                paso("Cancelar un pedido YA reembolsado no lo toca ni mueve dinero", () -> {
+                step("Cancelar un pedido YA reembolsado no lo toca ni mueve dinero", () -> {
                     long antes = customerBalance();
                     Reply r = call(HttpMethod.POST, "/api/admin/orders/" + orderId + "/cancel", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
@@ -1152,7 +1151,7 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(customerBalance()).isEqualTo(antes);
                 }),
 
-                paso("Un lote de reembolsos sobre identificadores inexistentes no tumba la petición", () -> {
+                step("Un lote de reembolsos sobre identificadores inexistentes no tumba la petición", () -> {
                     Reply r = call(HttpMethod.POST, "/api/admin/orders/bulk-refund", tokenAdmin,
                             List.of(UUID.randomUUID().toString()));
                     assertThat(r.status()).isEqualTo(200);
@@ -1164,20 +1163,20 @@ class AdminJourneyIT extends BaseIntegration {
     /* ── 9. Gestión de usuarios ─────────────────────────────────────────────────────────────────── */
 
     private List<DynamicTest> usersBlock() {
-        return List.of(paso("Lista los usuarios de la plataforma", () -> {
+        return List.of(step("Lista los usuarios de la plataforma", () -> {
             Reply r = call(HttpMethod.GET, "/api/admin/users?page=0&size=25", tokenAdmin, null);
             assertThat(r.status()).isEqualTo(200);
             // Administrador, cliente, operador y el usuario normal de los cruces.
             assertThat(r.body().get("totalElements").asInt()).isEqualTo(4);
         }),
 
-                paso("Filtra por rol y encuentra exactamente al operador", () -> {
+                step("Filtra por rol y encuentra exactamente al operador", () -> {
                     Reply r = call(HttpMethod.GET, "/api/admin/users?role=OPERATOR", tokenAdmin, null);
                     assertThat(r.body().get("totalElements").asInt()).isEqualTo(1);
                     assertThat(r.body().get("items").get(0).get("id").asText()).isEqualTo(operatorId.toString());
                 }),
 
-                paso("Crea un usuario desde el panel", () -> {
+                step("Crea un usuario desde el panel", () -> {
                     Reply r = call(HttpMethod.POST, "/api/admin/users", tokenAdmin,
                             Map.of("email", "cert-gestionado@example.com", "password", "GestionAdmin123!", "role",
                                     "USER", "displayName", "Usuario Gestionado"));
@@ -1185,19 +1184,19 @@ class AdminJourneyIT extends BaseIntegration {
                     managedUserId = UUID.fromString(r.body().get("id").asText());
                 }),
 
-                paso("Crear otro usuario con el MISMO correo se rechaza",
+                step("Crear otro usuario con el MISMO correo se rechaza",
                         () -> assertThat(call(HttpMethod.POST, "/api/admin/users", tokenAdmin,
                                 Map.of("email", "cert-gestionado@example.com", "password", "GestionAdmin123!", "role",
                                         "USER"))
                                 .status()).isEqualTo(409)),
 
-                paso("Un rol inventado se rechaza por validación",
+                step("Un rol inventado se rechaza por validación",
                         () -> assertThat(call(HttpMethod.POST, "/api/admin/users", tokenAdmin,
                                 Map.of("email", "cert-rol-malo@example.com", "password", "GestionAdmin123!", "role",
                                         "SUPERJEFE"))
                                 .status()).isEqualTo(400)),
 
-                paso("Edita su ficha: nombre, empresa y país", () -> {
+                step("Edita su ficha: nombre, empresa y país", () -> {
                     Reply r = call(HttpMethod.PUT, "/api/admin/users/" + managedUserId, tokenAdmin,
                             Map.of("displayName", "Gestionado Editado", "companyName", "NX036 SL", "country", "ES"));
                     assertThat(r.status()).isEqualTo(200);
@@ -1205,14 +1204,14 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(r.body().get("companyName").asText()).isEqualTo("NX036 SL");
                 }),
 
-                paso("Le sube el rol a OPERADOR y se lo vuelve a bajar", () -> {
+                step("Le sube el rol a OPERADOR y se lo vuelve a bajar", () -> {
                     assertThat(call(HttpMethod.PUT, "/api/admin/users/" + managedUserId + "/role", tokenAdmin,
                             Map.of("role", "OPERATOR")).body().get("role").asText()).isEqualTo("OPERATOR");
                     assertThat(call(HttpMethod.PUT, "/api/admin/users/" + managedUserId + "/role", tokenAdmin,
                             Map.of("role", "USER")).body().get("role").asText()).isEqualTo("USER");
                 }),
 
-                paso("Le bloquea la cuenta durante una hora y se la desbloquea", () -> {
+                step("Le bloquea la cuenta durante una hora y se la desbloquea", () -> {
                     Reply lockout = call(HttpMethod.POST, "/api/admin/users/" + managedUserId + "/lock?minutes=60",
                             tokenAdmin, null);
                     assertThat(lockout.status()).isEqualTo(200);
@@ -1222,19 +1221,19 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(unlock.body().get("lockedUntil").isNull()).isTrue();
                 }),
 
-                paso("Le activa la cuenta manualmente", () -> assertThat(
+                step("Le activa la cuenta manualmente", () -> assertThat(
                         call(HttpMethod.POST, "/api/admin/users/" + managedUserId + "/activate", tokenAdmin, null)
                                 .body().get("active").asBoolean())
                         .isTrue()),
 
-                paso("Le reinicia la contraseña y le llega el correo", () -> {
+                step("Le reinicia la contraseña y le llega el correo", () -> {
                     assertThat(call(HttpMethod.POST, "/api/admin/users/" + managedUserId + "/reset-password",
                             tokenAdmin, null).status()).isEqualTo(204);
                     assertThat(integerInDb("SELECT count(*) FROM outbound_email WHERE to_address = ?",
                             "cert-gestionado@example.com")).isPositive();
                 }),
 
-                paso("No puede borrar a OTRO administrador", () -> {
+                step("No puede borrar a OTRO administrador", () -> {
                     UUID otherAdmin = UUID.randomUUID();
                     createUser(otherAdmin, "cert-admin-2@example.com", "ADMIN");
                     Reply r = call(HttpMethod.DELETE, "/api/admin/users/" + otherAdmin, tokenAdmin, null);
@@ -1244,7 +1243,7 @@ class AdminJourneyIT extends BaseIntegration {
                     jdbcTemplate.update("DELETE FROM users WHERE id = ?", otherAdmin);
                 }),
 
-                paso("El borrado del panel es LÓGICO: anonimiza y desactiva, pero conserva la fila", () -> {
+                step("El borrado del panel es LÓGICO: anonimiza y desactiva, pero conserva la fila", () -> {
                     // La fila NO puede desaparecer: pedidos, facturas y el libro del monedero la
                     // referencian y esos datos hay que conservarlos. Lo que se borra es el dato personal.
                     assertThat(call(HttpMethod.DELETE, "/api/admin/users/" + managedUserId, tokenAdmin, null).status())
@@ -1258,19 +1257,19 @@ class AdminJourneyIT extends BaseIntegration {
                             .isNotEqualTo("cert-gestionado@example.com");
                 }),
 
-                paso("Sus direcciones, que son dato personal sin obligación de conservar, sí se borran",
+                step("Sus direcciones, que son dato personal sin obligación de conservar, sí se borran",
                         () -> assertThat(
                                 integerInDb("SELECT count(*) FROM user_address WHERE user_id = ?", managedUserId))
                                 .isZero()),
 
-                paso("Y desaparece del listado del panel", () -> {
+                step("Y desaparece del listado del panel", () -> {
                     Reply r = call(HttpMethod.GET, "/api/admin/users?page=0&size=50", tokenAdmin, null);
-                    List<String> visibles = new ArrayList<>();
-                    r.body().get("items").forEach(n -> visibles.add(n.get("id").asText()));
-                    assertThat(visibles).doesNotContain(managedUserId.toString());
+                    List<String> visible = new ArrayList<>();
+                    r.body().get("items").forEach(n -> visible.add(n.get("id").asText()));
+                    assertThat(visible).doesNotContain(managedUserId.toString());
                 }),
 
-                paso("Volver a borrarlo es idempotente y no vuelve a tocar nada", () -> {
+                step("Volver a borrarlo es idempotente y no vuelve a tocar nada", () -> {
                     String anonymousEmail = textInDb("SELECT email FROM users WHERE id = ?", managedUserId);
                     assertThat(call(HttpMethod.DELETE, "/api/admin/users/" + managedUserId, tokenAdmin, null).status())
                             .isEqualTo(204);
@@ -1279,11 +1278,11 @@ class AdminJourneyIT extends BaseIntegration {
                             .isNotEqualTo(anonymousEmail);
                 }),
 
-                paso("Borrar a alguien que nunca existió responde 404", () -> assertThat(
+                step("Borrar a alguien que nunca existió responde 404", () -> assertThat(
                         call(HttpMethod.DELETE, "/api/admin/users/" + UUID.randomUUID(), tokenAdmin, null).status())
                         .isEqualTo(404)),
 
-                paso("Invita a un usuario nuevo, y repetir la invitación se rechaza", () -> {
+                step("Invita a un usuario nuevo, y repetir la invitación se rechaza", () -> {
                     Reply invitation = call(HttpMethod.POST, "/api/admin/users/invite", tokenAdmin,
                             Map.of("email", "cert-invitado@example.com", "role", "USER"));
                     assertThat(invitation.status()).isEqualTo(201);
@@ -1295,14 +1294,14 @@ class AdminJourneyIT extends BaseIntegration {
     /* ── 10. Monedas y tasas ────────────────────────────────────────────────────────────────────── */
 
     private List<DynamicTest> currenciesBlock() {
-        return List.of(paso("Ve todas las monedas configuradas, activas e inactivas", () -> {
+        return List.of(step("Ve todas las monedas configuradas, activas e inactivas", () -> {
             Reply r = call(HttpMethod.GET, "/api/admin/currency/all", tokenAdmin, null);
             assertThat(r.status()).isEqualTo(200);
             assertThat(r.body()).hasSize(3);
             assertThat(search(r.body(), "code", "CNY").get("active").asBoolean()).isTrue();
         }),
 
-                paso("Cambia la tasa del euro y el cambio se refleja de inmediato", () -> {
+                step("Cambia la tasa del euro y el cambio se refleja de inmediato", () -> {
                     Reply r = call(HttpMethod.PUT, "/api/admin/currency/EUR", tokenAdmin,
                             Map.of("rateVsUsd", 0.5, "active", true));
                     assertThat(r.status()).isEqualTo(200);
@@ -1314,19 +1313,19 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(sheet.body().get("displayCurrency").asText()).isEqualTo("EUR");
                 }),
 
-                paso("Una tasa negativa se rechaza", () -> assertThat(
+                step("Una tasa negativa se rechaza", () -> assertThat(
                         call(HttpMethod.PUT, "/api/admin/currency/EUR", tokenAdmin, Map.of("rateVsUsd", -1)).status())
                         .isEqualTo(400)),
 
-                paso("Una tasa de CERO también se rechaza: no es un cambio, es una división por cero", () -> assertThat(
+                step("Una tasa de CERO también se rechaza: no es un cambio, es una división por cero", () -> assertThat(
                         call(HttpMethod.PUT, "/api/admin/currency/EUR", tokenAdmin, Map.of("rateVsUsd", 0)).status())
                         .isEqualTo(400)),
 
-                paso("Una moneda que no existe responde 404", () -> assertThat(
+                step("Una moneda que no existe responde 404", () -> assertThat(
                         call(HttpMethod.PUT, "/api/admin/currency/XXX", tokenAdmin, Map.of("rateVsUsd", 1)).status())
                         .isEqualTo(404)),
 
-                paso("Desactiva el euro y deja de publicarse en la lista de monedas activas", () -> {
+                step("Desactiva el euro y deja de publicarse en la lista de monedas activas", () -> {
                     assertThat(call(HttpMethod.PUT, "/api/admin/currency/EUR/active?active=false", tokenAdmin, null)
                             .body().get("active").asBoolean()).isFalse();
                     Reply activeOnes = call(HttpMethod.GET, "/api/currency/rates", null, null);
@@ -1335,26 +1334,26 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(codes).containsExactlyInAnyOrder("USD", "CNY");
                 }),
 
-                paso("Sin el parámetro obligatorio, el interruptor de la moneda se rechaza",
+                step("Sin el parámetro obligatorio, el interruptor de la moneda se rechaza",
                         () -> assertThat(
                                 call(HttpMethod.PUT, "/api/admin/currency/EUR/active", tokenAdmin, null).status())
                                 .isEqualTo(400)),
 
-                paso("Activa varias monedas en un solo movimiento", () -> {
+                step("Activa varias monedas en un solo movimiento", () -> {
                     Reply r = call(HttpMethod.PUT, "/api/admin/currency/bulk-active", tokenAdmin,
                             Map.of("codes", List.of("EUR"), "active", true));
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("changed").asInt()).isEqualTo(1);
                 }),
 
-                paso("Un lote de monedas VACÍO no cambia nada", () -> {
+                step("Un lote de monedas VACÍO no cambia nada", () -> {
                     Reply r = call(HttpMethod.PUT, "/api/admin/currency/bulk-active", tokenAdmin,
                             Map.of("codes", List.of(), "active", true));
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body().get("changed").asInt()).isZero();
                 }),
 
-                paso("Devuelve el euro a su tasa original para no arrastrar el cambio", () -> {
+                step("Devuelve el euro a su tasa original para no arrastrar el cambio", () -> {
                     assertThat(call(HttpMethod.PUT, "/api/admin/currency/EUR", tokenAdmin,
                             Map.of("rateVsUsd", 0.9, "active", true)).status()).isEqualTo(200);
                     clearCaches();
@@ -1364,7 +1363,7 @@ class AdminJourneyIT extends BaseIntegration {
     /* ── 11. Reglas aduaneras por país ──────────────────────────────────────────────────────────── */
 
     private List<DynamicTest> customsBlock() {
-        return List.of(paso("Lista las reglas aduaneras configuradas", () -> {
+        return List.of(step("Lista las reglas aduaneras configuradas", () -> {
             Reply r = call(HttpMethod.GET, "/api/admin/customs-rules", tokenAdmin, null);
             assertThat(r.status()).isEqualTo(200);
             JsonNode spain = search(r.body(), "countryCode", "ES");
@@ -1372,7 +1371,7 @@ class AdminJourneyIT extends BaseIntegration {
             assertThat(spain.get("handlingFeeCents").asInt()).isEqualTo(CLEARANCE_ES_CENTS);
         }),
 
-                paso("Actualiza la regla de España añadiendo un 10 % sobre el impuesto adelantado", () -> {
+                step("Actualiza la regla de España añadiendo un 10 % sobre el impuesto adelantado", () -> {
                     Reply r = call(HttpMethod.PUT, "/api/admin/customs-rules/ES", tokenAdmin,
                             customsRule("DDP", 0, "SURCHARGE", CLEARANCE_ES_CENTS, 1000, 0, 0));
                     assertThat(r.status()).isEqualTo(200);
@@ -1380,71 +1379,70 @@ class AdminJourneyIT extends BaseIntegration {
 
                     // El impuesto sobre (6.500 + 849) es 1.543; el recargo pasa a ser
                     // 250 + 10 % de 1.543 = 250 + 154,3 → 154 al céntimo más cercano = 404.
-                    Reply cotizacion = call(HttpMethod.POST, "/api/shipping/quote", customerToken,
-                            Map.of("country", "ES", "items", List.of(linea(productId, variantId, 2))));
-                    assertThat(cotizacion.body().get("amountUsdCents").asInt())
-                            .isEqualTo(SHIPPING_ES_CENTS + 250 + 154);
+                    Reply quote = call(HttpMethod.POST, "/api/shipping/quote", customerToken,
+                            Map.of("country", "ES", "items", List.of(line(productId, variantId, 2))));
+                    assertThat(quote.body().get("amountUsdCents").asInt()).isEqualTo(SHIPPING_ES_CENTS + 250 + 154);
                 }),
 
-                paso("Un recargo NEGATIVO se rechaza por validación",
+                step("Un recargo NEGATIVO se rechaza por validación",
                         () -> assertThat(call(HttpMethod.PUT, "/api/admin/customs-rules/ES", tokenAdmin,
                                 customsRule("DDP", 0, "SURCHARGE", -1, 0, 0, 0)).status()).isEqualTo(400)),
 
-                paso("Un modo fiscal VACÍO se rechaza por validación",
+                step("Un modo fiscal VACÍO se rechaza por validación",
                         () -> assertThat(call(HttpMethod.PUT, "/api/admin/customs-rules/ES", tokenAdmin,
                                 customsRule("", 0, "SURCHARGE", 0, 0, 0, 0)).status()).isEqualTo(400)),
 
-                paso("En modo DDU no hay recargo: el impuesto lo paga el destinatario", () -> {
+                step("En modo DDU no hay recargo: el impuesto lo paga el destinatario", () -> {
                     assertThat(call(HttpMethod.PUT, "/api/admin/customs-rules/ES", tokenAdmin,
                             customsRule("DDU", 0, "SURCHARGE", CLEARANCE_ES_CENTS, 1000, 0, 0)).status())
                             .isEqualTo(200);
                     Reply r = call(HttpMethod.POST, "/api/shipping/quote", customerToken,
-                            Map.of("country", "ES", "items", List.of(linea(productId, variantId, 2))));
+                            Map.of("country", "ES", "items", List.of(line(productId, variantId, 2))));
                     assertThat(r.body().get("taxMode").asText()).isEqualTo("DDU");
                     assertThat(r.body().get("amountUsdCents").asInt()).as("sin recargo de despacho, solo el porte")
                             .isEqualTo(SHIPPING_ES_CENTS);
                 }),
 
-                paso("Un umbral JUSTO por encima del pedido no lo supera", () -> {
+                step("Un umbral JUSTO por encima del pedido no lo supera", () -> {
                     // Borde exacto: el valor de los bienes son 65,00 $ y el umbral 65,01 → no se supera.
                     assertThat(call(HttpMethod.PUT, "/api/admin/customs-rules/ES", tokenAdmin,
                             customsRule("DDP", 65.01, "SURCHARGE", 0, 0, 5000, 0)).status()).isEqualTo(200);
                     Reply r = call(HttpMethod.POST, "/api/shipping/quote", customerToken,
-                            Map.of("country", "ES", "items", List.of(linea(productId, variantId, 2))));
+                            Map.of("country", "ES", "items", List.of(line(productId, variantId, 2))));
                     assertThat(r.body().get("customsThresholdExceeded").asBoolean()).isFalse();
                     assertThat(r.body().get("amountUsdCents").asInt()).isEqualTo(SHIPPING_ES_CENTS);
                 }),
 
-                paso("Un umbral EXACTAMENTE igual al pedido tampoco lo supera (la comparación es estricta)", () -> {
+                step("Un umbral EXACTAMENTE igual al pedido tampoco lo supera (la comparación es estricta)", () -> {
                     assertThat(call(HttpMethod.PUT, "/api/admin/customs-rules/ES", tokenAdmin,
                             customsRule("DDP", 65.00, "SURCHARGE", 0, 0, 5000, 0)).status()).isEqualTo(200);
                     Reply r = call(HttpMethod.POST, "/api/shipping/quote", customerToken,
-                            Map.of("country", "ES", "items", List.of(linea(productId, variantId, 2))));
+                            Map.of("country", "ES", "items", List.of(line(productId, variantId, 2))));
                     assertThat(r.body().get("customsThresholdExceeded").asBoolean()).isFalse();
                 }),
 
-                paso("Un céntimo por debajo del pedido SÍ lo supera y aparece el recargo formal", () -> {
+                step("Un céntimo por debajo del pedido SÍ lo supera y aparece el recargo formal", () -> {
                     // 64,99 < 65,00 → superado. Recargo = 50,00 fijos + 5 % del valor (3,25) = 53,25.
                     assertThat(call(HttpMethod.PUT, "/api/admin/customs-rules/ES", tokenAdmin,
                             customsRule("DDP", 64.99, "SURCHARGE", 0, 0, 5000, 500)).status()).isEqualTo(200);
                     Reply r = call(HttpMethod.POST, "/api/shipping/quote", customerToken,
-                            Map.of("country", "ES", "items", List.of(linea(productId, variantId, 2))));
+                            Map.of("country", "ES", "items", List.of(line(productId, variantId, 2))));
                     assertThat(r.body().get("customsThresholdExceeded").asBoolean()).isTrue();
                     assertThat(r.body().get("amountUsdCents").asInt()).isEqualTo(SHIPPING_ES_CENTS + 5000 + 325);
                 }),
 
-                paso("Con la política de BLOQUEO, el destino rechaza la compra ANTES de cobrar", () -> {
+                step("Con la política de BLOQUEO, el destino rechaza la compra ANTES de cobrar", () -> {
                     assertThat(call(HttpMethod.PUT, "/api/admin/customs-rules/ES", tokenAdmin,
                             customsRule("DDP", 64.99, "BLOCK", 0, 0, 0, 0)).status()).isEqualTo(200);
-                    Reply cotizacion = call(HttpMethod.POST, "/api/shipping/quote", customerToken,
-                            Map.of("country", "ES", "items", List.of(linea(productId, variantId, 2))));
-                    assertThat(cotizacion.body().get("customsBlocked").asBoolean()).isTrue();
+                    Reply quote = call(HttpMethod.POST, "/api/shipping/quote", customerToken,
+                            Map.of("country", "ES", "items", List.of(line(productId, variantId, 2))));
+                    assertThat(quote.body().get("customsBlocked").asBoolean()).isTrue();
 
                     long balanceBefore = customerBalance();
                     Reply address = call(HttpMethod.GET, "/api/me/addresses", customerToken, null);
                     Map<String, Object> purchase = new LinkedHashMap<>();
                     purchase.put("shippingAddressId", address.body().get(0).get("id").asText());
-                    purchase.put("items", List.of(linea(productId, variantId, 2)));
+                    purchase.put("items", List.of(line(productId, variantId, 2)));
                     purchase.put("paymentMethod", "WALLET");
                     Reply r = call(HttpMethod.POST, "/api/me/orders/checkout", customerToken, purchase);
                     assertThat(r.status()).isEqualTo(422);
@@ -1452,19 +1450,19 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(customerBalance()).as("un destino bloqueado no cobra nada").isEqualTo(balanceBefore);
                 }),
 
-                paso("Deja la regla como estaba: el recargo fijo del despacho DDP", () -> {
+                step("Deja la regla como estaba: el recargo fijo del despacho DDP", () -> {
                     Reply r = call(HttpMethod.PUT, "/api/admin/customs-rules/ES", tokenAdmin,
                             customsRule("DDP", 0, "SURCHARGE", CLEARANCE_ES_CENTS, 0, 0, 0));
                     assertThat(r.status()).isEqualTo(200);
-                    Reply cotizacion = call(HttpMethod.POST, "/api/shipping/quote", customerToken,
-                            Map.of("country", "ES", "items", List.of(linea(productId, variantId, 2))));
-                    assertThat(cotizacion.body().get("amountUsdCents").asInt())
+                    Reply quote = call(HttpMethod.POST, "/api/shipping/quote", customerToken,
+                            Map.of("country", "ES", "items", List.of(line(productId, variantId, 2))));
+                    assertThat(quote.body().get("amountUsdCents").asInt())
                             .isEqualTo(SHIPPING_ES_CENTS + CLEARANCE_ES_CENTS);
                 }),
 
-                paso("Un país SIN regla aduanera no encarece el envío", () -> {
+                step("Un país SIN regla aduanera no encarece el envío", () -> {
                     Reply r = call(HttpMethod.POST, "/api/shipping/quote", customerToken,
-                            Map.of("country", "US", "items", List.of(linea(productId, variantId, 2))));
+                            Map.of("country", "US", "items", List.of(line(productId, variantId, 2))));
                     // Estados Unidos no tiene regla: 7,99 + 4,50 × 1 kg = 12,49, sin recargo alguno.
                     assertThat(r.body().get("amountUsdCents").asInt()).isEqualTo(1249);
                     assertThat(r.body().get("taxMode").asText()).isEqualTo("DDP");
@@ -1474,7 +1472,7 @@ class AdminJourneyIT extends BaseIntegration {
     /* ── 12. Panel de métricas ──────────────────────────────────────────────────────────────────── */
 
     private List<DynamicTest> metricsBlock() {
-        return List.of(paso("El panel cuadra: seis productos, un pedido y 91,95 $ de volumen", () -> {
+        return List.of(step("El panel cuadra: seis productos, un pedido y 91,95 $ de volumen", () -> {
             Reply r = call(HttpMethod.GET, "/api/admin/dashboard/metrics", tokenAdmin, null);
             assertThat(r.status()).isEqualTo(200);
             assertThat(r.body().get("totalProducts").asLong()).isEqualTo(6);
@@ -1488,13 +1486,13 @@ class AdminJourneyIT extends BaseIntegration {
             exactAmount("ingreso recurrente mensual", r.body().get("mrrUsd"), "0.00");
         }),
 
-                paso("El número de usuarios del panel coincide con los que hay de verdad", () -> {
+                step("El número de usuarios del panel coincide con los que hay de verdad", () -> {
                     Reply r = call(HttpMethod.GET, "/api/admin/dashboard/metrics", tokenAdmin, null);
                     assertThat(r.body().get("totalUsers").asLong())
                             .isEqualTo(integerInDb("SELECT count(*) FROM users"));
                 }),
 
-                paso("Las series diarias reparten el pedido en su día", () -> {
+                step("Las series diarias reparten el pedido en su día", () -> {
                     Reply r = call(HttpMethod.GET, "/api/admin/dashboard/series", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     long orders = 0;
@@ -1509,7 +1507,7 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(volume).as("los céntimos de la serie son los del pedido").isEqualTo(ORDER_TOTAL);
                 }),
 
-                paso("Los últimos pedidos muestran el pedido con su estado final", () -> {
+                step("Los últimos pedidos muestran el pedido con su estado final", () -> {
                     Reply r = call(HttpMethod.GET, "/api/admin/dashboard/recent-orders", tokenAdmin, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.body()).hasSize(1);
@@ -1523,9 +1521,9 @@ class AdminJourneyIT extends BaseIntegration {
     /* ── 13. Autorización: el usuario NORMAL no puede nada de esto ──────────────────────────────── */
 
     private List<DynamicTest> crossAuthorizationBlock() {
-        List<Operation> sensibles = List.of(
+        List<Operation> sensitive = List.of(
                 new Operation("dar de alta un producto", HttpMethod.POST, "/api/admin/catalog/products/create",
-                        producto("Intruso", 10.0, 1)),
+                        product("Intruso", 10.0, 1)),
                 new Operation("importar productos en lote", HttpMethod.POST, "/api/admin/catalog/products/bulk",
                         List.of()),
                 new Operation("cambiar el estado de un producto", HttpMethod.PUT,
@@ -1567,16 +1565,16 @@ class AdminJourneyIT extends BaseIntegration {
                 new Operation("ver los monederos de todos", HttpMethod.GET, "/api/admin/wallets", null));
 
         List<DynamicTest> steps = new ArrayList<>();
-        for (Operation operation : sensibles) {
-            steps.add(paso("Un usuario NORMAL no puede " + operation.descripcion() + ": 403", () -> {
+        for (Operation operation : sensitive) {
+            steps.add(step("Un usuario NORMAL no puede " + operation.description() + ": 403", () -> {
                 Reply withUser = call(operation.method(), operation.uri(), regularUserToken, operation.body());
-                assertThat(withUser.status()).as("%s con un token de usuario normal", operation.descripcion())
+                assertThat(withUser.status()).as("%s con un token de usuario normal", operation.description())
                         .isEqualTo(403);
                 Reply noToken = call(operation.method(), operation.uri(), null, operation.body());
-                assertThat(noToken.status()).as("%s sin token", operation.descripcion()).isEqualTo(401);
+                assertThat(noToken.status()).as("%s sin token", operation.description()).isEqualTo(401);
             }));
         }
-        steps.add(paso("Y el rechazo no filtra NADA del recurso protegido", () -> {
+        steps.add(step("Y el rechazo no filtra NADA del recurso protegido", () -> {
             // El 403 lo escribe la cadena de seguridad antes de llegar al controlador, así que el cuerpo
             // viene vacío. Lo que importa certificar es justo eso: ni datos ni pistas sobre el recurso.
             Reply r = call(HttpMethod.GET, "/api/admin/dashboard/metrics", regularUserToken, null);
@@ -1588,7 +1586,7 @@ class AdminJourneyIT extends BaseIntegration {
     }
 
     /** Una operación sensible del panel, para recorrer la matriz de autorización sin repetir código. */
-    private record Operation(String descripcion, HttpMethod method, String uri, Object body) {
+    private record Operation(String description, HttpMethod method, String uri, Object body) {
     }
 
     /* ══════════════════════════════════════════════════════════════════════════════════════════════
@@ -1689,18 +1687,18 @@ class AdminJourneyIT extends BaseIntegration {
     }
 
     /** Producto de certificación: 80 CNY de coste, 16 de envío y 8 de IVA → 32,50 $ con el margen global. */
-    private Map<String, Object> producto(String titulo, double priceCny, int moq) {
+    private Map<String, Object> product(String title, double priceCny, int moq) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("categorySlug", CATEGORY_SLUG);
         // La importación exige proveedor: con el nombre lo crea al vuelo (y lo reutiliza si ya existe).
         body.put("supplierName", "Fábrica de certificación");
-        if (titulo != null) {
-            body.put("titleEs", titulo);
+        if (title != null) {
+            body.put("titleEs", title);
         }
         body.put("descriptionEs", "Artículo usado por la certificación de extremo a extremo.");
         // Nombre en inglés, nombre en chino y partida arancelaria: son los datos con los que se declara
         // en aduana y sin ellos el producto ya no se puede poner a la venta ni despachar su pedido.
-        if (titulo != null) {
+        if (title != null) {
             body.put("titleEn", "Certification item");
             body.put("titleZh", "认证商品");
         }
@@ -1712,21 +1710,21 @@ class AdminJourneyIT extends BaseIntegration {
         body.put("packageWeightGrams", 500);
         // Identificador externo EXPLÍCITO: es la clave del upsert. Sin él, la importación lo genera y
         // reimportar el mismo lote crearía productos nuevos en vez de actualizarlos.
-        body.put("externalId", "CERT-" + Math.abs(String.valueOf(titulo).hashCode()));
-        body.put("imageUrls", List.of("https://cert.local/" + (titulo == null ? "x" : titulo.hashCode()) + ".jpg"));
+        body.put("externalId", "CERT-" + Math.abs(String.valueOf(title).hashCode()));
+        body.put("imageUrls", List.of("https://cert.local/" + (title == null ? "x" : title.hashCode()) + ".jpg"));
         body.put("variantAxes", List.of(Map.of("name", "Color", "values", List.of("Rojo"))));
-        body.put("variants", List.of(Map.of("sku", "CERT-" + Math.abs(String.valueOf(titulo).hashCode()),
-                "optionValues", Map.of("Color", "Rojo"), "price", priceCny, "stock", 25, "packageWeightGrams", 500)));
+        body.put("variants", List.of(Map.of("sku", "CERT-" + Math.abs(String.valueOf(title).hashCode()), "optionValues",
+                Map.of("Color", "Rojo"), "price", priceCny, "stock", 25, "packageWeightGrams", 500)));
         return body;
     }
 
     /** Promoción de administración: con {@code codigo} es un cupón; sin él, una rebaja automática. */
-    private static Map<String, Object> promotion(String name, String codigo, BigDecimal percentage,
+    private static Map<String, Object> promotion(String name, String codeText, BigDecimal percentage,
             Integer amountCents) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("name", name);
-        body.put("code", codigo);
-        body.put("kind", codigo == null ? "SEASONAL" : "COUPON");
+        body.put("code", codeText);
+        body.put("kind", codeText == null ? "SEASONAL" : "COUPON");
         body.put("scope", "ALL");
         body.put("audience", "BOTH");
         body.put("percentOff", percentage);
@@ -1766,23 +1764,23 @@ class AdminJourneyIT extends BaseIntegration {
                 id, email, passwordEncoder.encode(CLAVE_ADMIN), role, "Cert " + role);
     }
 
-    private void insertCurrency(String codigo, String name, String symbol, String locale, String rate) {
+    private void insertCurrency(String codeText, String name, String symbol, String locale, String rate) {
         jdbcTemplate.update("INSERT INTO currency_rate (id, code, name, symbol, locale, rate_vs_usd, active,"
                 + " created_at, updated_at) VALUES (gen_random_uuid(), ?, ?, ?, ?, ?::numeric, true, now(), now())",
-                codigo, name, symbol, locale, rate);
+                codeText, name, symbol, locale, rate);
     }
 
-    private void insertZone(String pais, String name, String zone, int base, int perKg, int etaMin, int etaMax) {
+    private void insertZone(String country, String name, String zone, int base, int perKg, int etaMin, int etaMax) {
         jdbcTemplate.update(
                 "INSERT INTO carrier_shipping_zone (id, carrier, country_code, country_name, zone, base_cents,"
                         + " per_kg_cents, eta_min_days, eta_max_days, enabled, created_at, updated_at)"
                         + " VALUES (gen_random_uuid(), 'YUNEXPRESS', ?, ?, ?, ?, ?, ?, ?, true, now(), now())",
-                pais, name, zone, base, perKg, etaMin, etaMax);
+                country, name, zone, base, perKg, etaMin, etaMax);
     }
 
-    private void insertTax(String pais, String label, int bps) {
+    private void insertTax(String country, String label, int bps) {
         jdbcTemplate.update("INSERT INTO country_tax_rate (id, country_code, label, rate_bps, active, created_at,"
-                + " updated_at) VALUES (gen_random_uuid(), ?, ?, ?, true, now(), now())", pais, label, bps);
+                + " updated_at) VALUES (gen_random_uuid(), ?, ?, ?, true, now(), now())", country, label, bps);
     }
 
     private long customerBalance() {
@@ -1804,7 +1802,7 @@ class AdminJourneyIT extends BaseIntegration {
      * Envuelve un paso del recorrido: si uno falla, los siguientes se OMITEN en vez de encadenar fallos
      * derivados, para que el informe señale el punto exacto de la rotura.
      */
-    private DynamicTest paso(String name, Executable action) {
+    private DynamicTest step(String name, Executable action) {
         return DynamicTest.dynamicTest(name, () -> {
             Assumptions.assumeTrue(CONTINUE_AFTER_FAILURE || !brokenChain,
                     "paso omitido: la cadena se rompió en un paso anterior");
@@ -1887,20 +1885,20 @@ class AdminJourneyIT extends BaseIntegration {
         throw new AssertionError("no hay ningún elemento con " + campo + " = " + valor + " en " + array);
     }
 
-    private static Map<String, Object> linea(UUID product, UUID variant, int quantity) {
-        Map<String, Object> linea = new LinkedHashMap<>();
-        linea.put("productId", product.toString());
-        linea.put("variantId", variant == null ? null : variant.toString());
-        linea.put("quantity", quantity);
-        return linea;
+    private static Map<String, Object> line(UUID product, UUID variant, int quantity) {
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("productId", product.toString());
+        line.put("variantId", variant == null ? null : variant.toString());
+        line.put("quantity", quantity);
+        return line;
     }
 
     private String textInDb(String sql, Object parameter) {
         return jdbcTemplate.queryForObject(sql, String.class, parameter);
     }
 
-    private int integerInDb(String sql, Object... parametros) {
-        Integer valor = jdbcTemplate.queryForObject(sql, Integer.class, parametros);
+    private int integerInDb(String sql, Object... parameters) {
+        Integer valor = jdbcTemplate.queryForObject(sql, Integer.class, parameters);
         return valor == null ? 0 : valor;
     }
 }

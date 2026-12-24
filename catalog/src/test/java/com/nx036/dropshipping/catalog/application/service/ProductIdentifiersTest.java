@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class ProductIdentifiersTest {
 
-    private static ProductEntity producto(String source, String externalId) {
+    private static ProductEntity product(String source, String externalId) {
         ProductEntity p = new ProductEntity();
         p.setSource(source);
         p.setExternalId(externalId);
@@ -40,8 +40,7 @@ class ProductIdentifiersTest {
     @Test
     @DisplayName("M-PID y NS-PID de un producto de 1688 con variante y SKU de proveedor")
     void productWithVariantAndSku() {
-        Ids ids = ProductIdentifiers.de(producto("1688", "1000019252366"),
-                variant("6115376535433", "5551234567", null));
+        Ids ids = ProductIdentifiers.de(product("1688", "1000019252366"), variant("6115376535433", "5551234567", null));
 
         assertThat(ids.mpid()).isEqualTo("NX036-1000019252366-6115376535433");
         assertThat(ids.nspid()).isEqualTo("1688-1000019252366-5551234567");
@@ -51,7 +50,7 @@ class ProductIdentifiersTest {
     @Test
     @DisplayName("una variante sin supplierSkuId deja el NS-PID en 1688-<offer id>")
     void variantWithoutSupplierSku() {
-        Ids ids = ProductIdentifiers.de(producto("1688", "1000019252366"), variant("6115376535433", null, null));
+        Ids ids = ProductIdentifiers.de(product("1688", "1000019252366"), variant("6115376535433", null, null));
 
         assertThat(ids.nspid()).isEqualTo("1688-1000019252366");
         assertThat(ids.mpid()).isEqualTo("NX036-1000019252366-6115376535433");
@@ -60,7 +59,7 @@ class ProductIdentifiersTest {
     @Test
     @DisplayName("sin variante solo va el identificador del producto")
     void withoutVariant() {
-        Ids ids = ProductIdentifiers.de(producto(null, "1000019252366"), null);
+        Ids ids = ProductIdentifiers.de(product(null, "1000019252366"), null);
 
         assertThat(ids.mpid()).isEqualTo("NX036-1000019252366");
         assertThat(ids.nspid()).isEqualTo("1688-1000019252366");
@@ -70,7 +69,7 @@ class ProductIdentifiersTest {
     @Test
     @DisplayName("si el origen no es 1688 el NS-PID lleva el origen en mayúsculas ASCII")
     void otherOrigin() {
-        Ids ids = ProductIdentifiers.de(producto("aliexpréss", "998877"), null);
+        Ids ids = ProductIdentifiers.de(product("aliexpréss", "998877"), null);
 
         assertThat(ids.nspid()).isEqualTo("ALIEXPRESS-998877");
     }
@@ -84,7 +83,7 @@ class ProductIdentifiersTest {
     @Test
     @DisplayName("se saneó a ASCII: acentos fuera y todo lo que no sea [A-Za-z0-9._-] descartado")
     void asciiSanitising() {
-        Ids ids = ProductIdentifiers.de(producto("1688", "ab/ç 12:é.x_y-z"), null);
+        Ids ids = ProductIdentifiers.de(product("1688", "ab/ç 12:é.x_y-z"), null);
 
         assertThat(ids.mpid()).isEqualTo("NX036-abc12e.x_y-z");
         assertThat(ids.mpid()).matches("[A-Za-z0-9._-]+");
@@ -93,7 +92,7 @@ class ProductIdentifiersTest {
     @Test
     @DisplayName("un identificador chino se descarta entero y el PID queda vacío")
     void chineseOnlyIdentifier() {
-        Ids ids = ProductIdentifiers.de(producto("1688", "商品编号"), null);
+        Ids ids = ProductIdentifiers.de(product("1688", "商品编号"), null);
 
         assertThat(ids.mpid()).isNull();
         assertThat(ids.nspid()).isNull();
@@ -102,7 +101,7 @@ class ProductIdentifiersTest {
     @Test
     @DisplayName("cada valor se recorta a 70 caracteres")
     void truncationTo70() {
-        Ids ids = ProductIdentifiers.de(producto("1688", "1".repeat(3) + "2".repeat(100)),
+        Ids ids = ProductIdentifiers.de(product("1688", "1".repeat(3) + "2".repeat(100)),
                 variant("9".repeat(50), "8".repeat(50), null));
 
         assertThat(ids.mpid()).hasSize(70).startsWith("NX036-");
@@ -112,8 +111,8 @@ class ProductIdentifiersTest {
     @ParameterizedTest
     @ValueSource(strings = {"0", "x", "N/A", "n/a", "NA", "null", "none", "000000", "0.0", "1111", "aaaa", "-", "  "})
     @DisplayName("un identificador de relleno del producto deja el PID vacío (lo bloquea el envío a la UE)")
-    void paddingOnTheProduct(String relleno) {
-        Ids ids = ProductIdentifiers.de(producto("1688", relleno), null);
+    void paddingOnTheProduct(String filler) {
+        Ids ids = ProductIdentifiers.de(product("1688", filler), null);
 
         assertThat(ids.mpid()).isNull();
         assertThat(ids.nspid()).isNull();
@@ -122,8 +121,8 @@ class ProductIdentifiersTest {
     @ParameterizedTest
     @ValueSource(strings = {"0", "N/A", "0000", "7777"})
     @DisplayName("una pieza de variante de relleno se omite pero el PID del producto se conserva")
-    void paddingOnTheVariant(String relleno) {
-        Ids ids = ProductIdentifiers.de(producto("1688", "123456"), variant(relleno, relleno, null));
+    void paddingOnTheVariant(String filler) {
+        Ids ids = ProductIdentifiers.de(product("1688", "123456"), variant(filler, filler, null));
 
         assertThat(ids.mpid()).isEqualTo("NX036-123456");
         assertThat(ids.nspid()).isEqualTo("1688-123456");
@@ -134,7 +133,7 @@ class ProductIdentifiersTest {
     @DisplayName("GTIN-8, UPC-A, EAN-13 y GTIN-14 con dígito de control correcto se aceptan")
     void isValidGtin(String gtin) {
         assertThat(ProductIdentifiers.isValidGtin(gtin)).isEqualTo(gtin);
-        assertThat(ProductIdentifiers.de(producto("1688", "123456"), variant(null, null, " " + gtin + " ")).spid())
+        assertThat(ProductIdentifiers.de(product("1688", "123456"), variant(null, null, " " + gtin + " ")).spid())
                 .isEqualTo(gtin);
     }
 
@@ -142,9 +141,9 @@ class ProductIdentifiersTest {
     @ValueSource(strings = {"4006381333932", "96385075", "123456789013", "400638133393", "40063813339311",
             "40063813339A1", "0000000000000", "", "6115376535433"})
     @DisplayName("dígito de control erróneo, longitud no válida, letras o ceros: no es GTIN")
-    void invalidGtin(String codigo) {
-        assertThat(ProductIdentifiers.isValidGtin(codigo)).isNull();
-        assertThat(ProductIdentifiers.de(producto("1688", "123456"), variant(null, null, codigo)).spid()).isNull();
+    void invalidGtin(String codeText) {
+        assertThat(ProductIdentifiers.isValidGtin(codeText)).isNull();
+        assertThat(ProductIdentifiers.de(product("1688", "123456"), variant(null, null, codeText)).spid()).isNull();
     }
 
     @Test

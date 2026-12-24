@@ -79,13 +79,13 @@ class CatalogWarmerTest {
     PlatformTransactionManager transactionManager;
 
     @InjectMocks
-    CatalogWarmer precalentador;
+    CatalogWarmer warmer;
 
     @BeforeEach
     void setUp() throws Exception {
         set("active", true);
         set("bySection", 6);
-        set("combinaciones", List.of("es:EUR:ES", "en:USD:US"));
+        set("combinations", List.of("es:EUR:ES", "en:USD:US"));
         when(cacheManager.getCache(any())).thenReturn(cache);
         // generate(target, metodo, Object... params): la portada pasa DOS parámetros, así que hacen
         // falta cuatro comparadores. Con tres, el stub no casaba y la clave salía nula — que es
@@ -99,7 +99,7 @@ class CatalogWarmerTest {
     @Test
     @DisplayName("calienta cada combinación configurada")
     void warms_every_combination() {
-        precalentador.precalienta();
+        warmer.warmUp();
 
         verify(catalog).homeSections("es", 6);
         verify(catalog).homeSections("en", 6);
@@ -132,9 +132,9 @@ class CatalogWarmerTest {
     @Test
     @DisplayName("una combinación sin país no calienta el precio: avisaría sin servir de nada")
     void without_country_does_not_warm_the_price() throws Exception {
-        set("combinaciones", List.of("es:EUR", "en:USD"));
+        set("combinations", List.of("es:EUR", "en:USD"));
 
-        precalentador.warmPrice();
+        warmer.warmPrice();
 
         verify(productRepository, never()).findByStatus(any(), any(Pageable.class));
         verify(pricingService, never()).repriceFor(any(ProductEntity.class));
@@ -151,14 +151,14 @@ class CatalogWarmerTest {
     @Test
     @DisplayName("el precio se calienta para el catálogo entero, no para los primeros 5.000")
     void walks_all_the_pages() throws Exception {
-        set("combinaciones", List.of("es:EUR:ES"));
+        set("combinations", List.of("es:EUR:ES"));
         ProductEntity primero = new ProductEntity();
         ProductEntity segundo = new ProductEntity();
         when(productRepository.findByStatus(eq(ProductStatus.ACTIVE), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(primero), PageRequest.of(0, 1), 2))
                 .thenReturn(new PageImpl<>(List.of(segundo), PageRequest.of(1, 1), 2));
 
-        precalentador.warmPrice();
+        warmer.warmPrice();
 
         verify(productRepository, times(2)).findByStatus(eq(ProductStatus.ACTIVE), any(Pageable.class));
         verify(pricingService).repriceFor(primero);
@@ -168,13 +168,13 @@ class CatalogWarmerTest {
     @Test
     @DisplayName("el precio se calienta una vez por divisa, con un filtro que dispara el barrido")
     void warms_the_price_once_per_currency() throws Exception {
-        set("combinaciones", List.of("es:EUR:ES", "en:USD:US", "es:USD:US", "en:EUR:ES"));
+        set("combinations", List.of("es:EUR:ES", "en:USD:US", "es:USD:US", "en:EUR:ES"));
         ProductEntity one = new ProductEntity();
         ProductEntity dos = new ProductEntity();
         when(productRepository.findByStatus(eq(ProductStatus.ACTIVE), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(one, dos)));
 
-        precalentador.warmPrice();
+        warmer.warmPrice();
 
         // Dos combinaciones distintas de divisa y país, aunque haya cuatro de idioma: el catálogo se
         // recorre DOS veces y cada producto se tarifica una vez por cada una.
@@ -189,7 +189,7 @@ class CatalogWarmerTest {
     @Test
     @DisplayName("no deja la divisa pegada al hilo: si no, la siguiente petición que lo reutilice tarifaría en la divisa equivocada")
     void leaves_no_trace_in_the_thread() {
-        precalentador.precalienta();
+        warmer.warmUp();
 
         // La última combinación calentada fue "en:USD". Si el precalentado no limpiara, el hilo se
         // quedaría con esa divisa pegada; al reutilizarlo Spring para atender a alguien, esa persona
@@ -208,7 +208,7 @@ class CatalogWarmerTest {
     void one_failure_does_not_drag_down_the_others() {
         when(catalog.homeSections(eq("es"), anyInt())).thenThrow(new IllegalStateException("base ocupada"));
 
-        precalentador.precalienta();
+        warmer.warmUp();
 
         // La que falla no tumba la tarea, y la siguiente se calienta.
         verify(catalog).homeSections("en", 6);
@@ -219,7 +219,7 @@ class CatalogWarmerTest {
     void disabled_touches_nothing() throws Exception {
         set("active", false);
 
-        precalentador.precalienta();
+        warmer.warmUp();
 
         verify(catalog, never()).homeSections(any(), anyInt());
         verify(reading, never()).categoriesTree(any());
@@ -228,9 +228,9 @@ class CatalogWarmerTest {
     @Test
     @DisplayName("una combinación mal escrita se ignora sin romper el resto")
     void misspelled_combination_is_ignored() throws Exception {
-        set("combinaciones", List.of("esto-esta-mal", "en:USD"));
+        set("combinations", List.of("esto-esta-mal", "en:USD"));
 
-        precalentador.precalienta();
+        warmer.warmUp();
 
         verify(catalog).homeSections("en", 6);
         verify(catalog, never()).homeSections("esto-esta-mal", 6);
@@ -239,7 +239,7 @@ class CatalogWarmerTest {
     @Test
     @DisplayName("desaloja la entrada ANTES de pedirla: si no, el precalentado deja de calentar tras la primera vez")
     void evicts_before_requesting() {
-        precalentador.precalienta();
+        warmer.warmUp();
 
         // Es EL fallo que tuvo la primera version. @Cacheable devuelve lo guardado sin reescribirlo,
         // asi que la caducidad seguia contando desde la primera escritura: medido en PRE, el segundo
@@ -253,7 +253,7 @@ class CatalogWarmerTest {
     @Test
     @DisplayName("la clave la pide al MISMO generador que usa la cache, no la compone a mano")
     void uses_the_real_key_generator() {
-        precalentador.precalienta();
+        warmer.warmUp();
 
         // Componer aqui una copia del formato del generador dejaria el precalentado desalojando una
         // clave inexistente en cuanto alguien tocara el generador, y sin que nada fallara.
@@ -263,6 +263,6 @@ class CatalogWarmerTest {
     private void set(String campo, Object valor) throws Exception {
         Field f = CatalogWarmer.class.getDeclaredField(campo);
         f.setAccessible(true);
-        f.set(precalentador, valor);
+        f.set(warmer, valor);
     }
 }

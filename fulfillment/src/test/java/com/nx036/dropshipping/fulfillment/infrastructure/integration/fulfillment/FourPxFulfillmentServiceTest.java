@@ -135,24 +135,24 @@ class FourPxFulfillmentServiceTest {
         ReflectionTestUtils.setField(service, "enabled", false);
     }
 
-    private void covers(String pais) {
+    private void covers(String country) {
         CarrierShippingZoneEntity z = new CarrierShippingZoneEntity();
         z.setCarrier(FourPxFulfillmentService.NAME);
-        z.setCountryCode(pais);
-        z.setCountryName("País " + pais);
+        z.setCountryCode(country);
+        z.setCountryName("País " + country);
         z.setZone("Z1");
         z.setBaseCents(900);
         z.setPerKgCents(450);
         z.setEtaMinDays(7);
         z.setEtaMaxDays(14);
         z.setEnabled(true);
-        when(zones.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(FourPxFulfillmentService.NAME, pais))
+        when(zones.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(FourPxFulfillmentService.NAME, country))
                 .thenReturn(Optional.of(z));
         when(zones.findByCarrierIgnoreCaseAndEnabledTrueOrderByCountryNameAsc(FourPxFulfillmentService.NAME))
                 .thenReturn(List.of(z));
     }
 
-    private FourPxResponse respuesta(String json) {
+    private FourPxResponse response(String json) {
         try {
             return FourPxResponse.of(JSON.readTree(json), JSON);
         } catch (Exception e) {
@@ -212,18 +212,18 @@ class FourPxFulfillmentServiceTest {
     @DisplayName("Cotización")
     class Quote {
 
-        private void withSavedRate(String pais, String canal, String rmb) {
+        private void withSavedRate(String country, String channel, String rmb) {
             CarrierRateEntity t = new CarrierRateEntity();
             t.setCarrier(FourPxFulfillmentService.NAME);
-            t.setChannelCode(canal);
-            t.setCountryCode(pais);
-            t.setChannelName("LYT " + canal);
+            t.setChannelCode(channel);
+            t.setCountryCode(country);
+            t.setChannelName("LYT " + channel);
             t.setMinDays(7);
             t.setMaxDays(12);
-            when(rates.canalesDe(FourPxFulfillmentService.NAME, pais)).thenReturn(List.of(canal));
-            when(rates.rateFor(eq(FourPxFulfillmentService.NAME), eq(canal), eq(pais), anyInt()))
+            when(rates.channelsOf(FourPxFulfillmentService.NAME, country)).thenReturn(List.of(channel));
+            when(rates.rateFor(eq(FourPxFulfillmentService.NAME), eq(channel), eq(country), anyInt()))
                     .thenReturn(Optional.of(t));
-            when(rates.freightRmb(eq(FourPxFulfillmentService.NAME), eq(canal), eq(pais), anyInt()))
+            when(rates.freightRmb(eq(FourPxFulfillmentService.NAME), eq(channel), eq(country), anyInt()))
                     .thenReturn(Optional.of(new BigDecimal(rmb)));
         }
 
@@ -264,7 +264,7 @@ class FourPxFulfillmentServiceTest {
         @Test
         void withoutRateOrQuoteTheFallbackOneAnswersInsteadOfNothing() {
             covers("KE");
-            when(rates.canalesDe(anyString(), anyString())).thenReturn(List.of());
+            when(rates.channelsOf(anyString(), anyString())).thenReturn(List.of());
             when(client.call(anyString(), anyString(), any(), any()))
                     .thenThrow(new FulfillmentFailure(FulfillmentFailure.Kind.PERMANENT, "solo producción"));
 
@@ -279,10 +279,10 @@ class FourPxFulfillmentServiceTest {
         /** Su {@code data} llega como CADENA con un array JSON dentro en esta interfaz, no como objeto. */
         @Test
         void theLiveQuoteIsReadEvenIfItsDataComesAsAString() {
-            FourPxResponse r = respuesta("{\"result\":\"1\",\"data\":\"[{\\\"logistics_product_code\\\":\\\"QC\\\","
+            FourPxResponse r = response("{\"result\":\"1\",\"data\":\"[{\\\"logistics_product_code\\\":\\\"QC\\\","
                     + "\\\"lump_sum_fee\\\":\\\"70.00\\\",\\\"estimated_time\\\":\\\"3 - 7\\\"}]\"}");
 
-            assertThat(service.opcionesDe(r, "KE")).singleElement().satisfies(o -> {
+            assertThat(service.optionsOf(r, "KE")).singleElement().satisfies(o -> {
                 assertThat(o.code()).isEqualTo("QC");
                 assertThat(o.amountUsdCents()).isEqualTo(1000);
                 assertThat(o.etaMinDays()).isEqualTo(3);
@@ -315,7 +315,7 @@ class FourPxFulfillmentServiceTest {
 
             // 40 x 30 x 20 cm = 24.000 cm³ / 6000 = 4 kg
             assertThat(service.chargeableWeightGrams(bulky, "A6", "KE")).isEqualTo(4000);
-            assertThat(service.pesoFacturable(bulky, "A6", "KE")).isEqualTo(4000);
+            assertThat(service.billableWeight(bulky, "A6", "KE")).isEqualTo(4000);
         }
     }
 
@@ -333,7 +333,7 @@ class FourPxFulfillmentServiceTest {
          */
         @Test
         void whileUnconfirmedEverythingGoesDduAndDdpIsNotSold() {
-            assertThat(service.dutyTypeDe("ES")).isEqualTo("U");
+            assertThat(service.dutyTypeOf("ES")).isEqualTo("U");
             assertThat(service.taxModeFor("ES")).isEqualTo(TaxMode.DDU);
         }
 
@@ -341,9 +341,9 @@ class FourPxFulfillmentServiceTest {
         void taxIncludedIsSoldOnlyWhereConfirmedInWriting() {
             ReflectionTestUtils.setField(service, "ddpCountries", "es, de");
 
-            assertThat(service.dutyTypeDe("ES")).isEqualTo("F");
+            assertThat(service.dutyTypeOf("ES")).isEqualTo("F");
             assertThat(service.taxModeFor("de")).isEqualTo(TaxMode.DDP);
-            assertThat(service.dutyTypeDe("KE")).isEqualTo("U");
+            assertThat(service.dutyTypeOf("KE")).isEqualTo("U");
             assertThat(service.taxModeFor("KE")).isEqualTo(TaxMode.DDU);
         }
 
@@ -375,7 +375,7 @@ class FourPxFulfillmentServiceTest {
 
         private final UUID productId = UUID.randomUUID();
 
-        private Order pedido(String pais) {
+        private Order pedido(String country) {
             ProductEntity p = new ProductEntity();
             p.setId(productId);
             p.setHsCode("6109.10.00");
@@ -396,7 +396,7 @@ class FourPxFulfillmentServiceTest {
             o.setId(UUID.randomUUID());
             o.setOrderNumber("NX-900");
             o.setCurrency("USD");
-            o.setShippingCountry(pais);
+            o.setShippingCountry(country);
             o.setShippingFullName("Ana López");
             o.setShippingLine1("Calle Mayor 1");
             o.setShippingLine2("Piso 3");
@@ -409,7 +409,7 @@ class FourPxFulfillmentServiceTest {
             return o;
         }
 
-        private ParcelSplitter.Bin bulto() {
+        private ParcelSplitter.Bin parcel() {
             return new ParcelSplitter.Bin(List.of(new ParcelSplitter.Unit(0, 300, 1500, 0, 0, 0, false),
                     new ParcelSplitter.Unit(0, 300, 1500, 0, 0, 0, false)), ParcelSpec.ofWeight(600), 3000);
         }
@@ -464,9 +464,9 @@ class FourPxFulfillmentServiceTest {
             assertThat(service.registrationBody(o, bin, "NX-900-1", "QC").iossNo()).isEqualTo("IM2760000742");
         }
 
-        private void withoutSpecialValuation(String pais) {
-            when(customsValuation.valuate(anyString(), anyInt(), anyInt(), any())).thenReturn(new CustomsValuation(pais,
-                    TaxMode.DDU, 3000, false, OverThresholdPolicy.ALLOW, 0, false, null, false));
+        private void withoutSpecialValuation(String country) {
+            when(customsValuation.valuate(anyString(), anyInt(), anyInt(), any())).thenReturn(new CustomsValuation(
+                    country, TaxMode.DDU, 3000, false, OverThresholdPolicy.ALLOW, 0, false, null, false));
         }
 
         private void withPurchaseInTransit(Order o) {
@@ -502,12 +502,12 @@ class FourPxFulfillmentServiceTest {
         @Test
         void withSeveralPurchasesAllMustBeInTransit() {
             Order o = pedido("KE");
-            SupplierPurchaseEntity enCamino = new SupplierPurchaseEntity();
-            enCamino.setOrderId(o.getId());
-            enCamino.setDomesticTracking("YD1");
+            SupplierPurchaseEntity onTheWay = new SupplierPurchaseEntity();
+            onTheWay.setOrderId(o.getId());
+            onTheWay.setDomesticTracking("YD1");
             SupplierPurchaseEntity withoutWaybill = new SupplierPurchaseEntity();
             withoutWaybill.setOrderId(o.getId());
-            when(purchases.findByOrderId(o.getId())).thenReturn(List.of(enCamino, withoutWaybill));
+            when(purchases.findByOrderId(o.getId())).thenReturn(List.of(onTheWay, withoutWaybill));
 
             assertThat(service.readyToShip(o)).isFalse();
         }
@@ -531,7 +531,7 @@ class FourPxFulfillmentServiceTest {
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
 
-            FourPxRequests.CreateOrder body = service.registrationBody(o, bulto(), "NX-900-1", "QC");
+            FourPxRequests.CreateOrder body = service.registrationBody(o, parcel(), "NX-900-1", "QC");
 
             assertThat(body.deliverTypeInfo().deliverType()).isEqualTo("2");
             assertThat(body.deliverTypeInfo().expressTo4pxInfo()).isNotNull();
@@ -550,15 +550,15 @@ class FourPxFulfillmentServiceTest {
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
 
-            FourPxRequests.DeclareProduct linea = service.registrationBody(o, bulto(), "NX-900-1", "QC").parcelList()
+            FourPxRequests.DeclareProduct line = service.registrationBody(o, parcel(), "NX-900-1", "QC").parcelList()
                     .getFirst().declareProductInfo().getFirst();
 
-            assertThat(linea.brandExport()).isEqualTo("none");
-            assertThat(linea.brandImport()).isEqualTo("none");
-            assertThat(linea.hscodeExport()).isEqualTo("61091000");
-            assertThat(linea.hscodeImport()).isEqualTo("61091000");
-            assertThat(linea.declareProductNameCn()).isEqualTo("棉质T恤");
-            assertThat(linea.declareProductNameEn()).isEqualTo("Cotton t-shirt");
+            assertThat(line.brandExport()).isEqualTo("none");
+            assertThat(line.brandImport()).isEqualTo("none");
+            assertThat(line.hscodeExport()).isEqualTo("61091000");
+            assertThat(line.hscodeImport()).isEqualTo("61091000");
+            assertThat(line.declareProductNameCn()).isEqualTo("棉质T恤");
+            assertThat(line.declareProductNameEn()).isEqualTo("Cotton t-shirt");
         }
 
         /** La etiqueta se imprime desde street: con numero de casa va «calle numero», y house_number lo lleva solo. */
@@ -569,7 +569,7 @@ class FourPxFulfillmentServiceTest {
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
 
-            FourPxRequests.Party recipient = service.registrationBody(o, bulto(), "NX-900-1", "QC").recipientInfo();
+            FourPxRequests.Party recipient = service.registrationBody(o, parcel(), "NX-900-1", "QC").recipientInfo();
 
             assertThat(recipient.street()).isEqualTo("Calle Mayor 1 12B");
             assertThat(recipient.houseNumber()).isEqualTo("12B");
@@ -582,7 +582,7 @@ class FourPxFulfillmentServiceTest {
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
 
-            FourPxRequests.Party recipient = service.registrationBody(o, bulto(), "NX-900-1", "QC").recipientInfo();
+            FourPxRequests.Party recipient = service.registrationBody(o, parcel(), "NX-900-1", "QC").recipientInfo();
 
             assertThat(recipient.street()).isEqualTo("Calle Mayor 1");
             assertThat(recipient.houseNumber()).isNull();
@@ -595,12 +595,12 @@ class FourPxFulfillmentServiceTest {
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
 
-            FourPxRequests.DeclareProduct linea = service.registrationBody(o, bulto(), "NX-900-1", "QC").parcelList()
+            FourPxRequests.DeclareProduct line = service.registrationBody(o, parcel(), "NX-900-1", "QC").parcelList()
                     .getFirst().declareProductInfo().getFirst();
 
-            assertThat(linea.declareUnitPriceExport()).isEqualByComparingTo(linea.declareUnitPriceImport());
-            assertThat(linea.currencyExport()).isEqualTo("USD").isEqualTo(linea.currencyImport());
-            assertThat(linea.declareProductCodeQty()).isEqualTo(2);
+            assertThat(line.declareUnitPriceExport()).isEqualByComparingTo(line.declareUnitPriceImport());
+            assertThat(line.currencyExport()).isEqualTo("USD").isEqualTo(line.currencyImport());
+            assertThat(line.declareProductCodeQty()).isEqualTo(2);
         }
 
         /** Dentro de la Unión todo el mensaje va en euros, importes convertidos incluidos. */
@@ -610,7 +610,7 @@ class FourPxFulfillmentServiceTest {
             withPurchaseInTransit(o);
             withoutSpecialValuation("ES");
 
-            FourPxRequests.Parcel packageBox = service.registrationBody(o, bulto(), "NX-900-1", "QC").parcelList()
+            FourPxRequests.Parcel packageBox = service.registrationBody(o, parcel(), "NX-900-1", "QC").parcelList()
                     .getFirst();
 
             assertThat(packageBox.currency()).isEqualTo("EUR");
@@ -650,7 +650,7 @@ class FourPxFulfillmentServiceTest {
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
             when(client.call(eq("ds.xms.order.get"), anyString(), any()))
-                    .thenReturn(respuesta("{\"result\":\"1\",\"data\":[{\"consignment_info\":"
+                    .thenReturn(response("{\"result\":\"1\",\"data\":[{\"consignment_info\":"
                             + "{\"4px_tracking_no\":\"4PX300066295\",\"ds_consignment_no\":\"DS8009\","
                             + "\"logistics_channel_no\":\"UF187112601KE\"}}]}"));
 
@@ -670,9 +670,9 @@ class FourPxFulfillmentServiceTest {
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
             when(client.call(eq("ds.xms.order.get"), anyString(), any()))
-                    .thenReturn(respuesta("{\"result\":\"1\",\"data\":[]}"));
+                    .thenReturn(response("{\"result\":\"1\",\"data\":[]}"));
             when(client.call(eq("ds.xms.order.create"), anyString(), any()))
-                    .thenReturn(respuesta("{\"result\":\"1\",\"data\":{\"ds_consignment_no\":\"DS8010\","
+                    .thenReturn(response("{\"result\":\"1\",\"data\":{\"ds_consignment_no\":\"DS8010\","
                             + "\"4px_tracking_no\":\"800900010807\",\"logistics_channel_no\":\"\"}}"));
 
             List<FulfillmentProvider.FulfillmentResult> waybills = service.createShipments(o);
@@ -696,20 +696,20 @@ class FourPxFulfillmentServiceTest {
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
             when(client.call(eq("ds.xms.order.get"), anyString(), any()))
-                    .thenReturn(respuesta("{\"result\":\"1\",\"data\":[]}"));
+                    .thenReturn(response("{\"result\":\"1\",\"data\":[]}"));
             when(client.call(eq("ds.xms.order.create"), anyString(), any()))
-                    .thenReturn(respuesta("{\"result\":\"1\",\"data\":{\"4px_tracking_no\":\"800900010807\"}}"));
+                    .thenReturn(response("{\"result\":\"1\",\"data\":{\"4px_tracking_no\":\"800900010807\"}}"));
 
-            FulfillmentProvider.DeclaredLine linea = service.createShipments(o).getFirst().declaration().lines()
+            FulfillmentProvider.DeclaredLine line = service.createShipments(o).getFirst().declaration().lines()
                     .getFirst();
 
-            assertThat(linea.brand()).isEqualTo("none");
-            assertThat(linea.originCountry()).isEqualTo("CN");
-            assertThat(linea.hsCode()).isEqualTo("61091000");
+            assertThat(line.brand()).isEqualTo("none");
+            assertThat(line.originCountry()).isEqualTo("CN");
+            assertThat(line.hsCode()).isEqualTo("61091000");
             // Material y uso van a nulo a propósito: en este canal no se mandan, y la copia dice lo que se
             // transmitió, no lo que se podría haber transmitido.
-            assertThat(linea.material()).isNull();
-            assertThat(linea.purpose()).isNull();
+            assertThat(line.material()).isNull();
+            assertThat(line.purpose()).isNull();
         }
 
         @Test
@@ -729,10 +729,10 @@ class FourPxFulfillmentServiceTest {
         @Test
         void anIncompleteDeclarationStopsTheShipmentAsPermanent() {
             Order o = pedido("KE");
-            ProductEntity sinPartida = new ProductEntity();
-            sinPartida.setId(productId);
-            sinPartida.setPackageWeightGrams(300);
-            when(products.findById(productId)).thenReturn(Optional.of(sinPartida));
+            ProductEntity withoutHsCode = new ProductEntity();
+            withoutHsCode.setId(productId);
+            withoutHsCode.setPackageWeightGrams(300);
+            when(products.findById(productId)).thenReturn(Optional.of(withoutHsCode));
 
             assertThatThrownBy(() -> service.createShipments(o)).isInstanceOf(FulfillmentFailure.class)
                     .extracting(e -> ((FulfillmentFailure) e).kind()).isEqualTo(FulfillmentFailure.Kind.PERMANENT);
@@ -749,14 +749,14 @@ class FourPxFulfillmentServiceTest {
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
             when(client.call(eq("ds.xms.order.get"), anyString(), any()))
-                    .thenReturn(respuesta("{\"result\":\"1\",\"data\":[]}"));
+                    .thenReturn(response("{\"result\":\"1\",\"data\":[]}"));
             when(client.call(eq("ds.xms.order.create"), anyString(), any()))
-                    .thenReturn(respuesta("{\"result\":\"1\",\"data\":{\"ds_consignment_no\":\"DS1\"}}"));
+                    .thenReturn(response("{\"result\":\"1\",\"data\":{\"ds_consignment_no\":\"DS1\"}}"));
 
             service.createShipments(o);
 
-            org.mockito.Mockito.verify(shipmentChannel).exigeCanal(o, FourPxFulfillmentService.NAME);
-            org.mockito.Mockito.verify(shipmentChannel, org.mockito.Mockito.atLeastOnce()).exige(eq(o),
+            org.mockito.Mockito.verify(shipmentChannel).requireChannel(o, FourPxFulfillmentService.NAME);
+            org.mockito.Mockito.verify(shipmentChannel, org.mockito.Mockito.atLeastOnce()).require(eq(o),
                     eq(FourPxFulfillmentService.NAME), any());
         }
 
@@ -767,7 +767,7 @@ class FourPxFulfillmentServiceTest {
             withPurchaseInTransit(o);
             withoutSpecialValuation("KE");
             org.mockito.Mockito.doThrow(FulfillmentFailure.inadmissibleChannel("NX-900", "no admite batería"))
-                    .when(shipmentChannel).exige(eq(o), eq(FourPxFulfillmentService.NAME), any());
+                    .when(shipmentChannel).require(eq(o), eq(FourPxFulfillmentService.NAME), any());
 
             assertThatThrownBy(() -> service.createShipments(o)).isInstanceOf(FulfillmentFailure.class)
                     .hasMessageStartingWith(FulfillmentFailure.INADMISSIBLE_CHANNEL);
@@ -820,7 +820,7 @@ class FourPxFulfillmentServiceTest {
                     + "\"timeZone\":\"UTC+08:00\",\"trackingContent\":\"海关查验侵权\"}]}}";
 
             FulfillmentProvider.TrackingSnapshot snap = service
-                    .aSnapshot(respuesta(withIncident).data().path("trackingList"), "KE");
+                    .aSnapshot(response(withIncident).data().path("trackingList"), "KE");
 
             assertThat(snap.steps()).singleElement().extracting(FulfillmentProvider.TrackingStep::description)
                     .isEqualTo("En vuelo");
@@ -830,7 +830,7 @@ class FourPxFulfillmentServiceTest {
         @Test
         void customsClearanceIsABuyerMilestone() {
             FulfillmentProvider.TrackingSnapshot snap = service
-                    .aSnapshot(respuesta(milestones).data().path("trackingList"), "KE");
+                    .aSnapshot(response(milestones).data().path("trackingList"), "KE");
 
             assertThat(snap.steps()).extracting(FulfillmentProvider.TrackingStep::description)
                     .contains("Despachado en aduana");
@@ -846,7 +846,7 @@ class FourPxFulfillmentServiceTest {
         void theMilestoneTimeUsesItsTimeZoneAndUtcIsNotAssumed() {
             Instant expected = Instant.parse("2026-11-01T02:00:00Z"); // 10:00 en UTC+08:00
 
-            assertThat(FourPxFulfillmentService.momentOf(respuesta(milestones).data().path("trackingList").get(0)))
+            assertThat(FourPxFulfillmentService.momentOf(response(milestones).data().path("trackingList").get(0)))
                     .isEqualTo(expected);
         }
 
@@ -871,7 +871,7 @@ class FourPxFulfillmentServiceTest {
                     + "{\"businessLinkCode\":\"FPX_R_RPDF\",\"occurDatetime\":\"2026-11-09 10:00:00\","
                     + "\"timeZone\":\"UTC+00:00\",\"trackingContent\":\"Devolución\"}]}}";
 
-            assertThat(service.aSnapshot(respuesta(withReturn).data().path("trackingList"), "KE").currentStatus())
+            assertThat(service.aSnapshot(response(withReturn).data().path("trackingList"), "KE").currentStatus())
                     .isEqualTo(OrderStatus.SHIPPED);
         }
 
@@ -882,7 +882,7 @@ class FourPxFulfillmentServiceTest {
          */
         @Test
         void theSameWaybillIsNotPolledTwiceInARow() {
-            when(client.call(eq("tr.order.tracking.get"), anyString(), any())).thenReturn(respuesta(milestones));
+            when(client.call(eq("tr.order.tracking.get"), anyString(), any())).thenReturn(response(milestones));
 
             FulfillmentProvider.TrackingSnapshot first = service.track("4PX1", null, "KE");
             FulfillmentProvider.TrackingSnapshot second = service.track("4PX1", null, "KE");
@@ -898,7 +898,7 @@ class FourPxFulfillmentServiceTest {
         @Test
         void withTheThrottleDisabledItPollsEveryTime() {
             ReflectionTestUtils.setField(service, "trackMinIntervalMinutes", 0L);
-            when(client.call(eq("tr.order.tracking.get"), anyString(), any())).thenReturn(respuesta(milestones));
+            when(client.call(eq("tr.order.tracking.get"), anyString(), any())).thenReturn(response(milestones));
 
             service.track("4PX1", null, "KE");
             service.track("4PX1", null, "KE");
@@ -908,7 +908,7 @@ class FourPxFulfillmentServiceTest {
 
         @Test
         void differentWaybillsDoNotThrottleEachOther() {
-            when(client.call(eq("tr.order.tracking.get"), anyString(), any())).thenReturn(respuesta(milestones));
+            when(client.call(eq("tr.order.tracking.get"), anyString(), any())).thenReturn(response(milestones));
 
             service.track("4PX1", null, "KE");
             service.track("4PX2", null, "KE");
@@ -934,7 +934,7 @@ class FourPxFulfillmentServiceTest {
         private static final String AT014002 = "{\"data\":null,\"errors\":null,\"msg\":\"未查询到相关物流轨迹\","
                 + "\"result\":\"AT014002\"}";
 
-        private String hitos(String... codesAndDates) {
+        private String milestones(String... codesAndDates) {
             StringBuilder sb = new StringBuilder("{\"result\":\"1\",\"data\":{\"trackingList\":[");
             for (int i = 0; i < codesAndDates.length; i += 2) {
                 sb.append(i == 0 ? "" : ",").append("{\"businessLinkCode\":\"").append(codesAndDates[i])
@@ -952,7 +952,7 @@ class FourPxFulfillmentServiceTest {
         @Test
         void withTheThrottleOnNothingIsSaidAboutTheParcel() {
             when(client.call(eq("tr.order.tracking.get"), anyString(), any()))
-                    .thenReturn(respuesta(hitos("FPX_S_OK", "2026-11-08 10:00:00")));
+                    .thenReturn(response(milestones("FPX_S_OK", "2026-11-08 10:00:00")));
 
             service.track("4PX1", null, "KE");
             FulfillmentProvider.TrackingSnapshot throttled = service.track("4PX1", null, "KE");
@@ -984,7 +984,7 @@ class FourPxFulfillmentServiceTest {
         @Test
         void at014002IsNoDataNotAFailure() {
             when(client.call(eq("tr.order.tracking.get"), anyString(), any()))
-                    .thenThrow(FourPxErrorCode.failure("tr.order.tracking.get", respuesta(AT014002)));
+                    .thenThrow(FourPxErrorCode.failure("tr.order.tracking.get", response(AT014002)));
 
             FulfillmentProvider.TrackingSnapshot snap = service.track("4PX1", null, "KE");
 
@@ -996,10 +996,10 @@ class FourPxFulfillmentServiceTest {
         @Test
         void theRateLimitLengthensThatWaybillThrottle() {
             ReflectionTestUtils.setField(service, "trackMinIntervalMinutes", 0L);
-            String limite = "{\"result\":\"0\",\"msg\":\"操作太频繁\",\"errors\":[{\"error_code\":\"DS000006\","
+            String limit = "{\"result\":\"0\",\"msg\":\"操作太频繁\",\"errors\":[{\"error_code\":\"DS000006\","
                     + "\"error_msg\":\"操作太频繁\"}]}";
             when(client.call(eq("tr.order.tracking.get"), anyString(), any()))
-                    .thenThrow(FourPxErrorCode.failure("tr.order.tracking.get", respuesta(limite)));
+                    .thenThrow(FourPxErrorCode.failure("tr.order.tracking.get", response(limit)));
 
             service.track("4PX1", null, "KE");
             FulfillmentProvider.TrackingSnapshot second = service.track("4PX1", null, "KE");
@@ -1012,7 +1012,7 @@ class FourPxFulfillmentServiceTest {
         @Test
         void theAdminSkipsTheNormalThrottle() {
             when(client.call(eq("tr.order.tracking.get"), anyString(), any()))
-                    .thenReturn(respuesta(hitos("FPX_S_OK", "2026-11-08 10:00:00")));
+                    .thenReturn(response(milestones("FPX_S_OK", "2026-11-08 10:00:00")));
 
             service.track("4PX1", null, "KE");
             FulfillmentProvider.TrackingSnapshot fromAdmin = service.trackUnthrottled("4PX1", null, "KE");
@@ -1029,8 +1029,8 @@ class FourPxFulfillmentServiceTest {
         @Test
         void anUnknownCodeSavesTheMilestoneWithoutAdvancingTheStatus() {
             FulfillmentProvider.TrackingSnapshot snap = service
-                    .aSnapshot(respuesta(hitos("FPX_C_LS", "2026-11-01 10:00:00", "AA", "2026-11-02 10:00:00")).data()
-                            .path("trackingList"), "KE");
+                    .aSnapshot(response(milestones("FPX_C_LS", "2026-11-01 10:00:00", "AA", "2026-11-02 10:00:00"))
+                            .data().path("trackingList"), "KE");
 
             assertThat(snap.steps()).hasSize(2);
             assertThat(snap.steps().get(1).status()).isEqualTo(OrderStatus.FORWARDED);
@@ -1045,8 +1045,8 @@ class FourPxFulfillmentServiceTest {
                     ShipmentPhase.EN_REPARTO, ShipmentPhase.ENTREGADO};
             String[] codes = {"FPX_C_LS", "FPX_M_HA", "FPX_I_AC", "FPX_D_OFD", "FPX_S_OK"};
             for (int i = 0; i < codes.length; i++) {
-                FulfillmentProvider.TrackingSnapshot snap = service
-                        .aSnapshot(respuesta(hitos(codes[i], "2026-11-01 10:00:00")).data().path("trackingList"), "KE");
+                FulfillmentProvider.TrackingSnapshot snap = service.aSnapshot(
+                        response(milestones(codes[i], "2026-11-01 10:00:00")).data().path("trackingList"), "KE");
                 assertThat(snap.phase()).as(codes[i]).isEqualTo(expected[i]);
             }
         }
@@ -1054,9 +1054,10 @@ class FourPxFulfillmentServiceTest {
         /** Una incidencia de aduana no es un hito del comprador, pero SÍ fija la fase y sale para abrir la fila. */
         @Test
         void anIncidentFixesThePhaseAndShowsUpInThePanel() {
-            FulfillmentProvider.TrackingSnapshot snap = service
-                    .aSnapshot(respuesta(hitos("FPX_M_HA", "2026-11-03 10:00:00", "FPX_Q_IP", "2026-11-04 10:00:00"))
-                            .data().path("trackingList"), "KE");
+            FulfillmentProvider.TrackingSnapshot snap = service.aSnapshot(
+                    response(milestones("FPX_M_HA", "2026-11-03 10:00:00", "FPX_Q_IP", "2026-11-04 10:00:00")).data()
+                            .path("trackingList"),
+                    "KE");
 
             assertThat(snap.steps()).hasSize(1);
             assertThat(snap.phase()).isEqualTo(ShipmentPhase.INCIDENCIA);
@@ -1071,9 +1072,10 @@ class FourPxFulfillmentServiceTest {
         /** Si el viaje sigue DESPUÉS de la incidencia, la fase deja de ser incidencia. */
         @Test
         void ifTheJourneyContinuesAfterTheIncidentThePhaseContinues() {
-            FulfillmentProvider.TrackingSnapshot snap = service
-                    .aSnapshot(respuesta(hitos("FPX_Q_IP", "2026-11-04 10:00:00", "FPX_M_HA", "2026-11-05 10:00:00"))
-                            .data().path("trackingList"), "KE");
+            FulfillmentProvider.TrackingSnapshot snap = service.aSnapshot(
+                    response(milestones("FPX_Q_IP", "2026-11-04 10:00:00", "FPX_M_HA", "2026-11-05 10:00:00")).data()
+                            .path("trackingList"),
+                    "KE");
 
             assertThat(snap.phase()).isEqualTo(ShipmentPhase.EN_TRANSITO);
             assertThat(snap.incidents()).hasSize(1);
@@ -1082,9 +1084,10 @@ class FourPxFulfillmentServiceTest {
         /** Devolución: fase DEVUELTO + una incidencia, y el estado del pedido sigue en SHIPPED. */
         @Test
         void aReturnIsTheReturnedPhasePlusAnIncident() {
-            FulfillmentProvider.TrackingSnapshot snap = service
-                    .aSnapshot(respuesta(hitos("FPX_D_OFD", "2026-11-04 10:00:00", "FPX_R_RPDF", "2026-11-05 10:00:00"))
-                            .data().path("trackingList"), "KE");
+            FulfillmentProvider.TrackingSnapshot snap = service.aSnapshot(
+                    response(milestones("FPX_D_OFD", "2026-11-04 10:00:00", "FPX_R_RPDF", "2026-11-05 10:00:00")).data()
+                            .path("trackingList"),
+                    "KE");
 
             assertThat(snap.phase()).isEqualTo(ShipmentPhase.DEVUELTO);
             assertThat(snap.currentStatus()).isEqualTo(OrderStatus.SHIPPED);
@@ -1102,9 +1105,9 @@ class FourPxFulfillmentServiceTest {
         void completesTheLastMileNumberWhenThereIsOneAndOnlyThen() {
             when(client.call(eq("ds.xms.order.get"), anyString(), any()))
                     .thenReturn(
-                            respuesta("{\"result\":\"1\",\"data\":[{\"consignment_info\":{\"4px_tracking_no\":\"4PX9\","
+                            response("{\"result\":\"1\",\"data\":[{\"consignment_info\":{\"4px_tracking_no\":\"4PX9\","
                                     + "\"logistics_channel_no\":\"RS12345\"}}]}"))
-                    .thenReturn(respuesta("{\"result\":\"1\",\"data\":[{\"consignment_info\":"
+                    .thenReturn(response("{\"result\":\"1\",\"data\":[{\"consignment_info\":"
                             + "{\"4px_tracking_no\":\"4PX9\",\"logistics_channel_no\":\"\"}}]}"));
 
             assertThat(service.definitiveTrackingNumber("NX-1-1", true)).contains("RS12345");
@@ -1115,7 +1118,7 @@ class FourPxFulfillmentServiceTest {
         @Test
         void theLastMileNumberIsAlsoThrottled() {
             when(client.call(eq("ds.xms.order.get"), anyString(), any())).thenReturn(
-                    respuesta("{\"result\":\"1\",\"data\":[{\"consignment_info\":{\"4px_tracking_no\":\"4PX9\","
+                    response("{\"result\":\"1\",\"data\":[{\"consignment_info\":{\"4px_tracking_no\":\"4PX9\","
                             + "\"logistics_channel_no\":\"\"}}]}"));
 
             service.definitiveTrackingNumber("NX-1-1", false);
@@ -1134,7 +1137,7 @@ class FourPxFulfillmentServiceTest {
         @Test
         void theLabelComesFromTheThreeReturnedLinksAndTheMergedOneFirst() {
             when(client.call(eq("ds.xms.label.get"), anyString(), any()))
-                    .thenReturn(respuesta("{\"result\":\"1\",\"data\":{\"label_barcode\":\"JL789\","
+                    .thenReturn(response("{\"result\":\"1\",\"data\":{\"label_barcode\":\"JL789\","
                             + "\"label_url_info\":{\"logistics_label\":\"https://4px/etiqueta.pdf\","
                             + "\"custom_label\":\"https://4px/declaracion.pdf\"}}}"));
 
@@ -1144,7 +1147,7 @@ class FourPxFulfillmentServiceTest {
         @Test
         void withoutLabelNoEmptyLinkIsReturned() {
             when(client.call(eq("ds.xms.label.get"), anyString(), any()))
-                    .thenReturn(respuesta("{\"result\":\"1\",\"data\":[]}"));
+                    .thenReturn(response("{\"result\":\"1\",\"data\":[]}"));
 
             assertThatThrownBy(() -> service.labelFor("NX-900-1")).isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("NX-900-1");
@@ -1157,7 +1160,7 @@ class FourPxFulfillmentServiceTest {
         @Test
         void theStatusBringsVerifiedWeightsAndRemoteZone() {
             when(client.call(eq("ds.xms.order.get"), anyString(), any()))
-                    .thenReturn(respuesta("{\"result\":\"1\",\"data\":[{\"consignment_info\":"
+                    .thenReturn(response("{\"result\":\"1\",\"data\":[{\"consignment_info\":"
                             + "{\"consignment_status\":\"C\",\"4px_tracking_no\":\"305646756838\","
                             + "\"logistics_channel_no\":\"UF187\",\"oda_result_sign\":\"Y\",\"is_hold_sign\":\"N\"},"
                             + "\"parcel_confirm_info\":{\"confirm_parcel_weight\":640}}]}"));
@@ -1174,7 +1177,7 @@ class FourPxFulfillmentServiceTest {
         @Test
         void aNonExistentShipmentIsNotAnErrorButAnEmpty() {
             when(client.call(eq("ds.xms.order.get"), anyString(), any()))
-                    .thenReturn(respuesta("{\"result\":\"1\",\"data\":[]}"));
+                    .thenReturn(response("{\"result\":\"1\",\"data\":[]}"));
 
             assertThat(service.statusOf("INVENTADO")).isEmpty();
         }
@@ -1186,7 +1189,7 @@ class FourPxFulfillmentServiceTest {
         @Test
         void theOpenChannelsComeFromItsOwnInterface() {
             when(client.call(eq("ds.xms.logistics_product.getlist"), anyString(), any()))
-                    .thenReturn(respuesta("{\"result\":\"1\",\"data\":[{\"logistics_product_code\":\"A6\","
+                    .thenReturn(response("{\"result\":\"1\",\"data\":[{\"logistics_product_code\":\"A6\","
                             + "\"logistics_product_name_en\":\"LYT GH\",\"billing_volume_weight\":\"N\"}]}"));
 
             assertThat(service.logisticsProducts()).singleElement()

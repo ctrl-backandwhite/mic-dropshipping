@@ -464,8 +464,8 @@ class CheckoutInvariantsTest {
         // el comprador se quedaría sin pedido que pagar.
         happyPath(9540);
         when(orderRepository.findIdsByUserIdAndStatusIn(eq(userId), any())).thenAnswer(i -> {
-            Order creado = orderRepository.save(new Order());
-            return List.of(creado.getId());
+            Order created = orderRepository.save(new Order());
+            return List.of(created.getId());
         });
 
         Order newOne = subject.checkout(userId, request("CARD", null), "carrito-2");

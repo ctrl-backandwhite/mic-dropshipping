@@ -148,11 +148,11 @@ class EmailOrderContentIT extends EmailITSupport {
     @Test
     @DisplayName("un pedido de MUCHAS líneas las lleva todas, cada una con su importe")
     void orderWithManyLines() {
-        List<OrderItem> lineas = new ArrayList<>();
+        List<OrderItem> lines = new ArrayList<>();
         for (int i = 1; i <= 8; i++) {
-            lineas.add(item("Artículo " + i, "SKU-" + i, "", 100 * i, i));
+            lines.add(item("Artículo " + i, "SKU-" + i, "", 100 * i, i));
         }
-        Order order = pedido(lineas.toArray(new OrderItem[0]));
+        Order order = pedido(lines.toArray(new OrderItem[0]));
 
         orderEmailService.paymentConfirmed(order, CLIENT, "es", "CARD");
         dispatchQueue();
@@ -230,9 +230,9 @@ class EmailOrderContentIT extends EmailITSupport {
         String urlEnElBucket = "http://localhost:9000/test/productos/vestido.png";
         when(objectStorage.bytesFromPublicUrl(anyString())).thenReturn(testPng(400));
 
-        OrderItem linea = item("Vestido de lino", "SKU-LIN-1", "Azul / M", 1999, 1);
-        linea.setImageUrlSnapshot(urlEnElBucket);
-        Order order = pedido(linea);
+        OrderItem line = item("Vestido de lino", "SKU-LIN-1", "Azul / M", 1999, 1);
+        line.setImageUrlSnapshot(urlEnElBucket);
+        Order order = pedido(line);
 
         orderEmailService.paymentConfirmed(order, CLIENT, "es", "CARD");
         dispatchQueue();
@@ -251,22 +251,22 @@ class EmailOrderContentIT extends EmailITSupport {
         // A una imagen incrustada la identifica su Content-ID (es lo que referencia el <img>), no el
         // nombre de fichero: Spring nombra "inline" todas las que se adjuntan desde memoria.
         assertThat(nameOf(photo)).isEqualTo("inline");
-        assertThat(bytesDe(photo)).as("el adjunto no puede ir vacío").isNotEmpty();
+        assertThat(bytesOf(photo)).as("el adjunto no puede ir vacío").isNotEmpty();
 
         // El icono del encabezado también va incrustado (los data-URI los bloquea Gmail).
         Part icon = partWithCid(message, "circle-check");
         assertThat(icon).isNotNull();
         assertThat(mimeTypeOf(icon)).containsIgnoringCase("image/png");
         assertThat(dispositionOf(icon)).isEqualToIgnoringCase(Part.INLINE);
-        assertThat(bytesDe(icon)).isNotEmpty();
+        assertThat(bytesOf(icon)).isNotEmpty();
     }
 
     @Test
     @DisplayName("un producto SIN imagen no rompe el correo ni deja un hueco de imagen rota")
     void productWithoutImageDoesNotBreakTheEmail() {
-        OrderItem linea = item("Producto sin foto", "SKU-NOIMG", "", 1000, 1);
-        linea.setImageUrlSnapshot(null);
-        Order order = pedido(linea);
+        OrderItem line = item("Producto sin foto", "SKU-NOIMG", "", 1000, 1);
+        line.setImageUrlSnapshot(null);
+        Order order = pedido(line);
 
         orderEmailService.paymentConfirmed(order, CLIENT, "es", "CARD");
         dispatchQueue();
@@ -284,10 +284,10 @@ class EmailOrderContentIT extends EmailITSupport {
         // El doble devuelve "no hay bytes": es lo que ocurre con una URL externa (alicdn) o una clave
         // borrada del bucket al re-espejar el catálogo.
         when(objectStorage.bytesFromPublicUrl(anyString())).thenReturn(new byte[0]);
-        OrderItem linea = item("Producto con foto perdida", "SKU-LOST", "", 1000, 1);
-        linea.setImageUrlSnapshot("http://localhost:9000/test/productos/borrada.png");
+        OrderItem line = item("Producto con foto perdida", "SKU-LOST", "", 1000, 1);
+        line.setImageUrlSnapshot("http://localhost:9000/test/productos/borrada.png");
 
-        orderEmailService.paymentConfirmed(pedido(linea), CLIENT, "es", "CARD");
+        orderEmailService.paymentConfirmed(pedido(line), CLIENT, "es", "CARD");
         dispatchQueue();
 
         MimeMessage message = onlyEmailFor(CLIENT);
@@ -472,7 +472,7 @@ class EmailOrderContentIT extends EmailITSupport {
         Part invoice = attachments.get(0);
         assertThat(nameOf(invoice)).isEqualTo("factura-NX-PLAN-0001.pdf");
         assertThat(mimeTypeOf(invoice)).containsIgnoringCase("application/pdf");
-        byte[] attachment = bytesDe(invoice);
+        byte[] attachment = bytesOf(invoice);
         assertThat(attachment).isNotEmpty().hasSize(pdf.length);
         assertThat(new String(attachment, 0, 5, StandardCharsets.ISO_8859_1))
                 .as("los bytes adjuntos tienen que ser un PDF de verdad").isEqualTo("%PDF-");
@@ -498,7 +498,7 @@ class EmailOrderContentIT extends EmailITSupport {
         assertThat(attachments).hasSize(1);
         assertThat(nameOf(attachments.get(0))).isEqualTo("factura-" + order.getOrderNumber() + ".pdf");
         assertThat(mimeTypeOf(attachments.get(0))).containsIgnoringCase("application/pdf");
-        assertThat(new String(bytesDe(attachments.get(0)), 0, 4, StandardCharsets.ISO_8859_1)).isEqualTo("%PDF");
+        assertThat(new String(bytesOf(attachments.get(0)), 0, 4, StandardCharsets.ISO_8859_1)).isEqualTo("%PDF");
     }
 
     /* ==================================================================================
@@ -541,14 +541,14 @@ class EmailOrderContentIT extends EmailITSupport {
     }
 
     /** Pedido pagado, en USD, con las líneas indicadas y los totales coherentes con ellas. */
-    private Order pedido(OrderItem... lineas) {
+    private Order pedido(OrderItem... lines) {
         int subtotal = 0;
-        for (OrderItem linea : lineas) {
-            subtotal += linea.getLineTotalCents();
+        for (OrderItem line : lines) {
+            subtotal += line.getLineTotalCents();
         }
         return Order.builder().id(UUID.randomUUID()).orderNumber("NX-" + NUMBERING.incrementAndGet())
-                .status(OrderStatus.PAID).currency("USD").items(new ArrayList<>(List.of(lineas)))
-                .subtotalCents(subtotal).shippingCents(0).taxCents(0).discountCents(0).totalCents(subtotal)
+                .status(OrderStatus.PAID).currency("USD").items(new ArrayList<>(List.of(lines))).subtotalCents(subtotal)
+                .shippingCents(0).taxCents(0).discountCents(0).totalCents(subtotal)
                 .placedAt(Instant.parse("2026-08-14T08:00:00Z")).shippingFullName("Ana López").shippingEmail(CLIENT)
                 .shippingLine1("Calle Mayor 1").shippingCity("Madrid").shippingPostalCode("28001").shippingCountry("ES")
                 .build();
@@ -570,8 +570,8 @@ class EmailOrderContentIT extends EmailITSupport {
                 UUID.randomUUID(), payer, orderId, 5787L, currency, settledAmount);
     }
 
-    private static OrderItem item(String titulo, String sku, String variant, int unitPrice, int quantity) {
-        return OrderItem.builder().id(UUID.randomUUID()).titleSnapshot(titulo).skuSnapshot(sku).variantName(variant)
+    private static OrderItem item(String title, String sku, String variant, int unitPrice, int quantity) {
+        return OrderItem.builder().id(UUID.randomUUID()).titleSnapshot(title).skuSnapshot(sku).variantName(variant)
                 .unitPriceCents(unitPrice).quantity(quantity).lineTotalCents(unitPrice * quantity).build();
     }
 

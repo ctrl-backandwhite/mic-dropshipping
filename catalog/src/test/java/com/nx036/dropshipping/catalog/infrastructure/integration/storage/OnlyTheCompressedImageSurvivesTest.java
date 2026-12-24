@@ -100,9 +100,9 @@ class OnlyTheCompressedImageSurvivesTest {
         when(storage.upload(anyString(), any(), anyString()))
                 .thenReturn("https://img.nx036.com/product-images/media/cd/cdef.webp");
 
-        int aligeradas = service.compressPendingBatch(10);
+        int lightened = service.compressPendingBatch(10);
 
-        assertThat(aligeradas).isEqualTo(1);
+        assertThat(lightened).isEqualTo(1);
         verify(storage).deleteByPublicUrl(ORIGINAL);
     }
 
@@ -209,7 +209,7 @@ class OnlyTheCompressedImageSurvivesTest {
         // Y ANTES de borrar: si se borra primero y falla la escritura, la memoria sigue mandando a todo
         // el mundo a un objeto que ya no está.
         InOrder order = inOrder(mirroredSources, storage);
-        order.verify(mirroredSources).reapunta(ORIGINAL, compressed);
+        order.verify(mirroredSources).repoint(ORIGINAL, compressed);
         order.verify(storage).deleteByPublicUrl(ORIGINAL);
     }
 

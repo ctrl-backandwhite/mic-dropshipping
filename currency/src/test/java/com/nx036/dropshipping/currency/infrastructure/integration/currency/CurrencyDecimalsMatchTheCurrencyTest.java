@@ -69,7 +69,7 @@ class CurrencyDecimalsMatchTheCurrencyTest {
         rate("JPY", "163.508502");
 
         BigDecimal unit = service.usdTo(new BigDecimal("16.98"), "JPY");
-        BigDecimal linea = unit.multiply(BigDecimal.valueOf(4));
+        BigDecimal line = unit.multiply(BigDecimal.valueOf(4));
 
         // La línea del carrito se calcula multiplicando la unidad YA convertida (así lo hace cartQuote),
         // no convirtiendo el total: por eso lo que se enseña cuadra al multiplicarlo. Lo que fallaba era
@@ -77,7 +77,7 @@ class CurrencyDecimalsMatchTheCurrencyTest {
         // mientras la línea seguía calculándose con los 2775,53 → 11.102 en vez de 11.104.
         assertThat(unit.scale()).isZero();
         assertThat(unit).isEqualByComparingTo(new BigDecimal("2776"));
-        assertThat(linea).isEqualByComparingTo(new BigDecimal("11104"));
+        assertThat(line).isEqualByComparingTo(new BigDecimal("11104"));
     }
 
     @Test

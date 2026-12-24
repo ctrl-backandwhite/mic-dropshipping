@@ -104,10 +104,10 @@ class CheckoutPreviewShippingOptionTest {
 
     /** La tarifa que el desglose ha usado como base del envío (y, con ella, de la base del impuesto). */
     private int usedRate() {
-        ArgumentCaptor<Integer> envio = ArgumentCaptor.forClass(Integer.class);
-        verify(totals).computeWithCap(anyString(), any(), anyInt(), anyInt(), any(), envio.capture(), any(), any(),
+        ArgumentCaptor<Integer> shipment = ArgumentCaptor.forClass(Integer.class);
+        verify(totals).computeWithCap(anyString(), any(), anyInt(), anyInt(), any(), shipment.capture(), any(), any(),
                 any(), any(), any());
-        return envio.getValue();
+        return shipment.getValue();
     }
 
     @Test
@@ -129,11 +129,12 @@ class CheckoutPreviewShippingOptionTest {
                 15, 17, "EU", List.of(new ShippingOption("QC", "Standard", 1819, 15, 17, "FOURPX"))));
         CheckoutPreviewService.Preview preview = previewWith("QC");
 
-        ArgumentCaptor<CheckoutTotalsService.Envio> envio = ArgumentCaptor.forClass(CheckoutTotalsService.Envio.class);
+        ArgumentCaptor<CheckoutTotalsService.Envio> shipment = ArgumentCaptor
+                .forClass(CheckoutTotalsService.Envio.class);
         verify(totals).computeWithCap(anyString(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(),
-                envio.capture(), any());
-        assertThat(envio.getValue().carrier()).isEqualTo("FOURPX").isEqualTo(preview.shippingOption().carrier());
-        assertThat(envio.getValue().canal()).isEqualTo("QC");
+                shipment.capture(), any());
+        assertThat(shipment.getValue().carrier()).isEqualTo("FOURPX").isEqualTo(preview.shippingOption().carrier());
+        assertThat(shipment.getValue().channel()).isEqualTo("QC");
     }
 
     @Test
@@ -218,9 +219,10 @@ class CheckoutPreviewShippingOptionTest {
 
         verify(totals, org.mockito.Mockito.atLeastOnce()).optionsNotAcceptingValuePerParcel(any(), anyString(), any(),
                 org.mockito.ArgumentMatchers.eq(200));
-        ArgumentCaptor<CheckoutTotalsService.Envio> envio = ArgumentCaptor.forClass(CheckoutTotalsService.Envio.class);
+        ArgumentCaptor<CheckoutTotalsService.Envio> shipment = ArgumentCaptor
+                .forClass(CheckoutTotalsService.Envio.class);
         verify(totals).computeWithCap(anyString(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(),
-                envio.capture(), any());
-        assertThat(envio.getValue().declaredValueCents()).isEqualTo(800);
+                shipment.capture(), any());
+        assertThat(shipment.getValue().declaredValueCents()).isEqualTo(800);
     }
 }

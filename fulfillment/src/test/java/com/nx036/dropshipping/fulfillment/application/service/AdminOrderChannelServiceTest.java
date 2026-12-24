@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.fulfillment.application.service;
 
-import com.nx036.dropshipping.fulfillment.application.service.AdminOrderCanalService.OrderChannel;
+import com.nx036.dropshipping.fulfillment.application.service.AdminOrderChannelService.OrderChannel;
 import com.nx036.dropshipping.orders.domain.enums.OrderStatus;
 import com.nx036.dropshipping.orders.domain.model.Order;
 import com.nx036.dropshipping.orders.infrastructure.persistence.entity.OrderShipmentEntity;
@@ -26,19 +26,19 @@ import static org.mockito.Mockito.when;
  * <p>Antes la ficha enseñaba el nombre O el código del canal, nunca los dos, no enseñaba el canal real de
  * cada bulto y la fila desaparecía justo cuando faltaba el canal: el único caso que había que ver.
  */
-class AdminOrderCanalServiceTest {
+class AdminOrderChannelServiceTest {
 
-    private final ShipmentChannel canal = mock(ShipmentChannel.class);
+    private final ShipmentChannel channel = mock(ShipmentChannel.class);
     private final OrderShipmentRepository parcels = mock(OrderShipmentRepository.class);
     private final com.nx036.dropshipping.orders.infrastructure.persistence.repository.OrderShipmentItemRepository contents = mock(
             com.nx036.dropshipping.orders.infrastructure.persistence.repository.OrderShipmentItemRepository.class);
-    private final AdminOrderCanalService service = new AdminOrderCanalService(canal, parcels, contents);
+    private final AdminOrderChannelService service = new AdminOrderChannelService(channel, parcels, contents);
 
-    private static Order pedido(String carrier, String codigo, OrderStatus status, String tracking) {
+    private static Order pedido(String carrier, String codeText, OrderStatus status, String tracking) {
         Order o = new Order();
         o.setId(UUID.randomUUID());
         o.setShippingCarrier(carrier);
-        o.setShippingChannelCode(codigo);
+        o.setShippingChannelCode(codeText);
         o.setStatus(status);
         o.setTrackingNumber(tracking);
         return o;
@@ -46,8 +46,8 @@ class AdminOrderCanalServiceTest {
 
     @BeforeEach
     void ordersAdmissibleByDefault() {
-        when(canal.verifyOrder(any())).thenReturn(new ShipmentChannel.Verification(true, null, null));
-        when(canal.lineType(any())).thenReturn(LineType.ROPA);
+        when(channel.verifyOrder(any())).thenReturn(new ShipmentChannel.Verification(true, null, null));
+        when(channel.lineType(any())).thenReturn(LineType.ROPA);
     }
 
     @Test
@@ -63,9 +63,9 @@ class AdminOrderCanalServiceTest {
     @Test
     @DisplayName("un pedido sin canal NO es admisible y dice por qué: la fila se pinta, no desaparece")
     void anOrderWithoutChannel() {
-        when(canal.verifyOrder(any())).thenReturn(
+        when(channel.verifyOrder(any())).thenReturn(
                 new ShipmentChannel.Verification(false, InadmissibleChannelReason.SIN_CANAL, "no anota canal"));
-        when(canal.lineType(any())).thenReturn(LineType.DESCONOCIDA);
+        when(channel.lineType(any())).thenReturn(LineType.DESCONOCIDA);
 
         OrderChannel vista = service.de(pedido("YUNEXPRESS", null, OrderStatus.PAID, null));
 
@@ -87,9 +87,9 @@ class AdminOrderCanalServiceTest {
 
         var vistas = service.parcelsOf(o);
 
-        assertThat(vistas).extracting(AdminOrderCanalService.OrderParcel::productCode).containsExactly("FZZXR",
+        assertThat(vistas).extracting(AdminOrderChannelService.OrderParcel::productCode).containsExactly("FZZXR",
                 "THPHR");
-        assertThat(vistas).extracting(AdminOrderCanalService.OrderParcel::matchesChannel)
+        assertThat(vistas).extracting(AdminOrderChannelService.OrderParcel::matchesChannel)
                 .as("el segundo salió por otro canal que el cobrado: hay que verlo").containsExactly(true, false);
     }
 
@@ -107,7 +107,7 @@ class AdminOrderCanalServiceTest {
     @Test
     @DisplayName("un pedido vivo y sin guía con el canal no admisible cuenta como problema")
     void aLiveOrderWithoutWaybillWithProblem() {
-        when(canal.verifyOrder(any()))
+        when(channel.verifyOrder(any()))
                 .thenReturn(new ShipmentChannel.Verification(false, InadmissibleChannelReason.SIN_CANAL, "x"));
 
         assertThat(service.hasChannelProblem(pedido("YUNEXPRESS", null, OrderStatus.PAID, null))).isTrue();
@@ -123,7 +123,7 @@ class AdminOrderCanalServiceTest {
     @Test
     @DisplayName("lo cancelado, reembolsado o ya con guía emitida es historia, no un pedido por rescatar")
     void whatWillNoLongerBeIssuedDoesNotCount() {
-        when(canal.verifyOrder(any()))
+        when(channel.verifyOrder(any()))
                 .thenReturn(new ShipmentChannel.Verification(false, InadmissibleChannelReason.SIN_CANAL, "x"));
 
         assertThat(service.hasChannelProblem(pedido(null, null, OrderStatus.CANCELLED, null))).isFalse();
@@ -160,14 +160,15 @@ class AdminOrderCanalServiceTest {
         when(contents.findByShipmentId(batteryId)).thenReturn(
                 List.of(com.nx036.dropshipping.orders.infrastructure.persistence.entity.OrderShipmentItemEntity
                         .builder().orderItemId(watchLine).quantity(2).build()));
-        when(canal.classOfLines(any(), org.mockito.ArgumentMatchers.argThat(c -> c != null && c.contains(bagLine))))
+        when(channel.classOfLines(any(), org.mockito.ArgumentMatchers.argThat(c -> c != null && c.contains(bagLine))))
                 .thenReturn(com.nx036.dropshipping.shipping.domain.enums.ParcelClass.GENERAL);
-        when(canal.classOfLines(any(), org.mockito.ArgumentMatchers.argThat(c -> c != null && c.contains(watchLine))))
+        when(channel.classOfLines(any(), org.mockito.ArgumentMatchers.argThat(c -> c != null && c.contains(watchLine))))
                 .thenReturn(com.nx036.dropshipping.shipping.domain.enums.ParcelClass.BATERIA);
 
         var vistas = service.parcelsOf(o);
 
         // El bulto de bolsos salió por THZXR (línea de batería): NO es la de su clase, aunque THZXR sea un canal del pedido.
-        assertThat(vistas).extracting(AdminOrderCanalService.OrderParcel::matchesChannel).containsExactly(false, true);
+        assertThat(vistas).extracting(AdminOrderChannelService.OrderParcel::matchesChannel).containsExactly(false,
+                true);
     }
 }

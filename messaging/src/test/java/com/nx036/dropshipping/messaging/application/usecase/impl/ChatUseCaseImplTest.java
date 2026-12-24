@@ -142,7 +142,7 @@ class ChatUseCaseImplTest {
     @DisplayName("La conversación de otra persona no se lee aunque se conozca su identificador")
     void anotherUsersConversation() {
         java.util.UUID ana = java.util.UUID.randomUUID();
-        java.util.UUID beto = java.util.UUID.randomUUID();
+        java.util.UUID bob = java.util.UUID.randomUUID();
         // Lo que Ana tiene guardado en SU conversación.
         Mockito.when(values.get("chat:conv:" + ana + ":conv-secreta"))
                 .thenReturn("[{\"r\":\"user\",\"c\":\"mi pedido NX-777\"}]");
@@ -150,7 +150,7 @@ class ChatUseCaseImplTest {
         supplier.dash.add(new ChatReply("Hola", List.of()));
 
         // Beto pide esa misma conversación por su identificador.
-        useCase(supplier, List.of()).ask("conv-secreta", "¿qué decíamos?", new ChatContext(beto, "es"));
+        useCase(supplier, List.of()).ask("conv-secreta", "¿qué decíamos?", new ChatContext(bob, "es"));
 
         // No hereda nada: solo el turno del sistema y su propia pregunta.
         List<ChatMessage> sent = supplier.received.get(0);

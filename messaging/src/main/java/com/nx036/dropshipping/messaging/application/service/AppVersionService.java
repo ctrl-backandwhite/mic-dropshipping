@@ -34,8 +34,8 @@ public class AppVersionService {
     /** La versión de una plataforma; {@link NotFoundException} (404) si no hay nada publicado para ella. */
     @Transactional(readOnly = true)
     public AppVersion get(String platform) {
-        String clave = normaliza(platform);
-        return releases.findById(clave == null ? "" : clave).map(AppVersionService::vista)
+        String key = normalize(platform);
+        return releases.findById(key == null ? "" : key).map(AppVersionService::vista)
                 .orElseThrow(() -> new NotFoundException(MessagingErrorCode.APP_RELEASE_NOT_FOUND));
     }
 
@@ -45,8 +45,8 @@ public class AppVersionService {
      */
     @Transactional
     public AppVersion update(String platform, Integer latest, Integer min, String storeUrl, String updatedBy) {
-        String clave = normaliza(platform);
-        if (clave == null || !PLATFORMS.contains(clave)) {
+        String key = normalize(platform);
+        if (key == null || !PLATFORMS.contains(key)) {
             throw new ArgumentException(MessagingErrorCode.APP_PLATFORM_INVALID);
         }
         if (latest == null || min == null || latest < 0 || min < 0) {
@@ -58,8 +58,8 @@ public class AppVersionService {
         if (!esHttps(storeUrl)) {
             throw new ArgumentException(MessagingErrorCode.APP_STORE_URL_NOT_HTTPS);
         }
-        AppReleaseEntity fila = releases.findById(clave)
-                .orElseGet(() -> AppReleaseEntity.builder().platform(clave).build());
+        AppReleaseEntity fila = releases.findById(key)
+                .orElseGet(() -> AppReleaseEntity.builder().platform(key).build());
         fila.setLatestVersionCode(latest);
         fila.setMinVersionCode(min);
         fila.setStoreUrl(storeUrl.trim());
@@ -72,7 +72,7 @@ public class AppVersionService {
         return new AppVersion(e.getPlatform(), e.getLatestVersionCode(), e.getMinVersionCode(), e.getStoreUrl());
     }
 
-    private static String normaliza(String platform) {
+    private static String normalize(String platform) {
         return platform == null || platform.isBlank() ? null : platform.trim().toLowerCase(Locale.ROOT);
     }
 

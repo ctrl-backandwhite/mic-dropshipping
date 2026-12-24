@@ -56,9 +56,9 @@ class CheckoutTotalsWithCapTest {
 
     @BeforeEach
     void prepare() {
-        CustomsDutyLinesService lineas = new CustomsDutyLinesService(null);
-        ReflectionTestUtils.setField(lineas, "maxParcelWeightGrams", 2000);
-        service = new CheckoutTotalsService(taxes, customs, carriers, contract, lineas);
+        CustomsDutyLinesService lines = new CustomsDutyLinesService(null);
+        ReflectionTestUtils.setField(lines, "maxParcelWeightGrams", 2000);
+        service = new CheckoutTotalsService(taxes, customs, carriers, contract, lines);
         when(customs.taxModeFor(any())).thenReturn(TaxMode.DDP);
         when(customs.declaredValueRule(anyString())).thenReturn(new DeclaredValueRule(true, TOPE));
         when(carriers.taxModeOf(any(), any())).thenReturn(Optional.empty());
@@ -77,19 +77,19 @@ class CheckoutTotalsWithCapTest {
         });
     }
 
-    private static CustomsDutyLinesService.Line linea(String hs, String descripcion, int price) {
-        return new CustomsDutyLinesService.Line(UUID.randomUUID(), hs, descripcion, "CN", 1, price, 900, 0, 0, 0, false,
+    private static CustomsDutyLinesService.Line line(String hs, String description, int price) {
+        return new CustomsDutyLinesService.Line(UUID.randomUUID(), hs, description, "CN", 1, price, 900, 0, 0, 0, false,
                 null);
     }
 
-    private static ShippingOption opcion(int centavos) {
-        return new ShippingOption("THPHR", "Global line", centavos, 7, 15, "YUNEXPRESS");
+    private static ShippingOption option(int cents) {
+        return new ShippingOption("THPHR", "Global line", cents, 7, 15, "YUNEXPRESS");
     }
 
     /** Cotizar cada bulto cuesta lo mismo: el porte total es el de uno por el número de bultos. */
     private static ShippingQuote quoteOf(List<ParcelSpec> parcels) {
         return new ShippingQuote(true, "ES", FREIGHT_PER_PARCEL * parcels.size(), "YUNEXPRESS", "Global", 7, 15, "EU",
-                List.of(opcion(FREIGHT_PER_PARCEL * parcels.size())));
+                List.of(option(FREIGHT_PER_PARCEL * parcels.size())));
     }
 
     @Test
@@ -98,13 +98,13 @@ class CheckoutTotalsWithCapTest {
         // de 155 $. Se parten en dos bultos (uno por artículo) y el checkout tiene que contar DOS portes y DOS
         // derechos, no uno: si cobrara con un bulto y la emisión sacara dos guías, el segundo porte y los 5 EUR
         // del segundo bulto los pondría el comercio.
-        List<CustomsDutyLinesService.Line> lineas = List.of(linea("610910", "Cotton shirt", 14_000),
-                linea("640520", "EVA slippers", 14_000));
+        List<CustomsDutyLinesService.Line> lines = List.of(line("610910", "Cotton shirt", 14_000),
+                line("640520", "EVA slippers", 14_000));
         List<ParcelSpec> quoted = List.of(new ParcelSpec(1800, 0, 0, 0, false));
         AtomicInteger requotes = new AtomicInteger();
 
-        CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 28_000, 0, opcion(FREIGHT_PER_PARCEL),
-                FREIGHT_PER_PARCEL, quoted, lineas, CheckoutTotalsService.Subsidy.NONE,
+        CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 28_000, 0, option(FREIGHT_PER_PARCEL),
+                FREIGHT_PER_PARCEL, quoted, lines, CheckoutTotalsService.Subsidy.NONE,
                 new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 28_000), parcels -> {
                     requotes.incrementAndGet();
                     return quoteOf(parcels);
@@ -126,13 +126,13 @@ class CheckoutTotalsWithCapTest {
      */
     @Test
     void ifOnSplittingTheChosenOptionIsNoLongerQuotedOldFreightIsNotCharged() {
-        List<CustomsDutyLinesService.Line> lineas = List.of(linea("610910", "Cotton shirt", 14_000),
-                linea("640520", "EVA slippers", 14_000));
+        List<CustomsDutyLinesService.Line> lines = List.of(line("610910", "Cotton shirt", 14_000),
+                line("640520", "EVA slippers", 14_000));
         List<ParcelSpec> quoted = List.of(new ParcelSpec(1800, 0, 0, 0, false));
 
         org.assertj.core.api.Assertions
-                .assertThatThrownBy(() -> service.computeWithCap("ES", null, 28_000, 0, opcion(FREIGHT_PER_PARCEL),
-                        FREIGHT_PER_PARCEL, quoted, lineas, CheckoutTotalsService.Subsidy.NONE,
+                .assertThatThrownBy(() -> service.computeWithCap("ES", null, 28_000, 0, option(FREIGHT_PER_PARCEL),
+                        FREIGHT_PER_PARCEL, quoted, lines, CheckoutTotalsService.Subsidy.NONE,
                         new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 28_000),
                         parcels -> new ShippingQuote(false, "ES", 0, null, null, 0, 0, "EU", List.of())))
                 .isInstanceOf(com.nx036.dropshipping.common.api.exception.BusinessException.class)
@@ -141,13 +141,13 @@ class CheckoutTotalsWithCapTest {
 
     @Test
     void belowTheCapItIsNeitherSplitNorRequoted() {
-        List<CustomsDutyLinesService.Line> lineas = List.of(linea("610910", "Cotton shirt", 3_000),
-                linea("640520", "EVA slippers", 3_000));
+        List<CustomsDutyLinesService.Line> lines = List.of(line("610910", "Cotton shirt", 3_000),
+                line("640520", "EVA slippers", 3_000));
         List<ParcelSpec> quoted = List.of(new ParcelSpec(1800, 0, 0, 0, false));
         AtomicInteger requotes = new AtomicInteger();
 
-        CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 6_000, 0, opcion(FREIGHT_PER_PARCEL),
-                FREIGHT_PER_PARCEL, quoted, lineas, CheckoutTotalsService.Subsidy.NONE,
+        CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 6_000, 0, option(FREIGHT_PER_PARCEL),
+                FREIGHT_PER_PARCEL, quoted, lines, CheckoutTotalsService.Subsidy.NONE,
                 new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 6_000), parcels -> {
                     requotes.incrementAndGet();
                     return quoteOf(parcels);
@@ -169,12 +169,12 @@ class CheckoutTotalsWithCapTest {
      */
     @Test
     void purchaseDiscountLowersDeclaredValueAndDoesNotSplitAnExtraParcel() {
-        List<CustomsDutyLinesService.Line> lineas = List.of(linea("610910", "Cotton shirt", 7_100),
-                linea("610910", "Cotton shirt", 7_100));
+        List<CustomsDutyLinesService.Line> lines = List.of(line("610910", "Cotton shirt", 7_100),
+                line("610910", "Cotton shirt", 7_100));
         List<ParcelSpec> quoted = List.of(new ParcelSpec(1800, 0, 0, 0, false));
 
-        CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 14_200, 0, opcion(FREIGHT_PER_PARCEL),
-                FREIGHT_PER_PARCEL, quoted, lineas, new CheckoutTotalsService.Subsidy(0, 2 * DUTY_PER_TARIFF_LINE),
+        CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 14_200, 0, option(FREIGHT_PER_PARCEL),
+                FREIGHT_PER_PARCEL, quoted, lines, new CheckoutTotalsService.Subsidy(0, 2 * DUTY_PER_TARIFF_LINE),
                 new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 14_200), parcels -> quoteOf(parcels));
 
         assertThat(r.parcels()).isEqualTo(1);
@@ -194,12 +194,12 @@ class CheckoutTotalsWithCapTest {
      */
     @Test
     void firstPassDoesNotSplitAParcelThatWithTheDiscountStaysUnderTheCap() {
-        List<CustomsDutyLinesService.Line> lineas = List.of(linea("610910", "Cotton shirt", 7_800),
-                linea("610910", "Cotton shirt", 7_800));
+        List<CustomsDutyLinesService.Line> lines = List.of(line("610910", "Cotton shirt", 7_800),
+                line("610910", "Cotton shirt", 7_800));
         AtomicInteger requotes = new AtomicInteger();
 
-        CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 15_600, 0, opcion(FREIGHT_PER_PARCEL),
-                FREIGHT_PER_PARCEL, List.of(new ParcelSpec(1800, 0, 0, 0, false)), lineas,
+        CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 15_600, 0, option(FREIGHT_PER_PARCEL),
+                FREIGHT_PER_PARCEL, List.of(new ParcelSpec(1800, 0, 0, 0, false)), lines,
                 new CheckoutTotalsService.Subsidy(0, 2 * 1_150),
                 new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 15_600), parcels -> {
                     requotes.incrementAndGet();
@@ -214,11 +214,11 @@ class CheckoutTotalsWithCapTest {
     @Test
     void outsideTheEuAndMexicoItIsNeverSplit() {
         when(customs.declaredValueRule(anyString())).thenReturn(DeclaredValueRule.GOODS_ONLY);
-        List<CustomsDutyLinesService.Line> lineas = new ArrayList<>(
-                List.of(linea("610910", "Cotton shirt", 14_000), linea("640520", "EVA slippers", 14_000)));
+        List<CustomsDutyLinesService.Line> lines = new ArrayList<>(
+                List.of(line("610910", "Cotton shirt", 14_000), line("640520", "EVA slippers", 14_000)));
 
-        CheckoutTotalsService.WithLimit r = service.computeWithCap("US", null, 28_000, 0, opcion(FREIGHT_PER_PARCEL),
-                FREIGHT_PER_PARCEL, List.of(new ParcelSpec(1800, 0, 0, 0, false)), lineas,
+        CheckoutTotalsService.WithLimit r = service.computeWithCap("US", null, 28_000, 0, option(FREIGHT_PER_PARCEL),
+                FREIGHT_PER_PARCEL, List.of(new ParcelSpec(1800, 0, 0, 0, false)), lines,
                 CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 28_000),
                 parcels -> quoteOf(parcels));
 
@@ -233,12 +233,12 @@ class CheckoutTotalsWithCapTest {
      */
     @Test
     void withoutDiscountFreightAndDutiesMakeTheParcelSplit() {
-        List<CustomsDutyLinesService.Line> lineas = List.of(linea("610910", "Cotton shirt", 7_000),
-                linea("640520", "EVA slippers", 7_000));
+        List<CustomsDutyLinesService.Line> lines = List.of(line("610910", "Cotton shirt", 7_000),
+                line("640520", "EVA slippers", 7_000));
         List<ParcelSpec> quoted = List.of(new ParcelSpec(1800, 0, 0, 0, false));
 
-        CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 14_000, 0, opcion(FREIGHT_PER_PARCEL),
-                FREIGHT_PER_PARCEL, quoted, lineas, CheckoutTotalsService.Subsidy.NONE,
+        CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 14_000, 0, option(FREIGHT_PER_PARCEL),
+                FREIGHT_PER_PARCEL, quoted, lines, CheckoutTotalsService.Subsidy.NONE,
                 new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 14_000), parcels -> quoteOf(parcels));
 
         assertThat(r.parcels()).isEqualTo(2);

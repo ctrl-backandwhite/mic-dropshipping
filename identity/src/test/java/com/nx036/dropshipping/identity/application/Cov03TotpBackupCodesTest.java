@@ -66,7 +66,7 @@ class Cov03TotpBackupCodesTest {
 
     private final UUID userId = UUID.randomUUID();
 
-    private static TotpSecretEntity registro(boolean active) {
+    private static TotpSecretEntity record(boolean active) {
         return TotpSecretEntity.builder().userId(UUID.randomUUID()).secretEnc("enc").enabled(active).build();
     }
 
@@ -74,7 +74,7 @@ class Cov03TotpBackupCodesTest {
 
     @Test
     void enablingTheSecondFactorNeedsAValidCodeAndGivesTenBackupCodes() throws Exception {
-        TotpSecretEntity rec = registro(false);
+        TotpSecretEntity rec = record(false);
         when(repo.findById(userId)).thenReturn(Optional.of(rec));
         when(crypto.decrypt("enc")).thenReturn(SECRET);
         when(mapper.writeValueAsString(any())).thenReturn("[]");
@@ -91,7 +91,7 @@ class Cov03TotpBackupCodesTest {
     @Test
     void backupCodesAreNeverStoredInPlainText() throws Exception {
         // Si se guardaran tal cual, quien leyera la tabla entraría en cualquier cuenta con 2FA.
-        TotpSecretEntity rec = registro(false);
+        TotpSecretEntity rec = record(false);
         when(repo.findById(userId)).thenReturn(Optional.of(rec));
         when(crypto.decrypt("enc")).thenReturn(SECRET);
         String otp = totp(SECRET, System.currentTimeMillis() / 1000);
@@ -106,7 +106,7 @@ class Cov03TotpBackupCodesTest {
 
     @Test
     void theSecondFactorCannotBeEnabledTwice() {
-        when(repo.findById(userId)).thenReturn(Optional.of(registro(true)));
+        when(repo.findById(userId)).thenReturn(Optional.of(record(true)));
 
         assertThatThrownBy(() -> service.verifyAndEnable(userId, "123456", "good", null))
                 .isInstanceOf(BusinessException.class);
@@ -123,7 +123,7 @@ class Cov03TotpBackupCodesTest {
     @Test
     void repeatingSetupReusesTheRowAndLeavesTheSecondFactorOff() {
         // Crear una fila nueva por cada QR dejaría secretos huérfanos y podría activar el que no es.
-        TotpSecretEntity previous = registro(false);
+        TotpSecretEntity previous = record(false);
         when(userRepo.findById(userId)).thenReturn(Optional.of(UserEntity.builder().email("u@x.com").build()));
         when(repo.findById(userId)).thenReturn(Optional.of(previous));
         when(crypto.encrypt(anyString())).thenReturn("enc2");
@@ -140,18 +140,18 @@ class Cov03TotpBackupCodesTest {
 
     @Test
     void aBackupCodeWorksOnlyOnce() throws Exception {
-        String codigo = "ABCDE-FGHIJ";
-        String hash = new BCryptPasswordEncoder(10).encode(codigo);
-        TotpSecretEntity rec = registro(true);
+        String codeText = "ABCDE-FGHIJ";
+        String hash = new BCryptPasswordEncoder(10).encode(codeText);
+        TotpSecretEntity rec = record(true);
         rec.setRecoveryCodesHash("[\"" + hash + "\"]");
         when(repo.findByIdForUpdate(userId)).thenReturn(Optional.of(rec));
         List<String> stored = new ArrayList<>(List.of(hash));
         when(mapper.readValue(anyString(), eq(List.class))).thenReturn(stored);
         when(mapper.writeValueAsString(any())).thenReturn("[null]");
 
-        assertThat(service.consumeBackupCode(userId, codigo)).isTrue();
+        assertThat(service.consumeBackupCode(userId, codeText)).isTrue();
         assertThat(stored).containsExactly((String) null); // el hash se anula al gastarse
-        assertThat(service.consumeBackupCode(userId, codigo)).isFalse();
+        assertThat(service.consumeBackupCode(userId, codeText)).isFalse();
     }
 
     @Test
@@ -159,13 +159,13 @@ class Cov03TotpBackupCodesTest {
         when(repo.findById(userId)).thenReturn(Optional.empty());
         assertThat(service.consumeBackupCode(userId, "ABCDE-FGHIJ")).isFalse();
 
-        when(repo.findById(userId)).thenReturn(Optional.of(registro(false)));
+        when(repo.findById(userId)).thenReturn(Optional.of(record(false)));
         assertThat(service.consumeBackupCode(userId, "ABCDE-FGHIJ")).isFalse();
     }
 
     @Test
     void withNoCodesGeneratedYetNoneCanBeConsumed() {
-        TotpSecretEntity rec = registro(true);
+        TotpSecretEntity rec = record(true);
         rec.setRecoveryCodesHash(null);
         when(repo.findById(userId)).thenReturn(Optional.of(rec));
 
@@ -177,7 +177,7 @@ class Cov03TotpBackupCodesTest {
     void aCorruptCodeListIsRejectedWithoutBreakingLogin() throws Exception {
         // Es la puerta de entrada de alguien que ya no tiene el móvil: un JSON roto no puede propagarse
         // como error 500 del login.
-        TotpSecretEntity rec = registro(true);
+        TotpSecretEntity rec = record(true);
         rec.setRecoveryCodesHash("{no es json}");
         when(repo.findById(userId)).thenReturn(Optional.of(rec));
         when(mapper.readValue(anyString(), eq(List.class))).thenThrow(new IllegalArgumentException("roto"));
@@ -187,7 +187,7 @@ class Cov03TotpBackupCodesTest {
 
     @Test
     void regeneratingCodesInvalidatesThePreviousOnesAndGivesTenNew() throws Exception {
-        TotpSecretEntity rec = registro(true);
+        TotpSecretEntity rec = record(true);
         rec.setRecoveryCodesHash("[\"viejo\"]");
         when(repo.findById(userId)).thenReturn(Optional.of(rec));
         when(mapper.writeValueAsString(any())).thenReturn("[\"nuevo\"]");
@@ -201,7 +201,7 @@ class Cov03TotpBackupCodesTest {
 
     @Test
     void codesCannotBeRegeneratedIfTheSecondFactorIsNotActive() {
-        when(repo.findById(userId)).thenReturn(Optional.of(registro(false)));
+        when(repo.findById(userId)).thenReturn(Optional.of(record(false)));
         assertThatThrownBy(() -> service.regenerateBackupCodes(userId, "good", null))
                 .isInstanceOf(BusinessException.class);
 
@@ -217,10 +217,10 @@ class Cov03TotpBackupCodesTest {
         when(repo.findById(userId)).thenReturn(Optional.empty());
         assertThat(service.isEnabled(userId)).isFalse();
 
-        when(repo.findById(userId)).thenReturn(Optional.of(registro(false)));
+        when(repo.findById(userId)).thenReturn(Optional.of(record(false)));
         assertThat(service.isEnabled(userId)).isFalse();
 
-        when(repo.findById(userId)).thenReturn(Optional.of(registro(true)));
+        when(repo.findById(userId)).thenReturn(Optional.of(record(true)));
         assertThat(service.isEnabled(userId)).isTrue();
     }
 

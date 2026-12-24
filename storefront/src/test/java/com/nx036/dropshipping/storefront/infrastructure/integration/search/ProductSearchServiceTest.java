@@ -67,7 +67,7 @@ class ProductSearchServiceTest {
     /** Vacío ≠ "no sé": si el buscador SÍ responde y no hay nada, no debe reintentarse por SQL. */
     @Test
     void noResultsReturnsEmptyListWhichIsNotTheSameAsBeingUnableToSearch() throws IOException {
-        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(respuesta());
+        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(response());
 
         Optional<List<UUID>> ids = service.searchRelevantIds("zzz-inexistente", "es");
 
@@ -89,7 +89,7 @@ class ProductSearchServiceTest {
     void theSearchEngineRelevanceOrderIsKept() throws IOException {
         UUID primero = UUID.randomUUID();
         UUID segundo = UUID.randomUUID();
-        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(respuesta(primero, segundo));
+        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(response(primero, segundo));
 
         assertThat(service.searchRelevantIds("botas", "es")).contains(List.of(primero, segundo));
     }
@@ -101,7 +101,7 @@ class ProductSearchServiceTest {
      */
     @Test
     void theBroadPassOnlyRunsWhenTheStrictOneFindsNothing() throws IOException {
-        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(respuesta());
+        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(response());
 
         service.searchRelevantIds("botas", "es");
 
@@ -110,7 +110,7 @@ class ProductSearchServiceTest {
 
     @Test
     void ifTheStrictOneFindsItDoesNotBroaden() throws IOException {
-        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(respuesta(UUID.randomUUID()));
+        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(response(UUID.randomUUID()));
 
         service.searchRelevantIds("botas", "es");
 
@@ -120,7 +120,7 @@ class ProductSearchServiceTest {
     /** Se busca contra el índice VERSIONADO que resuelve el indexador, no contra el nombre lógico. */
     @Test
     void theVersionedIndexIsQueried() throws IOException {
-        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(respuesta(UUID.randomUUID()));
+        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(response(UUID.randomUUID()));
         ArgumentCaptor<SearchRequest> captor = ArgumentCaptor.forClass(SearchRequest.class);
 
         service.searchRelevantIds("botas", "es");
@@ -132,7 +132,7 @@ class ProductSearchServiceTest {
     /** Un idioma que no está indexado no puede reventar la búsqueda: se cae al español. */
     @Test
     void anUnknownLanguageDoesNotBreakTheSearch() throws IOException {
-        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(respuesta(UUID.randomUUID()));
+        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(response(UUID.randomUUID()));
 
         assertThat(service.searchRelevantIds("botas", "eu")).isPresent();
         assertThat(service.searchRelevantIds("botas", null)).isPresent();
@@ -154,7 +154,7 @@ class ProductSearchServiceTest {
     /** Tamaños absurdos (0, negativos, 5.000) se acotan antes de llegar al buscador. */
     @Test
     void thePageSizeIsCapped() throws IOException {
-        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(respuesta());
+        when(client.search(any(SearchRequest.class), any(Class.class))).thenReturn(response());
         ArgumentCaptor<SearchRequest> captor = ArgumentCaptor.forClass(SearchRequest.class);
 
         service.searchTyped("botas", "es", -3, 5000);
@@ -216,7 +216,7 @@ class ProductSearchServiceTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static SearchResponse<Map> respuesta(UUID... ids) {
+    private static SearchResponse<Map> response(UUID... ids) {
         List<Hit<Map>> hits = java.util.Arrays.stream(ids)
                 .map(id -> new Hit.Builder<Map>().index("products-v2").id(id.toString()).build()).toList();
         HitsMetadata<Map> meta = new HitsMetadata.Builder<Map>().hits(hits)

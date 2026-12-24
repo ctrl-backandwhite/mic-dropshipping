@@ -218,7 +218,7 @@ public class CheckoutPreviewService {
                         .collect(Collectors.groupingBy(x -> x.getProduct().getId()));
         // Subtotal que admite descuento: sin las lineas cobradas a precio de mayoreo. Base del descuento
         // de referido, por la misma regla que deja el cupon fuera del mayoreo.
-        int subtotalRebajableUsdCents = 0;
+        int discountableSubtotalUsdCents = 0;
         List<PreviewLine> previewLines = new ArrayList<>();
         for (Line it : lines) {
             Integer unitCents = unitPriceUsdCents(it, unitsPerProduct, ladders);
@@ -236,13 +236,13 @@ public class CheckoutPreviewService {
             // descuente nada en vez de descontar sobre las demas. Mismo criterio que el cobro real
             // (OrderUseCaseImpl): si la vista previa y el cargo no contaran igual, se enseñaria un total
             // y se cobraria otro.
-            boolean mayoreo = it.productId() != null && pricingService.isWholesalePrice(
+            boolean wholesale = it.productId() != null && pricingService.isWholesalePrice(
                     ladders.getOrDefault(it.productId(), List.of()), unitsPerProduct.getOrDefault(it.productId(), qty));
-            if (!mayoreo) {
-                subtotalRebajableUsdCents = Math.addExact(subtotalRebajableUsdCents,
+            if (!wholesale) {
+                discountableSubtotalUsdCents = Math.addExact(discountableSubtotalUsdCents,
                         Math.multiplyExact(unitCents, qty));
             }
-            if (it.productId() != null && !mayoreo) {
+            if (it.productId() != null && !wholesale) {
                 grossByProduct.merge(it.productId(), lineGross, Integer::sum);
                 marginByProduct.merge(it.productId(), marginUsdCents(it, qty, unitsPerProduct, ladders), Integer::sum);
             }
@@ -271,7 +271,7 @@ public class CheckoutPreviewService {
         // Descuento de referido del COMPRADOR (10% del subtotal de producto) si tiene atribución de
         // afiliado viva y NO es su propio código. Mismo cálculo que el pedido (ReferralProgram),
         // para que el total mostrado coincida al céntimo con lo que se cobra. Anónimo → sin descuento.
-        int discountUsdCents = (int) referralProgram.referralDiscountCents(userId, subtotalRebajableUsdCents);
+        int discountUsdCents = (int) referralProgram.referralDiscountCents(userId, discountableSubtotalUsdCents);
         // El cupón compite con el descuento de referido y con la rebaja que el producto ya trae: se
         // queda el MAYOR, nunca la suma. El subtotal aquí ya viene con la rebaja automática aplicada,
         // así que el cupón se mide sobre el importe SIN rebajar para que la comparación sea justa.
@@ -323,11 +323,11 @@ public class CheckoutPreviewService {
         // se conoce (cupón o referido), sin restar la bolsa del arancel, igual que el cobro.
         ProductSubsidyService.Bags bags = productSubsidyService.bagsFor(unitsOfLines(items));
         int discountedOrderValue = discountedSubtotalUsdCents;
-        ShippingQuote ofrecible = ShippingOptionResolver.without(quote, checkoutTotalsService
+        ShippingQuote offerable = ShippingOptionResolver.without(quote, checkoutTotalsService
                 .optionsNotAcceptingValuePerParcel(quote, country, customsLines, discountUsdCents));
         // Una combinada pedida que la cotización no ofrece se rechaza, igual que en el cobro: nunca se cae a otra.
-        ShippingOptionResolver.requireRequestedCombination(ofrecible, shippingOptionCode);
-        ShippingOption shippingOption = ShippingOptionResolver.resolve(ofrecible, shippingOptionCode, shippingCarrier);
+        ShippingOptionResolver.requireRequestedCombination(offerable, shippingOptionCode);
+        ShippingOption shippingOption = ShippingOptionResolver.resolve(offerable, shippingOptionCode, shippingCarrier);
         int shippingBaseUsdCents = quote.supported()
                 ? (shippingOption != null ? shippingOption.amountUsdCents() : quote.amountUsdCents())
                 : 0;
@@ -342,27 +342,27 @@ public class CheckoutPreviewService {
         // que el desglose mostrado coincida al céntimo con el pedido. Con el MISMO reparto en bultos que el
         // cobro y la emisión, incluido el tope de valor declarado: si un bulto con su porte y sus derechos
         // llegara al tope del transportista se parte y se recotiza.
-        List<ShippingQuoteService.Line> lineasDeEnvio = lines.stream()
+        List<ShippingQuoteService.Line> shippingLines = lines.stream()
                 .map(i -> new ShippingQuoteService.Line(i.productId(), i.variantId(), i.quantity(),
                         valuePerLine.getOrDefault(i, 0)))
                 .toList();
-        boolean envioDividido = shippingOption != null && shippingOption.isMixed();
+        boolean splitShipping = shippingOption != null && shippingOption.isMixed();
         CheckoutTotalsService.WithLimit withCap = checkoutTotalsService.computeWithCap(country, region,
                 discountedSubtotalUsdCents, discountUsdCents, shippingOption, shippingBaseUsdCents,
-                shippingQuoteService.parcelsOf(lineasDeEnvio, envioDividido), customsLines,
+                shippingQuoteService.parcelsOf(shippingLines, splitShipping), customsLines,
                 new CheckoutTotalsService.Subsidy(bags.shippingCents(), bags.dutyCents()),
                 // La opción cotizada: su transportista decide si el impuesto se cobra aquí, y su contrato
                 // si acepta este valor declarado.
                 shippingOption == null ? null : CheckoutTotalsService.Envio.de(shippingOption, discountedOrderValue),
-                parcels -> envioDividido
-                        ? shippingQuoteService.quoteSplitParcels(country, parcels, lineasDeEnvio)
-                        : shippingQuoteService.quoteParcels(country, parcels, lineasDeEnvio));
+                parcels -> splitShipping
+                        ? shippingQuoteService.quoteSplitParcels(country, parcels, shippingLines)
+                        : shippingQuoteService.quoteParcels(country, parcels, shippingLines));
         CheckoutTotalsService.CheckoutTotals totals = withCap.totals();
-        if (withCap.cotizacion() != null) {
-            quote = withOtherFamily(withCap.cotizacion(), quote, envioDividido);
+        if (withCap.quote() != null) {
+            quote = withOtherFamily(withCap.quote(), quote, splitShipping);
         }
-        if (withCap.opcion() != null) {
-            shippingOption = withCap.opcion();
+        if (withCap.option() != null) {
+            shippingOption = withCap.option();
         }
 
         // Importes en la moneda activa: cada componente convertido y REDONDEADO a 2 decimales; el total
@@ -538,8 +538,8 @@ public class CheckoutPreviewService {
      */
     private PricedAmount withTier(ProductEntity p, ProductVariantEntity v, Line it, Map<UUID, Integer> unitsPerProduct,
             Map<UUID, List<ProductPriceTierEntity>> ladders) {
-        int unidades = unitsPerProduct.getOrDefault(p.getId(), Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY));
-        return pricingService.priceFor(p, v, unidades, ladders.getOrDefault(p.getId(), List.of()));
+        int units = unitsPerProduct.getOrDefault(p.getId(), Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY));
+        return pricingService.priceFor(p, v, units, ladders.getOrDefault(p.getId(), List.of()));
     }
 
     private static BigDecimal usd(int cents) {
@@ -624,12 +624,12 @@ public class CheckoutPreviewService {
         if (ofOtherFamily.isEmpty()) {
             return newOne;
         }
-        List<ShippingOption> unidas = new java.util.ArrayList<>(newOne.options());
-        unidas.addAll(ofOtherFamily);
-        unidas.sort(java.util.Comparator.comparingInt(ShippingOption::amountUsdCents)
+        List<ShippingOption> joined = new java.util.ArrayList<>(newOne.options());
+        joined.addAll(ofOtherFamily);
+        joined.sort(java.util.Comparator.comparingInt(ShippingOption::amountUsdCents)
                 .thenComparingInt(ShippingOption::etaMaxDays).thenComparingInt(ShippingOption::etaMinDays));
         return new ShippingQuote(newOne.supported(), newOne.countryCode(), newOne.amountUsdCents(), newOne.carrier(),
-                newOne.serviceName(), newOne.etaMinDays(), newOne.etaMaxDays(), newOne.zone(), unidas,
+                newOne.serviceName(), newOne.etaMinDays(), newOne.etaMaxDays(), newOne.zone(), joined,
                 newOne.blockedReason());
     }
 }

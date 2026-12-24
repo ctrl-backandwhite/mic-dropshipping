@@ -59,7 +59,7 @@ public interface ShippingCarrier {
      * Solo entonces el enrutador le ofrece al comprador la combinación de dos de sus líneas: ofrecerla a quien
      * emite con un solo canal por pedido sería cobrar por una línea y enviar por otra.
      */
-    default boolean admiteEnvioDividido() {
+    default boolean allowsSplitShipment() {
         return false;
     }
 
@@ -80,7 +80,7 @@ public interface ShippingCarrier {
     ShippingQuote quote(String countryCode, ParcelSpec parcel);
 
     /** Lo que ese canal FACTURA por el bulto, en gramos: el peso real o el volumétrico, según su contrato. */
-    default int pesoFacturable(ParcelSpec parcel, String canal, String countryCode) {
+    default int billableWeight(ParcelSpec parcel, String channel, String countryCode) {
         return parcel.weightGrams();
     }
 

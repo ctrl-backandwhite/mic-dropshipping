@@ -152,8 +152,8 @@ public class ViewedProductsDigestService {
         if (outboundEmailRepository.existsByToAddressAndTemplateAndCreatedAtGreaterThanEqual(email, TEMPLATE, from)) {
             return false;
         }
-        List<UUID> visitados = viewRepository.findProductIdsByUserIdSince(userId, from, Limit.of(MAX_PRODUCTS));
-        if (visitados.isEmpty()) {
+        List<UUID> viewed = viewRepository.findProductIdsByUserIdSince(userId, from, Limit.of(MAX_PRODUCTS));
+        if (viewed.isEmpty()) {
             return false;
         }
         String lang = normalizeLang(user.getLanguage());
@@ -164,7 +164,7 @@ public class ViewedProductsDigestService {
         // Se lee por IDs con el mismo pipeline del catálogo, que descarta los que ya no están activos: un
         // producto retirado entre la visita y el envío simplemente no sale en la cuadrícula.
         List<ProductSummaryView> products = withCurrency(currency,
-                () -> storefrontRead.favorites(visitados, 0, MAX_PRODUCTS, lang).items());
+                () -> storefrontRead.favorites(viewed, 0, MAX_PRODUCTS, lang).items());
         if (products.isEmpty()) {
             return false;
         }
@@ -217,7 +217,7 @@ public class ViewedProductsDigestService {
             Map<String, String> attachedImages) {
         List<List<Map<String, Object>>> rows = new ArrayList<>();
         List<Map<String, Object>> fila = new ArrayList<>();
-        int indice = 0;
+        int index = 0;
         for (ProductSummaryView p : products) {
             Map<String, Object> cell = new HashMap<>();
             cell.put("title", p.title());
@@ -225,12 +225,12 @@ public class ViewedProductsDigestService {
             cell.put("url", storefrontBaseUrl + "/catalog/" + p.slug());
             String image = p.mainImage();
             if (image != null && !image.isBlank()) {
-                String cid = CID_PREFIX + indice;
+                String cid = CID_PREFIX + index;
                 attachedImages.put(cid, image);
                 cell.put("image", "cid:" + cid);
             }
             fila.add(cell);
-            indice++;
+            index++;
             if (fila.size() == COLUMNS) {
                 rows.add(fila);
                 fila = new ArrayList<>();

@@ -112,7 +112,7 @@ class FourPxSignatureTest {
 
     @Test
     void a_correct_envelope_with_a_list_has_data() {
-        FourPxResponse r = sobre("""
+        FourPxResponse r = envelope("""
                 {"result":"1","msg":"System processing succeeded","data":[{"logistics_product_code":"QC"}]}""");
 
         assertThat(r.ok()).isTrue();
@@ -130,7 +130,7 @@ class FourPxSignatureTest {
      */
     @Test
     void not_found_is_not_an_error_but_a_success_with_an_empty_list() {
-        FourPxResponse r = sobre("""
+        FourPxResponse r = envelope("""
                 {"data":[],"msg":"System processing succeeded","result":"1"}""");
 
         assertThat(r.ok()).as("4PX dice que la operación fue bien").isTrue();
@@ -139,22 +139,22 @@ class FourPxSignatureTest {
 
     @Test
     void an_object_without_fields_also_counts_as_no_data() {
-        assertThat(sobre("{\"result\":\"1\",\"data\":{}}").hasData()).isFalse();
-        assertThat(sobre("{\"result\":\"1\",\"data\":{\"a\":1}}").hasData()).isTrue();
+        assertThat(envelope("{\"result\":\"1\",\"data\":{}}").hasData()).isFalse();
+        assertThat(envelope("{\"result\":\"1\",\"data\":{\"a\":1}}").hasData()).isTrue();
     }
 
     @Test
     void missing_or_null_data_stays_a_missing_node_not_null() {
-        assertThat(sobre("{\"result\":\"1\"}").data().isMissingNode()).isTrue();
-        assertThat(sobre("{\"result\":\"1\",\"data\":null}").data().isMissingNode()).isTrue();
-        assertThat(sobre("{\"result\":\"1\",\"data\":\"  \"}").data().isMissingNode()).isTrue();
-        assertThat(sobre("{\"result\":\"1\"}").hasData()).isFalse();
+        assertThat(envelope("{\"result\":\"1\"}").data().isMissingNode()).isTrue();
+        assertThat(envelope("{\"result\":\"1\",\"data\":null}").data().isMissingNode()).isTrue();
+        assertThat(envelope("{\"result\":\"1\",\"data\":\"  \"}").data().isMissingNode()).isTrue();
+        assertThat(envelope("{\"result\":\"1\"}").hasData()).isFalse();
     }
 
     /** Varios ejemplos de su documentación devuelven {@code data} como cadena con JSON dentro. */
     @Test
     void data_that_is_a_string_with_json_inside_is_parsed() {
-        FourPxResponse r = sobre("""
+        FourPxResponse r = envelope("""
                 {"result":"1","data":"[{\\"4px_tracking_no\\":\\"500112999268\\"}]"}""");
 
         assertThat(r.data().isArray()).isTrue();
@@ -164,7 +164,7 @@ class FourPxSignatureTest {
 
     @Test
     void data_that_is_text_and_not_json_is_kept_as_is() {
-        FourPxResponse r = sobre("{\"result\":\"1\",\"data\":\"OK\"}");
+        FourPxResponse r = envelope("{\"result\":\"1\",\"data\":\"OK\"}");
 
         assertThat(r.data().asText()).isEqualTo("OK");
         assertThat(r.hasData()).isTrue();
@@ -172,7 +172,7 @@ class FourPxSignatureTest {
 
     @Test
     void the_error_detail_joins_the_envelope_msg_and_all_the_errors() {
-        FourPxResponse r = sobre("""
+        FourPxResponse r = envelope("""
                 {"result":"0","msg":"System processing failed","errors":[
                   {"error_code":"DS000007","error_msg":"Ref_no in processing","reference_code":"NX036-1-1"}]}""");
 
@@ -186,7 +186,7 @@ class FourPxSignatureTest {
     /** Un fallo de firma es NUESTRO: reintentarlo solo llena el log. */
     @Test
     void the_invalid_signature_is_permanent() {
-        FourPxResponse r = sobre("""
+        FourPxResponse r = envelope("""
                 {"result":"0","msg":"系统处理失败","errors":[{"error_code":"000012","error_msg":"签名验证错误"}]}""");
 
         assertThat(FourPxErrorCode.of(r)).isEqualTo(FourPxErrorCode.FIRMA_INVALIDA);
@@ -197,24 +197,26 @@ class FourPxSignatureTest {
     /** {@code DS000007} no es un fallo, es un «ya va»: rendirse aquí deja el envío sin crear. */
     @Test
     void in_process_is_transient() {
-        FourPxResponse r = sobre("{\"result\":\"0\",\"errors\":[{\"error_code\":\"DS000007\"}]}");
+        FourPxResponse r = envelope("{\"result\":\"0\",\"errors\":[{\"error_code\":\"DS000007\"}]}");
 
         assertThat(FourPxErrorCode.failure("ds.xms.order.create", r).isPermanent()).isFalse();
     }
 
     @Test
     void the_rate_limit_is_transient() {
-        FourPxResponse r = sobre("{\"result\":\"0\",\"errors\":[{\"error_code\":\"DS000006\"}]}");
+        FourPxResponse r = envelope("{\"result\":\"0\",\"errors\":[{\"error_code\":\"DS000006\"}]}");
 
         assertThat(FourPxErrorCode.failure("tr.order.tracking.get", r).kind()).isEqualTo(Kind.TRANSIENT);
     }
 
     @Test
     void invalid_data_is_permanent() {
-        assertThat(FourPxErrorCode.failure("x", sobre("{\"result\":\"0\",\"errors\":[{\"error_code\":\"DS000004\"}]}"))
-                .isPermanent()).isTrue();
-        assertThat(FourPxErrorCode.failure("x", sobre("{\"result\":\"0\",\"errors\":[{\"error_code\":\"DS000017\"}]}"))
-                .isPermanent()).isTrue();
+        assertThat(FourPxErrorCode
+                .failure("x", envelope("{\"result\":\"0\",\"errors\":[{\"error_code\":\"DS000004\"}]}")).isPermanent())
+                .isTrue();
+        assertThat(FourPxErrorCode
+                .failure("x", envelope("{\"result\":\"0\",\"errors\":[{\"error_code\":\"DS000017\"}]}")).isPermanent())
+                .isTrue();
     }
 
     /**
@@ -223,7 +225,7 @@ class FourPxSignatureTest {
      */
     @Test
     void an_unknown_code_is_treated_as_transient() {
-        FourPxResponse r = sobre("{\"result\":\"0\",\"errors\":[{\"error_code\":\"DS099999\"}]}");
+        FourPxResponse r = envelope("{\"result\":\"0\",\"errors\":[{\"error_code\":\"DS099999\"}]}");
 
         assertThat(FourPxErrorCode.of(r)).isNull();
         assertThat(FourPxErrorCode.failure("x", r).kind()).isEqualTo(Kind.TRANSIENT);
@@ -233,14 +235,14 @@ class FourPxSignatureTest {
     /** Los errores del gateway no siempre vienen en {@code errors[]}: a veces solo están en el msg. */
     @Test
     void a_code_that_only_appears_in_the_msg_is_also_recognized() {
-        FourPxResponse r = sobre("{\"result\":\"0\",\"msg\":\"error 000012 签名验证错误\"}");
+        FourPxResponse r = envelope("{\"result\":\"0\",\"msg\":\"error 000012 签名验证错误\"}");
 
         assertThat(FourPxErrorCode.of(r)).isEqualTo(FourPxErrorCode.FIRMA_INVALIDA);
     }
 
     @Test
     void a_rejection_without_reason_does_not_crash_when_humanized() {
-        FourPxResponse r = sobre("{\"result\":\"0\"}");
+        FourPxResponse r = envelope("{\"result\":\"0\"}");
 
         assertThat(r.errorCode()).isEmpty();
         assertThat(r.errorDetail()).isEmpty();
@@ -250,14 +252,14 @@ class FourPxSignatureTest {
     /** El mensaje del fallo lleva la operación, la explicación en español y el literal de 4PX detrás. */
     @Test
     void the_failure_message_names_the_operation_and_keeps_the_4px_text() {
-        FourPxResponse r = sobre("""
+        FourPxResponse r = envelope("""
                 {"result":"0","msg":"系统处理失败","errors":[{"error_code":"000012","error_msg":"签名验证错误"}]}""");
 
         assertThat(FourPxErrorCode.failure("ds.xms.label.get", r).getMessage()).startsWith("4PX ds.xms.label.get: ")
                 .contains("签名验证错误");
     }
 
-    private static FourPxResponse sobre(String json) {
+    private static FourPxResponse envelope(String json) {
         try {
             JsonNode node = JSON.readTree(json);
             return FourPxResponse.of(node, JSON);

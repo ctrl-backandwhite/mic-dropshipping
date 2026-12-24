@@ -54,7 +54,7 @@ class SharedDeclarationTest {
                 null, null, null, shared(), null);
     }
 
-    private UUID producto(String tariffLine, String brand, String origen, int grams) {
+    private UUID product(String tariffLine, String brand, String origen, int grams) {
         UUID id = UUID.randomUUID();
         ProductEntity p = new ProductEntity();
         p.setId(id);
@@ -66,7 +66,7 @@ class SharedDeclarationTest {
         return id;
     }
 
-    private OrderItem linea(UUID productId, int quantity, int unitCents, String en, String zh) {
+    private OrderItem line(UUID productId, int quantity, int unitCents, String en, String zh) {
         OrderItem it = new OrderItem();
         it.setProductId(productId);
         it.setQuantity(quantity);
@@ -77,26 +77,26 @@ class SharedDeclarationTest {
         return it;
     }
 
-    private Order pedido(OrderItem... lineas) {
+    private Order pedido(OrderItem... lines) {
         Order o = new Order();
         o.setOrderNumber("NX-DEC");
         o.setCurrency("USD");
         o.setShippingCountry("ES");
-        o.setItems(new ArrayList<>(List.of(lineas)));
+        o.setItems(new ArrayList<>(List.of(lines)));
         return o;
     }
 
     @Test
     void whatYunExpressDeclaresComesFromTheCommonSourceFieldByField() {
-        UUID tShirt = producto("6109.10.00", "Zilla", "CN", 300);
-        Order o = pedido(linea(tShirt, 2, 1500, "Cotton t-shirt", "棉质T恤"));
+        UUID tShirt = product("6109.10.00", "Zilla", "CN", 300);
+        Order o = pedido(line(tShirt, 2, 1500, "Cotton t-shirt", "棉质T恤"));
 
-        List<OrderDeclaration.Linea> comunes = shared().lineasDe(o);
-        List<ParcelDeclaration> deYunExpress = yunExpress().declaredParcels(o);
+        List<OrderDeclaration.Linea> shared = shared().linesOf(o);
+        List<ParcelDeclaration> fromYunExpress = yunExpress().declaredParcels(o);
 
-        assertThat(deYunExpress).hasSameSizeAs(comunes);
-        ParcelDeclaration y = deYunExpress.getFirst();
-        OrderDeclaration.Linea c = comunes.getFirst();
+        assertThat(fromYunExpress).hasSameSizeAs(shared);
+        ParcelDeclaration y = fromYunExpress.getFirst();
+        OrderDeclaration.Linea c = shared.getFirst();
         assertThat(y.eName()).isEqualTo(c.nameEn());
         assertThat(y.cName()).isEqualTo(c.localName());
         assertThat(y.hsCode()).isEqualTo(c.tariffLine());
@@ -114,12 +114,12 @@ class SharedDeclarationTest {
      */
     @Test
     void groupingIntoLinesIsTheSameThroughBothPaths() {
-        UUID tShirt = producto("6109.10.00", "Zilla", "CN", 300);
-        UUID anotherEqual = producto("6109.10.00", "Zilla", "CN", 320);
-        Order o = pedido(linea(tShirt, 1, 1500, "Cotton t-shirt", "棉质T恤"),
-                linea(anotherEqual, 1, 1700, "Cotton t-shirt", "棉质T恤"));
+        UUID tShirt = product("6109.10.00", "Zilla", "CN", 300);
+        UUID anotherEqual = product("6109.10.00", "Zilla", "CN", 320);
+        Order o = pedido(line(tShirt, 1, 1500, "Cotton t-shirt", "棉质T恤"),
+                line(anotherEqual, 1, 1700, "Cotton t-shirt", "棉质T恤"));
 
-        assertThat(shared().lineasDe(o)).hasSize(1);
+        assertThat(shared().linesOf(o)).hasSize(1);
         assertThat(yunExpress().declaredParcels(o)).hasSize(1);
     }
 
@@ -129,12 +129,12 @@ class SharedDeclarationTest {
      */
     @Test
     void mergingAddsUpTheQuantityAndLeavesTheTotalValueUnchanged() {
-        UUID tShirt = producto("6109.10.00", null, "CN", 300);
-        UUID anotherEqual = producto("6109.10.00", null, "CN", 300);
-        Order o = pedido(linea(tShirt, 1, 1500, "Cotton t-shirt", "棉质T恤"),
-                linea(anotherEqual, 1, 1700, "Cotton t-shirt", "棉质T恤"));
+        UUID tShirt = product("6109.10.00", null, "CN", 300);
+        UUID anotherEqual = product("6109.10.00", null, "CN", 300);
+        Order o = pedido(line(tShirt, 1, 1500, "Cotton t-shirt", "棉质T恤"),
+                line(anotherEqual, 1, 1700, "Cotton t-shirt", "棉质T恤"));
 
-        OrderDeclaration.Linea merged = shared().lineasDe(o).getFirst();
+        OrderDeclaration.Linea merged = shared().linesOf(o).getFirst();
 
         assertThat(merged.quantity()).isEqualTo(2);
         // 15,00 + 17,00 = 32,00, promediado a 16,00 por unidad
@@ -145,23 +145,23 @@ class SharedDeclarationTest {
     /** Lo que falta se decide con el mismo criterio por los dos caminos. */
     @Test
     void customsGapsAreTheSameThroughBothPaths() {
-        UUID sinPartida = producto(null, null, "CN", 300);
-        Order o = pedido(linea(sinPartida, 1, 1500, "Cotton t-shirt", "棉质T恤"));
+        UUID withoutHsCode = product(null, null, "CN", 300);
+        Order o = pedido(line(withoutHsCode, 1, 1500, "Cotton t-shirt", "棉质T恤"));
 
-        List<String> comunes = shared().customsGaps(shared().lineasDe(o));
+        List<String> shared = shared().customsGaps(shared().linesOf(o));
         YunExpressFulfillmentService yun = yunExpress();
 
-        assertThat(comunes).isNotEmpty();
-        assertThat(yun.customsGaps(yun.declaredParcels(o))).isEqualTo(comunes);
+        assertThat(shared).isNotEmpty();
+        assertThat(yun.customsGaps(yun.declaredParcels(o))).isEqualTo(shared);
     }
 
     /** El reparto en unidades también es común: cada unidad recuerda de qué línea del pedido salió. */
     @Test
     void physicalUnitsComeFromTheCommonSource() {
-        UUID tShirt = producto("6109.10.00", null, "CN", 400);
-        Order o = pedido(linea(tShirt, 3, 1500, "Cotton t-shirt", "棉质T恤"));
+        UUID tShirt = product("6109.10.00", null, "CN", 400);
+        Order o = pedido(line(tShirt, 3, 1500, "Cotton t-shirt", "棉质T恤"));
 
-        assertThat(shared().unidadesDe(o)).hasSize(3).allSatisfy(u -> assertThat(u.weightGrams()).isEqualTo(400))
+        assertThat(shared().unitsOf(o)).hasSize(3).allSatisfy(u -> assertThat(u.weightGrams()).isEqualTo(400))
                 .allSatisfy(u -> assertThat(u.lineIndex()).isZero());
     }
 }

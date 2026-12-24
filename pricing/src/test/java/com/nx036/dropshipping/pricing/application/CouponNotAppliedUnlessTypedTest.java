@@ -55,8 +55,8 @@ class CouponNotAppliedUnlessTypedTest {
         });
     }
 
-    private static AdminPromotionDtoIn peticion(String codigo, String kind) {
-        return AdminPromotionDtoIn.builder().name("Promo").code(codigo).kind(kind).scope("ALL")
+    private static AdminPromotionDtoIn request(String codeText, String kind) {
+        return AdminPromotionDtoIn.builder().name("Promo").code(codeText).kind(kind).scope("ALL")
                 .percentOff(new BigDecimal("20")).build();
     }
 
@@ -78,35 +78,35 @@ class CouponNotAppliedUnlessTypedTest {
     @Test
     @DisplayName("al guardar, un código fuerza kind COUPON aunque llegue SEASONAL")
     void validateNormalizesToACoupon() {
-        assertThat(admin.create(peticion("verano", "SEASONAL")).getKind()).isEqualTo(PromotionKind.COUPON);
-        assertThat(admin.create(peticion("verano2", null)).getKind()).isEqualTo(PromotionKind.COUPON);
+        assertThat(admin.create(request("verano", "SEASONAL")).getKind()).isEqualTo(PromotionKind.COUPON);
+        assertThat(admin.create(request("verano2", null)).getKind()).isEqualTo(PromotionKind.COUPON);
     }
 
     @Test
     @DisplayName("al guardar, un código respeta REFERRAL")
     void keepsReferral() {
-        assertThat(admin.create(peticion("amigo", "REFERRAL")).getKind()).isEqualTo(PromotionKind.REFERRAL);
+        assertThat(admin.create(request("amigo", "REFERRAL")).getKind()).isEqualTo(PromotionKind.REFERRAL);
     }
 
     @Test
     @DisplayName("sin código, un kind no automático se rechaza con BR001")
     void couponIsNotValidWithoutCode() {
-        assertThatThrownBy(() -> admin.create(peticion(null, "COUPON"))).isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> admin.create(peticion("  ", "REFERRAL"))).isInstanceOf(BusinessException.class);
-        assertThat(admin.create(peticion(null, "FLASH")).getKind()).isEqualTo(PromotionKind.FLASH);
+        assertThatThrownBy(() -> admin.create(request(null, "COUPON"))).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> admin.create(request("  ", "REFERRAL"))).isInstanceOf(BusinessException.class);
+        assertThat(admin.create(request(null, "FLASH")).getKind()).isEqualTo(PromotionKind.FLASH);
     }
 
     @Test
     @DisplayName("la audiencia en blanco es BOTH, una conocida se guarda y una desconocida se rechaza")
-    void audiencia() {
-        AdminPromotionDtoIn sin = peticion(null, "SEASONAL");
-        assertThat(admin.create(sin).getAudience()).isEqualTo(PromotionAudience.BOTH);
+    void audience() {
+        AdminPromotionDtoIn without = request(null, "SEASONAL");
+        assertThat(admin.create(without).getAudience()).isEqualTo(PromotionAudience.BOTH);
 
-        AdminPromotionDtoIn app = peticion(null, "SEASONAL");
+        AdminPromotionDtoIn app = request(null, "SEASONAL");
         app.setAudience(" app ");
         assertThat(admin.create(app).getAudience()).isEqualTo(PromotionAudience.APP);
 
-        AdminPromotionDtoIn weird = peticion(null, "SEASONAL");
+        AdminPromotionDtoIn weird = request(null, "SEASONAL");
         weird.setAudience("TV");
         assertThatThrownBy(() -> admin.create(weird)).isInstanceOf(BusinessException.class);
     }
@@ -118,7 +118,7 @@ class CouponNotAppliedUnlessTypedTest {
                 .kind(PromotionKind.SEASONAL).scope(PromotionScope.ALL).percentOff(BigDecimal.TEN)
                 .audience(PromotionAudience.WEB).active(true).createdAt(Instant.now()).build();
         when(promotionRepository.findById(existing.getId())).thenReturn(java.util.Optional.of(existing));
-        AdminPromotionDtoIn req = peticion(null, "SEASONAL");
+        AdminPromotionDtoIn req = request(null, "SEASONAL");
 
         req.setAudience("APP");
         assertThat(admin.update(existing.getId(), req).getAudience()).isEqualTo(PromotionAudience.APP);

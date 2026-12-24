@@ -71,7 +71,7 @@ public class ShippingQuoteService {
         List<ProductEntity> products = new ArrayList<>();
         ParcelAggregator parcel = aggregate(lines, products);
         List<ShippingCarrier.ParcelSpec> parcels = parcel.parcels(caps());
-        if (parcel.admiteDivision(caps())) {
+        if (parcel.allowsSplit(caps())) {
             // Carrito con mercancía con batería y sin ella: además del envío junto se ofrece el dividido.
             return router.quoteMixed(country, parcels, parcel.parcelsByClass(caps()), products);
         }
@@ -95,9 +95,9 @@ public class ShippingQuoteService {
      * Los bultos de un carrito para el plan que se cobra: el JUNTO de siempre o el DIVIDIDO por clase (primero
      * los generales, luego los de batería), que es el que emite la guía.
      */
-    public List<ShippingCarrier.ParcelSpec> parcelsOf(List<Line> lines, boolean dividido) {
+    public List<ShippingCarrier.ParcelSpec> parcelsOf(List<Line> lines, boolean split) {
         ParcelAggregator parcel = aggregate(lines, new ArrayList<>());
-        return dividido ? parcel.parcelsByClass(caps()).all() : parcel.parcels(caps());
+        return split ? parcel.parcelsByClass(caps()).all() : parcel.parcels(caps());
     }
 
     private List<ShippingCarrier.ParcelSpec> parcelsOf(List<Line> lines, List<ProductEntity> products) {

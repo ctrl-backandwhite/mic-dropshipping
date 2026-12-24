@@ -65,9 +65,9 @@ class Cov08AdminCatalogControllerTest {
                 mock(com.nx036.dropshipping.catalog.infrastructure.integration.storage.ImageMirrorService.class));
     }
 
-    private static BulkProductDtoIn producto(String titulo) {
+    private static BulkProductDtoIn product(String title) {
         BulkProductDtoIn dto = new BulkProductDtoIn();
-        dto.setTitleEs(titulo);
+        dto.setTitleEs(title);
         dto.setCategorySlug("moda-mujer");
         return dto;
     }
@@ -86,7 +86,7 @@ class Cov08AdminCatalogControllerTest {
     }
 
     /** Una página del volcado con las filas dadas, diciendo si detrás queda alguna más. */
-    private static ProductExportBatch lote(boolean hayMas, BulkProductDtoIn... rows) {
+    private static ProductExportBatch batch(boolean hayMas, BulkProductDtoIn... rows) {
         return new ProductExportBatch(List.of(rows), hayMas);
     }
 
@@ -102,7 +102,7 @@ class Cov08AdminCatalogControllerTest {
     @Test
     void theExportEmitsOneProductPerLine() throws IOException {
         when(catalogUseCase.exportPage(eq(0), eq(200), any()))
-                .thenReturn(lote(false, producto("Camiseta"), producto("Gorra")));
+                .thenReturn(batch(false, product("Camiseta"), product("Gorra")));
 
         String ndjson = export(200);
 
@@ -113,7 +113,7 @@ class Cov08AdminCatalogControllerTest {
     @Test
     void theExportPassesTheCertificationFilterToTheUseCase() throws IOException {
         // Si el filtro se quedara en el controlador, el panel diría «solo certificados» y bajaría todo.
-        when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(lote(false, producto("Camiseta")));
+        when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(batch(false, product("Camiseta")));
 
         String ndjson = export(200, true);
 
@@ -124,7 +124,7 @@ class Cov08AdminCatalogControllerTest {
     @Test
     void withoutCertificationFilterTheWholeCatalogIsRequested() throws IOException {
         // «Todos» tiene que viajar como nulo y no como false: false son solo los NO certificados.
-        when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(lote(false, producto("Camiseta")));
+        when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(batch(false, product("Camiseta")));
 
         export(200);
 
@@ -139,7 +139,7 @@ class Cov08AdminCatalogControllerTest {
      */
     @Test
     void theExportIsBoundedByTheSameFiltersAsTheList() throws IOException {
-        when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(lote(false));
+        when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(batch(false));
         UUID category = UUID.randomUUID();
 
         controller
@@ -162,7 +162,7 @@ class Cov08AdminCatalogControllerTest {
     /** El rango de fechas del panel llega como día ISO y sale como instante; el superior, EXCLUSIVO. */
     @Test
     void theDateRangeIsTranslatedToInstantsWithExclusiveUpperBound() throws IOException {
-        when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(lote(false));
+        when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(batch(false));
 
         controller.exportProductsNdjson(200, "2026-08-17", "2026-09-17", null, null, null, null, null, null, null, null,
                 null).getBody().writeTo(new ByteArrayOutputStream());
@@ -176,8 +176,8 @@ class Cov08AdminCatalogControllerTest {
     void theExportKeepsChainingPagesUntilNoneIsLeft() throws IOException {
         // Es lo que permite exportar catálogos enteros con memoria acotada: se vuelca página a página y se
         // sigue mientras el caso de uso diga que detrás queda algo.
-        when(catalogUseCase.exportPage(eq(0), eq(2), any())).thenReturn(lote(true, producto("A"), producto("B")));
-        when(catalogUseCase.exportPage(eq(1), eq(2), any())).thenReturn(lote(false, producto("C")));
+        when(catalogUseCase.exportPage(eq(0), eq(2), any())).thenReturn(batch(true, product("A"), product("B")));
+        when(catalogUseCase.exportPage(eq(1), eq(2), any())).thenReturn(batch(false, product("C")));
 
         assertThat(export(2).lines()).hasSize(3);
 
@@ -188,7 +188,7 @@ class Cov08AdminCatalogControllerTest {
     @Test
     void theExportEndsWhenTheUseCaseSaysNothingIsLeft() throws IOException {
         // Sin esa condición el bucle pediría páginas vacías para siempre.
-        when(catalogUseCase.exportPage(anyInt(), eq(5), any())).thenReturn(lote(false, producto("Único")));
+        when(catalogUseCase.exportPage(anyInt(), eq(5), any())).thenReturn(batch(false, product("Único")));
 
         export(5);
 
@@ -197,7 +197,7 @@ class Cov08AdminCatalogControllerTest {
 
     @Test
     void anEmptyCatalogProducesAnEmptyExport() throws IOException {
-        when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(lote(false));
+        when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(batch(false));
 
         assertThat(export(200)).isEmpty();
     }
@@ -206,7 +206,7 @@ class Cov08AdminCatalogControllerTest {
     void theBatchSizeIsBoundedToAReasonableRange() throws IOException {
         // Un 0 dejaría el bucle sin avanzar y un valor enorme se comería la memoria que precisamente se
         // quiere acotar.
-        when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(lote(false));
+        when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(batch(false));
 
         export(0);
         export(999_999);

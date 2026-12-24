@@ -60,10 +60,10 @@ class YunExpressWebhookHandshakeTest {
     @DisplayName("al saludo firmado se le devuelve su ack, y no se procesa como trazabilidad")
     void theHandshakeGetsTheAckBack() throws Exception {
         String ack = "f416227dac0a42989e17a6d8b22c93d2";
-        String body = sobre("{\"ack\":\"" + ack + "\"}");
+        String body = envelope("{\"ack\":\"" + ack + "\"}");
         String ts = "1786999735518";
 
-        ResponseEntity<String> res = controller.receive(ts, firma(ts, body), body);
+        ResponseEntity<String> res = controller.receive(ts, signature(ts, body), body);
 
         assertThat(res.getStatusCode().value()).isEqualTo(200);
         assertThat(res.getBody()).contains(ack);
@@ -73,7 +73,7 @@ class YunExpressWebhookHandshakeTest {
     @Test
     @DisplayName("un saludo SIN firma se rechaza igual que cualquier otra cosa sin firmar")
     void anUnsignedHandshakeIsRejected() throws Exception {
-        String body = sobre("{\"ack\":\"f416227dac0a42989e17a6d8b22c93d2\"}");
+        String body = envelope("{\"ack\":\"f416227dac0a42989e17a6d8b22c93d2\"}");
 
         ResponseEntity<String> res = controller.receive("1786999735518", null, body);
 
@@ -84,10 +84,10 @@ class YunExpressWebhookHandshakeTest {
     @Test
     @DisplayName("un aviso de trazabilidad normal se sigue procesando")
     void aNormalNotificationIsProcessed() throws Exception {
-        String body = sobre("{\"data_code\":\"tisPushData\",\"data\":{\"waybill_number\":\"YT240TEST103\"}}");
+        String body = envelope("{\"data_code\":\"tisPushData\",\"data\":{\"waybill_number\":\"YT240TEST103\"}}");
         String ts = "1786999735518";
 
-        ResponseEntity<String> res = controller.receive(ts, firma(ts, body), body);
+        ResponseEntity<String> res = controller.receive(ts, signature(ts, body), body);
 
         assertThat(res.getStatusCode().value()).isEqualTo(200);
         verify(fulfillment).applyYunExpressPush(body);
@@ -99,10 +99,10 @@ class YunExpressWebhookHandshakeTest {
         // Su documentación: «After receiving the data, the docking party returns the string "success".
         // OpenApi receives this message and considers the push successful.» Contestar otra cosa deja el
         // aviso por fallido y lo reintentan.
-        String body = sobre("{\"data_code\":\"tisPushData\",\"data\":{}}");
+        String body = envelope("{\"data_code\":\"tisPushData\",\"data\":{}}");
         String ts = "1786999735518";
 
-        ResponseEntity<String> res = controller.receive(ts, firma(ts, body), body);
+        ResponseEntity<String> res = controller.receive(ts, signature(ts, body), body);
 
         assertThat(res.getBody()).isEqualTo("success");
     }
@@ -110,21 +110,21 @@ class YunExpressWebhookHandshakeTest {
     /* ---------- Utilidades: se construye el sobre igual que lo construye YunExpress ---------- */
 
     /** {@code {"encrypt": base64(IV + AES-256-CBC(contenido))}}, con clave SHA-256 de la encrypt key. */
-    private static String sobre(String claro) throws Exception {
+    private static String envelope(String claro) throws Exception {
         byte[] key = MessageDigest.getInstance("SHA-256").digest(KEY.getBytes(StandardCharsets.UTF_8));
         byte[] iv = new byte[16];
         new SecureRandom().nextBytes(iv);
         Cipher c = Cipher.getInstance("AES/CBC/PKCS5Padding");
         c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new IvParameterSpec(iv));
         byte[] enc = c.doFinal(claro.getBytes(StandardCharsets.UTF_8));
-        byte[] todo = new byte[iv.length + enc.length];
-        System.arraycopy(iv, 0, todo, 0, iv.length);
-        System.arraycopy(enc, 0, todo, iv.length, enc.length);
-        return "{\"encrypt\":\"" + Base64.getEncoder().encodeToString(todo) + "\"}";
+        byte[] everything = new byte[iv.length + enc.length];
+        System.arraycopy(iv, 0, everything, 0, iv.length);
+        System.arraycopy(enc, 0, everything, iv.length, enc.length);
+        return "{\"encrypt\":\"" + Base64.getEncoder().encodeToString(everything) + "\"}";
     }
 
     /** {@code hex(SHA-256(timestamp + encryptKey + cuerpo))}, la firma que ellos envían. */
-    private static String firma(String timestamp, String body) throws Exception {
+    private static String signature(String timestamp, String body) throws Exception {
         MessageDigest md = MessageDigest.getInstance("SHA-256");
         return HexFormat.of().formatHex(md.digest((timestamp + KEY + body).getBytes(StandardCharsets.UTF_8)));
     }

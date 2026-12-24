@@ -17,9 +17,9 @@ public class GoogleSignInRejectedException extends AuthenticationException {
 
     private final ErrorCode codigo;
 
-    public GoogleSignInRejectedException(ErrorCode codigo) {
-        super(codigo.name());
-        this.codigo = codigo;
+    public GoogleSignInRejectedException(ErrorCode codeText) {
+        super(codeText.name());
+        this.codigo = codeText;
     }
 
     public ErrorCode getCodigo() {

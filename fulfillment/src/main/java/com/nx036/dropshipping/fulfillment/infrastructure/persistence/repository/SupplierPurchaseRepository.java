@@ -87,7 +87,7 @@ public interface SupplierPurchaseRepository extends JpaRepository<SupplierPurcha
               LEFT JOIN users d ON d.id = s.owner_user_id
              WHERE o.id IN (:pedidos) AND COALESCE(u.id, s.id) IS NOT NULL
             """, nativeQuery = true)
-    List<OrderBuyer> compradoresDe(@Param("pedidos") Collection<UUID> orders);
+    List<OrderBuyer> buyersOf(@Param("pedidos") Collection<UUID> orders);
 
     /**
      * La cola de EXPORTACIÓN: como la de trabajo, pero solo lo que aún no se ha volcado a un fichero

@@ -79,9 +79,9 @@ class ShippingOptionChoiceTest {
     // ------------------------------------------------------------------ por (transportista, código)
 
     private static ShippingQuote withTheSameCodeInTwoCarriers() {
-        List<ShippingOption> opciones = List.of(new ShippingOption("QC", "Standard", 500, 8, 15, "SEGUNDO"),
+        List<ShippingOption> options = List.of(new ShippingOption("QC", "Standard", 500, 8, 15, "SEGUNDO"),
                 new ShippingOption("QC", "Standard", 900, 5, 8, "YUNEXPRESS"));
-        return new ShippingQuote(true, "ES", 500, "X", "X", 5, 15, "EU", opciones);
+        return new ShippingQuote(true, "ES", 500, "X", "X", 5, 15, "EU", options);
     }
 
     @Test

@@ -79,7 +79,7 @@ public class DeepSeekTranslationProvider implements TranslationProvider {
             throw new IllegalStateException("Falta nexadrop.chat.api-key: no se puede traducir con DeepSeek");
         }
         try {
-            HttpResponse<String> reply = http.send(peticion(text, sourceLang, targetLang),
+            HttpResponse<String> reply = http.send(request(text, sourceLang, targetLang),
                     HttpResponse.BodyHandlers.ofString());
             if (reply.statusCode() / 100 != 2) {
                 throw new IllegalStateException(
@@ -95,7 +95,7 @@ public class DeepSeekTranslationProvider implements TranslationProvider {
         }
     }
 
-    private HttpRequest peticion(String text, String origen, String destination) {
+    private HttpRequest request(String text, String origen, String destination) {
         ObjectNode body = MAPPER.createObjectNode();
         body.put("model", model);
         // Temperatura 0: el mismo título tiene que traducirse igual en cada entorno y en cada pasada.
@@ -104,7 +104,7 @@ public class DeepSeekTranslationProvider implements TranslationProvider {
         ArrayNode messages = body.putArray("messages");
         ObjectNode system = messages.addObject();
         system.put("role", "system");
-        system.put("content", instruccion(origen, destination));
+        system.put("content", instruction(origen, destination));
         ObjectNode user = messages.addObject();
         user.put("role", "user");
         user.put("content", text);
@@ -119,7 +119,7 @@ public class DeepSeekTranslationProvider implements TranslationProvider {
      * saludar, a explicar sus decisiones o a envolver la respuesta en comillas, y todo eso acabaría
      * pintado tal cual en la ficha del producto.
      */
-    private String instruccion(String origen, String destination) {
+    private String instruction(String origen, String destination) {
         String originName = LANGUAGES.getOrDefault(origen, origen);
         String destinationName = LANGUAGES.getOrDefault(destination, destination);
         return """
@@ -138,8 +138,8 @@ public class DeepSeekTranslationProvider implements TranslationProvider {
     /** Visible para la prueba, igual que el parseo del asistente. */
     String extract(String body, String original) {
         try {
-            JsonNode raiz = MAPPER.readTree(body);
-            JsonNode content = raiz.path("choices").path(0).path("message").path("content");
+            JsonNode root = MAPPER.readTree(body);
+            JsonNode content = root.path("choices").path(0).path("message").path("content");
             if (content.isMissingNode() || content.asText("").isBlank()) {
                 throw new IllegalStateException("DeepSeek devolvió una traducción vacía");
             }

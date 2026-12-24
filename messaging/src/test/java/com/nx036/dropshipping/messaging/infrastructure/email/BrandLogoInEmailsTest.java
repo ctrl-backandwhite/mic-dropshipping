@@ -131,7 +131,7 @@ class BrandLogoInEmailsTest {
      */
     @Test
     void theUnsubscribePageHasTheSameBrandAsTheEmails() throws IOException {
-        String html = sinComentarios(Files.readString(UNSUBSCRIBE_PAGE, StandardCharsets.UTF_8));
+        String html = withoutComments(Files.readString(UNSUBSCRIBE_PAGE, StandardCharsets.UTF_8));
 
         assertThat(html).as("la página de baja no pinta el icono de la marca").contains("<svg");
         assertThat(html).as("la página de baja sigue con la caja de la letra «N»").doesNotContain(">N</div>");
@@ -230,7 +230,7 @@ class BrandLogoInEmailsTest {
      * venía la página menciona el color, y una búsqueda sobre el fichero entero no distingue entre
      * pintar algo de ese color y contar que ya no se pinta. Lo que se vigila es lo que se RENDERIZA.
      */
-    private static String sinComentarios(String html) {
+    private static String withoutComments(String html) {
         return html.replaceAll("(?s)<!--.*?-->", "");
     }
 

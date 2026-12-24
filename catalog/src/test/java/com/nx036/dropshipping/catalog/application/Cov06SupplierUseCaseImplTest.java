@@ -152,11 +152,11 @@ class Cov06SupplierUseCaseImplTest {
         when(supplierSearchService.pageFromIndex(null, null, null, 0, 20))
                 .thenReturn(Optional.of(new SupplierSearchService.IndexedPage(List.of(fila), 1)));
 
-        SupplierUseCase.SupplierPage pagina = useCase.pageAdmin(null, null, null, 0, 20);
+        SupplierUseCase.SupplierPage currentPage = useCase.pageAdmin(null, null, null, 0, 20);
 
-        assertThat(pagina.total()).isEqualTo(1);
-        assertThat(pagina.items().get(0).getProductCount()).isEqualTo(33);
-        assertThat(pagina.items().get(0).getResponseHours()).isEqualTo(4); // KPIs también sobre el índice
+        assertThat(currentPage.total()).isEqualTo(1);
+        assertThat(currentPage.items().get(0).getProductCount()).isEqualTo(33);
+        assertThat(currentPage.items().get(0).getResponseHours()).isEqualTo(4); // KPIs también sobre el índice
         verify(jpaSupplierRepository, never()).findAll(any(Pageable.class));
     }
 
@@ -170,9 +170,9 @@ class Cov06SupplierUseCaseImplTest {
         SupplierEntity entity = new SupplierEntity();
         UUID id = UUID.randomUUID();
         entity.setId(id);
-        Page<SupplierEntity> pagina = new PageImpl<>(List.of(entity),
+        Page<SupplierEntity> currentPage = new PageImpl<>(List.of(entity),
                 PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "createdAt")), 1);
-        when(jpaSupplierRepository.findAll(any(Pageable.class))).thenReturn(pagina);
+        when(jpaSupplierRepository.findAll(any(Pageable.class))).thenReturn(currentPage);
         when(supplierEntityMapper.toDomain(entity)).thenReturn(Supplier.builder().id(id).build());
         when(countQuery.getResultList()).thenReturn(List.<Object[]>of(new Object[]{id, 4L}));
 
@@ -205,12 +205,12 @@ class Cov06SupplierUseCaseImplTest {
         Supplier incoming = Supplier.builder().id(UUID.randomUUID()).name("Proveedor Nuevo").build();
         when(supplierRepository.save(any(Supplier.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Supplier creado = useCase.create(incoming);
+        Supplier created = useCase.create(incoming);
 
-        assertThat(creado.getId()).isNull();
-        assertThat(creado.getSource()).isEqualTo("manual");
-        assertThat(creado.getExternalId()).startsWith("manual-");
-        assertThat(creado.getCountry()).isEqualTo("CN");
+        assertThat(created.getId()).isNull();
+        assertThat(created.getSource()).isEqualTo("manual");
+        assertThat(created.getExternalId()).startsWith("manual-");
+        assertThat(created.getCountry()).isEqualTo("CN");
     }
 
     @Test
@@ -219,11 +219,11 @@ class Cov06SupplierUseCaseImplTest {
                 .build();
         when(supplierRepository.save(any(Supplier.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Supplier creado = useCase.create(incoming);
+        Supplier created = useCase.create(incoming);
 
-        assertThat(creado.getSource()).isEqualTo("1688");
-        assertThat(creado.getExternalId()).isEqualTo("ext-9");
-        assertThat(creado.getCountry()).isEqualTo("ES");
+        assertThat(created.getSource()).isEqualTo("1688");
+        assertThat(created.getExternalId()).isEqualTo("ext-9");
+        assertThat(created.getCountry()).isEqualTo("ES");
     }
 
     /* ------------------------------ edición ------------------------------ */

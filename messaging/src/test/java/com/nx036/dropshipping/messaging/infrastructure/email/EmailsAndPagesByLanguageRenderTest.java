@@ -60,7 +60,7 @@ class EmailsAndPagesByLanguageRenderTest {
         service.submit("Ana", "ana@example.com", "Mi pedido", "¿Dónde está?");
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
         verify(email).enqueue(eq("ana@example.com"), anyString(), eq("emails/contact-ack"), vars.capture());
-        return EmailTemplate.renderizar(motor, "emails/contact-ack", vars.getValue());
+        return EmailTemplate.render(motor, "emails/contact-ack", vars.getValue());
     }
 
     @ParameterizedTest

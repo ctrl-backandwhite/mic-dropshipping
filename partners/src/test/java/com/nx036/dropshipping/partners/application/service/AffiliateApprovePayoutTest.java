@@ -110,8 +110,8 @@ class AffiliateApprovePayoutTest {
     @Test
     void approvePayout_walletMethod_callsAdminTopupAndSetsWalletTxId() {
         AffiliatePayoutEntity p = payout("WALLET", "REQUESTED");
-        when(payoutRepo.bloquea(payoutId)).thenReturn(Optional.of(p));
-        when(affiliateRepo.bloquea(affiliateId)).thenReturn(Optional.of(affiliate()));
+        when(payoutRepo.lock(payoutId)).thenReturn(Optional.of(p));
+        when(affiliateRepo.lock(affiliateId)).thenReturn(Optional.of(affiliate()));
         List<AffiliateCommissionEntity> approved = approvedCommissions(6000);
         when(commissionRepo.findByPayoutIdAndStatus(payoutId, "APPROVED")).thenReturn(approved);
         WalletTransaction tx = new WalletTransaction();
@@ -134,8 +134,8 @@ class AffiliateApprovePayoutTest {
     @Test
     void approvePayout_bankMethodWithReference_marksPaidWithoutTouchingWallet() {
         AffiliatePayoutEntity p = payout("BANK", "REQUESTED");
-        when(payoutRepo.bloquea(payoutId)).thenReturn(Optional.of(p));
-        when(affiliateRepo.bloquea(affiliateId)).thenReturn(Optional.of(affiliate()));
+        when(payoutRepo.lock(payoutId)).thenReturn(Optional.of(p));
+        when(affiliateRepo.lock(affiliateId)).thenReturn(Optional.of(affiliate()));
         List<AffiliateCommissionEntity> approved = approvedCommissions(6000);
         when(commissionRepo.findByPayoutIdAndStatus(payoutId, "APPROVED")).thenReturn(approved);
         when(payoutRepo.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -154,7 +154,7 @@ class AffiliateApprovePayoutTest {
     @Test
     void approvePayout_alreadyPaid_isIdempotentAndDoesNotRepay() {
         AffiliatePayoutEntity p = payout("BANK", "PAID");
-        when(payoutRepo.bloquea(payoutId)).thenReturn(Optional.of(p));
+        when(payoutRepo.lock(payoutId)).thenReturn(Optional.of(p));
 
         AffiliatePayoutEntity result = service.approvePayout(payoutId, adminId, "REF-999");
 
@@ -162,7 +162,7 @@ class AffiliateApprovePayoutTest {
         assertThat(result.getStatus()).isEqualTo("PAID");
         verify(payoutRepo, never()).save(any());
         verify(walletUseCase, never()).adminTopup(any(), anyLong(), any(), any());
-        verify(affiliateRepo, never()).bloquea(any());
+        verify(affiliateRepo, never()).lock(any());
         verify(commissionRepo, never()).findByPayoutIdAndStatus(any(), any());
     }
 }

@@ -134,7 +134,7 @@ public class YunfulfillmentPackOrderService {
         if (!enabled) {
             return 0;
         }
-        int consultadas = 0;
+        int queried = 0;
         for (PackOrderRegistrationEntity r : repository
                 .findByStatusAndOutboundAtIsNull(PackOrderRegistrationStatus.REGISTERED)) {
             if (r.getOrderCode() == null || r.getOrderCode().isBlank()) {
@@ -142,13 +142,13 @@ public class YunfulfillmentPackOrderService {
             }
             try {
                 trackOrder(r);
-                consultadas++;
+                queried++;
             } catch (RuntimeException e) {
                 log.error("Yunfulfillment: error siguiendo la orden {} del pedido {}", r.getOrderCode(), r.getOrderId(),
                         e);
             }
         }
-        return consultadas;
+        return queried;
     }
 
     /**
@@ -176,10 +176,10 @@ public class YunfulfillmentPackOrderService {
         }
         WarehouseStatus anterior = reg.getWarehouseStatus();
         boolean departed = status.departedAt() != null || status.status() == WarehouseStatus.ENVIADA;
-        boolean reempaquetada = status.reempaquetadoEl() != null || departed;
+        boolean repacked = status.reempaquetadoEl() != null || departed;
 
         markArrivals(reg.getOrderId(), status.arrivals());
-        if (reempaquetada) {
+        if (repacked) {
             markRepacked(reg, status);
         }
 
@@ -189,7 +189,7 @@ public class YunfulfillmentPackOrderService {
         reg.setWarehouseFeeCnyCents(status.costeCnyCents());
         if (status.reempaquetadoEl() != null) {
             reg.setPackedAt(status.reempaquetadoEl());
-        } else if (reempaquetada && reg.getPackedAt() == null) {
+        } else if (repacked && reg.getPackedAt() == null) {
             reg.setPackedAt(status.departedAt() != null ? status.departedAt() : now);
         }
         reg.setCheckedAt(now);
@@ -303,9 +303,9 @@ public class YunfulfillmentPackOrderService {
 
     /** Órdenes que llevan más de {@value #SIN_RESPUESTA_HORAS} h sin que el almacén conteste a la consulta. */
     public List<PackOrderRegistrationEntity> withoutWarehouseReply() {
-        Instant limite = Instant.now().minus(Duration.ofHours(NO_REPLY_HOURS));
+        Instant limit = Instant.now().minus(Duration.ofHours(NO_REPLY_HOURS));
         return repository.findByStatusAndOutboundAtIsNull(PackOrderRegistrationStatus.REGISTERED).stream()
-                .filter(r -> r.getCheckFailingSince() != null && r.getCheckFailingSince().isBefore(limite)).toList();
+                .filter(r -> r.getCheckFailingSince() != null && r.getCheckFailingSince().isBefore(limit)).toList();
     }
 
     /** Órdenes con una incidencia abierta en el almacén. */
@@ -356,9 +356,9 @@ public class YunfulfillmentPackOrderService {
         int detected = 0;
         for (ReadyOrder r : ready) {
             for (ReadyGroup g : r.groups()) {
-                Clave clave = new Clave(r.order().getId(), g.group());
-                readyKeys.add(clave);
-                PackOrderRegistrationEntity reg = existing.get(clave);
+                Clave key = new Clave(r.order().getId(), g.group());
+                readyKeys.add(key);
+                PackOrderRegistrationEntity reg = existing.get(key);
                 try {
                     if (reg == null) {
                         detected += insertPending(r.order().getId(), g, now) ? 1 : 0;
@@ -514,15 +514,15 @@ public class YunfulfillmentPackOrderService {
         if (groups.isEmpty()) {
             throw new NotFoundException(FulfillmentErrorCode.PACK_ORDER_NOT_FOUND);
         }
-        List<PackOrderRegistrationEntity> cancelados = groups.stream()
+        List<PackOrderRegistrationEntity> cancelled = groups.stream()
                 .filter(r -> r.getStatus() == PackOrderRegistrationStatus.CANCELLED).toList();
-        if (cancelados.isEmpty()) {
+        if (cancelled.isEmpty()) {
             throw new BusinessException(ErrorCode.PACK_ORDER_NOT_PENDING)
                     .because("Solo se puede borrar un registro cancelado");
         }
-        repository.deleteAll(cancelados);
+        repository.deleteAll(cancelled);
         log.info("Yunfulfillment: borrado el registro cancelado del pedido {} ({} grupo(s))", orderId,
-                cancelados.size());
+                cancelled.size());
     }
 
     /** El registro más urgente del pedido (el de un grupo con fallo antes que el de uno ya enviado). */
@@ -566,7 +566,7 @@ public class YunfulfillmentPackOrderService {
     }
 
     /** Las guías YT de este pedido de almacén. */
-    private static Set<String> guiasOf(PackOrderRegistrationEntity reg) {
+    private static Set<String> waybillsOf(PackOrderRegistrationEntity reg) {
         Set<String> out = new HashSet<>();
         if (reg.getYtNumber() != null) {
             Arrays.stream(reg.getYtNumber().split(",")).map(String::trim).filter(t -> !t.isEmpty()).forEach(out::add);
@@ -757,7 +757,7 @@ public class YunfulfillmentPackOrderService {
         }
         // Se compara el CONJUNTO de guías, no el texto: el almacén las devuelve en el orden que quiere y con
         // varias YT por orden, «YT1,YT2» y «YT2,YT1» son la misma orden.
-        Set<String> waybills = guiasOf(reg);
+        Set<String> waybills = waybillsOf(reg);
         Optional<RemoteOrder> found = remote.stream()
                 .filter(o -> !o.discarded() && !waybills.isEmpty() && waybillsOfOrder(o).equals(waybills)).findFirst();
         if (found.isPresent()) {

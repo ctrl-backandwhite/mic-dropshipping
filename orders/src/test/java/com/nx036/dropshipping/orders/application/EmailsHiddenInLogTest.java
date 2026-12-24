@@ -30,14 +30,14 @@ class EmailsHiddenInLogTest {
                 .thenReturn(List.of(UserEntity.builder().email("ana.perez@ejemplo.com").passwordHash("h").build()));
         when(wallets.getOrCreate(any())).thenThrow(new IllegalStateException("sin base"));
         Logger record = (Logger) LoggerFactory.getLogger(WalletBootstrapListener.class);
-        ListAppender<ILoggingEvent> escrito = new ListAppender<>();
-        escrito.start();
-        record.addAppender(escrito);
+        ListAppender<ILoggingEvent> written = new ListAppender<>();
+        written.start();
+        record.addAppender(written);
 
         new WalletBootstrapListener(users, wallets).ensureWallets(null);
 
-        record.detachAppender(escrito);
-        assertThat(escrito.list).extracting(ILoggingEvent::getFormattedMessage)
+        record.detachAppender(written);
+        assertThat(written.list).extracting(ILoggingEvent::getFormattedMessage)
                 .anyMatch(m -> m.contains("a***@ejemplo.com")).noneMatch(m -> m.contains("ana.perez"));
     }
 }

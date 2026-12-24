@@ -117,7 +117,7 @@ class CatalogUseCaseImplTest {
     @Mock
     ProductReviewJpaRepositoryAdapter productReviewJpaRepositoryAdapter;
     @Mock
-    org.springframework.beans.factory.ObjectProvider<com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogoBusService> busCatalogo;
+    org.springframework.beans.factory.ObjectProvider<com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogBusPublisher> catalogBus;
     @Mock
     com.nx036.dropshipping.pricing.infrastructure.cache.CrossReplicaPriceInvalidation priceInvalidation;
 
@@ -267,7 +267,7 @@ class CatalogUseCaseImplTest {
         UUID foreign = UUID.randomUUID();
         ProductEntity p = ProductEntity.builder().build();
         p.setId(productId);
-        p.setImages(new java.util.ArrayList<>(List.of(imagen(one), imagen(dos), imagen(foreign))));
+        p.setImages(new java.util.ArrayList<>(List.of(image(one), image(dos), image(foreign))));
         when(productJpaRepository.findById(productId)).thenReturn(java.util.Optional.of(p));
 
         List<UUID> deleted = useCase.deleteProductImages(productId, List.of(one, dos));
@@ -284,7 +284,7 @@ class CatalogUseCaseImplTest {
         verify(productIndexer, never()).indexProduct(any());
     }
 
-    private static ProductImageEntity imagen(UUID id) {
+    private static ProductImageEntity image(UUID id) {
         ProductImageEntity img = ProductImageEntity.builder().build();
         img.setId(id);
         return img;
@@ -371,8 +371,8 @@ class CatalogUseCaseImplTest {
     void bulkUpdateSurcharge_marksTheCertifiedOnesInASingleStatement() {
         when(jdbcTemplate.update("UPDATE product SET surcharge_pct = ?, updated_at = now()", new BigDecimal("2.00")))
                 .thenReturn(3);
-        when(busCatalogo.getIfAvailable()).thenReturn(
-                mock(com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogoBusService.class));
+        when(catalogBus.getIfAvailable()).thenReturn(
+                mock(com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogBusPublisher.class));
 
         int n = useCase.bulkUpdateSurcharge(null, null, new BigDecimal("2.00"));
 
@@ -387,7 +387,7 @@ class CatalogUseCaseImplTest {
     void bulkUpdateSurcharge_withoutBusMarksNothing() {
         when(jdbcTemplate.update("UPDATE product SET surcharge_pct = ?, updated_at = now()", new BigDecimal("2.00")))
                 .thenReturn(3);
-        when(busCatalogo.getIfAvailable()).thenReturn(null);
+        when(catalogBus.getIfAvailable()).thenReturn(null);
 
         useCase.bulkUpdateSurcharge(null, null, new BigDecimal("2.00"));
 
@@ -413,7 +413,7 @@ class CatalogUseCaseImplTest {
         return p;
     }
 
-    private static ProductImageEntity porId(ProductEntity p, UUID id) {
+    private static ProductImageEntity byId(ProductEntity p, UUID id) {
         return p.getImages().stream().filter(i -> id.equals(i.getId())).findFirst().orElseThrow();
     }
 
@@ -435,18 +435,18 @@ class CatalogUseCaseImplTest {
 
         useCase.reorderProductImages(p.getId(), List.of(d3, d1, d2));
 
-        assertThat(porId(p, d3).getRole()).isEqualTo("DETAIL");
-        assertThat(porId(p, d1).getRole()).isEqualTo("DETAIL");
-        assertThat(porId(p, d2).getRole()).isEqualTo("DETAIL");
+        assertThat(byId(p, d3).getRole()).isEqualTo("DETAIL");
+        assertThat(byId(p, d1).getRole()).isEqualTo("DETAIL");
+        assertThat(byId(p, d2).getRole()).isEqualTo("DETAIL");
         // Las tres ocupan los MISMOS huecos de antes (2, 3 y 4), en el orden pedido.
-        assertThat(porId(p, d3).getPosition()).isEqualTo(2);
-        assertThat(porId(p, d1).getPosition()).isEqualTo(3);
-        assertThat(porId(p, d2).getPosition()).isEqualTo(4);
+        assertThat(byId(p, d3).getPosition()).isEqualTo(2);
+        assertThat(byId(p, d1).getPosition()).isEqualTo(3);
+        assertThat(byId(p, d2).getPosition()).isEqualTo(4);
         // Y el carrusel no se entera: ni papel ni posición.
-        assertThat(porId(p, principal).getRole()).isEqualTo("MAIN");
-        assertThat(porId(p, principal).getPosition()).isZero();
-        assertThat(porId(p, gallery).getRole()).isEqualTo("GALLERY");
-        assertThat(porId(p, gallery).getPosition()).isEqualTo(1);
+        assertThat(byId(p, principal).getRole()).isEqualTo("MAIN");
+        assertThat(byId(p, principal).getPosition()).isZero();
+        assertThat(byId(p, gallery).getRole()).isEqualTo("GALLERY");
+        assertThat(byId(p, gallery).getPosition()).isEqualTo(1);
     }
 
     /**
@@ -466,14 +466,14 @@ class CatalogUseCaseImplTest {
 
         useCase.reorderProductImages(p.getId(), List.of(gallery, principal));
 
-        assertThat(porId(p, gallery).getRole()).isEqualTo("MAIN");
-        assertThat(porId(p, gallery).getPosition()).isZero();
-        assertThat(porId(p, principal).getRole()).isEqualTo("GALLERY");
-        assertThat(porId(p, principal).getPosition()).isEqualTo(1);
-        assertThat(porId(p, d1).getRole()).isEqualTo("DETAIL");
-        assertThat(porId(p, d2).getRole()).isEqualTo("DETAIL");
-        assertThat(porId(p, d3).getRole()).isEqualTo("DETAIL");
-        assertThat(List.of(porId(p, d1).getPosition(), porId(p, d2).getPosition(), porId(p, d3).getPosition()))
+        assertThat(byId(p, gallery).getRole()).isEqualTo("MAIN");
+        assertThat(byId(p, gallery).getPosition()).isZero();
+        assertThat(byId(p, principal).getRole()).isEqualTo("GALLERY");
+        assertThat(byId(p, principal).getPosition()).isEqualTo(1);
+        assertThat(byId(p, d1).getRole()).isEqualTo("DETAIL");
+        assertThat(byId(p, d2).getRole()).isEqualTo("DETAIL");
+        assertThat(byId(p, d3).getRole()).isEqualTo("DETAIL");
+        assertThat(List.of(byId(p, d1).getPosition(), byId(p, d2).getPosition(), byId(p, d3).getPosition()))
                 .containsExactly(2, 3, 4);
     }
 
@@ -574,7 +574,7 @@ class CatalogUseCaseImplTest {
         when(productJpaRepository.findBySourceAndExternalId("1688", "OF-1")).thenReturn(Optional.empty());
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        ProductEntity saved = useCase.upsertProduct(peticion("OF-1", "石狮市橙亚成服装厂", null));
+        ProductEntity saved = useCase.upsertProduct(request("OF-1", "石狮市橙亚成服装厂", null));
 
         assertThat(saved.getBrand()).isEqualTo("Shishi Chengyacheng Garment Factory");
     }
@@ -589,7 +589,7 @@ class CatalogUseCaseImplTest {
         when(productJpaRepository.findBySourceAndExternalId("1688", "OF-2")).thenReturn(Optional.empty());
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        ProductEntity saved = useCase.upsertProduct(peticion("OF-2", "商丘市睢阳区时隅服装厂", null));
+        ProductEntity saved = useCase.upsertProduct(request("OF-2", "商丘市睢阳区时隅服装厂", null));
 
         assertThat(saved.getBrand()).isEqualTo("Shangqiu Suiyang Shiyu Garment Factory");
     }
@@ -612,7 +612,7 @@ class CatalogUseCaseImplTest {
         when(productJpaRepository.findBySourceAndExternalId("1688", "OF-3")).thenReturn(Optional.empty());
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        ProductEntity saved = useCase.upsertProduct(peticion("OF-3", "Yiwu Liyu Footwear Trading", null));
+        ProductEntity saved = useCase.upsertProduct(request("OF-3", "Yiwu Liyu Footwear Trading", null));
 
         assertThat(saved.getBrand()).isEqualTo("Yiwu Liyu Footwear Trading");
         verify(supplierRepository, never()).findByNameZh(any());
@@ -627,7 +627,7 @@ class CatalogUseCaseImplTest {
         when(productJpaRepository.findBySourceAndExternalId("1688", "OF-4")).thenReturn(Optional.empty());
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        ProductEntity saved = useCase.upsertProduct(peticion("OF-4", null,
+        ProductEntity saved = useCase.upsertProduct(request("OF-4", null,
                 List.of(new IngestVariantOption("颜色", 0, List.of(new IngestVariantValue("黑色", 0, null))),
                         new IngestVariantOption("尺码", 1, List.of(new IngestVariantValue("M", 0, null))),
                         new IngestVariantOption("材质成分", 2, List.of(new IngestVariantValue("棉", 0, null))))));
@@ -670,7 +670,7 @@ class CatalogUseCaseImplTest {
     }
 
     /** Una petición de alta mínima, con la marca y los ejes que interesan a cada prueba. */
-    private static IngestProductRequest peticion(String externalId, String brand, List<IngestVariantOption> options) {
+    private static IngestProductRequest request(String externalId, String brand, List<IngestVariantOption> options) {
         return new IngestProductRequest("1688", externalId, "Título", null, null, brand, 1, new BigDecimal("10.00"),
                 "CNY", 300, 0, null, null, 0, "https://detail.1688.com/offer/" + externalId + ".html", null, null,
                 List.of(), options, null, null);

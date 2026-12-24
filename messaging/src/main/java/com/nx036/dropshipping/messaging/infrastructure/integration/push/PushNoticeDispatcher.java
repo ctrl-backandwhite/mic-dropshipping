@@ -37,7 +37,7 @@ public class PushNoticeDispatcher {
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onNoticeAdded(NoticeCreated notice) {
-        if (!leInteresaElPush(notice)) {
+        if (!wantsPush(notice)) {
             return;
         }
         // El identificador y el tipo viajan como datos para que la aplicación pueda abrir el aviso
@@ -55,14 +55,14 @@ public class PushNoticeDispatcher {
             // Contrato con la app y la web: el pedido va en data.orderId del push y en payload.orderId del buzón.
             data.put("orderId", notice.orderId());
         }
-        sender.reparte(notice.userId(), notice.titulo(), notice.body(), data);
+        sender.allocate(notice.userId(), notice.title(), notice.body(), data);
     }
 
     /**
      * Si las preferencias de esa persona dejan que este aviso suene en el teléfono. Un usuario que ya no se
      * encuentra no se filtra: es preferible avisar de más a perder el aviso de un pedido.
      */
-    private boolean leInteresaElPush(NoticeCreated notice) {
+    private boolean wantsPush(NoticeCreated notice) {
         PushCategory category = PushCategory.ofType(notice.eventType());
         if (category == null) {
             return true;

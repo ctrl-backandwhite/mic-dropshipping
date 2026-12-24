@@ -111,8 +111,8 @@ class SurchargeOnTopOfDiscountTest {
     @DisplayName("con campaña viva, el recargo del tramo mueve el precio de ese tramo")
     void theTierSurchargeMovesItsPrice() {
         ProductEntity p = productFromTheSheet(new BigDecimal("8.600"));
-        List<ProductPriceTierEntity> withFifteen = List.of(tramo(p, 1, "20.00", null), tramo(p, 10, "20.00", "15.000"));
-        List<ProductPriceTierEntity> inheriting = List.of(tramo(p, 1, "20.00", null), tramo(p, 10, "20.00", null));
+        List<ProductPriceTierEntity> withFifteen = List.of(tier(p, 1, "20.00", null), tier(p, 10, "20.00", "15.000"));
+        List<ProductPriceTierEntity> inheriting = List.of(tier(p, 1, "20.00", null), tier(p, 10, "20.00", null));
 
         BigDecimal quince = withCampaign.priceFor(p, p.getVariants().get(0), 10, withFifteen).displayAmount();
         BigDecimal inherited = withCampaign.priceFor(p, p.getVariants().get(0), 10, inheriting).displayAmount();
@@ -257,7 +257,7 @@ class SurchargeOnTopOfDiscountTest {
         return p;
     }
 
-    private static ProductPriceTierEntity tramo(ProductEntity p, int minQty, String unitPrice, String surchargePct) {
+    private static ProductPriceTierEntity tier(ProductEntity p, int minQty, String unitPrice, String surchargePct) {
         return ProductPriceTierEntity.builder().product(p).minQty(minQty).unitPrice(new BigDecimal(unitPrice))
                 .surchargePct(surchargePct != null ? new BigDecimal(surchargePct) : null).build();
     }

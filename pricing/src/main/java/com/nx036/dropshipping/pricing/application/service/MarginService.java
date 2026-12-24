@@ -287,7 +287,7 @@ public class MarginService {
     private synchronized void refresh() {
         // Se carga PRIMERO y se sustituye después: entre el vaciado y la carga había una ventana —un viaje
         // a la base de datos— en la que el catálogo no tenía ninguna regla y se tarificaba a coste.
-        List<PriceRuleEntity> recargadas = List.copyOf(repository.findByActiveTrueOrderByPositionAsc());
+        List<PriceRuleEntity> reloaded = List.copyOf(repository.findByActiveTrueOrderByPositionAsc());
         Map<UUID, UUID> tree = new HashMap<>();
         for (Object[] fila : categoryRepository.findParentIds()) {
             if (fila[1] != null) {
@@ -317,7 +317,7 @@ public class MarginService {
         });
 
         padreDe = Map.copyOf(tree);
-        cache = recargadas;
+        cache = reloaded;
         cacheStamp = Instant.now();
     }
 

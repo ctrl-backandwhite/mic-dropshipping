@@ -26,14 +26,14 @@ class OrderWaybillsTest {
     @InjectMocks
     OrderWaybills waybills;
 
-    private static OrderShipmentEntity bulto(int n, String waybill) {
+    private static OrderShipmentEntity parcel(int n, String waybill) {
         return OrderShipmentEntity.builder().orderId(ORDER_ID).sequenceNo(n).trackingNumber(waybill).build();
     }
 
     @Test
     void returnsParcelWaybillsInParcelOrder() {
         when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(ORDER_ID))
-                .thenReturn(List.of(bulto(1, "YT1"), bulto(2, "YT2"), bulto(3, "YT3")));
+                .thenReturn(List.of(parcel(1, "YT1"), parcel(2, "YT2"), parcel(3, "YT3")));
         Order order = Order.builder().id(ORDER_ID).trackingNumber("YT1").build();
 
         assertThat(waybills.de(order)).containsExactly("YT1", "YT2", "YT3");
@@ -50,7 +50,7 @@ class OrderWaybillsTest {
     @Test
     void parcelsWithoutWaybillAreSkippedAndIfNoneHasOneTheOrdersIsUsed() {
         when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(ORDER_ID))
-                .thenReturn(List.of(bulto(1, null), bulto(2, " ")));
+                .thenReturn(List.of(parcel(1, null), parcel(2, " ")));
 
         assertThat(waybills.de(ORDER_ID, "YT9")).containsExactly("YT9");
     }

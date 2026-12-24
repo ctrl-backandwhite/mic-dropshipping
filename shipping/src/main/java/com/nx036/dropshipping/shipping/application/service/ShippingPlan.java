@@ -20,11 +20,11 @@ import java.util.List;
 public record ShippingPlan(String carrier, String canalGeneral, String canalBateria) {
 
     /** El plan de una opción mixta; {@code null} si la opción es una línea normal (envío junto). */
-    public static ShippingPlan de(ShippingOption opcion) {
-        if (opcion == null || !opcion.isMixed()) {
+    public static ShippingPlan de(ShippingOption option) {
+        if (option == null || !option.isMixed()) {
             return null;
         }
-        return new ShippingPlan(opcion.carrier(), opcion.components().get(0).code(), opcion.components().get(1).code());
+        return new ShippingPlan(option.carrier(), option.components().get(0).code(), option.components().get(1).code());
     }
 
     /** El plan guardado en un pedido; {@code null} si no tiene los dos grupos (envío junto, o pedido anterior). */
@@ -33,11 +33,11 @@ public record ShippingPlan(String carrier, String canalGeneral, String canalBate
             return null;
         }
         OrderShippingGroup general = ofClass(groups, ParcelClass.GENERAL);
-        OrderShippingGroup bateria = ofClass(groups, ParcelClass.BATERIA);
-        if (general == null || bateria == null) {
+        OrderShippingGroup battery = ofClass(groups, ParcelClass.BATERIA);
+        if (general == null || battery == null) {
             return null;
         }
-        return new ShippingPlan(general.carrier(), general.channelCode(), bateria.channelCode());
+        return new ShippingPlan(general.carrier(), general.channelCode(), battery.channelCode());
     }
 
     private static OrderShippingGroup ofClass(List<OrderShippingGroup> groups, ParcelClass itemClass) {
@@ -45,7 +45,7 @@ public record ShippingPlan(String carrier, String canalGeneral, String canalBate
     }
 
     /** El canal de una clase de bultos. */
-    public String canalDe(ParcelClass itemClass) {
+    public String channelOf(ParcelClass itemClass) {
         return itemClass == ParcelClass.BATERIA ? canalBateria : canalGeneral;
     }
 }

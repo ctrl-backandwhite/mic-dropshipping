@@ -189,7 +189,7 @@ public class CartSuggestionService {
             return preview.totals();
         }
 
-        ShippingOption opcion() {
+        ShippingOption option() {
             return preview.shippingOption();
         }
 
@@ -216,7 +216,7 @@ public class CartSuggestionService {
         try {
             return reading.execute(status -> {
                 status.setRollbackOnly();
-                return calcula(cart, lang);
+                return compute(cart, lang);
             });
         } catch (RuntimeException e) {
             // Callarse siempre es mejor que tumbar el carrito.
@@ -225,27 +225,27 @@ public class CartSuggestionService {
         }
     }
 
-    private Suggestions calcula(List<Linea> cart, String lang) {
-        String pais = PricingCountryHolder.get();
-        Measure base = mide(cart, pais);
+    private Suggestions compute(List<Linea> cart, String lang) {
+        String country = PricingCountryHolder.get();
+        Measure base = measure(cart, country);
         if (base == null) {
             return Suggestions.NONE;
         }
-        PackageBox packageBox = packageOf(base, pais);
-        int chargePerTariffLine = customsValuation.perArticleFeeUsdCents(pais);
+        PackageBox packageBox = packageOf(base, country);
+        int chargePerTariffLine = customsValuation.perArticleFeeUsdCents(country);
         Integer freeFromGlobal = chargePerTariffLine > 0 ? packageBox.freeGrams() : null;
-        String extraParcel = chargePerTariffLine > 0 ? formateado(chargePerTariffLine) : null;
+        String extraParcel = chargePerTariffLine > 0 ? formatted(chargePerTariffLine) : null;
 
         List<UUID> inCart = cart.stream().map(Linea::productId).filter(Objects::nonNull).distinct().toList();
         List<Checked> chosenOnes = best(candidates(inCart, base, packageBox, lang, chargePerTariffLine > 0), cart, base,
-                pais, lang);
+                country, lang);
         if (chosenOnes.isEmpty()) {
             return new Suggestions(List.of(), freeFromGlobal, extraParcel, packageBox);
         }
         Map<UUID, DutyBadge> badges = dutyBadges.badgesFor(inCart,
-                chosenOnes.stream().map(c -> c.vista().id()).toList(), pais);
+                chosenOnes.stream().map(c -> c.vista().id()).toList(), country);
         return new Suggestions(
-                chosenOnes.stream().map(c -> suggestion(c, base, pais, badges.get(c.vista().id()))).toList(),
+                chosenOnes.stream().map(c -> suggestion(c, base, country, badges.get(c.vista().id()))).toList(),
                 freeFromGlobal, extraParcel, packageBox);
     }
 
@@ -253,22 +253,23 @@ public class CartSuggestionService {
      * Comprueba los candidatos por orden y se queda con tres. Para en cuanto hay tres que no suman arancel: cada
      * comprobación es un cálculo entero del pago, y seguir solo haría esperar a quien compra.
      */
-    private List<Checked> best(List<Candidate> candidates, List<Linea> cart, Measure base, String pais, String lang) {
+    private List<Checked> best(List<Candidate> candidates, List<Linea> cart, Measure base, String country,
+            String lang) {
         List<Checked> validOnes = new ArrayList<>();
-        int comprobados = 0;
+        int checkedCount = 0;
         for (Candidate c : candidates) {
-            if (comprobados == MAX_COMPROBADOS
+            if (checkedCount == MAX_COMPROBADOS
                     || validOnes.stream().filter(b -> b.raisesDuty() == 0).count() == MAX_SUGGESTIONS) {
                 break;
             }
             ProductSummaryView vista = storefrontRead.summaryFor(c.product(), lang);
-            if (!belowThreshold(vista, base, pais)) {
+            if (!belowThreshold(vista, base, country)) {
                 continue;
             }
-            comprobados++;
-            Checked comprobado = check(c, vista, cart, base, pais);
-            if (comprobado != null) {
-                validOnes.add(comprobado);
+            checkedCount++;
+            Checked checked = check(c, vista, cart, base, country);
+            if (checked != null) {
+                validOnes.add(checked);
             }
         }
         // Lo que no suma arancel, delante; luego lo que menos encarece el envío; luego lo que mejor llena el hueco.
@@ -281,14 +282,13 @@ public class CartSuggestionService {
      * Pasa el carrito por el cálculo del pago. Nulo si no se puede enviar o el pago lo rechazaría: sin esa cuenta no se
      * promete nada.
      */
-    private Measure mide(List<Linea> cart, String pais) {
+    private Measure measure(List<Linea> cart, String country) {
         return orNothing(() -> {
-            CheckoutPreviewService.Preview preview = checkoutPreview.compute(pais, null, cart.stream()
+            CheckoutPreviewService.Preview preview = checkoutPreview.compute(country, null, cart.stream()
                     .map(l -> new CheckoutPreviewService.Line(l.productId(), l.variantId(), l.quantity())).toList(),
                     null);
-            ShippingQuote cotizacion = preview.quote();
-            if (cotizacion == null || !cotizacion.supported() || preview.shippingOption() == null
-                    || preview.totals().blocked()) {
+            ShippingQuote quote = preview.quote();
+            if (quote == null || !quote.supported() || preview.shippingOption() == null || preview.totals().blocked()) {
                 return null;
             }
             List<ParcelSpec> parcels = shippingQuotes.parcelsOf(cart.stream()
@@ -298,36 +298,36 @@ public class CartSuggestionService {
         });
     }
 
-    private PackageBox packageOf(Measure measure, String pais) {
+    private PackageBox packageOf(Measure measure, String country) {
         ParcelAggregator.Limits caps = shippingQuotes.caps();
-        int peso = 0;
+        int measuredWeight = 0;
         int freeOnes = 0;
         int atSamePrice = 0;
         for (ParcelSpec parcel : measure.parcels()) {
-            ShippingOption linea = lineaDe(measure.opcion(), parcel);
-            int facturable = router.pesoFacturable(linea.carrier(), linea.code(), pais, parcel);
-            peso = Math.addExact(peso, facturable);
+            ShippingOption line = lineOf(measure.option(), parcel);
+            int billable = router.billableWeight(line.carrier(), line.code(), country, parcel);
+            measuredWeight = Math.addExact(measuredWeight, billable);
             // El reparto cuenta el volumen aunque la línea no lo cobre: el hueco es el del MÁS exigente de los dos.
-            int ocupado = Math.max(facturable, weightWhenSplitting(parcel, caps.divisorVolumetrico()));
-            int site = Math.max(0, caps.maxWeightGrams() - ocupado);
+            int occupied = Math.max(billable, weightWhenSplitting(parcel, caps.divisorVolumetrico()));
+            int site = Math.max(0, caps.maxWeightGrams() - occupied);
             if (site > freeOnes) {
                 freeOnes = site;
-                atSamePrice = Math.min(site, rates.gramsAtSamePrice(linea.carrier(), linea.code(), pais, facturable));
+                atSamePrice = Math.min(site, rates.gramsAtSamePrice(line.carrier(), line.code(), country, billable));
             }
         }
         CheckoutTotalsService.CheckoutTotals totales = measure.totales();
         boolean gratis = totales.freeShipping();
-        return new PackageBox(peso, measure.parcels().size(), freeOnes, caps.maxWeightGrams(), gratis,
-                formateado(totales.shippingNetCents()),
+        return new PackageBox(measuredWeight, measure.parcels().size(), freeOnes, caps.maxWeightGrams(), gratis,
+                formatted(totales.shippingNetCents()),
                 gratis || atSamePrice < ESCALON_MINIMO_UTIL ? null : atSamePrice);
     }
 
     /** La línea por la que sale ESE bulto: en un envío dividido, los de batería van por la suya. */
-    private static ShippingOption lineaDe(ShippingOption opcion, ParcelSpec parcel) {
-        if (!opcion.isMixed()) {
-            return opcion;
+    private static ShippingOption lineOf(ShippingOption option, ParcelSpec parcel) {
+        if (!option.isMixed()) {
+            return option;
         }
-        return opcion.components().get(parcel.withBattery() ? 1 : 0);
+        return option.components().get(parcel.withBattery() ? 1 : 0);
     }
 
     private static int weightWhenSplitting(ParcelSpec parcel, int divisor) {
@@ -362,15 +362,16 @@ public class CartSuggestionService {
     }
 
     private List<UUID> withSameCustomsLine(List<UUID> inCart, String lang) {
-        List<ProductListFilters.DutyLine> lineas = dutyBadges.lineasDe(inCart).stream()
+        List<ProductListFilters.DutyLine> lines = dutyBadges.linesOf(inCart).stream()
                 .map(l -> new ProductListFilters.DutyLine(l.groupId(), l.originCountry())).toList();
-        if (lineas.isEmpty()) {
+        if (lines.isEmpty()) {
             return List.of();
         }
         ProductListFilters filters = new ProductListFilters(null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, lineas);
-        PageResponse<ProductSummaryView> pagina = storefrontRead.productListFull(0, CANDIDATES, lang, filters, null);
-        return pagina.items().stream().map(ProductSummaryView::id).filter(id -> !inCart.contains(id)).toList();
+                null, null, null, null, lines);
+        PageResponse<ProductSummaryView> currentPage = storefrontRead.productListFull(0, CANDIDATES, lang, filters,
+                null);
+        return currentPage.items().stream().map(ProductSummaryView::id).filter(id -> !inCart.contains(id)).toList();
     }
 
     private List<UUID> thatFit(int grams, boolean withBattery, Collection<UUID> inCart, boolean hasDutyPerTariffLine) {
@@ -430,10 +431,10 @@ public class CartSuggestionService {
 
     /** ¿Lo admite la línea que ya lleva el carrito? En un envío dividido, la de su clase. */
     private boolean goesByTheSame(ProductEntity p, Measure base) {
-        boolean bateria = ParcelAggregator.hasBattery(p);
-        ShippingOption opcion = base.opcion();
-        ShippingOption linea = opcion.isMixed() ? opcion.components().get(bateria ? 1 : 0) : opcion;
-        return eligibility.admiteCanal(linea.carrier(), linea.code(), List.of(p), bateria);
+        boolean battery = ParcelAggregator.hasBattery(p);
+        ShippingOption option = base.option();
+        ShippingOption line = option.isMixed() ? option.components().get(battery ? 1 : 0) : option;
+        return eligibility.acceptsChannel(line.carrier(), line.code(), List.of(p), battery);
     }
 
     /**
@@ -441,8 +442,8 @@ public class CartSuggestionService {
      * encima, el pedido entero pasa a pagar arancel sobre su valor. Se deja un colchón, porque el valor declarado se
      * calcula con la tasa del día.
      */
-    private boolean belowThreshold(ProductSummaryView vista, Measure base, String pais) {
-        int umbral = customsValuation.deMinimisUsdCentsFor(pais);
+    private boolean belowThreshold(ProductSummaryView vista, Measure base, String country) {
+        int umbral = customsValuation.deMinimisUsdCentsFor(country);
         if (umbral <= 0) {
             return true;
         }
@@ -453,15 +454,15 @@ public class CartSuggestionService {
     }
 
     /** Vuelve a calcular el pago con el candidato dentro. Nulo si deja peor el pedido o rompe lo prometido. */
-    private Checked check(Candidate c, ProductSummaryView vista, List<Linea> cart, Measure base, String pais) {
+    private Checked check(Candidate c, ProductSummaryView vista, List<Linea> cart, Measure base, String country) {
         List<Linea> withCandidate = new ArrayList<>(cart);
         withCandidate.add(new Linea(vista.id(), c.heaviestVariant(), 1));
-        Measure withIt = mide(withCandidate, pais);
+        Measure withIt = measure(withCandidate, country);
         if (withIt == null || withIt.parcels().size() > base.parcels().size()
                 || base.totales().freeShipping() && !withIt.totales().freeShipping()) {
             return null;
         }
-        int umbral = customsValuation.deMinimisUsdCentsFor(pais);
+        int umbral = customsValuation.deMinimisUsdCentsFor(country);
         if (umbral > 0 && withIt.netValue() > umbral - COLCHON_MINIMIS_CENTS) {
             return null;
         }
@@ -470,24 +471,24 @@ public class CartSuggestionService {
                 withIt.totales().shippingNetCents() - base.totales().shippingNetCents());
     }
 
-    private Suggestion suggestion(Checked c, Measure base, String pais, DutyBadge badge) {
+    private Suggestion suggestion(Checked c, Measure base, String country, DutyBadge badge) {
         ProductSummaryView p = c.vista();
         boolean byDuty = badge != null && badge.extraDutyCents() != null && badge.extraDutyCents() == 0;
         String loose = null;
         if (!byDuty) {
             // Lo que costaría pedirlo aparte: «suma 0,40 €» solo se entiende comparado con el envío suelto.
             // Basta la tarifa: es una referencia, no un importe que se vaya a cobrar.
-            ShippingQuote only = orNothing(() -> shippingQuotes.quote(pais,
+            ShippingQuote only = orNothing(() -> shippingQuotes.quote(country,
                     List.of(new ShippingQuoteService.Line(p.id(), c.candidate().heaviestVariant(), 1))));
-            loose = only == null || !only.supported() ? null : formateado(only.amountUsdCents());
+            loose = only == null || !only.supported() ? null : formatted(only.amountUsdCents());
         }
         // La diferencia se saca de los dos importes YA redondeados: es la que verá quien compare antes y después.
         BigDecimal difference = enDisplay(c.withIt().totales().shippingNetCents())
                 .subtract(enDisplay(base.totales().shippingNetCents()));
         BigDecimal duty = enDisplay(c.withIt().totales().customsNetCents())
                 .subtract(enDisplay(base.totales().customsNetCents()));
-        return new Suggestion(p.id(), p.slug(), p.title(), p.mainImage(), byDuty ? formateado(0) : null,
-                formateado(Math.max(0, c.withIt().totales().shippingBaseCents() - base.totales().shippingBaseCents())),
+        return new Suggestion(p.id(), p.slug(), p.title(), p.mainImage(), byDuty ? formatted(0) : null,
+                formatted(Math.max(0, c.withIt().totales().shippingBaseCents() - base.totales().shippingBaseCents())),
                 loose, byDuty ? BY_DUTY : BY_SHIPPING, c.candidate().grams(), c.candidate().withVariants(),
                 effect(base, c.withIt(), difference), difference.signum() == 0 ? null : written(difference.abs()),
                 c.raisesDuty() > 0 && duty.signum() > 0 ? written(duty) : null);
@@ -523,7 +524,7 @@ public class CartSuggestionService {
     }
 
     /** El importe ya escrito en la moneda del comprador: el front no calcula ni formatea importes. */
-    private String formateado(int usdCents) {
+    private String formatted(int usdCents) {
         return written(enDisplay(usdCents));
     }
 

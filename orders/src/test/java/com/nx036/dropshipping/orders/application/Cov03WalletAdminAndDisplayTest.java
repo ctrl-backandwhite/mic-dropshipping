@@ -325,7 +325,7 @@ class Cov03WalletAdminAndDisplayTest {
 
     /* ==================== listado de administración ==================== */
 
-    private Wallet conDatos(String email, String name, String status, String currency, long balance) {
+    private Wallet withData(String email, String name, String status, String currency, long balance) {
         Wallet w = Wallet.builder().userId(UUID.randomUUID()).balanceUsdCents(balance).holdUsdCents(0L)
                 .currencyDefault(currency).status(status).userEmail(email).userName(name).build();
         w.setId(UUID.randomUUID());
@@ -334,8 +334,8 @@ class Cov03WalletAdminAndDisplayTest {
 
     @Test
     void theAdminListingSortsByBalanceDescending() {
-        Wallet poor = conDatos("a@x.com", "Ana", "ACTIVE", "USD", 100L);
-        Wallet rico = conDatos("b@x.com", "Bea", "ACTIVE", "USD", 900L);
+        Wallet poor = withData("a@x.com", "Ana", "ACTIVE", "USD", 100L);
+        Wallet rico = withData("b@x.com", "Bea", "ACTIVE", "USD", 900L);
         when(walletRepository.findAll()).thenReturn(List.of(poor, rico));
 
         assertThat(useCase.adminListWallets(null, null, null)).containsExactly(rico, poor);
@@ -343,9 +343,9 @@ class Cov03WalletAdminAndDisplayTest {
 
     @Test
     void statusAndCurrencyFiltersAreCaseInsensitive() {
-        Wallet active = conDatos("a@x.com", "Ana", "ACTIVE", "EUR", 100L);
-        Wallet bloqueada = conDatos("b@x.com", "Bea", "BLOCKED", "USD", 900L);
-        when(walletRepository.findAll()).thenReturn(List.of(active, bloqueada));
+        Wallet active = withData("a@x.com", "Ana", "ACTIVE", "EUR", 100L);
+        Wallet locked = withData("b@x.com", "Bea", "BLOCKED", "USD", 900L);
+        when(walletRepository.findAll()).thenReturn(List.of(active, locked));
 
         assertThat(useCase.adminListWallets(null, "active", null)).containsExactly(active);
         assertThat(useCase.adminListWallets(null, null, "eur")).containsExactly(active);
@@ -354,8 +354,8 @@ class Cov03WalletAdminAndDisplayTest {
 
     @Test
     void freeTextSearchLooksAtHolderEmailAndName() {
-        Wallet ana = conDatos("ana@example.com", "Ana Pérez", "ACTIVE", "USD", 100L);
-        Wallet bea = conDatos("bea@example.com", "Bea López", "ACTIVE", "USD", 900L);
+        Wallet ana = withData("ana@example.com", "Ana Pérez", "ACTIVE", "USD", 100L);
+        Wallet bea = withData("bea@example.com", "Bea López", "ACTIVE", "USD", 900L);
         when(walletRepository.findAll()).thenReturn(List.of(ana, bea));
 
         assertThat(useCase.adminListWallets("ANA@", null, null)).containsExactly(ana);
@@ -367,8 +367,8 @@ class Cov03WalletAdminAndDisplayTest {
     void pageBalanceIsAlwaysReadFromTheDbEvenIfSearchSorts() {
         // El índice solo pagina, ordena y filtra: el dinero exige consistencia estricta, así que el saldo
         // que se muestra nunca puede venir del índice.
-        Wallet a = conDatos("a@x.com", "Ana", "ACTIVE", "USD", 100L);
-        Wallet b = conDatos("b@x.com", "Bea", "ACTIVE", "USD", 900L);
+        Wallet a = withData("a@x.com", "Ana", "ACTIVE", "USD", 100L);
+        Wallet b = withData("b@x.com", "Bea", "ACTIVE", "USD", 900L);
         when(walletSearchService.pageIds(any(), any(), any(), anyInt(), anyInt()))
                 .thenReturn(Optional.of(new WalletSearchService.IdPage(List.of(b.getId(), a.getId()), 2L)));
         when(walletRepository.findAll()).thenReturn(List.of(a, b));
@@ -383,7 +383,7 @@ class Cov03WalletAdminAndDisplayTest {
     void aStaleIndexIdLeavesNoNullGapsInThePage() {
         // El índice puede ir por detrás de la base de datos; un monedero borrado no debe colarse como
         // fila vacía en el panel.
-        Wallet a = conDatos("a@x.com", "Ana", "ACTIVE", "USD", 100L);
+        Wallet a = withData("a@x.com", "Ana", "ACTIVE", "USD", 100L);
         when(walletSearchService.pageIds(any(), any(), any(), anyInt(), anyInt()))
                 .thenReturn(Optional.of(new WalletSearchService.IdPage(List.of(UUID.randomUUID(), a.getId()), 2L)));
         when(walletRepository.findAll()).thenReturn(List.of(a));
@@ -393,8 +393,8 @@ class Cov03WalletAdminAndDisplayTest {
 
     @Test
     void withoutSearchPagingIsInMemoryWithoutOverrunningTheList() {
-        Wallet a = conDatos("a@x.com", "Ana", "ACTIVE", "USD", 100L);
-        Wallet b = conDatos("b@x.com", "Bea", "ACTIVE", "USD", 900L);
+        Wallet a = withData("a@x.com", "Ana", "ACTIVE", "USD", 100L);
+        Wallet b = withData("b@x.com", "Bea", "ACTIVE", "USD", 900L);
         when(walletSearchService.pageIds(any(), any(), any(), anyInt(), anyInt())).thenReturn(Optional.empty());
         when(walletRepository.findAll()).thenReturn(List.of(a, b));
 
@@ -435,8 +435,8 @@ class Cov03WalletAdminAndDisplayTest {
 
         assertThat(tx.getIdempotencyKey()).isNotBlank();
         assertThat(tx.getDescription()).isEqualTo("Admin manual top-up");
-        ArgumentCaptor<String> clave = ArgumentCaptor.forClass(String.class);
-        verify(txRepository).findByIdempotencyKey(clave.capture());
-        assertThat(UUID.fromString(clave.getValue())).isNotNull();
+        ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+        verify(txRepository).findByIdempotencyKey(key.capture());
+        assertThat(UUID.fromString(key.getValue())).isNotNull();
     }
 }

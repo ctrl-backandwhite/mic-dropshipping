@@ -240,9 +240,9 @@ public enum FourPxCustomsIssue {
             this.code = code;
         }
 
-        static boolean matches(String codigo) {
+        static boolean matches(String codeText) {
             for (RegularClearance value : values()) {
-                if (value.code.equals(codigo)) {
+                if (value.code.equals(codeText)) {
                     return true;
                 }
             }
@@ -284,9 +284,9 @@ public enum FourPxCustomsIssue {
         if (businessLinkCode == null) {
             return null;
         }
-        String codigo = businessLinkCode.trim().toUpperCase();
+        String codeText = businessLinkCode.trim().toUpperCase();
         for (FourPxCustomsIssue value : values()) {
-            if (value.code.equals(codigo)) {
+            if (value.code.equals(codeText)) {
                 return value;
             }
         }
@@ -306,11 +306,11 @@ public enum FourPxCustomsIssue {
         if (of(businessLinkCode) != null) {
             return true;
         }
-        String codigo = businessLinkCode == null ? "" : businessLinkCode.trim().toUpperCase();
-        if (RegularClearance.matches(codigo)) {
+        String codeText = businessLinkCode == null ? "" : businessLinkCode.trim().toUpperCase();
+        if (RegularClearance.matches(codeText)) {
             return false;
         }
-        FourPxTrackSegment segment = FourPxTrackSegment.from(codigo);
+        FourPxTrackSegment segment = FourPxTrackSegment.from(codeText);
         return segment != null && segment.isIncidentByDefault();
     }
 

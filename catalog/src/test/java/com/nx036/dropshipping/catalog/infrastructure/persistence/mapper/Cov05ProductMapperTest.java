@@ -289,10 +289,10 @@ class Cov05ProductMapperTest {
                 .as("sin sesión no se calcula siquiera").isNull();
 
         authenticateAs("ADMIN");
-        ProductDetailView deAdmin = mapper.toDetail(p, "es", List.of());
-        assertThat(deAdmin.variants().getFirst().desglose()).isNotNull();
-        assertThat(deAdmin.withoutInternalData().variants().getFirst().desglose()).isNull();
-        assertThat(deAdmin.withoutInternalAmounts().variants().getFirst().desglose()).isNull();
+        ProductDetailView forAdmin = mapper.toDetail(p, "es", List.of());
+        assertThat(forAdmin.variants().getFirst().desglose()).isNotNull();
+        assertThat(forAdmin.withoutInternalData().variants().getFirst().desglose()).isNull();
+        assertThat(forAdmin.withoutInternalAmounts().variants().getFirst().desglose()).isNull();
     }
 
     @Test
@@ -510,7 +510,7 @@ class Cov05ProductMapperTest {
                 .unitPrice(new BigDecimal("14.13")).currency("CNY").build();
         // Se tarifica por la misma puerta que el cobro, con la cantidad mínima del tramo.
         when(pricingService.priceFor(p, null, 10, List.of(tier)))
-                .thenReturn(precio(new BigDecimal("28.26"), "EUR", "28,26 €"));
+                .thenReturn(price(new BigDecimal("28.26"), "EUR", "28,26 €"));
 
         PriceTierView view = mapper.toPriceTierView(tier);
 
@@ -522,8 +522,8 @@ class Cov05ProductMapperTest {
     }
 
     /** PricedAmount con lo único que lee la vista del tramo: importe, divisa y texto formateado. */
-    private static PricedAmount precio(BigDecimal amount, String currency, String formateado) {
-        return new PricedAmount(null, null, amount, currency, "€", formateado, null, null, null, null, null, null, null,
+    private static PricedAmount price(BigDecimal amount, String currency, String formatted) {
+        return new PricedAmount(null, null, amount, currency, "€", formatted, null, null, null, null, null, null, null,
                 null);
     }
 
@@ -536,7 +536,7 @@ class Cov05ProductMapperTest {
         ProductPriceTierEntity tier = ProductPriceTierEntity.builder().product(p).minQty(1)
                 .unitPrice(new BigDecimal("9.00")).currency(null).build();
         when(pricingService.priceFor(any(ProductEntity.class), any(), anyInt(), any()))
-                .thenReturn(precio(new BigDecimal("18.00"), "EUR", "18,00 €"));
+                .thenReturn(price(new BigDecimal("18.00"), "EUR", "18,00 €"));
 
         mapper.toPriceTierView(tier);
 
@@ -556,7 +556,7 @@ class Cov05ProductMapperTest {
         ProductPriceTierEntity tier = ProductPriceTierEntity.builder().product(p).minQty(200)
                 .unitPrice(new BigDecimal("9.00")).currency("CNY").surchargePct(new BigDecimal("8.00")).build();
         when(pricingService.priceFor(any(ProductEntity.class), any(), anyInt(), any()))
-                .thenReturn(precio(new BigDecimal("18.00"), "EUR", "18,00 €"));
+                .thenReturn(price(new BigDecimal("18.00"), "EUR", "18,00 €"));
 
         mapper.toPriceTierView(tier);
 
@@ -574,7 +574,7 @@ class Cov05ProductMapperTest {
         ProductPriceTierEntity tier = ProductPriceTierEntity.builder().product(p).minQty(1)
                 .unitPrice(new BigDecimal("7.00")).currency("CNY").build();
         when(pricingService.priceFor(any(ProductEntity.class), any(), anyInt(), any()))
-                .thenReturn(precio(null, null, null));
+                .thenReturn(price(null, null, null));
         when(pricingService.displayCurrencyCode()).thenReturn("EUR");
         when(currencyRateService.formatDisplay(null, "EUR")).thenReturn("—");
 

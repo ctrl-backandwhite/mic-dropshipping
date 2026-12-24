@@ -85,7 +85,7 @@ class CatalogStorefrontSearchTest {
     @BeforeEach
     void withoutActivePromotion() {
         when(promotionService.reachFilter(any())).thenReturn(Optional.empty());
-        when(pricingService.priceFor(any(ProductEntity.class))).thenReturn(precio(BigDecimal.ONE));
+        when(pricingService.priceFor(any(ProductEntity.class))).thenReturn(price(BigDecimal.ONE));
         // Los DOS: el camino del buscador tarifica antes de mapear y pide el resumen con el precio ya
         // resuelto; el de respaldo por SQL —sin filtros que resolver en memoria— lo sigue pidiendo sin el.
         when(productMapper.toSummary(any(), anyString(), any()))
@@ -97,14 +97,14 @@ class CatalogStorefrontSearchTest {
     /** Con el buscador disponible manda él: el SQL solo materializa los identificadores que devuelve. */
     @Test
     void freeTextIsResolvedBySearchEngineNotBySqlScan() {
-        ProductEntity boots = producto("botas");
+        ProductEntity boots = product("botas");
         when(productSearchService.searchRelevantIds("botas", "es")).thenReturn(Optional.of(List.of(boots.getId())));
         when(productRepository.searchStorefrontByIds(eq(ProductStatus.ACTIVE), eq(List.of(boots.getId())), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(List.of(boots));
 
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", filtros("botas"), null);
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 20, "es", filters("botas"), null);
 
-        assertThat(pagina.totalElements()).isEqualTo(1);
+        assertThat(currentPage.totalElements()).isEqualTo(1);
         verify(productRepository, never()).searchStorefront(any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), isNull(), anyString(), anyBoolean(), anyBoolean(),
                 any(Pageable.class));
@@ -113,37 +113,38 @@ class CatalogStorefrontSearchTest {
     /** El orden del buscador ES la relevancia: la base de datos devuelve las filas en cualquier orden. */
     @Test
     void relevanceOrderIsKeptEvenIfTheDatabaseReturnsAnother() {
-        ProductEntity first = producto("mas-relevante");
-        ProductEntity second = producto("menos-relevante");
+        ProductEntity first = product("mas-relevante");
+        ProductEntity second = product("menos-relevante");
         when(productSearchService.searchRelevantIds("botas", "es"))
                 .thenReturn(Optional.of(List.of(first.getId(), second.getId())));
         when(productRepository.searchStorefrontByIds(any(), any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any())).thenReturn(List.of(second, first));
 
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", filtros("botas"), null);
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 20, "es", filters("botas"), null);
 
-        assertThat(pagina.items()).extracting(ProductSummaryView::slug).containsExactly("mas-relevante",
+        assertThat(currentPage.items()).extracting(ProductSummaryView::slug).containsExactly("mas-relevante",
                 "menos-relevante");
     }
 
     /** Si el usuario elige "precio más bajo", su elección gana a la relevancia. */
     @Test
     void orderChosenByUserWinsOverRelevance() {
-        ProductEntity expensive = producto("caro");
-        ProductEntity cheap = producto("barato");
+        ProductEntity expensive = product("caro");
+        ProductEntity cheap = product("barato");
         when(productSearchService.searchRelevantIds("botas", "es"))
                 .thenReturn(Optional.of(List.of(expensive.getId(), cheap.getId())));
         when(productRepository.searchStorefrontByIds(any(), any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any())).thenReturn(List.of(expensive, cheap));
-        doReturn(precio(new BigDecimal("50"))).when(pricingService).priceFor(eq(expensive));
+        doReturn(price(new BigDecimal("50"))).when(pricingService).priceFor(eq(expensive));
         doReturn(summary(expensive, new BigDecimal("50"))).when(productMapper).toSummary(eq(expensive), anyString(),
                 any());
-        doReturn(precio(new BigDecimal("5"))).when(pricingService).priceFor(eq(cheap));
+        doReturn(price(new BigDecimal("5"))).when(pricingService).priceFor(eq(cheap));
         doReturn(summary(cheap, new BigDecimal("5"))).when(productMapper).toSummary(eq(cheap), anyString(), any());
 
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", filtros("botas"), "price_asc");
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 20, "es", filters("botas"),
+                "price_asc");
 
-        assertThat(pagina.items()).extracting(ProductSummaryView::slug).containsExactly("barato", "caro");
+        assertThat(currentPage.items()).extracting(ProductSummaryView::slug).containsExactly("barato", "caro");
     }
 
     /**
@@ -152,8 +153,8 @@ class CatalogStorefrontSearchTest {
      */
     @Test
     void sortByPriceUsesTheDisplayedPriceNotTheCost() {
-        ProductEntity lowCost = producto("coste-bajo");
-        ProductEntity costeAlto = producto("coste-alto");
+        ProductEntity lowCost = product("coste-bajo");
+        ProductEntity costeAlto = product("coste-alto");
         lowCost.setBasePrice(new BigDecimal("10"));
         costeAlto.setBasePrice(new BigDecimal("90"));
         when(productSearchService.searchRelevantIds("botas", "es"))
@@ -161,29 +162,31 @@ class CatalogStorefrontSearchTest {
         when(productRepository.searchStorefrontByIds(any(), any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any())).thenReturn(List.of(lowCost, costeAlto));
         // El del coste MÁS BAJO se vende MÁS CARO (margen distinto) → ordenar por coste daría el orden inverso.
-        doReturn(precio(new BigDecimal("99"))).when(pricingService).priceFor(eq(lowCost));
+        doReturn(price(new BigDecimal("99"))).when(pricingService).priceFor(eq(lowCost));
         doReturn(summary(lowCost, new BigDecimal("99"))).when(productMapper).toSummary(eq(lowCost), anyString(), any());
-        doReturn(precio(new BigDecimal("20"))).when(pricingService).priceFor(eq(costeAlto));
+        doReturn(price(new BigDecimal("20"))).when(pricingService).priceFor(eq(costeAlto));
         doReturn(summary(costeAlto, new BigDecimal("20"))).when(productMapper).toSummary(eq(costeAlto), anyString(),
                 any());
 
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", filtros("botas"), "price_asc");
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 20, "es", filters("botas"),
+                "price_asc");
 
-        assertThat(pagina.items()).extracting(ProductSummaryView::slug).containsExactly("coste-alto", "coste-bajo");
+        assertThat(currentPage.items()).extracting(ProductSummaryView::slug).containsExactly("coste-alto",
+                "coste-bajo");
     }
 
     /** Buscador caído ⇒ se busca por SQL. La tienda nunca se queda sin catálogo por un fallo del índice. */
     @Test
     void ifSearchEngineDoesNotRespondItSearchesViaSql() {
-        ProductEntity boots = producto("botas");
+        ProductEntity boots = product("botas");
         when(productSearchService.searchRelevantIds("botas", "es")).thenReturn(Optional.empty());
         when(productRepository.searchStorefront(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(boots)));
 
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", filtros("botas"), null);
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 20, "es", filters("botas"), null);
 
-        assertThat(pagina.items()).extracting(ProductSummaryView::slug).containsExactly("botas");
+        assertThat(currentPage.items()).extracting(ProductSummaryView::slug).containsExactly("botas");
     }
 
     /** El buscador responde "no hay nada": es una respuesta, no un fallo — no se reintenta por SQL. */
@@ -191,10 +194,10 @@ class CatalogStorefrontSearchTest {
     void noResultsAreNotRetriedViaSql() {
         when(productSearchService.searchRelevantIds("zzz", "es")).thenReturn(Optional.of(List.of()));
 
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", filtros("zzz"), null);
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 20, "es", filters("zzz"), null);
 
-        assertThat(pagina.totalElements()).isZero();
-        assertThat(pagina.items()).isEmpty();
+        assertThat(currentPage.totalElements()).isZero();
+        assertThat(currentPage.items()).isEmpty();
         verify(productRepository, never()).searchStorefront(any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), isNull(), anyString(), anyBoolean(), anyBoolean(),
                 any(Pageable.class));
@@ -205,7 +208,7 @@ class CatalogStorefrontSearchTest {
     void withoutTextTheSearchEngineIsNotUsed() {
         when(productRepository.searchStorefront(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(producto("cualquiera"))));
+                .thenReturn(new PageImpl<>(List.of(product("cualquiera"))));
 
         service.productListFull(0, 20, "es", ProductListFilters.none(), null);
 
@@ -219,7 +222,7 @@ class CatalogStorefrontSearchTest {
      */
     @Test
     void declarationGroupFilterListsOnlyThoseOfItsTriple() {
-        ProductEntity dress = producto("vestido");
+        ProductEntity dress = product("vestido");
         UUID group = UUID.randomUUID();
         when(declarationGroupRepository.findById(group)).thenReturn(Optional.of(CustomsDeclarationGroupEntity.builder()
                 .id(group).hs6("620443").material("POLYESTER").usageCode("DRESS").build()));
@@ -228,9 +231,9 @@ class CatalogStorefrontSearchTest {
         when(productRepository.searchStorefrontByIds(eq(ProductStatus.ACTIVE), eq(List.of(dress.getId())), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(List.of(dress));
 
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", byGroup(group), null);
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 20, "es", byGroup(group), null);
 
-        assertThat(pagina.totalElements()).isEqualTo(1);
+        assertThat(currentPage.totalElements()).isEqualTo(1);
     }
 
     @Test
@@ -240,18 +243,18 @@ class CatalogStorefrontSearchTest {
         UUID group = UUID.randomUUID();
         when(declarationGroupRepository.findById(group)).thenReturn(Optional.empty());
 
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", byGroup(group), null);
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 20, "es", byGroup(group), null);
 
-        assertThat(pagina.items()).isEmpty();
-        assertThat(pagina.totalElements()).isZero();
+        assertThat(currentPage.items()).isEmpty();
+        assertThat(currentPage.totalElements()).isZero();
     }
 
     @Test
     void withTextAndGroupOnlyWhatIsInBOTHRemains() {
         // El buscador manda en QUÉ casa; el grupo manda en qué se puede prometer. Un producto que casa con
         // el texto pero no comparte terna abriría línea nueva en la aduana y no puede salir bajo la etiqueta.
-        ProductEntity ofGroup = producto("vestido-azul");
-        ProductEntity outsideGroup = producto("camiseta-azul");
+        ProductEntity ofGroup = product("vestido-azul");
+        ProductEntity outsideGroup = product("camiseta-azul");
         UUID group = UUID.randomUUID();
         when(productSearchService.searchRelevantIds("azul", "es"))
                 .thenReturn(Optional.of(List.of(outsideGroup.getId(), ofGroup.getId())));
@@ -262,13 +265,13 @@ class CatalogStorefrontSearchTest {
         when(productRepository.searchStorefrontByIds(eq(ProductStatus.ACTIVE), eq(List.of(ofGroup.getId())), any(),
                 any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(List.of(ofGroup));
 
-        PageResponse<ProductSummaryView> pagina = service
+        PageResponse<ProductSummaryView> currentPage = service
                 .productListFull(
                         0, 20, "es", new ProductListFilters("azul", null, null, null, null, null, null, null, null,
                                 null, null, null, null, null, List.of(new ProductListFilters.DutyLine(group, null))),
                         null);
 
-        assertThat(pagina.totalElements()).isEqualTo(1);
+        assertThat(currentPage.totalElements()).isEqualTo(1);
     }
 
     private ProductListFilters byGroup(UUID group) {
@@ -276,11 +279,11 @@ class CatalogStorefrontSearchTest {
                 null, List.of(new ProductListFilters.DutyLine(group, null)));
     }
 
-    private ProductListFilters filtros(String q) {
+    private ProductListFilters filters(String q) {
         return ProductListFilters.basic(q, null, null, null, null);
     }
 
-    private ProductEntity producto(String slug) {
+    private ProductEntity product(String slug) {
         ProductEntity p = ProductEntity.builder().slug(slug).titleZh(slug).status(ProductStatus.ACTIVE)
                 .basePrice(BigDecimal.ONE).build();
         p.setId(UUID.randomUUID());
@@ -289,7 +292,7 @@ class CatalogStorefrontSearchTest {
     }
 
     /** Un precio del motor con solo el importe mostrado: es lo unico que mira el filtro. */
-    private static PricedAmount precio(BigDecimal displayAmount) {
+    private static PricedAmount price(BigDecimal displayAmount) {
         return new PricedAmount(null, null, displayAmount, "EUR", "\u20ac", null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }

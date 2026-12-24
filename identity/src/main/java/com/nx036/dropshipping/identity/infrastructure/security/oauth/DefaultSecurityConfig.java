@@ -110,10 +110,10 @@ public class DefaultSecurityConfig {
     public GoogleOAuth2SuccessHandler googleOAuth2SuccessHandler(UserUseCase userUseCase,
             UserTokenService userTokenService, DeviceSessionService deviceSessionService,
             com.nx036.dropshipping.identity.application.service.TotpService totpService,
-            WebSessionService sesionWebService, OAuthRedirectResolver oauthRedirectResolver,
+            WebSessionService webSessionService, OAuthRedirectResolver oauthRedirectResolver,
             CdnGeolocation cdnGeolocation) {
         return new GoogleOAuth2SuccessHandler(userUseCase, userTokenService, deviceSessionService, totpService,
-                sesionWebService, oauthRedirectResolver, cdnGeolocation);
+                webSessionService, oauthRedirectResolver, cdnGeolocation);
     }
 
     /** Puerto de gestión, si está separado del de la aplicación. Vacío o 0 = no está separado. */
@@ -146,14 +146,14 @@ public class DefaultSecurityConfig {
     @Bean
     @Order(0)
     public SecurityFilterChain managementPortChain(HttpSecurity http) throws Exception {
-        int gestion = managementPortIsolated();
-        if (gestion == 0) {
+        int management = managementPortIsolated();
+        if (management == 0) {
             // No hay puerto aparte: esta cadena no debe interceptar NADA. Un matcher que nunca
             // encaja es más seguro que no declarar el bean, porque deja el fallo visible si alguien
             // cambia la condición sin pensar.
             http.securityMatcher(request -> false);
         } else {
-            http.securityMatcher(request -> request.getLocalPort() == gestion);
+            http.securityMatcher(request -> request.getLocalPort() == management);
         }
         http.authorizeHttpRequests(a -> a.anyRequest().permitAll()).csrf(csrf -> csrf.disable()) // NOSONAR java:S4502 — puerto no enrutado por el Ingress, sin sesión y solo de lectura
                 .securityContext(sc -> sc.requireExplicitSave(true));

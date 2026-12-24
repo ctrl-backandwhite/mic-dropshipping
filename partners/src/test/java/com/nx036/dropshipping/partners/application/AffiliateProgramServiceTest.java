@@ -201,8 +201,8 @@ class AffiliateProgramServiceTest {
             return p;
         });
         when(commissionRepo.findByPayoutIdAndStatus(any(), eq("APPROVED"))).thenReturn(List.of(c1, c2));
-        when(affiliateRepo.bloquea(affiliateId)).thenReturn(Optional.of(a));
-        when(payoutRepo.bloquea(any())).thenAnswer(i -> Optional.ofNullable(saved[0]));
+        when(affiliateRepo.lock(affiliateId)).thenReturn(Optional.of(a));
+        when(payoutRepo.lock(any())).thenAnswer(i -> Optional.ofNullable(saved[0]));
 
         long paid = service.payoutApproved(affiliateId, false); // 55.00 EUR ≥ 50.00 min
 

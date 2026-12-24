@@ -23,7 +23,7 @@ public interface MirroredSourceImageRepository extends JpaRepository<MirroredSou
     @Transactional
     @Query("UPDATE MirroredSourceImageEntity i SET i.timesUsed = i.timesUsed + 1, i.usedAt = :ahora "
             + "WHERE i.urlHash = :urlHash")
-    void anotaUso(@Param("urlHash") String urlHash, @Param("ahora") Instant now);
+    void recordUse(@Param("urlHash") String urlHash, @Param("ahora") Instant now);
 
     /**
      * Mueve la memoria al objeto nuevo cuando el viejo deja de existir.
@@ -40,7 +40,7 @@ public interface MirroredSourceImageRepository extends JpaRepository<MirroredSou
     @Modifying
     @Transactional
     @Query("UPDATE MirroredSourceImageEntity i SET i.cdnUrl = :nueva WHERE i.cdnUrl = :anterior")
-    int reapunta(@Param("anterior") String anterior, @Param("nueva") String newOne);
+    int repoint(@Param("anterior") String anterior, @Param("nueva") String newOne);
 
     /** Cuántas descargas se ha ahorrado esta tabla: la suma de reaprovechamientos por encima del primero. */
     @Query("SELECT COALESCE(SUM(i.timesUsed - 1), 0) FROM MirroredSourceImageEntity i")

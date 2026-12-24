@@ -96,9 +96,9 @@ public class FulfillmentFailure extends RuntimeException {
      * Falta un dato obligatorio del remitente. PERMANENTE: lo arregla quien configura el servidor, y hasta
      * entonces TODAS las guías se rechazarían igual.
      */
-    public static FulfillmentFailure senderIncomplete(String orderNumber, List<String> faltan) {
+    public static FulfillmentFailure senderIncomplete(String orderNumber, List<String> missing) {
         return new FulfillmentFailure(Kind.PERMANENT, ShippingMessage.SENDER_INCOMPLETE.of(LocaleHolder.get(),
-                INCOMPLETE_SENDER, orderNumber, String.join(", ", faltan)));
+                INCOMPLETE_SENDER, orderNumber, String.join(", ", missing)));
     }
 
     /** Fallo clasificado a partir del mensaje del transportista. */

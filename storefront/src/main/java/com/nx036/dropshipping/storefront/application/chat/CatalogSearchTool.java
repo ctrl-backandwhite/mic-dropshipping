@@ -83,12 +83,12 @@ public class CatalogSearchTool implements ChatTool {
                 cleaned.putPOJO(campo, valor);
             }
         }
-        Object titulo = source.get(titleInLanguage(language));
-        if (titulo == null) {
-            titulo = source.get("titleEs");
+        Object title = source.get(titleInLanguage(language));
+        if (title == null) {
+            title = source.get("titleEs");
         }
-        if (titulo != null) {
-            cleaned.putPOJO("titulo", titulo);
+        if (title != null) {
+            cleaned.putPOJO("titulo", title);
         }
         return cleaned;
     }

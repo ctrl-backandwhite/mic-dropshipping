@@ -75,12 +75,12 @@ public record ShippingOption(String code, String name, int amountUsdCents, int e
      * La opción que combina una general y otra con batería del MISMO transportista: código {@code G+B}, importe
      * en suma y el plazo del bulto más lento.
      */
-    public static ShippingOption mixedOption(ShippingOption general, ShippingOption bateria) {
-        return new ShippingOption(general.code() + MIXED_SEPARATOR + bateria.code(),
-                general.name() + " + " + bateria.name(),
-                Math.addExact(general.amountUsdCents(), bateria.amountUsdCents()),
-                Math.max(general.etaMinDays(), bateria.etaMinDays()),
-                Math.max(general.etaMaxDays(), bateria.etaMaxDays()), general.carrier(), LineType.MIXTA,
-                List.of(general, bateria));
+    public static ShippingOption mixedOption(ShippingOption general, ShippingOption battery) {
+        return new ShippingOption(general.code() + MIXED_SEPARATOR + battery.code(),
+                general.name() + " + " + battery.name(),
+                Math.addExact(general.amountUsdCents(), battery.amountUsdCents()),
+                Math.max(general.etaMinDays(), battery.etaMinDays()),
+                Math.max(general.etaMaxDays(), battery.etaMaxDays()), general.carrier(), LineType.MIXTA,
+                List.of(general, battery));
     }
 }

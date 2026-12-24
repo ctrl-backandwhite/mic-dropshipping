@@ -111,7 +111,7 @@ public class SupplierPurchaseService implements SupplierPurchases {
             return;
         }
         Map<UUID, List<OrderItem>> bySupplier = groupBySupplier(order.getItems());
-        int creadas = 0;
+        int created = 0;
         for (Map.Entry<UUID, List<OrderItem>> e : bySupplier.entrySet()) {
             // Insertar-si-falta en vez de save: otra transacción puede haber creado esta misma compra entre
             // la comprobación de arriba y aquí, y un choque con la restricción única dejaría la transacción
@@ -120,7 +120,7 @@ public class SupplierPurchaseService implements SupplierPurchases {
                     Instant.now()) == 0) {
                 continue;
             }
-            creadas++;
+            created++;
             SupplierPurchaseEntity purchase = purchaseRepository.findByOrderIdAndSupplierId(order.getId(), e.getKey())
                     .orElseThrow();
             for (OrderItem item : e.getValue()) {
@@ -129,7 +129,7 @@ public class SupplierPurchaseService implements SupplierPurchases {
             }
         }
         log.info("Compras planificadas para el pedido {}: {} nueva(s) de {} proveedor(es)", order.getOrderNumber(),
-                creadas, bySupplier.size());
+                created, bySupplier.size());
     }
 
     /**
@@ -317,7 +317,7 @@ public class SupplierPurchaseService implements SupplierPurchases {
         if (orderIds.isEmpty()) {
             return Map.of();
         }
-        return purchaseRepository.compradoresDe(orderIds).stream()
+        return purchaseRepository.buyersOf(orderIds).stream()
                 .collect(Collectors.toMap(OrderBuyer::getPedidoId, Function.identity()));
     }
 

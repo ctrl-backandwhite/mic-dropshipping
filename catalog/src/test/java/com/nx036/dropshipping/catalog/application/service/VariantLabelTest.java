@@ -51,10 +51,10 @@ class VariantLabelTest {
         sizeValue.setValues(new ArrayList<>(List.of(valor("38", Map.of()))));
         ProductEntity product = new ProductEntity();
         product.setVariantOptions(new ArrayList<>(List.of(color, sizeValue)));
-        Map<String, String> opciones = new LinkedHashMap<>();
-        opciones.put("颜色", "黑色加绒");
-        opciones.put("尺码", "38");
-        ProductVariantEntity v = ProductVariantEntity.builder().product(product).options(opciones).build();
+        Map<String, String> options = new LinkedHashMap<>();
+        options.put("颜色", "黑色加绒");
+        options.put("尺码", "38");
+        ProductVariantEntity v = ProductVariantEntity.builder().product(product).options(options).build();
         when(variants.findById(variantId)).thenReturn(Optional.of(v));
     }
 

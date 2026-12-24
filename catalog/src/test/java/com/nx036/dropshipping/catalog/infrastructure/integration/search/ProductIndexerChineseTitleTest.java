@@ -27,8 +27,8 @@ class ProductIndexerChineseTitleTest {
             "2024新款女装", // con cifras
     })
     @DisplayName("un título con ideogramas se reconoce como chino")
-    void recognizesChinese(String titulo) {
-        assertThat(esChino(titulo)).isTrue();
+    void recognizesChinese(String title) {
+        assertThat(esChino(title)).isTrue();
     }
 
     @ParameterizedTest(name = "«{0}» NO es chino → no se indexa")
@@ -36,8 +36,8 @@ class ProductIndexerChineseTitleTest {
             "Women's single-button blazer with long sleeve", "Blazer femme à bouton unique et manches longues",
             "Gestrickter Pullover mit Hündchen-Stickerei", "Vestido de tirantes con volantes para mujer", "   ",})
     @DisplayName("un título en cualquier lengua europea NO se toma por chino")
-    void rejectsWhatIsNotChinese(String titulo) {
-        assertThat(esChino(titulo)).isFalse();
+    void rejectsWhatIsNotChinese(String title) {
+        assertThat(esChino(title)).isFalse();
     }
 
     @Test

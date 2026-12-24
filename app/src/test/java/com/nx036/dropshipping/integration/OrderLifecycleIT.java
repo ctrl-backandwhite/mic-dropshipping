@@ -246,7 +246,7 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
         assertThat(cancelAsCustomer(intruderId, orderId))
                 .as("un 403 confirmaría que el pedido existe; tiene que ser 404").isEqualTo(404);
 
-        client.get().uri("/api/me/orders/" + orderId).header("Authorization", bearer(tokenDe(intruderId, USER)))
+        client.get().uri("/api/me/orders/" + orderId).header("Authorization", bearer(tokenOf(intruderId, USER)))
                 .exchange().expectStatus().isNotFound();
 
         assertThat(statusOf(orderId)).as("el pedido de la víctima queda intacto").isEqualTo("PAID");
@@ -260,7 +260,7 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
         UUID productId = seedPurchaseScenario();
         UUID compradorId = createBuyerWithBalance();
         UUID operatorId = createUser(OPERATOR);
-        String operator = tokenDe(operatorId, OPERATOR);
+        String operator = tokenOf(operatorId, OPERATOR);
         UUID orderId = paidOrder(compradorId, productId, 1);
 
         assertThat(adminTransition(orderId, "forward", operator)).isEqualTo(200);
@@ -272,12 +272,12 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
     @ParameterizedTest(name = "OPERATOR → POST {0} = 403")
     @CsvSource({"cancel, cancelar el pedido", "refund, reembolsar el pedido"})
     @DisplayName("el OPERATOR NO puede cancelar ni reembolsar: son operaciones con impacto financiero, solo de ADMIN")
-    void operatorDoesNotTouchMoney(String action, String descripcion) {
+    void operatorDoesNotTouchMoney(String action, String description) {
         UUID orderId = orderInStatus("PAID");
         UUID operatorId = createUser(OPERATOR);
 
-        assertThat(adminTransition(orderId, action, tokenDe(operatorId, OPERATOR)))
-                .as("%s siendo OPERATOR", descripcion).isEqualTo(403);
+        assertThat(adminTransition(orderId, action, tokenOf(operatorId, OPERATOR)))
+                .as("%s siendo OPERATOR", description).isEqualTo(403);
         assertThat(statusOf(orderId)).as("el pedido no puede haberse movido").isEqualTo("PAID");
         assertThat(balanceOf(orderBuyer(orderId))).as("y el monedero tampoco")
                 .isEqualTo(INITIAL_BALANCE_CENTS - expectedTotalCents(1));
@@ -288,7 +288,7 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
     void operatorCannotRunFinancialBatches() {
         UUID orderId = orderInStatus("PAID");
         UUID operatorId = createUser(OPERATOR);
-        String operator = tokenDe(operatorId, OPERATOR);
+        String operator = tokenOf(operatorId, OPERATOR);
         List<String> ids = List.of(orderId.toString());
 
         assertThat(postBatch("/api/admin/orders/bulk-refund", operator, ids)).isEqualTo(403);
@@ -300,7 +300,7 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
     @DisplayName("el OPERATOR no puede crear ni importar pedidos, ni asomarse a los monederos")
     void operatorCannotCreateOrdersOrSeeWallets() {
         UUID operatorId = createUser(OPERATOR);
-        String operator = tokenDe(operatorId, OPERATOR);
+        String operator = tokenOf(operatorId, OPERATOR);
 
         assertThat(postEmpty("/api/admin/orders", operator)).as("crear pedido manual").isEqualTo(403);
         assertThat(postEmpty("/api/admin/orders/import", operator)).as("importar pedidos").isEqualTo(403);
@@ -315,7 +315,7 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
     void customerCannotOperateThePanel() {
         UUID orderId = orderInStatus("PAID");
         UUID otherId = createBuyerWithBalance();
-        String client = tokenDe(otherId, USER);
+        String client = tokenOf(otherId, USER);
 
         for (String action : List.of("forward", "ship", "deliver", "cancel", "refund")) {
             assertThat(adminTransition(orderId, action, client)).as("cliente → %s", action).isEqualTo(403);
@@ -347,10 +347,10 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
     @ValueSource(strings = {"forward", "ship", "deliver", "cancel", "refund"})
     @DisplayName("un identificador que no es UUID se responde 400, nunca un 500")
     void invalidIdentifierReturns400(String action) {
-        int codigo = client.post().uri("/api/admin/orders/no-soy-un-uuid/" + action)
+        int codeText = client.post().uri("/api/admin/orders/no-soy-un-uuid/" + action)
                 .header("Authorization", bearer(jwt.userToken(ADMIN))).exchange().returnResult(Void.class).getStatus()
                 .value();
-        assertThat(codigo).isEqualTo(400);
+        assertThat(codeText).isEqualTo(400);
     }
 
     @Test
@@ -361,7 +361,7 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
         client.get().uri(ADMIN_ORDERS + UUID.randomUUID()).header("Authorization", bearer(jwt.userToken(ADMIN)))
                 .exchange().expectStatus().isNotFound();
         client.get().uri("/api/me/orders/" + UUID.randomUUID())
-                .header("Authorization", bearer(tokenDe(compradorId, USER))).exchange().expectStatus().isNotFound();
+                .header("Authorization", bearer(tokenOf(compradorId, USER))).exchange().expectStatus().isNotFound();
     }
 
     /* ==================== Utilidades del bloque ==================== */

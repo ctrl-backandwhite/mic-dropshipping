@@ -79,7 +79,7 @@ public final class SplitByDeclaredCap {
                                     .thenComparing(
                                             Comparator.comparingInt(Unit::lineIndex).reversed())
                                     .thenComparing(Comparator
-                                            .comparing(Unit::clave,
+                                            .comparing(Unit::key,
                                                     Comparator.nullsFirst(Comparator.<String>naturalOrder()))
                                             .reversed()))
                     .orElseThrow();
@@ -98,18 +98,18 @@ public final class SplitByDeclaredCap {
         }
         log.debug("Reparto por tope de valor declarado: {} bulto(s) por peso pasan a {}", byWeight.size(),
                 parcels.size());
-        return parcels.stream().map(ParcelSplitter::binDe).toList();
+        return parcels.stream().map(ParcelSplitter::binOf).toList();
     }
 
     /** El primer bulto con varias unidades cuyo valor declarado alcanza el tope; -1 si ninguno. */
     private static int parcelReachingTheCap(List<List<Unit>> parcels, int tope, int discount, int porte, int duty) {
         List<List<OrderDeclaredValue.Unit>> input = new ArrayList<>();
         for (List<Unit> parcel : parcels) {
-            input.add(parcel.stream().map(u -> new OrderDeclaredValue.Unit(u.weightGrams(), u.valueCents(), u.clave()))
+            input.add(parcel.stream().map(u -> new OrderDeclaredValue.Unit(u.weightGrams(), u.valueCents(), u.key()))
                     .toList());
         }
         List<OrderDeclaredValue.Parcel> splitPlan = OrderDeclaredValue
-                .reparte(new Entry(input, null, discount, porte, duty, true));
+                .allocate(new Entry(input, null, discount, porte, duty, true));
         for (int b = 0; b < parcels.size(); b++) {
             if (parcels.get(b).size() > 1 && splitPlan.get(b).valorCents() >= tope) {
                 return b;

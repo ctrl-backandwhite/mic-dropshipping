@@ -38,11 +38,11 @@ public class CarrierEligibilityService {
      *
      * @param conBateria algún producto del bulto lleva batería ({@code ParcelSpec.withBattery()})
      */
-    public boolean admiteCanal(String carrier, String canal, List<ProductEntity> products, boolean withBattery) {
-        if (canal == null || canal.isBlank()) {
+    public boolean acceptsChannel(String carrier, String channel, List<ProductEntity> products, boolean withBattery) {
+        if (channel == null || channel.isBlank()) {
             return false;
         }
-        ChannelRule rule = contract.ruleOf(carrier, canal);
+        ChannelRule rule = contract.ruleOf(carrier, channel);
         if (!rule.knownOne()) {
             // Un canal del que el contrato no dice nada no se ofrece ni se emite: lo que no se sabe, no pasa.
             return false;
@@ -53,10 +53,10 @@ public class CarrierEligibilityService {
             // cobraba para fallar después en la declaración.
             return false;
         }
-        if (withBattery && !rule.admiteBateria()) {
+        if (withBattery && !rule.acceptsBattery()) {
             return false;
         }
-        if (rule.esMercanciaGeneral()) {
+        if (rule.isGeneralGoods()) {
             return true;
         }
         return everythingFitsIn(rule, products);
@@ -66,8 +66,8 @@ public class CarrierEligibilityService {
      * Qué clase de línea es este canal, para enseñárselo al comprador y al panel. Sale de la MISMA regla
      * que decide la admisibilidad: así lo que se rotula y lo que se permite no pueden contradecirse.
      */
-    public LineType lineType(String carrier, String canal) {
-        return contract.ruleOf(carrier, canal).kind();
+    public LineType lineType(String carrier, String channel) {
+        return contract.ruleOf(carrier, channel).kind();
     }
 
     /**

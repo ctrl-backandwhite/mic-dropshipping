@@ -50,7 +50,7 @@ public final class OrderDeclaredValue {
      *
      * @param clave la línea de declaración (partida + descripción + origen), la misma que cuenta los derechos
      */
-    public record Unit(int weightGrams, int valorCents, String clave) {
+    public record Unit(int weightGrams, int valorCents, String key) {
     }
 
     /**
@@ -69,7 +69,7 @@ public final class OrderDeclaredValue {
     }
 
     /** Una línea de declaración de un bulto: cuántas unidades, cuánto vale en total y a cuánto sale cada una. */
-    public record Linea(String clave, int quantity, long totalCents, long unitCents) {
+    public record Linea(String key, int quantity, long totalCents, long unitCents) {
 
         /** Lo que se declara de verdad: el unitario redondeado hacia arriba por las unidades. */
         public long declaredCents() {
@@ -78,16 +78,16 @@ public final class OrderDeclaredValue {
     }
 
     /** El reparto de un bulto. */
-    public record Parcel(List<Linea> lineas) {
+    public record Parcel(List<Linea> lines) {
 
         /** Valor declarado del bulto: la suma de lo que declara cada línea. */
         public long valorCents() {
-            return lineas.stream().mapToLong(Linea::declaredCents).sum();
+            return lines.stream().mapToLong(Linea::declaredCents).sum();
         }
 
         /** La línea de esa clave, o {@code null} si el bulto no la lleva. */
-        public Linea de(String clave) {
-            return lineas.stream().filter(l -> l.clave().equals(clave)).findFirst().orElse(null);
+        public Linea de(String key) {
+            return lines.stream().filter(l -> l.key().equals(key)).findFirst().orElse(null);
         }
     }
 
@@ -105,13 +105,13 @@ public final class OrderDeclaredValue {
         if (storedFreight != null && storedDuty != null) {
             return new ChargedAmounts(Math.max(0, storedFreight), Math.max(0, storedDuty));
         }
-        int envio = Math.max(0, shippingCents);
-        int duty = Math.min(Math.max(0, customsDutyCents), envio);
-        return new ChargedAmounts(envio - duty, duty);
+        int shipment = Math.max(0, shippingCents);
+        int duty = Math.min(Math.max(0, customsDutyCents), shipment);
+        return new ChargedAmounts(shipment - duty, duty);
     }
 
     /** Reparte el valor declarado del pedido entre sus bultos y líneas. */
-    public static List<Parcel> reparte(Entry input) {
+    public static List<Parcel> allocate(Entry input) {
         List<List<Unit>> parcels = input.parcels();
         if (parcels == null || parcels.isEmpty()) {
             return List.of();
@@ -123,7 +123,7 @@ public final class OrderDeclaredValue {
         for (int b = 0; b < parcels.size(); b++) {
             Map<String, long[]> keys = new LinkedHashMap<>();
             for (int i = 0; i < parcels.get(b).size(); i++) {
-                long[] accumulated = keys.computeIfAbsent(parcels.get(b).get(i).clave(), k -> new long[2]);
+                long[] accumulated = keys.computeIfAbsent(parcels.get(b).get(i).key(), k -> new long[2]);
                 accumulated[0] += net[b][i];
                 accumulated[1]++;
             }
@@ -137,24 +137,24 @@ public final class OrderDeclaredValue {
         }
         if (input.withAdditions()) {
             splitParts(input.chargedDutyCents(), byParcel, duties);
-            long[] pesos = freightWeights(parcels, input.ratesCents());
-            porte = splitProportionally(Math.max(0, input.chargedFreightCents()), pesos);
+            long[] weights = freightWeights(parcels, input.ratesCents());
+            porte = splitProportionally(Math.max(0, input.chargedFreightCents()), weights);
         }
 
         List<Parcel> out = new ArrayList<>();
         for (int b = 0; b < parcels.size(); b++) {
             Map<String, long[]> keys = byParcel.get(b);
-            long[] mercancia = keys.values().stream().mapToLong(v -> v[0]).toArray();
-            long[] porteDeLineas = splitProportionally(porte[b], mercancia);
-            List<Linea> lineas = new ArrayList<>();
+            long[] goods = keys.values().stream().mapToLong(v -> v[0]).toArray();
+            long[] lineFreight = splitProportionally(porte[b], goods);
+            List<Linea> lines = new ArrayList<>();
             int n = 0;
             for (Map.Entry<String, long[]> e : keys.entrySet()) {
-                long total = e.getValue()[0] + duties[b][n] + porteDeLineas[n];
+                long total = e.getValue()[0] + duties[b][n] + lineFreight[n];
                 int quantity = (int) e.getValue()[1];
-                lineas.add(new Linea(e.getKey(), quantity, total, ceiling(total, quantity)));
+                lines.add(new Linea(e.getKey(), quantity, total, ceiling(total, quantity)));
                 n++;
             }
-            out.add(new Parcel(List.copyOf(lineas)));
+            out.add(new Parcel(List.copyOf(lines)));
         }
         return out;
     }
@@ -172,26 +172,26 @@ public final class OrderDeclaredValue {
      *
      * <p>El descuento nunca pasa de la mercancía (el valor no queda negativo). Sin descuento devuelve la misma lista.
      */
-    public static List<ParcelSplitter.Unit> netUnits(List<ParcelSplitter.Unit> unidades, int discountCents) {
-        if (unidades == null || unidades.isEmpty() || discountCents <= 0) {
-            return unidades;
+    public static List<ParcelSplitter.Unit> netUnits(List<ParcelSplitter.Unit> units, int discountCents) {
+        if (units == null || units.isEmpty() || discountCents <= 0) {
+            return units;
         }
-        long[] values = unidades.stream().mapToLong(u -> Math.max(0, u.valueCents())).toArray();
+        long[] values = units.stream().mapToLong(u -> Math.max(0, u.valueCents())).toArray();
         long total = Arrays.stream(values).sum();
         long[] discounts = splitProportionally(Math.min(discountCents, total), values);
-        List<ParcelSplitter.Unit> netUnits = new ArrayList<>(unidades.size());
+        List<ParcelSplitter.Unit> netUnits = new ArrayList<>(units.size());
         for (int i = 0; i < values.length; i++) {
-            ParcelSplitter.Unit u = unidades.get(i);
+            ParcelSplitter.Unit u = units.get(i);
             netUnits.add(new ParcelSplitter.Unit(u.lineIndex(), u.weightGrams(), (int) (values[i] - discounts[i]),
-                    u.lengthMm(), u.widthMm(), u.heightMm(), u.withBattery(), u.group(), u.clave()));
+                    u.lengthMm(), u.widthMm(), u.heightMm(), u.withBattery(), u.group(), u.key()));
         }
         return netUnits;
     }
 
     /** Valor neto de cada unidad: su valor menos la parte del descuento que le toca, por resto mayor. */
     private static long[][] netGoods(List<List<Unit>> parcels, int discountCents) {
-        int unidades = parcels.stream().mapToInt(List::size).sum();
-        long[] values = new long[unidades];
+        int units = parcels.stream().mapToInt(List::size).sum();
+        long[] values = new long[units];
         int k = 0;
         for (List<Unit> parcel : parcels) {
             for (Unit u : parcel) {
@@ -231,11 +231,11 @@ public final class OrderDeclaredValue {
     private static long[] freightWeights(List<List<Unit>> parcels, List<Integer> rates) {
         boolean hasRates = rates != null && rates.size() == parcels.size()
                 && rates.stream().allMatch(t -> t != null && t > 0);
-        long[] pesos = new long[parcels.size()];
-        for (int b = 0; b < pesos.length; b++) {
-            pesos[b] = hasRates ? rates.get(b) : parcels.get(b).stream().mapToLong(Unit::weightGrams).sum();
+        long[] weights = new long[parcels.size()];
+        for (int b = 0; b < weights.length; b++) {
+            weights[b] = hasRates ? rates.get(b) : parcels.get(b).stream().mapToLong(Unit::weightGrams).sum();
         }
-        return pesos;
+        return weights;
     }
 
     /**
@@ -243,29 +243,29 @@ public final class OrderDeclaredValue {
      * recibe su suelo y los céntimos que sobran van a las de mayor fracción (a igualdad, las primeras).
      * Sin pesos útiles (todos cero) reparte a partes iguales.
      */
-    public static long[] splitProportionally(long total, long[] pesos) {
-        long[] parts = new long[pesos.length];
-        if (pesos.length == 0 || total <= 0) {
+    public static long[] splitProportionally(long total, long[] weights) {
+        long[] parts = new long[weights.length];
+        if (weights.length == 0 || total <= 0) {
             return parts;
         }
-        long[] base = Arrays.stream(pesos).map(p -> Math.max(0, p)).toArray();
+        long[] base = Arrays.stream(weights).map(p -> Math.max(0, p)).toArray();
         long sum = Arrays.stream(base).sum();
         if (sum == 0) {
             Arrays.fill(base, 1);
             sum = base.length;
         }
-        long repartido = 0;
-        long[] fraccion = new long[base.length];
+        long allocated = 0;
+        long[] fraction = new long[base.length];
         for (int i = 0; i < base.length; i++) {
             parts[i] = Math.multiplyExact(total, base[i]) / sum;
-            fraccion[i] = Math.multiplyExact(total, base[i]) % sum;
-            repartido += parts[i];
+            fraction[i] = Math.multiplyExact(total, base[i]) % sum;
+            allocated += parts[i];
         }
-        long sobran = total - repartido;
+        long leftover = total - allocated;
         Integer[] order = new Integer[base.length];
         Arrays.setAll(order, i -> i);
-        Arrays.sort(order, Comparator.comparingLong((Integer i) -> fraccion[i]).reversed());
-        for (int j = 0; j < sobran; j++) {
+        Arrays.sort(order, Comparator.comparingLong((Integer i) -> fraction[i]).reversed());
+        for (int j = 0; j < leftover; j++) {
             parts[order[j]]++;
         }
         return parts;

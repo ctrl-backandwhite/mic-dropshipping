@@ -72,13 +72,13 @@ public class WebSessionFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest req) {
         String path = RequestPath.de(req);
         return !path.startsWith("/api/") || path.startsWith("/api/v1/") || NO_SESSION.contains(path)
-                || req.getHeader(HttpHeaders.AUTHORIZATION) != null || WebSessionCookies.lee(req) == null;
+                || req.getHeader(HttpHeaders.AUTHORIZATION) != null || WebSessionCookies.read(req) == null;
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
-        String id = WebSessionCookies.lee(req);
+        String id = WebSessionCookies.read(req);
         Optional<String> access = WebSessionService.looksLikeIdentifier(id)
                 ? sessions.accessTokenOf(id)
                 : Optional.empty();
@@ -89,21 +89,21 @@ public class WebSessionFilter extends OncePerRequestFilter {
             chain.doFilter(req, res);
             return;
         }
-        if (RequestOrigin.changesSomething(req) && !esLegitima(req, id)) {
-            rechaza(req, res);
+        if (RequestOrigin.changesSomething(req) && !isLegitimate(req, id)) {
+            reject(req, res);
             return;
         }
         chain.doFilter(new WithToken(req, BEARER + access.get()), res);
     }
 
-    private boolean esLegitima(HttpServletRequest req, String id) {
+    private boolean isLegitimate(HttpServletRequest req, String id) {
         String received = req.getHeader(WebSessionCookies.CSRF_HEADER);
         return received != null && RequestOrigin.isOurs(req, ownOrigins)
-                && MessageDigest.isEqual(WebSessionCookies.csrfDe(id).getBytes(StandardCharsets.US_ASCII),
+                && MessageDigest.isEqual(WebSessionCookies.csrfOf(id).getBytes(StandardCharsets.US_ASCII),
                         received.getBytes(StandardCharsets.US_ASCII));
     }
 
-    private static void rechaza(HttpServletRequest req, HttpServletResponse res) throws IOException {
+    private static void reject(HttpServletRequest req, HttpServletResponse res) throws IOException {
         String code = ErrorCode.CSRF_REJECTED.name();
         res.setStatus(HttpServletResponse.SC_FORBIDDEN);
         res.setCharacterEncoding(StandardCharsets.UTF_8.name());
@@ -116,22 +116,22 @@ public class WebSessionFilter extends OncePerRequestFilter {
     /** La misma petición, con la cabecera que el navegador no conoce. */
     private static final class WithToken extends HttpServletRequestWrapper {
 
-        private final String autorizacion;
+        private final String authorization;
 
-        private WithToken(HttpServletRequest req, String autorizacion) {
+        private WithToken(HttpServletRequest req, String authorization) {
             super(req);
-            this.autorizacion = autorizacion;
+            this.authorization = authorization;
         }
 
         @Override
         public String getHeader(String name) {
-            return HttpHeaders.AUTHORIZATION.equalsIgnoreCase(name) ? autorizacion : super.getHeader(name);
+            return HttpHeaders.AUTHORIZATION.equalsIgnoreCase(name) ? authorization : super.getHeader(name);
         }
 
         @Override
         public Enumeration<String> getHeaders(String name) {
             return HttpHeaders.AUTHORIZATION.equalsIgnoreCase(name)
-                    ? Collections.enumeration(List.of(autorizacion))
+                    ? Collections.enumeration(List.of(authorization))
                     : super.getHeaders(name);
         }
 

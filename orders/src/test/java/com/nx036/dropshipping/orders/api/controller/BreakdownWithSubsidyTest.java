@@ -70,7 +70,7 @@ class BreakdownWithSubsidyTest {
     void theShippingSHOWNIsTheFREIGHT_NotTheAlreadySubsidizedOne() {
         // El fallo exacto: restar el arancel al envío subvencionado daba 9,87 + 6,00 − 12,15 − 6,00 =
         // −2,28. Un envío negativo en pantalla, y el descuento contado dos veces.
-        QuoteResponse r = controller.quote(peticion(), null).getBody();
+        QuoteResponse r = controller.quote(request(), null).getBody();
 
         assertThat(r).isNotNull();
         assertThat(r.shippingBaseFormatted()).isEqualTo("9.87");
@@ -81,7 +81,7 @@ class BreakdownWithSubsidyTest {
     void whatIsSEENAddsUpExactlyToTheTOTALCharged() {
         // La comprobación que faltaba: subtotal + envío + arancel − subvención + IVA = total. Si algún día
         // vuelve a desajustarse un componente, el cliente lo ve antes que nosotros.
-        QuoteResponse r = controller.quote(peticion(), null).getBody();
+        QuoteResponse r = controller.quote(request(), null).getBody();
 
         assertThat(r).isNotNull();
         int sum = SUBTOTAL + PORTE + DUTY - SUBSIDY + IVA;
@@ -92,14 +92,14 @@ class BreakdownWithSubsidyTest {
     void theDutyIsShownInFULL_NotReducedByTheSubsidy() {
         // Lo que se declara y se liquida no baja: la subvención abarata lo que paga el cliente, y va como
         // línea aparte precisamente para que nadie lea el arancel como si fuera menor.
-        QuoteResponse r = controller.quote(peticion(), null).getBody();
+        QuoteResponse r = controller.quote(request(), null).getBody();
 
         assertThat(r).isNotNull();
         assertThat(r.customsHandlingUsdCents()).isEqualTo(DUTY);
         assertThat(r.customsHandlingFormatted()).isEqualTo("6.00");
     }
 
-    private static ShippingQuoteController.QuoteRequest peticion() {
+    private static ShippingQuoteController.QuoteRequest request() {
         return new ShippingQuoteController.QuoteRequest("ES", null, List.of(), null, null, null);
     }
 

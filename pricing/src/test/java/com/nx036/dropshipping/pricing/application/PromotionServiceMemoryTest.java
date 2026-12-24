@@ -75,7 +75,7 @@ class PromotionServiceMemoryTest {
         RequestContextHolder.resetRequestAttributes();
     }
 
-    private static ProductEntity producto(UUID categoryId) {
+    private static ProductEntity product(UUID categoryId) {
         ProductEntity p = new ProductEntity();
         p.setId(UUID.randomUUID());
         if (categoryId != null) {
@@ -91,7 +91,7 @@ class PromotionServiceMemoryTest {
         when(promotionRepository.findLive(any())).thenReturn(List.of());
 
         for (int i = 0; i < 1000; i++) {
-            service.applyAutomatic(producto(null), PRICE, null);
+            service.applyAutomatic(product(null), PRICE, null);
         }
 
         // Exactamente una. Dentro de una misma petición no hay reloj de por medio: o se pregunta una
@@ -113,7 +113,7 @@ class PromotionServiceMemoryTest {
         when(categoryRepository.findById(category)).thenReturn(Optional.of(sheetPage));
 
         for (int i = 0; i < 500; i++) {
-            assertThat(service.applyAutomatic(producto(category), PRICE, null).applies()).isTrue();
+            assertThat(service.applyAutomatic(product(category), PRICE, null).applies()).isTrue();
         }
 
         verify(targetRepository, times(1)).findByPromotionId(p.getId());
@@ -125,13 +125,13 @@ class PromotionServiceMemoryTest {
     void each_request_asks_again() {
         when(promotionRepository.findLive(any())).thenReturn(List.of());
 
-        service.applyAutomatic(producto(null), PRICE, null);
+        service.applyAutomatic(product(null), PRICE, null);
         // Una petición nueva: es lo que garantiza que una promoción metida por SQL se vea enseguida,
         // sin depender de que alguien avise. Con una memoria por tiempo esto no pasaba, y por eso
         // fallaban cinco pruebas de cupones que insertan la promoción con jdbcTemplate.
         RequestContextHolder.resetRequestAttributes();
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest()));
-        service.applyAutomatic(producto(null), PRICE, null);
+        service.applyAutomatic(product(null), PRICE, null);
 
         verify(promotionRepository, times(2)).findLive(any());
     }
@@ -143,6 +143,6 @@ class PromotionServiceMemoryTest {
 
         // Un consumidor de Kafka o una tarea programada no tienen petición donde guardar nada: la
         // respuesta tiene que seguir siendo correcta, aunque no se memorice.
-        assertThat(service.applyAutomatic(producto(null), PRICE, null).applies()).isFalse();
+        assertThat(service.applyAutomatic(product(null), PRICE, null).applies()).isFalse();
     }
 }

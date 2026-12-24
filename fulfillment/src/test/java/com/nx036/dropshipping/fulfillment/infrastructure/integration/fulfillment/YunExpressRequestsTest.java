@@ -48,34 +48,34 @@ class YunExpressRequestsTest {
     @Test
     void emptyPidsAreOmittedNotSentAsEmptyString() throws IOException {
         // Un spid "" o null no debe viajar: YunExpress lo trataría como un identificador de relleno.
-        YunExpressRequests.DeclarationLine linea = new YunExpressRequests.DeclarationLine("Watch", "手表", 1,
+        YunExpressRequests.DeclarationLine line = new YunExpressRequests.DeclarationLine("Watch", "手表", 1,
                 new BigDecimal("12.5"), new BigDecimal("0.3"), "USD", "9102190000", null, null, "", "SKU-1", "NX036-1",
                 "", null);
 
-        String json = mapper.writeValueAsString(linea);
+        String json = mapper.writeValueAsString(line);
 
         assertThat(json).contains("\"mpid\":\"NX036-1\"").doesNotContain("nspid").doesNotContain("spid\"");
     }
 
     @Test
     void multiplePidsAreSeparatedByASCIIComma() throws IOException {
-        YunExpressRequests.DeclarationLine linea = new YunExpressRequests.DeclarationLine("Watch", "手表", 2,
+        YunExpressRequests.DeclarationLine line = new YunExpressRequests.DeclarationLine("Watch", "手表", 2,
                 new BigDecimal("12.5"), new BigDecimal("0.3"), "USD", "9102190000", null, null, null, "SKU-1",
                 "NX036-1,NX036-2", "1688-1,1688-2", "4006381333931");
 
-        assertThat(mapper.writeValueAsString(linea)).contains("\"mpid\":\"NX036-1,NX036-2\"")
+        assertThat(mapper.writeValueAsString(line)).contains("\"mpid\":\"NX036-1,NX036-2\"")
                 .contains("\"nspid\":\"1688-1,1688-2\"").contains("\"spid\":\"4006381333931\"");
     }
 
     @Test
     void theArchivedDeclarationCopyCarriesThePidsAndSalesUrl() {
-        YunExpressRequests.DeclarationLine linea = new YunExpressRequests.DeclarationLine("Watch", "手表", 1,
+        YunExpressRequests.DeclarationLine line = new YunExpressRequests.DeclarationLine("Watch", "手表", 1,
                 new BigDecimal("12.5"), new BigDecimal("0.3"), "USD", "9102190000", null, null,
                 "https://nx036.com/catalog/reloj", "SKU-1", "NX036-1", "1688-1", "4006381333931");
         YunExpressRequests.Receiver receptor = new YunExpressRequests.Receiver("Ana", "Lopez", "ES", "Zaragoza",
                 "Zaragoza", List.of("Calle Mayor 1"), "50001", "+34600000000", "a@b.c");
 
-        FulfillmentProvider.DeclaredLine archived = YunExpressFulfillmentService.declaredCopy(receptor, List.of(linea))
+        FulfillmentProvider.DeclaredLine archived = YunExpressFulfillmentService.declaredCopy(receptor, List.of(line))
                 .lines().get(0);
 
         assertThat(archived.mpid()).isEqualTo("NX036-1");
@@ -152,20 +152,20 @@ class YunExpressRequestsTest {
     void theRecipientHasAHouseNumberOnlyIfThereIsOne() throws IOException {
         YunExpressRequests.Receiver withIt = new YunExpressRequests.Receiver("Ana", "Lopez", "ES", "Z", "Zaragoza",
                 List.of("Calle Mayor 12"), "50001", "+34600000000", "a@b.c", "12");
-        YunExpressRequests.Receiver sin = new YunExpressRequests.Receiver("Ana", "Lopez", "ES", "Z", "Zaragoza",
+        YunExpressRequests.Receiver without = new YunExpressRequests.Receiver("Ana", "Lopez", "ES", "Z", "Zaragoza",
                 List.of("Calle Mayor"), "50001", "+34600000000", "a@b.c", "");
 
         assertThat(mapper.writeValueAsString(withIt)).contains("\"house_number\":\"12\"");
-        assertThat(mapper.writeValueAsString(sin)).doesNotContain("house_number");
+        assertThat(mapper.writeValueAsString(without)).doesNotContain("house_number");
     }
 
     @Test
     void theDeclarationLineHasBrandOriginManufacturerAndSalePrice() throws IOException {
-        YunExpressRequests.DeclarationLine linea = new YunExpressRequests.DeclarationLine("Watch", "手表", 1,
+        YunExpressRequests.DeclarationLine line = new YunExpressRequests.DeclarationLine("Watch", "手表", 1,
                 new BigDecimal("12.5"), new BigDecimal("0.3"), "USD", "6109100000", null, null, null, "SKU-1", null,
                 null, null, "Unbranded", "Black / M", "Yiwu Co", "CN", "K", new BigDecimal("12.5"), "CN");
 
-        String json = mapper.writeValueAsString(linea);
+        String json = mapper.writeValueAsString(line);
 
         assertThat(json).contains("\"brand\":\"Unbranded\"").contains("\"spec\":\"Black / M\"")
                 .contains("\"manufacturer_name\":\"Yiwu Co\"").contains("\"manufacturer_country\":\"CN\"")
@@ -175,11 +175,11 @@ class YunExpressRequestsTest {
 
     @Test
     void aLineWithoutBrandOrOriginDoesNotSendThem() throws IOException {
-        YunExpressRequests.DeclarationLine linea = new YunExpressRequests.DeclarationLine("Watch", "手表", 1,
+        YunExpressRequests.DeclarationLine line = new YunExpressRequests.DeclarationLine("Watch", "手表", 1,
                 new BigDecimal("12.5"), new BigDecimal("0.3"), "USD", "9102190000", null, null, null, "SKU-1", null,
                 null, null);
 
-        assertThat(mapper.writeValueAsString(linea)).doesNotContain("brand").doesNotContain("origin_country")
+        assertThat(mapper.writeValueAsString(line)).doesNotContain("brand").doesNotContain("origin_country")
                 .doesNotContain("manufacturer").doesNotContain("selling_price").doesNotContain("spec\"")
                 .doesNotContain("fabric");
     }

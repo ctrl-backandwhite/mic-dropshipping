@@ -19,17 +19,17 @@ public interface WebSessionRepository extends JpaRepository<WebSessionEntity, St
     /** La fila, bloqueada: de varias peticiones que encuentran el acceso caducado, renueva solo una. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from WebSessionEntity s where s.idHash = :hash")
-    Optional<WebSessionEntity> bloquea(@Param("hash") String hash);
+    Optional<WebSessionEntity> lock(@Param("hash") String hash);
 
     @Modifying
     @Transactional
     @Query("update WebSessionEntity s set s.lastUsedAt = :ahora where s.idHash = :hash and s.closedAt is null")
-    int anotaUso(@Param("hash") String hash, @Param("ahora") Instant now);
+    int recordUse(@Param("hash") String hash, @Param("ahora") Instant now);
 
     @Modifying
     @Transactional
     @Query("update WebSessionEntity s set s.closedAt = :ahora where s.idHash = :hash and s.closedAt is null")
-    int cierra(@Param("hash") String hash, @Param("ahora") Instant now);
+    int close(@Param("hash") String hash, @Param("ahora") Instant now);
 
     @Modifying
     @Transactional

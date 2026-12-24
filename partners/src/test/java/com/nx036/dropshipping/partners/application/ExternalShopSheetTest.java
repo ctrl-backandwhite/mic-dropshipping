@@ -50,8 +50,8 @@ class ExternalShopSheetTest {
 
     @Test
     void theIntegrationChannelSalePriceIsPublishedInTheShopCurrency() {
-        ProductEntity product = producto(ProductStatus.ACTIVE, text("es", "Camisa", "Lino"));
-        divisa("MXN");
+        ProductEntity product = product(ProductStatus.ACTIVE, text("es", "Camisa", "Lino"));
+        currency("MXN");
         List<String> context = new ArrayList<>();
         PricedAmount price = mock(PricedAmount.class);
         when(price.displayAmount()).thenReturn(new BigDecimal("350.00"));
@@ -71,7 +71,7 @@ class ExternalShopSheetTest {
 
     @Test
     void theDescriptionCarriesNoSupplierAddress() {
-        ProductEntity product = producto(ProductStatus.ACTIVE, text("es", "Camisa",
+        ProductEntity product = product(ProductStatus.ACTIVE, text("es", "Camisa",
                 "<p>Lino</p><img src=\"https://cbu01.alicdn.com/a.jpg\"> ver https://detail.1688.com/offer/1.html"));
         withPrice(product);
 
@@ -81,7 +81,7 @@ class ExternalShopSheetTest {
 
     @Test
     void withoutTranslationOrEnglishTheChineseTextIsNotPublished() {
-        producto(ProductStatus.ACTIVE, text("zh", "衬衫", "描述"));
+        product(ProductStatus.ACTIVE, text("zh", "衬衫", "描述"));
 
         ExternalShopSheet.ProductSheet sheet = sheets.prepare(id, "fr", "FR", "EUR");
 
@@ -91,7 +91,7 @@ class ExternalShopSheetTest {
 
     @Test
     void aWithdrawnProductIsNotPublished() {
-        producto(ProductStatus.PAUSED, text("es", "Camisa", "Lino"));
+        product(ProductStatus.PAUSED, text("es", "Camisa", "Lino"));
 
         ExternalShopSheet.ProductSheet sheet = sheets.prepare(id, "es", "ES", "EUR");
 
@@ -101,7 +101,7 @@ class ExternalShopSheetTest {
 
     @Test
     void withACurrencyWeCannotConvertNoPriceIsPublished() {
-        producto(ProductStatus.ACTIVE, text("es", "Camisa", "Lino"));
+        product(ProductStatus.ACTIVE, text("es", "Camisa", "Lino"));
         when(currencyRateService.find("XAU")).thenReturn(Optional.empty());
 
         ExternalShopSheet.ProductSheet sheet = sheets.prepare(id, "es", "ES", "XAU");
@@ -110,20 +110,20 @@ class ExternalShopSheetTest {
         assertThat(sheet.error()).contains("XAU");
     }
 
-    private void divisa(String codigo) {
+    private void currency(String codeText) {
         CurrencyRateEntity rate = mock(CurrencyRateEntity.class);
         when(rate.isActive()).thenReturn(true);
-        when(currencyRateService.find(codigo)).thenReturn(Optional.of(rate));
+        when(currencyRateService.find(codeText)).thenReturn(Optional.of(rate));
     }
 
     private void withPrice(ProductEntity product) {
-        divisa("EUR");
+        currency("EUR");
         PricedAmount price = mock(PricedAmount.class);
         when(price.displayAmount()).thenReturn(BigDecimal.TEN);
         when(pricingService.priceFor(product, (ProductVariantEntity) null)).thenReturn(price);
     }
 
-    private ProductEntity producto(ProductStatus status, ProductTranslationEntity text) {
+    private ProductEntity product(ProductStatus status, ProductTranslationEntity text) {
         ProductEntity p = new ProductEntity();
         p.setStatus(status);
         p.setTitleZh("衬衫");

@@ -58,7 +58,7 @@ public class DeviceSessionService {
      */
     @Transactional
     public UUID recordLogin(UUID userId, HttpServletRequest req, HttpServletResponse res) {
-        return registra(userId, req, res, Instant.now());
+        return register(userId, req, res, Instant.now());
     }
 
     /**
@@ -66,11 +66,11 @@ public class DeviceSessionService {
      * identificarse: quien renueva solo ha enseñado el refresco.
      */
     @Transactional
-    public UUID recordRenovacion(UUID userId, HttpServletRequest req, HttpServletResponse res) {
-        return registra(userId, req, res, null);
+    public UUID recordRenewal(UUID userId, HttpServletRequest req, HttpServletResponse res) {
+        return register(userId, req, res, null);
     }
 
-    private UUID registra(UUID userId, HttpServletRequest req, HttpServletResponse res, Instant identificado) {
+    private UUID register(UUID userId, HttpServletRequest req, HttpServletResponse res, Instant identified) {
         String token = readDeviceToken(req);
         UserSessionEntity existing = token != null ? repository.findByDeviceToken(token).orElse(null) : null;
         UserSessionEntity row;
@@ -97,8 +97,8 @@ public class DeviceSessionService {
         row.setUserAgent(trim(req.getHeader("User-Agent")));
         row.setIp(ClientIpResolver.resolve(req, trustedProxyCount, cdn));
         row.setLastSeenAt(Instant.now());
-        if (identificado != null) {
-            row.setAuthenticatedAt(identificado);
+        if (identified != null) {
+            row.setAuthenticatedAt(identified);
         }
         UUID id = repository.save(row).getId();
         writeCookie(res, token);
@@ -107,7 +107,7 @@ public class DeviceSessionService {
 
     /** ¿Presentó este usuario sus credenciales en ese dispositivo hace menos de {@code margen}? */
     @Transactional(readOnly = true)
-    public boolean recienIdentificado(UUID userId, UUID device, Duration margin) {
+    public boolean justIdentified(UUID userId, UUID device, Duration margin) {
         Instant from = Instant.now().minus(margin);
         return repository.findById(device).filter(s -> userId.equals(s.getUserId()) && s.getRevokedAt() == null
                 && s.getAuthenticatedAt() != null && s.getAuthenticatedAt().isAfter(from)).isPresent();

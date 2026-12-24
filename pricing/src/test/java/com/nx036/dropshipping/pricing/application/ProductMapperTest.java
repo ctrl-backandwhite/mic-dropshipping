@@ -136,13 +136,13 @@ class ProductMapperTest {
         withIt.setTranslations(new ArrayList<>());
         withIt.setImages(new ArrayList<>());
         withIt.getStockCountries().addAll(List.of("ES", "CN"));
-        ProductEntity sin = ProductEntity.builder().titleZh("q").basePrice(new BigDecimal("1")).build();
-        sin.setTranslations(new ArrayList<>());
-        sin.setImages(new ArrayList<>());
+        ProductEntity without = ProductEntity.builder().titleZh("q").basePrice(new BigDecimal("1")).build();
+        without.setTranslations(new ArrayList<>());
+        without.setImages(new ArrayList<>());
 
         assertThat(productMapper.toSummary(withIt, "es").stockCountries()).containsExactly("CN", "ES");
         // Sin país, lista vacía y no nulo: el front no tiene que distinguir ausente de vacío.
-        assertThat(productMapper.toSummary(sin, "es").stockCountries()).isNotNull().isEmpty();
+        assertThat(productMapper.toSummary(without, "es").stockCountries()).isNotNull().isEmpty();
     }
 
     @Test

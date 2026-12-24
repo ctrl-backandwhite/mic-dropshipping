@@ -60,7 +60,7 @@ class Cov09IntelligenceAlertRepositoryImplTest {
                 .channel("EMAIL").active(true).build();
     }
 
-    private IntelligenceAlertEntity guardada() {
+    private IntelligenceAlertEntity saved() {
         ArgumentCaptor<IntelligenceAlertEntity> captor = ArgumentCaptor.forClass(IntelligenceAlertEntity.class);
         verify(intelligenceAlertJpaRepositoryAdapter).save(captor.capture());
         return captor.getValue();
@@ -81,7 +81,7 @@ class Cov09IntelligenceAlertRepositoryImplTest {
 
         subject.save(model(null, userId, categoryId));
 
-        assertThat(guardada().getUser()).isSameAs(user);
+        assertThat(saved().getUser()).isSameAs(user);
     }
 
     @Test
@@ -99,7 +99,7 @@ class Cov09IntelligenceAlertRepositoryImplTest {
     void withoutUserIdentifierTheAlertHasNoOwnerAndNothingIsQueried() {
         subject.save(model(null, null, null));
 
-        assertThat(guardada().getUser()).isNull();
+        assertThat(saved().getUser()).isNull();
         verify(userRepository, never()).findById(any());
     }
 
@@ -114,7 +114,7 @@ class Cov09IntelligenceAlertRepositoryImplTest {
 
         subject.save(model(null, userId, categoryId));
 
-        assertThat(guardada().getCategory()).isNull();
+        assertThat(saved().getCategory()).isNull();
     }
 
     @Test
@@ -128,7 +128,7 @@ class Cov09IntelligenceAlertRepositoryImplTest {
 
         subject.save(model(null, userId, categoryId));
 
-        assertThat(guardada().getCategory()).isSameAs(category);
+        assertThat(saved().getCategory()).isSameAs(category);
     }
 
     @Test
@@ -139,7 +139,7 @@ class Cov09IntelligenceAlertRepositoryImplTest {
 
         subject.save(model(null, userId, null));
 
-        assertThat(guardada().getCategory()).isNull();
+        assertThat(saved().getCategory()).isNull();
         verify(categoryRepository, never()).findById(any());
     }
 
@@ -157,7 +157,7 @@ class Cov09IntelligenceAlertRepositoryImplTest {
 
         subject.save(model(alertId, userId, null));
 
-        assertThat(guardada()).isSameAs(managed);
+        assertThat(saved()).isSameAs(managed);
     }
 
     @Test
@@ -186,7 +186,7 @@ class Cov09IntelligenceAlertRepositoryImplTest {
 
         subject.update(model(alertId, userId, null));
 
-        assertThat(guardada()).isSameAs(managed);
+        assertThat(saved()).isSameAs(managed);
     }
 
     // ---------------------------------------------------------------- lecturas

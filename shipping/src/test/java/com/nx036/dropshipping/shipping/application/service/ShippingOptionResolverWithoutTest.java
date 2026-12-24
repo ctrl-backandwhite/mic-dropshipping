@@ -15,8 +15,8 @@ class ShippingOptionResolverWithoutTest {
     private static final ShippingOption CHEAP = new ShippingOption("QC", "Standard", 400, 15, 17, "FOURPX");
     private static final ShippingOption CARA = new ShippingOption("THPHR", "Global", 700, 5, 25, "YUNEXPRESS");
 
-    private static ShippingQuote quote(ShippingOption... opciones) {
-        return new ShippingQuote(true, "RS", 400, "4PX", "4PX", 15, 17, "EU", List.of(opciones));
+    private static ShippingQuote quote(ShippingOption... options) {
+        return new ShippingQuote(true, "RS", 400, "4PX", "4PX", 15, 17, "EU", List.of(options));
     }
 
     @Test

@@ -74,9 +74,9 @@ class CarrierChannelLimitIT extends BaseIntegration {
     @Test
     @DisplayName("la migración siembra los topes de las dos líneas contratadas")
     void theMigrationSeedsBothChannels() {
-        Integer canales = jdbcTemplate.queryForObject("SELECT COUNT(DISTINCT channel_code) FROM carrier_channel_limit",
+        Integer channels = jdbcTemplate.queryForObject("SELECT COUNT(DISTINCT channel_code) FROM carrier_channel_limit",
                 Integer.class);
-        assertThat(canales).as("la línea de ropa y la de carga general").isEqualTo(2);
+        assertThat(channels).as("la línea de ropa y la de carga general").isEqualTo(2);
 
         // Cada canal necesita su fila comodín o todos sus destinos caerían a la configuración global.
         Integer wildcards = jdbcTemplate
@@ -98,7 +98,7 @@ class CarrierChannelLimitIT extends BaseIntegration {
     @Test
     @DisplayName("la línea de ropa no aplica volumétrico y la de carga general divide entre 8000")
     void volumetricWeightDependsOnTheChannel() {
-        assertThat(limits.resolve("YUNEXPRESS", CLOTHING, "ES").aplicaVolumetrico()).as("«所有国家：包裹实际重量不计材积»").isFalse();
+        assertThat(limits.resolve("YUNEXPRESS", CLOTHING, "ES").appliesVolumetric()).as("«所有国家：包裹实际重量不计材积»").isFalse();
         assertThat(limits.resolve("YUNEXPRESS", GENERAL_CARGO, "ES").volumetricDivisor()).isEqualTo(8000);
     }
 

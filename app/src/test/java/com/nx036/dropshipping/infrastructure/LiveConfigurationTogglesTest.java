@@ -48,9 +48,9 @@ class LiveConfigurationTogglesTest {
             String text = Files.readString(source, StandardCharsets.UTF_8);
             Matcher m = VALUE_NEXADROP.matcher(text);
             while (m.find()) {
-                String clave = m.group(1);
-                if (!configuration.containsKey(clave)) {
-                    orphans.add(clave + "  (" + source.getFileName() + ")");
+                String key = m.group(1);
+                if (!configuration.containsKey(key)) {
+                    orphans.add(key + "  (" + source.getFileName() + ")");
                 }
             }
         }

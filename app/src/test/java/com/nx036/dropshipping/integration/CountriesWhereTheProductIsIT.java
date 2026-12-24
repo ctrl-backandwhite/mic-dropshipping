@@ -82,12 +82,12 @@ class CountriesWhereTheProductIsIT extends BaseIntegration {
         jdbcTemplate.update("INSERT INTO category (id, slug, name_zh, position, active, source) "
                 + "VALUES (?, 'ropa', '服装', 0, true, '1688')", category);
 
-        inSpainAndChina = producto("zapatillas-es-cn", "Zapatillas deportivas", "10.0000", "ACTIVE", true);
-        soloChina = producto("bolso-cn", "Bolso de mano", "20.0000", "ACTIVE", true);
-        noCountry = producto("gorra-sin-pais", "Gorra", "30.0000", "ACTIVE", true);
+        inSpainAndChina = product("zapatillas-es-cn", "Zapatillas deportivas", "10.0000", "ACTIVE", true);
+        soloChina = product("bolso-cn", "Bolso de mano", "20.0000", "ACTIVE", true);
+        noCountry = product("gorra-sin-pais", "Gorra", "30.0000", "ACTIVE", true);
         // Señuelos: no son visibles y por tanto NO cuentan en el desplegable aunque tengan país.
-        UUID draft = producto("borrador-es", "Borrador", "11.0000", "DRAFT", true);
-        UUID unmirrored = producto("sin-espejar-es", "Sin espejar", "12.0000", "ACTIVE", false);
+        UUID draft = product("borrador-es", "Borrador", "11.0000", "DRAFT", true);
+        UUID unmirrored = product("sin-espejar-es", "Sin espejar", "12.0000", "ACTIVE", false);
         country(inSpainAndChina, "ES");
         country(inSpainAndChina, "CN");
         country(soloChina, "CN");
@@ -98,15 +98,15 @@ class CountriesWhereTheProductIsIT extends BaseIntegration {
     @Test
     @DisplayName("Sin filtro el listado devuelve los mismos productos de siempre, cada uno con sus países")
     void withoutFilterTheListDoesNotChange() {
-        JsonNode pagina = get(PRODUCTS + "?size=50", userToken);
+        JsonNode currentPage = get(PRODUCTS + "?size=50", userToken);
 
-        assertThat(slugs(pagina)).containsExactlyInAnyOrder("zapatillas-es-cn", "bolso-cn", "gorra-sin-pais");
-        assertThat(pagina.get("totalElements").asLong()).isEqualTo(3);
-        assertThat(countries(item(pagina, "zapatillas-es-cn"))).containsExactly("CN", "ES");
-        assertThat(countries(item(pagina, "bolso-cn"))).containsExactly("CN");
+        assertThat(slugs(currentPage)).containsExactlyInAnyOrder("zapatillas-es-cn", "bolso-cn", "gorra-sin-pais");
+        assertThat(currentPage.get("totalElements").asLong()).isEqualTo(3);
+        assertThat(countries(item(currentPage, "zapatillas-es-cn"))).containsExactly("CN", "ES");
+        assertThat(countries(item(currentPage, "bolso-cn"))).containsExactly("CN");
         // Nunca nulo: sin país es una lista vacía, para que el front no distinga ausente de vacío.
-        assertThat(item(pagina, "gorra-sin-pais").get("stockCountries").isArray()).isTrue();
-        assertThat(countries(item(pagina, "gorra-sin-pais"))).isEmpty();
+        assertThat(item(currentPage, "gorra-sin-pais").get("stockCountries").isArray()).isTrue();
+        assertThat(countries(item(currentPage, "gorra-sin-pais"))).isEmpty();
     }
 
     @Test
@@ -126,10 +126,10 @@ class CountriesWhereTheProductIsIT extends BaseIntegration {
     void filterByCountryWithPrice() {
         // El rango de precio obliga a tarificar y filtrar en memoria (`barre`): el país tiene que viajar
         // también por ahí, o con precio devolvería los de todos los países.
-        JsonNode pagina = get(PRODUCTS + "?size=50&stockCountry=ES&minPrice=0.01", userToken);
+        JsonNode currentPage = get(PRODUCTS + "?size=50&stockCountry=ES&minPrice=0.01", userToken);
 
-        assertThat(slugs(pagina)).containsExactly("zapatillas-es-cn");
-        assertThat(pagina.get("totalElements").asLong()).isEqualTo(1);
+        assertThat(slugs(currentPage)).containsExactly("zapatillas-es-cn");
+        assertThat(currentPage.get("totalElements").asLong()).isEqualTo(1);
     }
 
     @Test
@@ -149,14 +149,14 @@ class CountriesWhereTheProductIsIT extends BaseIntegration {
     @Test
     @DisplayName("/stock-countries cuenta solo lo visible, ordenado por cuenta y luego por código")
     void countriesWithTheirCount() {
-        JsonNode lista = get(PRODUCTS.replace("/products", "") + "/stock-countries", userToken);
+        JsonNode list = get(PRODUCTS.replace("/products", "") + "/stock-countries", userToken);
 
         // CN: 2 visibles. ES: 1 visible (el borrador y el que no está espejado no cuentan).
-        assertThat(lista.size()).isEqualTo(2);
-        assertThat(lista.get(0).get("code").asText()).isEqualTo("CN");
-        assertThat(lista.get(0).get("count").asLong()).isEqualTo(2);
-        assertThat(lista.get(1).get("code").asText()).isEqualTo("ES");
-        assertThat(lista.get(1).get("count").asLong()).isEqualTo(1);
+        assertThat(list.size()).isEqualTo(2);
+        assertThat(list.get(0).get("code").asText()).isEqualTo("CN");
+        assertThat(list.get(0).get("count").asLong()).isEqualTo(2);
+        assertThat(list.get(1).get("code").asText()).isEqualTo("ES");
+        assertThat(list.get(1).get("count").asLong()).isEqualTo(1);
     }
 
     @Test
@@ -164,11 +164,11 @@ class CountriesWhereTheProductIsIT extends BaseIntegration {
     void countRespectsCategoriesHiddenInTheApp() {
         // Mismo criterio que el listado: si el desplegable contase un producto que la app no puede ver, ofrecería
         // un país que luego devuelve menos (o ningún) resultado.
-        UUID oculta = UUID.randomUUID();
+        UUID hidden = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO category (id, slug, name_zh, position, active, source, oculta_en_app) "
-                + "VALUES (?, 'oculta', '隐藏', 0, true, '1688', true)", oculta);
-        jdbcTemplate.update("UPDATE product SET category_id = ? WHERE id = ?", oculta, soloChina);
-        hiddenInAppOnes.invalida();
+                + "VALUES (?, 'oculta', '隐藏', 0, true, '1688', true)", hidden);
+        jdbcTemplate.update("UPDATE product SET category_id = ? WHERE id = ?", hidden, soloChina);
+        hiddenInAppOnes.invalidate();
         evictCaches();
 
         JsonNode web = get("/api/catalog/stock-countries", userToken);
@@ -257,10 +257,10 @@ class CountriesWhereTheProductIsIT extends BaseIntegration {
     @Test
     @DisplayName("El listado de admin filtra por país y devuelve los países de cada producto")
     void adminListByCountry() {
-        JsonNode pagina = get(ADMIN_CATALOG + "/products?size=50&stockCountry=es", adminToken);
+        JsonNode currentPage = get(ADMIN_CATALOG + "/products?size=50&stockCountry=es", adminToken);
 
-        assertThat(slugs(pagina)).containsExactlyInAnyOrder("zapatillas-es-cn", "borrador-es", "sin-espejar-es");
-        assertThat(countries(item(pagina, "zapatillas-es-cn"))).containsExactly("CN", "ES");
+        assertThat(slugs(currentPage)).containsExactlyInAnyOrder("zapatillas-es-cn", "borrador-es", "sin-espejar-es");
+        assertThat(countries(item(currentPage, "zapatillas-es-cn"))).containsExactly("CN", "ES");
         // Sin filtro, el admin ve TODO como siempre (cualquier estado, con o sin imagen).
         assertThat(get(ADMIN_CATALOG + "/products?size=50", adminToken).get("totalElements").asLong()).isEqualTo(5);
     }
@@ -311,12 +311,12 @@ class CountriesWhereTheProductIsIT extends BaseIntegration {
         }
     }
 
-    private void country(UUID productId, String codigo) {
+    private void country(UUID productId, String codeText) {
         jdbcTemplate.update("INSERT INTO product_stock_country (product_id, country_code) VALUES (?, ?)", productId,
-                codigo);
+                codeText);
     }
 
-    private UUID producto(String slug, String titulo, String priceCny, String status, boolean mirroring) {
+    private UUID product(String slug, String title, String priceCny, String status, boolean mirroring) {
         UUID id = UUID.randomUUID();
         Timestamp now = Timestamp.from(Instant.now());
         jdbcTemplate.update("INSERT INTO product (id, slug, external_id, source, supplier_id, category_id, title_zh, "
@@ -324,14 +324,14 @@ class CountriesWhereTheProductIsIT extends BaseIntegration {
                 + "free_shipping, self_pickup, has_video, inventory_count, moq, shipping_cny, iva_cny, "
                 + "shipping_user_cny, created_at, updated_at, ingested_at) VALUES (?, ?, ?, '1688', ?, ?, ?, ?, ?, "
                 + "'CNY', 4.0, 0, 10, 1, 'CN', false, false, false, 100, 1, 5, 1, 0, ?, ?, ?)", id, slug, "EXT-" + slug,
-                supplier, category, titulo, status, new BigDecimal(priceCny), now, now, now);
+                supplier, category, title, status, new BigDecimal(priceCny), now, now, now);
         jdbcTemplate.update(
                 "INSERT INTO product_image (id, product_id, position, role, source_url, cdn_url) "
                         + "VALUES (gen_random_uuid(), ?, 0, 'MAIN', ?, ?)",
                 id, "https://origen.test/" + slug + ".jpg",
                 mirroring ? "https://cdn.nx036.test/img/" + slug + ".jpg" : null);
         jdbcTemplate.update("INSERT INTO product_translation (id, product_id, language, title, description) "
-                + "VALUES (gen_random_uuid(), ?, 'es', ?, ?)", id, titulo, titulo + " — descripción");
+                + "VALUES (gen_random_uuid(), ?, 'es', ?, ?)", id, title, title + " — descripción");
         return id;
     }
 
@@ -357,14 +357,14 @@ class CountriesWhereTheProductIsIT extends BaseIntegration {
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(jsonArray).exchange().expectStatus().isOk();
     }
 
-    private static List<String> slugs(JsonNode pagina) {
+    private static List<String> slugs(JsonNode currentPage) {
         List<String> output = new ArrayList<>();
-        pagina.get("items").forEach(n -> output.add(n.get("slug").asText()));
+        currentPage.get("items").forEach(n -> output.add(n.get("slug").asText()));
         return output;
     }
 
-    private static JsonNode item(JsonNode pagina, String slug) {
-        for (JsonNode n : pagina.get("items")) {
+    private static JsonNode item(JsonNode currentPage, String slug) {
+        for (JsonNode n : currentPage.get("items")) {
             if (slug.equals(n.get("slug").asText())) {
                 return n;
             }

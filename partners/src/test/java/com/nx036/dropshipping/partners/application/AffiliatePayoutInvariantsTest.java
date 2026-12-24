@@ -107,7 +107,7 @@ class AffiliatePayoutInvariantsTest {
         a.setEarningsUsdCents(0L);
         a.setPayoutUsdCents(0L);
         a.setReferralsCount(0);
-        when(affiliateRepo.bloquea(affiliateId)).thenReturn(Optional.of(a));
+        when(affiliateRepo.lock(affiliateId)).thenReturn(Optional.of(a));
         when(affiliateRepo.findById(affiliateId)).thenReturn(Optional.of(a));
         when(affiliateRepo.findByUser_Id(userId)).thenReturn(Optional.of(a));
         when(affiliateRepo.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -121,7 +121,7 @@ class AffiliatePayoutInvariantsTest {
         p.setStatus(status);
         p.setMethod(method);
         p.setAmountCents(0L);
-        when(payoutRepo.bloquea(payoutId)).thenReturn(Optional.of(p));
+        when(payoutRepo.lock(payoutId)).thenReturn(Optional.of(p));
         when(payoutRepo.save(any())).thenAnswer(i -> i.getArgument(0));
         return p;
     }
@@ -360,7 +360,7 @@ class AffiliatePayoutInvariantsTest {
             if (p.getId() == null) {
                 p.setId(payoutId);
             }
-            when(payoutRepo.bloquea(payoutId)).thenReturn(Optional.of(p));
+            when(payoutRepo.lock(payoutId)).thenReturn(Optional.of(p));
             return p;
         });
         when(walletUseCase.adminTopup(any(), anyLong(), anyString(), anyString()))

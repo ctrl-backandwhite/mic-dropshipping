@@ -61,7 +61,7 @@ public class WooCommerceConnector implements ShopConnector {
         }
         try {
             HttpResponse<String> res = send(
-                    peticion(base, "/wp-json/wc/v3/data/currencies/current", decryptedToken).GET().build());
+                    request(base, "/wp-json/wc/v3/data/currencies/current", decryptedToken).GET().build());
             if (res.statusCode() / 100 != 2) {
                 return CurrencyResult.fail(PartnerMessage.SHOP_REJECTED, NAME, res.statusCode());
             }
@@ -88,7 +88,7 @@ public class WooCommerceConnector implements ShopConnector {
                     product.shortDescription());
             String json = objectMapper.writeValueAsString(body);
             HttpResponse<String> res = send(
-                    peticion(base, "/wp-json/wc/v3/products", decryptedToken).header("Content-Type", "application/json")
+                    request(base, "/wp-json/wc/v3/products", decryptedToken).header("Content-Type", "application/json")
                             .POST(HttpRequest.BodyPublishers.ofString(json)).build());
             if (res.statusCode() / 100 == 2) {
                 JsonNode root = objectMapper.readTree(res.body());
@@ -104,7 +104,7 @@ public class WooCommerceConnector implements ShopConnector {
         }
     }
 
-    private static HttpRequest.Builder peticion(String base, String path, String token) {
+    private static HttpRequest.Builder request(String base, String path, String token) {
         String basic = Base64.getEncoder().encodeToString(token.getBytes(StandardCharsets.UTF_8));
         return HttpRequest.newBuilder(URI.create(base + path)).timeout(TIMEOUT).header("Authorization",
                 "Basic " + basic);

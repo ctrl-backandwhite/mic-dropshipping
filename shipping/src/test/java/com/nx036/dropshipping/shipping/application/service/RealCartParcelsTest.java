@@ -20,16 +20,16 @@ class RealCartParcelsTest {
 
     private static final int LIMIT_GRAMS = 2000;
 
-    private static List<ParcelSplitter.Unit> units(int... pesos) {
-        List<ParcelSplitter.Unit> lista = new ArrayList<>();
-        for (int i = 0; i < pesos.length; i++) {
-            lista.add(new ParcelSplitter.Unit(i, pesos[i], 1000, 0, 0, 0, false));
+    private static List<ParcelSplitter.Unit> units(int... weights) {
+        List<ParcelSplitter.Unit> list = new ArrayList<>();
+        for (int i = 0; i < weights.length; i++) {
+            list.add(new ParcelSplitter.Unit(i, weights[i], 1000, 0, 0, 0, false));
         }
-        return lista;
+        return list;
     }
 
-    private static int parcels(int... pesos) {
-        return ParcelSplitter.split(units(pesos), new ParcelSplitter.Limits(LIMIT_GRAMS, 0, 0)).size();
+    private static int parcels(int... weights) {
+        return ParcelSplitter.split(units(weights), new ParcelSplitter.Limits(LIMIT_GRAMS, 0, 0)).size();
     }
 
     @Test

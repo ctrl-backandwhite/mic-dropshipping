@@ -58,7 +58,7 @@ class Cov02GithubOAuth2UserServiceTest {
         ReflectionTestUtils.setField(service, "restClient", builder.build());
     }
 
-    private static ClientRegistration registro(String registrationId, String userNameAttribute) {
+    private static ClientRegistration record(String registrationId, String userNameAttribute) {
         ClientRegistration.Builder b = ClientRegistration.withRegistrationId(registrationId).clientId("cid")
                 .clientSecret("secreto").authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                 .redirectUri("http://localhost/login/oauth2/code/" + registrationId)
@@ -70,7 +70,7 @@ class Cov02GithubOAuth2UserServiceTest {
         return b.build();
     }
 
-    private static OAuth2UserRequest peticion(ClientRegistration record) {
+    private static OAuth2UserRequest request(ClientRegistration record) {
         OAuth2AccessToken token = new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, TOKEN, Instant.now(),
                 Instant.now().plusSeconds(3600));
         return new OAuth2UserRequest(record, token);
@@ -91,7 +91,7 @@ class Cov02GithubOAuth2UserServiceTest {
         // Google ya trae email verificado en el propio perfil: aquí no se toca nada.
         delegatesTo(Map.of("id", 42, "email", "ana@gmail.com"));
 
-        OAuth2User user = service.loadUser(peticion(registro("google", "sub")));
+        OAuth2User user = service.loadUser(request(record("google", "sub")));
 
         assertThat(user.<Object>getAttribute("email")).isEqualTo("ana@gmail.com");
         assertThat(user.<Object>getAttribute("email_verified")).isNull();
@@ -105,7 +105,7 @@ class Cov02GithubOAuth2UserServiceTest {
                  {"email":"principal@nx.com","primary":true,"verified":true}]
                 """);
 
-        OAuth2User user = service.loadUser(peticion(registro("github", "id")));
+        OAuth2User user = service.loadUser(request(record("github", "id")));
 
         assertThat(user.<Object>getAttribute("email")).isEqualTo("principal@nx.com");
         assertThat(user.<Object>getAttribute("email_verified")).isEqualTo(Boolean.TRUE);
@@ -121,7 +121,7 @@ class Cov02GithubOAuth2UserServiceTest {
                  {"email":"verificado@nx.com","primary":false,"verified":true}]
                 """);
 
-        OAuth2User user = service.loadUser(peticion(registro("github", "id")));
+        OAuth2User user = service.loadUser(request(record("github", "id")));
 
         assertThat(user.<Object>getAttribute("email")).isEqualTo("verificado@nx.com");
         assertThat(user.<Object>getAttribute("email_verified")).isEqualTo(Boolean.TRUE);
@@ -135,7 +135,7 @@ class Cov02GithubOAuth2UserServiceTest {
                 [{"email":"sinverificar@nx.com","primary":true,"verified":false}]
                 """);
 
-        OAuth2User user = service.loadUser(peticion(registro("github", "id")));
+        OAuth2User user = service.loadUser(request(record("github", "id")));
 
         assertThat(user.<Object>getAttribute("email")).isEqualTo("publico@nx.com");
         assertThat(user.<Object>getAttribute("email_verified")).isEqualTo(Boolean.FALSE);
@@ -146,7 +146,7 @@ class Cov02GithubOAuth2UserServiceTest {
         delegatesTo(Map.of("id", 42, "email", "publico@nx.com"));
         github.expect(requestTo(EMAILS_URL)).andRespond(withServerError());
 
-        OAuth2User user = service.loadUser(peticion(registro("github", "id")));
+        OAuth2User user = service.loadUser(request(record("github", "id")));
 
         assertThat(user.<Object>getAttribute("email")).isEqualTo("publico@nx.com");
         assertThat(user.<Object>getAttribute("email_verified")).isEqualTo(Boolean.FALSE);
@@ -157,7 +157,7 @@ class Cov02GithubOAuth2UserServiceTest {
         delegatesTo(Map.of("id", 42));
         githubReplies("[]");
 
-        OAuth2User user = service.loadUser(peticion(registro("github", "id")));
+        OAuth2User user = service.loadUser(request(record("github", "id")));
 
         assertThat(user.<Object>getAttribute("email")).isNull();
         assertThat(user.<Object>getAttribute("email_verified")).isEqualTo(Boolean.FALSE);
@@ -169,7 +169,7 @@ class Cov02GithubOAuth2UserServiceTest {
         delegatesTo(Map.of("id", 42));
         githubReplies("[]");
 
-        OAuth2User user = service.loadUser(peticion(registro("github", null)));
+        OAuth2User user = service.loadUser(request(record("github", null)));
 
         assertThat(user.getName()).isEqualTo("42");
     }
@@ -179,7 +179,7 @@ class Cov02GithubOAuth2UserServiceTest {
         delegatesTo(Map.of("id", 42));
         githubReplies("[]");
 
-        OAuth2User user = service.loadUser(peticion(registro("github", "id")));
+        OAuth2User user = service.loadUser(request(record("github", "id")));
 
         assertThat(user.getAuthorities()).extracting(Object::toString).containsExactly("ROLE_USER");
     }

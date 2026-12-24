@@ -19,7 +19,7 @@ class InvoicePdfImageTest {
 
     private static final String JPEG = "data:image/jpeg;base64,";
 
-    private static byte[] recurso(String path) throws IOException {
+    private static byte[] resource(String path) throws IOException {
         try (InputStream in = InvoicePdfImageTest.class.getResourceAsStream(path)) {
             assertThat(in).as("recurso de prueba %s", path).isNotNull();
             return in.readAllBytes();
@@ -29,7 +29,7 @@ class InvoicePdfImageTest {
     @Test
     void a_webp_photo_is_embedded_as_jpeg_which_the_pdf_can_render() throws IOException {
         // Si esto fallara, cada factura PDF con foto WebP —casi todas— volvería a salir con el hueco vacío.
-        String src = InvoiceService.pdfImage(recurso("/imagenes/foto-producto.webp"));
+        String src = InvoiceService.pdfImage(resource("/imagenes/foto-producto.webp"));
 
         assertThat(src).startsWith(JPEG);
         byte[] jpeg = Base64.getDecoder().decode(src.substring(JPEG.length()));

@@ -66,7 +66,7 @@ public class CarrierContractService {
      * @param admiteBateria     falso en las líneas 普货
      * @param conocida          falso cuando el contrato no dice nada de esta línea: ni fila, ni fila activa
      */
-    public record ChannelRule(List<String> allowedPrefixes, boolean admiteBateria, boolean knownOne) {
+    public record ChannelRule(List<String> allowedPrefixes, boolean acceptsBattery, boolean knownOne) {
 
         /**
          * Lo que vale para un canal del que no hay regla activa: NO admisible.
@@ -77,7 +77,7 @@ public class CarrierContractService {
          */
         public static final ChannelRule UNKNOWN = new ChannelRule(List.of(), false, false);
 
-        public boolean esMercanciaGeneral() {
+        public boolean isGeneralGoods() {
             return allowedPrefixes.isEmpty();
         }
 
@@ -86,10 +86,10 @@ public class CarrierContractService {
             if (!knownOne) {
                 return LineType.DESCONOCIDA;
             }
-            if (!esMercanciaGeneral()) {
+            if (!isGeneralGoods()) {
                 return LineType.ROPA;
             }
-            return admiteBateria ? LineType.CON_BATERIA : LineType.GENERAL;
+            return acceptsBattery ? LineType.CON_BATERIA : LineType.GENERAL;
         }
     }
 
@@ -98,36 +98,36 @@ public class CarrierContractService {
      * {@link ReglaDeCanal#UNKNOWN}: no admisible, con un aviso en el registro una vez por canal.
      */
     @Transactional(readOnly = true)
-    public ChannelRule ruleOf(String carrier, String canal) {
-        if (isBlankValue(carrier) || isBlankValue(canal)) {
+    public ChannelRule ruleOf(String carrier, String channel) {
+        if (isBlankValue(carrier) || isBlankValue(channel)) {
             return ChannelRule.UNKNOWN;
         }
-        String codigo = canal.trim();
-        Optional<CarrierChannelRuleEntity> rule = activeRule(carrier.trim(), codigo);
-        int dash = codigo.indexOf('-');
+        String codeText = channel.trim();
+        Optional<CarrierChannelRuleEntity> rule = activeRule(carrier.trim(), codeText);
+        int dash = codeText.indexOf('-');
         if (rule.isEmpty() && dash > 0) {
             // Las variantes de una línea (`FZZXR-AMZ`) son la misma línea con otro nombre comercial y
             // admiten lo mismo. Sin esto, una variante nueva nacería sin restricción hasta que alguien se
             // acordara de sembrarla.
-            rule = activeRule(carrier.trim(), codigo.substring(0, dash));
+            rule = activeRule(carrier.trim(), codeText.substring(0, dash));
         }
         if (rule.isEmpty()) {
-            warnOnce(carrier.trim(), codigo);
+            warnOnce(carrier.trim(), codeText);
             return ChannelRule.UNKNOWN;
         }
         CarrierChannelRuleEntity fila = rule.get();
         return new ChannelRule(prefixesOf(fila.getAllowedChapters()), fila.isAllowsBattery(), true);
     }
 
-    private void warnOnce(String carrier, String canal) {
-        if (channelsAlreadyNotified.add((carrier + "|" + canal).toUpperCase(Locale.ROOT))) {
+    private void warnOnce(String carrier, String channel) {
+        if (channelsAlreadyNotified.add((carrier + "|" + channel).toUpperCase(Locale.ROOT))) {
             log.warn("El canal {} de {} no tiene regla activa en carrier_channel_rule: no se ofrece ni se emite"
-                    + " hasta que se siembre su fila", canal, carrier);
+                    + " hasta que se siembre su fila", channel, carrier);
         }
     }
 
-    private Optional<CarrierChannelRuleEntity> activeRule(String carrier, String canal) {
-        return rules.findByCarrierIgnoreCaseAndChannelCodeIgnoreCase(carrier, canal)
+    private Optional<CarrierChannelRuleEntity> activeRule(String carrier, String channel) {
+        return rules.findByCarrierIgnoreCaseAndChannelCodeIgnoreCase(carrier, channel)
                 .filter(CarrierChannelRuleEntity::isActive);
     }
 
@@ -139,28 +139,28 @@ public class CarrierContractService {
      * en ese país. Sin ninguna de las dos no hay tope que aplicar: lo que el contrato no limita, pasa.
      */
     @Transactional(readOnly = true)
-    public Optional<String> rejectionByValue(String carrier, String canal, String pais, int valorUsdCents) {
-        if (isBlankValue(carrier) || isBlankValue(pais)) {
+    public Optional<String> rejectionByValue(String carrier, String channel, String country, int valorUsdCents) {
+        if (isBlankValue(carrier) || isBlankValue(country)) {
             return Optional.empty();
         }
-        if (!isBlankValue(canal) && canal.contains(ShippingOption.MIXED_SEPARATOR)) {
+        if (!isBlankValue(channel) && channel.contains(ShippingOption.MIXED_SEPARATOR)) {
             // Opción mixta (`THPHR+THZXR`): manda el límite de CUALQUIERA de sus dos líneas, que cada una lleva
             // su guía y su contrato.
-            for (String part : canal.split(java.util.regex.Pattern.quote(ShippingOption.MIXED_SEPARATOR))) {
-                Optional<String> rejection = rejectionByValue(carrier, part, pais, valorUsdCents);
+            for (String part : channel.split(java.util.regex.Pattern.quote(ShippingOption.MIXED_SEPARATOR))) {
+                Optional<String> rejection = rejectionByValue(carrier, part, country, valorUsdCents);
                 if (rejection.isPresent()) {
                     return rejection;
                 }
             }
             return Optional.empty();
         }
-        Optional<CarrierDestinationTermsEntity> condition = condicionDe(carrier.trim(), canal, pais.trim());
+        Optional<CarrierDestinationTermsEntity> condition = conditionOf(carrier.trim(), channel, country.trim());
         if (condition.isEmpty()) {
             return Optional.empty();
         }
         CarrierDestinationTermsEntity c = condition.get();
-        int maximo = aCentimosUsd(c.getMaxValue(), c.getValueCurrency());
-        if (maximo > 0 && (c.isStrictLimit() ? valorUsdCents >= maximo : valorUsdCents > maximo)) {
+        int max = aCentimosUsd(c.getMaxValue(), c.getValueCurrency());
+        if (max > 0 && (c.isStrictLimit() ? valorUsdCents >= max : valorUsdCents > max)) {
             return Optional.of(label(c.getMaxValue(), c.getValueCurrency()));
         }
         int minimum = aCentimosUsd(c.getMinValue(), c.getValueCurrency());
@@ -179,31 +179,31 @@ public class CarrierContractService {
      * en que no quedaría ninguna.
      */
     @Transactional(readOnly = true)
-    public List<ShippingOption> thatRejectValue(ShippingQuote quote, String pais, int valorUsdCents) {
+    public List<ShippingOption> thatRejectValue(ShippingQuote quote, String country, int valorUsdCents) {
         if (quote == null || quote.options() == null || quote.options().isEmpty()) {
             return List.of();
         }
-        List<ShippingOption> rechazadas = new ArrayList<>();
-        for (ShippingOption opcion : quote.options()) {
-            if (rejectionByValue(opcion.carrier(), opcion.code(), pais, valorUsdCents).isPresent()) {
-                rechazadas.add(opcion);
+        List<ShippingOption> rejected = new ArrayList<>();
+        for (ShippingOption option : quote.options()) {
+            if (rejectionByValue(option.carrier(), option.code(), country, valorUsdCents).isPresent()) {
+                rejected.add(option);
             }
         }
-        return rechazadas;
+        return rejected;
     }
 
-    private Optional<CarrierDestinationTermsEntity> condicionDe(String carrier, String canal, String pais) {
-        if (!isBlankValue(canal)) {
+    private Optional<CarrierDestinationTermsEntity> conditionOf(String carrier, String channel, String country) {
+        if (!isBlankValue(channel)) {
             Optional<CarrierDestinationTermsEntity> ofChannel = conditions
-                    .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(carrier, canal.trim(),
-                            pais)
+                    .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(carrier, channel.trim(),
+                            country)
                     .filter(CarrierDestinationTermsEntity::isActive);
             if (ofChannel.isPresent()) {
                 return ofChannel;
             }
         }
         return conditions
-                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(carrier, ANY_CHANNEL, pais)
+                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(carrier, ANY_CHANNEL, country)
                 .filter(CarrierDestinationTermsEntity::isActive);
     }
 
@@ -244,8 +244,8 @@ public class CarrierContractService {
 
     /** «50 EUR», «3000 NOK»: el importe como lo escribe el contrato, en SU divisa y sin ceros de más. */
     private static String label(BigDecimal amount, String currency) {
-        String numero = amount.stripTrailingZeros().toPlainString();
-        return isBlankValue(currency) ? numero + " " + USD : numero + " " + currency.trim().toUpperCase(Locale.ROOT);
+        String number = amount.stripTrailingZeros().toPlainString();
+        return isBlankValue(currency) ? number + " " + USD : number + " " + currency.trim().toUpperCase(Locale.ROOT);
     }
 
     private static boolean isBlankValue(String text) {

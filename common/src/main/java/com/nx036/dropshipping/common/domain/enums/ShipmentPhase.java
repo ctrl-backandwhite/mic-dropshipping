@@ -48,7 +48,7 @@ public enum ShipmentPhase {
      * ¿Se avisa al comprador desde el seguimiento al llegar a esta fase? {@code EN_TRANSITO} y {@code ENTREGADO}
      * quedan fuera porque los cubre el aviso del pedido, al cambiar su estado.
      */
-    public boolean avisaAlComprador() {
+    public boolean notifiesBuyer() {
         return this == EN_REPARTO || this == INCIDENCIA || this == DEVUELTO;
     }
 
@@ -64,7 +64,7 @@ public enum ShipmentPhase {
      * abrir en cualquier punto (y se cierra en cuanto el viaje sigue), y una devolución cierra el viaje
      * salvo que ya esté entregado.
      */
-    public static ShipmentPhase avanza(ShipmentPhase actual, ShipmentPhase candidate) {
+    public static ShipmentPhase advances(ShipmentPhase actual, ShipmentPhase candidate) {
         if (candidate == null) {
             return actual;
         }

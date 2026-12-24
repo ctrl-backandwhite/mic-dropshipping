@@ -75,25 +75,25 @@ public class ReviewPhoto implements ReviewImageStore {
         }
         List<ImageCompressor.CompressedImage> readyOnes = new ArrayList<>();
         for (byte[] photo : photos) {
-            readyOnes.add(recodifica(photo));
+            readyOnes.add(reencode(photo));
         }
         List<StoredReviewImage> storedOnes = new ArrayList<>();
-        for (ImageCompressor.CompressedImage lista : readyOnes) {
-            String hash = ImageMirrorService.sha256(lista.data());
-            String clave = "media/" + hash.substring(0, 2) + "/" + hash + "." + lista.kind();
+        for (ImageCompressor.CompressedImage list : readyOnes) {
+            String hash = ImageMirrorService.sha256(list.data());
+            String key = "media/" + hash.substring(0, 2) + "/" + hash + "." + list.kind();
             String url;
             try {
-                url = storage.upload(clave, lista.data(), lista.contentType());
+                url = storage.upload(key, list.data(), list.contentType());
             } catch (RuntimeException e) {
                 log.warn("::> [REVIEW-IMG] No se pudo subir la foto de reseña: {}", e.toString());
                 throw ReviewImageException.unavailable();
             }
-            storedOnes.add(new StoredReviewImage(url, lista.width(), lista.alto()));
+            storedOnes.add(new StoredReviewImage(url, list.width(), list.alto()));
         }
         return storedOnes;
     }
 
-    private ImageCompressor.CompressedImage recodifica(byte[] photo) {
+    private ImageCompressor.CompressedImage reencode(byte[] photo) {
         int[] measures = compressor.dimensiones(photo);
         if (measures == null || measures[0] <= 0 || measures[1] <= 0) {
             throw ReviewImageException.invalid("No se pudieron leer las dimensiones de la imagen");
@@ -120,7 +120,7 @@ public class ReviewPhoto implements ReviewImageStore {
             throw ReviewImageException.unavailable();
         }
         try {
-            return compressor.recodificar(photo);
+            return compressor.reencode(photo);
         } finally {
             turns.release();
         }

@@ -86,7 +86,7 @@ class CheckoutPreviewQuantityTest {
         // La recotización por tope de valor no interesa aquí: sin ella la vista previa no toca la lista de opciones.
         lenient().when(totals
                 .computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(), any(), any())
-                .cotizacion()).thenReturn(null);
+                .quote()).thenReturn(null);
         lenient().when(products.findById(productId)).thenReturn(Optional.of(product));
         lenient().when(pricing.priceFor(any(), any(), anyInt(), any()).retailUsd())
                 .thenReturn(new BigDecimal(retailUsd));
@@ -146,7 +146,7 @@ class CheckoutPreviewQuantityTest {
         // La recotización por tope de valor no interesa aquí: sin ella la vista previa no toca la lista de opciones.
         lenient().when(totals
                 .computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(), any(), any())
-                .cotizacion()).thenReturn(null);
+                .quote()).thenReturn(null);
         lenient().when(products.findById(productId)).thenReturn(Optional.of(product));
         lenient().when(pricing.priceFor(any(), any(), anyInt(), any()).retailUsd())
                 .thenReturn(new BigDecimal(retailUsd));

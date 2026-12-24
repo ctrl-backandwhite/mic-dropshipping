@@ -225,10 +225,10 @@ class CurrencyConversionIT extends BaseIntegration {
         // sin que nadie lo notara, porque cada uno salía de una rama distinta del código.
         for (String currency : List.of("USD", "EUR", "CNY", "SEK", "MXN", "PLN", "JPY")) {
             JsonNode sheet = productSheetInCurrency(currency);
-            BigDecimal numero = sheet.get("displayPrice").decimalValue();
+            BigDecimal number = sheet.get("displayPrice").decimalValue();
             String text = sheet.get("displayFormatted").asText();
             assertThat(text).as("displayFormatted en %s", currency)
-                    .isEqualTo(currencyRateService.formatDisplay(numero, currency));
+                    .isEqualTo(currencyRateService.formatDisplay(number, currency));
         }
     }
 
@@ -612,11 +612,11 @@ class CurrencyConversionIT extends BaseIntegration {
         // el yen no arrastra decimales inexistentes por ninguno de los dos caminos.
         JsonNode cart = json(quoteCart("JPY", reference, 4));
         BigDecimal unit = cart.get("items").get(0).get("unit").decimalValue();
-        BigDecimal linea = cart.get("items").get(0).get("lineTotal").decimalValue();
+        BigDecimal line = cart.get("items").get(0).get("lineTotal").decimalValue();
 
         assertThat(unit).isEqualByComparingTo("3000");
-        assertThat(linea).isEqualByComparingTo("12000");
-        assertThat(linea).isEqualByComparingTo(unit.multiply(new BigDecimal("4")));
+        assertThat(line).isEqualByComparingTo("12000");
+        assertThat(line).isEqualByComparingTo(unit.multiply(new BigDecimal("4")));
         assertThat(cart.get("items").get(0).get("lineTotalFormatted").asText()).isEqualTo(WIDE_YEN + "12,000");
         // Y sin parte decimal en ninguno de los dos: el yen no tiene céntimos.
         assertThat(cart.get("items").get(0).get("unitFormatted").asText()).doesNotContain(".");
@@ -764,38 +764,38 @@ class CurrencyConversionIT extends BaseIntegration {
         return get(uri, currency, bearer(jwt.userToken(user, "comprador@nx036.local", "USER")));
     }
 
-    private String get(String uri, String currency, String autorizacion) {
+    private String get(String uri, String currency, String authorization) {
         WebTestClient.RequestHeadersSpec<?> request = client.get().uri(uri);
         if (currency != null) {
             request = request.header(CURRENCY_HEADER, currency);
         }
-        if (autorizacion != null) {
-            request = request.header("Authorization", autorizacion);
+        if (authorization != null) {
+            request = request.header("Authorization", authorization);
         }
         return request.exchange().expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
     }
 
     /** POST a /api/catalog/cart-quote (permitAll) con una única línea. */
     private String quoteCart(String currency, Product product, int quantity) {
-        Map<String, Object> linea = new LinkedHashMap<>();
-        linea.put("productId", product.id().toString());
-        linea.put("variantId", product.variantId().toString());
-        linea.put("quantity", quantity);
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("productId", product.id().toString());
+        line.put("variantId", product.variantId().toString());
+        line.put("quantity", quantity);
         return client.post().uri(CART).header(CURRENCY_HEADER, currency).contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(List.of(linea)).exchange().expectStatus().isOk().expectBody(String.class).returnResult()
+                .bodyValue(List.of(line)).exchange().expectStatus().isOk().expectBody(String.class).returnResult()
                 .getResponseBody();
     }
 
     /** POST a /api/shipping/quote (requiere autenticación) con una única línea. */
     private String previewCheckout(String currency, UUID comprador, Product product, int quantity) {
-        Map<String, Object> linea = new LinkedHashMap<>();
-        linea.put("productId", product.id().toString());
-        linea.put("variantId", product.variantId().toString());
-        linea.put("quantity", quantity);
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("productId", product.id().toString());
+        line.put("variantId", product.variantId().toString());
+        line.put("quantity", quantity);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("country", "ES");
         body.put("region", null);
-        body.put("items", List.of(linea));
+        body.put("items", List.of(line));
         return client.post().uri(CHECKOUT).header(CURRENCY_HEADER, currency)
                 .header("Idempotency-Key", UUID.randomUUID().toString())
                 .header("Authorization", bearer(jwt.userToken(comprador, "comprador@nx036.local", "USER")))
@@ -812,8 +812,8 @@ class CurrencyConversionIT extends BaseIntegration {
     }
 
     /** Fila del listado paginado correspondiente al producto dado, o {@code null} si no aparece. */
-    private static JsonNode searchInListing(JsonNode pagina, UUID productId) {
-        JsonNode items = pagina.has("content") ? pagina.get("content") : pagina.get("items");
+    private static JsonNode searchInListing(JsonNode currentPage, UUID productId) {
+        JsonNode items = currentPage.has("content") ? currentPage.get("content") : currentPage.get("items");
         if (items == null) {
             return null;
         }
@@ -865,13 +865,13 @@ class CurrencyConversionIT extends BaseIntegration {
         // CHF NO se siembra: es el caso «tasa ausente en currency_rate».
     }
 
-    private void insertCurrency(String codigo, String name, String symbol, String pais, String locale, String rate,
+    private void insertCurrency(String codeText, String name, String symbol, String country, String locale, String rate,
             boolean active) {
         jdbcTemplate.update("""
                 INSERT INTO currency_rate (id, code, name, symbol, country_code, locale, rate_vs_usd, active,
                                            last_synced_at, created_at, updated_at)
                 VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, CAST(? AS NUMERIC), ?, now(), now(), now())
-                """, codigo, name, symbol, pais, locale, rate, active);
+                """, codeText, name, symbol, country, locale, rate, active);
     }
 
     /**

@@ -23,20 +23,20 @@ class RateLimitMadeUpKeysTest {
     void quotaPerIp(String path, int quota) throws Exception {
         RateLimitFilter filter = new RateLimitFilter();
         for (int i = 0; i < quota; i++) {
-            assertThat(envia(filter, path, "inventado-" + i).getStatus()).isEqualTo(200);
+            assertThat(send(filter, path, "inventado-" + i).getStatus()).isEqualTo(200);
         }
 
-        assertThat(envia(filter, path, "otro-mas").getStatus()).isEqualTo(429);
+        assertThat(send(filter, path, "otro-mas").getStatus()).isEqualTo(429);
     }
 
     @Test
     @DisplayName("un plan de pago declarado en un token sin firma no sube la cuota")
     void madeUpPlan() throws Exception {
-        assertThat(envia(new RateLimitFilter(), "/api/v1/partner/orders", "x").getHeader("RateLimit-Limit"))
+        assertThat(send(new RateLimitFilter(), "/api/v1/partner/orders", "x").getHeader("RateLimit-Limit"))
                 .isEqualTo("1");
     }
 
-    private static MockHttpServletResponse envia(RateLimitFilter filter, String path, String subject) throws Exception {
+    private static MockHttpServletResponse send(RateLimitFilter filter, String path, String subject) throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest("POST", path);
         req.setRequestURI(path);
         req.setRemoteAddr("10.0.0.1");

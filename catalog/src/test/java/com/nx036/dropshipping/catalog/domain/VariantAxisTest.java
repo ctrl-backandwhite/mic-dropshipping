@@ -29,31 +29,31 @@ class VariantAxisTest {
     @Test
     @DisplayName("traduce los ejes que de verdad manda 1688")
     void translatesTheRealAxes() {
-        assertThat(VariantAxis.canonicoDe("颜色")).contains("Color");
-        assertThat(VariantAxis.canonicoDe("尺码")).contains("Talla");
-        assertThat(VariantAxis.canonicoDe("尺寸")).contains("Tamaño");
-        assertThat(VariantAxis.canonicoDe("适合身高")).contains("Altura recomendada");
-        assertThat(VariantAxis.canonicoDe("花型")).contains("Estampado");
+        assertThat(VariantAxis.canonicalOf("颜色")).contains("Color");
+        assertThat(VariantAxis.canonicalOf("尺码")).contains("Talla");
+        assertThat(VariantAxis.canonicalOf("尺寸")).contains("Tamaño");
+        assertThat(VariantAxis.canonicalOf("适合身高")).contains("Altura recomendada");
+        assertThat(VariantAxis.canonicalOf("花型")).contains("Estampado");
         // Los tres que quedaban en chino en la base el 8-oct-2026, con 86, 8 y 1 ejes: no los trae la
         // ropa, entran con bolsos, ropa de cama y bisutería.
-        assertThat(VariantAxis.canonicoDe("容量")).contains("Capacidad");
-        assertThat(VariantAxis.canonicoDe("规格（长*宽cm）")).contains("Medidas (largo x ancho en cm)");
-        assertThat(VariantAxis.canonicoDe("纯度")).contains("Pureza");
+        assertThat(VariantAxis.canonicalOf("容量")).contains("Capacidad");
+        assertThat(VariantAxis.canonicalOf("规格（长*宽cm）")).contains("Medidas (largo x ancho en cm)");
+        assertThat(VariantAxis.canonicalOf("纯度")).contains("Pureza");
         // «规格» y «尺寸规格» dan MEDIDAS, no «Tamaño»: estaban en los dos sitios y el mismo eje
         // salía con un nombre u otro según quién lo tocara (11-oct-2026).
-        assertThat(VariantAxis.canonicoDe("规格")).contains("Medidas");
-        assertThat(VariantAxis.canonicoDe("尺寸规格")).contains("Medidas");
-        assertThat(VariantAxis.canonicoDe("款式")).contains("Modelo");
+        assertThat(VariantAxis.canonicalOf("规格")).contains("Medidas");
+        assertThat(VariantAxis.canonicalOf("尺寸规格")).contains("Medidas");
+        assertThat(VariantAxis.canonicalOf("款式")).contains("Modelo");
         // El único que quedaba sin vocabulario en PRE el 22-dic-2026: papel higiénico, «一提20卷».
-        assertThat(VariantAxis.canonicoDe("产品规格")).contains("Formato del producto");
+        assertThat(VariantAxis.canonicalOf("产品规格")).contains("Formato del producto");
     }
 
     @Test
     @DisplayName("todo término canónico es uno que el front sabe traducir")
     void theVocabularyIsClosed() {
         for (VariantAxis axis : VariantAxis.values()) {
-            assertThat(THOSE_THE_FRONT_TRANSLATES).as("el front no sabe traducir «%s»", axis.canonico())
-                    .contains(axis.canonico());
+            assertThat(THOSE_THE_FRONT_TRANSLATES).as("el front no sabe traducir «%s»", axis.canonical())
+                    .contains(axis.canonical());
         }
     }
 
@@ -64,21 +64,21 @@ class VariantAxisTest {
     @Test
     @DisplayName("no inventa nada para un eje desconocido")
     void doesNotInvent() {
-        assertThat(VariantAxis.canonicoDe("材质成分")).isEmpty();
-        assertThat(VariantAxis.canonicoDe("")).isEmpty();
-        assertThat(VariantAxis.canonicoDe(null)).isEmpty();
+        assertThat(VariantAxis.canonicalOf("材质成分")).isEmpty();
+        assertThat(VariantAxis.canonicalOf("")).isEmpty();
+        assertThat(VariantAxis.canonicalOf(null)).isEmpty();
     }
 
     @Test
     @DisplayName("aguanta los espacios de alrededor, que el proveedor mete a menudo")
     void toleratesSpaces() {
-        assertThat(VariantAxis.canonicoDe("  颜色  ")).contains("Color");
+        assertThat(VariantAxis.canonicalOf("  颜色  ")).contains("Color");
     }
 
     /** Un eje que ya venía en latín no se toca: no es chino y no hay nada que resolver. */
     @Test
     @DisplayName("deja en paz lo que no es chino")
     void leavesLatinAlone() {
-        assertThat(VariantAxis.canonicoDe("Color")).isEmpty();
+        assertThat(VariantAxis.canonicalOf("Color")).isEmpty();
     }
 }

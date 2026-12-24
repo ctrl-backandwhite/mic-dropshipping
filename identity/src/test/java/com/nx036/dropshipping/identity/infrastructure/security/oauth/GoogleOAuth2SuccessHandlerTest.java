@@ -53,7 +53,7 @@ class GoogleOAuth2SuccessHandlerTest {
     private com.nx036.dropshipping.identity.application.service.TotpService totpService;
 
     @Mock
-    private com.nx036.dropshipping.identity.application.service.WebSessionService sesionWebService;
+    private com.nx036.dropshipping.identity.application.service.WebSessionService webSessionService;
 
     private GoogleOAuth2SuccessHandler handler;
 
@@ -67,7 +67,7 @@ class GoogleOAuth2SuccessHandlerTest {
         // Geolocalización REAL y sin secreto: se comporta como siempre —confía en la cabecera—, que es lo
         // que estos casos dan por hecho. Su propio comportamiento se prueba en CdnGeolocationTest.
         handler = new GoogleOAuth2SuccessHandler(userUseCase, userTokenService, deviceSessionService, totpService,
-                sesionWebService, new OAuthRedirectResolver(FRONT + "/", MOBILE), new CdnGeolocation());
+                webSessionService, new OAuthRedirectResolver(FRONT + "/", MOBILE), new CdnGeolocation());
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
     }
@@ -101,7 +101,7 @@ class GoogleOAuth2SuccessHandlerTest {
                 .thenReturn(new GoogleLoginOutcome(user, false, "jane@gmail.com"));
         when(userTokenService.issue(eq(userId), eq("jane@gmail.com"), eq("USER"), any(), any()))
                 .thenReturn(new UserTokenService.Tokens("ACCESS-T", "REFRESH-T", 3600L));
-        when(sesionWebService.abre(eq(userId), any(), any())).thenReturn("identificador-de-la-sesion");
+        when(webSessionService.open(eq(userId), any(), any())).thenReturn("identificador-de-la-sesion");
 
         handler.onAuthenticationSuccess(request, response, authToken(verifiedAttributes("jane@gmail.com")));
 
@@ -245,7 +245,7 @@ class GoogleOAuth2SuccessHandlerTest {
                 .thenReturn(new GoogleLoginOutcome(user, false, "jane@gmail.com"));
         when(userTokenService.issue(eq(userId), eq("jane@gmail.com"), eq("USER"), any(), any()))
                 .thenReturn(new UserTokenService.Tokens("ACCESS-T", "REFRESH-T", 3600L));
-        when(sesionWebService.abre(eq(userId), any(), any())).thenReturn("identificador-de-la-sesion");
+        when(webSessionService.open(eq(userId), any(), any())).thenReturn("identificador-de-la-sesion");
 
         handler.onAuthenticationSuccess(request, response, authToken(verifiedAttributes("jane@gmail.com")));
 
@@ -260,7 +260,7 @@ class GoogleOAuth2SuccessHandlerTest {
                 .thenReturn(new GoogleLoginOutcome(user(userId, "jane@gmail.com"), false, "jane@gmail.com"));
         when(userTokenService.issue(eq(userId), eq("jane@gmail.com"), eq("USER"), any(), any()))
                 .thenReturn(new UserTokenService.Tokens("ACCESS-T", "REFRESH-T", 3600L));
-        when(sesionWebService.abre(eq(userId), any(), any())).thenReturn("identificador-de-la-sesion");
+        when(webSessionService.open(eq(userId), any(), any())).thenReturn("identificador-de-la-sesion");
         request.getSession(true).setAttribute(OAuthClientTargetFilter.NONCE_ATTRIBUTE, "n1");
 
         handler.onAuthenticationSuccess(request, response, authToken(verifiedAttributes("jane@gmail.com")));

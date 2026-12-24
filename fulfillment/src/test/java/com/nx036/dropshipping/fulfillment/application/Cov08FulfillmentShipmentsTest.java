@@ -462,9 +462,9 @@ class Cov08FulfillmentShipmentsTest {
         Order dispatched = new Order();
         dispatched.setId(UUID.randomUUID());
         dispatched.setStatus(OrderStatus.FORWARDED);
-        Order enCamino = new Order();
-        enCamino.setId(UUID.randomUUID());
-        enCamino.setStatus(OrderStatus.SHIPPED);
+        Order onTheWay = new Order();
+        onTheWay.setId(UUID.randomUUID());
+        onTheWay.setStatus(OrderStatus.SHIPPED);
         Order paid = new Order();
         paid.setId(UUID.randomUUID());
         paid.setStatus(OrderStatus.PAID);
@@ -472,11 +472,11 @@ class Cov08FulfillmentShipmentsTest {
         delivered.setId(UUID.randomUUID());
         delivered.setStatus(OrderStatus.DELIVERED);
         when(orderRepository.findIdsByStatusIn(List.of(OrderStatus.FORWARDED, OrderStatus.SHIPPED)))
-                .thenReturn(List.of(dispatched.getId(), enCamino.getId()));
+                .thenReturn(List.of(dispatched.getId(), onTheWay.getId()));
 
         List<UUID> active = service.activeOrderIds();
 
-        assertThat(active).containsExactly(dispatched.getId(), enCamino.getId());
+        assertThat(active).containsExactly(dispatched.getId(), onTheWay.getId());
     }
 
     @Test
@@ -547,10 +547,10 @@ class Cov08FulfillmentShipmentsTest {
     void eachParcelShowsWhatItCarries() {
         order.setStatus(OrderStatus.SHIPPED);
         UUID lineId = UUID.randomUUID();
-        OrderItem linea = OrderItem.builder().productId(UUID.randomUUID()).quantity(3).titleSnapshot("Chaqueta")
+        OrderItem line = OrderItem.builder().productId(UUID.randomUUID()).quantity(3).titleSnapshot("Chaqueta")
                 .imageUrlSnapshot("http://img/1.jpg").variantName("Caño 872 / M").build();
-        linea.setId(lineId);
-        order.setItems(List.of(linea));
+        line.setId(lineId);
+        order.setItems(List.of(line));
         OrderShipmentEntity one = shipment(1, "WB-1", "YT-1");
         OrderShipmentEntity dos = shipment(2, "WB-2", "YT-2");
         when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(one, dos));
@@ -623,8 +623,8 @@ class Cov08FulfillmentShipmentsTest {
         assertThat(recipient).containsEntry("city", "Zaragoza").containsEntry("countryCode", "ES")
                 .containsEntry("postalCode", "50001");
         @SuppressWarnings("unchecked")
-        List<Map<String, Object>> lineas = (List<Map<String, Object>>) archived.get("lines");
-        assertThat(lineas).singleElement().satisfies(l -> {
+        List<Map<String, Object>> lines = (List<Map<String, Object>>) archived.get("lines");
+        assertThat(lines).singleElement().satisfies(l -> {
             assertThat(l).containsEntry("hsCode", "610910").containsEntry("quantity", 2);
             assertThat(l).containsEntry("nameLocal", "棉T恤");
         });

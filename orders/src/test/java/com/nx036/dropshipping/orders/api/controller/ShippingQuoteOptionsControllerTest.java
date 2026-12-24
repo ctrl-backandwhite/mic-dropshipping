@@ -281,10 +281,10 @@ class ShippingQuoteOptionsControllerTest {
     void theChosenChannelIsPassedToTheCalculation() {
         quote("THPHR");
 
-        ArgumentCaptor<String> canal = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> channel = ArgumentCaptor.forClass(String.class);
         verify(checkoutPreview).compute(anyString(), nullable(String.class), any(), nullable(java.util.UUID.class),
-                nullable(String.class), canal.capture(), nullable(String.class));
-        assertThat(canal.getValue()).isEqualTo("THPHR");
+                nullable(String.class), channel.capture(), nullable(String.class));
+        assertThat(channel.getValue()).isEqualTo("THPHR");
     }
 
     @Test
@@ -324,9 +324,9 @@ class ShippingQuoteOptionsControllerTest {
 
         LocaleHolder.set("en");
         try {
-            List<ShippingCarrier.SupportedCountry> paises = controller.supportedCountries().getBody();
+            List<ShippingCarrier.SupportedCountry> countries = controller.supportedCountries().getBody();
 
-            assertThat(paises).extracting(ShippingCarrier.SupportedCountry::countryName).containsExactly("Germany",
+            assertThat(countries).extracting(ShippingCarrier.SupportedCountry::countryName).containsExactly("Germany",
                     "United States");
         } finally {
             LocaleHolder.clear();

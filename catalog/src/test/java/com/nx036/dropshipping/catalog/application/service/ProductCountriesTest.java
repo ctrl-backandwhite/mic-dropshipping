@@ -14,32 +14,32 @@ class ProductCountriesTest {
 
     @Test
     void normalisesToUppercaseDeduplicatedAndSorted() {
-        assertThat(ProductCountries.normaliza(List.of("es", "CN", "Es", " cn "))).containsExactly("CN", "ES");
+        assertThat(ProductCountries.normalize(List.of("es", "CN", "Es", " cn "))).containsExactly("CN", "ES");
     }
 
     @Test
     void nullOrEmptyGiveAnEmptySet() {
-        assertThat(ProductCountries.normaliza(null)).isEmpty();
-        assertThat(ProductCountries.normaliza(List.of())).isEmpty();
+        assertThat(ProductCountries.normalize(null)).isEmpty();
+        assertThat(ProductCountries.normalize(List.of())).isEmpty();
     }
 
     @Test
     void ignoresNullOrBlankElements() {
-        assertThat(ProductCountries.normaliza(Arrays.asList("ES", null, "  "))).containsExactly("ES");
+        assertThat(ProductCountries.normalize(Arrays.asList("ES", null, "  "))).containsExactly("ES");
     }
 
     @Test
     void aNonIsoCodeReturns400WithClearMessage() {
         // Si un «XX» entrase, el desplegable del escaparate ofrecería un país que no existe y el filtro
         // devolvería siempre cero resultados.
-        assertThatThrownBy(() -> ProductCountries.normaliza(List.of("ES", "XX"))).isInstanceOf(ArgumentException.class)
+        assertThatThrownBy(() -> ProductCountries.normalize(List.of("ES", "XX"))).isInstanceOf(ArgumentException.class)
                 .hasMessageContaining("XX").hasFieldOrPropertyWithValue("text", CatalogErrorCode.STOCK_COUNTRY_INVALID);
     }
 
     @Test
     void rejectsThreeLetterCodesAndNames() {
-        assertThatThrownBy(() -> ProductCountries.normaliza(List.of("ESP"))).isInstanceOf(ArgumentException.class);
-        assertThatThrownBy(() -> ProductCountries.normaliza(List.of("España"))).isInstanceOf(ArgumentException.class);
+        assertThatThrownBy(() -> ProductCountries.normalize(List.of("ESP"))).isInstanceOf(ArgumentException.class);
+        assertThatThrownBy(() -> ProductCountries.normalize(List.of("España"))).isInstanceOf(ArgumentException.class);
     }
 
     @Test

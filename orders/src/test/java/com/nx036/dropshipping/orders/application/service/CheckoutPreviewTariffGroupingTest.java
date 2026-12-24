@@ -67,9 +67,9 @@ class CheckoutPreviewTariffGroupingTest {
         catalogue(boxers, "620343", "Cotton boxers");
         when(declarationGroups.describeFor(any(), eq("ES"))).thenReturn("Men's knitted cotton garment");
 
-        List<CustomsDutyLinesService.Line> lineas = service.customsLines(carrito(), "ES");
+        List<CustomsDutyLinesService.Line> lines = service.customsLines(cart(), "ES");
 
-        assertThat(lineas).hasSize(2).extracting(CustomsDutyLinesService.Line::description)
+        assertThat(lines).hasSize(2).extracting(CustomsDutyLinesService.Line::description)
                 .containsOnly("Men's knitted cotton garment");
     }
 
@@ -80,9 +80,9 @@ class CheckoutPreviewTariffGroupingTest {
         when(declarationGroups.describeFor(any(), eq("ES")))
                 .thenAnswer(inv -> DeclarationLine.descriptionOf(inv.getArgument(0)));
 
-        List<CustomsDutyLinesService.Line> lineas = service.customsLines(carrito(), "ES");
+        List<CustomsDutyLinesService.Line> lines = service.customsLines(cart(), "ES");
 
-        assertThat(lineas).extracting(CustomsDutyLinesService.Line::description)
+        assertThat(lines).extracting(CustomsDutyLinesService.Line::description)
                 .containsExactlyInAnyOrder("EVA slippers", "Cotton boxers");
     }
 
@@ -98,7 +98,7 @@ class CheckoutPreviewTariffGroupingTest {
         org.mockito.Mockito.verify(declarationGroups).describeFor(any(), eq("FR"));
     }
 
-    private List<Line> carrito() {
+    private List<Line> cart() {
         return List.of(new Line(sneakers, null, 1), new Line(boxers, null, 1));
     }
 

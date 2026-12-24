@@ -264,7 +264,7 @@ public class ShippingQuoteController {
          * o soltar su identificador interno: la pantalla sigue siendo comprensible el día que se añada
          * uno nuevo y nadie se acuerde de pasar por aquí.
          */
-        public static String visibleDe(String internal) {
+        public static String visibleOf(String internal) {
             if (internal != null) {
                 for (CarrierName name : values()) {
                     if (name.internal.equalsIgnoreCase(internal)) {
@@ -329,7 +329,7 @@ public class ShippingQuoteController {
                 preview.totals().customs().deMinimisExceeded(), preview.totals().blocked(),
                 preview.totals().customs().taxMode().name(), preview.totals().customs().deMinimisLabel(),
                 preview.couponCode(), preview.couponError(),
-                q.options().stream().map(o -> opcionPublicada(o, preview.shippingBagUsdCents(), code)).toList(),
+                q.options().stream().map(o -> publishedOption(o, preview.shippingBagUsdCents(), code)).toList(),
                 preview.shippingOption() != null ? preview.shippingOption().code() : null, preview.subtotalUsdCents(),
                 preview.totals().customsHandlingCents(), shippingBaseFmt, customsFmt,
                 currencyService.formatDisplay(preview.subtotalDisplay(), code),
@@ -354,10 +354,10 @@ public class ShippingQuoteController {
      * descontada la bolsa de envío. La resta es la misma que {@code CheckoutTotals.shippingNetCents()},
      * para que el neto de la opción aplicada y la línea «Envío» del resumen sean el mismo importe.
      */
-    private ShippingOptionOut opcionPublicada(ShippingOption o, int shippingBag, String code) {
+    private ShippingOptionOut publishedOption(ShippingOption o, int shippingBag, String code) {
         int net = Math.max(0, o.amountUsdCents() - shippingBag);
         return new ShippingOptionOut(o.code(), o.amountUsdCents(), exactAmount(o.amountUsdCents(), code),
-                o.etaMinDays(), o.etaMaxDays(), CarrierName.visibleDe(o.carrier()), o.carrier(), o.lineType(), net,
+                o.etaMinDays(), o.etaMaxDays(), CarrierName.visibleOf(o.carrier()), o.carrier(), o.lineType(), net,
                 exactAmount(net, code));
     }
 
@@ -390,18 +390,20 @@ public class ShippingQuoteController {
         // en inglés «Germany» aparecía la segunda y el desplegable parecía barajado.
         Collator alphabet = Collator.getInstance(language);
         return ResponseEntity.ok(shippingQuoteService.supportedCountries().stream()
-                .map(pais -> new SupportedCountry(pais.countryCode(), nameIn(pais, language)))
+                .map(country -> new SupportedCountry(country.countryCode(), nameIn(country, language)))
                 .sorted(Comparator.comparing(SupportedCountry::countryName, alphabet)).toList());
     }
 
     /** El nombre del país en ese idioma, o el que hubiera guardado si Java no lo reconoce. */
-    private static String nameIn(SupportedCountry pais, Locale language) {
+    private static String nameIn(SupportedCountry country, Locale language) {
         try {
-            String traducido = Locale.of("", pais.countryCode().toUpperCase(Locale.ROOT)).getDisplayCountry(language);
-            boolean util = traducido != null && !traducido.isBlank() && !traducido.equalsIgnoreCase(pais.countryCode());
-            return util ? traducido : pais.countryName();
+            String translated = Locale.of("", country.countryCode().toUpperCase(Locale.ROOT))
+                    .getDisplayCountry(language);
+            boolean util = translated != null && !translated.isBlank()
+                    && !translated.equalsIgnoreCase(country.countryCode());
+            return util ? translated : country.countryName();
         } catch (RuntimeException e) {
-            return pais.countryName();
+            return country.countryName();
         }
     }
 

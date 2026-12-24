@@ -42,9 +42,10 @@ class BillingInvoiceDtoMapperTest {
     @BeforeEach
     void setUpCurrencies() {
         CurrencyRateRepository repository = mock(CurrencyRateRepository.class);
-        when(repository.findAll()).thenReturn(List.of(divisa("EUR", "Euro", "€", "es-ES", "0.92"),
-                divisa("USD", "US Dollar", "$", "en-US", "1.00"), divisa("JPY", "Japanese Yen", "¥", "ja-JP", "156.40"),
-                divisa("KRW", "South Korean Won", "₩", "ko-KR", "1340.00")));
+        when(repository.findAll()).thenReturn(List.of(currency("EUR", "Euro", "€", "es-ES", "0.92"),
+                currency("USD", "US Dollar", "$", "en-US", "1.00"),
+                currency("JPY", "Japanese Yen", "¥", "ja-JP", "156.40"),
+                currency("KRW", "South Korean Won", "₩", "ko-KR", "1340.00")));
         mapper = new BillingInvoiceDtoMapper(new CurrencyRateService(repository));
     }
 
@@ -155,7 +156,7 @@ class BillingInvoiceDtoMapperTest {
         return new InvoiceView("F-2026-0001", total, currency, "paid", 1750000000L, null, null);
     }
 
-    private static CurrencyRateEntity divisa(String code, String name, String symbol, String locale, String rate) {
+    private static CurrencyRateEntity currency(String code, String name, String symbol, String locale, String rate) {
         return CurrencyRateEntity.builder().code(code).name(name).symbol(symbol).locale(locale)
                 .rateVsUsd(new BigDecimal(rate)).active(true).build();
     }
@@ -165,7 +166,7 @@ class BillingInvoiceDtoMapperTest {
      * parta la línea entre «99,00» y «€». Se cambia por un espacio normal sólo para poder escribir el
      * valor esperado como texto corriente en la prueba.
      */
-    private static String normalize(String formateado) {
-        return formateado == null ? null : formateado.replace('\u00A0', ' ').replace('\u202F', ' ');
+    private static String normalize(String formatted) {
+        return formatted == null ? null : formatted.replace('\u00A0', ' ').replace('\u202F', ' ');
     }
 }

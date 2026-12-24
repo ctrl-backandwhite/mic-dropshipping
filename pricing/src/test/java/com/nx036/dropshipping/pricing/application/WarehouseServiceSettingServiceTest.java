@@ -40,7 +40,7 @@ class WarehouseServiceSettingServiceTest {
 
     @Test
     @DisplayName("lee los importes de la fila única")
-    void leeLaFila() {
+    void readRow() {
         WarehouseServiceSettingEntity e = new WarehouseServiceSettingEntity();
         e.setLabelingCny(new BigDecimal("2"));
         e.setRepackagingCny(new BigDecimal("0.5"));

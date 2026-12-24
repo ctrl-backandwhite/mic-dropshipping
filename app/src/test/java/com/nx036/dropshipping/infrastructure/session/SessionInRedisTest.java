@@ -44,13 +44,13 @@ class SessionInRedisTest {
     @Test
     @DisplayName("y las dos piezas son de la misma familia de versiones")
     void versions_are_consistent() throws Exception {
-        String sesion = Class.forName("org.springframework.session.data.redis.RedisSessionRepository").getPackage()
+        String session = Class.forName("org.springframework.session.data.redis.RedisSessionRepository").getPackage()
                 .getImplementationVersion();
         String boot = Class.forName("org.springframework.boot.session.autoconfigure.SessionAutoConfiguration")
                 .getPackage().getImplementationVersion();
         // No se exige igualdad exacta: se comprueba que ninguna venga sin versión,
         // que es señal de un empaquetado raro.
-        assertThat(sesion).isNotBlank();
+        assertThat(session).isNotBlank();
         assertThat(boot).isNotBlank();
     }
 }

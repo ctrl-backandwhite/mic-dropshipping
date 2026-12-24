@@ -148,12 +148,12 @@ public class ProductIndexSchema {
         try (Response r = client.generic()
                 .execute(Requests.builder().endpoint("/" + index + "/_settings").method("GET").build())) {
             String body = r.getBody().map(Body::bodyAsString).orElse("");
-            List<String> faltan = LANGUAGES_WITH_SYNONYMS.stream()
+            List<String> missing = LANGUAGES_WITH_SYNONYMS.stream()
                     .filter(language -> !body.contains("nx_" + language + "_search")).toList();
-            if (!faltan.isEmpty()) {
+            if (!missing.isEmpty()) {
                 log.warn("::> [SEARCH] al índice '{}' le faltan los analizadores de sinónimos de {}: en esos "
                         + "idiomas un sinónimo devolverá CERO. Se aplican sin reindexar con "
-                        + "scripts/aplica_sinonimos_idiomas.sh", index, faltan);
+                        + "scripts/aplica_sinonimos_idiomas.sh", index, missing);
             }
         } catch (Exception e) {
             log.warn("No se pudieron comprobar los analizadores de '{}': {}", index, e.getMessage());

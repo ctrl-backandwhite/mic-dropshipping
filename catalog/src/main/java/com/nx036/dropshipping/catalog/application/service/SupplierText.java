@@ -71,12 +71,12 @@ public final class SupplierText {
      * <p>Lo que SÍ trae referencia propia se queda, solo desescapado: ahí hay un dato que no está
      * en ningún otro sitio.
      */
-    public static String variantReference(String sku, Map<String, String> opciones) {
+    public static String variantReference(String sku, Map<String, String> options) {
         String cleaned = clean(sku);
-        if (cleaned == null || opciones == null || opciones.isEmpty()) {
+        if (cleaned == null || options == null || options.isEmpty()) {
             return cleaned;
         }
-        Set<String> values = opciones.values().stream().map(SupplierText::clean).filter(Objects::nonNull)
+        Set<String> values = options.values().stream().map(SupplierText::clean).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         boolean allAreOptions = Arrays.stream(cleaned.split(">")).map(String::strip).filter(t -> !t.isEmpty())
                 .allMatch(values::contains);

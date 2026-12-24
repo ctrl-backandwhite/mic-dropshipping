@@ -235,7 +235,7 @@ class Cov05NotificationRepositoryImplTest {
         assertThat(captor.getValue()).isInstanceOf(NoticeCreated.class);
         NoticeCreated announced = (NoticeCreated) captor.getValue();
         assertThat(announced.userId()).isEqualTo(USER_ID);
-        assertThat(announced.titulo()).isEqualTo("Tu pedido va en camino");
+        assertThat(announced.title()).isEqualTo("Tu pedido va en camino");
     }
 
     /** El pedido del aviso viaja al push: es lo que hace que tocarlo en el móvil abra el pedido. */

@@ -63,11 +63,11 @@ public class CookielessApiFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        chain.doFilter(necesitaSesion(request) ? request : new NoSessionCookie(request), response);
+        chain.doFilter(needsSession(request) ? request : new NoSessionCookie(request), response);
     }
 
     /** Fuera de la API, y en el acceso, la cookie viaja tal cual. */
-    private boolean necesitaSesion(HttpServletRequest request) {
+    private boolean needsSession(HttpServletRequest request) {
         String uri = RequestPath.de(request);
         return !uri.startsWith(API) || uri.equals(LOGIN);
     }

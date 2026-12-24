@@ -57,7 +57,7 @@ class ProductSubsidyServiceTest {
         // cargo por partida. Un comprador de México que envía a España no lo ha pagado: si la bolsa lo
         // contara, le regalaríamos los 5 € de su arancel.
         when(customs.perArticleFeeUsdCents("MX")).thenReturn(0);
-        ProductEntity p = producto(new BigDecimal("4.00"), new BigDecimal("5.00"));
+        ProductEntity p = product(new BigDecimal("4.00"), new BigDecimal("5.00"));
 
         ProductSubsidyService.Bags bags = service.bagsFor(List.of(units(p, 2)), "MX");
 
@@ -68,7 +68,7 @@ class ProductSubsidyServiceTest {
     @Test
     void without_explicit_country_the_request_price_country_applies() {
         when(customs.perArticleFeeUsdCents("MX")).thenReturn(0);
-        ProductEntity p = producto(BigDecimal.ZERO, new BigDecimal("5.00"));
+        ProductEntity p = product(BigDecimal.ZERO, new BigDecimal("5.00"));
         PricingCountryHolder.set("MX");
         try {
             assertThat(service.bagsFor(List.of(units(p, 1))).dutyCents()).isZero();
@@ -82,7 +82,7 @@ class ProductSubsidyServiceTest {
         // El precio suma el subsidio de cada unidad redondeado al céntimo. 1,005 EUR × 1,10 = 1,1055 $ →
         // 1,11 $ por unidad, 11,10 $ las diez. Redondeando solo al final salían 11,06 $: el comprador
         // pagaba 4 céntimos que la bolsa no contaba.
-        ProductEntity p = producto(BigDecimal.ZERO, new BigDecimal("1.005"));
+        ProductEntity p = product(BigDecimal.ZERO, new BigDecimal("1.005"));
 
         assertThat(service.bagsFor(List.of(units(p, 10))).dutyCents()).isEqualTo(1110);
     }
@@ -107,7 +107,7 @@ class ProductSubsidyServiceTest {
     void each_unit_contributes_its_subsidy() {
         // Lo que se rompía en producción: tres unidades pagan tres subsidios dentro del precio, y la bolsa
         // contaba uno. El comprador pagaba el envío dos veces.
-        ProductEntity p = producto(new BigDecimal("4.00"), new BigDecimal("2.00"));
+        ProductEntity p = product(new BigDecimal("4.00"), new BigDecimal("2.00"));
 
         ProductSubsidyService.Bags bags = service.bagsFor(List.of(units(p, 3)));
 
@@ -118,7 +118,7 @@ class ProductSubsidyServiceTest {
     @Test
     void two_lines_of_the_same_product_add_their_units() {
         // Dos tallas del mismo producto son dos líneas: cada unidad ha pagado su subsidio igual.
-        ProductEntity p = producto(new BigDecimal("4.00"), BigDecimal.ZERO);
+        ProductEntity p = product(new BigDecimal("4.00"), BigDecimal.ZERO);
 
         ProductSubsidyService.Bags bags = service.bagsFor(List.of(units(p, 1), units(p, 2)));
 
@@ -127,7 +127,7 @@ class ProductSubsidyServiceTest {
 
     @Test
     void a_zero_or_negative_quantity_contributes_nothing() {
-        ProductEntity p = producto(new BigDecimal("4.00"), new BigDecimal("2.00"));
+        ProductEntity p = product(new BigDecimal("4.00"), new BigDecimal("2.00"));
 
         ProductSubsidyService.Bags bags = service.bagsFor(List.of(units(p, 0), units(p, -2)));
 
@@ -137,8 +137,8 @@ class ProductSubsidyServiceTest {
 
     @Test
     void different_products_add_their_two_pots() {
-        ProductEntity a = producto(new BigDecimal("4.00"), new BigDecimal("2.00"));
-        ProductEntity b = producto(new BigDecimal("6.00"), new BigDecimal("0.00"));
+        ProductEntity a = product(new BigDecimal("4.00"), new BigDecimal("2.00"));
+        ProductEntity b = product(new BigDecimal("6.00"), new BigDecimal("0.00"));
 
         ProductSubsidyService.Bags bags = service.bagsFor(List.of(units(a, 1), units(b, 1)));
 
@@ -148,7 +148,7 @@ class ProductSubsidyServiceTest {
 
     @Test
     void product_without_values_contributes_zero() {
-        ProductSubsidyService.Bags bags = service.bagsFor(List.of(units(producto(null, null), 1)));
+        ProductSubsidyService.Bags bags = service.bagsFor(List.of(units(product(null, null), 1)));
 
         assertThat(bags.shippingCents()).isZero();
         assertThat(bags.dutyCents()).isZero();
@@ -159,7 +159,7 @@ class ProductSubsidyServiceTest {
         // Un negativo no es una subvención al revés —que cobraría MÁS envío del cotizado—, es un dato
         // mal metido; se ignora en vez de encarecerle el pedido al cliente.
         ProductSubsidyService.Bags bags = service
-                .bagsFor(List.of(units(producto(new BigDecimal("-5.00"), new BigDecimal("2.00")), 1)));
+                .bagsFor(List.of(units(product(new BigDecimal("-5.00"), new BigDecimal("2.00")), 1)));
 
         assertThat(bags.shippingCents()).isZero();
         assertThat(bags.dutyCents()).isEqualTo(220);
@@ -167,7 +167,7 @@ class ProductSubsidyServiceTest {
 
     @Test
     void a_null_in_the_list_does_not_break() {
-        ProductEntity p = producto(new BigDecimal("4.00"), new BigDecimal("2.00"));
+        ProductEntity p = product(new BigDecimal("4.00"), new BigDecimal("2.00"));
 
         ProductSubsidyService.Bags bags = service.bagsFor(Arrays.asList(units(p, 1), null));
 
@@ -187,7 +187,7 @@ class ProductSubsidyServiceTest {
         // partida de la UE según el tipo del día. Ahora es un importe en euros: el yuan del producto no
         // interviene, y 5,00 EUR son 5,00 EUR (550 céntimos de dólar al tipo de esta prueba) se mueva
         // lo que se mueva el yuan.
-        ProductEntity p = producto(BigDecimal.ZERO, new BigDecimal("5.00"));
+        ProductEntity p = product(BigDecimal.ZERO, new BigDecimal("5.00"));
         int withTheYuanAtOneRate = service.bagsFor(List.of(units(p, 1))).dutyCents();
         when(currencyService.toUsd(any(BigDecimal.class), eq("CNY")))
                 .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).multiply(new BigDecimal("0.13")));
@@ -202,11 +202,11 @@ class ProductSubsidyServiceTest {
         return new ProductSubsidyService.Units(p, quantity);
     }
 
-    private ProductEntity producto(BigDecimal envio, BigDecimal duty) {
+    private ProductEntity product(BigDecimal shipment, BigDecimal duty) {
         ProductEntity p = new ProductEntity();
         p.setId(UUID.randomUUID());
         p.setCurrency("CNY");
-        p.setShippingUserCny(envio);
+        p.setShippingUserCny(shipment);
         p.setDutyUserEur(duty);
         return p;
     }

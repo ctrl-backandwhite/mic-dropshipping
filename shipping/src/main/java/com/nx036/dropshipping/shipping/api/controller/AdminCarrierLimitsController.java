@@ -48,9 +48,9 @@ public class AdminCarrierLimitsController {
 
         static CarrierLimitDtoOut from(CarrierChannelLimitEntity e) {
             return new CarrierLimitDtoOut(e.getCarrier(), e.getChannelCode(), e.getCountryCode(),
-                    CountryName.of(e.getCountryCode(), LocaleHolder.get()), e.getMaxWeightGrams(), e.getVolumetricDivisor(),
-                    e.getMinBillableGrams(), e.getMaxLengthMm(), e.getMaxWidthMm(), e.getMaxHeightMm(),
-                    e.isSingleParcelOnly(), e.getNotes(), e.isActive());
+                    CountryName.of(e.getCountryCode(), LocaleHolder.get()), e.getMaxWeightGrams(),
+                    e.getVolumetricDivisor(), e.getMinBillableGrams(), e.getMaxLengthMm(), e.getMaxWidthMm(),
+                    e.getMaxHeightMm(), e.isSingleParcelOnly(), e.getNotes(), e.isActive());
         }
     }
 

@@ -54,11 +54,11 @@ class EmailColorTest {
 
     /** Luminancia relativa de WCAG 2.x. */
     private static double luminance(String hex) {
-        double[] canal = new double[3];
+        double[] channel = new double[3];
         for (int i = 0; i < 3; i++) {
             double c = Integer.parseInt(hex.substring(1 + 2 * i, 3 + 2 * i), 16) / 255.0;
-            canal[i] = c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+            channel[i] = c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
         }
-        return 0.2126 * canal[0] + 0.7152 * canal[1] + 0.0722 * canal[2];
+        return 0.2126 * channel[0] + 0.7152 * channel[1] + 0.0722 * channel[2];
     }
 }

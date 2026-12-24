@@ -84,7 +84,7 @@ class CombinedCatalogFiltersTest {
     @BeforeEach
     void setUp() {
         when(promotionService.reachFilter(any())).thenReturn(Optional.empty());
-        when(pricingService.priceFor(any(ProductEntity.class))).thenReturn(precio(BigDecimal.ONE));
+        when(pricingService.priceFor(any(ProductEntity.class))).thenReturn(price(BigDecimal.ONE));
         when(productMapper.toSummary(any(), anyString(), any())).thenAnswer(inv -> summary(inv.getArgument(0)));
         when(productMapper.toSummary(any(), anyString())).thenAnswer(inv -> summary(inv.getArgument(0)));
     }
@@ -93,12 +93,12 @@ class CombinedCatalogFiltersTest {
     void with_text_the_verified_filter_reaches_the_query() {
         // Lo que se veía en PRE: «Zapatos» + «Verificado: No» devolvía zapatos verificados, porque la
         // consulta por identificadores del buscador no recibía el filtro.
-        ProductEntity shoe = producto();
+        ProductEntity shoe = product();
         when(productSearchService.searchRelevantIds("zapatos", "es")).thenReturn(Optional.of(List.of(shoe.getId())));
         when(productRepository.searchStorefrontByIds(any(), anyList(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any())).thenReturn(List.of(shoe));
 
-        service.productListFull(0, 24, "es", filtros("zapatos", null, false), null);
+        service.productListFull(0, 24, "es", filters("zapatos", null, false), null);
 
         verify(productRepository).searchStorefrontByIds(eq(ProductStatus.ACTIVE), anyList(), any(), any(), any(), any(),
                 any(), any(), any(), any(), eq(false), isNull());
@@ -109,7 +109,7 @@ class CombinedCatalogFiltersTest {
         // El buscador devolvía como mucho 1000 identificadores y la pantalla decía «/ 1000» aunque hubiera
         // más. Ahora devuelve todos, y la base de datos se consulta por tandas para no mandar miles de
         // parámetros en una sola sentencia.
-        List<ProductEntity> shoes = IntStream.range(0, 2500).mapToObj(i -> producto()).toList();
+        List<ProductEntity> shoes = IntStream.range(0, 2500).mapToObj(i -> product()).toList();
         List<UUID> ids = shoes.stream().map(ProductEntity::getId).toList();
         when(productSearchService.searchRelevantIds("zapatos", "es")).thenReturn(Optional.of(ids));
         when(productRepository.searchStorefrontByIds(any(), anyList(), any(), any(), any(), any(), any(), any(), any(),
@@ -118,10 +118,10 @@ class CombinedCatalogFiltersTest {
                     return shoes.stream().filter(p -> batchRun.contains(p.getId())).toList();
                 });
 
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 24, "es", filtros("zapatos", null, null),
-                null);
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 24, "es",
+                filters("zapatos", null, null), null);
 
-        assertThat(pagina.totalElements()).isEqualTo(2500);
+        assertThat(currentPage.totalElements()).isEqualTo(2500);
         verify(productRepository, times(3)).searchStorefrontByIds(any(), anyList(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), isNull());
     }
@@ -130,13 +130,13 @@ class CombinedCatalogFiltersTest {
     void without_price_filter_or_sort_only_the_page_is_priced() {
         // Quitar el tope de 1000 solo es viable si no se calcula el precio de miles de productos que no se
         // van a enseñar: sin filtro ni orden por precio, el precio se resuelve al pintar la página.
-        List<ProductEntity> shoes = IntStream.range(0, 300).mapToObj(i -> producto()).toList();
+        List<ProductEntity> shoes = IntStream.range(0, 300).mapToObj(i -> product()).toList();
         when(productSearchService.searchRelevantIds("zapatos", "es"))
                 .thenReturn(Optional.of(shoes.stream().map(ProductEntity::getId).toList()));
         when(productRepository.searchStorefrontByIds(any(), anyList(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any())).thenReturn(shoes);
 
-        service.productListFull(0, 24, "es", filtros("zapatos", null, null), null);
+        service.productListFull(0, 24, "es", filters("zapatos", null, null), null);
 
         verify(pricingService, never()).priceFor(any(ProductEntity.class));
         verify(productMapper, times(24)).toSummary(any(), anyString());
@@ -146,7 +146,7 @@ class CombinedCatalogFiltersTest {
     void without_text_the_price_filter_walks_the_whole_catalog_not_just_5000() {
         // El barrido traía una sola página de 5.000 filas: lo que cumplía el filtro más allá de esa fila no
         // aparecía nunca. Con 6.500 productos baratos tienen que salir los 6.500.
-        List<ProductEntity> catalog = new ArrayList<>(IntStream.range(0, 6500).mapToObj(i -> producto()).toList());
+        List<ProductEntity> catalog = new ArrayList<>(IntStream.range(0, 6500).mapToObj(i -> product()).toList());
         when(productRepository.searchStorefront(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
                 .thenAnswer(inv -> {
@@ -156,11 +156,11 @@ class CombinedCatalogFiltersTest {
                     return new PageImpl<>(catalog.subList(from, until), pg, catalog.size());
                 });
 
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 24, "es", new ProductListFilters(null,
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 24, "es", new ProductListFilters(null,
                 null, null, null, new BigDecimal("10"), null, null, null, null, null, null, null, null, null, null),
                 null);
 
-        assertThat(pagina.totalElements()).isEqualTo(6500);
+        assertThat(currentPage.totalElements()).isEqualTo(6500);
     }
 
     @Test
@@ -169,8 +169,8 @@ class CombinedCatalogFiltersTest {
         // lo hacía si la pasada estricta no traía nada. Texto + categoría salía vacío con el buscador y no
         // sin él.
         UUID category = UUID.randomUUID();
-        ProductEntity fromAnotherCategory = producto();
-        ProductEntity fromTheCategory = producto();
+        ProductEntity fromAnotherCategory = product();
+        ProductEntity fromTheCategory = product();
         when(productSearchService.searchRelevantIds("zapatos", "es"))
                 .thenReturn(Optional.of(List.of(fromAnotherCategory.getId())));
         when(productSearchService.searchWideIds("zapatos", "es"))
@@ -181,11 +181,11 @@ class CombinedCatalogFiltersTest {
                     return batchRun.contains(fromTheCategory.getId()) ? List.of(fromTheCategory) : List.of();
                 });
 
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 24, "es",
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 24, "es",
                 ProductListFilters.basic("zapatos", category, null, null, null), null);
 
-        assertThat(pagina.totalElements()).isEqualTo(1);
-        assertThat(pagina.items().get(0).id()).isEqualTo(fromTheCategory.getId());
+        assertThat(currentPage.totalElements()).isEqualTo(1);
+        assertThat(currentPage.items().get(0).id()).isEqualTo(fromTheCategory.getId());
     }
 
     @Test
@@ -193,7 +193,7 @@ class CombinedCatalogFiltersTest {
         // `t_shirt` se escapaba para el LIKE del SQL (`t\_shirt`) antes de mandarlo al buscador, que no usa LIKE.
         when(productSearchService.searchRelevantIds(anyString(), anyString())).thenReturn(Optional.of(List.of()));
 
-        service.productListFull(0, 24, "es", filtros("t_shirt", null, null), null);
+        service.productListFull(0, 24, "es", filters("t_shirt", null, null), null);
 
         verify(productSearchService).searchRelevantIds("t_shirt", "es");
     }
@@ -202,12 +202,12 @@ class CombinedCatalogFiltersTest {
     void the_country_reaches_the_search_query_by_ids() {
         // Texto + país: OpenSearch decide qué casa y la BD aplica el país. Si el país no llegase aquí,
         // «zapatillas» + España devolvería zapatillas de cualquier país.
-        ProductEntity shoe = producto();
+        ProductEntity shoe = product();
         when(productSearchService.searchRelevantIds("zapatos", "es")).thenReturn(Optional.of(List.of(shoe.getId())));
         when(productRepository.searchStorefrontByIds(any(), anyList(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any())).thenReturn(List.of(shoe));
 
-        service.productListFull(0, 24, "es", filtros("zapatos", null, null).withStockCountry("es"), null);
+        service.productListFull(0, 24, "es", filters("zapatos", null, null).withStockCountry("es"), null);
 
         verify(productRepository).searchStorefrontByIds(eq(ProductStatus.ACTIVE), anyList(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), eq("ES"));
@@ -252,25 +252,25 @@ class CombinedCatalogFiltersTest {
         when(productRepository.countVisibleByStockCountry(ProductStatus.ACTIVE))
                 .thenReturn(List.<Object[]>of(new Object[]{"CN", 7L}, new Object[]{"ES", 2L}));
 
-        var paises = service.stockCountries();
+        var countries = service.stockCountries();
 
-        assertThat(paises).extracting("code", "count").containsExactly(org.assertj.core.groups.Tuple.tuple("CN", 7L),
+        assertThat(countries).extracting("code", "count").containsExactly(org.assertj.core.groups.Tuple.tuple("CN", 7L),
                 org.assertj.core.groups.Tuple.tuple("ES", 2L));
     }
 
-    private static ProductListFilters filtros(String q, UUID category, Boolean verificado) {
+    private static ProductListFilters filters(String q, UUID category, Boolean verifiedOnly) {
         return new ProductListFilters(q, category, null, null, null, null, null, null, null, null, null, null,
-                verificado, null, null);
+                verifiedOnly, null, null);
     }
 
-    private static ProductEntity producto() {
+    private static ProductEntity product() {
         ProductEntity p = ProductEntity.builder().slug("p").titleZh("p").status(ProductStatus.ACTIVE)
                 .basePrice(BigDecimal.ONE).build();
         p.setId(UUID.randomUUID());
         return p;
     }
 
-    private static PricedAmount precio(BigDecimal displayAmount) {
+    private static PricedAmount price(BigDecimal displayAmount) {
         return new PricedAmount(null, null, displayAmount, "EUR", "€", null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }

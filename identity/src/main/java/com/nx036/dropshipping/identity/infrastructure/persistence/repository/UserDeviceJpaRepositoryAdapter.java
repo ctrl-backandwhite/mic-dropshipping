@@ -22,7 +22,7 @@ public interface UserDeviceJpaRepositoryAdapter extends JpaRepository<UserDevice
      */
     @Query("select d from UserDeviceEntity d join fetch d.user where lower(d.platform) = lower(:plataforma)"
             + " and (d.appVersionCode is null or d.appVersionCode < :ultima)")
-    List<UserDeviceEntity> findDesactualizados(@Param("plataforma") String platform, @Param("ultima") int ultima);
+    List<UserDeviceEntity> findOutdated(@Param("plataforma") String platform, @Param("ultima") int ultima);
 
     void deleteByPushToken(String pushToken);
 

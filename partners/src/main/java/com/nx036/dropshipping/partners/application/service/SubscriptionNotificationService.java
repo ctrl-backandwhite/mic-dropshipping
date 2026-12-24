@@ -89,15 +89,15 @@ public class SubscriptionNotificationService {
             if (email == null || email.isBlank()) {
                 return;
             }
-            String titulo = ServiceNoticeLabel.PLANFAIL_TITLE.of(lang);
+            String title = ServiceNoticeLabel.PLANFAIL_TITLE.of(lang);
             Map<String, Object> vars = new HashMap<>();
-            vars.put("title", titulo);
-            vars.put("preheader", titulo);
+            vars.put("title", title);
+            vars.put("preheader", title);
             vars.put("bodyHtml", ServiceNoticeLabel.PLANFAIL_EMAIL_BODY.of(lang));
             vars.put("ctaUrl", baseUrl + "/profile");
             vars.put("ctaLabel", ServiceNoticeLabel.PLANFAIL_CTA.of(lang));
             vars.put("footer", "NX036");
-            emailQueue.enqueue(email, titulo + " — NX036", "emails/notification", EmailFooter.inLanguage(vars, lang));
+            emailQueue.enqueue(email, title + " — NX036", "emails/notification", EmailFooter.inLanguage(vars, lang));
         } catch (RuntimeException e) {
             log.warn("::> [BILLING] no se pudo encolar el email de pago fallido user={}: {}", userId, e.getMessage());
         }

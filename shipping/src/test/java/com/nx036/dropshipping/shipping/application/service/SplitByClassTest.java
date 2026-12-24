@@ -21,17 +21,17 @@ class SplitByClassTest {
 
     private static final Limits LIMITS = new Limits(2000, 0, 0).withDivisor(8000);
 
-    private static Unit bag(int linea) {
-        return new Unit(linea, 350, 3000, 280, 200, 110, false);
+    private static Unit bag(int line) {
+        return new Unit(line, 350, 3000, 280, 200, 110, false);
     }
 
-    private static Unit reloj(int linea) {
-        return new Unit(linea, 60, 1500, 120, 100, 80, true);
+    private static Unit clock(int line) {
+        return new Unit(line, 60, 1500, 120, 100, 80, true);
     }
 
     @Test
     void bagsAndWatchesNeverGoInTheSameParcel() {
-        List<Bin> parcels = SplitByClass.reparte(List.of(reloj(1), bag(0), reloj(1), bag(0)), LIMITS, LIMITS);
+        List<Bin> parcels = SplitByClass.allocate(List.of(clock(1), bag(0), clock(1), bag(0)), LIMITS, LIMITS);
 
         assertThat(parcels).hasSize(2);
         assertThat(parcels)
@@ -43,8 +43,8 @@ class SplitByClassTest {
         // Qué se rompería: el sequenceNo de cada guía sale de la posición del bulto. Si el orden dependiera del
         // orden de entrada de las unidades, un reintento tras un fallo a mitad podría pedir otra vez una guía ya
         // emitida (pagada) con otro contenido.
-        List<Bin> oneOrder = SplitByClass.reparte(List.of(reloj(1), bag(0)), LIMITS, LIMITS);
-        List<Bin> anotherOrder = SplitByClass.reparte(List.of(bag(0), reloj(1)), LIMITS, LIMITS);
+        List<Bin> oneOrder = SplitByClass.allocate(List.of(clock(1), bag(0)), LIMITS, LIMITS);
+        List<Bin> anotherOrder = SplitByClass.allocate(List.of(bag(0), clock(1)), LIMITS, LIMITS);
 
         assertThat(oneOrder).extracting(SplitByClass::classOf).containsExactly(ParcelClass.GENERAL,
                 ParcelClass.BATERIA);
@@ -60,7 +60,7 @@ class SplitByClassTest {
         // de 100 g: cada clase respeta SU canal.
         Limits wide = new Limits(2000, 0, 0).withDivisor(12000);
         Limits narrow = new Limits(100, 0, 0);
-        List<Bin> parcels = SplitByClass.reparte(List.of(bag(0), bag(0), reloj(1), reloj(1)), wide, narrow);
+        List<Bin> parcels = SplitByClass.allocate(List.of(bag(0), bag(0), clock(1), clock(1)), wide, narrow);
 
         assertThat(parcels.stream().filter(b -> SplitByClass.classOf(b) == ParcelClass.GENERAL)).hasSize(1);
         assertThat(parcels.stream().filter(b -> SplitByClass.classOf(b) == ParcelClass.BATERIA)).hasSize(2);
@@ -70,21 +70,21 @@ class SplitByClassTest {
     void withASingleClassItIsTheUsualSplit() {
         List<Unit> onlyBags = new ArrayList<>(List.of(bag(0), bag(0), bag(0)));
 
-        assertThat(SplitByClass.reparte(onlyBags, LIMITS, LIMITS).stream().map(Bin::spec).toList())
+        assertThat(SplitByClass.allocate(onlyBags, LIMITS, LIMITS).stream().map(Bin::spec).toList())
                 .isEqualTo(ParcelSplitter.split(onlyBags, LIMITS).stream().map(Bin::spec).toList());
         assertThat(SplitByClass.hasMix(onlyBags)).isFalse();
     }
 
     @Test
     void withoutUnitsReturnsTheEmptyParcelLikeTheSplitter() {
-        assertThat(SplitByClass.reparte(List.of(), LIMITS, LIMITS)).hasSize(1);
+        assertThat(SplitByClass.allocate(List.of(), LIMITS, LIMITS)).hasSize(1);
         assertThat(SplitByClass.hasMix(List.of())).isFalse();
     }
 
     @Test
     void thereIsAMixOnlyIfBothClassesArePresent() {
-        assertThat(SplitByClass.hasMix(List.of(bag(0), reloj(1)))).isTrue();
-        assertThat(SplitByClass.hasMix(List.of(reloj(1), reloj(1)))).isFalse();
+        assertThat(SplitByClass.hasMix(List.of(bag(0), clock(1)))).isTrue();
+        assertThat(SplitByClass.hasMix(List.of(clock(1), clock(1)))).isFalse();
     }
 
     @Test

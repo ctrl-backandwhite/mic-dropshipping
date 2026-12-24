@@ -162,7 +162,7 @@ public class UserUseCaseImpl implements UserUseCase {
         User saved = userRepository.save(user);
 
         String confirmLang = Languages.shortened(saved.getLanguage());
-        enviaCodigoDeActivacion(email, confirmLang, AuthEmailLabel.CONFIRM_SUBJECT, AuthEmailLabel.CONFIRM_TITLE,
+        sendActivationCode(email, confirmLang, AuthEmailLabel.CONFIRM_SUBJECT, AuthEmailLabel.CONFIRM_TITLE,
                 AuthEmailLabel.CONFIRM_BODY.of(confirmLang, saved.getDisplayName()), activationCode);
 
         auditLogger.log("auth.register", email, Map.of(USERID, saved.getId(), "role", saved.getRole().name()));
@@ -202,7 +202,7 @@ public class UserUseCaseImpl implements UserUseCase {
             String activationCode = newActivationCode(user);
             userRepository.update(user);
             String confirmLang = Languages.shortened(user.getLanguage());
-            enviaCodigoDeActivacion(user.getEmail(), confirmLang, AuthEmailLabel.CONFIRM_SUBJECT,
+            sendActivationCode(user.getEmail(), confirmLang, AuthEmailLabel.CONFIRM_SUBJECT,
                     AuthEmailLabel.CONFIRM_TITLE, AuthEmailLabel.CONFIRM_BODY.of(confirmLang, user.getDisplayName()),
                     activationCode);
             auditLogger.log("auth.activation.resend", user.getEmail(), Map.of(USERID, user.getId()));
@@ -250,10 +250,10 @@ public class UserUseCaseImpl implements UserUseCase {
             auditLogger.log("auth.activate.blocked", normalized, Map.of(USERID, user.getId()));
             throw invalidActivationCode();
         }
-        boolean acierta = MessageDigest.isEqual(
+        boolean matches = MessageDigest.isEqual(
                 hashOfActivationCode(normalized, provided).getBytes(StandardCharsets.UTF_8),
                 user.getActivationCode().getBytes(StandardCharsets.UTF_8));
-        if (!acierta) {
+        if (!matches) {
             auditLogger.log("auth.activate.failed", normalized, Map.of(USERID, user.getId()));
             throw invalidActivationCode();
         }
@@ -298,7 +298,7 @@ public class UserUseCaseImpl implements UserUseCase {
      * El correo de activación: el saludo y el código en grande, SIN enlace. El código se teclea en la web o en la
      * app; un enlace llevaba a la web también a quien se había dado de alta en la app.
      */
-    private void enviaCodigoDeActivacion(String to, String lang, AuthEmailLabel subject, AuthEmailLabel title,
+    private void sendActivationCode(String to, String lang, AuthEmailLabel subject, AuthEmailLabel title,
             String greeting, String code) {
         String bodyHtml = greeting + "<p style=\"margin:16px 0 4px;\">" + AuthEmailLabel.ACTIVATION_CODE_INTRO.of(lang)
                 + "</p><p style=\"margin:0 0 4px;font-size:30px;font-weight:700;letter-spacing:8px;\">" + code
@@ -440,8 +440,8 @@ public class UserUseCaseImpl implements UserUseCase {
                 .orElseThrow(() -> new BusinessException(IdentityErrorCode.RESET_CODE_INVALID));
         // Con la fila ya bloqueada: las confirmaciones simultáneas de la misma cuenta esperan aquí y ven el
         // contador que dejó la anterior, así que ni el tope por solicitud ni el diario se pueden adelantar.
-        Instant haceUnDia = Instant.now().minus(1, ChronoUnit.DAYS);
-        if (resetTokenRepository.sumCodeAttemptsSince(user.getId(), haceUnDia) >= RESET_CODE_MAX_FAILURES_PER_DAY) {
+        Instant oneDayAgo = Instant.now().minus(1, ChronoUnit.DAYS);
+        if (resetTokenRepository.sumCodeAttemptsSince(user.getId(), oneDayAgo) >= RESET_CODE_MAX_FAILURES_PER_DAY) {
             // Ni el código bueno: el enlace del correo (48 bytes, no adivinable) sigue sirviendo a quien es el dueño.
             auditLogger.log("auth.password_reset.code_blocked", normalized, Map.of(USERID, user.getId()));
             throw new BusinessException(IdentityErrorCode.RESET_CODE_INVALID);
@@ -686,8 +686,8 @@ public class UserUseCaseImpl implements UserUseCase {
         //
         // `deleteUser` ya se niega a borrar cuentas de administrador por lo mismo; esto cierra la otra
         // puerta, que lleva al mismo sitio y encima no tiene vuelta atrás desde la aplicación.
-        String enSesion = SecurityUtils.currentSubject();
-        if (enSesion != null && enSesion.equals(id.toString())) {
+        String signedIn = SecurityUtils.currentSubject();
+        if (signedIn != null && signedIn.equals(id.toString())) {
             throw new BusinessException(IdentityErrorCode.OWN_ROLE_CHANGE_NOT_ALLOWED);
         }
         User u = loadUser(id);
@@ -915,7 +915,7 @@ public class UserUseCaseImpl implements UserUseCase {
         String activationCode = newActivationCode(user);
         User saved = userRepository.save(user);
         String inviteLang = Languages.shortened(saved.getLanguage());
-        enviaCodigoDeActivacion(normalized, inviteLang, AuthEmailLabel.INVITE_SUBJECT, AuthEmailLabel.INVITE_TITLE,
+        sendActivationCode(normalized, inviteLang, AuthEmailLabel.INVITE_SUBJECT, AuthEmailLabel.INVITE_TITLE,
                 AuthEmailLabel.INVITE_BODY.of(inviteLang, ""), activationCode);
         auditLogger.log("auth.admin.invite", normalized, Map.of(USERID, saved.getId(), "role", r.name()));
         return saved;

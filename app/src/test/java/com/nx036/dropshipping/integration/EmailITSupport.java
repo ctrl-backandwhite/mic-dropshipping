@@ -261,7 +261,7 @@ abstract class EmailITSupport extends BaseIntegration {
     }
 
     /** Bytes de una parte, para comprobar que el adjunto no viaja vacío. */
-    protected static byte[] bytesDe(Part part) {
+    protected static byte[] bytesOf(Part part) {
         try {
             ByteArrayOutputStream output = new ByteArrayOutputStream();
             part.getInputStream().transferTo(output);

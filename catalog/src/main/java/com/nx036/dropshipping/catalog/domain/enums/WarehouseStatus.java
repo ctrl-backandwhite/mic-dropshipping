@@ -21,24 +21,24 @@ public enum WarehouseStatus {
     /** 4 · 废弃: descartada. */
     ANULADA("4");
 
-    private final String codigo;
+    private final String code;
 
-    WarehouseStatus(String codigo) {
-        this.codigo = codigo;
+    WarehouseStatus(String code) {
+        this.code = code;
     }
 
-    public String codigo() {
-        return codigo;
+    public String code() {
+        return code;
     }
 
     /** Vacío si el almacén estrena un código que no conocemos: quien llama decide, no se rompe. */
-    public static Optional<WarehouseStatus> deCodigo(String codigo) {
-        if (codigo == null) {
+    public static Optional<WarehouseStatus> fromCode(String code) {
+        if (code == null) {
             return Optional.empty();
         }
-        String cleaned = codigo.trim();
+        String cleaned = code.trim();
         for (WarehouseStatus e : values()) {
-            if (e.codigo.equals(cleaned)) {
+            if (e.code.equals(cleaned)) {
                 return Optional.of(e);
             }
         }

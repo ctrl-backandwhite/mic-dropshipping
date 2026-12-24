@@ -33,8 +33,8 @@ import java.util.UUID;
  *   <li>El buscador {@code /api/search} (OpenSearch devuelve el documento entero): {@code must_not} por
  *       {@code categoryId} con {@link #hiddenOnes()}.</li>
  *   <li>Árbol y listados de categorías, ficha por slug/id/externo, relacionados, por etiqueta, favoritos e
- *       historial: {@link #hidden}, {@link #masked} y {@link #exigeVisible}.</li>
- *   <li><b>Cachés</b>: la respuesta de la app y la de la web NO pueden compartir entrada. {@link #claveDeCache()}
+ *       historial: {@link #hidden}, {@link #masked} y {@link #requireVisible}.</li>
+ *   <li><b>Cachés</b>: la respuesta de la app y la de la web NO pueden compartir entrada. {@link #cacheKey()}
  *       entra en {@code currencyAwareKeyGenerator} y en la clave de {@code searchTyped}; y {@code HttpCacheFilter}
  *       añade {@code X-Client} a {@code Vary}. Olvidarlo hace que la web reciba la lista recortada de la app —o,
  *       peor, que la app reciba de la caché de la web lo que Google prohíbe.</li>
@@ -53,12 +53,12 @@ public class AppHiddenCategories {
     private static final UUID NONE = new UUID(0, 0);
     private static final Duration TTL = Duration.ofMinutes(5);
 
-    private final CategoryRepository categorias;
+    private final CategoryRepository categories;
 
-    private record Instantanea(Set<UUID> ids, long loadedAt) {
+    private record Snapshot(Set<UUID> ids, long loadedAt) {
     }
 
-    private volatile Instantanea snapshot;
+    private volatile Snapshot snapshot;
 
     /** ¿La petición en curso viene de la app móvil? */
     public boolean isActiveEntry() {
@@ -79,7 +79,7 @@ public class AppHiddenCategories {
     }
 
     /** 404 si la categoría está oculta para esta petición: no se confirma que existe. */
-    public void exigeVisible(UUID categoryId) {
+    public void requireVisible(UUID categoryId) {
         if (hidden(categoryId)) {
             throw new NotFoundException(CatalogErrorCode.CATEGORY_NOT_FOUND);
         }
@@ -96,25 +96,25 @@ public class AppHiddenCategories {
      * propósito: la usa el generador de claves de {@code CacheConfig} y expresiones SpEL de {@code @Cacheable},
      * que no tienen (ni deben tener) una instancia a mano.
      */
-    public static String claveDeCacheActual() {
-        return RequestClient.clave();
+    public static String currentCacheKey() {
+        return RequestClient.key();
     }
 
-    /** Lo mismo que {@link #claveDeCacheActual()}, para quien ya tiene la instancia. */
-    public String claveDeCache() {
-        return claveDeCacheActual();
+    /** Lo mismo que {@link #currentCacheKey()}, para quien ya tiene la instancia. */
+    public String cacheKey() {
+        return currentCacheKey();
     }
 
     /** Descarta lo cargado; la siguiente lectura va a la base. */
-    public void invalida() {
+    public void invalidate() {
         snapshot = null;
     }
 
     private Set<UUID> allOnes() {
-        Instantanea actual = snapshot;
+        Snapshot actual = snapshot;
         long now = System.nanoTime();
         if (actual == null || now - actual.loadedAt() > TTL.toNanos()) {
-            actual = new Instantanea(Set.copyOf(categorias.idsHiddenInApp()), now);
+            actual = new Snapshot(Set.copyOf(categories.idsHiddenInApp()), now);
             snapshot = actual;
         }
         return actual.ids();

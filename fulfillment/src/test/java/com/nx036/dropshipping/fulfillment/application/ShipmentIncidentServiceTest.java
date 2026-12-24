@@ -59,8 +59,8 @@ class ShipmentIncidentServiceTest {
         parcel.setId(UUID.randomUUID());
     }
 
-    private TrackingIncident finding(String codigo) {
-        return new TrackingIncident(codigo, "causa", true, "texto", Instant.parse("2026-11-04T10:00:00Z"));
+    private TrackingIncident finding(String codeText) {
+        return new TrackingIncident(codeText, "causa", true, "texto", Instant.parse("2026-11-04T10:00:00Z"));
     }
 
     @Test
@@ -68,7 +68,7 @@ class ShipmentIncidentServiceTest {
         when(incidents.openIfAbsent(any(), any(), anyString(), eq("FPX_Q_IP"), any(), any(), anyBoolean(), any()))
                 .thenReturn(1);
 
-        int open = service.registra("NX-1", parcel, "4PX", List.of(finding("FPX_Q_IP")));
+        int open = service.register("NX-1", parcel, "4PX", List.of(finding("FPX_Q_IP")));
 
         assertThat(open).isEqualTo(1);
         verify(ops).shipmentIncident("NX-1", 1, "4PX", "FPX_Q_IP", "causa");
@@ -80,7 +80,7 @@ class ShipmentIncidentServiceTest {
         when(incidents.openIfAbsent(any(), any(), anyString(), anyString(), any(), any(), anyBoolean(), any()))
                 .thenReturn(0);
 
-        int open = service.registra("NX-1", parcel, "4PX", List.of(finding("FPX_Q_IP")));
+        int open = service.register("NX-1", parcel, "4PX", List.of(finding("FPX_Q_IP")));
 
         assertThat(open).isZero();
         verifyNoInteractions(ops);
@@ -88,7 +88,7 @@ class ShipmentIncidentServiceTest {
 
     @Test
     void anEmptyCodeIsIgnored() {
-        service.registra("NX-1", parcel, "4PX", List.of(finding(" "), finding(null)));
+        service.register("NX-1", parcel, "4PX", List.of(finding(" "), finding(null)));
 
         verify(incidents, never()).openIfAbsent(any(), any(), any(), any(), any(), any(), anyBoolean(), any());
     }
@@ -100,7 +100,7 @@ class ShipmentIncidentServiceTest {
         doThrow(new RuntimeException("smtp")).when(ops).shipmentIncident(any(), org.mockito.ArgumentMatchers.anyInt(),
                 any(), any(), any());
 
-        assertThat(service.registra("NX-1", parcel, "4PX", List.of(finding("FPX_Y_DS")))).isEqualTo(1);
+        assertThat(service.register("NX-1", parcel, "4PX", List.of(finding("FPX_Y_DS")))).isEqualTo(1);
     }
 
     @Test
@@ -114,9 +114,9 @@ class ShipmentIncidentServiceTest {
         order.setId(parcel.getOrderId());
         when(orders.findAllById(any())).thenReturn(List.of(order));
 
-        Page<IncidentView> pagina = service.page(" 4px ", "open", 0, 500);
+        Page<IncidentView> currentPage = service.page(" 4px ", "open", 0, 500);
 
-        assertThat(pagina.getContent()).singleElement().satisfies(v -> {
+        assertThat(currentPage.getContent()).singleElement().satisfies(v -> {
             assertThat(v.orderNumber()).isEqualTo("NX-9");
             assertThat(v.shipmentSequenceNo()).isEqualTo(1);
             assertThat(v.trackingNumber()).isEqualTo("TRK");

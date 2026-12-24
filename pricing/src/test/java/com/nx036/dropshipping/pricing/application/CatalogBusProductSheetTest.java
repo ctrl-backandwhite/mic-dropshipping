@@ -11,7 +11,7 @@ import com.nx036.dropshipping.catalog.application.usecase.CatalogUseCase;
 import com.nx036.dropshipping.catalog.application.usecase.impl.CatalogUseCaseImpl;
 import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
 import com.nx036.dropshipping.catalog.infrastructure.integration.bus.BusEvent;
-import com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogoBusService;
+import com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogBusPublisher;
 import com.nx036.dropshipping.catalog.infrastructure.integration.search.CategoryIndexer;
 import com.nx036.dropshipping.catalog.infrastructure.integration.search.ProductIndexer;
 import com.nx036.dropshipping.catalog.infrastructure.integration.storage.ImageMirrorService;
@@ -135,7 +135,7 @@ class CatalogBusProductSheetTest {
      * colaboradores que se le nombran, y el que falta llega como null.
      */
     @Mock
-    private ObjectProvider<CatalogoBusService> busCatalogo;
+    private ObjectProvider<CatalogBusPublisher> catalogBus;
 
     @Mock
     private CrossReplicaPriceInvalidation priceInvalidation;
@@ -284,10 +284,10 @@ class CatalogBusProductSheetTest {
     @Test
     void aSheetWithoutHsCodeIsRejectedBeforeTouchingAnything() {
         productAlreadyExistingAtTarget();
-        BulkProductDtoIn sinPartida = ficha();
-        sinPartida.setHsCode(null);
+        BulkProductDtoIn withoutHsCode = ficha();
+        withoutHsCode.setHsCode(null);
 
-        assertThatThrownBy(() -> useCase.applyProductSheetFromBus(sinPartida, BusEvent.VERSION))
+        assertThatThrownBy(() -> useCase.applyProductSheetFromBus(withoutHsCode, BusEvent.VERSION))
                 .isInstanceOf(ProductSheetRejectedException.class).hasMessageStartingWith("ADUANA_INCOMPLETA")
                 .hasMessageContaining("HSCode");
 
@@ -425,7 +425,7 @@ class CatalogBusProductSheetTest {
         return v;
     }
 
-    private static IngestVariant entrante(String externalId, String color, String sizeValue) {
+    private static IngestVariant incoming(String externalId, String color, String sizeValue) {
         Map<String, String> opts = new LinkedHashMap<>();
         opts.put("Color", color);
         opts.put("Talla", sizeValue);
@@ -444,7 +444,7 @@ class CatalogBusProductSheetTest {
         return p;
     }
 
-    private IngestProductRequest peticion(IngestVariant... variants) {
+    private IngestProductRequest request(IngestVariant... variants) {
         return new IngestProductRequest("1688", "X", "标题", null, null, null, 1, BigDecimal.TEN, "CNY", 300, 0, null,
                 null, 0, "https://detail.1688.com/offer/X.html", null, null, List.of(), null, List.of(variants), null);
     }
@@ -467,7 +467,7 @@ class CatalogBusProductSheetTest {
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(i -> i.getArgument(0));
 
         // Llegan en el orden contrario y con identificadores nuevos (los generados por firma).
-        useCase.upsertProduct(peticion(entrante("X-aaaa", "Azul", "M"), entrante("X-bbbb", "Rojo", "M")));
+        useCase.upsertProduct(request(incoming("X-aaaa", "Azul", "M"), incoming("X-bbbb", "Rojo", "M")));
 
         assertThat(p.getVariants()).hasSize(2).allMatch(ProductVariantEntity::isActive);
         assertThat(redM.getId()).isEqualTo(redId);
@@ -486,7 +486,7 @@ class CatalogBusProductSheetTest {
         ProductEntity p = productWithVariants(redM, blueM);
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(i -> i.getArgument(0));
 
-        useCase.upsertProduct(peticion(entrante("X-bbbb", "Rojo", "M")));
+        useCase.upsertProduct(request(incoming("X-bbbb", "Rojo", "M")));
 
         assertThat(p.getVariants()).hasSize(2);
         assertThat(redM.isActive()).isTrue();
@@ -501,7 +501,7 @@ class CatalogBusProductSheetTest {
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(i -> i.getArgument(0));
 
         // «SKU-A» ahora es la combinación Azul/M, y la Rojo/M llega con otro identificador.
-        useCase.upsertProduct(peticion(entrante("SKU-A", "Azul", "M"), entrante("SKU-B", "Rojo", "M")));
+        useCase.upsertProduct(request(incoming("SKU-A", "Azul", "M"), incoming("SKU-B", "Rojo", "M")));
 
         assertThat(p.getVariants()).hasSize(2);
         assertThat(a.getOptions()).containsEntry("Color", "Azul");

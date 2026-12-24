@@ -31,7 +31,7 @@ public final class GoogleSignIn {
         SEGUNDO_FACTOR
     }
 
-    /** {@code user} es nulo cuando el veredicto es {@link Veredicto#VINCULAR}. */
+    /** {@code user} es nulo cuando el veredicto es {@link Veredicto#LINK_REQUIRED}. */
     public record Decision(Verdict verdict, User user, String email) {
     }
 
@@ -49,8 +49,8 @@ public final class GoogleSignIn {
      * @param pais
      *            país de confianza para un alta nueva; a una cuenta existente no se le toca
      */
-    public Decision decide(String email, String name, String lastName, String pais) {
-        GoogleLoginOutcome outcome = userUseCase.resolveGoogleLogin(email, name, lastName, pais);
+    public Decision decide(String email, String name, String lastName, String country) {
+        GoogleLoginOutcome outcome = userUseCase.resolveGoogleLogin(email, name, lastName, country);
         if (outcome.isLinkRequired()) {
             return new Decision(Verdict.VINCULAR, null, outcome.getEmail());
         }
@@ -59,8 +59,8 @@ public final class GoogleSignIn {
         // se evalúan «desactivada» y «bloqueada». Sin esta comprobación, quien se daba de baja conservaba el
         // vínculo con Google y volvía a entrar con un toque, y a un usuario bloqueado le bastaba con entrar
         // por aquí para seguir operando.
-        boolean bloqueada = user.getLockedUntil() != null && user.getLockedUntil().isAfter(Instant.now());
-        if (!user.isActive() || user.getDeletedAt() != null || bloqueada) {
+        boolean locked = user.getLockedUntil() != null && user.getLockedUntil().isAfter(Instant.now());
+        if (!user.isActive() || user.getDeletedAt() != null || locked) {
             return new Decision(Verdict.CUENTA_NO_OPERATIVA, user, user.getEmail());
         }
         if (totpService.isEnabled(user.getId())) {

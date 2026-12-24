@@ -103,16 +103,16 @@ class Cov09InboundShopWebhookControllerTest {
     }
 
     /** Firma hexadecimal correcta del cuerpo, la misma que calcularía la tienda. */
-    private String firma(byte[] body) {
+    private String signature(byte[] body) {
         return hmac.sign(SECRET, body);
     }
 
     private ResponseEntity<OrderView> post(String body, String idempotencyKey) {
         byte[] raw = bytes(body);
-        return subject.receiveOrder(shopId, firma(raw), idempotencyKey, raw);
+        return subject.receiveOrder(shopId, signature(raw), idempotencyKey, raw);
     }
 
-    private String canonico() {
+    private String canonical() {
         return """
                 {"items":[{"productId":"%s","quantity":3}],
                  "shippingAddress":{"fullName":"Ada","line1":"C/ Uno","city":"Madrid","postalCode":"28001",
@@ -133,7 +133,7 @@ class Cov09InboundShopWebhookControllerTest {
     void withoutConfiguredSecretTheStoreCannotSignAnythingAndIsRejected() {
         // Sin secreto no hay nada contra lo que verificar: aceptar el pedido sería aceptarlo sin firma.
         shop(null);
-        byte[] raw = bytes(canonico());
+        byte[] raw = bytes(canonical());
 
         ResponseEntity<OrderView> res = subject.receiveOrder(shopId, "cafe", null, raw);
 
@@ -144,9 +144,9 @@ class Cov09InboundShopWebhookControllerTest {
     @Test
     void aSignatureNotMatchingTheBodyCreatesNoOrder() {
         shop(SECRET);
-        byte[] raw = bytes(canonico());
+        byte[] raw = bytes(canonical());
 
-        ResponseEntity<OrderView> res = subject.receiveOrder(shopId, firma(bytes("otro cuerpo")), null, raw);
+        ResponseEntity<OrderView> res = subject.receiveOrder(shopId, signature(bytes("otro cuerpo")), null, raw);
 
         assertThat(res.getStatusCode().value()).isEqualTo(401);
         verify(orderUseCase, never()).createShopOrder(any(), any(), any());
@@ -230,7 +230,7 @@ class Cov09InboundShopWebhookControllerTest {
         when(listingRepo.findByShopConnection_IdAndProduct_Id(shopId, productId))
                 .thenReturn(Optional.of(mock(ShopProductListingEntity.class)));
 
-        ResponseEntity<OrderView> res = post(canonico(), "IDEM-1");
+        ResponseEntity<OrderView> res = post(canonical(), "IDEM-1");
 
         assertThat(res.getStatusCode().value()).isEqualTo(201);
         ArgumentCaptor<CreateOrderRequest> captor = ArgumentCaptor.forClass(CreateOrderRequest.class);
@@ -279,7 +279,7 @@ class Cov09InboundShopWebhookControllerTest {
         when(listingRepo.findByShopConnection_IdAndProduct_Id(shopId, productId))
                 .thenReturn(Optional.of(mock(ShopProductListingEntity.class)));
 
-        post(canonico(), null);
+        post(canonical(), null);
 
         ArgumentCaptor<CreateOrderRequest> captor = ArgumentCaptor.forClass(CreateOrderRequest.class);
         verify(orderUseCase).createShopOrder(eq(shopId), eq(ownerId), captor.capture());
@@ -340,7 +340,7 @@ class Cov09InboundShopWebhookControllerTest {
         when(listingRepo.findByShopConnection_IdAndProduct_Id(shopId, productId)).thenReturn(Optional.empty());
         when(productRepo.findById(productId)).thenReturn(Optional.of(product));
 
-        post(canonico(), null);
+        post(canonical(), null);
 
         ArgumentCaptor<ShopProductListingEntity> captor = ArgumentCaptor.forClass(ShopProductListingEntity.class);
         verify(listingRepo).save(captor.capture());
@@ -354,7 +354,7 @@ class Cov09InboundShopWebhookControllerTest {
         when(listingRepo.findByShopConnection_IdAndProduct_Id(shopId, productId))
                 .thenReturn(Optional.of(mock(ShopProductListingEntity.class)));
 
-        post(canonico(), null);
+        post(canonical(), null);
 
         verify(listingRepo, never()).save(any());
     }
@@ -365,7 +365,7 @@ class Cov09InboundShopWebhookControllerTest {
         when(listingRepo.findByShopConnection_IdAndProduct_Id(shopId, productId)).thenReturn(Optional.empty());
         when(productRepo.findById(productId)).thenReturn(Optional.empty());
 
-        post(canonico(), null);
+        post(canonical(), null);
 
         verify(listingRepo, never()).save(any());
     }
@@ -377,8 +377,8 @@ class Cov09InboundShopWebhookControllerTest {
         when(listingRepo.findByShopConnection_IdAndProduct_Id(shopId, productId))
                 .thenReturn(Optional.of(mock(ShopProductListingEntity.class)));
 
-        post(canonico(), null);
-        post(canonico(), null);
+        post(canonical(), null);
+        post(canonical(), null);
 
         ArgumentCaptor<CreateOrderRequest> captor = ArgumentCaptor.forClass(CreateOrderRequest.class);
         verify(orderUseCase, org.mockito.Mockito.times(2)).createShopOrder(any(), any(), captor.capture());

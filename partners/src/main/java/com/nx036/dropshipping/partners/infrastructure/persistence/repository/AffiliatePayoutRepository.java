@@ -22,5 +22,5 @@ public interface AffiliatePayoutRepository extends JpaRepository<AffiliatePayout
     /** La fila bloqueada hasta el final de la transacción, con lo último confirmado. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select x from AffiliatePayoutEntity x where x.id = :id")
-    Optional<AffiliatePayoutEntity> bloquea(@Param("id") UUID id);
+    Optional<AffiliatePayoutEntity> lock(@Param("id") UUID id);
 }

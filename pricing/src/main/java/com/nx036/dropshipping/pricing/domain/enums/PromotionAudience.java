@@ -11,7 +11,7 @@ public enum PromotionAudience {
     BOTH;
 
     /** ¿Alcanza a una petición que viene de la app ({@code true}) o de la web ({@code false})? */
-    public boolean alcanza(boolean peticionDeLaApp) {
-        return this == BOTH || (peticionDeLaApp ? this == APP : this == WEB);
+    public boolean reaches(boolean appRequest) {
+        return this == BOTH || (appRequest ? this == APP : this == WEB);
     }
 }

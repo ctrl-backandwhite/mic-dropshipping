@@ -113,7 +113,7 @@ public class CrossReplicaPriceInvalidation implements MessageListener, PriceInva
 
     /** Se suscribe al canal. Sin Redis no hace nada: la caducidad sigue valiendo. */
     @PostConstruct
-    void suscribirse() {
+    void subscribe() {
         RedisConnectionFactory factory = connections.getIfAvailable();
         if (factory == null) {
             return;
@@ -185,13 +185,13 @@ public class CrossReplicaPriceInvalidation implements MessageListener, PriceInva
      */
     @Override
     public void invalidateProductSheets() {
-        vacia(SHEET_CACHES);
-        envia(instance + SEPARATOR + SHEETS_ONLY);
+        clear(SHEET_CACHES);
+        send(instance + SEPARATOR + SHEETS_ONLY);
     }
 
     private void invalidateProducts(Set<UUID> ids) {
         forgetProducts(ids);
-        envia(instance + SEPARATOR + SOME_PRODUCTS + SEPARATOR
+        send(instance + SEPARATOR + SOME_PRODUCTS + SEPARATOR
                 + ids.stream().map(UUID::toString).collect(Collectors.joining(",")));
     }
 
@@ -218,24 +218,24 @@ public class CrossReplicaPriceInvalidation implements MessageListener, PriceInva
      */
     @Override
     public void recordPriceChange(Collection<UUID> products) {
-        List<UUID> cambiados = products.stream().filter(Objects::nonNull).toList();
-        if (!cambiados.isEmpty()) {
-            afterCommit(() -> pendingProducts.addAll(cambiados));
+        List<UUID> changed = products.stream().filter(Objects::nonNull).toList();
+        if (!changed.isEmpty()) {
+            afterCommit(() -> pendingProducts.addAll(changed));
         }
     }
 
     /** Si hay algo anotado, lo olvida y avisa a todas las réplicas UNA vez, sea cual sea el número de notas. */
     @Scheduled(fixedDelay = 15_000)
     public void flushPriceChanges() {
-        Set<UUID> cambiados = Set.copyOf(pendingProducts);
-        if (cambiados.isEmpty()) {
+        Set<UUID> changed = Set.copyOf(pendingProducts);
+        if (changed.isEmpty()) {
             return;
         }
-        pendingProducts.removeAll(cambiados);
-        if (cambiados.size() > SINGLE_PRODUCTS_LIMIT) {
+        pendingProducts.removeAll(changed);
+        if (changed.size() > SINGLE_PRODUCTS_LIMIT) {
             invalidateEverywhere();
         } else {
-            invalidateProducts(cambiados);
+            invalidateProducts(changed);
         }
     }
 
@@ -248,10 +248,10 @@ public class CrossReplicaPriceInvalidation implements MessageListener, PriceInva
     }
 
     void publish() {
-        envia(instance);
+        send(instance);
     }
 
-    private void envia(String notice) {
+    private void send(String notice) {
         StringRedisTemplate template = redis.getIfAvailable();
         if (template == null) {
             return;
@@ -276,7 +276,7 @@ public class CrossReplicaPriceInvalidation implements MessageListener, PriceInva
         }
         String scope = parts.length > 1 ? parts[1] : "";
         if (SHEETS_ONLY.equals(scope)) {
-            vacia(SHEET_CACHES);
+            clear(SHEET_CACHES);
             return;
         }
         if (SOME_PRODUCTS.equals(scope) && parts.length == 3) {
@@ -292,15 +292,15 @@ public class CrossReplicaPriceInvalidation implements MessageListener, PriceInva
     }
 
     private void clearLocalOnes() {
-        vacia(List.of(CACHE_PRICING_AMOUNT, CACHE_CUSTOMS_RULE));
-        vacia(SHEET_CACHES);
+        clear(List.of(CACHE_PRICING_AMOUNT, CACHE_CUSTOMS_RULE));
+        clear(SHEET_CACHES);
         MarginService margin = margins.getIfAvailable();
         if (margin != null) {
             margin.invalidateCache();
         }
     }
 
-    private void vacia(List<String> names) {
+    private void clear(List<String> names) {
         for (String name : names) {
             Cache cache = cacheManager.getCache(name);
             if (cache != null) {
@@ -315,11 +315,11 @@ public class CrossReplicaPriceInvalidation implements MessageListener, PriceInva
         if (prices != null) {
             if (prices.getNativeCache() instanceof com.github.benmanes.caffeine.cache.Cache<?, ?> inMemory) {
                 Set<String> itsOwnOnes = ids.stream().map(UUID::toString).collect(Collectors.toSet());
-                inMemory.asMap().keySet().removeIf(clave -> itsOwnOnes.contains(clave.toString().split(":", 2)[0]));
+                inMemory.asMap().keySet().removeIf(key -> itsOwnOnes.contains(key.toString().split(":", 2)[0]));
             } else {
                 prices.clear();
             }
         }
-        vacia(SHEET_CACHES);
+        clear(SHEET_CACHES);
     }
 }

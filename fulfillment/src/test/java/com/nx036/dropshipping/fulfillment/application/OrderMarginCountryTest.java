@@ -216,14 +216,14 @@ class OrderMarginCountryTest {
         });
     }
 
-    private void buy(int unidades) {
+    private void buy(int units) {
         MeCheckoutDtoIn req = new MeCheckoutDtoIn();
         req.setPaymentMethod("WALLET");
         req.setShippingAddressInline(new AddressInput("Nombre Apellido", "+34600000000", "comprador@example.com",
                 "Calle 1", null, "Madrid", "Madrid", "28001", DESTINATION));
         MeCheckoutDtoIn.Item item = new MeCheckoutDtoIn.Item();
         item.setProductId(PRODUCT);
-        item.setQuantity(unidades);
+        item.setQuantity(units);
         req.setItems(List.of(item));
         subject.checkout(USER, req, null);
     }
@@ -280,11 +280,11 @@ class OrderMarginCountryTest {
             // Céntimo exacto sin decimales que redondear: no puede desviarse ni por arriba ni por abajo.
             "12.00, 3, 3600",})
     @DisplayName("el céntimo cobrado sale de redondear el precio al alza en la mitad exacta")
-    void theChargedCentMatchesTheProductSheet(String retailUsd, int unidades, int expectedLineCents) {
+    void theChargedCentMatchesTheProductSheet(String retailUsd, int units, int expectedLineCents) {
         PricingCountryHolder.set("MX");
         unitPrice(new BigDecimal(retailUsd));
 
-        buy(unidades);
+        buy(units);
 
         assertThat(savedOrder.getItems().get(0).getLineTotalCents())
                 .as("lo que se cobra por la línea tiene que ser lo que el cliente sumó en pantalla")

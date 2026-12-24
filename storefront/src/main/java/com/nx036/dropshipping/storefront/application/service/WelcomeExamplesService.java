@@ -79,9 +79,9 @@ public class WelcomeExamplesService {
         if (hs.length() < 6) {
             return "SIN-HS:" + product.getId();
         }
-        String descripcion = declarationGroups.describeFor(product);
+        String description = declarationGroups.describeFor(product);
         String origen = product.getCountryOfOrigin() == null ? "" : product.getCountryOfOrigin();
-        return (hs.substring(0, 6) + "|" + descripcion + "|" + origen).toLowerCase();
+        return (hs.substring(0, 6) + "|" + description + "|" + origen).toLowerCase();
     }
 
     /**

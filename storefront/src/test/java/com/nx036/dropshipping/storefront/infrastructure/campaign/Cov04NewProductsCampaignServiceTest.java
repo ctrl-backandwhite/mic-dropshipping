@@ -93,8 +93,8 @@ class Cov04NewProductsCampaignServiceTest {
         when(unsubscribeService.tokenFor(any(UUID.class))).thenReturn("tok en+/=");
     }
 
-    private static ProductSummaryView producto(String titulo) {
-        return new ProductSummaryView(UUID.randomUUID(), "slug", titulo, "https://img/1.jpg", BigDecimal.ONE, "CNY",
+    private static ProductSummaryView product(String title) {
+        return new ProductSummaryView(UUID.randomUUID(), "slug", title, "https://img/1.jpg", BigDecimal.ONE, "CNY",
                 BigDecimal.valueOf(4.5), 0, 10, BigDecimal.ONE, "ACTIVE", BigDecimal.TEN, BigDecimal.TEN, "EUR", "€",
                 "10,00 €", 5, 5, true);
     }
@@ -108,13 +108,13 @@ class Cov04NewProductsCampaignServiceTest {
         when(productRepository.findCategoryIdsWithProductsIngestedSince(eq(ProductStatus.ACTIVE), any(Instant.class)))
                 .thenReturn(List.of(categoryId));
         when(storefrontRead.productsByCategory(eq(categoryId.toString()), anyInt(), anyInt(), anyString(),
-                eq("newest"))).thenReturn(new PageResponse<>(List.of(producto("Camiseta")), 0, 3, 1, 1));
+                eq("newest"))).thenReturn(new PageResponse<>(List.of(product("Camiseta")), 0, 3, 1, 1));
         when(storefrontRead.categoryDetail(eq(categoryId.toString()), anyString()))
                 .thenReturn(category(categoryId, "Moda"));
     }
 
-    private static UserEntity user(String email, String pais, String language) {
-        UserEntity u = UserEntity.builder().email(email).country(pais).language(language).active(true).build();
+    private static UserEntity user(String email, String country, String language) {
+        UserEntity u = UserEntity.builder().email(email).country(country).language(language).active(true).build();
         u.setId(UUID.randomUUID());
         return u;
     }
@@ -220,7 +220,7 @@ class Cov04NewProductsCampaignServiceTest {
                 .thenReturn(List.of(categoryId));
         when(storefrontRead.productsByCategory(eq(categoryId.toString()), anyInt(), anyInt(), anyString(),
                 eq("newest")))
-                .thenReturn(new PageResponse<>(List.of(producto("Camiseta"), producto("Pantalon")), 0, 3, 2, 1));
+                .thenReturn(new PageResponse<>(List.of(product("Camiseta"), product("Pantalon")), 0, 3, 2, 1));
         when(storefrontRead.categoryDetail(eq(categoryId.toString()), anyString()))
                 .thenReturn(category(categoryId, "Moda"));
         UserEntity u = user("es@test", "ES", "es");
@@ -313,10 +313,10 @@ class Cov04NewProductsCampaignServiceTest {
 
         ArgumentCaptor<Map<String, Object>> captor = varsCaptor();
         verify(emailQueue).enqueue(eq("es@test"), anyString(), eq(TEMPLATE), captor.capture());
-        List<Map<String, Object>> categorias = (List<Map<String, Object>>) captor.getValue().get("categories");
-        assertThat(categorias).hasSize(1);
-        assertThat(categorias.get(0)).containsEntry("url", STORE + "/catalog?categoryId=" + categoryId);
-        List<Map<String, Object>> products = (List<Map<String, Object>>) categorias.get(0).get("products");
+        List<Map<String, Object>> categories = (List<Map<String, Object>>) captor.getValue().get("categories");
+        assertThat(categories).hasSize(1);
+        assertThat(categories.get(0)).containsEntry("url", STORE + "/catalog?categoryId=" + categoryId);
+        List<Map<String, Object>> products = (List<Map<String, Object>>) categories.get(0).get("products");
         assertThat(products).hasSize(1);
         assertThat(products.get(0)).containsEntry("url", STORE + "/catalog/slug");
     }
@@ -353,7 +353,7 @@ class Cov04NewProductsCampaignServiceTest {
     void theTestEmailIgnoresAudienceAndUsesTheFirstNonEmptyCategories() {
         when(storefrontRead.categoriesFlat("fr")).thenReturn(List.of(category(categoryId, "Mode")));
         when(storefrontRead.productsByCategory(eq(categoryId.toString()), anyInt(), anyInt(), eq("fr"), eq("newest")))
-                .thenReturn(new PageResponse<>(List.of(producto("T-shirt")), 0, 3, 1, 1));
+                .thenReturn(new PageResponse<>(List.of(product("T-shirt")), 0, 3, 1, 1));
         when(storefrontRead.categoryDetail(categoryId.toString(), "fr")).thenReturn(category(categoryId, "Mode"));
         when(userRepository.findByEmail("qa@test")).thenReturn(Optional.empty());
 

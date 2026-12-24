@@ -200,13 +200,13 @@ public class CustomsValuationService {
         if (byLine == null || byLine.signum() <= 0) {
             return 0;
         }
-        int lineas = 0;
+        int lines = 0;
         for (DutyParcel parcel : splitParcels) {
             if (!exceedsDeMinimis(r, parcel.valueCents())) {
-                lineas = Math.addExact(lineas, parcel.tariffLines());
+                lines = Math.addExact(lines, parcel.tariffLines());
             }
         }
-        return lineas <= 0 ? 0 : toUsdCents(byLine.multiply(BigDecimal.valueOf(lineas)), r.getPerArticleFeeCurrency());
+        return lines <= 0 ? 0 : toUsdCents(byLine.multiply(BigDecimal.valueOf(lines)), r.getPerArticleFeeCurrency());
     }
 
     public CustomsValuation valuate(String countryCode, int intrinsicValueCents, int taxCents,

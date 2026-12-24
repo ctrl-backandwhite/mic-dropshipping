@@ -38,7 +38,7 @@ public class GuestShowcase {
      *
      * @throws SessionRequiredException si un invitado pide una página posterior a la primera
      */
-    public PageRequest pagina(int page, int size, int guestLimit) {
+    public PageRequest page(int page, int size, int guestLimit) {
         boolean guest = isGuest();
         if (guest && page > 0) {
             throw new SessionRequiredException();

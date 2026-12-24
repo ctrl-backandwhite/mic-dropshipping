@@ -33,7 +33,7 @@ public class AppUpdateAnnouncer {
     /** @return cuántos dispositivos ha aceptado el servicio de avisos (0 con el envío apagado) */
     public int announce(String platform) {
         AppVersion version = versiones.get(platform);
-        List<UserDevice> oldOnes = devices.desactualizados(version.platform(), version.latestVersionCode());
+        List<UserDevice> oldOnes = devices.outdated(version.platform(), version.latestVersionCode());
         // Un envío por idioma, con el texto de ese idioma: el idioma no soportado o ausente cae a español.
         Map<String, List<UserDevice>> byLanguage = new TreeMap<>();
         for (UserDevice d : oldOnes) {

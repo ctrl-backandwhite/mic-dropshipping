@@ -59,8 +59,8 @@ class MirroringSettingsArriveTest {
                 }
                 // En el YAML la propiedad aparece como su ÚLTIMO segmento seguido de dos puntos, dentro
                 // de su bloque. Basta con buscar esa clave: si no está en ningún sitio, no está.
-                String clave = property.substring(property.lastIndexOf('.') + 1);
-                if (!yaml.contains(clave + ":")) {
+                String key = property.substring(property.lastIndexOf('.') + 1);
+                if (!yaml.contains(key + ":")) {
                     orphans.add(property + "  (en " + service.getSimpleName() + "." + campo.getName() + ")");
                 }
             }

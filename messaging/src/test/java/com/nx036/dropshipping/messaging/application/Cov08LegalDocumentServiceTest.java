@@ -42,8 +42,8 @@ class Cov08LegalDocumentServiceTest {
     @InjectMocks
     private LegalDocumentService service;
 
-    private static LegalDocumentEntity doc(String kind, String lang, String titulo, String body) {
-        return LegalDocumentEntity.builder().docType(kind).lang(lang).title(titulo).body(body).version("2026-08-15")
+    private static LegalDocumentEntity doc(String kind, String lang, String title, String body) {
+        return LegalDocumentEntity.builder().docType(kind).lang(lang).title(title).body(body).version("2026-08-15")
                 .published(true).build();
     }
 
@@ -133,7 +133,7 @@ class Cov08LegalDocumentServiceTest {
         when(repository.findByDocTypeAndLangAndPublishedTrue("cookies", "de")).thenReturn(Optional.empty());
         when(repository.findByDocTypeAndLangAndPublishedTrue("cookies", "es")).thenReturn(Optional.of(es));
 
-        assertThat(service.publicado("cookies", "de")).contains(es);
+        assertThat(service.published("cookies", "de")).contains(es);
     }
 
     @Test
@@ -142,8 +142,8 @@ class Cov08LegalDocumentServiceTest {
         LegalDocumentEntity es = doc("terms", "es", "Términos", "{}");
         when(repository.findByDocTypeAndLangAndPublishedTrue("terms", "es")).thenReturn(Optional.of(es));
 
-        assertThat(service.publicado("terms", null)).contains(es);
-        assertThat(service.publicado("terms", "  ")).contains(es);
+        assertThat(service.published("terms", null)).contains(es);
+        assertThat(service.published("terms", "  ")).contains(es);
     }
 
     @Test
@@ -168,20 +168,20 @@ class Cov08LegalDocumentServiceTest {
         when(repository.save(org.mockito.ArgumentMatchers.any(LegalDocumentEntity.class)))
                 .thenAnswer(i -> i.getArgument(0));
 
-        LegalDocumentEntity creado = service.save("withdrawal", "de", "Widerruf", "{\"intro\":\"x\"}", "admin");
+        LegalDocumentEntity created = service.save("withdrawal", "de", "Widerruf", "{\"intro\":\"x\"}", "admin");
 
         // Nace SIN PUBLICAR: hasta que alguien pulse Publicar, el escaparate sigue cayendo al español por
         // la reserva de idioma (solo sirve filas con published=true) en vez de enseñar una traducción a medias.
-        assertThat(creado.getDocType()).isEqualTo("withdrawal");
-        assertThat(creado.getLang()).isEqualTo("de");
-        assertThat(creado.isPublished()).isFalse();
-        assertThat(creado.getDraftTitle()).isEqualTo("Widerruf");
-        assertThat(creado.getDraftBody()).isEqualTo("{\"intro\":\"x\"}");
+        assertThat(created.getDocType()).isEqualTo("withdrawal");
+        assertThat(created.getLang()).isEqualTo("de");
+        assertThat(created.isPublished()).isFalse();
+        assertThat(created.getDraftTitle()).isEqualTo("Widerruf");
+        assertThat(created.getDraftBody()).isEqualTo("{\"intro\":\"x\"}");
         // title y body son NOT NULL en la tabla. Con ellos a nulo, el panel no podía dar de alta un idioma
         // nuevo: el guardado reventaba con DB001 «Falta un valor obligatorio en el campo 'title'» (PRE,
         // 18-dic-2026, al subir la política de cookies en pt, fr, it, de, nl y zh). El simulacro del
         // repositorio no lo veía: lo exige la base.
-        assertThat(creado.getTitle()).isEqualTo("Widerruf");
-        assertThat(creado.getBody()).isEqualTo("{\"intro\":\"x\"}");
+        assertThat(created.getTitle()).isEqualTo("Widerruf");
+        assertThat(created.getBody()).isEqualTo("{\"intro\":\"x\"}");
     }
 }

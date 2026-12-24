@@ -48,7 +48,7 @@ class BrandOnlyHeaderTest {
         Map<String, Map<String, Object>> templates = Map.of("notification",
                 Map.of("title", "T", "bodyHtml", "B", "footerNote", "F"), "welcome",
                 Map.of("title", "Título de bienvenida", "bodyHtml", "B", "footerNote", "F"), "contact-ack",
-                mapa("title", "T", "greeting", "G", "intro", "I", "timeBefore", "a", "hours", "h", "timeAfter", "d",
+                map("title", "T", "greeting", "G", "intro", "I", "timeBefore", "a", "hours", "h", "timeAfter", "d",
                         "subject", "S", "subjectLabel", "L", "bye", "b", "team", "t", "footerNote", "F"),
                 "account-deletion-code",
                 Map.of("title", "T", "greeting", "G", "intro", "I", "code", "123456", "expires", "E", "ignoreNote", "N",
@@ -64,7 +64,7 @@ class BrandOnlyHeaderTest {
         templates.forEach((name, base) -> {
             Map<String, Object> vars = new java.util.HashMap<>(base);
             vars.put("lang", lang);
-            String html = EmailTemplate.renderizar(motor, "emails/" + name, vars);
+            String html = EmailTemplate.render(motor, "emails/" + name, vars);
             assertThat(html).as(name + " en " + lang).contains("NX036");
             for (String forbidden : FORBIDDEN_TERMS) {
                 assertThat(html).as(name + " en " + lang).doesNotContain(forbidden);
@@ -72,7 +72,7 @@ class BrandOnlyHeaderTest {
         });
     }
 
-    private static Map<String, Object> mapa(Object... pares) {
+    private static Map<String, Object> map(Object... pares) {
         Map<String, Object> m = new java.util.HashMap<>();
         for (int i = 0; i < pares.length; i += 2) {
             m.put((String) pares[i], pares[i + 1]);
@@ -82,7 +82,7 @@ class BrandOnlyHeaderTest {
 
     @Test
     void theWelcomePreheaderIsItsLocalizedTitleNotTheHeader() {
-        String html = EmailTemplate.renderizar(motor, "emails/welcome",
+        String html = EmailTemplate.render(motor, "emails/welcome",
                 Map.of("title", "Confirma tu cuenta", "bodyHtml", "B", "lang", "es"));
         assertThat(html).contains("opacity:0;mso-hide:all;\">Confirma tu cuenta</div>");
     }

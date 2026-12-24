@@ -267,7 +267,7 @@ class PurchaseEndToEndIT extends BaseIntegration {
         // 6 · Y aun así la guía NO se emite: la mercancía está comprada pero sigue en casa del proveedor.
         syncTracking(orderId);
         verify(fulfillment, never()).createShipments(any());
-        assertThat(guiaDelPedido(orderId))
+        assertThat(orderWaybill(orderId))
                 .as("emitir aquí la guía es pagarla y arrancar el seguimiento sobre un paquete que no existe").isNull();
 
         // 7 · El proveedor la despacha y el almacén chino la recibe.
@@ -287,7 +287,7 @@ class PurchaseEndToEndIT extends BaseIntegration {
         // 10 · Ahora sí: con los bultos camino del almacén, sincronizar emite la guía internacional.
         syncTracking(orderId);
         verify(fulfillment).createShipments(any());
-        assertThat(guiaDelPedido(orderId)).isEqualTo(WAYBILL);
+        assertThat(orderWaybill(orderId)).isEqualTo(WAYBILL);
         assertThat(orderStatus(orderId))
                 .as("registrar la guía no adelanta el estado: el paquete todavía no lo ha recogido nadie")
                 .isEqualTo(OrderStatus.FORWARDED.name());
@@ -356,21 +356,21 @@ class PurchaseEndToEndIT extends BaseIntegration {
         assertThat(purchaseStatus(purchaseId)).isEqualTo("PENDING");
         syncTracking(orderId);
         verify(fulfillment, never()).createShipments(any());
-        assertThat(guiaDelPedido(orderId)).isNull();
+        assertThat(orderWaybill(orderId)).isNull();
 
         // Comprada, pero aún en casa del proveedor: sigue sin haber nada que enviar.
         registerPurchase(purchaseId);
         assertThat(purchaseStatus(purchaseId)).isEqualTo("PURCHASED");
         syncTracking(orderId);
         verify(fulfillment, never()).createShipments(any());
-        assertThat(guiaDelPedido(orderId)).isNull();
+        assertThat(orderWaybill(orderId)).isNull();
 
         // En cuanto el bulto va camino del almacén, la guía se emite.
         registerSupplierShipment(purchaseId);
         assertThat(purchaseStatus(purchaseId)).isEqualTo("IN_TRANSIT");
         syncTracking(orderId);
         verify(fulfillment).createShipments(any());
-        assertThat(guiaDelPedido(orderId)).isEqualTo(WAYBILL);
+        assertThat(orderWaybill(orderId)).isEqualTo(WAYBILL);
     }
 
     /* ==================================================================================
@@ -391,34 +391,34 @@ class PurchaseEndToEndIT extends BaseIntegration {
     /** Guía dada de alta: el paquete existe en el sistema del transportista pero no se ha movido. */
     private static TrackingSnapshot registered() {
         return new TrackingSnapshot(OrderStatus.FORWARDED,
-                List.of(paso(OrderStatus.FORWARDED, STEP_REGISTRATION, "Dongguan, CN", 0, ShipmentPhase.EN_ALMACEN)),
+                List.of(step(OrderStatus.FORWARDED, STEP_REGISTRATION, "Dongguan, CN", 0, ShipmentPhase.EN_ALMACEN)),
                 false, ShipmentPhase.EN_ALMACEN, List.of());
     }
 
     /** El transportista ya lo lleva encima y el paquete ha llegado al país de destino. */
     private static TrackingSnapshot onTheWay() {
         return new TrackingSnapshot(OrderStatus.SHIPPED,
-                List.of(paso(OrderStatus.FORWARDED, STEP_REGISTRATION, "Dongguan, CN", 0, ShipmentPhase.EN_ALMACEN),
-                        paso(OrderStatus.SHIPPED, STEP_PICKUP, "Dongguan, CN", 2, ShipmentPhase.EN_TRANSITO),
-                        paso(OrderStatus.SHIPPED, STEP_ARRIVAL, "Madrid, ES", 6, ShipmentPhase.EN_DESTINO)),
+                List.of(step(OrderStatus.FORWARDED, STEP_REGISTRATION, "Dongguan, CN", 0, ShipmentPhase.EN_ALMACEN),
+                        step(OrderStatus.SHIPPED, STEP_PICKUP, "Dongguan, CN", 2, ShipmentPhase.EN_TRANSITO),
+                        step(OrderStatus.SHIPPED, STEP_ARRIVAL, "Madrid, ES", 6, ShipmentPhase.EN_DESTINO)),
                 false, ShipmentPhase.EN_DESTINO, List.of());
     }
 
     /** Entregado al destinatario, con el intento de reparto por el camino. */
     private static TrackingSnapshot delivered() {
         return new TrackingSnapshot(OrderStatus.DELIVERED,
-                List.of(paso(OrderStatus.FORWARDED, STEP_REGISTRATION, "Dongguan, CN", 0, ShipmentPhase.EN_ALMACEN),
-                        paso(OrderStatus.SHIPPED, STEP_PICKUP, "Dongguan, CN", 2, ShipmentPhase.EN_TRANSITO),
-                        paso(OrderStatus.SHIPPED, STEP_ARRIVAL, "Madrid, ES", 6, ShipmentPhase.EN_DESTINO),
-                        paso(OrderStatus.SHIPPED, STEP_OUT_FOR_DELIVERY, "Madrid, ES", 8, ShipmentPhase.EN_REPARTO),
-                        paso(OrderStatus.DELIVERED, STEP_DELIVERY, "Madrid, ES", 9, ShipmentPhase.ENTREGADO)),
+                List.of(step(OrderStatus.FORWARDED, STEP_REGISTRATION, "Dongguan, CN", 0, ShipmentPhase.EN_ALMACEN),
+                        step(OrderStatus.SHIPPED, STEP_PICKUP, "Dongguan, CN", 2, ShipmentPhase.EN_TRANSITO),
+                        step(OrderStatus.SHIPPED, STEP_ARRIVAL, "Madrid, ES", 6, ShipmentPhase.EN_DESTINO),
+                        step(OrderStatus.SHIPPED, STEP_OUT_FOR_DELIVERY, "Madrid, ES", 8, ShipmentPhase.EN_REPARTO),
+                        step(OrderStatus.DELIVERED, STEP_DELIVERY, "Madrid, ES", 9, ShipmentPhase.ENTREGADO)),
                 false, ShipmentPhase.ENTREGADO, List.of());
     }
 
     /** Un paso ocurrido hace {@code hace} horas, para que el timeline salga en orden cronológico. */
-    private static TrackingStep paso(OrderStatus status, String descripcion, String lugar, int issuedLongAgo,
+    private static TrackingStep step(OrderStatus status, String description, String place, int issuedLongAgo,
             ShipmentPhase phase) {
-        return new TrackingStep(status, descripcion, lugar, Instant.now().minus(24L - issuedLongAgo, ChronoUnit.HOURS),
+        return new TrackingStep(status, description, place, Instant.now().minus(24L - issuedLongAgo, ChronoUnit.HOURS),
                 phase, null);
     }
 
@@ -432,20 +432,20 @@ class PurchaseEndToEndIT extends BaseIntegration {
      *  Peticiones del cliente
      * ================================================================================== */
 
-    private JsonNode quote(String canal) {
+    private JsonNode quote(String channel) {
         String body = """
                 {"country":"%s","region":null,"couponCode":null,"shippingOptionCode":%s,
                  "items":[{"productId":"%s","quantity":%d}]}
-                """.formatted(COUNTRY, canal == null ? "null" : "\"" + canal + "\"", productId, UNITS);
+                """.formatted(COUNTRY, channel == null ? "null" : "\"" + channel + "\"", productId, UNITS);
         return body(client.post().uri(QUOTE).header(HttpHeaders.AUTHORIZATION, bearer(customerToken))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange().expectStatus().isOk());
     }
 
-    private JsonNode payWithWallet(String canal) {
+    private JsonNode payWithWallet(String channel) {
         String body = """
                 {"shippingAddressId":"%s","paymentMethod":"WALLET","shippingOptionCode":"%s",
                  "items":[{"productId":"%s","quantity":%d}]}
-                """.formatted(addressId, canal, productId, UNITS);
+                """.formatted(addressId, channel, productId, UNITS);
         return body(client.post().uri(CHECKOUT).header(HttpHeaders.AUTHORIZATION, bearer(customerToken))
                 // La clave de idempotencia es OBLIGATORIA en todo lo que mueve dinero: sin ella el
                 // servidor responde 400. Un arnés de prueba es un cliente más y tiene que mandarla.
@@ -477,9 +477,9 @@ class PurchaseEndToEndIT extends BaseIntegration {
      * {@code NullPointerException} a cincuenta líneas de donde estaba el problema.
      */
     private JsonNode purchaseQueue() {
-        JsonNode pagina = body(client.get().uri(ADMIN_PURCHASES).header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin))
-                .exchange().expectStatus().isOk());
-        return pagina.has("items") ? pagina.get("items") : pagina;
+        JsonNode currentPage = body(client.get().uri(ADMIN_PURCHASES)
+                .header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin)).exchange().expectStatus().isOk());
+        return currentPage.has("items") ? currentPage.get("items") : currentPage;
     }
 
     private JsonNode registerPurchase(UUID purchaseId) {
@@ -534,7 +534,7 @@ class PurchaseEndToEndIT extends BaseIntegration {
         return jdbcTemplate.queryForObject("SELECT status FROM customer_order WHERE id = ?", String.class, orderId);
     }
 
-    private String guiaDelPedido(UUID orderId) {
+    private String orderWaybill(UUID orderId) {
         return jdbcTemplate.queryForObject("SELECT tracking_number FROM customer_order WHERE id = ?", String.class,
                 orderId);
     }
@@ -630,18 +630,16 @@ class PurchaseEndToEndIT extends BaseIntegration {
         return id;
     }
 
-    private void insertTranslation(UUID productId, String language, String titulo) {
-        jdbcTemplate.update(
-                "INSERT INTO product_translation (id, product_id, language, title, created_at,"
-                        + " updated_at) VALUES (gen_random_uuid(), ?, ?, ?, now(), now())",
-                productId, language, titulo);
+    private void insertTranslation(UUID productId, String language, String title) {
+        jdbcTemplate.update("INSERT INTO product_translation (id, product_id, language, title, created_at,"
+                + " updated_at) VALUES (gen_random_uuid(), ?, ?, ?, now(), now())", productId, language, title);
     }
 
-    private void insertVat(String pais, int rateBps) {
+    private void insertVat(String country, int rateBps) {
         jdbcTemplate.update(
                 "INSERT INTO country_tax_rate (id, country_code, label, rate_bps, active,"
                         + " created_at, updated_at) VALUES (gen_random_uuid(), ?, 'IVA', ?, true, now(), now())",
-                pais, rateBps);
+                country, rateBps);
     }
 
     /**
@@ -651,12 +649,12 @@ class PurchaseEndToEndIT extends BaseIntegration {
      * dólares para que el número esperado no cambie con el cambio. La franquicia se deja a cero —«sin
      * configurar»— porque lo que se certifica es el recorrido de la compra, no el umbral de importación.
      */
-    private void insertCustomsRule(String pais, int dutyUsdCents) {
+    private void insertCustomsRule(String country, int dutyUsdCents) {
         jdbcTemplate.update("INSERT INTO country_customs_rule (id, country_code, tax_mode, de_minimis_amount,"
                 + " de_minimis_currency, over_threshold_policy, per_article_fee_amount,"
                 + " per_article_fee_currency, active, created_at, updated_at)"
                 + " VALUES (gen_random_uuid(), ?, 'DDP', 0, 'USD', 'SURCHARGE', ?::numeric, 'USD', true,"
-                + " now(), now())", pais, BigDecimal.valueOf(dutyUsdCents, 2).toPlainString());
+                + " now(), now())", country, BigDecimal.valueOf(dutyUsdCents, 2).toPlainString());
     }
 
     private UUID createAddress() {
@@ -689,8 +687,8 @@ class PurchaseEndToEndIT extends BaseIntegration {
     }
 
     /** Céntimos de un importe ya formateado por el backend ("$62.29"). */
-    private static int textCents(String formateado) {
-        String cleaned = formateado.replace(",", "").replaceAll("[^0-9.\\-]", "");
+    private static int textCents(String formatted) {
+        String cleaned = formatted.replace(",", "").replaceAll("[^0-9.\\-]", "");
         return new BigDecimal(cleaned).movePointRight(2).setScale(0, RoundingMode.HALF_UP).intValueExact();
     }
 

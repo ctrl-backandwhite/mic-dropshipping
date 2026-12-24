@@ -38,10 +38,10 @@ class DestinationTaxCoverageIT extends PersistenceITBase {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    private int rateOf(String pais) {
+    private int rateOf(String country) {
         Integer bps = jdbcTemplate.queryForObject("SELECT rate_bps FROM country_tax_rate WHERE country_code = ?",
-                Integer.class, pais);
-        assertThat(bps).as("el país %s no tiene tipo impositivo", pais).isNotNull();
+                Integer.class, country);
+        assertThat(bps).as("el país %s no tiene tipo impositivo", country).isNotNull();
         return bps;
     }
 

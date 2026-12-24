@@ -63,7 +63,7 @@ class PromotionServiceTest {
                 .scope(scope).kind(kind).active(true).createdAt(Instant.now()).build();
     }
 
-    private static ProductEntity producto(UUID categoryId) {
+    private static ProductEntity product(UUID categoryId) {
         ProductEntity p = new ProductEntity();
         p.setId(UUID.randomUUID());
         if (categoryId != null) {
@@ -84,7 +84,7 @@ class PromotionServiceTest {
     void aGlobalDiscountDeductsThePercentageAndAnnouncesIt() {
         live(promo("Rebajas de invierno", "30", PromotionScope.ALL, PromotionKind.SEASONAL));
 
-        Discounted d = service.applyAutomatic(producto(null), PRICE, null);
+        Discounted d = service.applyAutomatic(product(null), PRICE, null);
 
         assertThat(d.applies()).isTrue();
         assertThat(d.finalAmount()).isEqualByComparingTo("70.00");
@@ -96,7 +96,7 @@ class PromotionServiceTest {
     void withoutPromotionsThePriceIsUntouched() {
         live();
 
-        Discounted d = service.applyAutomatic(producto(null), PRICE, null);
+        Discounted d = service.applyAutomatic(product(null), PRICE, null);
 
         assertThat(d.applies()).isFalse();
         assertThat(d.finalAmount()).isEqualByComparingTo(PRICE);
@@ -108,7 +108,7 @@ class PromotionServiceTest {
                 .scope(PromotionScope.ALL).kind(PromotionKind.FLASH).active(true).createdAt(Instant.now()).build();
         live(p);
 
-        assertThat(service.applyAutomatic(producto(null), PRICE, null).finalAmount()).isEqualByComparingTo("95.00");
+        assertThat(service.applyAutomatic(product(null), PRICE, null).finalAmount()).isEqualByComparingTo("95.00");
     }
 
     // ─────────────────────── regla 1: gana la mayor, no se acumulan ───────────────────────
@@ -118,7 +118,7 @@ class PromotionServiceTest {
         live(promo("Invierno", "20", PromotionScope.ALL, PromotionKind.SEASONAL),
                 promo("Liquidación", "45", PromotionScope.ALL, PromotionKind.CLEARANCE));
 
-        Discounted d = service.applyAutomatic(producto(null), PRICE, null);
+        Discounted d = service.applyAutomatic(product(null), PRICE, null);
 
         // 45%, NO 20+45 ni encadenado: se aplica una sola.
         assertThat(d.finalAmount()).isEqualByComparingTo("55.00");
@@ -132,7 +132,7 @@ class PromotionServiceTest {
         live(promo("Liquidación total", "80", PromotionScope.ALL, PromotionKind.CLEARANCE));
 
         // Coste + envío = 60. Un 80% dejaría el precio en 20: por debajo, cada venta pierde dinero.
-        Discounted d = service.applyAutomatic(producto(null), PRICE, new BigDecimal("60.00"));
+        Discounted d = service.applyAutomatic(product(null), PRICE, new BigDecimal("60.00"));
 
         assertThat(d.finalAmount()).isEqualByComparingTo("60.00");
         // Y se anuncia el descuento REAL (40%), no el nominal del 80%.
@@ -144,7 +144,7 @@ class PromotionServiceTest {
         live(promo("Imposible", "30", PromotionScope.ALL, PromotionKind.SEASONAL));
 
         // El suelo ya está por encima del precio: no hay rebaja posible.
-        Discounted d = service.applyAutomatic(producto(null), PRICE, new BigDecimal("120.00"));
+        Discounted d = service.applyAutomatic(product(null), PRICE, new BigDecimal("120.00"));
 
         assertThat(d.applies()).isFalse();
         assertThat(d.finalAmount()).isEqualByComparingTo(PRICE);
@@ -157,7 +157,7 @@ class PromotionServiceTest {
         live(promo("Suave", "30", PromotionScope.ALL, PromotionKind.SEASONAL),
                 promo("Agresiva", "80", PromotionScope.ALL, PromotionKind.CLEARANCE));
 
-        Discounted d = service.applyAutomatic(producto(null), PRICE, new BigDecimal("60.00"));
+        Discounted d = service.applyAutomatic(product(null), PRICE, new BigDecimal("60.00"));
 
         assertThat(d.promotionName()).isEqualTo("Agresiva");
         assertThat(d.finalAmount()).isEqualByComparingTo("60.00");
@@ -167,8 +167,8 @@ class PromotionServiceTest {
 
     @Test
     void aProductDiscountOnlyReachesThatProduct() {
-        ProductEntity inside = producto(null);
-        ProductEntity outside = producto(null);
+        ProductEntity inside = product(null);
+        ProductEntity outside = product(null);
         PromotionEntity p = promo("Solo este", "50", PromotionScope.PRODUCT, PromotionKind.FLASH);
         live(p);
         when(targetRepository.findByPromotionId(p.getId())).thenReturn(
@@ -197,7 +197,7 @@ class PromotionServiceTest {
         when(targetRepository.findByPromotionId(p.getId()))
                 .thenReturn(List.of(PromotionTargetEntity.builder().promotionId(p.getId()).categoryId(parent).build()));
 
-        assertThat(service.applyAutomatic(producto(child), PRICE, null).applies()).isTrue();
+        assertThat(service.applyAutomatic(product(child), PRICE, null).applies()).isTrue();
     }
 
     @Test
@@ -213,7 +213,7 @@ class PromotionServiceTest {
         when(targetRepository.findByPromotionId(p.getId()))
                 .thenReturn(List.of(PromotionTargetEntity.builder().promotionId(p.getId()).categoryId(target).build()));
 
-        assertThat(service.applyAutomatic(producto(foreign), PRICE, null).applies()).isFalse();
+        assertThat(service.applyAutomatic(product(foreign), PRICE, null).applies()).isFalse();
     }
 
     // ─────────────────────── vigencia ───────────────────────
@@ -275,7 +275,7 @@ class PromotionServiceTest {
         // Un cupón visible en el catálogo rebajaría el precio de toda la tienda sin que nadie lo canjee.
         live(promo("CUPON30", "30", PromotionScope.ALL, PromotionKind.COUPON));
 
-        assertThat(service.applyAutomatic(producto(null), PRICE, null).applies()).isFalse();
+        assertThat(service.applyAutomatic(product(null), PRICE, null).applies()).isFalse();
     }
 
     @Test
@@ -407,7 +407,7 @@ class PromotionServiceTest {
 
         assertThat(service.releaseRedemption(order)).isEqualTo(1);
 
-        verify(promotionRepository).devuelveUso(eq(promo), any());
+        verify(promotionRepository).returnUse(eq(promo), any());
         verify(redemptionRepository).deleteAll(List.of(redemption));
     }
 
@@ -468,8 +468,8 @@ class PromotionServiceTest {
     @Test
     void reachFilterByProductOnlyLetsTargetsThrough() {
         PromotionEntity p = promo("Selección", "20", PromotionScope.PRODUCT, PromotionKind.FLASH);
-        ProductEntity inside = producto(null);
-        ProductEntity outside = producto(null);
+        ProductEntity inside = product(null);
+        ProductEntity outside = product(null);
         when(promotionRepository.findById(p.getId())).thenReturn(java.util.Optional.of(p));
         when(targetRepository.findByPromotionId(p.getId()))
                 .thenReturn(List.of(PromotionTargetEntity.builder().productId(inside.getId()).build()));
@@ -483,13 +483,13 @@ class PromotionServiceTest {
     @Test
     void reachFilterByCategoryCountsTheHierarchy() {
         UUID padre = UUID.randomUUID();
-        UUID hijo = UUID.randomUUID();
+        UUID child = UUID.randomUUID();
         CategoryEntity catPadre = new CategoryEntity();
         catPadre.setId(padre);
         CategoryEntity childCategory = new CategoryEntity();
-        childCategory.setId(hijo);
+        childCategory.setId(child);
         childCategory.setParent(catPadre);
-        when(categoryRepository.findById(hijo)).thenReturn(java.util.Optional.of(childCategory));
+        when(categoryRepository.findById(child)).thenReturn(java.util.Optional.of(childCategory));
         when(categoryRepository.findById(padre)).thenReturn(java.util.Optional.of(catPadre));
 
         PromotionEntity p = promo("Ropa", "25", PromotionScope.CATEGORY, PromotionKind.SEASONAL);
@@ -498,8 +498,8 @@ class PromotionServiceTest {
                 .thenReturn(List.of(PromotionTargetEntity.builder().categoryId(padre).build()));
 
         java.util.function.Predicate<ProductEntity> f = service.reachFilter(p.getId()).orElseThrow();
-        assertThat(f.test(producto(hijo))).isTrue(); // subcategoría de la objetivo
-        assertThat(f.test(producto(UUID.randomUUID()))).isFalse(); // categoría ajena
+        assertThat(f.test(product(child))).isTrue(); // subcategoría de la objetivo
+        assertThat(f.test(product(UUID.randomUUID()))).isFalse(); // categoría ajena
     }
 
     /** Una promoción que no está viva (o no existe) no filtra: cae al catálogo completo. */

@@ -68,11 +68,11 @@ class BusConfigTest {
         // posterior llega a la tienda, sin más señal que un registro que se repite.
         runner.withPropertyValues("nexadrop.bus.enabled=true", "nexadrop.bus.bootstrap-servers=172.17.0.1:9122")
                 .run(context -> {
-                    ConcurrentKafkaListenerContainerFactory<?, ?> factoria = (ConcurrentKafkaListenerContainerFactory<?, ?>) context
+                    ConcurrentKafkaListenerContainerFactory<?, ?> factory = (ConcurrentKafkaListenerContainerFactory<?, ?>) context
                             .getBean("busListenerContainerFactory");
                     // Se mira en el contenedor que la factoría produce, que es la pieza que de
                     // verdad recibe los mensajes.
-                    assertThat(factoria.createContainer("catalogo.producto.certificado").getCommonErrorHandler())
+                    assertThat(factory.createContainer("catalogo.producto.certificado").getCommonErrorHandler())
                             .isNotNull();
                 });
     }

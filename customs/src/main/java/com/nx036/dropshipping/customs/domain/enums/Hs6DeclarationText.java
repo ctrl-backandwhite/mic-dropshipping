@@ -152,9 +152,9 @@ public enum Hs6DeclarationText {
         if (hs6 == null || hs6.isBlank()) {
             return Optional.empty();
         }
-        String buscado = hs6.trim().toUpperCase(Locale.ROOT);
+        String wanted = hs6.trim().toUpperCase(Locale.ROOT);
         for (Hs6DeclarationText tariffLine : values()) {
-            if (tariffLine.hs6.equals(buscado)) {
+            if (tariffLine.hs6.equals(wanted)) {
                 return Optional.of(tariffLine);
             }
         }

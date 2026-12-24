@@ -133,9 +133,9 @@ class FulfillmentStagesAndWaybillsTest {
     void theBuyerGetsOneStepPerPhaseWithoutTheCarrierText() {
         Instant output = Instant.parse("2026-12-10T08:00:00Z");
         when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId()))
-                .thenReturn(List.of(hito("EN_ALMACEN", output.minusSeconds(60)), hito("EN_TRANSITO", output),
-                        hito("EN_TRANSITO", output.plusSeconds(60)), hito(null, output.plusSeconds(90)),
-                        hito("EN_ADUANA", output.plusSeconds(120))));
+                .thenReturn(List.of(milestone("EN_ALMACEN", output.minusSeconds(60)), milestone("EN_TRANSITO", output),
+                        milestone("EN_TRANSITO", output.plusSeconds(60)), milestone(null, output.plusSeconds(90)),
+                        milestone("EN_ADUANA", output.plusSeconds(120))));
 
         List<TrackingEventView> steps = service.myTrackingView(order.getUserId(), order.getId()).events();
 
@@ -150,7 +150,7 @@ class FulfillmentStagesAndWaybillsTest {
     @Test
     void theStepNameComesInTheRequestLanguage() {
         when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId()))
-                .thenReturn(List.of(hito("EN_REPARTO", Instant.now())));
+                .thenReturn(List.of(milestone("EN_REPARTO", Instant.now())));
         LocaleHolder.set("de");
         try {
             assertThat(service.myTrackingView(order.getUserId(), order.getId()).events().getFirst().description())
@@ -172,8 +172,8 @@ class FulfillmentStagesAndWaybillsTest {
 
     @Test
     void thePanelStillSeesAllMilestones() {
-        List<OrderTrackingEventEntity> milestones = List.of(hito("EN_TRANSITO", Instant.now()),
-                hito("EN_TRANSITO", Instant.now()));
+        List<OrderTrackingEventEntity> milestones = List.of(milestone("EN_TRANSITO", Instant.now()),
+                milestone("EN_TRANSITO", Instant.now()));
         when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId())).thenReturn(milestones);
 
         service.adminTrackingView(order.getId());
@@ -189,14 +189,14 @@ class FulfillmentStagesAndWaybillsTest {
                 .waybillNumber("WB3").phase("EN_TRANSITO").build();
         other.setId(UUID.randomUUID());
         when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(parcel, other));
-        when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId())).thenReturn(
-                List.of(hito("EN_TRANSITO", Instant.now().minusSeconds(60)), hito("ENTREGADO", Instant.now())));
+        when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId())).thenReturn(List
+                .of(milestone("EN_TRANSITO", Instant.now().minusSeconds(60)), milestone("ENTREGADO", Instant.now())));
 
         assertThat(service.myTrackingView(order.getUserId(), order.getId()).events())
                 .extracting(TrackingEventView::phase).containsExactly("EN_TRANSITO");
     }
 
-    private OrderTrackingEventEntity hito(String phase, Instant when) {
+    private OrderTrackingEventEntity milestone(String phase, Instant when) {
         return OrderTrackingEventEntity.builder().orderId(order.getId()).status("IN_TRANSIT").phase(phase)
                 .description("Departed from facility").location("SHENZHEN").occurredAt(when).build();
     }
@@ -230,7 +230,7 @@ class FulfillmentStagesAndWaybillsTest {
     @Test
     void cancellingTheWaybillCallsTheCarrierWithItsReferenceAndClearsTheLabel() {
         parcel.setLabelUrl("https://label/x.pdf");
-        when(provider.anulaElEnvio(eq("NX-77-2"), anyString())).thenReturn(true);
+        when(provider.cancelAtCarrier(eq("NX-77-2"), anyString())).thenReturn(true);
 
         service.cancelShipmentGuide(order.getId(), 2);
 
@@ -242,7 +242,7 @@ class FulfillmentStagesAndWaybillsTest {
     @Test
     void ifItCannotBeVoidedItIs409AndTheParcelIsUntouched() {
         parcel.setLabelUrl("https://label/x.pdf");
-        when(provider.anulaElEnvio(anyString(), anyString())).thenReturn(false);
+        when(provider.cancelAtCarrier(anyString(), anyString())).thenReturn(false);
 
         assertThatThrownBy(() -> service.cancelShipmentGuide(order.getId(), 2)).isInstanceOf(ConflictException.class);
 

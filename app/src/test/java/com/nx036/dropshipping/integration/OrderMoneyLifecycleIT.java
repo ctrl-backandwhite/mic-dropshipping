@@ -49,12 +49,12 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         UUID compradorId = createBuyerWithBalance();
         int expected = expectedTotalCents(2); // 5000 producto + 500 porte + 1155 IVA = 6655
 
-        Map<String, Object> creado = checkout(compradorId, productId, 2, "WALLET", null);
-        UUID orderId = UUID.fromString(String.valueOf(creado.get("id")));
+        Map<String, Object> created = checkout(compradorId, productId, 2, "WALLET", null);
+        UUID orderId = UUID.fromString(String.valueOf(created.get("id")));
 
         assertThat(expected).as("el importe de referencia se calcula a mano, no se lee del sistema").isEqualTo(6655);
-        assertThat(totalDe(orderId)).as("total guardado en el pedido").isEqualTo(expected);
-        assertThat(new BigDecimal(String.valueOf(creado.get("total"))))
+        assertThat(totalOf(orderId)).as("total guardado en el pedido").isEqualTo(expected);
+        assertThat(new BigDecimal(String.valueOf(created.get("total"))))
                 .as("total devuelto por la API, en unidades de divisa").isEqualByComparingTo(new BigDecimal("66.55"));
         assertThat(balanceOf(compradorId)).as("saldo tras el cobro").isEqualTo(INITIAL_BALANCE_CENTS - expected);
         assertThat(sumTransactions(compradorId)).as("el libro tiene que cuadrar con el saldo movido")
@@ -197,7 +197,7 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         jdbcTemplate.update(
                 "INSERT INTO payment (id, user_id, order_id, method, status, amount_usd_cents, settlement_currency,"
                         + " provider, purpose) VALUES (?, ?, ?, 'CARD', 'SUCCEEDED', ?, 'USD', 'wallet', 'ORDER_PAYMENT')",
-                UUID.randomUUID(), compradorId, orderId, totalDe(orderId));
+                UUID.randomUUID(), compradorId, orderId, totalOf(orderId));
 
         assertThat(cancelAsCustomer(compradorId, orderId)).isEqualTo(200);
         assertThat(statusOf(orderId)).isEqualTo("CANCELLED");
@@ -221,7 +221,7 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         assertThat(cancelAsCustomer(compradorId, orderId)).isEqualTo(422);
         assertThat(balanceOf(compradorId)).isEqualTo(INITIAL_BALANCE_CENTS);
         assertThat(creditsWith(orderId, RETURN_KEY)).isEqualTo(1);
-        assertThat(totalDe(orderId)).as("el total del pedido no se toca al cancelar").isEqualTo(expected);
+        assertThat(totalOf(orderId)).as("el total del pedido no se toca al cancelar").isEqualTo(expected);
     }
 
     @Test
@@ -259,7 +259,7 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     void anUnchargedOrderIsNeitherAdvancedByOperatorNorReturnsBalance() {
         UUID productId = seedPurchaseScenario();
         UUID compradorId = createBuyerWithBalance();
-        String operator = tokenDe(createUser(OPERATOR), OPERATOR);
+        String operator = tokenOf(createUser(OPERATOR), OPERATOR);
         UUID orderId = unpaidOrder(compradorId, productId, 2);
 
         assertThat(adminTransition(orderId, "forward", operator)).isEqualTo(422);
@@ -351,7 +351,7 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
 
         UUID orderId = paidOrder(compradorId, productId, 2);
 
-        assertThat(totalDe(orderId)).as("el descuento de referido tiene que estar dentro del total cobrado")
+        assertThat(totalOf(orderId)).as("el descuento de referido tiene que estar dentro del total cobrado")
                 .isEqualTo(totalWithDiscount);
         assertThat(balanceOf(compradorId)).isEqualTo(INITIAL_BALANCE_CENTS - totalWithDiscount);
         assertThat(affiliateCommissionAmount(orderId)).as("comisión generada").isEqualTo(expectedCommission);
@@ -394,7 +394,7 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         UUID productId = seedPurchaseScenario();
         UUID compradorId = createBuyerWithBalance();
         UUID operatorId = createUser(OPERATOR);
-        String operator = tokenDe(operatorId, OPERATOR);
+        String operator = tokenOf(operatorId, OPERATOR);
         UUID orderId = paidOrder(compradorId, productId, 2);
 
         // Cálculo a mano (ver OperatorCommissionService):
@@ -439,7 +439,7 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         UUID productId = seedPurchaseScenario();
         UUID compradorId = createBuyerWithBalance();
         UUID operatorId = createUser(OPERATOR);
-        String operator = tokenDe(operatorId, OPERATOR);
+        String operator = tokenOf(operatorId, OPERATOR);
         UUID orderId = paidOrder(compradorId, productId, 2);
         advanceTo(orderId, "DELIVERED", operator);
 
@@ -457,8 +457,8 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         UUID compradorId = createBuyerWithBalance();
         UUID deliveryId = createUser(OPERATOR);
         UUID onlookerId = createUser(OPERATOR);
-        String delivery = tokenDe(deliveryId, OPERATOR);
-        String onlooker = tokenDe(onlookerId, OPERATOR);
+        String delivery = tokenOf(deliveryId, OPERATOR);
+        String onlooker = tokenOf(onlookerId, OPERATOR);
         UUID orderId = paidOrder(compradorId, productId, 2);
 
         advanceTo(orderId, "DELIVERED", delivery);
@@ -475,7 +475,7 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         UUID productId = seedPurchaseScenario();
         UUID compradorId = createBuyerWithBalance();
         UUID operatorId = createUser(OPERATOR);
-        String operator = tokenDe(operatorId, OPERATOR);
+        String operator = tokenOf(operatorId, OPERATOR);
         UUID orderId = paidOrder(compradorId, productId, 2);
 
         advanceTo(orderId, "SHIPPED", operator);
@@ -495,11 +495,11 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         UUID productId = seedPurchaseScenario();
         UUID variantId = mainVariant(productId);
         UUID compradorId = createBuyerWithBalance();
-        int initialStock = stockDe(variantId);
+        int initialStock = stockOf(variantId);
         assertThat(initialStock).isEqualTo(40);
 
         UUID orderId = paidOrderWithVariant(compradorId, productId, variantId, 2);
-        assertThat(stockDe(variantId)).as("la venta no descuenta unidades").isEqualTo(initialStock);
+        assertThat(stockOf(variantId)).as("la venta no descuenta unidades").isEqualTo(initialStock);
 
         assertThat(adminTransition(orderId, "refund", jwt.userToken(ADMIN))).isEqualTo(200);
 
@@ -507,12 +507,12 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         // DELIBERADO: la plataforma no mantiene inventario propio, el proveedor abastece bajo demanda y el
         // número de stock es informativo. La invariante correcta, por tanto, es que NO cambie nunca; si
         // algún día vuelve a descontarse, esta prueba lo caza tanto en la venta como en la devolución.
-        assertThat(stockDe(variantId)).as("y la devolución tampoco lo repone, porque nunca se descontó")
+        assertThat(stockOf(variantId)).as("y la devolución tampoco lo repone, porque nunca se descontó")
                 .isEqualTo(initialStock);
 
         UUID secondOrder = paidOrderWithVariant(compradorId, productId, variantId, 3);
         assertThat(cancelAsCustomer(compradorId, secondOrder)).isEqualTo(200);
-        assertThat(stockDe(variantId)).as("mismo resultado por la vía de la cancelación del cliente")
+        assertThat(stockOf(variantId)).as("mismo resultado por la vía de la cancelación del cliente")
                 .isEqualTo(initialStock);
     }
 

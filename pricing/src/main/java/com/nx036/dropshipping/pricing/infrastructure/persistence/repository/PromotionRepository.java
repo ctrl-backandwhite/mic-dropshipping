@@ -63,7 +63,7 @@ public interface PromotionRepository extends JpaRepository<PromotionEntity, UUID
             update PromotionEntity p set p.usedCount = p.usedCount - 1, p.updatedAt = :ahora
              where p.id = :id and p.usedCount > 0
             """)
-    int devuelveUso(@Param("id") UUID id, @Param("ahora") Instant now);
+    int returnUse(@Param("id") UUID id, @Param("ahora") Instant now);
 
     List<PromotionEntity> findAllByOrderByCreatedAtDesc();
 }

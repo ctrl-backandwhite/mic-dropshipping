@@ -144,7 +144,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             ORDER BY CASE WHEN :conArancel = true AND p.dutyUserEur > 0 THEN 0 ELSE 1 END, p.monthlySales DESC, p.id ASC
             """)
     List<ProductEntity> findFittingInPackage(@Param("status") ProductStatus status, @Param("gramos") int grams,
-            @Param("admiteBateria") boolean admiteBateria, @Param("excluidos") Collection<UUID> excluidos,
+            @Param("admiteBateria") boolean acceptsBattery, @Param("excluidos") Collection<UUID> excluded,
             @Param("conArancel") boolean withDuty, Pageable pageable);
 
     /**
@@ -581,7 +581,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
 
     /** Los identificadores de origen, de entre los pedidos, que están verificados (los únicos que se anuncian). */
     @Query("SELECT p.externalId FROM ProductEntity p WHERE p.externalId IN :externalIds AND p.verified = true")
-    List<String> externalIdsVerificados(@Param("externalIds") List<String> externalIds);
+    List<String> verifiedExternalIds(@Param("externalIds") List<String> externalIds);
 
     /** Marca en cola, por identificador de origen, los certificados de la lista. Devuelve cuántos marcó. */
     @Modifying(flushAutomatically = true)
@@ -598,7 +598,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
     @Query("SELECT p.id FROM ProductEntity p WHERE p.verified = true AND p.busAnnouncedAt IS NOT NULL "
             + "AND p.updatedAt > p.busAnnouncedAt AND p.busStatus = "
             + "com.nx036.dropshipping.catalog.domain.enums.BusAnnouncementStatus.ANUNCIADO ORDER BY p.updatedAt ASC")
-    List<UUID> verifiedIdsChangedSinceAnnouncement(Pageable limite);
+    List<UUID> verifiedIdsChangedSinceAnnouncement(Pageable limit);
 
     /** Marca en cola los certificados de la lista de identificadores internos. */
     @Modifying(flushAutomatically = true)
@@ -674,7 +674,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             + "com.nx036.dropshipping.catalog.domain.enums.BusAnnouncementStatus.ANUNCIADO "
             + "AND (p.busAnnouncedAt IS NULL OR p.busAnnouncedAt <= :descartadoEn)")
     int markRejectedAtDestination(@Param("externalId") String externalId, @Param("motivo") String reason,
-            @Param("descartadoEn") Instant descartadoEn);
+            @Param("descartadoEn") Instant discardedAt);
 
     /** Se agotaron los intentos: deja de barrerse y queda a la vista con su motivo. */
     @Modifying

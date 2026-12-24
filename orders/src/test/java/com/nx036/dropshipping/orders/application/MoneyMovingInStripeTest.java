@@ -159,12 +159,12 @@ class MoneyMovingInStripeTest {
         assertThat(body()).contains("ya lo devolvió la tienda");
     }
 
-    private Payment orderPayment(String intent, String numero, PaymentStatus status) {
+    private Payment orderPayment(String intent, String number, PaymentStatus status) {
         UUID order = UUID.randomUUID();
         Payment p = Payment.builder().status(status).orderId(order).build();
         p.setId(UUID.randomUUID());
         Order o = new Order();
-        o.setOrderNumber(numero);
+        o.setOrderNumber(number);
         when(payments.findByStripeIntent(intent)).thenReturn(Optional.of(p));
         when(payments.findByIdForUpdate(p.getId())).thenReturn(Optional.of(p));
         when(orders.findById(order)).thenReturn(Optional.of(o));

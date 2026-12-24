@@ -69,16 +69,16 @@ class PricingCountryFilterTest {
     }
 
     /** Deja al usuario autenticado con el país que tenga grabado en su ficha. */
-    private void authenticatedUserWith(String pais) {
-        authenticatedUserWith(pais, "ROLE_USER");
+    private void authenticatedUserWith(String country) {
+        authenticatedUserWith(country, "ROLE_USER");
     }
 
-    private void authenticatedUserWith(String pais, String role) {
+    private void authenticatedUserWith(String country, String role) {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(USER_ID.toString(),
                 null, AuthorityUtils.createAuthorityList(role)));
         UserEntity u = new UserEntity();
         u.setId(USER_ID);
-        u.setCountry(pais);
+        u.setCountry(country);
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(u));
     }
 

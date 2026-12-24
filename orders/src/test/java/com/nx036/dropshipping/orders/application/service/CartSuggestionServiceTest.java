@@ -108,23 +108,23 @@ class CartSuggestionServiceTest {
                 .thenAnswer(i -> i.getArgument(0).toString() + " €");
         Mockito.when(customsValuation.perArticleFeeUsdCents(Mockito.any())).thenReturn(330);
         Mockito.when(customsValuation.deMinimisUsdCentsFor(Mockito.any())).thenReturn(15_000);
-        Mockito.when(eligibility.admiteCanal(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.anyBoolean()))
+        Mockito.when(eligibility.acceptsChannel(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.anyBoolean()))
                 .thenReturn(true);
         Mockito.when(shippingQuotes.caps()).thenReturn(new ParcelAggregator.Limits(TOPE, 0, 8000));
         Mockito.when(shippingQuotes.parcelsOf(Mockito.any(), Mockito.anyBoolean()))
                 .thenAnswer(i -> parcels(i.<List<ShippingQuoteService.Line>>getArgument(0).stream()
-                        .mapToInt(l -> peso(l.productId(), l.variantId()) * l.quantity()).sum()));
+                        .mapToInt(l -> weight(l.productId(), l.variantId()) * l.quantity()).sum()));
         Mockito.when(shippingQuotes.quote(Mockito.any(), Mockito.any())).thenAnswer(i -> {
             int grams = i.<List<ShippingQuoteService.Line>>getArgument(1).stream()
-                    .mapToInt(l -> peso(l.productId(), l.variantId()) * l.quantity()).sum();
+                    .mapToInt(l -> weight(l.productId(), l.variantId()) * l.quantity()).sum();
             return new ShippingQuote(true, "ES", REGISTRATION + grams, "YUNEXPRESS", "Ropa", 5, 9, "EU", List.of());
         });
-        Mockito.when(router.pesoFacturable(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any()))
+        Mockito.when(router.billableWeight(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any()))
                 .thenAnswer(i -> i.<ParcelSpec>getArgument(3).weightGrams());
         Mockito.when(checkoutPreview.compute(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any()))
-                .thenAnswer(i -> cobra(i.getArgument(2)));
+                .thenAnswer(i -> charges(i.getArgument(2)));
 
-        Mockito.when(dutyBadges.lineasDe(Mockito.any())).thenReturn(List.of(new DeclaredLine(group, "CN")));
+        Mockito.when(dutyBadges.linesOf(Mockito.any())).thenReturn(List.of(new DeclaredLine(group, "CN")));
         Mockito.when(dutyBadges.badgesFor(Mockito.any(), Mockito.any(), Mockito.any())).thenAnswer(i -> {
             Map<UUID, DutyBadge> output = new HashMap<>();
             for (UUID id : i.<List<UUID>>getArgument(1)) {
@@ -167,7 +167,7 @@ class CartSuggestionServiceTest {
         return output;
     }
 
-    private int peso(UUID id, UUID variant) {
+    private int weight(UUID id, UUID variant) {
         ProductEntity p = catalog.get(id);
         ProductVariantEntity v = p.getVariants().stream().filter(x -> x.getId().equals(variant)).findFirst()
                 .orElse(null);
@@ -175,26 +175,26 @@ class CartSuggestionServiceTest {
     }
 
     /** El pago simulado: registro por bulto + 1 céntimo por gramo, menos las bolsas. */
-    private CheckoutPreviewService.Preview cobra(List<CheckoutPreviewService.Line> lineas) {
-        if (lineas.stream().anyMatch(l -> thePaymentRejectsIt.contains(l.productId()))) {
+    private CheckoutPreviewService.Preview charges(List<CheckoutPreviewService.Line> lines) {
+        if (lines.stream().anyMatch(l -> thePaymentRejectsIt.contains(l.productId()))) {
             throw new IllegalStateException("el pago no admite este carrito");
         }
-        int grams = lineas.stream().mapToInt(l -> peso(l.productId(), l.variantId()) * l.quantity()).sum();
+        int grams = lines.stream().mapToInt(l -> weight(l.productId(), l.variantId()) * l.quantity()).sum();
         int rate = REGISTRATION * parcels(grams).size() + grams;
-        int bag = lineas.stream().mapToInt(l -> bags.getOrDefault(l.productId(), 0) * l.quantity()).sum();
+        int bag = lines.stream().mapToInt(l -> bags.getOrDefault(l.productId(), 0) * l.quantity()).sum();
         int covered = Math.min(bag, rate);
-        int duty = lineas.stream().mapToInt(l -> netDuty.getOrDefault(l.productId(), 0)).sum();
-        int subtotal = lineas.stream().mapToInt(l -> prices.get(l.productId()) * l.quantity()).sum();
+        int duty = lines.stream().mapToInt(l -> netDuty.getOrDefault(l.productId(), 0)).sum();
+        int subtotal = lines.stream().mapToInt(l -> prices.get(l.productId()) * l.quantity()).sum();
         CustomsValuationService.CustomsValuation customs = Mockito.mock(CustomsValuationService.CustomsValuation.class);
         CheckoutTotalsService.CheckoutTotals totales = new CheckoutTotalsService.CheckoutTotals(rate, duty,
                 rate - covered + duty, 0, 0, customs, covered, 0);
-        ShippingOption opcion = new ShippingOption("FZZXR", "Ropa", rate, 5, 9, "YUNEXPRESS");
+        ShippingOption option = new ShippingOption("FZZXR", "Ropa", rate, 5, 9, "YUNEXPRESS");
         return new CheckoutPreviewService.Preview(
-                new ShippingQuote(true, "ES", rate, "YUNEXPRESS", "Ropa", 5, 9, "EU", List.of(opcion)), subtotal, 0, 0,
-                0, 0, null, null, null, null, null, totales, null, null, null, List.of(), opcion, bag);
+                new ShippingQuote(true, "ES", rate, "YUNEXPRESS", "Ropa", 5, 9, "EU", List.of(option)), subtotal, 0, 0,
+                0, 0, null, null, null, null, null, totales, null, null, null, List.of(), option, bag);
     }
 
-    private UUID producto(UUID id, int grams, int bag) {
+    private UUID product(UUID id, int grams, int bag) {
         ProductEntity p = new ProductEntity();
         p.setId(id);
         p.setWeightGrams(grams);
@@ -208,8 +208,8 @@ class CartSuggestionServiceTest {
         return id;
     }
 
-    private UUID producto(int grams, int bag) {
-        return producto(UUID.randomUUID(), grams, bag);
+    private UUID product(int grams, int bag) {
+        return product(UUID.randomUUID(), grams, bag);
     }
 
     private UUID variant(UUID product, int grams) {
@@ -245,8 +245,8 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Pagando el envío: 70 g cuestan 3,70 y añadir 30 g suma exactamente 0,30")
     void payingShipping() {
-        producto(inCart, 70, 0);
-        UUID light = producto(30, 0);
+        product(inCart, 70, 0);
+        UUID light = product(30, 0);
 
         Suggestions output = query();
 
@@ -269,8 +269,8 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Con el envío cubierto, lo sugerido sigue gratis y no enseña ningún importe")
     void coveredShipping() {
-        producto(inCart, 70, 400);
-        producto(30, 330);
+        product(inCart, 70, 400);
+        product(30, 330);
 
         Suggestions output = query();
 
@@ -283,9 +283,9 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Con el envío gratis, lo que lo quitaría no se sugiere")
     void doesNotRemoveFreeShipping() {
-        producto(inCart, 70, 400);
+        product(inCart, 70, 400);
         // Pesa 900 g y no trae bolsa: el pedido pasaría a pagar envío.
-        producto(900, 0);
+        product(900, 0);
 
         assertTrue(query().items().isEmpty());
     }
@@ -293,9 +293,9 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Un producto con su propia bolsa puede bajar el envío, o dejarlo gratis")
     void dropsOrBecomesFree() {
-        producto(inCart, 70, 0);
-        UUID unsubscribed = producto(30, 100);
-        UUID gratis = producto(40, 900);
+        product(inCart, 70, 0);
+        UUID unsubscribed = product(30, 100);
+        UUID gratis = product(40, 900);
 
         Suggestions output = query();
 
@@ -308,9 +308,9 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Donde hay escalones dice cuánto cabe sin pagar más y busca primero lo que cabe ahí")
     void destinationWithSteps() {
-        producto(inCart, 170, 0);
-        UUID heavy = producto(500, 0);
-        UUID fits = producto(25, 0);
+        product(inCart, 170, 0);
+        UUID heavy = product(500, 0);
+        UUID fits = product(25, 0);
         Mockito.when(rates.gramsAtSamePrice("YUNEXPRESS", "FZZXR", "ES", 170)).thenReturn(30);
 
         Suggestions output = query();
@@ -322,7 +322,7 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Un escalón de diez gramos no se anuncia: no hay nada que quepa ahí")
     void uselessStep() {
-        producto(inCart, 105, 0);
+        product(inCart, 105, 0);
         Mockito.when(rates.gramsAtSamePrice(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.anyInt()))
                 .thenReturn(5);
 
@@ -332,11 +332,11 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Cuenta la variante MÁS pesada: una talla grande no puede abrir otro paquete")
     void theHeaviestVariantRules() {
-        producto(inCart, 1_800, 0);
-        UUID coat = producto(150, 0);
+        product(inCart, 1_800, 0);
+        UUID coat = product(150, 0);
         variant(coat, 150);
         variant(coat, 350);
-        UUID sock = producto(100, 0);
+        UUID sock = product(100, 0);
         variant(sock, 90);
         variant(sock, 100);
 
@@ -351,7 +351,7 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Más de un bulto: dice cuántos y el hueco del que tiene más sitio")
     void severalParcels() {
-        producto(inCart, 1_500, 0);
+        product(inCart, 1_500, 0);
 
         Suggestions output = service.forTarget(List.of(new Linea(inCart, null, 2)), "es");
 
@@ -363,7 +363,7 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("El hueco cuenta el volumen: un bulto grande y ligero no está medio vacío")
     void volumeTakesUpSpace() {
-        producto(inCart, 500, 0);
+        product(inCart, 500, 0);
         Mockito.doReturn(List.of(new ParcelSpec(500, 280, 200, 200, false))).when(shippingQuotes)
                 .parcelsOf(Mockito.any(), Mockito.anyBoolean());
 
@@ -376,16 +376,16 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Lo que no cabe por volumen no gasta comprobaciones: se llega a lo que sí cabe")
     void bulkyItemsDoNotWasteChecks() {
-        producto(inCart, 500, 0);
+        product(inCart, 500, 0);
         Mockito.doReturn(List.of(new ParcelSpec(500, 280, 200, 200, false))).when(shippingQuotes)
                 .parcelsOf(Mockito.any(), Mockito.anyBoolean());
         for (int i = 0; i < 8; i++) {
-            ProductEntity bulksUp = catalog.get(producto(300 - i, 0));
+            ProductEntity bulksUp = catalog.get(product(300 - i, 0));
             bulksUp.setLengthMm(300);
             bulksUp.setWidthMm(250);
             bulksUp.setHeightMm(100);
         }
-        ProductEntity fino = catalog.get(producto(20, 0));
+        ProductEntity fino = catalog.get(product(20, 0));
         fino.setLengthMm(200);
         fino.setWidthMm(150);
         fino.setHeightMm(20);
@@ -398,10 +398,10 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Lo que no suma arancel va delante, y se dice lo que suma el que sí")
     void itemsAddingNoDutyFirst() {
-        producto(inCart, 70, 0);
-        UUID otherHsCode = producto(20, 0);
+        product(inCart, 70, 0);
+        UUID otherHsCode = product(20, 0);
         netDuty.put(otherHsCode, 500);
-        UUID same = producto(60, 0);
+        UUID same = product(60, 0);
         sameCustomsLine.add(same);
 
         Suggestions output = query();
@@ -417,8 +417,8 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Sin arancel por partida o sin grupo aprobado, también dice el peso y sugiere")
     void outsideTheUnion() {
-        producto(inCart, 70, 0);
-        producto(30, 0);
+        product(inCart, 70, 0);
+        product(30, 0);
         Mockito.when(customsValuation.perArticleFeeUsdCents(Mockito.any())).thenReturn(0);
 
         Suggestions output = query();
@@ -433,13 +433,12 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("No propone batería, ni pedido mínimo, ni lo que no admite la línea del carrito")
     void doesNotSuggestWhatChangesShipping() {
-        producto(inCart, 70, 0);
-        catalog.get(producto(20, 0)).setBatteryType("BUILT_IN");
-        catalog.get(producto(21, 0)).setMoq(3);
-        ProductEntity mug = catalog.get(producto(22, 0));
-        Mockito.when(
-                eligibility.admiteCanal(Mockito.any(), Mockito.any(), Mockito.eq(List.of(mug)), Mockito.anyBoolean()))
-                .thenReturn(false);
+        product(inCart, 70, 0);
+        catalog.get(product(20, 0)).setBatteryType("BUILT_IN");
+        catalog.get(product(21, 0)).setMoq(3);
+        ProductEntity mug = catalog.get(product(22, 0));
+        Mockito.when(eligibility.acceptsChannel(Mockito.any(), Mockito.any(), Mockito.eq(List.of(mug)),
+                Mockito.anyBoolean())).thenReturn(false);
 
         assertTrue(query().items().isEmpty());
     }
@@ -447,11 +446,11 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Nunca sugiere algo que acerque el pedido a los 150 EUR, contando lo que se paga de verdad")
     void neverCrossesTheThreshold() {
-        producto(inCart, 70, 0);
+        product(inCart, 70, 0);
         prices.put(inCart, 14_000);
-        UUID fits = producto(30, 0);
+        UUID fits = product(30, 0);
         prices.put(fits, 400);
-        UUID crosses = producto(30, 0);
+        UUID crosses = product(30, 0);
         prices.put(crosses, 1_000);
 
         assertEquals(List.of(fits), ids(query()));
@@ -460,9 +459,9 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Si el pago rechaza a un candidato, cae ese y no los demás")
     void aRejectedCandidateDoesNotBreakTheRest() {
-        producto(inCart, 70, 0);
-        thePaymentRejectsIt.add(producto(20, 0));
-        UUID bueno = producto(30, 0);
+        product(inCart, 70, 0);
+        thePaymentRejectsIt.add(product(20, 0));
+        UUID bueno = product(30, 0);
 
         assertEquals(List.of(bueno), ids(query()));
     }
@@ -470,7 +469,7 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Si el carrito no se puede cotizar no se enseña nada: sin cuenta no hay promesa")
     void cartWithoutQuote() {
-        producto(inCart, 70, 0);
+        product(inCart, 70, 0);
         thePaymentRejectsIt.add(inCart);
 
         Suggestions output = query();
@@ -482,9 +481,9 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Para en cuanto tiene tres que no suman arancel: cada comprobación hace esperar a quien compra")
     void stopsAtThreeGoodOnes() {
-        producto(inCart, 70, 0);
+        product(inCart, 70, 0);
         for (int i = 0; i < 20; i++) {
-            producto(10 + i, 0);
+            product(10 + i, 0);
         }
 
         assertEquals(3, query().items().size());
@@ -497,9 +496,9 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Un céntimo de redondeo no es arancel: ni se anuncia ni hace seguir buscando")
     void oneCentIsNotDuty() {
-        producto(inCart, 70, 0);
+        product(inCart, 70, 0);
         for (int i = 0; i < 6; i++) {
-            netDuty.put(producto(10 + i, 0), 1);
+            netDuty.put(product(10 + i, 0), 1);
         }
 
         Suggestions output = query();
@@ -513,9 +512,9 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Si todos suman arancel busca algo mejor, pero nunca con más de seis comprobaciones")
     void neverMoreThanSix() {
-        producto(inCart, 70, 0);
+        product(inCart, 70, 0);
         for (int i = 0; i < 20; i++) {
-            netDuty.put(producto(10 + i, 0), 500);
+            netDuty.put(product(10 + i, 0), 500);
         }
 
         assertEquals(3, query().items().size());
@@ -526,7 +525,7 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Donde se cobra arancel por partida pide antes lo que lo lleva cubierto; donde no, los más vendidos")
     void itemsWithCoveredDutyFirst() {
-        producto(inCart, 70, 0);
+        product(inCart, 70, 0);
 
         query();
         Mockito.when(customsValuation.perArticleFeeUsdCents(Mockito.any())).thenReturn(0);
@@ -542,7 +541,7 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Solo lee: la transacción se deshace siempre, y así un candidato rechazado no la hace fallar al cerrar")
     void neverConfirms() {
-        producto(inCart, 70, 0);
+        product(inCart, 70, 0);
 
         query();
 
@@ -552,7 +551,7 @@ class CartSuggestionServiceTest {
     @Test
     @DisplayName("Lo que ya está en el carrito no se sugiere, ni por aduana ni por peso")
     void doesNotRepeatWhatIsAlreadyInCart() {
-        producto(inCart, 70, 0);
+        product(inCart, 70, 0);
         sameCustomsLine.add(inCart);
 
         assertTrue(query().items().isEmpty());

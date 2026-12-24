@@ -110,11 +110,11 @@ class Cov10ProductBulkExportMapperTest {
     @Test
     void imagesComeOutInUploadOrderAndPreferTheSourceUrl() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
-        p.getImages().add(imagen(2, "https://origen/2.jpg", "https://cdn/2.jpg"));
-        p.getImages().add(imagen(0, "https://origen/0.jpg", null));
+        p.getImages().add(image(2, "https://origen/2.jpg", "https://cdn/2.jpg"));
+        p.getImages().add(image(0, "https://origen/0.jpg", null));
         // Sin sourceUrl (imagen añadida a mano) se cae a la cdn_url: si no, el producto se reimportaría
         // "sin imágenes" y el importador lo rechazaría.
-        p.getImages().add(imagen(1, "   ", "https://cdn/1.jpg"));
+        p.getImages().add(image(1, "   ", "https://cdn/1.jpg"));
 
         BulkProductDtoIn d = mapper.toBulk(p, List.of(), List.of(), List.of(), List.of());
 
@@ -125,8 +125,8 @@ class Cov10ProductBulkExportMapperTest {
     @Test
     void anImageWithoutAnyUrlIsDiscardedInsteadOfExportingANull() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
-        p.getImages().add(imagen(0, null, null));
-        p.getImages().add(imagen(1, "https://origen/1.jpg", null));
+        p.getImages().add(image(0, null, null));
+        p.getImages().add(image(1, "https://origen/1.jpg", null));
 
         BulkProductDtoIn d = mapper.toBulk(p, List.of(), List.of(), List.of(), List.of());
 
@@ -136,8 +136,8 @@ class Cov10ProductBulkExportMapperTest {
     @Test
     void fixedTitlesComeFromTranslationsRegardlessOfLanguageCase() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").titleZh("中文").descriptionZh("描述").build();
-        p.getTranslations().add(traduccion("ES", "Camisa", "Camisa de algodón"));
-        p.getTranslations().add(traduccion("en", "Shirt", "Cotton shirt"));
+        p.getTranslations().add(translation("ES", "Camisa", "Camisa de algodón"));
+        p.getTranslations().add(translation("en", "Shirt", "Cotton shirt"));
 
         BulkProductDtoIn d = mapper.toBulk(p, List.of(), List.of(), List.of(), List.of());
 
@@ -155,7 +155,7 @@ class Cov10ProductBulkExportMapperTest {
     @Test
     void aTranslationWithoutLanguageCannotBeExportedAndIsIgnored() {
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
-        p.getTranslations().add(traduccion(null, "Huérfana", "Sin idioma"));
+        p.getTranslations().add(translation(null, "Huérfana", "Sin idioma"));
 
         BulkProductDtoIn d = mapper.toBulk(p, List.of(), List.of(), List.of(), List.of());
 
@@ -280,9 +280,10 @@ class Cov10ProductBulkExportMapperTest {
         ProductReviewEntity withIt = ProductReviewEntity.builder().authorName("Ana").authorCountry("ES")
                 .rating((short) 5).title("Genial").body("Muy buena").language("es").verifiedPurchase(true)
                 .tags(" calidad , , envío ").build();
-        ProductReviewEntity sin = ProductReviewEntity.builder().authorName("Bob").rating((short) 4).tags("  ").build();
+        ProductReviewEntity without = ProductReviewEntity.builder().authorName("Bob").rating((short) 4).tags("  ")
+                .build();
 
-        BulkProductDtoIn d = mapper.toBulk(p, List.of(), List.of(), List.of(), List.of(withIt, sin));
+        BulkProductDtoIn d = mapper.toBulk(p, List.of(), List.of(), List.of(), List.of(withIt, without));
 
         BulkReview first = d.getReviews().get(0);
         assertThat(first.getTags()).containsExactly("calidad", "envío");
@@ -330,11 +331,11 @@ class Cov10ProductBulkExportMapperTest {
         assertThat(d.getDropshipPickupRate48h()).isEqualByComparingTo("98.5");
     }
 
-    private static ProductImageEntity imagen(int position, String sourceUrl, String cdnUrl) {
+    private static ProductImageEntity image(int position, String sourceUrl, String cdnUrl) {
         return ProductImageEntity.builder().position(position).sourceUrl(sourceUrl).cdnUrl(cdnUrl).build();
     }
 
-    private static ProductTranslationEntity traduccion(String language, String title, String description) {
+    private static ProductTranslationEntity translation(String language, String title, String description) {
         return ProductTranslationEntity.builder().language(language).title(title).description(description).build();
     }
 
@@ -388,7 +389,7 @@ class Cov10ProductBulkExportMapperTest {
         // Si las de detalle salieran mezcladas en imageUrls, al reimportarlas en produccion entrarian
         // como galeria y apareceria un cartel en chino dentro del carrusel de la ficha.
         ProductEntity p = ProductEntity.builder().externalId("1688-detalle").build();
-        p.getImages().add(imagen(0, "https://origen/portada.jpg", null));
+        p.getImages().add(image(0, "https://origen/portada.jpg", null));
         p.getImages().add(imageWithRole(1, "https://origen/galeria.jpg", null, "GALLERY"));
         p.getImages().add(imageWithRole(2, "https://origen/detalle-a.jpg", null, "DETAIL"));
         p.getImages().add(imageWithRole(3, "https://origen/detalle-b.jpg", null, "DETAIL"));
@@ -439,9 +440,9 @@ class Cov10ProductBulkExportMapperTest {
         // como lista vacía (no como nulo) porque el destino lo interpreta como «quítalos todos».
         ProductEntity withIt = ProductEntity.builder().externalId("1688-1").build();
         withIt.getStockCountries().addAll(List.of("ES", "CN"));
-        ProductEntity sin = ProductEntity.builder().externalId("1688-2").build();
+        ProductEntity without = ProductEntity.builder().externalId("1688-2").build();
 
         assertThat(mapper.toBulk(withIt, null, null, null, null).getStockCountries()).containsExactly("CN", "ES");
-        assertThat(mapper.toBulk(sin, null, null, null, null).getStockCountries()).isNotNull().isEmpty();
+        assertThat(mapper.toBulk(without, null, null, null, null).getStockCountries()).isNotNull().isEmpty();
     }
 }

@@ -122,7 +122,7 @@ public class EmailQueueService implements AccountMailer {
      */
     private OutboundEmailEntity doEnqueue(String to, String replyTo, String subject, String template,
             Map<String, Object> vars, Map<String, String> inlineImages, byte[] attachment, String attachmentFilename) {
-        String html = EmailTemplate.renderizar(templateEngine, template, vars);
+        String html = EmailTemplate.render(templateEngine, template, vars);
         OutboundEmailEntity email = OutboundEmailEntity.builder().toAddress(to).replyTo(replyTo).subject(subject)
                 .bodyHtml(html).template(template).status("PENDING").inlineImages(writeInlineImages(inlineImages))
                 .attachmentBytes(attachment != null && attachment.length > 0 ? attachment : null)

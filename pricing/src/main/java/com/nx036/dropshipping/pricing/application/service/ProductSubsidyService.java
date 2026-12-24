@@ -72,8 +72,8 @@ public class ProductSubsidyService {
      * @param lineas las líneas; admite nulas, que se ignoran
      * @return las dos bolsas en céntimos de dólar; nunca {@code null}
      */
-    public Bags bagsFor(List<Units> lineas) {
-        return bagsFor(lineas, PricingCountryHolder.get());
+    public Bags bagsFor(List<Units> lines) {
+        return bagsFor(lines, PricingCountryHolder.get());
     }
 
     /**
@@ -83,29 +83,29 @@ public class ProductSubsidyService {
      * @param paisDelPrecio el país con el que se pusieron los precios (el del comprador, no el del envío)
      * @return las dos bolsas en céntimos de dólar; nunca {@code null}
      */
-    public Bags bagsFor(List<Units> lineas, String priceCountry) {
-        if (lineas == null || lineas.isEmpty()) {
+    public Bags bagsFor(List<Units> lines, String priceCountry) {
+        if (lines == null || lines.isEmpty()) {
             return Bags.NONE;
         }
         // La misma condición que PricingService. Se pregunta por el importe (cacheado como Integer, otro bean: pasa
         // por el proxy de la caché); un booleano en esa caché no se puede leer de vuelta de Redis.
         boolean dutyInPrice = customsValuation.perArticleFeeUsdCents(priceCountry) > 0;
-        BigDecimal envioUsd = BigDecimal.ZERO;
+        BigDecimal shippingUsd = BigDecimal.ZERO;
         long dutyCents = 0;
-        for (Units linea : lineas) {
-            ProductEntity p = linea != null ? linea.product() : null;
-            if (p == null || linea.quantity() <= 0) {
+        for (Units line : lines) {
+            ProductEntity p = line != null ? line.product() : null;
+            if (p == null || line.quantity() <= 0) {
                 continue;
             }
-            BigDecimal quantity = BigDecimal.valueOf(linea.quantity());
+            BigDecimal quantity = BigDecimal.valueOf(line.quantity());
             String sourceCurrency = p.getCurrency() != null ? p.getCurrency() : "CNY";
-            envioUsd = envioUsd.add(aUsd(p.getShippingUserCny(), sourceCurrency).multiply(quantity));
+            shippingUsd = shippingUsd.add(aUsd(p.getShippingUserCny(), sourceCurrency).multiply(quantity));
             if (dutyInPrice) {
                 // Redondeado POR UNIDAD, como lo suma PricingService al precio de cada una.
-                dutyCents += (long) centimos(aUsd(p.getDutyUserEur(), DUTY_CURRENCY)) * linea.quantity();
+                dutyCents += (long) centimos(aUsd(p.getDutyUserEur(), DUTY_CURRENCY)) * line.quantity();
             }
         }
-        return new Bags(centimos(envioUsd), Math.toIntExact(dutyCents));
+        return new Bags(centimos(shippingUsd), Math.toIntExact(dutyCents));
     }
 
     /**

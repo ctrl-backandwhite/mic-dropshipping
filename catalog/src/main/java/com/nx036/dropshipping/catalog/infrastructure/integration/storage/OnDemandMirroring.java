@@ -56,7 +56,7 @@ public class OnDemandMirroring implements MessageListener {
 
     /** Solo escucha quien espeja; la tienda solo encarga. */
     @PostConstruct
-    void suscribirse() {
+    void subscribe() {
         RedisConnectionFactory factory = thisProcessMirrors ? connections.getIfAvailable() : null;
         if (factory == null) {
             return;
@@ -86,7 +86,7 @@ public class OnDemandMirroring implements MessageListener {
     }
 
     /** Pide al trabajador que espeje estos productos. Nunca lanza. */
-    public void encarga(List<UUID> productIds) {
+    public void request(List<UUID> productIds) {
         StringRedisTemplate template = redis.getIfAvailable();
         if (template == null) {
             return;
@@ -103,11 +103,11 @@ public class OnDemandMirroring implements MessageListener {
 
     @Override
     public void onMessage(Message message, byte[] pattern) {
-        recibe(new String(message.getBody(), StandardCharsets.UTF_8));
+        receive(new String(message.getBody(), StandardCharsets.UTF_8));
     }
 
     /** Lo ilegible se ignora: un encargo perdido solo retrasa, porque queda el barrido. */
-    void recibe(String body) {
+    void receive(String body) {
         List<UUID> ids = new ArrayList<>();
         for (String id : body.split(",")) {
             try {

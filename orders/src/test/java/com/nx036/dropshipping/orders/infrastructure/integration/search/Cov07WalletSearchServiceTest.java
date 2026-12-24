@@ -119,14 +119,14 @@ class Cov07WalletSearchServiceTest {
     @Test
     void identifiersComeFromSourceAndIfMissingFromTheDocumentId() throws Exception {
         UUID withSource = UUID.randomUUID();
-        UUID soloId = UUID.randomUUID();
+        UUID idOnly = UUID.randomUUID();
         respond(200, "{\"hits\":{\"total\":{\"value\":42},\"hits\":[" + "{\"_id\":\"otro\",\"_source\":{\"id\":\""
-                + withSource + "\"}}," + "{\"_id\":\"" + soloId + "\"}]}}");
+                + withSource + "\"}}," + "{\"_id\":\"" + idOnly + "\"}]}}");
 
         Optional<WalletSearchService.IdPage> page = service.pageIds(null, null, null, 0, 10);
 
         assertThat(page).isPresent();
-        assertThat(page.get().ids()).containsExactly(withSource, soloId);
+        assertThat(page.get().ids()).containsExactly(withSource, idOnly);
         // El total es el del filtro completo, no el de la página: es lo que pagina el listado.
         assertThat(page.get().total()).isEqualTo(42L);
     }

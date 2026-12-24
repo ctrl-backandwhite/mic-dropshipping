@@ -91,22 +91,22 @@ public class ImageCompressor {
             boolean isLarge = Math.max(width, alto) > maxSide;
             if (!isLarge && originales.length < minimumToTouch) {
                 // Pequeña y ligera: se deja como está, pero ya sabemos sus medidas.
-                return new CompressedImage(originales, originalType, contentTypeDe(originalType), width, alto);
+                return new CompressedImage(originales, originalType, contentTypeOf(originalType), width, alto);
             }
 
-            BufferedImage lista = isLarge
+            BufferedImage list = isLarge
                     ? Thumbnails.of(image).size(maxSide, maxSide).keepAspectRatio(true).asBufferedImage()
                     : image;
 
-            byte[] webp = aWebp(lista);
+            byte[] webp = aWebp(list);
             if (webp == null || webp.length >= originales.length) {
                 // Si no se pudo escribir WebP, o si pesa MÁS que el original —pasa con imágenes muy
                 // pequeñas o ya optimizadas—, se conserva el original: el objetivo era aligerar.
-                return new CompressedImage(originales, originalType, contentTypeDe(originalType), width, alto);
+                return new CompressedImage(originales, originalType, contentTypeOf(originalType), width, alto);
             }
             log.debug("Imagen comprimida: {} -> {} bytes ({}x{} -> {}x{})", originales.length, webp.length, width, alto,
-                    lista.getWidth(), lista.getHeight());
-            return new CompressedImage(webp, "webp", "image/webp", lista.getWidth(), lista.getHeight());
+                    list.getWidth(), list.getHeight());
+            return new CompressedImage(webp, "webp", "image/webp", list.getWidth(), list.getHeight());
         } catch (Exception e) {
             log.warn("No se pudo comprimir la imagen ({} bytes): {}. Se guarda tal cual.", originales.length,
                     e.toString());
@@ -127,7 +127,7 @@ public class ImageCompressor {
             if (image == null) {
                 return untouched(originales, originalType);
             }
-            return new CompressedImage(originales, originalType, contentTypeDe(originalType), image.getWidth(),
+            return new CompressedImage(originales, originalType, contentTypeOf(originalType), image.getWidth(),
                     image.getHeight());
         } catch (Exception e) {
             log.warn("No se pudieron leer las medidas de la imagen ({} bytes): {}", originales.length, e.toString());
@@ -177,7 +177,7 @@ public class ImageCompressor {
      * {@link IllegalStateException} y quien llama rechaza la foto. Una foto con metadatos guardada «por si
      * acaso» es justo el fallo que esto evita. La codificación va bajo {@link #NATIVE_LOCK}.
      */
-    public CompressedImage recodificar(byte[] originales) {
+    public CompressedImage reencode(byte[] originales) {
         try {
             int[] measures = dimensiones(originales);
             if (measures == null) {
@@ -186,15 +186,15 @@ public class ImageCompressor {
             boolean isLarge = Math.max(measures[0], measures[1]) > maxSide;
             // `scale(1.0)` aplica la orientación sin agrandar; `size` solo se usa al reducir, porque
             // Thumbnailator también AMPLIARÍA una foto pequeña.
-            BufferedImage lista = isLarge
+            BufferedImage list = isLarge
                     ? Thumbnails.of(new ByteArrayInputStream(originales)).size(maxSide, maxSide).keepAspectRatio(true)
                             .asBufferedImage()
                     : Thumbnails.of(new ByteArrayInputStream(originales)).scale(1.0).asBufferedImage();
-            byte[] webp = aWebp(lista);
+            byte[] webp = aWebp(list);
             if (webp == null) {
                 throw new IllegalStateException("No hay escritor de WebP");
             }
-            return new CompressedImage(webp, "webp", "image/webp", lista.getWidth(), lista.getHeight());
+            return new CompressedImage(webp, "webp", "image/webp", list.getWidth(), list.getHeight());
         } catch (IllegalStateException e) {
             throw e;
         } catch (Exception e) {
@@ -203,10 +203,10 @@ public class ImageCompressor {
     }
 
     private CompressedImage untouched(byte[] data, String kind) {
-        return new CompressedImage(data, kind, contentTypeDe(kind), 0, 0);
+        return new CompressedImage(data, kind, contentTypeOf(kind), 0, 0);
     }
 
-    private static String contentTypeDe(String kind) {
+    private static String contentTypeOf(String kind) {
         return "image/" + ("jpg".equals(kind) ? "jpeg" : kind);
     }
 
@@ -249,34 +249,34 @@ public class ImageCompressor {
     private static final ReentrantLock NATIVE_LOCK = new ReentrantLock();
 
     private byte[] aWebp(BufferedImage image) throws Exception {
-        Iterator<ImageWriter> escritores = ImageIO.getImageWritersByMIMEType("image/webp");
-        if (!escritores.hasNext()) {
+        Iterator<ImageWriter> writers = ImageIO.getImageWritersByMIMEType("image/webp");
+        if (!writers.hasNext()) {
             log.warn("No hay escritor de WebP registrado: las imágenes se guardarán sin comprimir.");
             return null;
         }
         NATIVE_LOCK.lock();
         try {
-            return codificaEnWebp(escritores.next(), image);
+            return encodeToWebp(writers.next(), image);
         } finally {
             NATIVE_LOCK.unlock();
         }
     }
 
     /** La codificación en sí. Siempre bajo {@link #NATIVE_LOCK}: toca la biblioteca nativa. */
-    private byte[] codificaEnWebp(ImageWriter writer, BufferedImage image) throws Exception {
+    private byte[] encodeToWebp(ImageWriter writer, BufferedImage image) throws Exception {
         try (ByteArrayOutputStream output = new ByteArrayOutputStream();
                 MemoryCacheImageOutputStream flow = new MemoryCacheImageOutputStream(output)) {
-            ImageWriteParam parametros = writer.getDefaultWriteParam();
-            if (parametros.canWriteCompressed()) {
-                parametros.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+            ImageWriteParam parameters = writer.getDefaultWriteParam();
+            if (parameters.canWriteCompressed()) {
+                parameters.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
                 // El primer tipo del escritor de WebP es el de pérdida; es el que interesa para fotos.
-                parametros.setCompressionType(parametros.getCompressionTypes()[0]);
-                parametros.setCompressionQuality(quality);
+                parameters.setCompressionType(parameters.getCompressionTypes()[0]);
+                parameters.setCompressionQuality(quality);
             }
             writer.setOutput(flow);
             // Sin canal alfa: WebP con transparencia pesa más y las fotos de producto no la traen. Si la
             // imagen viniera con alfa, se compone sobre blanco al convertir a RGB.
-            writer.write(null, new IIOImage(withoutAlpha(image), null, null), parametros);
+            writer.write(null, new IIOImage(withoutAlpha(image), null, null), parameters);
             flow.flush();
             return output.toByteArray();
         } finally {

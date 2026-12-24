@@ -58,7 +58,7 @@ public class ShipmentIncidentService {
      * hace que repetir la llamada no abra nada. Un fallo al avisar al equipo no deshace la incidencia.
      */
     @Transactional
-    public int registra(String orderNumber, OrderShipmentEntity shipment, String carrier,
+    public int register(String orderNumber, OrderShipmentEntity shipment, String carrier,
             List<TrackingIncident> found) {
         int opened = 0;
         for (TrackingIncident incident : found) {

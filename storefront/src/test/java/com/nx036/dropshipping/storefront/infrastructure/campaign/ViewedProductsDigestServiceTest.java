@@ -87,8 +87,8 @@ class ViewedProductsDigestServiceTest {
         when(countryCurrencyService.forCountry(anyString())).thenReturn("EUR");
     }
 
-    private static ProductSummaryView producto(String titulo, String image, String slug) {
-        return new ProductSummaryView(UUID.randomUUID(), slug, titulo, image, BigDecimal.ONE, "CNY",
+    private static ProductSummaryView product(String title, String image, String slug) {
+        return new ProductSummaryView(UUID.randomUUID(), slug, title, image, BigDecimal.ONE, "CNY",
                 BigDecimal.valueOf(4.5), 0, 10, BigDecimal.ONE, "ACTIVE", BigDecimal.TEN, BigDecimal.TEN, "EUR", "€",
                 "10,00 €", 5, 5, true);
     }
@@ -106,7 +106,7 @@ class ViewedProductsDigestServiceTest {
         when(viewRepository.findProductIdsByUserIdSince(eq(userId), any(Instant.class), any()))
                 .thenReturn(List.of(UUID.randomUUID()));
         when(storefrontRead.favorites(anyList(), anyInt(), anyInt(), anyString())).thenReturn(
-                new PageResponse<>(List.of(producto("Camiseta", "https://cdn/1.jpg", "camiseta")), 0, 9, 1, 1));
+                new PageResponse<>(List.of(product("Camiseta", "https://cdn/1.jpg", "camiseta")), 0, 9, 1, 1));
     }
 
     @SuppressWarnings("unchecked")
@@ -345,9 +345,8 @@ class ViewedProductsDigestServiceTest {
     @DisplayName("la cuadrícula se reparte en filas de tres")
     void theGridIsSplitIntoRowsOfThree() {
         scenarioWithOneVisit();
-        List<ProductSummaryView> seven = List.of(producto("a", "i", "a"), producto("b", "i", "b"),
-                producto("c", "i", "c"), producto("d", "i", "d"), producto("e", "i", "e"), producto("f", "i", "f"),
-                producto("g", "i", "g"));
+        List<ProductSummaryView> seven = List.of(product("a", "i", "a"), product("b", "i", "b"), product("c", "i", "c"),
+                product("d", "i", "d"), product("e", "i", "e"), product("f", "i", "f"), product("g", "i", "g"));
         when(storefrontRead.favorites(anyList(), anyInt(), anyInt(), anyString()))
                 .thenReturn(new PageResponse<>(seven, 0, 9, 7, 1));
 
@@ -370,7 +369,7 @@ class ViewedProductsDigestServiceTest {
     @DisplayName("una única fila incompleta no lleva huecos")
     void aSingleIncompleteRowHasNoGaps() {
         scenarioWithOneVisit();
-        List<ProductSummaryView> dos = List.of(producto("a", "i", "a"), producto("b", "i", "b"));
+        List<ProductSummaryView> dos = List.of(product("a", "i", "a"), product("b", "i", "b"));
         when(storefrontRead.favorites(anyList(), anyInt(), anyInt(), anyString()))
                 .thenReturn(new PageResponse<>(dos, 0, 9, 2, 1));
 
@@ -394,7 +393,7 @@ class ViewedProductsDigestServiceTest {
         when(viewRepository.findProductIdsByUserIdSince(any(UUID.class), any(Instant.class), any()))
                 .thenReturn(List.of(UUID.randomUUID()));
         when(storefrontRead.favorites(anyList(), anyInt(), anyInt(), anyString())).thenReturn(
-                new PageResponse<>(List.of(producto("Camiseta", "https://cdn/1.jpg", "camiseta")), 0, 9, 1, 1));
+                new PageResponse<>(List.of(product("Camiseta", "https://cdn/1.jpg", "camiseta")), 0, 9, 1, 1));
 
         assertThat(service.sendDigests()).isEqualTo(2);
 
@@ -418,7 +417,7 @@ class ViewedProductsDigestServiceTest {
         when(viewRepository.findProductIdsByUserIdSince(eq(userId), any(Instant.class), any()))
                 .thenReturn(List.of(UUID.randomUUID()));
         when(storefrontRead.favorites(anyList(), anyInt(), anyInt(), anyString())).thenReturn(
-                new PageResponse<>(List.of(producto("Camiseta", "https://cdn/1.jpg", "camiseta")), 0, 9, 1, 1));
+                new PageResponse<>(List.of(product("Camiseta", "https://cdn/1.jpg", "camiseta")), 0, 9, 1, 1));
 
         assertThat(service.sendDigests()).isEqualTo(1);
 

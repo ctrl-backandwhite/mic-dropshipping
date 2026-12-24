@@ -45,7 +45,7 @@ class WebSessionFilterTest {
         lenient().when(sessions.accessTokenOf(ID)).thenReturn(Optional.of("testigo"));
     }
 
-    private static MockHttpServletRequest peticion(String method, String path, String id) {
+    private static MockHttpServletRequest request(String method, String path, String id) {
         MockHttpServletRequest req = new MockHttpServletRequest(method, path);
         req.setCookies(new Cookie(WebSessionCookies.SESION, id));
         return req;
@@ -58,7 +58,7 @@ class WebSessionFilterTest {
     @Test
     @DisplayName("una lectura con cookie llega con el Bearer puesto, por cualquiera de las formas de leerlo")
     void setsTheBearer() throws Exception {
-        filter.doFilter(peticion("GET", "/api/me/orders", ID), res, chain);
+        filter.doFilter(request("GET", "/api/me/orders", ID), res, chain);
 
         HttpServletRequest incoming = (HttpServletRequest) chain.getRequest();
         assertThat(incoming.getHeader("Authorization")).isEqualTo("Bearer testigo");
@@ -69,7 +69,7 @@ class WebSessionFilterTest {
     @Test
     @DisplayName("quien ya trae Authorization (la app, un script) no pasa por la cookie")
     void theAppBearerTakesPrecedence() throws Exception {
-        MockHttpServletRequest req = peticion("POST", "/api/me/orders", ID);
+        MockHttpServletRequest req = request("POST", "/api/me/orders", ID);
         req.addHeader("Authorization", "Bearer de-la-app");
 
         filter.doFilter(req, res, chain);
@@ -82,7 +82,7 @@ class WebSessionFilterTest {
     @ValueSource(strings = {"/api/v1/partner/orders", "/api/auth/login", "/api/auth/refresh", "/oauth2/token"})
     @DisplayName("socios, acceso y servidor de autorización no usan la cookie")
     void routesThatDoNotUseIt(String path) throws Exception {
-        filter.doFilter(peticion("POST", path, ID), res, chain);
+        filter.doFilter(request("POST", path, ID), res, chain);
 
         assertThat(incomingAuthorization()).isNull();
     }
@@ -90,9 +90,9 @@ class WebSessionFilterTest {
     @Test
     @DisplayName("una escritura desde nuestra web con su testigo pasa")
     void legitimateWrite() throws Exception {
-        MockHttpServletRequest req = peticion("POST", "/api/me/orders", ID);
+        MockHttpServletRequest req = request("POST", "/api/me/orders", ID);
         req.addHeader("Sec-Fetch-Site", "same-origin");
-        req.addHeader(WebSessionCookies.CSRF_HEADER, WebSessionCookies.csrfDe(ID));
+        req.addHeader(WebSessionCookies.CSRF_HEADER, WebSessionCookies.csrfOf(ID));
 
         filter.doFilter(req, res, chain);
 
@@ -102,10 +102,10 @@ class WebSessionFilterTest {
     @Test
     @DisplayName("sin el testigo CSRF, o con el de otra sesión, la escritura se rechaza en el idioma de quien mira")
     void writeWithoutToken() throws Exception {
-        MockHttpServletRequest req = peticion("DELETE", "/api/me/addresses/1", ID);
+        MockHttpServletRequest req = request("DELETE", "/api/me/addresses/1", ID);
         req.addHeader("Sec-Fetch-Site", "same-origin");
         req.addHeader("X-Lang", "en");
-        req.addHeader(WebSessionCookies.CSRF_HEADER, WebSessionCookies.csrfDe("B".repeat(43)));
+        req.addHeader(WebSessionCookies.CSRF_HEADER, WebSessionCookies.csrfOf("B".repeat(43)));
 
         filter.doFilter(req, res, chain);
 
@@ -118,9 +118,9 @@ class WebSessionFilterTest {
     @ValueSource(strings = {"cross-site", "same-site", "none"})
     @DisplayName("una escritura que no sale de nuestro origen se rechaza aunque traiga el testigo")
     void crossSiteWrite(String site) throws Exception {
-        MockHttpServletRequest req = peticion("POST", "/api/me/orders", ID);
+        MockHttpServletRequest req = request("POST", "/api/me/orders", ID);
         req.addHeader("Sec-Fetch-Site", site);
-        req.addHeader(WebSessionCookies.CSRF_HEADER, WebSessionCookies.csrfDe(ID));
+        req.addHeader(WebSessionCookies.CSRF_HEADER, WebSessionCookies.csrfOf(ID));
 
         filter.doFilter(req, res, chain);
 
@@ -130,14 +130,14 @@ class WebSessionFilterTest {
     @Test
     @DisplayName("sin Sec-Fetch-Site decide Origin, y sin ninguna de las dos se rechaza")
     void oldBrowser() throws Exception {
-        MockHttpServletRequest withOrigin = peticion("PUT", "/api/me", ID);
+        MockHttpServletRequest withOrigin = request("PUT", "/api/me", ID);
         withOrigin.addHeader("Origin", "https://nx036.com");
-        withOrigin.addHeader(WebSessionCookies.CSRF_HEADER, WebSessionCookies.csrfDe(ID));
+        withOrigin.addHeader(WebSessionCookies.CSRF_HEADER, WebSessionCookies.csrfOf(ID));
         filter.doFilter(withOrigin, res, chain);
         assertThat(incomingAuthorization()).isEqualTo("Bearer testigo");
 
-        MockHttpServletRequest withNothing = peticion("PUT", "/api/me", ID);
-        withNothing.addHeader(WebSessionCookies.CSRF_HEADER, WebSessionCookies.csrfDe(ID));
+        MockHttpServletRequest withNothing = request("PUT", "/api/me", ID);
+        withNothing.addHeader(WebSessionCookies.CSRF_HEADER, WebSessionCookies.csrfOf(ID));
         filter.doFilter(withNothing, res, new MockFilterChain());
         assertThat(res.getStatus()).isEqualTo(403);
     }
@@ -149,11 +149,11 @@ class WebSessionFilterTest {
         String dead = "C".repeat(43);
         lenient().when(sessions.accessTokenOf(dead)).thenReturn(Optional.empty());
 
-        filter.doFilter(peticion("GET", "/api/catalog/home/sections", dead), res, chain);
+        filter.doFilter(request("GET", "/api/catalog/home/sections", dead), res, chain);
         assertThat(incomingAuthorization()).isNull();
         assertThat(res.getHeaders("Set-Cookie")).isEmpty();
 
-        filter.doFilter(peticion("GET", "/api/me", dead), res, new MockFilterChain());
+        filter.doFilter(request("GET", "/api/me", dead), res, new MockFilterChain());
         assertThat(res.getHeaders("Set-Cookie")).hasSize(2).allMatch(c -> c.contains("Max-Age=0"));
     }
 
@@ -167,10 +167,10 @@ class WebSessionFilterTest {
         String dead = "D".repeat(43);
         lenient().when(sessions.accessTokenOf(dead)).thenReturn(Optional.empty());
         for (int i = 0; i < 100; i++) {
-            filter.doFilter(peticion("GET", "/api/me", dead), res, new MockFilterChain());
+            filter.doFilter(request("GET", "/api/me", dead), res, new MockFilterChain());
         }
 
-        filter.doFilter(peticion("GET", "/api/me", ID), res, chain);
+        filter.doFilter(request("GET", "/api/me", ID), res, chain);
 
         assertThat(incomingAuthorization()).isEqualTo("Bearer testigo");
     }
@@ -178,7 +178,7 @@ class WebSessionFilterTest {
     @Test
     @DisplayName("lo que no tiene forma de identificador no llega a la base")
     void unusualShape() throws Exception {
-        filter.doFilter(peticion("GET", "/api/me", "x' or 1=1"), res, chain);
+        filter.doFilter(request("GET", "/api/me", "x' or 1=1"), res, chain);
 
         verify(sessions, never()).accessTokenOf(any());
     }

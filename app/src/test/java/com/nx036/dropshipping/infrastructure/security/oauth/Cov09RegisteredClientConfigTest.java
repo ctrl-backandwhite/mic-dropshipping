@@ -70,11 +70,11 @@ class Cov09RegisteredClientConfigTest {
     @BeforeEach
     void buildSubject() {
         when(passwordEncoder.encode(any())).thenAnswer(i -> "enc(" + i.getArgument(0) + ")");
-        secreto("s3cret0");
+        secret("s3cret0");
         campo("paidSecret", "otro-s3cret0");
     }
 
-    private void secreto(String valor) {
+    private void secret(String valor) {
         campo("partnerSecret", valor);
     }
 
@@ -100,7 +100,7 @@ class Cov09RegisteredClientConfigTest {
     void withoutConfiguredSecretNoOauthClientIsRegistered() {
         // Registrarlo con secreto vacío deja la API de partners accesible con una credencial trivial:
         // es preferible que la aplicación no arranque.
-        secreto("   ");
+        secret("   ");
 
         assertThatThrownBy(() -> subject.seedClients(null)).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("partner-api.default-secret");
@@ -196,10 +196,8 @@ class Cov09RegisteredClientConfigTest {
         return claimsBuilder.build();
     }
 
-    private static ClientSettings settings(String clave, String valor) {
-        return valor == null
-                ? ClientSettings.builder().build()
-                : ClientSettings.builder().setting(clave, valor).build();
+    private static ClientSettings settings(String key, String valor) {
+        return valor == null ? ClientSettings.builder().build() : ClientSettings.builder().setting(key, valor).build();
     }
 
     private static List<CustomerSubscriptionEntity> subscriptionWith(String planCode) {

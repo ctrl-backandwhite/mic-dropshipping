@@ -35,7 +35,7 @@ public class LegalDocumentController {
         if (!service.isValidType(docType)) {
             return ResponseEntity.notFound().build();
         }
-        return service.publicado(docType, lang).map(d -> ResponseEntity.ok()
+        return service.published(docType, lang).map(d -> ResponseEntity.ok()
                 // Cinco minutos: un texto legal cambia muy de tarde en tarde, pero cuando cambia
                 // conviene que llegue pronto — el usuario acaba de recibir un correo diciéndoselo.
                 .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePublic()).body(body(d)))

@@ -56,7 +56,7 @@ class ShipmentPhasesPersistenceIT extends PersistenceITBase {
     private UUID shipmentId;
 
     @BeforeEach
-    void bulto() {
+    void parcel() {
         AddressEntity address = em.persist(AddressEntity.builder().fullName("Ana López").line1("Calle Mayor 1")
                 .city("Belgrado").postalCode("11000").country("RS").createdAt(Instant.now()).build());
         CustomerOrderEntity order = em.persist(CustomerOrderEntity.builder().orderNumber("NX-FASES-1")
@@ -91,9 +91,9 @@ class ShipmentPhasesPersistenceIT extends PersistenceITBase {
 
     @Test
     void theIncidentForTheSameParcelAndCodeIsOpenedOnlyOnce() {
-        int first = abre("FPX_Q_IP");
-        int repeated = abre("FPX_Q_IP");
-        int anotherDifferentOne = abre("FPX_Y_DS");
+        int first = open("FPX_Q_IP");
+        int repeated = open("FPX_Q_IP");
+        int anotherDifferentOne = open("FPX_Y_DS");
 
         assertThat(first).isEqualTo(1);
         assertThat(repeated).isZero();
@@ -110,8 +110,8 @@ class ShipmentPhasesPersistenceIT extends PersistenceITBase {
 
     @Test
     void theInboxPaginatesFiltersAndCountsTheOpenOnes() {
-        abre("FPX_Q_IP");
-        abre("FPX_Y_DS");
+        open("FPX_Q_IP");
+        open("FPX_Y_DS");
         ShipmentIncidentEntity closed = incidents.findAll().stream().filter(i -> i.getCode().equals("FPX_Y_DS"))
                 .findFirst().orElseThrow();
         closed.setStatus(Status.RESOLVED);
@@ -151,7 +151,7 @@ class ShipmentPhasesPersistenceIT extends PersistenceITBase {
                 .containsExactly(orderId);
     }
 
-    private int abre(String codigo) {
-        return incidents.openIfAbsent(shipmentId, orderId, "4PX", codigo, "causa", "texto", false, Instant.now());
+    private int open(String codeText) {
+        return incidents.openIfAbsent(shipmentId, orderId, "4PX", codeText, "causa", "texto", false, Instant.now());
     }
 }

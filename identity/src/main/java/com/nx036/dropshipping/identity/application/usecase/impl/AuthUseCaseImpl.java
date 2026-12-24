@@ -78,7 +78,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
     private final DeviceSessionService deviceSessionService;
     private final UserTokenService userTokenService;
     private final TotpService totpService;
-    private final WebSessionService sesionWebService;
+    private final WebSessionService webSessionService;
     private final CountryCurrencyService countryCurrencyService;
     private final GoogleIdTokenVerifier googleIdTokenVerifier;
     /** Decide si puede creerse la geolocalización del CDN para el país de un alta nueva. */
@@ -179,7 +179,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
     @Override
     public LoginDtoOut loginWithGoogle(GoogleIdTokenDtoIn req, HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
-        GoogleIdTokenVerifier.GoogleIdentity google = googleIdTokenVerifier.verifica(req.getIdToken(), req.getNonce());
+        GoogleIdTokenVerifier.GoogleIdentity google = googleIdTokenVerifier.verify(req.getIdToken(), req.getNonce());
         GoogleSignIn.Decision decision = new GoogleSignIn(userUseCase, totpService).decide(google.email(),
                 google.name(), google.lastName(), cdn.trustedCountry(httpRequest));
         switch (decision.verdict()) {
@@ -218,7 +218,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
         }
         UUID device = refresh.device() != null
                 ? refresh.device()
-                : deviceSessionService.recordRenovacion(user.getId(), httpRequest, httpResponse);
+                : deviceSessionService.recordRenewal(user.getId(), httpRequest, httpResponse);
         return buildLogin(user, Set.of(user.getRole().authority()), device);
     }
 
@@ -273,7 +273,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
 
     /** Los testigos se quedan en el servidor: al navegador le llegan las cookies y el perfil, nada más. */
     private LoginDtoOut storeOnServer(LoginDtoOut access, User user, UUID device, HttpServletResponse res) {
-        WebSessionCookies.put(res, sesionWebService.abre(user.getId(), device,
+        WebSessionCookies.put(res, webSessionService.open(user.getId(), device,
                 new UserTokenService.Tokens(access.getToken(), access.getRefreshToken(), access.getExpiresIn())));
         return LoginDtoOut.builder().user(access.getUser()).build();
     }
@@ -359,7 +359,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
             throw new BusinessException(IdentityErrorCode.NOT_AUTHENTICATED);
         }
         UUID id = UUID.fromString(authentication.getName());
-        reauthentication.exigeContrasena(id, req.getCurrentPassword());
+        reauthentication.requirePassword(id, req.getCurrentPassword());
         userUseCase.changePassword(userUseCase.findById(id), req.getNewPassword());
     }
 

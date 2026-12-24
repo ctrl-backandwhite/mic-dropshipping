@@ -56,7 +56,7 @@ public class ReviewReportRateLimiter {
         this.bucketFactory = bucketFactory;
     }
 
-    private record Rule(String name, String clave, long capacity, Duration period) {
+    private record Rule(String name, String key, long capacity, Duration period) {
     }
 
     /**
@@ -74,9 +74,9 @@ public class ReviewReportRateLimiter {
                 new Rule("report.user.day", "report.user.day:" + userId, USER_PER_DAY, Duration.ofDays(1)));
         List<Bucket> buckets = rules.stream().map(this::bucket).toList();
         for (int i = 0; i < rules.size(); i++) {
-            EstimationProbe estimacion = buckets.get(i).estimateAbilityToConsume(1);
-            if (!estimacion.canBeConsumed()) {
-                throw rejection(rules.get(i), estimacion.getNanosToWaitForRefill());
+            EstimationProbe estimate = buckets.get(i).estimateAbilityToConsume(1);
+            if (!estimate.canBeConsumed()) {
+                throw rejection(rules.get(i), estimate.getNanosToWaitForRefill());
             }
         }
         for (int i = 0; i < rules.size(); i++) {
@@ -95,13 +95,13 @@ public class ReviewReportRateLimiter {
     private Bucket bucket(Rule r) {
         try {
             if (bucketFactory != null) {
-                return bucketFactory.resolve(r.clave(), r.capacity(), r.period());
+                return bucketFactory.resolve(r.key(), r.capacity(), r.period());
             }
         } catch (RuntimeException e) {
             log.warn("::> [RATELIMIT] cupo distribuido no disponible para '{}', se degrada al cubo local: {}", r.name(),
                     e.toString());
         }
-        return locales.computeIfAbsent(r.clave(),
+        return locales.computeIfAbsent(r.key(),
                 k -> Bucket.builder().addLimit(
                         Bandwidth.builder().capacity(r.capacity()).refillIntervally(r.capacity(), r.period()).build())
                         .build());

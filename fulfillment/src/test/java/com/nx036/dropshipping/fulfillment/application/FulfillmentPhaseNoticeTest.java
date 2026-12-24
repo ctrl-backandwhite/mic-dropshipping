@@ -118,27 +118,27 @@ class FulfillmentPhaseNoticeTest {
     @DisplayName("al llegar a una fase nueva se avisa de esa fase, y no de cada hito")
     void notifiesOnPhaseChangeAndNotOnEveryMilestone() {
         // Tres hitos del mismo tramo (tránsito) y dos de aduana: dos fases, un solo aviso de aduana.
-        whenTheCarrierCounts(paso("a", ShipmentPhase.EN_TRANSITO, 0), paso("b", ShipmentPhase.EN_TRANSITO, 1),
-                paso("c", ShipmentPhase.EN_ADUANA, 2), paso("d", ShipmentPhase.EN_ADUANA, 3));
+        whenTheCarrierCounts(step("a", ShipmentPhase.EN_TRANSITO, 0), step("b", ShipmentPhase.EN_TRANSITO, 1),
+                step("c", ShipmentPhase.EN_ADUANA, 2), step("d", ShipmentPhase.EN_ADUANA, 3));
 
         service.pollEvents(order.getId());
 
-        verify(notifier, times(1)).avisa(eq(order), eq(parcel), eq(ShipmentPhase.EN_ADUANA), eq(1), eq(false));
+        verify(notifier, times(1)).notifyBuyer(eq(order), eq(parcel), eq(ShipmentPhase.EN_ADUANA), eq(1), eq(false));
         // Cuatro hitos y UNA sola llamada: la del cambio de fase. El tránsito que se atravesó por el camino
         // no se avisa, y los dos hitos de aduana no son dos avisos.
-        verify(notifier, times(1)).avisa(any(), any(), any(), eq(1), eq(false));
+        verify(notifier, times(1)).notifyBuyer(any(), any(), any(), eq(1), eq(false));
     }
 
     @Test
     @DisplayName("volver a sondear lo mismo no vuelve a avisar de nada")
     void doesNotRepeatTheNoticeOfAnAlreadyCountedPhase() {
-        whenTheCarrierCounts(paso("a", ShipmentPhase.EN_TRANSITO, 0), paso("c", ShipmentPhase.EN_ADUANA, 2));
+        whenTheCarrierCounts(step("a", ShipmentPhase.EN_TRANSITO, 0), step("c", ShipmentPhase.EN_ADUANA, 2));
         service.pollEvents(order.getId());
-        verify(notifier, times(1)).avisa(any(), any(), any(), eq(1), eq(false));
+        verify(notifier, times(1)).notifyBuyer(any(), any(), any(), eq(1), eq(false));
 
         service.pollEvents(order.getId());
 
-        verify(notifier, times(1)).avisa(any(), any(), any(), eq(1), eq(false));
+        verify(notifier, times(1)).notifyBuyer(any(), any(), any(), eq(1), eq(false));
     }
 
     @Test
@@ -147,7 +147,7 @@ class FulfillmentPhaseNoticeTest {
         // Hito guardado ANTES de que existieran las fases: sin fase.
         timeline.add(OrderTrackingEventEntity.builder().orderId(order.getId()).shipmentId(parcel.getId())
                 .status("SHIPPED").description("a").build());
-        whenTheCarrierCounts(paso("a", ShipmentPhase.EN_TRANSITO, 0), paso("c", ShipmentPhase.EN_ADUANA, 2));
+        whenTheCarrierCounts(step("a", ShipmentPhase.EN_TRANSITO, 0), step("c", ShipmentPhase.EN_ADUANA, 2));
 
         service.pollEvents(order.getId());
 
@@ -185,7 +185,7 @@ class FulfillmentPhaseNoticeTest {
         timeline.add(OrderTrackingEventEntity.builder().orderId(order.getId()).shipmentId(parcel.getId())
                 .status("SHIPPED").description("x").phase("EN_REPARTO").build());
         when(provider.track(eq(WAYBILL), any(), eq(COUNTRY))).thenReturn(new TrackingSnapshot(OrderStatus.FORWARDED,
-                List.of(paso("a", ShipmentPhase.EN_ALMACEN, 0)), false, ShipmentPhase.EN_ALMACEN, List.of()));
+                List.of(step("a", ShipmentPhase.EN_ALMACEN, 0)), false, ShipmentPhase.EN_ALMACEN, List.of()));
 
         service.pollEvents(order.getId());
 
@@ -204,9 +204,9 @@ class FulfillmentPhaseNoticeTest {
 
         service.pollEvents(order.getId());
 
-        verify(incidents).registra(eq("NX-AVISOS-1"), eq(parcel), any(), eq(List.of(incident)));
+        verify(incidents).register(eq("NX-AVISOS-1"), eq(parcel), any(), eq(List.of(incident)));
         ArgumentCaptor<ShipmentPhase> phase = ArgumentCaptor.forClass(ShipmentPhase.class);
-        verify(notifier).avisa(eq(order), eq(parcel), phase.capture(), eq(1), eq(false));
+        verify(notifier).notifyBuyer(eq(order), eq(parcel), phase.capture(), eq(1), eq(false));
         assertThat(phase.getValue()).isEqualTo(ShipmentPhase.INCIDENCIA);
     }
 
@@ -225,7 +225,7 @@ class FulfillmentPhaseNoticeTest {
     @DisplayName("si el pedido aún no ha salido, el aviso de fase espera a que salga «va en camino»")
     void thePhaseNoticeOfAnOrderNotYetShippedIsReturnedAndNotSent() {
         order.setStatus(OrderStatus.FORWARDED);
-        whenTheCarrierCounts(paso("a", ShipmentPhase.EN_TRANSITO, 0), paso("c", ShipmentPhase.EN_ADUANA, 2));
+        whenTheCarrierCounts(step("a", ShipmentPhase.EN_TRANSITO, 0), step("c", ShipmentPhase.EN_ADUANA, 2));
 
         FulfillmentService.TrackingProgress progress = service.pollEvents(order.getId());
 
@@ -235,23 +235,23 @@ class FulfillmentPhaseNoticeTest {
 
         service.notifyPending(order.getId(), progress.notices());
 
-        verify(notifier).avisa(eq(order), eq(parcel), eq(ShipmentPhase.EN_ADUANA), eq(1), eq(false));
+        verify(notifier).notifyBuyer(eq(order), eq(parcel), eq(ShipmentPhase.EN_ADUANA), eq(1), eq(false));
     }
 
     @Test
     @DisplayName("un pedido que ya había salido avisa en el mismo sondeo y no deja nada pendiente")
     void anAlreadyShippedOrderNotifiesOnPolling() {
-        whenTheCarrierCounts(paso("c", ShipmentPhase.EN_ADUANA, 2));
+        whenTheCarrierCounts(step("c", ShipmentPhase.EN_ADUANA, 2));
 
         FulfillmentService.TrackingProgress progress = service.pollEvents(order.getId());
 
-        verify(notifier).avisa(eq(order), eq(parcel), eq(ShipmentPhase.EN_ADUANA), eq(1), eq(false));
+        verify(notifier).notifyBuyer(eq(order), eq(parcel), eq(ShipmentPhase.EN_ADUANA), eq(1), eq(false));
         assertThat(progress.notices()).isEmpty();
     }
 
-    private TrackingStep paso(String descripcion, ShipmentPhase phase, int hora) {
-        return new TrackingStep(OrderStatus.SHIPPED, descripcion, "Madrid, ES",
-                Instant.parse("2026-07-05T09:00:00Z").plusSeconds(hora * 3600L), phase, descripcion);
+    private TrackingStep step(String description, ShipmentPhase phase, int hora) {
+        return new TrackingStep(OrderStatus.SHIPPED, description, "Madrid, ES",
+                Instant.parse("2026-07-05T09:00:00Z").plusSeconds(hora * 3600L), phase, description);
     }
 
     /** Lo que el transportista responde al consultar la guía, en el orden en que ocurrió. */

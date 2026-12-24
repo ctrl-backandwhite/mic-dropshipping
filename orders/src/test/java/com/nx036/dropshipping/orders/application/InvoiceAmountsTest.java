@@ -190,10 +190,10 @@ class InvoiceAmountsTest {
         // a 37,74. Si el unitario se quedara en 40,00, la línea diría 2 × 40,00 = 75,47.
         settledAt("90.00", "EUR");
 
-        Map<String, Object> linea = lineas(modelOf(order(0), "EUR")).get(0);
+        Map<String, Object> line = lineas(modelOf(order(0), "EUR")).get(0);
 
-        assertThat(linea.get("lineTotal")).hasToString("75.47");
-        assertThat(linea.get("unit")).hasToString("37.74");
+        assertThat(line.get("lineTotal")).hasToString("75.47");
+        assertThat(line.get("unit")).hasToString("37.74");
     }
 
     @Test
@@ -290,10 +290,10 @@ class InvoiceAmountsTest {
 
         Map<String, Object> m = modelOf(o, "EUR");
 
-        BigDecimal sum = importe(m, "subtotal").subtract(importe(m, "discount")).add(importe(m, "shipping"))
-                .add(importe(m, "customsDuty")).add(importe(m, "tax"));
+        BigDecimal sum = amount(m, "subtotal").subtract(amount(m, "discount")).add(amount(m, "shipping"))
+                .add(amount(m, "customsDuty")).add(amount(m, "tax"));
         assertThat(sum).as("subtotal − descuento + envío + arancel + IVA debe dar el total impreso")
-                .isEqualByComparingTo(importe(m, "total"));
+                .isEqualByComparingTo(amount(m, "total"));
     }
 
     /** El «Envío» de la factura es el mismo que el del pedido: neto, sin el arancel dentro. */
@@ -305,11 +305,11 @@ class InvoiceAmountsTest {
 
         BigDecimal inTheOrder = new OrderAmounts(currencyForTheOrder()).of(o, "EUR").shipping();
 
-        assertThat(importe(modelOf(o, "EUR"), "shipping")).isEqualByComparingTo(inTheOrder);
+        assertThat(amount(modelOf(o, "EUR"), "shipping")).isEqualByComparingTo(inTheOrder);
     }
 
-    private static BigDecimal importe(Map<String, Object> model, String clave) {
-        Object v = model.get(clave);
+    private static BigDecimal amount(Map<String, Object> model, String key) {
+        Object v = model.get(key);
         return v == null ? BigDecimal.ZERO : new BigDecimal(String.valueOf(v));
     }
 

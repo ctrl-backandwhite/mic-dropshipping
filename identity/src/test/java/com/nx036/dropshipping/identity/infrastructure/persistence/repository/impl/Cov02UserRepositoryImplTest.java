@@ -79,11 +79,11 @@ class Cov02UserRepositoryImplTest {
     @Test
     void savingAnExistingUserKeepsAuditAndMarketingPreference() {
         UUID id = UUID.randomUUID();
-        Instant creado = Instant.parse("2024-01-01T00:00:00Z");
+        Instant created = Instant.parse("2024-01-01T00:00:00Z");
         UserEntity managed = new UserEntity();
         managed.setId(id);
         managed.setEmail("viejo@nx.com");
-        managed.setCreatedAt(creado);
+        managed.setCreatedAt(created);
         managed.setCreatedBy("registro");
         managed.setMarketingOptOut(true);
         when(userJpaRepository.findById(id)).thenReturn(Optional.of(managed));
@@ -92,7 +92,7 @@ class Cov02UserRepositoryImplTest {
         repository.save(model(id, "nuevo@nx.com"));
 
         assertThat(managed.getEmail()).isEqualTo("nuevo@nx.com");
-        assertThat(managed.getCreatedAt()).isEqualTo(creado);
+        assertThat(managed.getCreatedAt()).isEqualTo(created);
         assertThat(managed.getCreatedBy()).isEqualTo("registro");
         // La baja de los correos de campaña la gestiona su propio flujo: editar el perfil no la revierte.
         assertThat(managed.isMarketingOptOut()).isTrue();

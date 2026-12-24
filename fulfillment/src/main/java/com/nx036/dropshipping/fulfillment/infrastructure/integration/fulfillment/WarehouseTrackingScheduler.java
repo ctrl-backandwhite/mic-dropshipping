@@ -31,9 +31,9 @@ public class WarehouseTrackingScheduler {
     @SchedulerLock(name = "seguir-ordenes-del-almacen", lockAtMostFor = "PT15M", lockAtLeastFor = "PT1M")
     public void run() {
         try {
-            int consultadas = service.trackOrders();
-            if (consultadas > 0) {
-                log.info("Yunfulfillment: seguimiento de {} orden(es) del almacén", consultadas);
+            int queried = service.trackOrders();
+            if (queried > 0) {
+                log.info("Yunfulfillment: seguimiento de {} orden(es) del almacén", queried);
             }
         } catch (RuntimeException e) {
             log.error("Yunfulfillment: la pasada de seguimiento del almacén falló", e);

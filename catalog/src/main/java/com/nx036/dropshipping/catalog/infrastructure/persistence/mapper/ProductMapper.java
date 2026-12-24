@@ -101,7 +101,7 @@ public class ProductMapper {
                 // La tienda pone parte del porte de este producto. Se resuelve AQUÍ, dentro del listado,
                 // y no fuera con el arancel: la bolsa de envío se descuenta del porte del pedido vaya a
                 // donde vaya, así que no depende del país ni del carrito y puede viajar en la caché.
-                .withShippingCovered(putFreightShare(p)).withStockCountries(paisesDe(p));
+                .withShippingCovered(putFreightShare(p)).withStockCountries(countriesOf(p));
     }
 
     /**
@@ -159,10 +159,10 @@ public class ProductMapper {
         String shippingUserFormatted = admin ? priced.shippingUserFormatted() : null;
         String dutyUserFormatted = admin ? priced.dutyUserFormatted() : null;
         // Servicios de almacén: el valor propio (nulo = hereda) y el importe aplicado. Solo admin.
-        BigDecimal etiquetadoCny = admin ? p.getLabelingCny() : null;
-        BigDecimal reempaquetadoCny = admin ? p.getRepackagingCny() : null;
-        String etiquetadoFormatted = admin ? priced.etiquetadoFormatted() : null;
-        String reempaquetadoFormatted = admin ? priced.reempaquetadoFormatted() : null;
+        BigDecimal labelingCny = admin ? p.getLabelingCny() : null;
+        BigDecimal repackagingCny = admin ? p.getRepackagingCny() : null;
+        String labelingFormatted = admin ? priced.labelingFormatted() : null;
+        String repackagingFormatted = admin ? priced.repackagingFormatted() : null;
         return new ProductDetailView(p.getId(), p.getSlug(), p.getSource(), p.getExternalId(),
                 p.getSupplier() != null ? supplierMapper.toView(p.getSupplier()) : null,
                 p.getCategory() != null ? p.getCategory().getId() : null, tr != null ? tr.getTitle() : p.getTitleZh(),
@@ -194,8 +194,8 @@ public class ProductMapper {
                 // El porte que pone la tienda SÍ se resuelve aquí, igual que en el listado: no depende del
                 // carrito ni del país, así que puede viajar dentro de la caché. Con la misma regla que
                 // toSummary, para que la ficha no desmienta a la tarjeta que ha traído hasta ella.
-                putFreightShare(p), etiquetadoCny, reempaquetadoCny, etiquetadoFormatted, reempaquetadoFormatted,
-                paisesDe(p));
+                putFreightShare(p), labelingCny, repackagingCny, labelingFormatted, repackagingFormatted,
+                countriesOf(p));
     }
 
     /**
@@ -204,7 +204,7 @@ public class ProductMapper {
      * cincuenta. Si la colección no se puede leer (producto fuera de sesión) se devuelve vacía en vez de
      * romper el listado: es un dato informativo.
      */
-    private static List<String> paisesDe(ProductEntity p) {
+    private static List<String> countriesOf(ProductEntity p) {
         try {
             return p.getStockCountries() == null ? List.of() : p.getStockCountries().stream().sorted().toList();
         } catch (org.hibernate.LazyInitializationException e) {
@@ -234,8 +234,8 @@ public class ProductMapper {
                         product.getInternalMarginPct(), priced.shippingFormatted(), priced.surchargeFormatted(),
                         product.getSurchargePct(), priced.shippingUserFormatted(), priced.dutyUserFormatted(),
                         priced.basePriceFormatted(), priced.profitMarginFormatted(), priced.profitFormatted(),
-                        product.getLabelingCny(), product.getRepackagingCny(), priced.etiquetadoFormatted(),
-                        priced.reempaquetadoFormatted())
+                        product.getLabelingCny(), product.getRepackagingCny(), priced.labelingFormatted(),
+                        priced.repackagingFormatted())
                 : null;
         // Peso por variante: usa el del paquete (bruto) si existe, si no el neto. Dimensiones tal cual (mm).
         Integer weight = (v.getPackageWeightGrams() != null && v.getPackageWeightGrams() > 0)

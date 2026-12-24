@@ -98,10 +98,10 @@ class Cov04RedisCacheConfigTest {
     void searchStaysInMemoryAndTheRestGoesToRedis() {
         CacheManager composite = new RedisCacheConfig().cacheManager(mock(RedisConnectionFactory.class));
 
-        Cache busqueda = composite.getCache(CACHE_SEARCH);
+        Cache search = composite.getCache(CACHE_SEARCH);
         Cache listing = composite.getCache(CACHE_PRODUCT_LIST);
 
-        assertThat(busqueda).as("la búsqueda").isInstanceOf(CaffeineCache.class);
+        assertThat(search).as("la búsqueda").isInstanceOf(CaffeineCache.class);
         assertThat(listing).as("el listado").isNotInstanceOf(CaffeineCache.class);
     }
 

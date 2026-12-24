@@ -84,17 +84,17 @@ public class PersonalDataExportService implements PersonalDataExport {
             m.put("destinatario", o.getShippingFullName());
             m.put("destino", o.getShippingCity() + ", " + o.getShippingCountry());
             m.put("seguimiento", o.getTrackingNumber());
-            List<Map<String, Object>> lineas = new ArrayList<>();
+            List<Map<String, Object>> lines = new ArrayList<>();
             if (o.getItems() != null) {
                 for (OrderItem it : o.getItems()) {
                     Map<String, Object> l = new LinkedHashMap<>();
                     l.put("producto", it.getTitleSnapshot());
                     l.put("cantidad", it.getQuantity());
                     l.put("precioUnitarioCentimosUsd", it.getUnitPriceCents());
-                    lineas.add(l);
+                    lines.add(l);
                 }
             }
-            m.put("lineas", lineas);
+            m.put("lineas", lines);
             list.add(m);
         }
         return list;

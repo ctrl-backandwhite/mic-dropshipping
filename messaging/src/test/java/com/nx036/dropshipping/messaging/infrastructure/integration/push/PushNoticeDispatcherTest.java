@@ -38,14 +38,14 @@ class PushNoticeDispatcherTest {
         when(users.findById(user)).thenReturn(Optional.of(u));
     }
 
-    private NoticeCreated aviso(String kind, String order, String target, String slug) {
+    private NoticeCreated notice(String kind, String order, String target, String slug) {
         return new NoticeCreated(user, UUID.randomUUID(), "t", "b", kind, order, target, slug);
     }
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> sentData() {
         ArgumentCaptor<Map<String, Object>> data = ArgumentCaptor.forClass(Map.class);
-        verify(sender).reparte(eq(user), any(), any(), data.capture());
+        verify(sender).allocate(eq(user), any(), any(), data.capture());
         return data.getValue();
     }
 
@@ -53,7 +53,7 @@ class PushNoticeDispatcherTest {
     void thePushOfAnOrderNoticeCarriesOrderTypeAndTarget() {
         userWithPreferences(false, true, true);
         UUID order = UUID.randomUUID();
-        NoticeCreated a = aviso("ORDER_OUT_FOR_DELIVERY", order.toString(), "ORDER", null);
+        NoticeCreated a = notice("ORDER_OUT_FOR_DELIVERY", order.toString(), "ORDER", null);
 
         dispatcher.onNoticeAdded(a);
 
@@ -66,7 +66,7 @@ class PushNoticeDispatcherTest {
     void aNoticeWithoutOrderMakesUpNoOrderIdAndGoesToTheInbox() {
         userWithPreferences(false, true, true);
 
-        dispatcher.onNoticeAdded(aviso("ADMIN_MESSAGE", null, "INBOX", null));
+        dispatcher.onNoticeAdded(notice("ADMIN_MESSAGE", null, "INBOX", null));
 
         assertThat(sentData()).doesNotContainKey("orderId").containsEntry("target", "INBOX");
     }
@@ -75,7 +75,7 @@ class PushNoticeDispatcherTest {
     void aProductCarriesItsSlug() {
         userWithPreferences(false, true, true);
 
-        dispatcher.onNoticeAdded(aviso("NEW_PRODUCTS", null, "PRODUCT", "camiseta"));
+        dispatcher.onNoticeAdded(notice("NEW_PRODUCTS", null, "PRODUCT", "camiseta"));
 
         assertThat(sentData()).containsEntry("target", "PRODUCT").containsEntry("productSlug", "camiseta");
     }
@@ -84,27 +84,27 @@ class PushNoticeDispatcherTest {
     void marketingWithEmailOptOutIsNotSentAsPush() {
         userWithPreferences(true, true, true);
 
-        dispatcher.onNoticeAdded(aviso("NEW_PRODUCTS", null, "NEW_PRODUCTS", null));
+        dispatcher.onNoticeAdded(notice("NEW_PRODUCTS", null, "NEW_PRODUCTS", null));
 
-        verify(sender, never()).reparte(any(), any(), any(), any());
+        verify(sender, never()).allocate(any(), any(), any(), any());
     }
 
     @Test
     void marketingWithTheToggleOffIsNotSentAsPush() {
         userWithPreferences(false, false, true);
 
-        dispatcher.onNoticeAdded(aviso("VIEWED_PRODUCTS", null, "VIEWED_HISTORY", null));
+        dispatcher.onNoticeAdded(notice("VIEWED_PRODUCTS", null, "VIEWED_HISTORY", null));
 
-        verify(sender, never()).reparte(any(), any(), any(), any());
+        verify(sender, never()).allocate(any(), any(), any(), any());
     }
 
     @Test
     void orderWithTheOrdersToggleOffIsNotSentAsPush() {
         userWithPreferences(false, true, false);
 
-        dispatcher.onNoticeAdded(aviso("ORDER_PAID", UUID.randomUUID().toString(), "ORDER", null));
+        dispatcher.onNoticeAdded(notice("ORDER_PAID", UUID.randomUUID().toString(), "ORDER", null));
 
-        verify(sender, never()).reparte(any(), any(), any(), any());
+        verify(sender, never()).allocate(any(), any(), any(), any());
     }
 
     /** Los dos interruptores son independientes: apagar marketing no silencia el pedido, ni la baja del correo. */
@@ -112,18 +112,18 @@ class PushNoticeDispatcherTest {
     void anOrderIsSentEvenWithMarketingOffAndEmailOptedOut() {
         userWithPreferences(true, false, true);
 
-        dispatcher.onNoticeAdded(aviso("ORDER_REFUNDED", UUID.randomUUID().toString(), "ORDER", null));
+        dispatcher.onNoticeAdded(notice("ORDER_REFUNDED", UUID.randomUUID().toString(), "ORDER", null));
 
-        verify(sender).reparte(eq(user), any(), any(), any());
+        verify(sender).allocate(eq(user), any(), any(), any());
     }
 
     @Test
     void enabledMarketingIsSent() {
         userWithPreferences(false, true, false);
 
-        dispatcher.onNoticeAdded(aviso("PROMOTION_STARTED", null, "INBOX", null));
+        dispatcher.onNoticeAdded(notice("PROMOTION_STARTED", null, "INBOX", null));
 
-        verify(sender).reparte(eq(user), any(), any(), any());
+        verify(sender).allocate(eq(user), any(), any(), any());
     }
 
     /** Soporte y demás sin categoría no dependen de ningún interruptor. */
@@ -131,9 +131,9 @@ class PushNoticeDispatcherTest {
     void aNoticeWithoutCategoryIsAlwaysSent() {
         userWithPreferences(true, false, false);
 
-        dispatcher.onNoticeAdded(aviso("SUPPORT_REPLY", null, "INBOX", null));
+        dispatcher.onNoticeAdded(notice("SUPPORT_REPLY", null, "INBOX", null));
 
-        verify(sender).reparte(eq(user), any(), any(), any());
+        verify(sender).allocate(eq(user), any(), any(), any());
     }
 
     /** Un usuario que ya no existe no puede ser filtrado: se prefiere avisar a perder un aviso de pedido. */
@@ -141,8 +141,8 @@ class PushNoticeDispatcherTest {
     void ifTheUserIsNotFoundItIsSentWithTheDefaults() {
         when(users.findById(user)).thenReturn(Optional.empty());
 
-        dispatcher.onNoticeAdded(aviso("ORDER_PAID", UUID.randomUUID().toString(), "ORDER", null));
+        dispatcher.onNoticeAdded(notice("ORDER_PAID", UUID.randomUUID().toString(), "ORDER", null));
 
-        verify(sender).reparte(eq(user), any(), any(), any());
+        verify(sender).allocate(eq(user), any(), any(), any());
     }
 }

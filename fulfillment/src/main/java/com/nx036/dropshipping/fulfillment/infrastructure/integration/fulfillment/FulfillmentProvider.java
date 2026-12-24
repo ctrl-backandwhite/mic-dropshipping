@@ -200,7 +200,7 @@ public interface FulfillmentProvider extends ShippingCarrier {
     }
 
     /** Anula la guía. {@code false} si no se pudo o este transportista no lo soporta. */
-    default boolean anulaElEnvio(String refNo, String reason) {
+    default boolean cancelAtCarrier(String refNo, String reason) {
         return false;
     }
 

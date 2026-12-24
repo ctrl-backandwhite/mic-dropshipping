@@ -174,7 +174,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     @Override
     public CategoryView categoryDetail(String idOrSlug, String lang) {
         CategoryView vista = storefrontRead.categoryDetail(idOrSlug, lang);
-        hiddenInAppOnes.exigeVisible(vista.id());
+        hiddenInAppOnes.requireVisible(vista.id());
         return withVisibleChildren(vista);
     }
 
@@ -186,7 +186,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     @Override
     public List<CategoryBreadcrumb> categoryBreadcrumb(String idOrSlug, String lang) {
         List<CategoryBreadcrumb> breadcrumbs = storefrontRead.categoryBreadcrumb(idOrSlug, lang);
-        breadcrumbs.forEach(m -> hiddenInAppOnes.exigeVisible(m.id()));
+        breadcrumbs.forEach(m -> hiddenInAppOnes.requireVisible(m.id()));
         return breadcrumbs;
     }
 
@@ -194,10 +194,11 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     public PageResponse<ProductSummaryView> productsByCategory(String idOrSlug, int page, int size, String lang,
             String sort) {
         if (hiddenInAppOnes.isActiveEntry()) {
-            hiddenInAppOnes.exigeVisible(storefrontRead.resolveCategory(idOrSlug).getId());
+            hiddenInAppOnes.requireVisible(storefrontRead.resolveCategory(idOrSlug).getId());
         }
-        PageRequest pagina = showcase.pagina(page, size, GUEST_LIMIT);
-        return storefrontRead.productsByCategory(idOrSlug, pagina.getPageNumber(), pagina.getPageSize(), lang, sort);
+        PageRequest currentPage = showcase.page(page, size, GUEST_LIMIT);
+        return storefrontRead.productsByCategory(idOrSlug, currentPage.getPageNumber(), currentPage.getPageSize(), lang,
+                sort);
     }
 
     /**
@@ -230,13 +231,13 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
 
     @Override
     public SupplierView supplierDetail(UUID id) {
-        exigeAdmin();
+        requireAdmin();
         return storefrontRead.supplierDetail(id);
     }
 
     @Override
     public PageResponse<ProductSummaryView> productsBySupplier(UUID id, int page, int size, String lang, String sort) {
-        exigeAdmin();
+        requireAdmin();
         return storefrontRead.productsBySupplier(id, page, size, lang, sort);
     }
 
@@ -255,16 +256,16 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
         // filtro tal cual, y «es» y «ES» no pueden ser dos entradas. Lo que no es un código de dos letras no casa
         // con ningún producto: se contesta una página vacía sin tocar la BD ni la caché (y sin dar un 400 que
         // rompería un enlace compartido).
-        String pais = ProductCountries.filter(stockCountry);
-        if (pais != null && !TWO_LETTER_COUNTRY.matcher(pais).matches()) {
+        String country = ProductCountries.filter(stockCountry);
+        if (country != null && !TWO_LETTER_COUNTRY.matcher(country).matches()) {
             return new PageResponse<>(List.of(), Math.max(page, 0), size, 0, 0);
         }
-        PageResponse<ProductSummaryView> pagina = storefrontRead.productListFull(page, size, lang,
+        PageResponse<ProductSummaryView> currentPage = storefrontRead.productListFull(page, size, lang,
                 new ProductListFilters(q, categoryId, supplierId, minPrice, maxPrice, shipFrom, shippingSubsidy,
                         selfPickup, hasVideo, minRating, inventoryMin, certification, verifiedFilter, promotionId,
-                        filterGroups(dutyGroupId, dutyGroupsFromCart, cartProductIds), pais),
+                        filterGroups(dutyGroupId, dutyGroupsFromCart, cartProductIds), country),
                 sort, seed);
-        return withDuty(pagina, cartProductIds);
+        return withDuty(currentPage, cartProductIds);
     }
 
     @Override
@@ -308,7 +309,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
         if (!Boolean.TRUE.equals(dutyGroupsFromCart)) {
             return null;
         }
-        return dutyBadges.lineasDe(cartProductIds).stream()
+        return dutyBadges.linesOf(cartProductIds).stream()
                 .map(l -> new ProductListFilters.DutyLine(l.groupId(), l.originCountry())).toList();
     }
 
@@ -320,24 +321,25 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
      * entrada de caché por cada combinación de carrito —que no tiene fin— y echaría del hueco a las páginas
      * que de verdad se repiten. El arancel se calcula aparte, con la página ya resuelta.
      */
-    private PageResponse<ProductSummaryView> withDuty(PageResponse<ProductSummaryView> pagina,
+    private PageResponse<ProductSummaryView> withDuty(PageResponse<ProductSummaryView> currentPage,
             List<UUID> cartProductIds) {
-        if (pagina == null || pagina.items() == null || pagina.items().isEmpty()) {
-            return pagina;
+        if (currentPage == null || currentPage.items() == null || currentPage.items().isEmpty()) {
+            return currentPage;
         }
         Map<UUID, CatalogDutyBadgeService.DutyBadge> badges = dutyBadges.badgesFor(cartProductIds,
-                pagina.items().stream().map(ProductSummaryView::id).toList(), PricingCountryHolder.get());
+                currentPage.items().stream().map(ProductSummaryView::id).toList(), PricingCountryHolder.get());
         if (badges.isEmpty()) {
-            return pagina;
+            return currentPage;
         }
-        List<ProductSummaryView> withDuty = pagina.items().stream().map(v -> {
+        List<ProductSummaryView> withDuty = currentPage.items().stream().map(v -> {
             CatalogDutyBadgeService.DutyBadge badge = badges.get(v.id());
             return badge == null
                     ? v
                     : v.withDuty(badge.extraDutyCents(), badge.extraDutyFormatted(), badge.dutyGroupId(),
                             badge.dutyCovered());
         }).toList();
-        return new PageResponse<>(withDuty, pagina.page(), pagina.size(), pagina.totalElements(), pagina.totalPages());
+        return new PageResponse<>(withDuty, currentPage.page(), currentPage.size(), currentPage.totalElements(),
+                currentPage.totalPages());
     }
 
     @Override
@@ -368,7 +370,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
             // La ficha de un producto de una categoría que la app no enseña NO existe para la app: 404. Va ANTES
             // que lo del administrador porque la regla es del cliente, no del rol. Y fuera de la caché de la ficha,
             // que no sabe quién pregunta.
-            hiddenInAppOnes.exigeVisible(sheet.categoryId());
+            hiddenInAppOnes.requireVisible(sheet.categoryId());
         }
         if (sheet == null || SecurityUtils.isAdmin()) {
             return sheet;
@@ -387,7 +389,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     }
 
     /** No existe para quien no administra: un 403 confirmaría que el proveedor está. */
-    private static void exigeAdmin() {
+    private static void requireAdmin() {
         if (!SecurityUtils.isAdmin()) {
             throw new NotFoundException(CatalogErrorCode.SUPPLIER_NOT_FOUND);
         }
@@ -425,7 +427,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
 
     @Override
     public PageResponse<ProductSummaryView> bestsellers(UUID categoryId, int page, int size, String lang) {
-        Pageable pageable = showcase.pagina(page, size, GUEST_BEST_SELLERS_LIMIT);
+        Pageable pageable = showcase.page(page, size, GUEST_BEST_SELLERS_LIMIT);
         return PageResponse.from(catalogUseCase.listBestsellers(categoryId, pageable, lang));
     }
 
@@ -436,9 +438,9 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
 
     @Override
     public PageResponse<ProductSummaryView> newest(int page, int size, String lang) {
-        PageRequest pagina = showcase.pagina(page, size, GUEST_LIMIT);
-        return storefrontRead.productList(pagina.getPageNumber(), pagina.getPageSize(), lang, null, null, null, null,
-                null, NEWEST);
+        PageRequest currentPage = showcase.page(page, size, GUEST_LIMIT);
+        return storefrontRead.productList(currentPage.getPageNumber(), currentPage.getPageSize(), lang, null, null,
+                null, null, null, NEWEST);
     }
 
     @Override
@@ -560,8 +562,8 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     @Override
     @Transactional(readOnly = true)
     public List<ProductSummaryView> productsByTag(String tag, String lang, int limit) {
-        PageRequest pagina = showcase.pagina(0, limit, GUEST_LIMIT);
-        return productRepository.findVisibleByTag(ProductStatus.ACTIVE, tag, pagina).stream()
+        PageRequest currentPage = showcase.page(0, limit, GUEST_LIMIT);
+        return productRepository.findVisibleByTag(ProductStatus.ACTIVE, tag, currentPage).stream()
                 .map(p -> productMapper.toSummary(p, lang)).toList();
     }
 
@@ -635,7 +637,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
         String displayCode = pricingService.displayCurrencyCode();
         List<CartQuoteLineOut> lines = new ArrayList<>();
         BigDecimal subtotal = BigDecimal.ZERO;
-        int pesoTotal = 0;
+        int totalWeight = 0;
         boolean someWeightMissing = false;
         // Unidades de cada producto en TODA la cesta, para resolver el tramo por cantidad. Se cuenta por
         // producto y no por línea, igual que el pedido mínimo: el lote se compone mezclando variantes y
@@ -659,13 +661,13 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
                 if (line.weightGrams() == null) {
                     someWeightMissing = true;
                 } else {
-                    pesoTotal = Math.addExact(pesoTotal,
+                    totalWeight = Math.addExact(totalWeight,
                             Math.multiplyExact(line.weightGrams(), Math.max(1, it.quantity())));
                 }
             }
         }
         return new CartQuoteOut(displayCode, pricingService.displayCurrencySymbol(), lines, subtotal,
-                currencyService.formatDisplay(subtotal, displayCode), pesoTotal, someWeightMissing);
+                currencyService.formatDisplay(subtotal, displayCode), totalWeight, someWeightMissing);
     }
 
     /**
@@ -703,8 +705,8 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
                 : p.getVariants().stream().filter(x -> it.variantId().equals(x.getId())).findFirst().orElse(null);
         // Con el tramo que corresponde a las unidades de este producto: la cesta tiene que anunciar el
         // mismo precio que se va a cobrar, y hasta ahora tarificaba sin mirar la cantidad.
-        int unidades = unitsPerProduct.getOrDefault(p.getId(), Math.max(1, it.quantity()));
-        PricedAmount priced = pricingService.priceFor(p, v, unidades, ladders.getOrDefault(p.getId(), List.of()));
+        int units = unitsPerProduct.getOrDefault(p.getId(), Math.max(1, it.quantity()));
+        PricedAmount priced = pricingService.priceFor(p, v, units, ladders.getOrDefault(p.getId(), List.of()));
         BigDecimal unit = priced.displayAmount();
         if (unit == null) {
             return null;
@@ -791,7 +793,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     @Override
     @Transactional(readOnly = true)
     public StorefrontViews.WelcomeExamplesResponse welcomeExamples(String lang) {
-        String pais = PricingCountryHolder.get();
+        String country = PricingCountryHolder.get();
         String currency = CurrencyHolder.get();
         List<StorefrontViews.WelcomeExample> examples = new ArrayList<>();
         for (ProductEntity p : welcomeExamples.examples()) {
@@ -807,14 +809,14 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
                             ? BigDecimal.ZERO
                             : currencyService.usdToDisplay(priced.supplierShippingUsd())));
         }
-        int dutyUsdCents = customsValuation.perArticleFeeUsdCents(pais);
+        int dutyUsdCents = customsValuation.perArticleFeeUsdCents(country);
         String entitlement = dutyUsdCents <= 0
                 ? ""
                 : currencyService.formatDisplay(
                         currencyService.usdToDisplay(BigDecimal.valueOf(dutyUsdCents).movePointLeft(2)), currency);
-        int topeUsdCents = customsValuation.deMinimisUsdCentsFor(pais);
-        return new StorefrontViews.WelcomeExamplesResponse(examples, entitlement, countryTaxService.rateBpsFor(pais),
-                customsValuation.valuate(pais, 0, 0, List.of()).deMinimisLabel(),
+        int topeUsdCents = customsValuation.deMinimisUsdCentsFor(country);
+        return new StorefrontViews.WelcomeExamplesResponse(examples, entitlement, countryTaxService.rateBpsFor(country),
+                customsValuation.valuate(country, 0, 0, List.of()).deMinimisLabel(),
                 topeUsdCents <= 0
                         ? BigDecimal.ZERO
                         : currencyService.usdToDisplay(BigDecimal.valueOf(topeUsdCents).movePointLeft(2)));
@@ -835,12 +837,11 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     @Transactional(readOnly = true)
     public StorefrontViews.WelcomeSimulationResponse welcomeSimulate(
             List<StorefrontViews.WelcomeSimulationLine> lines) {
-        String pais = PricingCountryHolder.get();
+        String country = PricingCountryHolder.get();
         String currency = CurrencyHolder.get();
-        Set<UUID> permitidos = welcomeExamples.examples().stream().map(ProductEntity::getId)
-                .collect(Collectors.toSet());
+        Set<UUID> allowed = welcomeExamples.examples().stream().map(ProductEntity::getId).collect(Collectors.toSet());
         List<CartMath.Line> items = (lines == null ? List.<StorefrontViews.WelcomeSimulationLine>of() : lines).stream()
-                .filter(l -> l != null && l.productId() != null && permitidos.contains(l.productId()))
+                .filter(l -> l != null && l.productId() != null && allowed.contains(l.productId()))
                 .filter(l -> l.quantity() > 0).map(l -> new CartMath.Line(l.productId(), Math.min(6, l.quantity())))
                 .toList();
         if (items.isEmpty()) {
@@ -848,19 +849,19 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
             return new StorefrontViews.WelcomeSimulationResponse(cero, cero, 0, cero, "", cero, "", cero, cero, 0, cero,
                     0, false, "");
         }
-        CartMath.Simulation t = cartMath.simulate(pais, items);
+        CartMath.Simulation t = cartMath.simulate(country, items);
         int weightGrams = items.stream().mapToInt(i -> productRepository.findById(i.productId())
                 .map(pr -> ProductWeight.unitGrams(pr, null) * i.quantity()).orElse(0)).sum();
         return new StorefrontViews.WelcomeSimulationResponse(
                 currencyService.formatDisplay(t.subtotalDisplay(), currency),
-                inCurrency(t.customsHandlingCents(), currency), tariffLinesOf(t, pais),
+                inCurrency(t.customsHandlingCents(), currency), tariffLinesOf(t, country),
                 inCurrency(t.shippingBaseCents(), currency),
                 t.shippingSubsidyCents() > 0 ? inCurrency(t.shippingSubsidyCents(), currency) : "",
                 inCurrency(t.shippingNetCents(), currency),
                 t.customsSubsidyCents() > 0 ? inCurrency(t.customsSubsidyCents(), currency) : "",
                 inCurrency(t.customsNetCents(), currency), currencyService.formatDisplay(t.taxDisplay(), currency),
                 t.taxRateBps(), currencyService.formatDisplay(t.totalDisplay(), currency), weightGrams,
-                t.customsLimitReached(), customsValuation.valuate(pais, 0, 0, List.of()).deMinimisLabel());
+                t.customsLimitReached(), customsValuation.valuate(country, 0, 0, List.of()).deMinimisLabel());
     }
 
     /**
@@ -873,8 +874,8 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
      * 15 EUR) y la partida suelta lleva su propio redondeo a céntimos de dólar, así que el cociente puede
      * quedar en 2,998. Truncar diría dos partidas donde hay tres.
      */
-    private int tariffLinesOf(CartMath.Simulation t, String pais) {
-        int byLine = customsValuation.perArticleFeeUsdCents(pais);
+    private int tariffLinesOf(CartMath.Simulation t, String country) {
+        int byLine = customsValuation.perArticleFeeUsdCents(country);
         if (byLine <= 0 || t.customsHandlingCents() <= 0) {
             return 0;
         }

@@ -70,12 +70,12 @@ class CustomsDeclarationGroupSyncTest {
 
         sync.sync();
 
-        CustomsDeclarationGroupEntity creado = guardado();
-        assertThat(creado.getEname())
+        CustomsDeclarationGroupEntity created = saved();
+        assertThat(created.getEname())
                 .isEqualTo("Women's or girls' dresses, of synthetic fibres · Polyester · Casual wear");
-        assertThat(creado.getCname()).isEqualTo("女式合成纤维制连衣裙");
-        assertThat(creado.getApprovedAt()).isNull();
-        assertThat(creado.getProductCount()).isEqualTo(728);
+        assertThat(created.getCname()).isEqualTo("女式合成纤维制连衣裙");
+        assertThat(created.getApprovedAt()).isNull();
+        assertThat(created.getProductCount()).isEqualTo(728);
     }
 
     @Test
@@ -117,7 +117,7 @@ class CustomsDeclarationGroupSyncTest {
                 .thenReturn(Optional.empty());
 
         assertThat(sync.sync()).isEqualTo(1);
-        assertThat(guardado().getProductCount()).isEqualTo(728);
+        assertThat(saved().getProductCount()).isEqualTo(728);
     }
 
     @Test
@@ -146,11 +146,11 @@ class CustomsDeclarationGroupSyncTest {
 
         sync.sync();
 
-        assertThat(guardado().getEname()).isEqualTo("Goods of HS heading 847130 · Aluminium · Office");
-        assertThat(guardado().getCname()).isEqualTo("税则号列 847130 项下货品");
+        assertThat(saved().getEname()).isEqualTo("Goods of HS heading 847130 · Aluminium · Office");
+        assertThat(saved().getCname()).isEqualTo("税则号列 847130 项下货品");
     }
 
-    private CustomsDeclarationGroupEntity guardado() {
+    private CustomsDeclarationGroupEntity saved() {
         ArgumentCaptor<CustomsDeclarationGroupEntity> captor = ArgumentCaptor
                 .forClass(CustomsDeclarationGroupEntity.class);
         verify(groupRepository).save(captor.capture());

@@ -58,19 +58,19 @@ public class PerOriginDownloadLimiter {
      * pararía el catálogo entero en vez de solo sus fotos.
      */
     public <T> T withPermission(String url, Callable<T> download) throws Exception {
-        String host = hostDe(url);
+        String host = hostOf(url);
         if (host == null) {
             return download.call();
         }
-        Semaphore semaforo = byHost.computeIfAbsent(host, h -> new Semaphore(permitsPerHost, true));
-        if (!semaforo.tryAcquire(maxWaitSeconds, TimeUnit.SECONDS)) {
+        Semaphore semaphore = byHost.computeIfAbsent(host, h -> new Semaphore(permitsPerHost, true));
+        if (!semaphore.tryAcquire(maxWaitSeconds, TimeUnit.SECONDS)) {
             throw new IllegalStateException("No hubo turno para descargar de " + host + " en " + maxWaitSeconds
                     + "s; la imagen vuelve a la cola");
         }
         try {
             return download.call();
         } finally {
-            semaforo.release();
+            semaphore.release();
         }
     }
 
@@ -85,7 +85,7 @@ public class PerOriginDownloadLimiter {
      * El host de la URL, en minúsculas. Una URL que no se puede analizar no se bloquea: se deja pasar
      * sin límite. Perder el techo en un caso raro es preferible a no espejar la imagen.
      */
-    private static String hostDe(String url) {
+    private static String hostOf(String url) {
         try {
             String host = URI.create(url.trim()).getHost();
             return host == null ? null : host.toLowerCase(Locale.ROOT);

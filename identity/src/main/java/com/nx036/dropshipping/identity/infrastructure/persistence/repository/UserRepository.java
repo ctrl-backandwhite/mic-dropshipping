@@ -50,7 +50,7 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
                     OR activation_attempts_day < :maxAlDia)
             """, nativeQuery = true)
     int reserveActivationAttempt(@Param("id") UUID id, @Param("maxPorCodigo") int maxPerCode,
-            @Param("maxAlDia") int maxAlDia, @Param("ahora") Instant now, @Param("haceUnDia") Instant haceUnDia);
+            @Param("maxAlDia") int maxAlDia, @Param("ahora") Instant now, @Param("haceUnDia") Instant oneDayAgo);
 
     /**
      * Reserva un intento del código de baja de forma ATÓMICA, con los mismos dos topes que la activación: por código y
@@ -68,7 +68,7 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
                     OR deletion_attempts_day < :maxAlDia)
             """, nativeQuery = true)
     int reserveDeletionAttempt(@Param("id") UUID id, @Param("maxPorCodigo") int maxPerCode,
-            @Param("maxAlDia") int maxAlDia, @Param("ahora") Instant now, @Param("haceUnDia") Instant haceUnDia);
+            @Param("maxAlDia") int maxAlDia, @Param("ahora") Instant now, @Param("haceUnDia") Instant oneDayAgo);
 
     /** El código nuevo estrena sus intentos (no los de la ventana de 24 h). */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

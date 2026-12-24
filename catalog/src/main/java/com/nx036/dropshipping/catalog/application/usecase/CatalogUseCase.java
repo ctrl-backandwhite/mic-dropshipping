@@ -9,9 +9,9 @@ import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.PackageMeasuresView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductDetailView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductImageView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
-import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ReanuncioView;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ReannouncementView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.VariantView;
-import com.nx036.dropshipping.catalog.api.dto.in.AdminMedidasDtoIn;
+import com.nx036.dropshipping.catalog.api.dto.in.AdminMeasuresDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.AdminProductQuickEditDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.AdminVariantUpsertDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.BulkCategoryDtoIn;
@@ -289,7 +289,7 @@ public interface CatalogUseCase {
     PackageMeasuresView packageMeasures(UUID productId);
 
     /** Corrige peso y medidas de las variantes indicadas y las del paquete: todo o nada. */
-    ProductDetailView updateMeasures(UUID productId, AdminMedidasDtoIn req, String lang);
+    ProductDetailView updateMeasures(UUID productId, AdminMeasuresDtoIn req, String lang);
 
     /**
      * Update del recargo por producto (surcharge_pct) en lote: por producto, por categoría o para todo
@@ -358,5 +358,5 @@ public interface CatalogUseCase {
      * «cambiados desde su último anuncio», con tope y en lotes. Es la vía para lo que se cambió por SQL
      * directo, que no pasa por el marcado automático.
      */
-    ReanuncioView reanunciarAlBus(List<String> externalIds, boolean changedSinceAnnouncement, Integer limite);
+    ReannouncementView reanunciarAlBus(List<String> externalIds, boolean changedSinceAnnouncement, Integer limit);
 }

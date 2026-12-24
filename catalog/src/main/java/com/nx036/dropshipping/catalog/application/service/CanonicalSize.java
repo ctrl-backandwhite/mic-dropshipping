@@ -133,10 +133,10 @@ public final class CanonicalSize {
         // sería añadir un dato que su ficha no da.
         Matcher measure = SIZE_WITH_MEASURE.matcher(zh);
         if (measure.matches()) {
-            String aprox = measure.group(3) != null ? p[2] + " " : "";
+            String approx = measure.group(3) != null ? p[2] + " " : "";
             // Mayúscula tras los dos puntos (27-sep-2026, petición del titular): lo que va detrás es
             // una frase propia —«Largo interior 15,8 cm»—, no la continuación de «Talla 26».
-            return Optional.of(p[0] + " " + measure.group(1) + " : " + mayuscula(p[1]) + " " + aprox
+            return Optional.of(p[0] + " " + measure.group(1) + " : " + upperCase(p[1]) + " " + approx
                     + decimal(measure.group(4), language) + " cm");
         }
 
@@ -149,12 +149,13 @@ public final class CanonicalSize {
         // Y todo en kilos: el proveedor mezcla jin, gramos y kilos, y un 斤 son 500 g. Dejar «90-110
         // jin» en la ficha es pedirle al comprador que convierta una unidad china para saber si la
         // prenda le vale.
-        Matcher peso = SIZE_BY_WEIGHT.matcher(zh);
-        if (peso.matches() && !COMPOUND_CODE.matcher(zh).find()) {
-            Double factor = A_KILOS.get(peso.group(4));
+        Matcher measuredWeight = SIZE_BY_WEIGHT.matcher(zh);
+        if (measuredWeight.matches() && !COMPOUND_CODE.matcher(zh).find()) {
+            Double factor = A_KILOS.get(measuredWeight.group(4));
             if (factor != null) {
-                return Optional.of(peso.group(1).toUpperCase() + " - (" + kilos(peso.group(2), factor) + " - "
-                        + kilos(peso.group(3), factor) + " KG)");
+                return Optional
+                        .of(measuredWeight.group(1).toUpperCase() + " - (" + kilos(measuredWeight.group(2), factor)
+                                + " - " + kilos(measuredWeight.group(3), factor) + " KG)");
             }
         }
         return Optional.empty();
@@ -183,7 +184,7 @@ public final class CanonicalSize {
      * cuando hay parte decimal: en «20» el cero es el número.
      */
     /** La primera letra en mayúscula, respetando los idiomas que ya la traen así ({@code Innenlänge}). */
-    private static String mayuscula(String text) {
+    private static String upperCase(String text) {
         return text.isEmpty() ? text : Character.toUpperCase(text.charAt(0)) + text.substring(1);
     }
 

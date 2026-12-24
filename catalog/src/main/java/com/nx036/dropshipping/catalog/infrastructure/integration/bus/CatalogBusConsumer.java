@@ -52,14 +52,14 @@ public class CatalogBusConsumer {
     private static final long REJECTION_WAIT_SECONDS = 15;
 
     private final CatalogUseCase catalog;
-    private final CategoryRepository categoriasJpa;
+    private final CategoryRepository categoriesJpa;
     private final ProductRepository products;
     private final KafkaTemplate<String, Object> bus;
 
-    public CatalogBusConsumer(CatalogUseCase catalog, CategoryRepository categoriasJpa, ProductRepository products,
+    public CatalogBusConsumer(CatalogUseCase catalog, CategoryRepository categoriesJpa, ProductRepository products,
             @Qualifier("busKafkaTemplate") KafkaTemplate<String, Object> bus) {
         this.catalog = catalog;
-        this.categoriasJpa = categoriasJpa;
+        this.categoriesJpa = categoriesJpa;
         this.products = products;
         this.bus = bus;
     }
@@ -80,7 +80,7 @@ public class CatalogBusConsumer {
         // objeto solo hace falta el identificador.
         UUID padre = event.padre() == null
                 ? null
-                : categoriasJpa.findBySlug(event.padre()).map(CategoryEntity::getId).orElse(null);
+                : categoriesJpa.findBySlug(event.padre()).map(CategoryEntity::getId).orElse(null);
         if (event.padre() != null && padre == null) {
             // Se lanza para que el mensaje se reintente: la categoría padre puede estar aún en
             // camino. Crearla sin padre la dejaría colgando de la raíz del escaparate, y nadie se

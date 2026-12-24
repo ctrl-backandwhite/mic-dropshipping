@@ -90,16 +90,16 @@ class ProductReviewCreateTest {
         when(domain.ratingDistribution(productId)).thenReturn(new HashMap<>(Map.of(5, 1L)));
     }
 
-    private ProductReview peticion() {
+    private ProductReview request() {
         return ProductReview.builder().rating((short) 5).title("Bien").body("Muy bien").language("es").build();
     }
 
     @Test
     @DisplayName("sin fotos: nace CUSTOMER y aprobada, a nombre del perfil, y recalcula la nota")
-    void sinFotos() {
+    void withoutPhotos() {
         when(photos.save(List.of())).thenReturn(List.of());
 
-        useCase.create(productId, peticion(), userId, List.of());
+        useCase.create(productId, request(), userId, List.of());
 
         ArgumentCaptor<ProductReviewEntity> stored = ArgumentCaptor.forClass(ProductReviewEntity.class);
         verify(jpa).save(stored.capture());
@@ -121,7 +121,7 @@ class ProductReviewCreateTest {
         }
         when(photos.save(raw)).thenReturn(storedOnes);
 
-        useCase.create(productId, peticion(), userId, raw);
+        useCase.create(productId, request(), userId, raw);
 
         ArgumentCaptor<ProductReviewEntity> stored = ArgumentCaptor.forClass(ProductReviewEntity.class);
         verify(jpa).save(stored.capture());
@@ -139,7 +139,7 @@ class ProductReviewCreateTest {
     void invalidPhotoCreatesNoReview() {
         when(photos.save(any())).thenThrow(ReviewImageException.invalid("no es imagen"));
 
-        assertThatThrownBy(() -> useCase.create(productId, peticion(), userId, List.of(new byte[]{1})))
+        assertThatThrownBy(() -> useCase.create(productId, request(), userId, List.of(new byte[]{1})))
                 .isInstanceOfSatisfying(ReviewImageException.class,
                         e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
         verify(jpa, never()).save(any());
@@ -151,7 +151,7 @@ class ProductReviewCreateTest {
     void storageDown() {
         when(photos.save(any())).thenThrow(ReviewImageException.unavailable());
 
-        assertThatThrownBy(() -> useCase.create(productId, peticion(), userId, List.of(new byte[]{1})))
+        assertThatThrownBy(() -> useCase.create(productId, request(), userId, List.of(new byte[]{1})))
                 .isInstanceOfSatisfying(ReviewImageException.class,
                         e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
         verify(jpa, never()).save(any());
@@ -162,7 +162,7 @@ class ProductReviewCreateTest {
     void secondReviewFromTheSameUser() {
         when(domain.existsCustomerReview(productId, userId)).thenReturn(true);
 
-        assertThatThrownBy(() -> useCase.create(productId, peticion(), userId, List.of(new byte[]{1})))
+        assertThatThrownBy(() -> useCase.create(productId, request(), userId, List.of(new byte[]{1})))
                 .isInstanceOfSatisfying(ConflictException.class,
                         e -> assertThat(e.getCode()).isEqualTo("REVIEW_ALREADY_EXISTS"));
         // Rechazada ANTES de recodificar nada: un duplicado no cuesta CPU ni disco.
@@ -176,7 +176,7 @@ class ProductReviewCreateTest {
         // Fuera de la transacción aún no había reseña; cuando el otro POST confirma, dentro SÍ.
         when(domain.existsCustomerReview(productId, userId)).thenReturn(false, true);
 
-        assertThatThrownBy(() -> useCase.create(productId, peticion(), userId, List.of())).isInstanceOfSatisfying(
+        assertThatThrownBy(() -> useCase.create(productId, request(), userId, List.of())).isInstanceOfSatisfying(
                 ConflictException.class, e -> assertThat(e.getCode()).isEqualTo("REVIEW_ALREADY_EXISTS"));
         verify(jdbc).query(Mockito.contains("pg_advisory_xact_lock"),
                 any(org.springframework.jdbc.core.RowCallbackHandler.class), any(Object[].class));
@@ -188,7 +188,7 @@ class ProductReviewCreateTest {
     void nonexistentProduct() {
         UUID other = UUID.randomUUID();
         when(products.existsById(other)).thenReturn(false);
-        assertThatThrownBy(() -> useCase.create(other, peticion(), userId, List.of()))
+        assertThatThrownBy(() -> useCase.create(other, request(), userId, List.of()))
                 .isInstanceOf(NotFoundException.class);
         verifyNoInteractions(photos);
     }

@@ -48,13 +48,13 @@ class WelcomeExamplesServiceTest {
     @InjectMocks
     WelcomeExamplesService service;
 
-    private ProductEntity producto(String hs, String descripcion) {
+    private ProductEntity product(String hs, String description) {
         ProductEntity p = new ProductEntity();
         p.setId(UUID.randomUUID());
         p.setHsCode(hs);
         p.setCountryOfOrigin("CN");
         p.setStatus(ProductStatus.ACTIVE);
-        when(declarationGroups.describeFor(p)).thenReturn(descripcion);
+        when(declarationGroups.describeFor(p)).thenReturn(description);
         return p;
     }
 
@@ -65,10 +65,10 @@ class WelcomeExamplesServiceTest {
     @Test
     void picksTwoFromTheSameTariffLineAndOneFromAnother() {
         withoutManualSetting();
-        ProductEntity tshirt1 = producto("610990", "Knitted polyester and cotton");
-        ProductEntity tshirt2 = producto("610990", "Knitted polyester and cotton");
-        ProductEntity tshirt3 = producto("610990", "Knitted polyester and cotton");
-        ProductEntity sneaker = producto("640411", "Textile upper and rubber sole");
+        ProductEntity tshirt1 = product("610990", "Knitted polyester and cotton");
+        ProductEntity tshirt2 = product("610990", "Knitted polyester and cotton");
+        ProductEntity tshirt3 = product("610990", "Knitted polyester and cotton");
+        ProductEntity sneaker = product("640411", "Textile upper and rubber sole");
         when(productRepository.findWelcomeExampleCandidates(any(), any(Pageable.class)))
                 .thenReturn(List.of(tshirt1, tshirt2, tshirt3, sneaker));
 
@@ -88,9 +88,9 @@ class WelcomeExamplesServiceTest {
     @Test
     void thePairComesFromTheTariffLineWithMostProducts() {
         withoutManualSetting();
-        ProductEntity rare = producto("420222", "Synthetic leather");
-        ProductEntity common1 = producto("620443", "Polyester woven fabric");
-        ProductEntity common2 = producto("620443", "Polyester woven fabric");
+        ProductEntity rare = product("420222", "Synthetic leather");
+        ProductEntity common1 = product("620443", "Polyester woven fabric");
+        ProductEntity common2 = product("620443", "Polyester woven fabric");
         // El raro va primero en la lista; aun así la pareja tiene que formarse con los comunes.
         when(productRepository.findWelcomeExampleCandidates(any(), any(Pageable.class)))
                 .thenReturn(List.of(rare, common1, common2));
@@ -104,9 +104,9 @@ class WelcomeExamplesServiceTest {
 
     @Test
     void whatTheAdminPinsPrevailsOverAutomaticSelection() {
-        ProductEntity a = producto("610990", "Knitted");
-        ProductEntity b = producto("610990", "Knitted");
-        ProductEntity c = producto("640411", "Textile");
+        ProductEntity a = product("610990", "Knitted");
+        ProductEntity b = product("610990", "Knitted");
+        ProductEntity c = product("640411", "Textile");
         WelcomeExampleSettingEntity adjustment = new WelcomeExampleSettingEntity();
         adjustment.setId((short) 1);
         adjustment.setProductId1(a.getId());
@@ -127,11 +127,11 @@ class WelcomeExamplesServiceTest {
      */
     @Test
     void ifAPinnedOneBecomesUnavailableItFallsBackToAutomatic() {
-        ProductEntity a = producto("610990", "Knitted");
-        ProductEntity b = producto("610990", "Knitted");
-        ProductEntity automatic1 = producto("620443", "Woven");
-        ProductEntity automatic2 = producto("620443", "Woven");
-        ProductEntity automatic3 = producto("420222", "Leather");
+        ProductEntity a = product("610990", "Knitted");
+        ProductEntity b = product("610990", "Knitted");
+        ProductEntity automatic1 = product("620443", "Woven");
+        ProductEntity automatic2 = product("620443", "Woven");
+        ProductEntity automatic3 = product("420222", "Leather");
         WelcomeExampleSettingEntity adjustment = new WelcomeExampleSettingEntity();
         adjustment.setId((short) 1);
         adjustment.setProductId1(a.getId());
@@ -150,14 +150,14 @@ class WelcomeExamplesServiceTest {
     /** Un producto retirado tampoco vale aunque siga en la tabla: la guía solo enseña lo comprable. */
     @Test
     void aPinnedOneNoLongerActiveIsNotUsed() {
-        ProductEntity withdrawn = producto("610990", "Knitted");
+        ProductEntity withdrawn = product("610990", "Knitted");
         withdrawn.setStatus(ProductStatus.DRAFT);
         WelcomeExampleSettingEntity adjustment = new WelcomeExampleSettingEntity();
         adjustment.setId((short) 1);
         adjustment.setProductId1(withdrawn.getId());
         when(settingRepository.findById((short) 1)).thenReturn(Optional.of(adjustment));
         when(productRepository.findAllById(anyList())).thenReturn(List.of(withdrawn));
-        ProductEntity live = producto("620443", "Woven");
+        ProductEntity live = product("620443", "Woven");
         when(productRepository.findWelcomeExampleCandidates(any(), any(Pageable.class))).thenReturn(List.of(live));
 
         assertThat(service.examples()).containsExactly(live);

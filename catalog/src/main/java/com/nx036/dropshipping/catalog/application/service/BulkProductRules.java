@@ -95,7 +95,7 @@ public final class BulkProductRules {
      * imágenes: un código que no es ISO tiene que rechazar la fila antes de borrar nada, no al final.
      */
     public static void assertStockCountries(BulkProductDtoIn r) {
-        ProductCountries.normaliza(r.getStockCountries());
+        ProductCountries.normalize(r.getStockCountries());
     }
 
     /**

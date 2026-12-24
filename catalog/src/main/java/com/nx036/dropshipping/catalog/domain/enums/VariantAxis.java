@@ -54,7 +54,7 @@ public enum VariantAxis {
         this.enChino = enChino;
     }
 
-    public String canonico() {
+    public String canonical() {
         return canonical;
     }
 
@@ -65,12 +65,12 @@ public enum VariantAxis {
      * mandó el proveedor. Un término desconocido en pantalla es feo; uno traducido a ojo es un
      * error que nadie detecta.
      */
-    public static Optional<String> canonicoDe(String nameZh) {
+    public static Optional<String> canonicalOf(String nameZh) {
         if (nameZh == null || nameZh.isBlank()) {
             return Optional.empty();
         }
         String cleaned = nameZh.trim();
         return Arrays.stream(values()).filter(axis -> Arrays.stream(axis.enChino).anyMatch(cleaned::equals))
-                .map(VariantAxis::canonico).findFirst();
+                .map(VariantAxis::canonical).findFirst();
     }
 }

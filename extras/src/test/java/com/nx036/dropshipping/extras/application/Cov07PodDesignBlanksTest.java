@@ -110,10 +110,10 @@ class Cov07PodDesignBlanksTest {
 
     @Test
     void withoutTranslationItFallsBackToEnglishThenChinese() {
-        ProductEntity soloIngles = product(true, "fashion-apparel");
-        soloIngles.getTranslations().add(translation("en", "Linen shirt"));
+        ProductEntity englishOnly = product(true, "fashion-apparel");
+        englishOnly.getTranslations().add(translation("en", "Linen shirt"));
         ProductEntity withoutTranslations = product(true, "fashion-apparel");
-        when(productRepository.findAll()).thenReturn(List.of(soloIngles));
+        when(productRepository.findAll()).thenReturn(List.of(englishOnly));
         assertThat(useCase.blanks("de").get(0).getTitle()).isEqualTo("Linen shirt");
 
         when(productRepository.findAll()).thenReturn(List.of(withoutTranslations));
@@ -135,10 +135,10 @@ class Cov07PodDesignBlanksTest {
     void theCardImageIsOnlyTheOneFromOurStorage() {
         ProductEntity withCdn = product(true, "fashion-apparel");
         withCdn.getImages().add(image("http://origen/1.jpg", "http://cdn/1.jpg"));
-        ProductEntity soloOrigen = product(true, "fashion-apparel");
-        soloOrigen.getImages().add(image("http://origen/2.jpg", "  "));
+        ProductEntity sourceOnly = product(true, "fashion-apparel");
+        sourceOnly.getImages().add(image("http://origen/2.jpg", "  "));
         ProductEntity withoutImages = product(true, "fashion-apparel");
-        when(productRepository.findAll()).thenReturn(List.of(withCdn, soloOrigen, withoutImages));
+        when(productRepository.findAll()).thenReturn(List.of(withCdn, sourceOnly, withoutImages));
 
         List<PodBlankProduct> blanks = useCase.blanks("es");
 

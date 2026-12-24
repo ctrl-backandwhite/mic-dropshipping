@@ -26,10 +26,10 @@ public final class PostalCodeCheck {
             return;
         }
         String example = PostalCodeFormat.exampleFor(countryCode);
-        String pais = countryCode.trim().toUpperCase(java.util.Locale.ROOT);
+        String country = countryCode.trim().toUpperCase(java.util.Locale.ROOT);
         if (example.isEmpty()) {
-            throw new BusinessException(ErrorCode.INVALID_POSTAL_CODE_NO_EXAMPLE, pais);
+            throw new BusinessException(ErrorCode.INVALID_POSTAL_CODE_NO_EXAMPLE, country);
         }
-        throw new BusinessException(ErrorCode.INVALID_POSTAL_CODE, pais, example);
+        throw new BusinessException(ErrorCode.INVALID_POSTAL_CODE, country, example);
     }
 }

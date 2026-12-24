@@ -365,7 +365,7 @@ public class CatalogStorefrontReadService {
         boolean orderByPrice = "price_asc".equals(sort) || "price_desc".equals(sort);
         InMemoryFilters postFilters = new InMemoryFilters(promoFilter, certUp, false, null, minPrice, maxPrice,
                 priceFilter || orderByPrice);
-        Boolean verificado = verifiedFilter ? verified : null;
+        Boolean verifiedOnly = verifiedFilter ? verified : null;
 
         // TEXTO LIBRE → OpenSearch, que es el motor principal de la búsqueda: entiende la morfología de los
         // 8 idiomas (plurales, acentos, chino) y devuelve los productos ORDENADOS POR RELEVANCIA. Aquí solo
@@ -383,7 +383,8 @@ public class CatalogStorefrontReadService {
             if (relevant.isPresent()) {
                 PageResponse<ProductSummaryView> foundOnes = fromRelevantIds(withinGroup(relevant.get(), ofGroup),
                         categoryId, supplierId, shipCc, withShippingSubsidy, selfPickup, hasVideo, minRatingBd,
-                        inventoryMin, verificado, stockCountry, sort, lang, postFilters, safePage, safeSize, pageable);
+                        inventoryMin, verifiedOnly, stockCountry, sort, lang, postFilters, safePage, safeSize,
+                        pageable);
                 // Si los filtros han vaciado la pasada estricta se prueba la amplia, igual que hace el SQL con
                 // el resultado YA filtrado. Sin esto, texto + categoría salía vacío con el buscador y con
                 // resultados sin él.
@@ -391,7 +392,7 @@ public class CatalogStorefrontReadService {
                     Optional<List<UUID>> widened = productSearchService.searchWideIds(searchText, langCode);
                     if (widened.isPresent() && !widened.get().equals(relevant.get())) {
                         foundOnes = fromRelevantIds(withinGroup(widened.get(), ofGroup), categoryId, supplierId, shipCc,
-                                withShippingSubsidy, selfPickup, hasVideo, minRatingBd, inventoryMin, verificado,
+                                withShippingSubsidy, selfPickup, hasVideo, minRatingBd, inventoryMin, verifiedOnly,
                                 stockCountry, sort, lang, postFilters, safePage, safeSize, pageable);
                     }
                 }
@@ -411,7 +412,7 @@ public class CatalogStorefrontReadService {
                 log.debug("Filtro por grupo con texto '{}' sin buscador: se ignora el texto", needle);
             }
             return fromRelevantIds(ofGroup, categoryId, supplierId, shipCc, withShippingSubsidy, selfPickup, hasVideo,
-                    minRatingBd, inventoryMin, verificado, stockCountry, sort, lang, postFilters, safePage, safeSize,
+                    minRatingBd, inventoryMin, verifiedOnly, stockCountry, sort, lang, postFilters, safePage, safeSize,
                     pageable);
         }
 
@@ -429,7 +430,7 @@ public class CatalogStorefrontReadService {
             if (needle != null && sweep.isEmpty()) {
                 sweep = barre(search, true, sortSpec);
             }
-            return paginate(byDisplayPrice(tarificaYFiltra(sweep, postFilters), sort), safePage, safeSize, pageable,
+            return paginate(byDisplayPrice(priceAndFilter(sweep, postFilters), sort), safePage, safeSize, pageable,
                     lang);
         }
 
@@ -465,10 +466,10 @@ public class CatalogStorefrontReadService {
             return null;
         }
         Set<UUID> seenOnes = new LinkedHashSet<>();
-        for (ProductListFilters.DutyLine linea : dutyLines) {
-            declarationGroupRepository.findById(linea.groupId())
+        for (ProductListFilters.DutyLine line : dutyLines) {
+            declarationGroupRepository.findById(line.groupId())
                     .ifPresent(g -> seenOnes.addAll(productRepository.idsForCustomsTriple(ProductStatus.ACTIVE,
-                            g.getHs6(), g.getMaterial(), g.getUsageCode(), linea.originCountry())));
+                            g.getHs6(), g.getMaterial(), g.getUsageCode(), line.originCountry())));
         }
         return List.copyOf(seenOnes);
     }
@@ -484,7 +485,7 @@ public class CatalogStorefrontReadService {
     @SuppressWarnings("java:S107")
     private PageResponse<ProductSummaryView> fromRelevantIds(List<UUID> ids, UUID categoryId, UUID supplierId,
             String shipCc, Boolean withShippingSubsidy, Boolean selfPickup, Boolean hasVideo, BigDecimal minRatingBd,
-            Integer inventoryMin, Boolean verificado, String stockCountry, String sort, String lang,
+            Integer inventoryMin, Boolean verifiedOnly, String stockCountry, String sort, String lang,
             InMemoryFilters postFilters, int safePage, int safeSize, Pageable pageable) {
         if (ids.isEmpty()) {
             return PageResponse.from(new PageImpl<>(List.of(), pageable, 0));
@@ -495,11 +496,10 @@ public class CatalogStorefrontReadService {
         for (int from = 0; from < ids.size(); from += IDS_BATCH) {
             found.addAll(productRepository.searchStorefrontByIds(ProductStatus.ACTIVE,
                     ids.subList(from, Math.min(from + IDS_BATCH, ids.size())), categoryId, supplierId, shipCc,
-                    withShippingSubsidy, selfPickup, hasVideo, minRatingBd, inventoryMin, verificado, stockCountry));
+                    withShippingSubsidy, selfPickup, hasVideo, minRatingBd, inventoryMin, verifiedOnly, stockCountry));
         }
         List<ProductEntity> ordered = orderBy(found, ids, sort);
-        return paginate(byDisplayPrice(tarificaYFiltra(ordered, postFilters), sort), safePage, safeSize, pageable,
-                lang);
+        return paginate(byDisplayPrice(priceAndFilter(ordered, postFilters), sort), safePage, safeSize, pageable, lang);
     }
 
     /** Los aciertos del buscador que están en el grupo de arancel pedido; todos si no se pidió grupo. */
@@ -517,8 +517,8 @@ public class CatalogStorefrontReadService {
     private static List<ProductEntity> barre(BiFunction<Boolean, Pageable, Page<ProductEntity>> search, boolean widened,
             Sort order) {
         List<ProductEntity> allOnes = new ArrayList<>();
-        for (int pagina = 0; pagina * SWEEP_BATCH < MAX_SWEEP; pagina++) {
-            Page<ProductEntity> batchRun = search.apply(widened, PageRequest.of(pagina, SWEEP_BATCH, order));
+        for (int currentPage = 0; currentPage * SWEEP_BATCH < MAX_SWEEP; currentPage++) {
+            Page<ProductEntity> batchRun = search.apply(widened, PageRequest.of(currentPage, SWEEP_BATCH, order));
             allOnes.addAll(batchRun.getContent());
             if (batchRun.isLast() || batchRun.getContent().isEmpty()) {
                 break;
@@ -540,14 +540,14 @@ public class CatalogStorefrontReadService {
      * ordenando en base de datos», y eso era el defecto: hasta el 22-oct-2026 el listado ordenaba por
      * el coste y las tarjetas enseñaban otro orden.
      */
-    private static List<PricedProduct> byDisplayPrice(List<PricedProduct> tarifados, String sort) {
+    private static List<PricedProduct> byDisplayPrice(List<PricedProduct> priced, String sort) {
         if (!"price_asc".equals(sort) && !"price_desc".equals(sort)) {
-            return tarifados;
+            return priced;
         }
         Comparator<PricedProduct> byPrice = Comparator.comparing(
                 (PricedProduct t) -> t.price() == null ? null : t.price().displayAmount(),
                 Comparator.nullsLast(Comparator.naturalOrder()));
-        return tarifados.stream().sorted("price_desc".equals(sort) ? byPrice.reversed() : byPrice).toList();
+        return priced.stream().sorted("price_desc".equals(sort) ? byPrice.reversed() : byPrice).toList();
     }
 
     /**
@@ -610,7 +610,7 @@ public class CatalogStorefrontReadService {
      * medio segundo, sino en hidratarlas enteras para tirar el 99 %. El precio SI hay que calcularlo
      * para poder filtrar, pero es aritmetica sobre columnas que ya estan en el producto.
      */
-    private List<PricedProduct> tarificaYFiltra(List<ProductEntity> entities, InMemoryFilters f) {
+    private List<PricedProduct> priceAndFilter(List<ProductEntity> entities, InMemoryFilters f) {
         return entities.stream().filter(p -> f.promo() == null || f.promo().test(p))
                 .filter(p -> f.certification() == null || (p.getCertifications() != null && p.getCertifications()
                         .stream().anyMatch(c -> c != null && c.toUpperCase().contains(f.certification()))))
@@ -637,12 +637,12 @@ public class CatalogStorefrontReadService {
         int from = (int) Math.min((long) safePage * safeSize, total);
         int to = Math.min(from + safeSize, total);
         // Sin precio resuelto (no hacía falta para filtrar ni ordenar) se tarifica aquí, solo la página.
-        List<ProductSummaryView> pagina = all.subList(from, to).stream()
+        List<ProductSummaryView> currentPage = all.subList(from, to).stream()
                 .map(t -> t.price() == null
                         ? productMapper.toSummary(t.entity(), lang)
                         : productMapper.toSummary(t.entity(), lang, t.price()))
                 .toList();
-        return PageResponse.from(new PageImpl<>(pagina, pageable, total));
+        return PageResponse.from(new PageImpl<>(currentPage, pageable, total));
     }
 
     /**
@@ -697,7 +697,7 @@ public class CatalogStorefrontReadService {
         List<ProductSummaryView> all = sheets.stream().filter(sheet -> byId.containsKey(sheet.productId()))
                 .map(sheet -> productMapper.toSummary(byId.get(sheet.productId()), lang,
                         usableStoredPrice(sheet)
-                                ? pricingService.alreadySeenPrice(sheet.price(), sheet.currency(), sheet.formateado())
+                                ? pricingService.alreadySeenPrice(sheet.price(), sheet.currency(), sheet.formatted())
                                 : null))
                 .toList();
         int from = (int) Math.min((long) page * safe, all.size());
@@ -715,7 +715,7 @@ public class CatalogStorefrontReadService {
      * esa, se vuelve a calcular: en el caso normal —todas en la misma moneda— no se paga nada.
      */
     private boolean usableStoredPrice(ProductViewHistoryService.ViewedProduct sheet) {
-        return sheet.formateado() != null && sheet.currency() != null
+        return sheet.formatted() != null && sheet.currency() != null
                 && sheet.currency().equalsIgnoreCase(CurrencyHolder.get());
     }
 
@@ -824,7 +824,7 @@ public class CatalogStorefrontReadService {
             case "inventory" -> Sort.by(Sort.Direction.DESC, "inventoryCount");
             default -> Sort.by(Sort.Direction.DESC, "trendScore");
         };
-        return criterion.and(desempate(seed));
+        return criterion.and(tieBreak(seed));
     }
 
     /** Cuántas barajas distintas existen. Acotarlas es lo que deja la caché del listado utilizable. */
@@ -842,7 +842,7 @@ public class CatalogStorefrontReadService {
      * propio orden y la caché del listado —que va por clave de argumentos— no acertaría nunca; con 32 hay
      * variedad de sobra al refrescar y la caché se multiplica por un factor conocido.
      */
-    private static Sort desempate(Integer seed) {
+    private static Sort tieBreak(Integer seed) {
         if (seed == null) {
             return DESEMPATE;
         }

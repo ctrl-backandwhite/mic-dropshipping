@@ -128,16 +128,16 @@ public class VideoMirrorService {
     /** Impide que se solapen dos lotes cuando el anterior tarda más que el intervalo del barrido. */
     private final AtomicBoolean batchRunning = new AtomicBoolean(false);
 
-    private Executor orquestador() {
+    private Executor orchestrator() {
         Executor actual = orquestador;
         if (actual == null) {
             synchronized (this) {
                 actual = orquestador;
                 if (actual == null) {
-                    ExecutorService creado = Executors.newSingleThreadExecutor();
-                    ownOrchestrator = creado;
-                    orquestador = creado;
-                    actual = creado;
+                    ExecutorService created = Executors.newSingleThreadExecutor();
+                    ownOrchestrator = created;
+                    orquestador = created;
+                    actual = created;
                 }
             }
         }
@@ -200,7 +200,7 @@ public class VideoMirrorService {
         if (!batchRunning.compareAndSet(false, true)) {
             return;
         }
-        orquestador().execute(() -> {
+        orchestrator().execute(() -> {
             try {
                 mirrorPendingBatch(mirrorBatch);
             } catch (Exception e) {
@@ -290,10 +290,10 @@ public class VideoMirrorService {
         // pasó el 2-sep-2026 en preproducción, un vídeo no terminó y se pararon el despachador del
         // outbox, el espejado de imágenes y todo lo demás durante cuatro horas, sin un solo error en
         // el registro. Lo que no cabe en el plazo se cancela y se queda para el siguiente barrido.
-        Instant limite = Instant.now().plus(BATCH_TIMEOUT);
+        Instant limit = Instant.now().plus(BATCH_TIMEOUT);
         int ok = 0;
         for (Future<Boolean> t : tasks) {
-            long remaining = Duration.between(Instant.now(), limite).toMillis();
+            long remaining = Duration.between(Instant.now(), limit).toMillis();
             try {
                 if (remaining <= 0) {
                     t.cancel(true);

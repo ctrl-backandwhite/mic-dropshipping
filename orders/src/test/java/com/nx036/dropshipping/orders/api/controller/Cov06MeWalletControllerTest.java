@@ -192,9 +192,9 @@ class Cov06MeWalletControllerTest {
 
     @Test
     void topUpOptionsAreServedExactlyAsTheUseCaseComputesThem() {
-        RechargeOptions opciones = new RechargeOptions("EUR", "€", List.of());
-        when(paymentUseCase.rechargeOptions("EUR")).thenReturn(opciones);
+        RechargeOptions options = new RechargeOptions("EUR", "€", List.of());
+        when(paymentUseCase.rechargeOptions("EUR")).thenReturn(options);
 
-        assertThat(controller.rechargeOptions("EUR").getBody()).isSameAs(opciones);
+        assertThat(controller.rechargeOptions("EUR").getBody()).isSameAs(options);
     }
 }

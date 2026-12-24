@@ -56,15 +56,15 @@ class CatalogCustomsDataTest {
     ProductIndexer productIndexer;
     /** Sin bus (como en producción): cambiar el estado no marca nada para anunciar. */
     @Mock
-    org.springframework.beans.factory.ObjectProvider<com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogoBusService> busCatalogo;
+    org.springframework.beans.factory.ObjectProvider<com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogBusPublisher> catalogBus;
 
     @InjectMocks
     CatalogUseCaseImpl useCase;
 
-    private static ProductTranslationEntity traduccion(String language, String titulo) {
+    private static ProductTranslationEntity translation(String language, String title) {
         ProductTranslationEntity t = new ProductTranslationEntity();
         t.setLanguage(language);
-        t.setTitle(titulo);
+        t.setTitle(title);
         return t;
     }
 
@@ -76,7 +76,8 @@ class CatalogCustomsDataTest {
         p.setId(UUID.randomUUID());
         p.setHsCode("9102190000");
         p.setWeightGrams(300);
-        p.setTranslations(new ArrayList<>(List.of(traduccion("en", "Men's quartz watch"), traduccion("zh", "男士石英手表"))));
+        p.setTranslations(
+                new ArrayList<>(List.of(translation("en", "Men's quartz watch"), translation("zh", "男士石英手表"))));
         return p;
     }
 
@@ -190,8 +191,8 @@ class CatalogCustomsDataTest {
     /** Deja el repositorio devolviendo esos productos como única página del catálogo auditado. */
     private void setUpAudit(List<ProductEntity> products) {
         List<UUID> ids = products.stream().map(ProductEntity::getId).toList();
-        Page<UUID> pagina = new PageImpl<>(ids);
-        when(productJpaRepository.findIdsForCustomsAudit(any(), any(Pageable.class))).thenReturn(pagina);
+        Page<UUID> currentPage = new PageImpl<>(ids);
+        when(productJpaRepository.findIdsForCustomsAudit(any(), any(Pageable.class))).thenReturn(currentPage);
         when(productJpaRepository.findWithTranslationsByIds(anyList())).thenReturn(products);
         when(productJpaRepository.findWithVariantsByIds(anyList())).thenReturn(products);
     }

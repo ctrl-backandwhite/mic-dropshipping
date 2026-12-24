@@ -53,7 +53,7 @@ class UserDeviceRepositoryImplTest {
     void registersANewDevice() {
         when(jpa.findByPushToken(TOKEN)).thenReturn(Optional.empty());
 
-        UserDevice stored = repository.registra(ANA, TOKEN, "ios", null);
+        UserDevice stored = repository.register(ANA, TOKEN, "ios", null);
 
         assertThat(stored.getPushToken()).isEqualTo(TOKEN);
         assertThat(stored.getUserId()).isEqualTo(ANA);
@@ -68,7 +68,7 @@ class UserDeviceRepositoryImplTest {
     void reassignsADeviceThatChangesOwner() {
         when(jpa.findByPushToken(TOKEN)).thenReturn(Optional.of(fila(ANA, TOKEN)));
 
-        repository.registra(LUIS, TOKEN, "android", null);
+        repository.register(LUIS, TOKEN, "android", null);
 
         ArgumentCaptor<UserDeviceEntity> captor = ArgumentCaptor.forClass(UserDeviceEntity.class);
         verify(jpa).save(captor.capture());
@@ -80,7 +80,7 @@ class UserDeviceRepositoryImplTest {
     void handlesARegistrationWithoutPlatform() {
         when(jpa.findByPushToken(TOKEN)).thenReturn(Optional.empty());
 
-        UserDevice stored = repository.registra(ANA, TOKEN, "  ", null);
+        UserDevice stored = repository.register(ANA, TOKEN, "  ", null);
 
         assertThat(stored.getPlatform()).isEqualTo("UNKNOWN");
     }
@@ -91,7 +91,7 @@ class UserDeviceRepositoryImplTest {
      */
     @Test
     void unregistrationOnlyAffectsTheOneWhoAsks() {
-        repository.olvida(ANA, TOKEN);
+        repository.forget(ANA, TOKEN);
 
         verify(jpa).deleteByUser_IdAndPushToken(ANA, TOKEN);
     }
@@ -106,7 +106,7 @@ class UserDeviceRepositoryImplTest {
 
     @Test
     void removesAnUnusableToken() {
-        repository.retiraToken(TOKEN);
+        repository.removeToken(TOKEN);
 
         verify(jpa).deleteByPushToken(TOKEN);
     }
@@ -116,7 +116,7 @@ class UserDeviceRepositoryImplTest {
     void storesTheVersionReportedByTheApp() {
         when(jpa.findByPushToken(TOKEN)).thenReturn(Optional.empty());
 
-        UserDevice stored = repository.registra(ANA, TOKEN, "android", 7);
+        UserDevice stored = repository.register(ANA, TOKEN, "android", 7);
 
         assertThat(stored.getAppVersionCode()).isEqualTo(7);
     }
@@ -127,7 +127,7 @@ class UserDeviceRepositoryImplTest {
         oldOne.setAppVersionCode(6);
         when(jpa.findByPushToken(TOKEN)).thenReturn(Optional.of(oldOne));
 
-        UserDevice stored = repository.registra(ANA, TOKEN, "android", 8);
+        UserDevice stored = repository.register(ANA, TOKEN, "android", 8);
 
         assertThat(stored.getAppVersionCode()).isEqualTo(8);
     }
@@ -139,7 +139,7 @@ class UserDeviceRepositoryImplTest {
         oldOne.setAppVersionCode(6);
         when(jpa.findByPushToken(TOKEN)).thenReturn(Optional.of(oldOne));
 
-        UserDevice stored = repository.registra(ANA, TOKEN, "android", null);
+        UserDevice stored = repository.register(ANA, TOKEN, "android", null);
 
         assertThat(stored.getAppVersionCode()).isEqualTo(6);
     }
@@ -148,9 +148,9 @@ class UserDeviceRepositoryImplTest {
     void outdatedOnesCarryTheOwnerLanguage() {
         UserDeviceEntity d = fila(ANA, TOKEN);
         d.getUser().setLanguage("fr");
-        when(jpa.findDesactualizados("Android", 8)).thenReturn(List.of(d));
+        when(jpa.findOutdated("Android", 8)).thenReturn(List.of(d));
 
-        List<UserDevice> r = repository.desactualizados("Android", 8);
+        List<UserDevice> r = repository.outdated("Android", 8);
 
         assertThat(r).singleElement().satisfies(x -> {
             assertThat(x.getLanguage()).isEqualTo("fr");

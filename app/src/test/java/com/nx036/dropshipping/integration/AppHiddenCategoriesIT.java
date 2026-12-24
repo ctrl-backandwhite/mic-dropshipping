@@ -50,7 +50,7 @@ class AppHiddenCategoriesIT extends BaseIntegration {
     @BeforeEach
     void seed() {
         // La regla guarda 5 minutos el conjunto de ids ocultos y cada prueba siembra categorías con ids nuevos.
-        rule.invalida();
+        rule.invalidate();
         for (String name : cacheManager.getCacheNames()) {
             Cache cache = cacheManager.getCache(name);
             if (cache != null) {
@@ -81,34 +81,34 @@ class AppHiddenCategoriesIT extends BaseIntegration {
         // Solo la RAÍZ lleva la marca: la hija la hereda por parent_id (es lo que hace la migración v203).
         UUID lingerie = category("lenceria", null, true);
         UUID child = category("lenceria-body", lingerie, false);
-        producto(CLOTHING, "Camiseta de algodón", clothing);
-        producto(LINGERIE, "Conjunto de encaje", lingerie);
-        producto(CHILD, "Body de encaje", child);
+        product(CLOTHING, "Camiseta de algodón", clothing);
+        product(LINGERIE, "Conjunto de encaje", lingerie);
+        product(CHILD, "Body de encaje", child);
     }
 
-    private UUID category(String slug, UUID padre, boolean oculta) {
+    private UUID category(String slug, UUID padre, boolean hidden) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO category (id, slug, parent_id, name_zh, position, active, source,"
-                + " oculta_en_app) VALUES (?, ?, ?, ?, 0, true, '1688', ?)", id, slug, padre, slug, oculta);
+                + " oculta_en_app) VALUES (?, ?, ?, ?, 0, true, '1688', ?)", id, slug, padre, slug, hidden);
         jdbcTemplate.update("INSERT INTO category_translation (id, category_id, language, name)"
                 + " VALUES (gen_random_uuid(), ?, 'es', ?)", id, slug);
         return id;
     }
 
-    private void producto(String slug, String titulo, UUID category) {
+    private void product(String slug, String title, UUID category) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO product (id, slug, external_id, source, supplier_id, category_id, title_zh,"
                 + " status, base_price, currency, rating, review_count, monthly_sales, trend_score, ship_from,"
                 + " free_shipping, self_pickup, has_video, inventory_count, moq, shipping_cny, iva_cny,"
                 + " shipping_user_cny, created_at, updated_at, ingested_at) VALUES (?, ?, ?, '1688', ?, ?, ?, 'ACTIVE',"
                 + " ?, 'CNY', 4.0, 0, 10, 5, 'CN', false, false, false, 100, 1, 5, 1, 0, now(), now(), now())", id,
-                slug, "EXT-" + slug, supplier, category, titulo, new BigDecimal("10.0000"));
+                slug, "EXT-" + slug, supplier, category, title, new BigDecimal("10.0000"));
         jdbcTemplate.update(
                 "INSERT INTO product_image (id, product_id, position, role, source_url, cdn_url)"
                         + " VALUES (gen_random_uuid(), ?, 0, 'MAIN', 'https://origen.test/x.jpg', ?)",
                 id, "https://cdn.nx036.test/" + slug + ".jpg");
         jdbcTemplate.update("INSERT INTO product_translation (id, product_id, language, title, description)"
-                + " VALUES (gen_random_uuid(), ?, 'es', ?, ?)", id, titulo, titulo + " descripción");
+                + " VALUES (gen_random_uuid(), ?, 'es', ?, ?)", id, title, title + " descripción");
     }
 
     private WebTestClient.ResponseSpec get(String uri, boolean app) {
@@ -120,9 +120,10 @@ class AppHiddenCategoriesIT extends BaseIntegration {
         return get(uri, app).expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody();
     }
 
-    private static List<String> slugs(JsonNode pagina) {
+    private static List<String> slugs(JsonNode currentPage) {
         List<String> out = new ArrayList<>();
-        (pagina.has("items") ? pagina.get("items") : pagina).forEach(n -> out.add(n.get("slug").asText()));
+        (currentPage.has("items") ? currentPage.get("items") : currentPage)
+                .forEach(n -> out.add(n.get("slug").asText()));
         return out;
     }
 

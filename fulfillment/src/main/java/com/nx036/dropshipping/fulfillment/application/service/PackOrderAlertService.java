@@ -76,11 +76,11 @@ public class PackOrderAlertService {
             StringBuilder body = new StringBuilder();
             appendSection(body, lang,
                     FulfillmentMessage.SUMMARY_PENDING_HEADING.of(lang, registrationService.pendingAlertDays()),
-                    pending.stream().map(r -> line(numbers, r.getOrderId(), guias(r),
+                    pending.stream().map(r -> line(numbers, r.getOrderId(), waybills(r),
                             FulfillmentMessage.SUMMARY_DAYS_PENDING.of(lang, registrationService.daysPending(r))))
                             .toList());
-            appendSection(body, lang, FulfillmentMessage.SUMMARY_FAILED_HEADING.of(lang), failed.stream()
-                    .map(r -> line(numbers, r.getOrderId(), guias(r), r.getLastError() == null ? "" : r.getLastError()))
+            appendSection(body, lang, FulfillmentMessage.SUMMARY_FAILED_HEADING.of(lang), failed.stream().map(
+                    r -> line(numbers, r.getOrderId(), waybills(r), r.getLastError() == null ? "" : r.getLastError()))
                     .toList());
             appendSection(
                     body, lang, FulfillmentMessage.SUMMARY_AT_RISK_HEADING.of(lang), atRisk
@@ -90,10 +90,10 @@ public class PackOrderAlertService {
                                                     Duration.between(p.getReceivedAt(), Instant.now()).toDays())))
                             .toList());
             appendSection(body, lang, FulfillmentMessage.SUMMARY_INCIDENTS_HEADING.of(lang), incidents.stream()
-                    .map(r -> line(numbers, r.getOrderId(), guias(r), r.getExceptionInfo())).toList());
+                    .map(r -> line(numbers, r.getOrderId(), waybills(r), r.getExceptionInfo())).toList());
             appendSection(body, lang, FulfillmentMessage.SUMMARY_NO_REPLY_HEADING.of(lang), withoutReply
                     .stream().map(
-                            r -> line(numbers, r.getOrderId(), guias(r),
+                            r -> line(numbers, r.getOrderId(), waybills(r),
                                     FulfillmentMessage.SUMMARY_HOURS_WITHOUT_REPLY.of(lang,
                                             Duration.between(r.getCheckFailingSince(), Instant.now()).toHours())))
                     .toList());
@@ -124,7 +124,7 @@ public class PackOrderAlertService {
      * Las guías de la orden del almacén, todas y legibles. Con cada bulto de 2 kg en su propia guía, una orden
      * puede llevar varias, y avisar solo de la primera dejaba al admin buscando el resto.
      */
-    private static String guias(PackOrderRegistrationEntity r) {
+    private static String waybills(PackOrderRegistrationEntity r) {
         return r.getYtNumber() == null ? null : r.getYtNumber().replace(",", ", ");
     }
 

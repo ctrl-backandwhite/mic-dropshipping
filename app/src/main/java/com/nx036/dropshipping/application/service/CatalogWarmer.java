@@ -120,22 +120,22 @@ public class CatalogWarmer {
      * sobre la base.
      */
     @SchedulerLock(name = "precalentar-catalogo", lockAtMostFor = "PT4M", lockAtLeastFor = "PT30S")
-    public void precalienta() {
+    public void warmUp() {
         if (!active) {
             return;
         }
         long start = System.nanoTime();
         int doneOnes = 0;
-        for (String combinacion : combinaciones) {
-            String[] parts = combinacion.split(":");
+        for (String combination : combinaciones) {
+            String[] parts = combination.split(":");
             // Dos partes o TRES: el país lo añadió el precalentado del precio, que sí lo necesita para
             // dar con la clave. A este le sobra, pero una combinación con país no está mal escrita.
             if (parts.length < 2 || parts.length > 3) {
                 log.warn("::> [PRECALENTADO] Combinación mal escrita, se ignora: '{}' (se espera idioma:DIVISA:PAIS)",
-                        combinacion);
+                        combination);
                 continue;
             }
-            if (calienta(parts[0].trim(), parts[1].trim())) {
+            if (warm(parts[0].trim(), parts[1].trim())) {
                 doneOnes++;
             }
         }
@@ -181,27 +181,28 @@ public class CatalogWarmer {
             return;
         }
         Set<String> doneOnes = new HashSet<>();
-        for (String combinacion : combinaciones) {
-            String[] parts = combinacion.split(":");
+        for (String combination : combinaciones) {
+            String[] parts = combination.split(":");
             // Tres partes: idioma:DIVISA:PAIS. Con dos —el formato viejo— no se sabe para qué país
             // calentar, y calentar sin país es calentar lo que nadie lee: se salta y queda dicho.
             if (parts.length != 3) {
                 log.warn("::> [PRECALENTADO] '{}' no dice el país; el precio se calienta por divisa Y país",
-                        combinacion);
+                        combination);
                 continue;
             }
             String currency = parts[1].trim();
-            String pais = parts[2].trim();
-            if (!doneOnes.add(currency + ":" + pais)) {
+            String country = parts[2].trim();
+            if (!doneOnes.add(currency + ":" + country)) {
                 continue;
             }
             try {
                 CurrencyHolder.set(currency);
                 PricingChannelHolder.set(PriceRuleChannel.STOREFRONT);
-                PricingCountryHolder.set(pais);
+                PricingCountryHolder.set(country);
                 priceWholeCatalog();
             } catch (RuntimeException e) {
-                log.warn("::> [PRECALENTADO] No se pudo calentar el precio en {}/{}: {}", currency, pais, e.toString());
+                log.warn("::> [PRECALENTADO] No se pudo calentar el precio en {}/{}: {}", currency, country,
+                        e.toString());
             } finally {
                 CurrencyHolder.clear();
                 PricingChannelHolder.clear();
@@ -230,10 +231,10 @@ public class CatalogWarmer {
      * {@code @Cacheable} y queda guardado con la divisa, el país y el canal que se han fijado antes.
      */
     private void priceWholeCatalog() {
-        int pagina = 0;
+        int currentPage = 0;
         boolean hayMas = true;
         while (hayMas) {
-            final int current = pagina;
+            final int current = currentPage;
             Boolean next = PromotionService.inOneBatch(() -> forReading().execute(status -> {
                 Page<ProductEntity> chunk = productRepository.findByStatus(ProductStatus.ACTIVE,
                         PageRequest.of(current, PRICE_PAGE, Sort.by("id")));
@@ -242,7 +243,7 @@ public class CatalogWarmer {
                 return chunk.hasNext();
             }));
             hayMas = Boolean.TRUE.equals(next);
-            pagina++;
+            currentPage++;
         }
     }
 
@@ -253,7 +254,7 @@ public class CatalogWarmer {
         return template;
     }
 
-    private boolean calienta(String language, String currency) {
+    private boolean warm(String language, String currency) {
         try {
             // Los mismos valores que pondría el filtro de una petición real: si no coinciden, se
             // calentaría una entrada que luego nadie consulta.
@@ -271,7 +272,7 @@ public class CatalogWarmer {
             // El desalojo abre una ventana de unos segundos hasta que se rehace. No es un problema:
             // Caffeine bloquea por clave, así que a lo sumo un visitante espera lo que habría esperado
             // igualmente, y solo durante esos segundos en vez de durante tres minutos.
-            olvida(COVER, language, bySection);
+            forget(COVER, language, bySection);
             catalog.homeSections(language, bySection);
             catalog.categoriesFlat(language);
             reading.categoriesTree(language);
@@ -310,7 +311,7 @@ public class CatalogWarmer {
      * no se compone a mano: si se escribiera aquí una copia de su formato, cualquier cambio en el
      * generador dejaría el precalentado desalojando una clave que no existe, sin que nada fallara.
      */
-    private void olvida(Method method, Object... arguments) {
+    private void forget(Method method, Object... arguments) {
         Cache cache = cacheManager.getCache(CACHE_PRODUCT_LIST);
         if (cache == null) {
             return;

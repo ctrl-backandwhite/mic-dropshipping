@@ -313,7 +313,7 @@ class YunFulfillmentClientTest {
     // ---------------------------------------------------------------- consultarOrden (getConsolidationOrderByCode)
 
     /** El sobre del PDF (§7) con la orden recién creada: nada ha llegado, todo en yuanes ("RMB" en la doc). */
-    private static String envelopeDeData(String dataJson) {
+    private static String dataEnvelope(String dataJson) {
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><SOAP-ENV:Envelope"
                 + " xmlns:SOAP-ENV=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:ns1=\"http://www.example.org/Ec/\">"
                 + "<SOAP-ENV:Body><ns1:callServiceResponse><response>{\"ask\":\"Success\",\"message\":\"\",\"data\":"
@@ -334,7 +334,7 @@ class YunFulfillmentClientTest {
 
     @Test
     void queryingAnUnchangedOrderReturnsReviewNothingArrivedAndFeeSumInCny() {
-        reply = envelopeDeData(PDF_ORDER);
+        reply = dataEnvelope(PDF_ORDER);
 
         WarehouseOrderStatus e = client.queryOrder("000094251202000004");
 
@@ -351,7 +351,7 @@ class YunFulfillmentClientTest {
 
     @Test
     void warehouseDatesAreReadInChinaTimeNotUtc() {
-        reply = envelopeDeData("{\"order_status\":\"2\",\"exceptions\":[],\"arrival_details\":["
+        reply = dataEnvelope("{\"order_status\":\"2\",\"exceptions\":[],\"arrival_details\":["
                 + "{\"domestic_number\":\"SF1\",\"arrival_time\":\"2026-12-07 08:30:00\"},"
                 + "{\"domestic_number\":\"SF2\",\"arrival_time\":null}],"
                 + "\"date_packed\":\"2026-12-08 10:00:00\",\"date_outbound\":\"2026-12-09 00:30:00\",\"fee_details\":[]}");
@@ -368,7 +368,7 @@ class YunFulfillmentClientTest {
 
     @Test
     void aZeroOrBlankDateCountsAsNotArrived() {
-        reply = envelopeDeData("{\"order_status\":\"1\",\"exceptions\":[],\"arrival_details\":["
+        reply = dataEnvelope("{\"order_status\":\"1\",\"exceptions\":[],\"arrival_details\":["
                 + "{\"domestic_number\":\"SF1\",\"arrival_time\":\"0000-00-00 00:00:00\"},"
                 + "{\"domestic_number\":\"SF2\",\"arrival_time\":\"\"}],\"date_packed\":\"\",\"fee_details\":[]}");
 
@@ -380,7 +380,7 @@ class YunFulfillmentClientTest {
 
     @Test
     void incidentsAreReturnedAsReadableText() {
-        reply = envelopeDeData("{\"order_status\":\"3\",\"exceptions\":[{\"exception_type\":\"Sin pedido\","
+        reply = dataEnvelope("{\"order_status\":\"3\",\"exceptions\":[{\"exception_type\":\"Sin pedido\","
                 + "\"exception_info\":\"No coincide el nacional\"},{\"exception_type\":\"\",\"exception_info\":\"Bulto roto\"}],"
                 + "\"arrival_details\":[],\"fee_details\":[]}");
 
@@ -392,7 +392,7 @@ class YunFulfillmentClientTest {
 
     @Test
     void anUnknownStatusCodeDoesNotBreakAndLeavesTheStatusEmpty() {
-        reply = envelopeDeData("{\"order_status\":\"9\",\"exceptions\":[],\"arrival_details\":[],\"fee_details\":[]}");
+        reply = dataEnvelope("{\"order_status\":\"9\",\"exceptions\":[],\"arrival_details\":[],\"fee_details\":[]}");
 
         WarehouseOrderStatus e = client.queryOrder("X");
 

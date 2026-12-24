@@ -413,9 +413,9 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         }
         // ¿Es ESTA confirmación la que paga el pedido? Distinguirlo de "el pedido ya estaba pagado" es lo
         // que hace que un webhook repetido no vuelva a tocar la cesta.
-        boolean acabaDePagarse = order != null
+        boolean justPaid = order != null
                 && (order.getStatus() == OrderStatus.PENDING || order.getStatus() == OrderStatus.AWAITING_PAYMENT);
-        if (acabaDePagarse) {
+        if (justPaid) {
             order.setStatus(OrderStatus.PAID);
             order = orderRepository.save(order);
             stockService.deductForOrder(order);
@@ -439,7 +439,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         // confirma en su propia transacción: si se hiciera antes y algo posterior tumbara la del cobro,
         // la persona se quedaría sin pedido Y sin cesta. Y solo en la transición real, para que una
         // segunda confirmación no borre lo que haya vuelto a añadir después de comprar.
-        if (acabaDePagarse) {
+        if (justPaid) {
             clearPurchasedFromCart(order);
         }
     }
@@ -707,9 +707,9 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     }
 
     private void voidAtGateway(PaymentMethod method, String ref) {
-        boolean simulado = ref == null || ref.isBlank() || ref.startsWith(CS_MOCK) || ref.startsWith(PI_MOCK)
+        boolean simulated = ref == null || ref.isBlank() || ref.startsWith(CS_MOCK) || ref.startsWith(PI_MOCK)
                 || ref.startsWith(PAYPAL_MOCK);
-        if (simulado || method != PaymentMethod.CARD) {
+        if (simulated || method != PaymentMethod.CARD) {
             return; // PayPal no tiene anulación de una orden sin aprobar: sin capturar no se cobra nada
         }
         try {
@@ -1505,12 +1505,12 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         Payment p = paymentRepository.findByStripeIntent(intentId)
                 .flatMap(found -> paymentRepository.findByIdForUpdate(found.getId())).orElse(null);
         boolean refunded = p != null && p.getStatus() == PaymentStatus.REFUNDED;
-        boolean esDevolucion = "charge.refunded".equals(eventType);
-        if (refunded && esDevolucion) {
+        boolean isRefund = "charge.refunded".equals(eventType);
+        if (refunded && isRefund) {
             return; // la devolución la hizo la tienda
         }
         String status = String.valueOf(data.get(STATUS));
-        Object centimos = data.get(esDevolucion ? "amount_refunded" : "amount");
+        Object centimos = data.get(isRefund ? "amount_refunded" : "amount");
         String amount = stripeAmount(centimos, String.valueOf(data.get("currency")));
         String destination = affectedUsers(p);
         opsAlertService.chargeMoved(whatHappensToCharge(eventType, status) + " · " + destination + " · " + amount,
@@ -1549,10 +1549,10 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
 
     /** Stripe da los importes en la unidad mínima de la moneda: 1983 son 19,83 EUR, pero 1983 JPY son 1983. */
     private String stripeAmount(Object centimos, String currency) {
-        String codigo = currency.toUpperCase(Locale.ROOT);
+        String codeText = currency.toUpperCase(Locale.ROOT);
         return centimos instanceof Number n
-                ? BigDecimal.valueOf(n.longValue(), currencyRateService.decimalsOf(codigo)).toPlainString() + " "
-                        + codigo
+                ? BigDecimal.valueOf(n.longValue(), currencyRateService.decimalsOf(codeText)).toPlainString() + " "
+                        + codeText
                 : OrderMessage.WITHOUT_AMOUNT.forTeam();
     }
 

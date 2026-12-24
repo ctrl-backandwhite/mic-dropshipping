@@ -22,10 +22,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class CustomsDataCheckTest {
 
-    private static ProductTranslationEntity traduccion(String language, String titulo) {
+    private static ProductTranslationEntity translation(String language, String title) {
         ProductTranslationEntity t = new ProductTranslationEntity();
         t.setLanguage(language);
-        t.setTitle(titulo);
+        t.setTitle(title);
         return t;
     }
 
@@ -36,7 +36,7 @@ class CustomsDataCheckTest {
         p.setHsCode("9102190000");
         p.setWeightGrams(300);
         p.setBasePrice(new BigDecimal("12.50"));
-        p.setTranslations(List.of(traduccion("en", "Men's quartz watch"), traduccion("zh", "男士石英手表长方形表壳")));
+        p.setTranslations(List.of(translation("en", "Men's quartz watch"), translation("zh", "男士石英手表长方形表壳")));
         return p;
     }
 
@@ -59,7 +59,7 @@ class CustomsDataCheckTest {
     @DisplayName("sin traducción al inglés se señala EName")
     void withoutEnglishTranslationTheNameIsReported() {
         ProductEntity p = completeProduct();
-        p.setTranslations(List.of(traduccion("zh", "男士石英手表长方形表壳")));
+        p.setTranslations(List.of(translation("zh", "男士石英手表长方形表壳")));
 
         assertThat(CustomsDataCheck.missingOf(p)).containsExactly(CustomsField.ENGLISH_NAME);
     }
@@ -72,7 +72,7 @@ class CustomsDataCheckTest {
         ProductEntity p = completeProduct();
         p.setTitleZh("Reloj de pulsera para hombre");
         p.setTranslations(
-                List.of(traduccion("en", "Men's quartz watch"), traduccion("zh", "Reloj de pulsera para hombre")));
+                List.of(translation("en", "Men's quartz watch"), translation("zh", "Reloj de pulsera para hombre")));
 
         assertThat(CustomsDataCheck.missingOf(p)).containsExactly(CustomsField.CHINESE_NAME);
     }

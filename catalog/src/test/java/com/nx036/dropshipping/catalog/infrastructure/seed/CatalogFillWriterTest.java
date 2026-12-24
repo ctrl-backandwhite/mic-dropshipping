@@ -2,7 +2,7 @@ package com.nx036.dropshipping.catalog.infrastructure.seed;
 
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.IngestProductRequest;
 import com.nx036.dropshipping.catalog.application.usecase.CatalogUseCase;
-import com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogoBusService;
+import com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogBusPublisher;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
@@ -49,7 +49,7 @@ class CatalogFillWriterTest {
      * colaboradores que se le nombran, y el que falta llega como null.
      */
     @Mock
-    private ObjectProvider<CatalogoBusService> busCatalogo;
+    private ObjectProvider<CatalogBusPublisher> catalogBus;
 
     @InjectMocks
     private CatalogFillWriter writer;

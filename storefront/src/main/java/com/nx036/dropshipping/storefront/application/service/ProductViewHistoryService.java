@@ -62,7 +62,7 @@ public class ProductViewHistoryService {
      * <p>Puede venir a nulo en las visitas anteriores al 4-sep-2026, que se anotaron sin precio; para esas
      * el listado vuelve al cálculo de siempre.
      */
-    public record ViewedProduct(UUID productId, BigDecimal price, String currency, String formateado) {
+    public record ViewedProduct(UUID productId, BigDecimal price, String currency, String formatted) {
     }
 
     /**
@@ -81,7 +81,7 @@ public class ProductViewHistoryService {
         // del navegador: un importe que viajara desde el cliente lo podría poner cualquiera.
         VisitPrice price = productSheetPrice(productId);
         viewRepository.registerVisit(userId, productId, Instant.now(), price.amount(), price.currency(),
-                price.formateado());
+                price.formatted());
         // La ficha recién vista empuja fuera a la más antigua en cuanto se pasa del tope. Se poda aquí y
         // no en un barrido nocturno porque el historial se lee justo después de escribirlo —el usuario
         // vuelve a su página desde la propia ficha— y con la poda diferida vería una lista más larga de
@@ -118,7 +118,7 @@ public class ProductViewHistoryService {
         }
     }
 
-    private record VisitPrice(BigDecimal amount, String currency, String formateado) {
+    private record VisitPrice(BigDecimal amount, String currency, String formatted) {
         static final VisitPrice NO_PRICE = new VisitPrice(null, null, null);
     }
 
@@ -129,8 +129,8 @@ public class ProductViewHistoryService {
      */
     @Transactional
     public int purgeExpired() {
-        Instant limite = Instant.now().minus(RETENCION);
-        int deleted = viewRepository.deleteByViewedAtBefore(limite);
+        Instant limit = Instant.now().minus(RETENCION);
+        int deleted = viewRepository.deleteByViewedAtBefore(limit);
         if (deleted > 0) {
             log.info("Historial de visitas: {} filas purgadas por superar los {} días de retención", deleted,
                     RETENCION.toDays());

@@ -68,44 +68,44 @@ class CartSuggestionsIT extends BaseIntegration {
                 + " max_weight_grams, volumetric_divisor, min_billable_grams, max_length_mm, max_width_mm,"
                 + " max_height_mm, single_parcel_only, active, created_by) VALUES (gen_random_uuid(), 'YUNEXPRESS',"
                 + " 'THPHR', '*', 2000, 8000, 0, 0, 0, 0, false, true, 'it')");
-        enLaCesta = producto("en-la-cesta", 70, "NONE", 1, "ACTIVE");
-        beanie = producto("gorro", 30, "NONE", 1, "ACTIVE");
-        withSizes = producto("con-tallas", 40, "NONE", 1, "ACTIVE");
+        enLaCesta = product("en-la-cesta", 70, "NONE", 1, "ACTIVE");
+        beanie = product("gorro", 30, "NONE", 1, "ACTIVE");
+        withSizes = product("con-tallas", 40, "NONE", 1, "ACTIVE");
         variant(withSizes, 40);
         variant(withSizes, 90);
-        producto("no-cabe", 1950, "NONE", 1, "ACTIVE");
-        producto("con-pila", 20, "BUTTON_CELL", 1, "ACTIVE");
-        producto("de-dos-en-dos", 25, "NONE", 2, "ACTIVE");
-        producto("retirado", 25, "NONE", 1, "PAUSED");
+        product("no-cabe", 1950, "NONE", 1, "ACTIVE");
+        product("con-pila", 20, "BUTTON_CELL", 1, "ACTIVE");
+        product("de-dos-en-dos", 25, "NONE", 2, "ACTIVE");
+        product("retirado", 25, "NONE", 1, "PAUSED");
 
         when(fulfillment.name()).thenReturn("YUNEXPRESS");
         when(fulfillment.isSupported(anyString())).thenReturn(true);
-        when(fulfillment.pesoFacturable(any(), any(), any()))
+        when(fulfillment.billableWeight(any(), any(), any()))
                 .thenAnswer(i -> i.getArgument(0, ParcelSpec.class).weightGrams());
         when(fulfillment.quote(anyString(), any())).thenAnswer(i -> {
-            int centavos = 300 + i.getArgument(1, ParcelSpec.class).weightGrams();
-            return new ShippingQuote(true, COUNTRY, centavos, "Standard Shipping", "Standard Shipping", 5, 8, "EU",
-                    List.of(new ShippingOption("THPHR", "Global general", centavos, 6, 10)));
+            int cents = 300 + i.getArgument(1, ParcelSpec.class).weightGrams();
+            return new ShippingQuote(true, COUNTRY, cents, "Standard Shipping", "Standard Shipping", 5, 8, "EU",
+                    List.of(new ShippingOption("THPHR", "Global general", cents, 6, 10)));
         });
     }
 
     @Test
     @DisplayName("dice lo que pesa el paquete, lo que cabe y lo que se paga de envío")
     void saysHowFullThePackageIs() {
-        JsonNode packageBox = suggest(linea(enLaCesta, 1)).get("parcel");
+        JsonNode packageBox = suggest(line(enLaCesta, 1)).get("parcel");
 
         assertThat(packageBox.get("weightGrams").asInt()).isEqualTo(70);
         assertThat(packageBox.get("parcels").asInt()).isEqualTo(1);
         assertThat(packageBox.get("freeGrams").asInt()).isEqualTo(1930);
         assertThat(packageBox.get("capacityGrams").asInt()).isEqualTo(2000);
         assertThat(packageBox.get("freeShipping").asBoolean()).isFalse();
-        assertThat(figures(packageBox.get("shippingFormatted"))).isEqualTo(quoted(linea(enLaCesta, 1))).isEqualTo(370);
+        assertThat(figures(packageBox.get("shippingFormatted"))).isEqualTo(quoted(line(enLaCesta, 1))).isEqualTo(370);
     }
 
     @Test
     @DisplayName("solo sugiere lo que está a la venta, cabe, va suelto y no lleva batería")
     void onlySuggestsWhatCanBeAdded() {
-        JsonNode suggestions = suggest(linea(enLaCesta, 1)).get("items");
+        JsonNode suggestions = suggest(line(enLaCesta, 1)).get("items");
 
         assertThat(suggestions).extracting(s -> UUID.fromString(s.get("id").asString()))
                 .containsExactlyInAnyOrder(beanie, withSizes);
@@ -114,15 +114,15 @@ class CartSuggestionsIT extends BaseIntegration {
     @Test
     @DisplayName("lo que dice que sube el envío es lo que sube el pago al añadirlo")
     void whatIsPromisedIsWhatCheckoutQuotes() {
-        int antes = quoted(linea(enLaCesta, 1));
+        int antes = quoted(line(enLaCesta, 1));
 
-        for (JsonNode s : suggest(linea(enLaCesta, 1)).get("items")) {
+        for (JsonNode s : suggest(line(enLaCesta, 1)).get("items")) {
             UUID id = UUID.fromString(s.get("id").asString());
             assertThat(s.get("shippingEffect").asString()).isEqualTo("SUBE");
             assertThat(figures(s.get("shippingDeltaFormatted"))).isPositive();
             if (id.equals(beanie)) {
                 assertThat(figures(s.get("shippingDeltaFormatted")))
-                        .isEqualTo(quoted(linea(enLaCesta, 1), linea(beanie, 1)) - antes).isEqualTo(30);
+                        .isEqualTo(quoted(line(enLaCesta, 1), line(beanie, 1)) - antes).isEqualTo(30);
             } else {
                 // Con tallas manda la que más pesa: elegir otra solo puede salir más barato que lo prometido.
                 assertThat(s.get("weightGrams").asInt()).isEqualTo(90);
@@ -145,38 +145,38 @@ class CartSuggestionsIT extends BaseIntegration {
                     List.of(new ShippingOption("THPHR", "Global general", 300 + grams, 6, 10)));
         }).when(fulfillment).quote(anyString(), any());
 
-        assertThat(suggest(linea(enLaCesta, 1)).get("items")).extracting(s -> UUID.fromString(s.get("id").asString()))
+        assertThat(suggest(line(enLaCesta, 1)).get("items")).extracting(s -> UUID.fromString(s.get("id").asString()))
                 .containsExactly(withSizes);
     }
 
     @Test
     @DisplayName("sin sesión no responde: cada petición recalcula el pago varias veces")
     void requiresSession() {
-        client.post().uri(SUGGESTIONS).contentType(MediaType.APPLICATION_JSON).bodyValue(body(linea(enLaCesta, 1)))
+        client.post().uri(SUGGESTIONS).contentType(MediaType.APPLICATION_JSON).bodyValue(body(line(enLaCesta, 1)))
                 .exchange().expectStatus().isUnauthorized();
     }
 
     /* ---------- Peticiones ---------- */
 
-    private static String linea(UUID product, int quantity) {
+    private static String line(UUID product, int quantity) {
         return "{\"productId\":\"" + product + "\",\"quantity\":" + quantity + "}";
     }
 
-    private static String body(String... lineas) {
-        return "{\"lang\":\"es\",\"country\":\"" + COUNTRY + "\",\"items\":[" + String.join(",", lineas) + "]}";
+    private static String body(String... lines) {
+        return "{\"lang\":\"es\",\"country\":\"" + COUNTRY + "\",\"items\":[" + String.join(",", lines) + "]}";
     }
 
-    private JsonNode suggest(String... lineas) {
-        return request(SUGGESTIONS, lineas);
+    private JsonNode suggest(String... lines) {
+        return request(SUGGESTIONS, lines);
     }
 
-    private int quoted(String... lineas) {
-        return request(QUOTE, lineas).get("amountUsdCents").asInt();
+    private int quoted(String... lines) {
+        return request(QUOTE, lines).get("amountUsdCents").asInt();
     }
 
-    private JsonNode request(String path, String... lineas) {
+    private JsonNode request(String path, String... lines) {
         WebTestClient.ResponseSpec reply = client.post().uri(path).header(HttpHeaders.AUTHORIZATION, bearer(token))
-                .header("X-Currency", "USD").contentType(MediaType.APPLICATION_JSON).bodyValue(body(lineas)).exchange()
+                .header("X-Currency", "USD").contentType(MediaType.APPLICATION_JSON).bodyValue(body(lines)).exchange()
                 .expectStatus().isOk();
         return JSON.readTree(reply.expectBody(String.class).returnResult().getResponseBody());
     }
@@ -188,13 +188,13 @@ class CartSuggestionsIT extends BaseIntegration {
 
     /* ---------- Siembra ---------- */
 
-    private UUID producto(String slug, int grams, String bateria, int moq, String status) {
+    private UUID product(String slug, int grams, String battery, int moq, String status) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update(
                 "INSERT INTO product (id, slug, external_id, source, title_zh, status, moq, base_price, currency,"
                         + " shipping_cny, iva_cny, weight_grams, hs_code, battery_type, created_at, updated_at)"
                         + " VALUES (?, ?, ?, 'TEST', ?, ?, ?, 10.0000, 'USD', 0, 0, ?, '691200', ?, now(), now())",
-                id, slug, "ext-" + slug, slug, status, moq, grams, bateria);
+                id, slug, "ext-" + slug, slug, status, moq, grams, battery);
         jdbcTemplate.update(
                 "INSERT INTO product_image (id, product_id, position, role, source_url, cdn_url)"
                         + " VALUES (gen_random_uuid(), ?, 0, 'MAIN', ?, ?)",

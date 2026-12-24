@@ -43,18 +43,18 @@ public class WarehouseServiceSettingService {
     /** Avisa a las demás réplicas, que tienen su propia copia del importe y su propia caché de precio. */
     private final PriceInvalidation invalidation;
 
-    private volatile Leido readNotice;
+    private volatile CachedRead readNotice;
 
     /** Los dos importes globales, en CNY por unidad. */
     public record Amounts(BigDecimal etiquetadoCny, BigDecimal reempaquetadoCny) {
     }
 
-    private record Leido(Amounts amounts, long nanos) {
+    private record CachedRead(Amounts amounts, long nanos) {
     }
 
     /** Los importes globales vigentes. Sin fila (no debería pasar: la migración la siembra) valen cero. */
     public Amounts amountsCny() {
-        Leido actual = readNotice;
+        CachedRead actual = readNotice;
         long now = System.nanoTime();
         if (actual != null && now - actual.nanos() < VALIDITY_NANOS) {
             return actual.amounts();
@@ -62,7 +62,7 @@ public class WarehouseServiceSettingService {
         Amounts frescos = repository.findById(WarehouseServiceSettingEntity.ID_UNICO)
                 .map(e -> new Amounts(e.getLabelingCny(), e.getRepackagingCny()))
                 .orElseGet(() -> new Amounts(BigDecimal.ZERO, BigDecimal.ZERO));
-        readNotice = new Leido(frescos, now);
+        readNotice = new CachedRead(frescos, now);
         return frescos;
     }
 
@@ -81,18 +81,18 @@ public class WarehouseServiceSettingService {
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
             @CacheEvict(value = CACHE_HOME_SECTIONS, allEntries = true)})
-    public Amounts update(BigDecimal etiquetadoCny, BigDecimal reempaquetadoCny) {
+    public Amounts update(BigDecimal labelingCny, BigDecimal repackagingCny) {
         WarehouseServiceSettingEntity fila = repository.findById(WarehouseServiceSettingEntity.ID_UNICO)
                 .orElseGet(WarehouseServiceSettingEntity::new);
-        fila.setLabelingCny(etiquetadoCny);
-        fila.setRepackagingCny(reempaquetadoCny);
+        fila.setLabelingCny(labelingCny);
+        fila.setRepackagingCny(repackagingCny);
         fila.setUpdatedAt(Instant.now());
         repository.save(fila);
-        Amounts newOnes = new Amounts(etiquetadoCny, reempaquetadoCny);
-        readNotice = new Leido(newOnes, System.nanoTime());
+        Amounts newOnes = new Amounts(labelingCny, repackagingCny);
+        readNotice = new CachedRead(newOnes, System.nanoTime());
         invalidation.publishAfterCommit();
-        log.info("::> [PRICING] Servicios de almacén globales: etiquetado={} CNY, reempaquetado={} CNY", etiquetadoCny,
-                reempaquetadoCny);
+        log.info("::> [PRICING] Servicios de almacén globales: etiquetado={} CNY, reempaquetado={} CNY", labelingCny,
+                repackagingCny);
         return newOnes;
     }
 }

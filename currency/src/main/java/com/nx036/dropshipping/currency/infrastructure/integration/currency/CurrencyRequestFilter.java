@@ -51,11 +51,11 @@ public class CurrencyRequestFilter extends OncePerRequestFilter {
      * pedía por cabecera. Validar aquí deja el importe y su etiqueta siempre en la misma moneda, que es
      * lo único que el cliente puede interpretar sin equivocarse.
      */
-    private String acceptableCurrency(String codigo) {
-        if (codigo == null || codigo.isBlank()) {
+    private String acceptableCurrency(String codeText) {
+        if (codeText == null || codeText.isBlank()) {
             return null;
         }
-        return currencyRateService.find(codigo).filter(CurrencyRateEntity::isActive).map(CurrencyRateEntity::getCode)
+        return currencyRateService.find(codeText).filter(CurrencyRateEntity::isActive).map(CurrencyRateEntity::getCode)
                 .orElse(null);
     }
 }

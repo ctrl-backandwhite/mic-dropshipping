@@ -233,7 +233,7 @@ class PriceTierMatchesChargedPriceTest {
     /* ======= El tramo por cantidad, APLICADO de verdad (23-sep-2026) ======= */
 
     /** La escalera del producto de esta prueba: 5,38 la unidad, 4,842 a partir de diez (un 10 % menos). */
-    private static List<ProductPriceTierEntity> escalera() {
+    private static List<ProductPriceTierEntity> ladder() {
         return List.of(ProductPriceTierEntity.builder().minQty(1).maxQty(9).unitPrice(COSTE_CNY).build(),
                 ProductPriceTierEntity.builder().minQty(10).unitPrice(new BigDecimal("4.842")).build());
     }
@@ -268,8 +268,8 @@ class PriceTierMatchesChargedPriceTest {
     void fromTenUnitsTheTierPriceIsCharged() {
         exchangeRateAndMarginForAnyAmount();
 
-        PricedAmount one = pricingService.priceFor(product, null, 1, escalera());
-        PricedAmount ten = pricingService.priceFor(product, null, 10, escalera());
+        PricedAmount one = pricingService.priceFor(product, null, 1, ladder());
+        PricedAmount ten = pricingService.priceFor(product, null, 10, ladder());
 
         assertThat(ten.displayAmount()).isLessThan(one.displayAmount());
     }
@@ -277,7 +277,7 @@ class PriceTierMatchesChargedPriceTest {
     /** Por debajo del primer escalon no hay descuento: se paga el precio de siempre. */
     @Test
     void withASingleUnitThePriceDoesNotMove() {
-        PricedAmount withTiers = pricingService.priceFor(product, null, 1, escalera());
+        PricedAmount withTiers = pricingService.priceFor(product, null, 1, ladder());
         PricedAmount withoutTiers = pricingService.priceFor(product, null);
 
         assertThat(withTiers.displayAmount()).isEqualByComparingTo(withoutTiers.displayAmount());
@@ -307,7 +307,7 @@ class PriceTierMatchesChargedPriceTest {
         cara.setPrice(new BigDecimal("10.76"));
         cara.setActive(true);
 
-        pricingService.priceFor(product, cara, 10, escalera());
+        pricingService.priceFor(product, cara, 10, ladder());
 
         // La base tarificada es el 90 % de SU precio (9,684), no los 4,842 del tramo.
         ArgumentCaptor<BigDecimal> base = ArgumentCaptor.forClass(BigDecimal.class);

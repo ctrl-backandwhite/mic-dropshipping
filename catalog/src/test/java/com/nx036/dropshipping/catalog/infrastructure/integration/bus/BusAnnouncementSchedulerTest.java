@@ -57,11 +57,11 @@ class BusAnnouncementSchedulerTest {
     @Mock
     ProductRepository productRepository;
     @Mock
-    CatalogoBusService bus;
+    CatalogBusPublisher bus;
     @Mock
     CatalogUseCase catalogUseCase;
     @Mock
-    ObjectProvider<CatalogoBusService> proveedorDelBus;
+    ObjectProvider<CatalogBusPublisher> proveedorDelBus;
     @Mock
     PlatformTransactionManager gestorDeTransacciones;
 
@@ -92,7 +92,7 @@ class BusAnnouncementSchedulerTest {
      */
     @Test
     void aCertifiedProductGoesOutWithItsCategoryFirst() {
-        ProductEntity p = pendiente(true);
+        ProductEntity p = pending(true);
         CategoryEntity category = new CategoryEntity();
         category.setSlug("moda-camisetas");
         p.setCategory(category);
@@ -113,7 +113,7 @@ class BusAnnouncementSchedulerTest {
      */
     @Test
     void aDecertifiedProductIsAnnouncedAsWithdrawn() {
-        ProductEntity p = pendiente(false);
+        ProductEntity p = pending(false);
         whenSearchingPending(p);
 
         assertThat(scheduler.announceBatch()).isEqualTo(1);
@@ -130,8 +130,8 @@ class BusAnnouncementSchedulerTest {
      */
     @Test
     void theEventGoesOutWithTheStateAtPublishTime() {
-        ProductEntity enLaCola = pendiente(true);
-        ProductEntity alreadyDecertified = pendiente(false);
+        ProductEntity enLaCola = pending(true);
+        ProductEntity alreadyDecertified = pending(false);
         alreadyDecertified.setId(enLaCola.getId());
         when(productRepository.findTop50ByBusStatusOrderByUpdatedAtAsc(BusAnnouncementStatus.PENDIENTE))
                 .thenReturn(List.of(enLaCola));
@@ -146,7 +146,7 @@ class BusAnnouncementSchedulerTest {
     /** Lo borraron entre el barrido y la publicación: no hay nada que contar y tampoco es un fallo. */
     @Test
     void aProductDeletedMeanwhileDoesNotBlowUpTheBatch() {
-        ProductEntity p = pendiente(true);
+        ProductEntity p = pending(true);
         when(productRepository.findTop50ByBusStatusOrderByUpdatedAtAsc(BusAnnouncementStatus.PENDIENTE))
                 .thenReturn(List.of(p));
         when(productRepository.findById(p.getId())).thenReturn(Optional.empty());
@@ -168,7 +168,7 @@ class BusAnnouncementSchedulerTest {
      */
     @Test
     void aVerifiedProductWithoutHsCodeIsNotAnnouncedAndKeepsReason() {
-        ProductEntity p = pendiente(true);
+        ProductEntity p = pending(true);
         p.setHsCode(null);
         whenSearchingPending(p);
 
@@ -186,7 +186,7 @@ class BusAnnouncementSchedulerTest {
     /** Un producto sin peso en producto NI en variantes tampoco sale: es lo que la guía exige. */
     @Test
     void aProductWithoutWeightIsNotAnnounced() {
-        ProductEntity p = pendiente(true);
+        ProductEntity p = pending(true);
         p.setWeightGrams(null);
         p.setPackageWeightGrams(null);
         whenSearchingPending(p);
@@ -201,7 +201,7 @@ class BusAnnouncementSchedulerTest {
     /** La puerta no frena lo que sale como retirada: retirar un producto defectuoso debe poder hacerse siempre. */
     @Test
     void withdrawingADecertifiedProductRequiresNoCustomsData() {
-        ProductEntity p = pendiente(false);
+        ProductEntity p = pending(false);
         p.setHsCode(null);
         whenSearchingPending(p);
 
@@ -218,9 +218,9 @@ class BusAnnouncementSchedulerTest {
      */
     @Test
     void aVerifiedButPausedProductIsAnnouncedAsWithdrawn() {
-        ProductEntity paused = pendiente(true);
+        ProductEntity paused = pending(true);
         paused.setStatus(ProductStatus.PAUSED);
-        ProductEntity archived = pendiente(true);
+        ProductEntity archived = pending(true);
         archived.setStatus(ProductStatus.ARCHIVED);
         when(productRepository.findTop50ByBusStatusOrderByUpdatedAtAsc(BusAnnouncementStatus.PENDIENTE))
                 .thenReturn(List.of(paused, archived));
@@ -243,7 +243,7 @@ class BusAnnouncementSchedulerTest {
      */
     @Test
     void aFailureRecordsTheReasonAndKeepsTheProductQueued() {
-        ProductEntity p = pendiente(true);
+        ProductEntity p = pending(true);
         whenSearchingPending(p);
         when(catalogUseCase.exportProduct(p.getId())).thenThrow(new IllegalStateException("el bus no responde"));
 
@@ -262,7 +262,7 @@ class BusAnnouncementSchedulerTest {
      */
     @Test
     void afterExhaustingAttemptsTheProductIsGivenUp() {
-        ProductEntity p = pendiente(true);
+        ProductEntity p = pending(true);
         p.setBusAttempts(4); // con este intento llega a 5, el tope
         whenSearchingPending(p);
         when(catalogUseCase.exportProduct(p.getId())).thenThrow(new IllegalStateException("categoría inexistente"));
@@ -275,8 +275,8 @@ class BusAnnouncementSchedulerTest {
     /** Un producto que falla no puede llevarse por delante a los demás del lote. */
     @Test
     void aFailingProductDoesNotStopTheRest() {
-        ProductEntity bad = pendiente(true);
-        ProductEntity bueno = pendiente(true);
+        ProductEntity bad = pending(true);
+        ProductEntity bueno = pending(true);
         when(productRepository.findTop50ByBusStatusOrderByUpdatedAtAsc(BusAnnouncementStatus.PENDIENTE))
                 .thenReturn(List.of(bad, bueno));
         when(productRepository.findById(bad.getId())).thenReturn(Optional.of(bad));
@@ -293,7 +293,7 @@ class BusAnnouncementSchedulerTest {
     /** Si la base tampoco deja anotar el fallo, el barrido aguanta: el producto sigue en la cola. */
     @Test
     void ifEvenTheFailureCannotBeRecordedTheSweepSurvives() {
-        ProductEntity p = pendiente(true);
+        ProductEntity p = pending(true);
         whenSearchingPending(p);
         when(catalogUseCase.exportProduct(p.getId())).thenThrow(new IllegalStateException("roto"));
         doThrow(new IllegalStateException("base caída")).when(productRepository).recordAnnouncementFailure(any(),
@@ -305,7 +305,7 @@ class BusAnnouncementSchedulerTest {
     /** El motivo se guarda para enseñarlo en el panel: una traza entera no cabe ahí. */
     @Test
     void theReasonIsTrimmedToFitThePanel() {
-        ProductEntity p = pendiente(true);
+        ProductEntity p = pending(true);
         whenSearchingPending(p);
         when(catalogUseCase.exportProduct(p.getId())).thenThrow(new IllegalStateException("x".repeat(2000)));
 
@@ -329,7 +329,7 @@ class BusAnnouncementSchedulerTest {
     void theBatchDoesNotRunOnTheSchedulerThread() {
         AtomicInteger requests = new AtomicInteger();
         scheduler.orquestador = task -> requests.incrementAndGet(); // se encarga y NO se ejecuta
-        whenSearchingPending(pendiente(true));
+        whenSearchingPending(pending(true));
 
         scheduler.announcePending();
 
@@ -393,7 +393,7 @@ class BusAnnouncementSchedulerTest {
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
     }
 
-    private static ProductEntity pendiente(boolean certified) {
+    private static ProductEntity pending(boolean certified) {
         ProductEntity p = new ProductEntity();
         p.setId(UUID.randomUUID());
         p.setExternalId("1688-" + UUID.randomUUID());

@@ -68,9 +68,9 @@ class TrackingAdminEndpointsTest {
                 "marca", true, "OPEN", null, null, null, null);
         when(incidents.page("4PX", "OPEN", 1, 10)).thenReturn(new PageImpl<>(List.of(fila)));
 
-        PageResponse<IncidentView> pagina = inbox.list(1, 10, "4PX", "OPEN").getBody();
+        PageResponse<IncidentView> currentPage = inbox.list(1, 10, "4PX", "OPEN").getBody();
 
-        assertThat(pagina.items()).containsExactly(fila);
+        assertThat(currentPage.items()).containsExactly(fila);
     }
 
     @Test

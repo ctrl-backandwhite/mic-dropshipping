@@ -6,7 +6,7 @@ import com.nx036.dropshipping.common.application.service.PageSizeLimit;
 import com.nx036.dropshipping.common.domain.enums.ReportMessage;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.fulfillment.api.AdminOrderApi;
-import com.nx036.dropshipping.fulfillment.application.service.AdminOrderCanalService;
+import com.nx036.dropshipping.fulfillment.application.service.AdminOrderChannelService;
 import com.nx036.dropshipping.orders.api.controller.ShippingQuoteController;
 import com.nx036.dropshipping.orders.api.dto.in.AdminCreateOrderDtoIn;
 import com.nx036.dropshipping.orders.api.dto.in.AdminImportOrdersDtoIn;
@@ -55,7 +55,7 @@ public class AdminOrderController implements AdminOrderApi {
     private final PartnerOrderDtoMapper partnerOrderDtoMapper;
     private final OrderIndexer orderIndexer;
     /** El canal de cada pedido, calculado con la misma función que cotiza y emite. */
-    private final AdminOrderCanalService orderChannel;
+    private final AdminOrderChannelService orderChannel;
     /** Si el pedido se llegó a cobrar: sin cobro no hay factura. */
     private final OrderChargeService orderChargeService;
 
@@ -67,10 +67,10 @@ public class AdminOrderController implements AdminOrderApi {
         // Ausente = no filtres; true = solo los pedidos con el canal sin anotar o no admisible; false = solo
         // los que sí lo tienen en regla. Los dos últimos se resuelven en el servidor.
         OrderUseCase.OrderPage p = canalProblema == null
-                ? orderUseCase.pageAdminOrders(status, q, dates, page, PageSizeLimit.acota(size))
+                ? orderUseCase.pageAdminOrders(status, q, dates, page, PageSizeLimit.clamp(size))
                 : orderUseCase.pageAdminOrders(status, q, dates,
                         order -> orderChannel.hasChannelProblem(order) == canalProblema, page,
-                        PageSizeLimit.acota(size));
+                        PageSizeLimit.clamp(size));
         List<AdminOrderRowDtoOut> items = withItsChannel(p.items(), adminOrderMapper.toRows(p.items()));
         PageRequest pageable = PageRequest.of(Math.max(0, p.page()), Math.max(1, p.size()));
         return ResponseEntity.ok(PageResponse.from(new PageImpl<>(items, pageable, p.total())));
@@ -98,8 +98,8 @@ public class AdminOrderController implements AdminOrderApi {
     private List<AdminOrderRowDtoOut> withItsChannel(List<Order> orders, List<AdminOrderRowDtoOut> rows) {
         List<AdminOrderRowDtoOut> out = new ArrayList<>(rows.size());
         for (int i = 0; i < rows.size(); i++) {
-            AdminOrderCanalService.OrderChannel canal = orderChannel.de(orders.get(i));
-            out.add(rows.get(i).toBuilder().canalAdmisible(canal.admissible()).canalMotivo(canal.reason()).build());
+            AdminOrderChannelService.OrderChannel channel = orderChannel.de(orders.get(i));
+            out.add(rows.get(i).toBuilder().canalAdmisible(channel.admissible()).canalMotivo(channel.reason()).build());
         }
         return out;
     }
@@ -107,7 +107,7 @@ public class AdminOrderController implements AdminOrderApi {
     @Override
     public ResponseEntity<AdminOrderDetailDtoOut> detail(UUID id, String lang) {
         Order order = orderUseCase.getAdminOrderDetail(id, lang);
-        AdminOrderCanalService.OrderChannel canal = orderChannel.de(order);
+        AdminOrderChannelService.OrderChannel channel = orderChannel.de(order);
         List<AdminOrderShipmentDtoOut> parcels = orderChannel.parcelsOf(order).stream()
                 .map(b -> AdminOrderShipmentDtoOut.builder().sequenceNo(b.sequenceNo()).carrier(b.carrier())
                         .productCode(b.productCode()).trackingNumber(b.trackingNumber())
@@ -117,9 +117,9 @@ public class AdminOrderController implements AdminOrderApi {
         return ResponseEntity.ok(adminOrderMapper.toDetail(order).toBuilder()
                 .shippingCarrierName(order.getShippingCarrier() == null
                         ? null
-                        : ShippingQuoteController.CarrierName.visibleDe(order.getShippingCarrier()))
-                .shippingLineType(canal.lineType()).canalAdmisible(canal.admissible()).canalMotivo(canal.reason())
-                .canalDetalle(canal.detail()).shipments(parcels)
+                        : ShippingQuoteController.CarrierName.visibleOf(order.getShippingCarrier()))
+                .shippingLineType(channel.lineType()).canalAdmisible(channel.admissible()).canalMotivo(channel.reason())
+                .canalDetalle(channel.detail()).shipments(parcels)
                 .invoiceAvailable(orderChargeService.invoiceAvailable(id, order.getStatus())).build());
     }
 

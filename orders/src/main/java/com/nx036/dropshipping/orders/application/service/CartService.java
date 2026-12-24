@@ -87,18 +87,18 @@ public class CartService {
      * <p>Solo se pregunta por los productos a los que les falta, y en UNA consulta para todos. Una cesta
      * de quince líneas no puede costar quince viajes a la base de datos para pintar una pantalla.
      */
-    private List<CartItemDto> withMissingPhoto(List<CartItemDto> lineas) {
-        List<UUID> withoutPhoto = lineas.stream().filter(l -> blank(l.image())).map(CartItemDto::productId).distinct()
+    private List<CartItemDto> withMissingPhoto(List<CartItemDto> lines) {
+        List<UUID> withoutPhoto = lines.stream().filter(l -> blank(l.image())).map(CartItemDto::productId).distinct()
                 .toList();
         if (withoutPhoto.isEmpty()) {
-            return lineas;
+            return lines;
         }
 
         Map<UUID, String> photos = photosOf(withoutPhoto);
-        List<CartItemDto> output = new ArrayList<>(lineas.size());
-        for (CartItemDto linea : lineas) {
-            String photo = blank(linea.image()) ? photos.get(linea.productId()) : linea.image();
-            output.add(blank(photo) ? linea : linea.withImage(photo));
+        List<CartItemDto> output = new ArrayList<>(lines.size());
+        for (CartItemDto line : lines) {
+            String photo = blank(line.image()) ? photos.get(line.productId()) : line.image();
+            output.add(blank(photo) ? line : line.withImage(photo));
         }
         return output;
     }
@@ -107,7 +107,7 @@ public class CartService {
     private Map<UUID, String> photosOf(List<UUID> productIds) {
         Map<UUID, ProductImageEntity> chosenOnes = new HashMap<>();
         for (ProductImageEntity image : productImageRepository.findByProductIdInOrderByPositionAsc(productIds)) {
-            if (esVideo(image) || blank(direccionDe(image))) {
+            if (esVideo(image) || blank(addressOf(image))) {
                 continue;
             }
             UUID product = image.getProduct().getId();
@@ -118,7 +118,7 @@ public class CartService {
         }
 
         Map<UUID, String> photos = new HashMap<>();
-        chosenOnes.forEach((product, image) -> photos.put(product, direccionDe(image)));
+        chosenOnes.forEach((product, image) -> photos.put(product, addressOf(image)));
         return photos;
     }
 
@@ -128,7 +128,7 @@ public class CartService {
      * <p>El orden importa: la del proveedor apunta a un servidor ajeno que bloquea las peticiones desde
      * otros dominios, así que servirla es enseñar una imagen rota con otro nombre.
      */
-    private static String direccionDe(ProductImageEntity image) {
+    private static String addressOf(ProductImageEntity image) {
         return blank(image.getCdnUrl()) ? image.getSourceUrl() : image.getCdnUrl();
     }
 
@@ -224,17 +224,17 @@ public class CartService {
         // El pedido mínimo es del PRODUCTO, sumando sus variantes (19-dic-2026): 1 Dorado + 1 Negro cumplen un mínimo
         // de 2. Aquí cada línea solo tiene suelo de 1; el mínimo lo exige el alta del pedido y el checkout avisa.
         int moq = Math.max(1, product.getMoq());
-        CartItemEntity linea = repo.findByUserIdAndProductIdAndVariantId(userId, dto.productId(), dto.variantId())
+        CartItemEntity line = repo.findByUserIdAndProductIdAndVariantId(userId, dto.productId(), dto.variantId())
                 .orElseGet(() -> CartItemEntity.builder().userId(userId).productId(dto.productId())
                         .variantId(dto.variantId()).quantity(0).build());
-        int pedida = Math.max(1, dto.quantity());
+        int requested = Math.max(1, dto.quantity());
         // La suma se hace en long a propósito: el merge NO valida el cuerpo campo a campo y una cantidad
         // enorme desbordaría el int, dando una cantidad negativa (el desbordamiento de cantidad ya provocó
         // un cobro incorrecto en el checkout). Con long, el tope de abajo recorta antes de volver a int.
-        long deseada = addUp ? (long) linea.getQuantity() + pedida : pedida;
-        linea.setQuantity((int) Math.min(MAX_QTY, Math.max(1, deseada)));
-        applySnapshot(linea, dto, moq);
-        repo.save(linea);
+        long wanted = addUp ? (long) line.getQuantity() + requested : requested;
+        line.setQuantity((int) Math.min(MAX_QTY, Math.max(1, wanted)));
+        applySnapshot(line, dto, moq);
+        repo.save(line);
     }
 
     /**
@@ -242,7 +242,7 @@ public class CartService {
      * MOQ es la excepción: se devuelve el del CATÁLOGO, no el que mandó el cliente, para que el selector
      * de unidades de la web y el de la app enseñen el mismo mínimo real aunque uno tenga la ficha vieja.
      */
-    private void applySnapshot(CartItemEntity entity, CartItemDto dto, int moqCatalogo) {
+    private void applySnapshot(CartItemEntity entity, CartItemDto dto, int catalogMoq) {
         entity.setSku(dto.sku());
         entity.setSlug(dto.slug());
         entity.setTitle(dto.title());
@@ -255,7 +255,7 @@ public class CartService {
         entity.setVariantLabel(dto.variantLabel());
         entity.setUnitPriceSource(dto.unitPriceSource());
         entity.setSourceCurrency(dto.sourceCurrency());
-        entity.setMoq(moqCatalogo);
+        entity.setMoq(catalogMoq);
         entity.setUnitPriceDisplay(dto.unitPriceDisplay());
         entity.setDisplayCurrency(dto.displayCurrency());
         entity.setDisplaySymbol(dto.displaySymbol());

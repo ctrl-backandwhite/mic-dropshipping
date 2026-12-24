@@ -129,14 +129,14 @@ class Cov10AffiliateSearchServiceTest {
     @Test
     void theIdComesFromSourceAndIfNotStoredFromTheDocumentId() {
         UUID withSource = UUID.randomUUID();
-        UUID soloDocId = UUID.randomUUID();
+        UUID docIdOnly = UUID.randomUUID();
         reply.set("{\"hits\":{\"total\":{\"value\":2},\"hits\":[" + "{\"_id\":\"otro\",\"_source\":{\"id\":\""
-                + withSource + "\"}}," + "{\"_id\":\"" + soloDocId + "\",\"_source\":{}}]}}");
+                + withSource + "\"}}," + "{\"_id\":\"" + docIdOnly + "\",\"_source\":{}}]}}");
 
         Optional<IdPage> page = service.pageIds(null, null, 0, 25);
 
         assertThat(page).isPresent();
-        assertThat(page.get().ids()).containsExactly(withSource, soloDocId);
+        assertThat(page.get().ids()).containsExactly(withSource, docIdOnly);
         assertThat(page.get().total()).isEqualTo(2);
     }
 

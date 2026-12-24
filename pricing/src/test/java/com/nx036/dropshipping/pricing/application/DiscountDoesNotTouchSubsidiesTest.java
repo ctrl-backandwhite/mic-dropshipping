@@ -75,7 +75,7 @@ class DiscountDoesNotTouchSubsidiesTest {
     @Test
     @DisplayName("la rebaja se calcula sobre el precio base y deja las bolsas intactas")
     void theDiscountDoesNotTouchThePots() {
-        ProductEntity p = producto(new BigDecimal("10.00"), new BigDecimal("4.00"), new BigDecimal("3.00"));
+        ProductEntity p = product(new BigDecimal("10.00"), new BigDecimal("4.00"), new BigDecimal("3.00"));
 
         PricedAmount price = pricingService.priceFor(p);
 
@@ -93,7 +93,7 @@ class DiscountDoesNotTouchSubsidiesTest {
     @Test
     @DisplayName("sin la regla se regalarían 2,10 de las bolsas en cada venta")
     void whatWouldHaveBeenLost() {
-        ProductEntity p = producto(new BigDecimal("10.00"), new BigDecimal("4.00"), new BigDecimal("3.00"));
+        ProductEntity p = product(new BigDecimal("10.00"), new BigDecimal("4.00"), new BigDecimal("3.00"));
 
         PricedAmount price = pricingService.priceFor(p);
 
@@ -107,14 +107,14 @@ class DiscountDoesNotTouchSubsidiesTest {
     void withoutPotsNothingChanges() {
         // EL control de no-regresión: la regla nueva no puede mover el precio de los productos que no
         // llevan bolsa, que son la inmensa mayoría del catálogo.
-        ProductEntity p = producto(new BigDecimal("10.00"), BigDecimal.ZERO, BigDecimal.ZERO);
+        ProductEntity p = product(new BigDecimal("10.00"), BigDecimal.ZERO, BigDecimal.ZERO);
 
         PricedAmount price = pricingService.priceFor(p);
 
         assertThat(price.displayAmount()).isEqualByComparingTo("10.50");
     }
 
-    private static ProductEntity producto(BigDecimal coste, BigDecimal shippingSubsidy, BigDecimal dutySubsidy) {
+    private static ProductEntity product(BigDecimal coste, BigDecimal shippingSubsidy, BigDecimal dutySubsidy) {
         ProductEntity p = ProductEntity.builder().source("1688").externalId("X").basePrice(coste).currency("CNY")
                 .internalMarginPct(new BigDecimal("50")).surchargePct(BigDecimal.ZERO).shippingUserCny(shippingSubsidy)
                 .dutyUserEur(dutySubsidy).build();

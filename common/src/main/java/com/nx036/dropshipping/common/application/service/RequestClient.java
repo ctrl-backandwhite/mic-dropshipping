@@ -8,7 +8,7 @@ import com.nx036.dropshipping.common.infrastructure.integration.payment.PaymentC
  * peticiones y {@code PaymentClientFilter} lo deja en {@link PaymentClientHolder}; sin cabecera es la web.
  *
  * <p>La usan las categorías ocultas en la app y las promociones por canal. Cualquier caché cuya respuesta dependa de
- * ello debe llevar {@link #clave()} en su clave: si no, la web serviría lo de la app o al revés.
+ * ello debe llevar {@link #key()} en su clave: si no, la web serviría lo de la app o al revés.
  */
 public final class RequestClient {
 
@@ -20,7 +20,7 @@ public final class RequestClient {
     }
 
     /** {@code app} o {@code web}, para las claves de caché. */
-    public static String clave() {
+    public static String key() {
         return esApp() ? "app" : "web";
     }
 }

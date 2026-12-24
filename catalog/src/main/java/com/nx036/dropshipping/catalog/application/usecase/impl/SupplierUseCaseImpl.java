@@ -62,8 +62,8 @@ public class SupplierUseCaseImpl implements SupplierUseCase {
 
     @Override
     @Transactional(readOnly = true)
-    public SupplierPage pageAdmin(String q, String country, Boolean verified, int page, int pedidas) {
-        int size = PageSizeLimit.acota(pedidas);
+    public SupplierPage pageAdmin(String q, String country, Boolean verified, int page, int requested) {
+        int size = PageSizeLimit.clamp(requested);
         // Primario: OpenSearch (índice `suppliers`, orden createdAt desc, productCount embebido).
         Optional<SupplierSearchService.IndexedPage> idx = supplierSearchService.pageFromIndex(q, country, verified,
                 page, size);

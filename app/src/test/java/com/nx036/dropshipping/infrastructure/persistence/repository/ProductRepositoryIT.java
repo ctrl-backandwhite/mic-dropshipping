@@ -582,15 +582,15 @@ class ProductRepositoryIT extends PersistenceITBase {
      */
     @Test
     void searchByIds_filtersVerifiedAndTreatsNullVideoAsNoVideo() {
-        ProductEntity verificado = baseProduct("verificado", "VER-1").verified(true).hasVideo(true).build();
+        ProductEntity verifiedOnly = baseProduct("verificado", "VER-1").verified(true).hasVideo(true).build();
         ProductEntity unverified = baseProduct("sin-verificar", "VER-2").verified(false).hasVideo(null).build();
-        repo.save(verificado);
+        repo.save(verifiedOnly);
         repo.save(unverified);
-        mirroredImage(verificado);
+        mirroredImage(verifiedOnly);
         mirroredImage(unverified);
         em.flush();
         em.clear();
-        List<UUID> ids = List.of(verificado.getId(), unverified.getId());
+        List<UUID> ids = List.of(verifiedOnly.getId(), unverified.getId());
 
         List<String> onlyUnverified = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null, null,
                 null, null, null, null, false, null).stream().map(ProductEntity::getSlug).toList();
@@ -605,9 +605,9 @@ class ProductRepositoryIT extends PersistenceITBase {
     }
 
     /** Guarda un producto con su traducción (título + descripción) en el idioma dado. */
-    private ProductEntity withTranslation(ProductEntity p, String lang, String titulo, String descripcion) {
-        ProductTranslationEntity t = ProductTranslationEntity.builder().product(p).language(lang).title(titulo)
-                .description(descripcion).build();
+    private ProductEntity withTranslation(ProductEntity p, String lang, String title, String description) {
+        ProductTranslationEntity t = ProductTranslationEntity.builder().product(p).language(lang).title(title)
+                .description(description).build();
         p.getTranslations().add(t);
         return repo.save(p);
     }

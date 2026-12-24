@@ -240,12 +240,12 @@ public class PayPalGateway implements PaymentGateway {
         return String.valueOf(order != null ? order : child(resource, "id"));
     }
 
-    private static Object child(Object padre, Object clave) {
+    private static Object child(Object padre, Object key) {
         if (padre instanceof Map<?, ?> map) {
-            return map.get(clave);
+            return map.get(key);
         }
-        if (padre instanceof List<?> lista && clave instanceof Integer i && i < lista.size()) {
-            return lista.get(i);
+        if (padre instanceof List<?> list && key instanceof Integer i && i < list.size()) {
+            return list.get(i);
         }
         return null;
     }

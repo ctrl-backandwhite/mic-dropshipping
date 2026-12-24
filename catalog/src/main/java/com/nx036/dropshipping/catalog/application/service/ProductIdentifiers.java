@@ -57,8 +57,8 @@ public final class ProductIdentifiers {
         String mpid = null;
         String nspid = null;
         if (externalId != null) {
-            mpid = compone(SHOP_PREFIX, externalId, variant == null ? null : variant.getExternalId());
-            nspid = compone(origenDe(product.getSource()), externalId,
+            mpid = compose(SHOP_PREFIX, externalId, variant == null ? null : variant.getExternalId());
+            nspid = compose(originOf(product.getSource()), externalId,
                     variant == null ? null : variant.getSupplierSkuId());
         }
         return new Ids(mpid, nspid, variant == null ? null : isValidGtin(variant.getBarcode()));
@@ -73,19 +73,19 @@ public final class ProductIdentifiers {
         if (barcode == null) {
             return null;
         }
-        String codigo = barcode.trim();
-        int n = codigo.length();
-        if ((n != 8 && n != 12 && n != 13 && n != 14) || !codigo.chars().allMatch(c -> c >= '0' && c <= '9')
-                || isPlaceholder(codigo)) {
+        String codeText = barcode.trim();
+        int n = codeText.length();
+        if ((n != 8 && n != 12 && n != 13 && n != 14) || !codeText.chars().allMatch(c -> c >= '0' && c <= '9')
+                || isPlaceholder(codeText)) {
             return null;
         }
         int sum = 0;
         // De derecha a izquierda, sin contar el dígito de control: pesos 3, 1, 3, 1…
-        for (int i = n - 2, peso = 3; i >= 0; i--, peso = 4 - peso) {
-            sum += (codigo.charAt(i) - '0') * peso;
+        for (int i = n - 2, measuredWeight = 3; i >= 0; i--, measuredWeight = 4 - measuredWeight) {
+            sum += (codeText.charAt(i) - '0') * measuredWeight;
         }
         int control = (10 - sum % 10) % 10;
-        return control == codigo.charAt(n - 1) - '0' ? codigo : null;
+        return control == codeText.charAt(n - 1) - '0' ? codeText : null;
     }
 
     /**
@@ -98,20 +98,20 @@ public final class ProductIdentifiers {
 
     /** Longitud que ocuparía el campo con este valor añadido a los que ya hay (comas incluidas). */
     public static int joinedLength(List<String> values) {
-        String unidos = une(values);
-        return unidos == null ? 0 : unidos.length();
+        String joined = une(values);
+        return joined == null ? 0 : joined.length();
     }
 
-    private static String origenDe(String source) {
+    private static String originOf(String source) {
         if (source == null || source.isBlank() || DEFAULT_ORIGIN.equals(source.trim())) {
             return DEFAULT_ORIGIN;
         }
-        String cleaned = saneaAscii(source).toUpperCase(Locale.ROOT);
+        String cleaned = sanitizeAscii(source).toUpperCase(Locale.ROOT);
         return cleaned.isEmpty() ? DEFAULT_ORIGIN : cleaned;
     }
 
     /** {@code <prefijo>-<base>[-<extra>]}, recortado a 70; la pieza extra de relleno se omite. */
-    private static String compone(String prefix, String base, String extra) {
+    private static String compose(String prefix, String base, String extra) {
         String cleanExtra = cleanPiece(extra);
         String valor = prefix + "-" + base + (cleanExtra == null ? "" : "-" + cleanExtra);
         return valor.length() > MAX_VALOR ? valor.substring(0, MAX_VALOR) : valor;
@@ -122,12 +122,12 @@ public final class ProductIdentifiers {
         if (valor == null) {
             return null;
         }
-        String cleaned = saneaAscii(valor);
+        String cleaned = sanitizeAscii(valor);
         return cleaned.isEmpty() || isPlaceholder(cleaned) ? null : cleaned;
     }
 
     /** Quita acentos y descarta todo lo que no sea {@code [A-Za-z0-9._-]}. */
-    private static String saneaAscii(String valor) {
+    private static String sanitizeAscii(String valor) {
         String withoutAccents = Normalizer.normalize(valor.trim(), Normalizer.Form.NFD);
         StringBuilder sb = new StringBuilder(withoutAccents.length());
         for (int i = 0; i < withoutAccents.length(); i++) {

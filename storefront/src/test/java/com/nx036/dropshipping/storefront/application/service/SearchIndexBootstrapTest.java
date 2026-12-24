@@ -127,7 +127,7 @@ class SearchIndexBootstrapTest {
 
         bootstrap.reindexWhenIndexIsNew();
 
-        assertThat(avisos()).anyMatch(m -> m.contains("INCOMPLETO"));
+        assertThat(warnings()).anyMatch(m -> m.contains("INCOMPLETO"));
         verify(reindexRunner).completeAsync();
         // Rellena, pero NO reconstruye: reconstruir purga, y con varias réplicas todas purgarían a la
         // vez dejando el buscador vacío mientras compiten.
@@ -162,7 +162,7 @@ class SearchIndexBootstrapTest {
 
         bootstrap.reindexWhenIndexIsNew();
 
-        assertThat(avisos()).isEmpty();
+        assertThat(warnings()).isEmpty();
         verify(reindexRunner, never()).completeAsync();
     }
 
@@ -178,7 +178,7 @@ class SearchIndexBootstrapTest {
 
         bootstrap.reindexWhenIndexIsNew();
 
-        assertThat(avisos()).isEmpty();
+        assertThat(warnings()).isEmpty();
         verify(reindexRunner, never()).completeAsync();
         verify(productRepository, never()).count();
     }
@@ -193,11 +193,11 @@ class SearchIndexBootstrapTest {
 
         bootstrap.reindexWhenIndexIsNew();
 
-        assertThat(avisos()).isEmpty();
+        assertThat(warnings()).isEmpty();
         verify(reindexRunner, never()).completeAsync();
     }
 
-    private List<String> avisos() {
+    private List<String> warnings() {
         return recorder.list.stream().filter(e -> e.getLevel() == Level.WARN).map(ILoggingEvent::getFormattedMessage)
                 .toList();
     }

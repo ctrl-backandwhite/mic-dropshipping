@@ -63,7 +63,7 @@ class FullJourneyOverBusIT extends BaseIntegration {
     @Autowired
     private CatalogUseCase catalog;
     @Autowired
-    private CategoryRepository categorias;
+    private CategoryRepository categories;
     @Autowired
     private ProductRepository products;
     @Autowired
@@ -127,7 +127,7 @@ class FullJourneyOverBusIT extends BaseIntegration {
         // Serializa y deserializa EXACTAMENTE como lo hace el bus: texto plano.
         String message = BUS.writeValueAsString(CertifiedProduct.de(sheet));
 
-        new CatalogBusConsumer(catalog, categorias, products, busMock).receiveProduct(message);
+        new CatalogBusConsumer(catalog, categories, products, busMock).receiveProduct(message);
 
         // ── producto ──
         Map<String, Object> p = jdbcTemplate.queryForMap("SELECT p.*, c.slug AS categoria FROM product p "
@@ -166,12 +166,12 @@ class FullJourneyOverBusIT extends BaseIntegration {
         assertThat(red.get("id")).isEqualTo(previousVariantId);
 
         // ── lo que nació en destino sobrevive ──
-        assertThat(cuenta("product_review", "source = 'CUSTOMER'")).isEqualTo(1);
+        assertThat(count("product_review", "source = 'CUSTOMER'")).isEqualTo(1);
         // Y la foto de esa reseña de comprador sigue ahí: recibir el producto no la borra.
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM product_review_image WHERE cdn_url = "
                 + "'https://img.test/media/ab/foto-de-comprador.webp'", Integer.class)).isEqualTo(1);
-        assertThat(cuenta("shop_product_listing", "1=1")).isEqualTo(1);
-        assertThat(cuenta("trend_signal", "1=1")).isEqualTo(1);
+        assertThat(count("shop_product_listing", "1=1")).isEqualTo(1);
+        assertThat(count("trend_signal", "1=1")).isEqualTo(1);
         // Las reseñas del proveedor se rehacen con las del mensaje (la vieja se va, la de origen llega).
         assertThat(jdbcTemplate.queryForList(
                 "SELECT body FROM product_review WHERE product_id = ? " + "AND source = 'SUPPLIER'", String.class,
@@ -187,13 +187,13 @@ class FullJourneyOverBusIT extends BaseIntegration {
         String message = BUS.writeValueAsString(CertifiedProduct.de(sheet));
         when(busMock.send(anyString(), anyString(), any())).thenReturn(CompletableFuture.completedFuture(null));
 
-        new CatalogBusConsumer(catalog, categorias, products, busMock).receiveProduct(message);
+        new CatalogBusConsumer(catalog, categories, products, busMock).receiveProduct(message);
 
         verify(busMock).send(eq("catalogo.descartes"), eq(EXTERNAL_ID), any());
         // El rechazo va a descartes (el KafkaTemplate del bus es un simulacro) y el producto sigue como estaba.
         assertThat(jdbcTemplate.queryForObject("SELECT hs_code FROM product WHERE id = ?", String.class,
                 destinationProduct)).isEqualTo("111111");
-        assertThat(cuenta("product_review", "source = 'SUPPLIER'")).isEqualTo(1);
+        assertThat(count("product_review", "source = 'SUPPLIER'")).isEqualTo(1);
     }
 
     @Test
@@ -203,7 +203,7 @@ class FullJourneyOverBusIT extends BaseIntegration {
         origen.getCategory().setSlug("no-existe");
         BulkProductDtoIn sheet = exporter.toBulk(origen, List.of(), List.of(), List.of(), List.of());
         String message = BUS.writeValueAsString(CertifiedProduct.de(sheet));
-        CatalogBusConsumer consumer = new CatalogBusConsumer(catalog, categorias, products, busMock);
+        CatalogBusConsumer consumer = new CatalogBusConsumer(catalog, categories, products, busMock);
 
         assertThatThrownBy(() -> consumer.receiveProduct(message)).isInstanceOf(IllegalStateException.class);
     }
@@ -243,12 +243,12 @@ class FullJourneyOverBusIT extends BaseIntegration {
     }
 
     private static ProductVariantEntity preVariant(ProductEntity p, String color, String sizeValue, String sku,
-            int peso, boolean active) {
+            int measuredWeight, boolean active) {
         Map<String, String> opts = new LinkedHashMap<>();
         opts.put("Color", color);
         opts.put("Talla", sizeValue);
         return ProductVariantEntity.builder().product(p).externalId(sku).sku(sku).price(new BigDecimal("12.50"))
-                .stock(3).weightGrams(peso).options(opts).active(active).build();
+                .stock(3).weightGrams(measuredWeight).options(opts).active(active).build();
     }
 
     private static ProductReviewEntity sourceReview(ProductEntity p) {
@@ -269,15 +269,15 @@ class FullJourneyOverBusIT extends BaseIntegration {
         return r;
     }
 
-    private static BulkVariant variant(String sku, String color, String sizeValue, Integer peso, boolean active,
-            int stock) {
+    private static BulkVariant variant(String sku, String color, String sizeValue, Integer measuredWeight,
+            boolean active, int stock) {
         BulkVariant v = new BulkVariant();
         v.setSku(sku);
         Map<String, String> opts = new LinkedHashMap<>();
         opts.put("Color", color);
         opts.put("Talla", sizeValue);
         v.setOptionValues(opts);
-        v.setWeightGrams(peso);
+        v.setWeightGrams(measuredWeight);
         v.setPrice(new BigDecimal("12.50"));
         v.setStock(stock);
         v.setActive(active);
@@ -289,7 +289,7 @@ class FullJourneyOverBusIT extends BaseIntegration {
                 .orElseThrow(() -> new AssertionError("falta la variante " + color + ": " + variants));
     }
 
-    private int cuenta(String tabla, String condition) {
+    private int count(String tabla, String condition) {
         return jdbcTemplate.queryForObject("SELECT count(*) FROM " + tabla + " WHERE product_id = ? AND " + condition,
                 Integer.class, destinationProduct);
     }

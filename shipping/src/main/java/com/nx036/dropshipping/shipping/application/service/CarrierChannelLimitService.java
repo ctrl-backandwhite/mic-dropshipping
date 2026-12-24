@@ -93,7 +93,7 @@ public class CarrierChannelLimitService {
          * valor por defecto: cobrarle al cliente un volumétrico que el transportista no aplica es
          * encarecer el envío por un dato que dice justo lo contrario.
          */
-        public boolean aplicaVolumetrico() {
+        public boolean appliesVolumetric() {
             return volumetricDivisor > 0;
         }
 
@@ -121,32 +121,33 @@ public class CarrierChannelLimitService {
     @Transactional(readOnly = true)
     public ChannelLimit resolve(String carrier, String channelCode, String countryCode) {
         String requestedCarrier = normalize(carrier);
-        String canal = normalize(channelCode);
-        String pais = normalize(countryCode);
-        if (canal.isEmpty()) {
+        String channel = normalize(channelCode);
+        String country = normalize(countryCode);
+        if (channel.isEmpty()) {
             // Sin canal no hay fila que buscar, y entonces el transportista tampoco pinta nada: se cae a
             // la configuración global. Es el caso de quien pregunta antes del checkout.
-            return global(canal, pais);
+            return global(channel, country);
         }
-        if (!pais.isEmpty()) {
-            Optional<CarrierChannelLimitEntity> exact = isActiveEntry(requestedCarrier, canal, pais);
+        if (!country.isEmpty()) {
+            Optional<CarrierChannelLimitEntity> exact = isActiveEntry(requestedCarrier, channel, country);
             if (exact.isPresent()) {
                 return from(exact.get(), Origen.EXACTA);
             }
         }
-        Optional<CarrierChannelLimitEntity> byDefault = isActiveEntry(requestedCarrier, canal, ANY_COUNTRY);
+        Optional<CarrierChannelLimitEntity> byDefault = isActiveEntry(requestedCarrier, channel, ANY_COUNTRY);
         if (byDefault.isPresent()) {
             return from(byDefault.get(), Origen.CANAL);
         }
         // Ni excepción ni valor por defecto: el canal no está sembrado. Es el caso del sandbox.
-        log.debug("Sin límites sembrados para el canal {} de {} ({}): se usa la configuración global", canal,
-                requestedCarrier, pais);
-        return global(canal, pais);
+        log.debug("Sin límites sembrados para el canal {} de {} ({}): se usa la configuración global", channel,
+                requestedCarrier, country);
+        return global(channel, country);
     }
 
     /** La fila, si existe y está activa. Desactivarla es volver al escalón siguiente sin perder el dato. */
-    private Optional<CarrierChannelLimitEntity> isActiveEntry(String carrier, String canal, String pais) {
-        return repository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(carrier, canal, pais)
+    private Optional<CarrierChannelLimitEntity> isActiveEntry(String carrier, String channel, String country) {
+        return repository
+                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(carrier, channel, country)
                 .filter(CarrierChannelLimitEntity::isActive);
     }
 
@@ -161,8 +162,8 @@ public class CarrierChannelLimitService {
      * El comportamiento anterior a esta tabla: el escalar de configuración. Sin medidas máximas y sin
      * mínimo facturable, porque de esos dos no había dato ninguno y no se inventa.
      */
-    private ChannelLimit global(String canal, String pais) {
-        return new ChannelLimit(canal, pais, Math.max(0, maxParcelWeightGramsGlobal),
+    private ChannelLimit global(String channel, String country) {
+        return new ChannelLimit(channel, country, Math.max(0, maxParcelWeightGramsGlobal),
                 Math.max(0, volumetricDivisorGlobal), 0, 0, 0, 0, false, Origen.GLOBAL);
     }
 
@@ -190,14 +191,15 @@ public class CarrierChannelLimitService {
     @Transactional
     public CarrierChannelLimitEntity upsert(CarrierChannelLimitEntity input) {
         String requestedCarrier = normalize(input.getCarrier());
-        String canal = normalize(input.getChannelCode());
-        String pais = normalize(input.getCountryCode());
+        String channel = normalize(input.getChannelCode());
+        String country = normalize(input.getCountryCode());
         CarrierChannelLimitEntity e = repository
-                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(requestedCarrier, canal, pais)
+                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(requestedCarrier, channel,
+                        country)
                 .orElseGet(CarrierChannelLimitEntity::new);
         e.setCarrier(requestedCarrier);
-        e.setChannelCode(canal);
-        e.setCountryCode(pais);
+        e.setChannelCode(channel);
+        e.setCountryCode(country);
         // Negativos a cero: un tope negativo no significa nada y «0 = sin límite» ya es el neutro.
         e.setMaxWeightGrams(Math.max(0, input.getMaxWeightGrams()));
         e.setVolumetricDivisor(Math.max(0, input.getVolumetricDivisor()));

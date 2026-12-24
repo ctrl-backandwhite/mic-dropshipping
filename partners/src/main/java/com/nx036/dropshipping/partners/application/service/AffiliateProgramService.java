@@ -633,7 +633,7 @@ public class AffiliateProgramService implements ReferralProgram {
         if (comm.getPayoutId() == null) {
             return;
         }
-        payoutRepo.bloquea(comm.getPayoutId()).ifPresent(payout -> {
+        payoutRepo.lock(comm.getPayoutId()).ifPresent(payout -> {
             payout.setAmountCents(Math.max(0, payout.getAmountCents() - comm.getAmountCents()));
             payout.setCommissionCount(Math.max(0, payout.getCommissionCount() - 1));
             payoutRepo.save(payout);
@@ -709,7 +709,7 @@ public class AffiliateProgramService implements ReferralProgram {
         }
         AffiliateEntity affiliate = affiliateRepo.findByUser_Id(userId)
                 .orElseThrow(() -> new NotFoundException(PartnerErrorCode.AFFILIATE_NOT_FOUND));
-        affiliateRepo.bloquea(affiliate.getId());
+        affiliateRepo.lock(affiliate.getId());
         if ("BANK".equals(m) && (affiliate.getBankIban() == null || affiliate.getBankHolder() == null)) {
             throw new BusinessException(ErrorCode.PAYOUT_DETAILS_MISSING)
                     .because("Configura tus datos bancarios primero");
@@ -788,7 +788,7 @@ public class AffiliateProgramService implements ReferralProgram {
      */
     private AffiliatePayoutEntity executePayout(UUID payoutId, UUID adminUserId, String reference) {
         // La fila bloqueada y releída: dos aprobaciones a la vez abonaban dos veces las mismas comisiones.
-        AffiliatePayoutEntity payout = payoutRepo.bloquea(payoutId)
+        AffiliatePayoutEntity payout = payoutRepo.lock(payoutId)
                 .orElseThrow(() -> new NotFoundException(PartnerErrorCode.PAYOUT_NOT_FOUND));
         if ("PAID".equals(payout.getStatus())) {
             return payout; // idempotent — never pay twice
@@ -796,7 +796,7 @@ public class AffiliateProgramService implements ReferralProgram {
         if (REJECTED.equals(payout.getStatus())) {
             throw new BusinessException(PartnerErrorCode.PAYOUT_REJECTED);
         }
-        AffiliateEntity affiliate = affiliateRepo.bloquea(payout.getAffiliateId())
+        AffiliateEntity affiliate = affiliateRepo.lock(payout.getAffiliateId())
                 .orElseThrow(() -> new NotFoundException(PartnerErrorCode.AFFILIATE_NOT_FOUND));
         List<AffiliateCommissionEntity> approved = commissionRepo.findByPayoutIdAndStatus(payout.getId(), APPROVED);
         long total = approved.stream().mapToLong(AffiliateCommissionEntity::getAmountCents).sum();
@@ -843,7 +843,7 @@ public class AffiliateProgramService implements ReferralProgram {
 
     @Transactional
     public AffiliatePayoutEntity rejectPayout(UUID payoutId, String reason) {
-        AffiliatePayoutEntity payout = payoutRepo.bloquea(payoutId)
+        AffiliatePayoutEntity payout = payoutRepo.lock(payoutId)
                 .orElseThrow(() -> new NotFoundException(PartnerErrorCode.PAYOUT_NOT_FOUND));
         if ("PAID".equals(payout.getStatus())) {
             throw new BusinessException(PartnerErrorCode.PAYOUT_ALREADY_PAID);
@@ -866,7 +866,7 @@ public class AffiliateProgramService implements ReferralProgram {
         if (affiliateRepo.findById(affiliateId).isEmpty()) {
             throw new NotFoundException(PartnerErrorCode.AFFILIATE_NOT_FOUND);
         }
-        affiliateRepo.bloquea(affiliateId);
+        affiliateRepo.lock(affiliateId);
         List<AffiliateCommissionEntity> approvedOnes = commissionRepo
                 .findByAffiliateIdAndStatusAndPayoutIdIsNull(affiliateId, APPROVED);
         long approvedTotal = approvedOnes.stream().mapToLong(AffiliateCommissionEntity::getAmountCents).sum();

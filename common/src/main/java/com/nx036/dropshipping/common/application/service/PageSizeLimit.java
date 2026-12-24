@@ -9,7 +9,7 @@ public final class PageSizeLimit {
     private PageSizeLimit() {
     }
 
-    public static int acota(int size) {
+    public static int clamp(int size) {
         return Math.min(Math.max(1, size), MAX);
     }
 }

@@ -131,7 +131,7 @@ class AppVersionServiceTest {
     }
 
     @Test
-    void soloAndroidEIos() {
+    void onlyAndroidAndIos() {
         assertThatThrownBy(() -> service.update("windows", 8, 0, URL, "a")).isInstanceOf(ArgumentException.class);
         assertThatThrownBy(() -> service.update(null, 8, 0, URL, "a")).isInstanceOf(ArgumentException.class);
     }

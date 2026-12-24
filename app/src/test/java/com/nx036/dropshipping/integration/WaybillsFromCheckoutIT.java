@@ -186,16 +186,19 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
                     + " max_height_mm, single_parcel_only, active, created_by) VALUES (gen_random_uuid(), 'YUNEXPRESS',"
                     + " ?, '*', 2000, ?, 0, 0, 0, 0, false, true, 'it')", fila[0], fila[1]);
         }
-        for (String pais : List.of("ES", "MX")) {
+        for (String country : List.of("ES", "MX")) {
             // Cobertura del destino y tarifa guardada de cada línea (un tramo hasta 2 kg, tarifa plana por bulto).
-            jdbcTemplate.update("INSERT INTO carrier_shipping_zone (id, carrier, country_code, country_name, zone,"
-                    + " base_cents, per_kg_cents, eta_min_days, eta_max_days, enabled)"
-                    + " VALUES (gen_random_uuid(), 'YUNEXPRESS', ?, ?, 'EU', 500, 0, 5, 10, true)", pais, pais);
-            RATE_RMB.forEach((canal, rmb) -> jdbcTemplate.update("INSERT INTO carrier_rate (id, carrier, channel_code,"
-                    + " country_code, hasta_gramos, registro_rmb, precio_rmb_kg, min_gramos, escalon_gramos,"
-                    + " nombre_canal, dias_min, dias_max, desvio_rmb, activo, medido_en, created_at, updated_at)"
-                    + " VALUES (gen_random_uuid(), 'YUNEXPRESS', ?, ?, 2000, ?::numeric, 0, 0, 0, ?, 5, 10, 0, true,"
-                    + " now(), now(), now())", canal, pais, rmb, "Linea " + canal));
+            jdbcTemplate.update(
+                    "INSERT INTO carrier_shipping_zone (id, carrier, country_code, country_name, zone,"
+                            + " base_cents, per_kg_cents, eta_min_days, eta_max_days, enabled)"
+                            + " VALUES (gen_random_uuid(), 'YUNEXPRESS', ?, ?, 'EU', 500, 0, 5, 10, true)",
+                    country, country);
+            RATE_RMB.forEach((channel,
+                    rmb) -> jdbcTemplate.update("INSERT INTO carrier_rate (id, carrier, channel_code,"
+                            + " country_code, hasta_gramos, registro_rmb, precio_rmb_kg, min_gramos, escalon_gramos,"
+                            + " nombre_canal, dias_min, dias_max, desvio_rmb, activo, medido_en, created_at, updated_at)"
+                            + " VALUES (gen_random_uuid(), 'YUNEXPRESS', ?, ?, 2000, ?::numeric, 0, 0, 0, ?, 5, 10, 0, true,"
+                            + " now(), now(), now())", channel, country, rmb, "Linea " + channel));
         }
         // Las reglas aduaneras de PRE (19-dic-2026): España con IVA prepagado por YunExpress (V1), 5 EUR por partida y
         // bulto, franquicia de 150 EUR y tope del transportista min(150 EUR, 155 USD); México con el 33,5 % prepagado
@@ -225,10 +228,10 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
     void subsidyBringingItUnder150GoesOutAsASingleWaybill() {
         // El caso de PRE: 5 unidades de 33,97 $ (28,63 de proveedor + 5 EUR = 5,34 $ de subvención del arancel).
         setsPricingCountry("ES");
-        UUID tShirt = producto("6109100000", "NONE", 150, 28.63, 5.00, "Cotton T-shirt");
+        UUID tShirt = product("6109100000", "NONE", 150, 28.63, 5.00, "Cotton T-shirt");
         UUID address = address("ES", "Madrid", "28013", "M");
 
-        Order p = compra("ES", address, "THPHR", item(tShirt, 5));
+        Order p = purchase("ES", address, "THPHR", item(tShirt, 5));
 
         assertThat(p.subtotal).as("bruto: 5 x 33,97 $").isEqualTo(16_985);
         assertThat(p.purchaseDiscount).as("sobrante de la bolsa de 26,70 $ tras pagar el arancel de 5,34 $")
@@ -259,10 +262,10 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
     @DisplayName("España, 2 x 1,2 kg: el cobro parte por el peso de 2 kg y salen DOS guías, cada una con su mitad y su porte")
     void twoKiloWeightSplitByWeightGoesOutAsTwoWaybills() {
         setsPricingCountry("ES");
-        UUID sneakers = producto("640399", "NONE", 1_200, 40.00, 0, "Leather boots"); // 640399: calzado, línea general
+        UUID sneakers = product("640399", "NONE", 1_200, 40.00, 0, "Leather boots"); // 640399: calzado, línea general
         UUID address = address("ES", "Madrid", "28013", "M");
 
-        Order p = compra("ES", address, "THPHR", item(sneakers, 2));
+        Order p = purchase("ES", address, "THPHR", item(sneakers, 2));
 
         assertThat(p.chargedParcels(THPHR_CENTS)).as("porte cobrado = 2 x 6,00 $").isEqualTo(2);
         assertThat(p.actualDuty).as("5,34 $ por partida y bulto: 1 partida x 2 bultos").isEqualTo(1_067);
@@ -274,7 +277,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
         for (Waybill g : waybills) {
             assertThat(g.productCode).isEqualTo("THPHR");
             assertThat(g.units()).isEqualTo(1);
-            assertThat(g.pesoGramos()).as("una unidad por bulto, bajo los 2 kg").isEqualTo(1_200);
+            assertThat(g.weightGrams()).as("una unidad por bulto, bajo los 2 kg").isEqualTo(1_200);
             assertThat(p.netOf(g)).as("la mitad de la mercancía").isEqualTo(4_000);
             assertThat(g.declaredCents()).as("4.000 + porte 600 + derechos 534").isBetween(5_133, 5_134);
         }
@@ -285,10 +288,10 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
     @DisplayName("España, 2 x 76 $: neto 152 $ (bajo la franquicia) pero con porte y derechos pasa de 155 $; el cobro parte por VALOR y salen DOS guías bajo el tope")
     void perParcelValueCapSplitByValueGoesOutAsTwoWaybills() {
         setsPricingCountry("ES");
-        UUID clock = producto("910211", "NONE", 100, 76.00, 0, "Quartz watch"); // ligero: el peso no parte, el valor sí. La franquicia (150 EUR) se mide sobre el pedido ENTERO y bloquea por encima: el reparto por valor solo se ve en la franja 155 $ < neto + porte + derechos, neto < 150 EUR
+        UUID clock = product("910211", "NONE", 100, 76.00, 0, "Quartz watch"); // ligero: el peso no parte, el valor sí. La franquicia (150 EUR) se mide sobre el pedido ENTERO y bloquea por encima: el reparto por valor solo se ve en la franja 155 $ < neto + porte + derechos, neto < 150 EUR
         UUID address = address("ES", "Madrid", "28013", "M");
 
-        Order p = compra("ES", address, "THPHR", item(clock, 2));
+        Order p = purchase("ES", address, "THPHR", item(clock, 2));
 
         assertThat(p.chargedParcels(THPHR_CENTS)).as("2 x 6,00 $ de porte: el valor parte en dos").isEqualTo(2);
         assertThat(p.chargedDuty).as("1 partida x 2 bultos x 5,34 $").isEqualTo(1_067);
@@ -312,11 +315,11 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
     @DisplayName("Mixto G+B a España: una guía por grupo, cada una por el canal de su clase y con su mercancía")
     void aMixedOrderGetsOneWaybillPerGroupWithItsClassChannel() {
         setsPricingCountry("ES");
-        UUID bag = producto("420222", "NONE", 350, 25.00, 0, "Handbag", 280, 200, 110);
-        UUID clock = producto("910211", "BUTTON_CELL", 60, 25.00, 0, "Quartz watch", 120, 100, 80);
+        UUID bag = product("420222", "NONE", 350, 25.00, 0, "Handbag", 280, 200, 110);
+        UUID clock = product("910211", "BUTTON_CELL", 60, 25.00, 0, "Quartz watch", 120, 100, 80);
         UUID address = address("ES", "Madrid", "28013", "M");
 
-        Order p = compra("ES", address, "THPHR+THZXR", item(bag, 2), item(clock, 2));
+        Order p = purchase("ES", address, "THPHR+THZXR", item(bag, 2), item(clock, 2));
 
         assertThat(p.chargedFreight).as("porte de la combinada: 6,00 + 9,90").isEqualTo(THPHR_CENTS + THZXR_CENTS);
         assertThat(p.chargedDuty).as("una partida por bulto: 2 x 5,34 $").isEqualTo(1_067);
@@ -329,19 +332,19 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
 
         assertThat(waybills).as("un bulto por clase").hasSize(2);
         Waybill general = waybills.stream().filter(g -> g.has("420222")).findFirst().orElseThrow();
-        Waybill bateria = waybills.stream().filter(g -> g.has("910211")).findFirst().orElseThrow();
+        Waybill battery = waybills.stream().filter(g -> g.has("910211")).findFirst().orElseThrow();
         assertThat(general.productCode).as("los bolsos por la línea general del grupo GENERAL").isEqualTo("THPHR");
-        assertThat(bateria.productCode).as("los relojes con pila por la línea con batería del grupo BATERIA")
+        assertThat(battery.productCode).as("los relojes con pila por la línea con batería del grupo BATERIA")
                 .isEqualTo("THZXR");
         assertThat(general.units()).isEqualTo(2);
-        assertThat(bateria.units()).isEqualTo(2);
+        assertThat(battery.units()).isEqualTo(2);
         assertThat(p.netOf(general)).isEqualTo(5_000);
-        assertThat(p.netOf(bateria)).isEqualTo(5_000);
-        assertThat(general.pesoGramos()).isEqualTo(700);
-        assertThat(bateria.pesoGramos()).isEqualTo(120);
+        assertThat(p.netOf(battery)).isEqualTo(5_000);
+        assertThat(general.weightGrams()).isEqualTo(700);
+        assertThat(battery.weightGrams()).isEqualTo(120);
         // El porte declarado de cada bulto sigue la tarifa de SU línea (6,00 y 9,90), no el peso.
         assertThat(general.declaredCents()).as("5.000 + 600 + 534").isBetween(6_133, 6_134 + 2);
-        assertThat(bateria.declaredCents()).as("5.000 + 990 + 534").isBetween(6_523, 6_524 + 2);
+        assertThat(battery.declaredCents()).as("5.000 + 990 + 534").isBetween(6_523, 6_524 + 2);
         certifiesTheCommonParts(p, waybills, Map.of("420222", 2, "910211", 2), "ES");
     }
 
@@ -353,10 +356,10 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
     @DisplayName("México: una guía por THPHR, sin servicio V1, lo declarado es lo pagado sin el 33,5 % y no lleva derecho fijo")
     void mexicoDeclaresTheAmountPaidWithoutTaxAndDoesNotRequestV1() {
         setsPricingCountry("MX");
-        UUID cap = producto("650400", "NONE", 120, 15.00, 0, "Cotton cap");
+        UUID cap = product("650400", "NONE", 120, 15.00, 0, "Cotton cap");
         UUID address = address("MX", "Ciudad de Mexico", "06600", "CDMX");
 
-        Order p = compra("MX", address, "THPHR", item(cap, 2));
+        Order p = purchase("MX", address, "THPHR", item(cap, 2));
 
         assertThat(p.chargedDuty).as("México no cobra derecho fijo por partida").isZero();
         assertThat(p.chargedFreight).isEqualTo(THPHR_CENTS);
@@ -379,41 +382,41 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
      * ================================================================================== */
 
     private void certifiesTheCommonParts(Order p, List<Waybill> waybills, Map<String, Integer> unitsPerHsCode,
-            String pais) {
+            String country) {
         // 1 · Guías emitidas = bultos del pedido guardado, y cada una con su número de cliente único.
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT sequence_no, product_code, weight_grams,"
                 + " declared_value_cents, waybill_number FROM order_shipment WHERE order_id = ? ORDER BY sequence_no",
                 p.id);
         assertThat(rows).as("una fila de order_shipment por guía capturada").hasSameSizeAs(waybills);
         assertThat(waybills).extracting(g -> g.customerOrderNumber).containsExactlyElementsOf(
-                java.util.stream.IntStream.rangeClosed(1, waybills.size()).mapToObj(i -> p.numero + "-" + i).toList());
+                java.util.stream.IntStream.rangeClosed(1, waybills.size()).mapToObj(i -> p.number + "-" + i).toList());
         for (int i = 0; i < waybills.size(); i++) {
             Waybill g = waybills.get(i);
             Map<String, Object> fila = rows.get(i);
             assertThat(fila.get("product_code")).as("canal guardado en la guía %d", i + 1).isEqualTo(g.productCode);
             assertThat(((Number) fila.get("declared_value_cents")).intValue()).as("lo archivado es lo transmitido")
                     .isEqualTo(g.declaredCents());
-            assertThat(((Number) fila.get("weight_grams")).intValue()).isEqualTo(g.pesoGramos());
+            assertThat(((Number) fila.get("weight_grams")).intValue()).isEqualTo(g.weightGrams());
             assertThat(fila.get("waybill_number")).isNotNull();
         }
 
         // 2 · Cantidades: las unidades del pedido, por partida, sumadas entre bultos.
         Map<String, Integer> declaredOnes = new TreeMap<>();
-        waybills.forEach(g -> g.lineas.forEach(l -> declaredOnes.merge(l.hs, l.quantity, Integer::sum)));
+        waybills.forEach(g -> g.lines.forEach(l -> declaredOnes.merge(l.hs, l.quantity, Integer::sum)));
         assertThat(declaredOnes).isEqualTo(new TreeMap<>(unitsPerHsCode));
-        int unidades = unitsPerHsCode.values().stream().mapToInt(Integer::intValue).sum();
+        int units = unitsPerHsCode.values().stream().mapToInt(Integer::intValue).sum();
 
         // 3 · Valor: lo declarado entre todas las guías es lo que paga el comprador sin impuestos (total − IVA). El
         // unitario se redondea hacia arriba al céntimo, así que sobra a lo sumo un céntimo por unidad y nunca falta.
         int withoutTaxes = p.total - p.tax;
         int declared = waybills.stream().mapToInt(Waybill::declaredCents).sum();
         assertThat(declared).as("Σ declarado (%d) frente a total − IVA (%d)", declared, withoutTaxes)
-                .isBetween(withoutTaxes, withoutTaxes + unidades);
+                .isBetween(withoutTaxes, withoutTaxes + units);
         assertThat(p.subtotal - p.discount + p.shipping).as("= subtotal − descuento + shipping_cents")
                 .isEqualTo(withoutTaxes);
 
         // 4 · IVA: el que liquidaría YunExpress sobre lo declarado es el que se cobró al comprador.
-        BigDecimal rate = BigDecimal.valueOf(pais.equals("MX") ? 3350 : 2100, 4);
+        BigDecimal rate = BigDecimal.valueOf(country.equals("MX") ? 3350 : 2100, 4);
         long wouldSettle = rate.multiply(BigDecimal.valueOf(declared)).setScale(0, java.math.RoundingMode.HALF_UP)
                 .longValue();
         assertThat(Math.abs(wouldSettle - p.tax)).as("IVA liquidado %d frente a cobrado %d", wouldSettle, p.tax)
@@ -423,8 +426,8 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
         for (Waybill g : waybills) {
             assertThat(g.hasTokenAndSignature).as("petición autenticada y firmada").isTrue();
             assertThat(g.pesoKg).as("peso del bulto en kg").isGreaterThan(BigDecimal.ZERO);
-            assertThat(g.platformOrderNumber).isEqualTo(p.numero);
-            assertThat(g.destinationCountry).isEqualTo(pais);
+            assertThat(g.platformOrderNumber).isEqualTo(p.number);
+            assertThat(g.destinationCountry).isEqualTo(country);
             assertThat(g.name).isEqualTo("Comprador");
             assertThat(g.lastName).isEqualTo("De Prueba");
             assertThat(g.postalCode).isNotBlank();
@@ -434,13 +437,13 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
                     "3º B, puerta izquierda");
             assertThat(g.houseNumber).isEqualTo("12");
             assertThat(g.senderCountry).isEqualTo("US");
-            g.lineas.forEach(l -> {
+            g.lines.forEach(l -> {
                 assertThat(l.quantity).isPositive();
                 assertThat(l.unitPrice).isGreaterThan(BigDecimal.ZERO);
                 assertThat(l.hs).isNotBlank();
                 assertThat(l.nameEn).isNotBlank();
                 assertThat(l.currency).isEqualTo("USD");
-                if (pais.equals("ES")) {
+                if (country.equals("ES")) {
                     assertThat(l.mpid).as("PID de la UE").isNotBlank();
                     assertThat(l.nspid).as("PID de la UE").isNotBlank();
                 }
@@ -459,23 +462,23 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
         return new Linea(product, quantity);
     }
 
-    private Order compra(String pais, UUID address, String canal, Linea... lineas) {
-        String items = "[" + java.util.Arrays.stream(lineas)
+    private Order purchase(String country, UUID address, String channel, Linea... lines) {
+        String items = "[" + java.util.Arrays.stream(lines)
                 .map(l -> "{\"productId\":\"" + l.product() + "\",\"quantity\":" + l.quantity() + "}")
                 .collect(java.util.stream.Collectors.joining(",")) + "]";
         // La vista previa y el cobro tienen que coincidir antes de emitir nada.
         JsonNode previousOne = body(client.post().uri(QUOTE).header(HttpHeaders.AUTHORIZATION, bearer(token))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"country\":\"" + pais + "\",\"region\":null,"
-                        + "\"couponCode\":null,\"shippingOptionCode\":\"" + canal + "\",\"shippingCarrier\":\""
+                .bodyValue("{\"country\":\"" + country + "\",\"region\":null,"
+                        + "\"couponCode\":null,\"shippingOptionCode\":\"" + channel + "\",\"shippingCarrier\":\""
                         + CARRIER + "\",\"items\":" + items + "}")
                 .exchange().expectStatus().isOk());
         assertThat(previousOne.get("supported").asBoolean()).isTrue();
         WebTestClient.ResponseSpec charge = client.post().uri(CHECKOUT).header(HttpHeaders.AUTHORIZATION, bearer(token))
                 .header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"shippingAddressId\":\"" + address + "\",\"paymentMethod\":\"WALLET\","
-                        + "\"shippingOptionCode\":\"" + canal + "\",\"shippingCarrier\":\"" + CARRIER + "\",\"items\":"
-                        + items + "}")
+                        + "\"shippingOptionCode\":\"" + channel + "\",\"shippingCarrier\":\"" + CARRIER
+                        + "\",\"items\":" + items + "}")
                 .exchange();
         String raw = charge.expectBody(String.class).returnResult().getResponseBody();
         assertThat(charge.returnResult(String.class).getStatus().value()).as("cobro: %s", raw).isEqualTo(201);
@@ -487,8 +490,8 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
         assertThat(f.get("status")).isEqualTo("PAID");
         assertThat(previousOne.get("totalUsdCents").asInt()).as("lo mostrado es lo cobrado")
                 .isEqualTo(((Number) f.get("total_cents")).intValue());
-        int unidades = java.util.Arrays.stream(lineas).mapToInt(Linea::quantity).sum();
-        return new Order(id, (String) f.get("order_number"), unidades, n(f, "subtotal_cents"), n(f, "discount_cents"),
+        int units = java.util.Arrays.stream(lines).mapToInt(Linea::quantity).sum();
+        return new Order(id, (String) f.get("order_number"), units, n(f, "subtotal_cents"), n(f, "discount_cents"),
                 n(f, "shipping_cents"), n(f, "tax_cents"), n(f, "total_cents"), n(f, "customs_duty_cents"),
                 n(f, "porte_cobrado_cents"), n(f, "arancel_cobrado_cents"), n(f, "descuento_compra_cents"));
     }
@@ -520,7 +523,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
      *  Lo capturado
      * ================================================================================== */
 
-    private record Order(UUID id, String numero, int unidades, int subtotal, int discount, int shipping, int tax,
+    private record Order(UUID id, String number, int units, int subtotal, int discount, int shipping, int tax,
             int total, int actualDuty, int chargedFreight, int chargedDuty, int purchaseDiscount) {
 
         /**
@@ -529,7 +532,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
          */
         int netOf(Waybill g) {
             return BigDecimal.valueOf(subtotal - discount).multiply(BigDecimal.valueOf(g.units()))
-                    .divide(BigDecimal.valueOf(unidades), 0, java.math.RoundingMode.HALF_UP).intValueExact();
+                    .divide(BigDecimal.valueOf(units), 0, java.math.RoundingMode.HALF_UP).intValueExact();
         }
 
         /** Bultos que cobró el checkout: el porte es una tarifa plana por bulto. */
@@ -555,7 +558,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
         String customerOrderNumber;
         String platformOrderNumber;
         BigDecimal pesoKg;
-        List<DeclaredLine> lineas = new ArrayList<>();
+        List<DeclaredLine> lines = new ArrayList<>();
         List<String> extraServices = new ArrayList<>();
         String iossCode;
         boolean hasTokenAndSignature;
@@ -596,27 +599,27 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
                 l.nameEn = d.path("name_en").asText();
                 l.mpid = d.path("mpid").asText(null);
                 l.nspid = d.path("nspid").asText(null);
-                g.lineas.add(l);
+                g.lines.add(l);
             });
             return g;
         }
 
         int declaredCents() {
-            return lineas.stream().map(l -> l.unitPrice.multiply(BigDecimal.valueOf(l.quantity)))
+            return lines.stream().map(l -> l.unitPrice.multiply(BigDecimal.valueOf(l.quantity)))
                     .reduce(BigDecimal.ZERO, BigDecimal::add).movePointRight(2)
                     .setScale(0, java.math.RoundingMode.HALF_UP).intValueExact();
         }
 
         int units() {
-            return lineas.stream().mapToInt(l -> l.quantity).sum();
+            return lines.stream().mapToInt(l -> l.quantity).sum();
         }
 
-        int pesoGramos() {
+        int weightGrams() {
             return pesoKg.movePointRight(3).intValue();
         }
 
         boolean has(String hs) {
-            return lineas.stream().anyMatch(l -> l.hs.equals(hs));
+            return lines.stream().anyMatch(l -> l.hs.equals(hs));
         }
     }
 
@@ -624,15 +627,15 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
      *  Siembra
      * ================================================================================== */
 
-    private void setsPricingCountry(String pais) {
-        jdbcTemplate.update("UPDATE users SET country = ? WHERE id = ?", pais, userId);
+    private void setsPricingCountry(String country) {
+        jdbcTemplate.update("UPDATE users SET country = ? WHERE id = ?", country, userId);
     }
 
-    private UUID producto(String hs, String bateria, int grams, double price, double subsidyEur, String titleEn) {
-        return producto(hs, bateria, grams, price, subsidyEur, titleEn, 100, 100, 50);
+    private UUID product(String hs, String battery, int grams, double price, double subsidyEur, String titleEn) {
+        return product(hs, battery, grams, price, subsidyEur, titleEn, 100, 100, 50);
     }
 
-    private UUID producto(String hs, String bateria, int grams, double price, double subsidyEur, String titleEn,
+    private UUID product(String hs, String battery, int grams, double price, double subsidyEur, String titleEn,
             int largo, int width, int alto) {
         UUID id = UUID.randomUUID();
         String suffix = id.toString().substring(0, 8);
@@ -643,26 +646,26 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
                         + " VALUES (?, ?, ?, 'TEST', '测试商品', 'ACTIVE', 1, ?::numeric, 'USD', 0, 0, ?, ?, ?, ?, ?, ?,"
                         + " 'Cotton', 'Daily wear', 'CN', ?::numeric, now(), now())",
                 id, "producto-" + suffix, "ext-" + suffix, String.format(java.util.Locale.ROOT, "%.4f", price), grams,
-                hs, bateria, largo, width, alto, String.format(java.util.Locale.ROOT, "%.2f", subsidyEur));
+                hs, battery, largo, width, alto, String.format(java.util.Locale.ROOT, "%.2f", subsidyEur));
         jdbcTemplate.update("INSERT INTO product_translation (id, product_id, language, title, created_at, updated_at)"
                 + " VALUES (gen_random_uuid(), ?, 'en', ?, now(), now())", id, titleEn);
         return id;
     }
 
-    private UUID address(String pais, String city, String cp, String province) {
+    private UUID address(String country, String city, String cp, String province) {
         String body = """
                 {"fullName":"Comprador De Prueba","phone":"+34600000000","line1":"Gran Via","houseNumber":"12",
                  "line2":"3º B, puerta izquierda","city":"%s","state":"%s","postalCode":"%s","country":"%s",
                  "email":"guias@nx036.local","isDefault":true}
-                """.formatted(city, province, cp, pais);
+                """.formatted(city, province, cp, country);
         JsonNode created = body(client.post().uri(ADDRESSES).header(HttpHeaders.AUTHORIZATION, bearer(token))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange().expectStatus().isCreated());
         return UUID.fromString(created.get("id").asText());
     }
 
-    private void insertVat(String pais, int bps) {
+    private void insertVat(String country, int bps) {
         jdbcTemplate.update("INSERT INTO country_tax_rate (id, country_code, label, rate_bps, active, created_at,"
-                + " updated_at) VALUES (gen_random_uuid(), ?, 'IVA', ?, true, now(), now())", pais, bps);
+                + " updated_at) VALUES (gen_random_uuid(), ?, 'IVA', ?, true, now(), now())", country, bps);
     }
 
     private JsonNode body(String text) {

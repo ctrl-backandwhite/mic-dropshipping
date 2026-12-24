@@ -1,12 +1,12 @@
 package com.nx036.dropshipping.pricing.application;
 
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.FailedBusAnnouncementView;
-import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ReanuncioView;
-import com.nx036.dropshipping.catalog.api.dto.in.AdminMedidasDtoIn;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ReannouncementView;
+import com.nx036.dropshipping.catalog.api.dto.in.AdminMeasuresDtoIn;
 import com.nx036.dropshipping.catalog.application.usecase.impl.CatalogUseCaseImpl;
 import com.nx036.dropshipping.catalog.domain.enums.BusAnnouncementStatus;
 import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
-import com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogoBusService;
+import com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogBusPublisher;
 import com.nx036.dropshipping.catalog.infrastructure.integration.search.ProductIndexer;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
@@ -60,7 +60,7 @@ class CatalogBusAnnouncementTest {
     @Mock
     ProductMapper productMapper;
     @Mock
-    ObjectProvider<CatalogoBusService> busCatalogo;
+    ObjectProvider<CatalogBusPublisher> catalogBus;
     @Mock
     CrossReplicaPriceInvalidation priceInvalidation;
 
@@ -74,7 +74,7 @@ class CatalogBusAnnouncementTest {
 
     @BeforeEach
     void withBus() {
-        when(busCatalogo.getIfAvailable()).thenReturn(mock(CatalogoBusService.class));
+        when(catalogBus.getIfAvailable()).thenReturn(mock(CatalogBusPublisher.class));
     }
 
     private ProductEntity verified(ProductStatus status) {
@@ -94,8 +94,8 @@ class CatalogBusAnnouncementTest {
         p.setVariants(new ArrayList<>(List.of(v)));
         when(productJpaRepository.findById(productId)).thenReturn(Optional.of(p));
 
-        useCase.updateMeasures(productId, new AdminMedidasDtoIn(null,
-                List.of(new AdminMedidasDtoIn.VariantData(v.getId(), 395, null, null, null))), "es");
+        useCase.updateMeasures(productId, new AdminMeasuresDtoIn(null,
+                List.of(new AdminMeasuresDtoIn.VariantData(v.getId(), 395, null, null, null))), "es");
 
         assertThat(p.getBusStatus()).isEqualTo(BusAnnouncementStatus.PENDIENTE);
         verify(priceInvalidation).invalidateProductAfterCommit(productId);
@@ -159,7 +159,7 @@ class CatalogBusAnnouncementTest {
     /** En el entorno que solo consume (producción) la cola de anuncios no se llena de nada. */
     @Test
     void withoutConfiguredBusAnEditMarksNothing() {
-        when(busCatalogo.getIfAvailable()).thenReturn(null);
+        when(catalogBus.getIfAvailable()).thenReturn(null);
         ProductEntity p = verified(ProductStatus.ACTIVE);
         UUID variantId = UUID.randomUUID();
         ProductVariantEntity v = ProductVariantEntity.builder().product(p).externalId("V-1").build();
@@ -176,10 +176,10 @@ class CatalogBusAnnouncementTest {
     /** Por lista: se marcan los verificados y se dice cuáles NO (no existen o no están verificados). */
     @Test
     void reannouncingByListMarksVerifiedAndSaysWhichNot() {
-        when(productJpaRepository.externalIdsVerificados(List.of("A", "B"))).thenReturn(List.of("A"));
+        when(productJpaRepository.verifiedExternalIds(List.of("A", "B"))).thenReturn(List.of("A"));
         when(productJpaRepository.markForAnnouncementByExternalId(List.of("A", "B"))).thenReturn(1);
 
-        ReanuncioView r = useCase.reanunciarAlBus(List.of("A", "B", "A", " "), false, null);
+        ReannouncementView r = useCase.reanunciarAlBus(List.of("A", "B", "A", " "), false, null);
 
         assertThat(r.marcados()).isEqualTo(1);
         assertThat(r.noMarcados()).containsExactly("B");
@@ -190,7 +190,7 @@ class CatalogBusAnnouncementTest {
     @Test
     void reannouncingByListIsSplitIntoBatches() {
         List<String> ids = java.util.stream.IntStream.range(0, 450).mapToObj(i -> "P" + i).toList();
-        when(productJpaRepository.externalIdsVerificados(any())).thenReturn(List.of());
+        when(productJpaRepository.verifiedExternalIds(any())).thenReturn(List.of());
         when(productJpaRepository.markForAnnouncementByExternalId(any())).thenReturn(0);
 
         useCase.reanunciarAlBus(ids, false, null);
@@ -205,7 +205,7 @@ class CatalogBusAnnouncementTest {
         when(productJpaRepository.verifiedIdsChangedSinceAnnouncement(any())).thenReturn(tres);
         when(productJpaRepository.markForAnnouncementByIds(any())).thenReturn(2);
 
-        ReanuncioView r = useCase.reanunciarAlBus(null, true, 2);
+        ReannouncementView r = useCase.reanunciarAlBus(null, true, 2);
 
         assertThat(r.marcados()).isEqualTo(2);
         assertThat(r.quedanMas()).isTrue();

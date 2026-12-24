@@ -117,7 +117,7 @@ class Cov06CatalogStorefrontReadServiceTest {
     @Test
     void theCategoryNameUsesRequestedLanguageCaseInsensitively() {
         CategoryEntity c = category("moda", "服装", 0);
-        c.setTranslations(new ArrayList<>(List.of(traduccion(c, "es", "Moda"), traduccion(c, "en", "Fashion"))));
+        c.setTranslations(new ArrayList<>(List.of(translation(c, "es", "Moda"), translation(c, "en", "Fashion"))));
 
         assertThat(CatalogStorefrontReadService.translatedName(c, "ES")).isEqualTo("Moda");
         assertThat(CatalogStorefrontReadService.translatedName(c, "en")).isEqualTo("Fashion");
@@ -169,11 +169,11 @@ class Cov06CatalogStorefrontReadServiceTest {
     /** Las migas van de la RAÍZ a la categoría pedida: al revés, el usuario navegaría hacia atrás. */
     @Test
     void breadcrumbsGoFromRootToTheRequestedCategory() {
-        CategoryEntity raiz = category("moda", "服装", 0);
-        CategoryEntity hijo = category("mujer", "女装", 0);
-        hijo.setParent(raiz);
+        CategoryEntity root = category("moda", "服装", 0);
+        CategoryEntity child = category("mujer", "女装", 0);
+        child.setParent(root);
         CategoryEntity grandchild = category("vestidos", "连衣裙", 0);
-        grandchild.setParent(hijo);
+        grandchild.setParent(child);
         when(categoryRepository.findBySlug("vestidos")).thenReturn(Optional.of(grandchild));
 
         List<CategoryBreadcrumb> breadcrumbs = service.categoryBreadcrumb("vestidos", "es");
@@ -205,8 +205,8 @@ class Cov06CatalogStorefrontReadServiceTest {
     /** El listado plano solo devuelve las raíces (el menú de primer nivel), no el árbol entero. */
     @Test
     void theFlatListOnlyReturnsRoots() {
-        CategoryEntity raiz = category("moda", "服装", 0);
-        when(categoryRepository.findByParentIsNullOrderByPositionAsc()).thenReturn(List.of(raiz));
+        CategoryEntity root = category("moda", "服装", 0);
+        when(categoryRepository.findByParentIsNullOrderByPositionAsc()).thenReturn(List.of(root));
         when(categoryRepository.productCountByCategory()).thenReturn(List.of());
 
         List<CategoryView> plano = service.categoriesFlat("es");
@@ -234,8 +234,8 @@ class Cov06CatalogStorefrontReadServiceTest {
     /** Índice caído: se listan de la BD ordenados por nombre SIN distinguir mayúsculas. */
     @Test
     void withoutIndexSuppliersAreSortedByNameIgnoringCase() {
-        SupplierEntity zeta = proveedor("zeta");
-        SupplierEntity alpha = proveedor("Alfa");
+        SupplierEntity zeta = supplier("zeta");
+        SupplierEntity alpha = supplier("Alfa");
         when(supplierSearchService.listFromIndex(null)).thenReturn(Optional.empty());
         when(supplierRepository.findAll()).thenReturn(List.of(zeta, alpha));
 
@@ -272,11 +272,11 @@ class Cov06CatalogStorefrontReadServiceTest {
         ProductVariantEntity mirrored = variant("SKU-A", true);
         mirrored.setImageCdnUrl("https://cdn/propia.jpg");
         mirrored.setImageSourceUrl("https://1688/origen.jpg");
-        ProductVariantEntity soloOrigen = variant("SKU-B", true);
-        soloOrigen.setImageSourceUrl("https://1688/origen.jpg");
+        ProductVariantEntity sourceOnly = variant("SKU-B", true);
+        sourceOnly.setImageSourceUrl("https://1688/origen.jpg");
 
         assertThat(service.variantView(mirrored).imageUrl()).isEqualTo("https://cdn/propia.jpg");
-        assertThat(service.variantView(soloOrigen).imageUrl()).isEqualTo("https://1688/origen.jpg");
+        assertThat(service.variantView(sourceOnly).imageUrl()).isEqualTo("https://1688/origen.jpg");
     }
 
     /** Sin opciones no se devuelve null: el front recorre el mapa sin comprobarlo. */
@@ -425,10 +425,10 @@ class Cov06CatalogStorefrontReadServiceTest {
                 any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
                 any(Pageable.class))).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 100), 0));
 
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 5000, "es", ProductListFilters.none(),
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 5000, "es", ProductListFilters.none(),
                 null);
 
-        assertThat(pagina.size()).isEqualTo(100);
+        assertThat(currentPage.size()).isEqualTo(100);
     }
 
     /**
@@ -438,27 +438,27 @@ class Cov06CatalogStorefrontReadServiceTest {
      */
     @Test
     void thePriceFilterWorksOnThePriceInUserCurrency() {
-        ProductEntity cheap = producto("barato");
-        ProductEntity expensive = producto("caro");
-        ProductEntity withoutPrice = producto("sin-precio");
+        ProductEntity cheap = product("barato");
+        ProductEntity expensive = product("caro");
+        ProductEntity withoutPrice = product("sin-precio");
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
                 any(Pageable.class))).thenReturn(new PageImpl<>(List.of(cheap, expensive, withoutPrice)));
-        when(pricingService.priceFor(cheap)).thenReturn(precio(new BigDecimal("10.00")));
+        when(pricingService.priceFor(cheap)).thenReturn(price(new BigDecimal("10.00")));
         when(productMapper.toSummary(eq(cheap), eq("es"), any()))
                 .thenReturn(summary("barato", new BigDecimal("10.00")));
-        when(pricingService.priceFor(expensive)).thenReturn(precio(new BigDecimal("90.00")));
+        when(pricingService.priceFor(expensive)).thenReturn(price(new BigDecimal("90.00")));
         when(productMapper.toSummary(eq(expensive), eq("es"), any()))
                 .thenReturn(summary("caro", new BigDecimal("90.00")));
-        when(pricingService.priceFor(withoutPrice)).thenReturn(precio(null));
+        when(pricingService.priceFor(withoutPrice)).thenReturn(price(null));
         when(productMapper.toSummary(eq(withoutPrice), eq("es"), any())).thenReturn(summary("sin-precio", null));
 
         ProductListFilters filters = ProductListFilters.basic(null, null, null, new BigDecimal("5.00"),
                 new BigDecimal("50.00"));
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", filters, null);
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 20, "es", filters, null);
 
-        assertThat(pagina.items()).extracting(ProductSummaryView::slug).containsExactly("barato");
-        assertThat(pagina.totalElements()).isEqualTo(1);
+        assertThat(currentPage.items()).extracting(ProductSummaryView::slug).containsExactly("barato");
+        assertThat(currentPage.totalElements()).isEqualTo(1);
     }
 
     /**
@@ -481,21 +481,21 @@ class Cov06CatalogStorefrontReadServiceTest {
     void withAPriceFilterOnlyThePageSummaryIsBuilt() {
         List<ProductEntity> sweep = new ArrayList<>();
         for (int i = 0; i < 50; i++) {
-            ProductEntity p = producto("p" + i);
+            ProductEntity p = product("p" + i);
             sweep.add(p);
-            when(pricingService.priceFor(p)).thenReturn(precio(new BigDecimal("10.00")));
+            when(pricingService.priceFor(p)).thenReturn(price(new BigDecimal("10.00")));
             when(productMapper.toSummary(eq(p), eq("es"), any())).thenReturn(summary("p" + i, new BigDecimal("10.00")));
         }
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
                 any(Pageable.class))).thenReturn(new PageImpl<>(sweep));
 
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 10, "es",
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 10, "es",
                 ProductListFilters.basic(null, null, null, null, new BigDecimal("50.00")), null);
 
         // Los 50 pasan el filtro, pero solo caben 10: el total los cuenta a todos.
-        assertThat(pagina.items()).hasSize(10);
-        assertThat(pagina.totalElements()).isEqualTo(50);
+        assertThat(currentPage.items()).hasSize(10);
+        assertThat(currentPage.totalElements()).isEqualTo(50);
         // Y SOLO esos 10 se han convertido en vista. Antes eran los 50.
         verify(productMapper, times(10)).toSummary(any(ProductEntity.class), eq("es"), any());
         verify(productMapper, never()).toSummary(any(ProductEntity.class), anyString());
@@ -515,49 +515,49 @@ class Cov06CatalogStorefrontReadServiceTest {
      */
     @Test
     void priceSortWithoutFilterUsesTheShownPriceNotTheCost() {
-        ProductEntity a = producto("a");
-        ProductEntity b = producto("b");
-        ProductEntity c = producto("c");
+        ProductEntity a = product("a");
+        ProductEntity b = product("b");
+        ProductEntity c = product("c");
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
                 any(Pageable.class))).thenReturn(new PageImpl<>(List.of(a, b, c)));
-        when(pricingService.priceFor(a)).thenReturn(precio(new BigDecimal("20.00")));
-        when(pricingService.priceFor(b)).thenReturn(precio(new BigDecimal("30.00")));
-        when(pricingService.priceFor(c)).thenReturn(precio(new BigDecimal("10.00")));
+        when(pricingService.priceFor(a)).thenReturn(price(new BigDecimal("20.00")));
+        when(pricingService.priceFor(b)).thenReturn(price(new BigDecimal("30.00")));
+        when(pricingService.priceFor(c)).thenReturn(price(new BigDecimal("10.00")));
         for (ProductEntity p : List.of(a, b, c)) {
             String slug = p.getSlug();
             when(productMapper.toSummary(eq(p), eq("es"), any()))
                     .thenAnswer(inv -> summary(slug, ((PricedAmount) inv.getArgument(2)).displayAmount()));
         }
 
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es",
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 20, "es",
                 ProductListFilters.basic(null, null, null, null, null), "price_asc");
 
-        assertThat(pagina.items()).extracting(ProductSummaryView::slug).containsExactly("c", "a", "b");
+        assertThat(currentPage.items()).extracting(ProductSummaryView::slug).containsExactly("c", "a", "b");
     }
 
     /** Los extremos del rango entran: el usuario que filtra "hasta 90" espera ver el de 90. */
     @Test
     void thePriceRangeIncludesItsBounds() {
-        ProductEntity exact = producto("justo");
+        ProductEntity exact = product("justo");
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
                 any(Pageable.class))).thenReturn(new PageImpl<>(List.of(exact)));
-        when(pricingService.priceFor(exact)).thenReturn(precio(new BigDecimal("90.00")));
+        when(pricingService.priceFor(exact)).thenReturn(price(new BigDecimal("90.00")));
         when(productMapper.toSummary(eq(exact), eq("es"), any())).thenReturn(summary("justo", new BigDecimal("90.00")));
 
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es",
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 20, "es",
                 ProductListFilters.basic(null, null, null, null, new BigDecimal("90.00")), null);
 
-        assertThat(pagina.items()).hasSize(1);
+        assertThat(currentPage.items()).hasSize(1);
     }
 
     /** Filtro de certificación: coincidencia parcial y sin distinguir mayúsculas ("ce" encuentra "CE-EMC"). */
     @Test
     void theCertificationFilterIsPartialAndCaseInsensitive() {
-        ProductEntity withCe = producto("con-ce");
+        ProductEntity withCe = product("con-ce");
         withCe.setCertifications(List.of("CE-EMC"));
-        ProductEntity withoutCert = producto("sin-cert");
+        ProductEntity withoutCert = product("sin-cert");
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
                 any(Pageable.class))).thenReturn(new PageImpl<>(List.of(withCe, withoutCert)));
@@ -566,9 +566,9 @@ class Cov06CatalogStorefrontReadServiceTest {
 
         ProductListFilters filters = new ProductListFilters(null, null, null, null, null, null, null, null, null, null,
                 null, "ce", null, null, null);
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", filters, null);
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 20, "es", filters, null);
 
-        assertThat(pagina.items()).extracting(ProductSummaryView::slug).containsExactly("con-ce");
+        assertThat(currentPage.items()).extracting(ProductSummaryView::slug).containsExactly("con-ce");
     }
 
     /**
@@ -582,7 +582,7 @@ class Cov06CatalogStorefrontReadServiceTest {
      */
     @Test
     void theVerifiedFilterTravelsToTheQuery() {
-        ProductEntity pending = producto("pendiente");
+        ProductEntity pending = product("pendiente");
         pending.setVerified(null);
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
@@ -591,9 +591,9 @@ class Cov06CatalogStorefrontReadServiceTest {
 
         ProductListFilters onlyPending = new ProductListFilters(null, null, null, null, null, null, null, null, null,
                 null, null, null, Boolean.FALSE, null, null);
-        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", onlyPending, null);
+        PageResponse<ProductSummaryView> currentPage = service.productListFull(0, 20, "es", onlyPending, null);
 
-        assertThat(pagina.items()).extracting(ProductSummaryView::slug).containsExactly("pendiente");
+        assertThat(currentPage.items()).extracting(ProductSummaryView::slug).containsExactly("pendiente");
         // El 13.º argumento es `verified`: tiene que llegar FALSE, no null.
         ArgumentCaptor<Boolean> captor = ArgumentCaptor.forClass(Boolean.class);
         verify(productRepository).searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
@@ -606,10 +606,10 @@ class Cov06CatalogStorefrontReadServiceTest {
 
     @Test
     void withoutFavouritesThePageIsEmptyAndTheCatalogIsNotQueried() {
-        PageResponse<ProductSummaryView> pagina = service.favorites(List.of(), 0, 20, "es");
+        PageResponse<ProductSummaryView> currentPage = service.favorites(List.of(), 0, 20, "es");
 
-        assertThat(pagina.items()).isEmpty();
-        assertThat(pagina.totalElements()).isZero();
+        assertThat(currentPage.items()).isEmpty();
+        assertThat(currentPage.totalElements()).isZero();
         verify(productRepository, never()).findAllById(any());
     }
 
@@ -619,34 +619,34 @@ class Cov06CatalogStorefrontReadServiceTest {
      */
     @Test
     void favouritesKeepTheirOrderAndSkipInactiveOnes() {
-        ProductEntity recent = producto("reciente");
-        ProductEntity old = producto("antiguo");
-        ProductEntity withdrawn = producto("retirado");
+        ProductEntity recent = product("reciente");
+        ProductEntity old = product("antiguo");
+        ProductEntity withdrawn = product("retirado");
         withdrawn.setStatus(ProductStatus.DRAFT);
         List<UUID> ids = List.of(recent.getId(), withdrawn.getId(), old.getId());
         when(productRepository.findAllById(ids)).thenReturn(List.of(old, withdrawn, recent));
         when(productMapper.toSummary(recent, "es")).thenReturn(summary("reciente", new BigDecimal("1")));
         when(productMapper.toSummary(old, "es")).thenReturn(summary("antiguo", new BigDecimal("1")));
 
-        PageResponse<ProductSummaryView> pagina = service.favorites(ids, 0, 20, "es");
+        PageResponse<ProductSummaryView> currentPage = service.favorites(ids, 0, 20, "es");
 
-        assertThat(pagina.items()).extracting(ProductSummaryView::slug).containsExactly("reciente", "antiguo");
-        assertThat(pagina.totalElements()).isEqualTo(2);
+        assertThat(currentPage.items()).extracting(ProductSummaryView::slug).containsExactly("reciente", "antiguo");
+        assertThat(currentPage.totalElements()).isEqualTo(2);
     }
 
     /** Pedir una página más allá del final devuelve vacío, no una excepción de índice. */
     @Test
     void anOutOfRangeFavouritesPageReturnsEmpty() {
-        ProductEntity one = producto("uno");
+        ProductEntity one = product("uno");
         List<UUID> ids = List.of(one.getId());
         when(productRepository.findAllById(ids)).thenReturn(List.of(one));
-        when(pricingService.priceFor(one)).thenReturn(precio(new BigDecimal("1")));
+        when(pricingService.priceFor(one)).thenReturn(price(new BigDecimal("1")));
         when(productMapper.toSummary(eq(one), eq("es"), any())).thenReturn(summary("uno", new BigDecimal("1")));
 
-        PageResponse<ProductSummaryView> pagina = service.favorites(ids, 5, 20, "es");
+        PageResponse<ProductSummaryView> currentPage = service.favorites(ids, 5, 20, "es");
 
-        assertThat(pagina.items()).isEmpty();
-        assertThat(pagina.totalElements()).isEqualTo(1);
+        assertThat(currentPage.items()).isEmpty();
+        assertThat(currentPage.totalElements()).isEqualTo(1);
     }
 
     /* ============================ vista de categoría con hijos ============================ */
@@ -654,14 +654,14 @@ class Cov06CatalogStorefrontReadServiceTest {
     /** El detalle de una categoría cuenta sus productos con un COUNT indexado, no cargando la tabla. */
     @Test
     void theCategoryDetailCarriesItsCountAndChildren() {
-        CategoryEntity raiz = category("moda", "服装", 0);
-        CategoryEntity hijo = category("mujer", "女装", 0);
-        hijo.setParent(raiz);
-        when(categoryRepository.findBySlug("moda")).thenReturn(Optional.of(raiz));
-        when(categoryRepository.findByParent_IdOrderByPositionAsc(raiz.getId())).thenReturn(List.of(hijo));
-        when(categoryRepository.findByParent_IdOrderByPositionAsc(hijo.getId())).thenReturn(List.of());
-        when(productRepository.countByCategoryId(raiz.getId())).thenReturn(15L);
-        when(productRepository.countByCategoryId(hijo.getId())).thenReturn(4L);
+        CategoryEntity root = category("moda", "服装", 0);
+        CategoryEntity child = category("mujer", "女装", 0);
+        child.setParent(root);
+        when(categoryRepository.findBySlug("moda")).thenReturn(Optional.of(root));
+        when(categoryRepository.findByParent_IdOrderByPositionAsc(root.getId())).thenReturn(List.of(child));
+        when(categoryRepository.findByParent_IdOrderByPositionAsc(child.getId())).thenReturn(List.of());
+        when(productRepository.countByCategoryId(root.getId())).thenReturn(15L);
+        when(productRepository.countByCategoryId(child.getId())).thenReturn(4L);
 
         CategoryView vista = service.categoryDetail("moda", "es");
 
@@ -674,17 +674,17 @@ class Cov06CatalogStorefrontReadServiceTest {
     /** Los hijos de una categoría se devuelven SIN sus propios descendientes (el menú los carga al abrir). */
     @Test
     void categoryChildrenComeWithoutDescendants() {
-        CategoryEntity raiz = category("moda", "服装", 0);
-        CategoryEntity hijo = category("mujer", "女装", 0);
-        hijo.setParent(raiz);
-        when(categoryRepository.findBySlug("moda")).thenReturn(Optional.of(raiz));
-        when(categoryRepository.findByParent_IdOrderByPositionAsc(raiz.getId())).thenReturn(List.of(hijo));
+        CategoryEntity root = category("moda", "服装", 0);
+        CategoryEntity child = category("mujer", "女装", 0);
+        child.setParent(root);
+        when(categoryRepository.findBySlug("moda")).thenReturn(Optional.of(root));
+        when(categoryRepository.findByParent_IdOrderByPositionAsc(root.getId())).thenReturn(List.of(child));
 
         List<CategoryView> children = service.categoryChildren("moda", "es");
 
         assertThat(children).hasSize(1);
         assertThat(children.get(0).children()).isEmpty();
-        assertThat(children.get(0).parentId()).isEqualTo(raiz.getId());
+        assertThat(children.get(0).parentId()).isEqualTo(root.getId());
     }
 
     /* ============================ helpers ============================ */
@@ -696,11 +696,11 @@ class Cov06CatalogStorefrontReadServiceTest {
         return c;
     }
 
-    private static CategoryTranslationEntity traduccion(CategoryEntity c, String lang, String name) {
+    private static CategoryTranslationEntity translation(CategoryEntity c, String lang, String name) {
         return CategoryTranslationEntity.builder().category(c).language(lang).name(name).build();
     }
 
-    private static SupplierEntity proveedor(String name) {
+    private static SupplierEntity supplier(String name) {
         SupplierEntity s = SupplierEntity.builder().name(name).externalId("ext-" + name).source("1688").build();
         s.setId(UUID.randomUUID());
         return s;
@@ -713,7 +713,7 @@ class Cov06CatalogStorefrontReadServiceTest {
         return v;
     }
 
-    private static ProductEntity producto(String slug) {
+    private static ProductEntity product(String slug) {
         ProductEntity p = ProductEntity.builder().slug(slug).titleZh(slug).status(ProductStatus.ACTIVE).build();
         p.setId(UUID.randomUUID());
         return p;
@@ -725,7 +725,7 @@ class Cov06CatalogStorefrontReadServiceTest {
      * <p>El filtro de precio del listado mira el PRECIO, no la vista: desde el 22-oct-2026 se
      * tarifica antes de construir el resumen para no construir 5.000 y quedarse con 36.
      */
-    private static PricedAmount precio(BigDecimal displayAmount) {
+    private static PricedAmount price(BigDecimal displayAmount) {
         return new PricedAmount(null, null, displayAmount, "EUR", "\u20ac", null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }

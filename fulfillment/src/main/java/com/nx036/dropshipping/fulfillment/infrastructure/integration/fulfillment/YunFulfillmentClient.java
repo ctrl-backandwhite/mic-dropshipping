@@ -227,7 +227,7 @@ public class YunFulfillmentClient {
                 }
             }
         }
-        return new WarehouseOrderStatus(WarehouseStatus.deCodigo(code).orElse(null), code, arrivals,
+        return new WarehouseOrderStatus(WarehouseStatus.fromCode(code).orElse(null), code, arrivals,
                 parseOmsDate(data.path("date_packed").asText(null)),
                 parseOmsDate(data.path("date_outbound").asText(null)), incidents, cents);
     }

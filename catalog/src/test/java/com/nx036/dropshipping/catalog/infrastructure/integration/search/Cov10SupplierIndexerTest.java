@@ -135,7 +135,7 @@ class Cov10SupplierIndexerTest {
     @Test
     void startupFillsTheIndexWhenItIsEmpty() throws IOException {
         when(supplierSearchService.listFromIndex(null)).thenReturn(Optional.empty());
-        when(supplierRepository.findAll()).thenReturn(List.of(proveedor()));
+        when(supplierRepository.findAll()).thenReturn(List.of(supplier()));
         stubGroupedCount(List.of());
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
 
@@ -165,7 +165,7 @@ class Cov10SupplierIndexerTest {
 
     @Test
     void theDocumentCarriesTheRecalculatedProductCount() throws IOException {
-        SupplierEntity s = proveedor();
+        SupplierEntity s = supplier();
         when(supplierRepository.findById(s.getId())).thenReturn(Optional.of(s));
         stubSimpleCount(s.getId(), 42L);
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
@@ -198,7 +198,7 @@ class Cov10SupplierIndexerTest {
 
     @Test
     void aSupplierWithoutCreationDateIsIndexedWithNullCreatedAt() throws IOException {
-        SupplierEntity s = proveedor();
+        SupplierEntity s = supplier();
         s.setCreatedAt(null);
         when(supplierRepository.findById(s.getId())).thenReturn(Optional.of(s));
         stubSimpleCount(s.getId(), 0L);
@@ -213,7 +213,7 @@ class Cov10SupplierIndexerTest {
 
     @Test
     void anIndexingFailureDoesNotPropagateToTheCatalogWrite() throws IOException {
-        SupplierEntity s = proveedor();
+        SupplierEntity s = supplier();
         when(supplierRepository.findById(s.getId())).thenReturn(Optional.of(s));
         stubSimpleCount(s.getId(), 1L);
         when(client.index(any(IndexRequest.class))).thenThrow(new IOException("down"));
@@ -245,8 +245,8 @@ class Cov10SupplierIndexerTest {
 
     @Test
     void theFullReindexUsesASingleCountForAllSuppliers() throws IOException {
-        SupplierEntity withProducts = proveedor();
-        SupplierEntity withoutProducts = proveedor();
+        SupplierEntity withProducts = supplier();
+        SupplierEntity withoutProducts = supplier();
         when(supplierRepository.findAll()).thenReturn(List.of(withProducts, withoutProducts));
         stubGroupedCount(List.<Object[]>of(new Object[]{withProducts.getId(), 9L}));
         when(client.index(any(IndexRequest.class))).thenReturn(mock(IndexResponse.class));
@@ -265,7 +265,7 @@ class Cov10SupplierIndexerTest {
 
     /* ---------- utilidades ---------- */
 
-    private static SupplierEntity proveedor() {
+    private static SupplierEntity supplier() {
         SupplierEntity s = SupplierEntity.builder().externalId("sup-1688").source("1688").name("Fábrica X").nameZh("工厂")
                 .country("CN").city("Yiwu").rating(new BigDecimal("4.8")).yearsActive(7).verified(true).trustPass(false)
                 .build();

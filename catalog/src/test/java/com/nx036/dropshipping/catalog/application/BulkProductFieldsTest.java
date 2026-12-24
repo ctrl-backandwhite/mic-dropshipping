@@ -439,10 +439,10 @@ class BulkProductFieldsTest {
         return v;
     }
 
-    private static BulkProductDtoIn.BulkVariant variantWithShipping(String sku, java.math.BigDecimal envio) {
+    private static BulkProductDtoIn.BulkVariant variantWithShipping(String sku, java.math.BigDecimal shipment) {
         BulkProductDtoIn.BulkVariant v = new BulkProductDtoIn.BulkVariant();
         v.setSku(sku);
-        v.setShippingCny(envio);
+        v.setShippingCny(shipment);
         return v;
     }
 

@@ -166,11 +166,11 @@ class ProductDetailQueryServiceTest {
         colorEn.setAttrKey("color");
         colorEn.setAttrValue("Red");
         colorEn.setLocale("en");
-        ProductAttributeEntity soloNeutral = new ProductAttributeEntity();
-        soloNeutral.setAttrKey("peso");
-        soloNeutral.setAttrValue("300 g");
-        soloNeutral.setLocale(null);
-        when(attributes.findByProduct_Id(id)).thenReturn(List.of(color, colorEn, soloNeutral));
+        ProductAttributeEntity neutralOnly = new ProductAttributeEntity();
+        neutralOnly.setAttrKey("peso");
+        neutralOnly.setAttrValue("300 g");
+        neutralOnly.setLocale(null);
+        when(attributes.findByProduct_Id(id)).thenReturn(List.of(color, colorEn, neutralOnly));
 
         Map<String, String> result = service.attributes(id, "en");
 

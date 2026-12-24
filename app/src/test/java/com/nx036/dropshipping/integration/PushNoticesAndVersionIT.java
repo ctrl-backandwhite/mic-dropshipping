@@ -164,7 +164,7 @@ class PushNoticesAndVersionIT extends BaseIntegration {
 
     /* ============================== cabecera X-App-Version ============================== */
 
-    private void registra(String tokenPush, String version) {
+    private void register(String tokenPush, String version) {
         var req = client.post().uri("/api/me/devices").header("Authorization", bearer(token))
                 .contentType(MediaType.APPLICATION_JSON);
         if (version != null) {
@@ -180,23 +180,23 @@ class PushNoticesAndVersionIT extends BaseIntegration {
 
     @Test
     void theHeaderIsStoredAndUpdatedIfTheDeviceExisted() {
-        registra("fcm-token-a", "7");
+        register("fcm-token-a", "7");
         assertThat(savedVersion("fcm-token-a")).isEqualTo(7);
 
-        registra("fcm-token-a", "8");
+        register("fcm-token-a", "8");
         assertThat(savedVersion("fcm-token-a")).isEqualTo(8);
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM user_device", Integer.class)).isEqualTo(1);
     }
 
     @Test
     void missingOrGarbageHeaderNeitherBreaksNorInventsAVersion() {
-        registra("fcm-token-b", null);
+        register("fcm-token-b", null);
         assertThat(savedVersion("fcm-token-b")).isNull();
 
-        registra("fcm-token-c", "abc");
+        register("fcm-token-c", "abc");
         assertThat(savedVersion("fcm-token-c")).isNull();
 
-        registra("fcm-token-d", "-3");
+        register("fcm-token-d", "-3");
         assertThat(savedVersion("fcm-token-d")).isNull();
     }
 
@@ -213,7 +213,7 @@ class PushNoticesAndVersionIT extends BaseIntegration {
 
     /* ============================== anuncio de versión nueva ============================== */
 
-    private void dispositivo(UUID owner, String tokenPush, String platform, Integer version) {
+    private void device(UUID owner, String tokenPush, String platform, Integer version) {
         jdbcTemplate.update(
                 "INSERT INTO user_device (id, user_id, push_token, plataforma, creado_el, ultima_senal,"
                         + " app_version_code) VALUES (?, ?, ?, ?, now(), now(), ?)",
@@ -233,10 +233,10 @@ class PushNoticesAndVersionIT extends BaseIntegration {
     @Test
     void theAnnouncementGoesOnlyToOldDevicesAndSkipsTheInbox() {
         UUID ana = createUser("ana-" + UUID.randomUUID() + "@test", "en");
-        dispositivo(yo, "viejo", "android", 7);
-        dispositivo(ana, "sin-version", "android", null);
-        dispositivo(yo, "al-dia", "android", 8);
-        dispositivo(ana, "ios", "ios", 1);
+        device(yo, "viejo", "android", 7);
+        device(ana, "sin-version", "android", null);
+        device(yo, "al-dia", "android", 8);
+        device(ana, "ios", "ios", 1);
         when(sender.splitByDevices(any(), any(), any(), any()))
                 .thenAnswer(i -> ((List<UserDevice>) i.getArgument(0)).size());
         String admin = jwt.userToken(UUID.randomUUID(), "admin@nx036.test", "ADMIN");
@@ -280,11 +280,11 @@ class PushNoticesAndVersionIT extends BaseIntegration {
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM notification WHERE event_type = 'NEW_PRODUCTS'",
                 Integer.class)).isEqualTo(3);
         ArgumentCaptor<Map<String, Object>> data = ArgumentCaptor.forClass(Map.class);
-        verify(sender, timeout(5000)).reparte(eq(yo), any(), any(), data.capture());
+        verify(sender, timeout(5000)).allocate(eq(yo), any(), any(), data.capture());
         assertThat(data.getValue()).containsEntry("target", "PRODUCT").containsEntry("productSlug", "camiseta")
                 .containsEntry("eventType", "NEW_PRODUCTS");
-        verify(sender, after(300).never()).reparte(eq(turnedOff), any(), any(), any());
-        verify(sender, never()).reparte(eq(unsubscribed), any(), any(), any());
+        verify(sender, after(300).never()).allocate(eq(turnedOff), any(), any(), any());
+        verify(sender, never()).allocate(eq(unsubscribed), any(), any(), any());
     }
 
     @SuppressWarnings("unchecked")
@@ -295,7 +295,7 @@ class PushNoticesAndVersionIT extends BaseIntegration {
         notifications.orderRefunded(yo, order, "NX-1", "es");
 
         ArgumentCaptor<Map<String, Object>> data = ArgumentCaptor.forClass(Map.class);
-        verify(sender, timeout(5000)).reparte(eq(yo), any(), any(), data.capture());
+        verify(sender, timeout(5000)).allocate(eq(yo), any(), any(), data.capture());
         assertThat(data.getValue()).containsEntry("target", "ORDER").containsEntry("orderId", order.toString())
                 .containsEntry("eventType", "ORDER_REFUNDED");
     }

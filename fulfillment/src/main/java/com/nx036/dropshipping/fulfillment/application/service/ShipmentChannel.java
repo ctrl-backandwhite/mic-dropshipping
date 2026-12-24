@@ -33,7 +33,7 @@ import java.util.Optional;
  * sin mirar qué llevaba— y el transportista lo rechazaba en su almacén con el pedido ya cobrado.
  *
  * <p>Esta clase comprueba lo mismo que al cotizar, con LA MISMA función
- * ({@link CarrierEligibilityService#admiteCanal} y {@link CarrierContractService#rejectionByValue}), justo
+ * ({@link CarrierEligibilityService#acceptsChannel} y {@link CarrierContractService#rejectionByValue}), justo
  * antes de emitir cada guía. Lo que no se puede comprobar no pasa: sin transportista, sin canal o con un
  * producto que ya no se localiza, el bulto NO sale.
  */
@@ -67,26 +67,26 @@ public class ShipmentChannel {
         if (!ofOrder.admissible()) {
             return ofOrder;
         }
-        List<ProductEntity> deLaCesta = new ArrayList<>();
-        for (OrderItem linea : order.getItems()) {
-            Optional<ProductEntity> product = productOf(linea);
+        List<ProductEntity> ofBasket = new ArrayList<>();
+        for (OrderItem line : order.getItems()) {
+            Optional<ProductEntity> product = productOf(line);
             if (product.isEmpty()) {
                 return withoutProduct(order);
             }
-            deLaCesta.add(product.get());
+            ofBasket.add(product.get());
         }
         ShippingPlan plan = ShippingPlan.de(order.getShippingGroups());
         if (plan != null) {
             // Pedido dividido: cada clase de mercancía se comprueba contra la línea de SU grupo.
-            Verification general = mercancia(order, plan.canalGeneral(),
-                    deLaCesta.stream().filter(p -> !ParcelAggregator.hasBattery(p)).toList(), false);
+            Verification general = goods(order, plan.canalGeneral(),
+                    ofBasket.stream().filter(p -> !ParcelAggregator.hasBattery(p)).toList(), false);
             return general.admissible()
-                    ? mercancia(order, plan.canalBateria(),
-                            deLaCesta.stream().filter(ParcelAggregator::hasBattery).toList(), true)
+                    ? goods(order, plan.canalBateria(), ofBasket.stream().filter(ParcelAggregator::hasBattery).toList(),
+                            true)
                     : general;
         }
-        boolean withBattery = deLaCesta.stream().anyMatch(ParcelAggregator::hasBattery);
-        return mercancia(order, deLaCesta, withBattery);
+        boolean withBattery = ofBasket.stream().anyMatch(ParcelAggregator::hasBattery);
+        return goods(order, ofBasket, withBattery);
     }
 
     /**
@@ -95,15 +95,15 @@ public class ShipmentChannel {
      *
      * @param emisor quien va a emitir la guía ({@code YUNEXPRESS}, {@code FOURPX})
      */
-    public Verification verifica(Order order, String issuer, ParcelSplitter.Bin parcel) {
-        return verifica(order, issuer, parcel, order.getShippingChannelCode());
+    public Verification verify(Order order, String issuer, ParcelSplitter.Bin parcel) {
+        return verify(order, issuer, parcel, order.getShippingChannelCode());
     }
 
     /**
      * Igual, comprobando el bulto contra {@code canal}: en un pedido dividido cada bulto viaja por el canal de su
      * clase, no por el del pedido.
      */
-    public Verification verifica(Order order, String issuer, ParcelSplitter.Bin parcel, String canal) {
+    public Verification verify(Order order, String issuer, ParcelSplitter.Bin parcel, String channel) {
         Verification ofOrder = fromOrder(order, issuer);
         if (!ofOrder.admissible()) {
             return ofOrder;
@@ -118,13 +118,13 @@ public class ShipmentChannel {
             }
             ofParcel.add(product.get());
         }
-        Verification mercancia = mercancia(order, canal, ofParcel, parcel.spec().withBattery());
-        if (!mercancia.admissible()) {
-            return mercancia;
+        Verification goods = goods(order, channel, ofParcel, parcel.spec().withBattery());
+        if (!goods.admissible()) {
+            return goods;
         }
-        Optional<String> limite = contract.rejectionByValue(order.getShippingCarrier(), canal,
+        Optional<String> limit = contract.rejectionByValue(order.getShippingCarrier(), channel,
                 order.getShippingCountry(), parcel.valueCents());
-        return limite
+        return limit
                 .map(l -> Verification.rejection(InadmissibleChannelReason.VALOR_FUERA_DEL_TOPE,
                         FulfillmentMessage.PARCEL_VALUE_OUT_OF_RANGE.of(LocaleHolder.get(), parcel.valueCents(),
                                 order.getShippingCarrier(), order.getShippingCountry(), l)))
@@ -138,7 +138,7 @@ public class ShipmentChannel {
      *
      * @throws FulfillmentFailure permanente, con el motivo {@code CANAL_NO_ADMISIBLE}
      */
-    public void exigeCanal(Order order, String issuer) {
+    public void requireChannel(Order order, String issuer) {
         Verification ofOrder = fromOrder(order, issuer);
         if (!ofOrder.admissible()) {
             throw FulfillmentFailure.inadmissibleChannel(order.getOrderNumber(), ofOrder.detail());
@@ -154,13 +154,13 @@ public class ShipmentChannel {
      *
      * @throws FulfillmentFailure permanente, con el motivo {@code CANAL_NO_ADMISIBLE}
      */
-    public void exige(Order order, String issuer, ParcelSplitter.Bin parcel) {
-        exige(order, issuer, parcel, order.getShippingChannelCode());
+    public void require(Order order, String issuer, ParcelSplitter.Bin parcel) {
+        require(order, issuer, parcel, order.getShippingChannelCode());
     }
 
     /** Igual, contra el canal de la clase del bulto (pedido dividido). */
-    public void exige(Order order, String issuer, ParcelSplitter.Bin parcel, String canal) {
-        Verification result = verifica(order, issuer, parcel, canal);
+    public void require(Order order, String issuer, ParcelSplitter.Bin parcel, String channel) {
+        Verification result = verify(order, issuer, parcel, channel);
         if (!result.admissible()) {
             throw FulfillmentFailure.inadmissibleChannel(order.getOrderNumber(), result.detail());
         }
@@ -196,16 +196,16 @@ public class ShipmentChannel {
         return Verification.ADMISSIBLE;
     }
 
-    private Verification mercancia(Order order, List<ProductEntity> deLaCesta, boolean withBattery) {
-        return mercancia(order, order.getShippingChannelCode(), deLaCesta, withBattery);
+    private Verification goods(Order order, List<ProductEntity> ofBasket, boolean withBattery) {
+        return goods(order, order.getShippingChannelCode(), ofBasket, withBattery);
     }
 
-    private Verification mercancia(Order order, String canal, List<ProductEntity> deLaCesta, boolean withBattery) {
-        if (eligibility.admiteCanal(order.getShippingCarrier(), canal, deLaCesta, withBattery)) {
+    private Verification goods(Order order, String channel, List<ProductEntity> ofBasket, boolean withBattery) {
+        if (eligibility.acceptsChannel(order.getShippingCarrier(), channel, ofBasket, withBattery)) {
             return Verification.ADMISSIBLE;
         }
         return Verification.rejection(InadmissibleChannelReason.MERCANCIA_NO_ADMITIDA,
-                FulfillmentMessage.GOODS_NOT_ADMITTED.of(LocaleHolder.get(), canal, order.getShippingCarrier()));
+                FulfillmentMessage.GOODS_NOT_ADMITTED.of(LocaleHolder.get(), channel, order.getShippingCarrier()));
     }
 
     private static Verification withoutProduct(Order order) {
@@ -213,8 +213,8 @@ public class ShipmentChannel {
                 FulfillmentMessage.LINE_PRODUCT_GONE.of(LocaleHolder.get(), order.getOrderNumber()));
     }
 
-    private Optional<ProductEntity> productOf(OrderItem linea) {
-        return linea.getProductId() == null ? Optional.empty() : products.findById(linea.getProductId());
+    private Optional<ProductEntity> productOf(OrderItem line) {
+        return line.getProductId() == null ? Optional.empty() : products.findById(line.getProductId());
     }
 
     private static boolean isBlankValue(String text) {
@@ -225,13 +225,13 @@ public class ShipmentChannel {
      * La clase de un bulto por lo que lleva: con batería si alguna de sus líneas es de un producto con batería. Nulo si
      * no se puede saber (línea o producto que ya no existen).
      */
-    public ParcelClass classOfLines(Order order, java.util.Collection<java.util.UUID> lineas) {
+    public ParcelClass classOfLines(Order order, java.util.Collection<java.util.UUID> lines) {
         boolean withBattery = false;
-        for (OrderItem linea : order.getItems()) {
-            if (linea.getId() == null || !lineas.contains(linea.getId())) {
+        for (OrderItem line : order.getItems()) {
+            if (line.getId() == null || !lines.contains(line.getId())) {
                 continue;
             }
-            Optional<ProductEntity> product = productOf(linea);
+            Optional<ProductEntity> product = productOf(line);
             if (product.isEmpty()) {
                 return null;
             }

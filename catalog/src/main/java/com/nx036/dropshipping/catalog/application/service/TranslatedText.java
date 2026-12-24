@@ -50,7 +50,7 @@ public final class TranslatedText {
      * <p>Devuelve el mismo texto recortado cuando no hay nada que corregir, así el llamante puede
      * comparar por identidad y ahorrarse una escritura.
      */
-    public static String normaliza(String text, String language) {
+    public static String normalize(String text, String language) {
         if (text == null) {
             return null;
         }

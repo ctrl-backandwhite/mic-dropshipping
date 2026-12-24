@@ -42,8 +42,7 @@ public interface ProductViewRepository extends JpaRepository<ProductViewEntity, 
                 precio_visto_formateado = EXCLUDED.precio_visto_formateado
             """, nativeQuery = true)
     void registerVisit(@Param("userId") UUID userId, @Param("productId") UUID productId, @Param("now") Instant now,
-            @Param("precio") BigDecimal price, @Param("moneda") String currency,
-            @Param("formateado") String formateado);
+            @Param("precio") BigDecimal price, @Param("moneda") String currency, @Param("formateado") String formatted);
 
     /**
      * El historial del usuario con el PRECIO QUE VIO, de la visita más reciente a la más antigua.
@@ -76,7 +75,7 @@ public interface ProductViewRepository extends JpaRepository<ProductViewEntity, 
     /** Purga de retención: borra las visitas anteriores a la fecha dada. */
     @Modifying(clearAutomatically = true)
     @Query("delete from ProductViewEntity v where v.viewedAt < :limite")
-    int deleteByViewedAtBefore(@Param("limite") Instant limite);
+    int deleteByViewedAtBefore(@Param("limite") Instant limit);
 
     /**
      * Deja en el historial del usuario solo las {@code tope} visitas más recientes; el resto se borra.

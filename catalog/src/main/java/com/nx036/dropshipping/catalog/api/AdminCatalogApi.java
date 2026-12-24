@@ -9,11 +9,11 @@ import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.PackageMeasuresView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductDetailView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductImageView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
-import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ReanuncioView;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ReannouncementView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.UpdateProductStatusRequest;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.VariantView;
 import com.nx036.dropshipping.catalog.api.dto.in.AddProductImageDtoIn;
-import com.nx036.dropshipping.catalog.api.dto.in.AdminMedidasDtoIn;
+import com.nx036.dropshipping.catalog.api.dto.in.AdminMeasuresDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.AdminPriceTierSurchargeDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.AdminProductQuickEditDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.AdminProductSourceUrlDtoIn;
@@ -23,7 +23,7 @@ import com.nx036.dropshipping.catalog.api.dto.in.AdminVariantUpsertDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.BulkCategoryDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.BulkProductDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.DeleteProductImagesDtoIn;
-import com.nx036.dropshipping.catalog.api.dto.in.ReanunciarAlBusDtoIn;
+import com.nx036.dropshipping.catalog.api.dto.in.ReannounceToBusDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.ReorderProductImagesDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.out.BulkResultDtoOut;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
@@ -111,7 +111,7 @@ public interface AdminCatalogApi {
 
     @Operation(summary = "Set weight and dimensions of the given variants, and the package dimensions (all or nothing)")
     @PutMapping("/products/{id}/medidas")
-    ProductDetailView updateMeasures(@PathVariable UUID id, @Valid @RequestBody AdminMedidasDtoIn req,
+    ProductDetailView updateMeasures(@PathVariable UUID id, @Valid @RequestBody AdminMeasuresDtoIn req,
             @RequestParam(defaultValue = "es") String lang);
 
     /**
@@ -303,7 +303,7 @@ public interface AdminCatalogApi {
             + "their last announcement', capped per call. For changes made by direct SQL, which the automatic "
             + "marking cannot see.")
     @PostMapping("/bus/reanunciar")
-    ResponseEntity<ReanuncioView> reanunciarAlBus(@Valid @RequestBody ReanunciarAlBusDtoIn req);
+    ResponseEntity<ReannouncementView> reanunciarAlBus(@Valid @RequestBody ReannounceToBusDtoIn req);
 
     @Operation(summary = "Put the given-up announcements back in the queue and reset their attempt counter")
     @PostMapping("/bus/anuncios-fallidos/reintentar")

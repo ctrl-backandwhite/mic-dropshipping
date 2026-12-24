@@ -170,15 +170,15 @@ public class RedisCacheConfig {
                 Map.entry(CACHE_PRODUCT_DETAIL, config(Duration.ofMinutes(5), simple(ProductDetailView.class))),
                 Map.entry(CACHE_PRODUCT_SUMMARY, config(Duration.ofMinutes(2), simple(ProductSummaryView.class))),
                 Map.entry(CACHE_PRODUCT_LIST,
-                        config(Duration.ofSeconds(60), generico(PageResponse.class, ProductSummaryView.class))),
-                Map.entry(CACHE_STOCK_COUNTRIES, config(Duration.ofSeconds(60), lista(StockCountryView.class))),
+                        config(Duration.ofSeconds(60), generic(PageResponse.class, ProductSummaryView.class))),
+                Map.entry(CACHE_STOCK_COUNTRIES, config(Duration.ofSeconds(60), list(StockCountryView.class))),
                 Map.entry(CACHE_HOME_SECTIONS, config(Duration.ofSeconds(60), simple(HomeSectionsResponse.class))),
-                Map.entry(CACHE_ATTRIBUTE_KEYS, config(Duration.ofMinutes(15), lista(AttributeKeyView.class))),
-                Map.entry(CACHE_CATEGORY_TREE, config(Duration.ofMinutes(15), lista(CategoryView.class))),
-                Map.entry(CACHE_CATEGORIES_FLAT, config(Duration.ofMinutes(15), lista(CategoryView.class))),
+                Map.entry(CACHE_ATTRIBUTE_KEYS, config(Duration.ofMinutes(15), list(AttributeKeyView.class))),
+                Map.entry(CACHE_CATEGORY_TREE, config(Duration.ofMinutes(15), list(CategoryView.class))),
+                Map.entry(CACHE_CATEGORIES_FLAT, config(Duration.ofMinutes(15), list(CategoryView.class))),
                 Map.entry(CACHE_EU_RESPONSIBLE,
-                        config(Duration.ofMinutes(15), generico(Optional.class, ResponsiblePersonView.class))),
-                Map.entry(CACHE_EU_WARNINGS, config(Duration.ofMinutes(15), lista(String.class))),
+                        config(Duration.ofMinutes(15), generic(Optional.class, ResponsiblePersonView.class))),
+                Map.entry(CACHE_EU_WARNINGS, config(Duration.ofMinutes(15), list(String.class))),
 
                 // ── Declaradas y NUNCA LLENADAS ─────────────────────────────────────────────────
                 // Ningún `@Cacheable` escribe en estas cinco; solo hay `@CacheEvict` apuntándolas
@@ -256,12 +256,12 @@ public class RedisCacheConfig {
         return TYPES.constructType(itemClass);
     }
 
-    private static JavaType lista(Class<?> element) {
+    private static JavaType list(Class<?> element) {
         return TYPES.constructCollectionType(List.class, element);
     }
 
-    private static JavaType generico(Class<?> container, Class<?>... parametros) {
-        return TYPES.constructParametricType(container, parametros);
+    private static JavaType generic(Class<?> container, Class<?>... parameters) {
+        return TYPES.constructParametricType(container, parameters);
     }
 
     /**

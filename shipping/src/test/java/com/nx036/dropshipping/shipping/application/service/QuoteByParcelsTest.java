@@ -107,9 +107,9 @@ class QuoteByParcelsTest {
         assertThat(parcels).allMatch(b -> b.weightGrams() <= 2000);
     }
 
-    private static ShippingQuote quote(ShippingOption... opciones) {
-        return new ShippingQuote(true, "ES", opciones[0].amountUsdCents(), "YunExpress", "Standard",
-                opciones[0].etaMinDays(), opciones[0].etaMaxDays(), "EU", List.of(opciones));
+    private static ShippingQuote quote(ShippingOption... options) {
+        return new ShippingQuote(true, "ES", options[0].amountUsdCents(), "YunExpress", "Standard",
+                options[0].etaMinDays(), options[0].etaMaxDays(), "EU", List.of(options));
     }
 
     private static ProductEntity tshirt() {

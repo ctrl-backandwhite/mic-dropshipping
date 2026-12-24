@@ -79,10 +79,10 @@ class YunExpressLimitPerChannelTest {
     }
 
     /** Una fila de {@code carrier_channel_limit} tal y como la deja la migración v145. */
-    private void fila(String canal, String pais, int maxWeight, int divisor, int minChargeable) {
+    private void fila(String channel, String country, int maxWeight, int divisor, int minChargeable) {
         CarrierChannelLimitEntity e = new CarrierChannelLimitEntity();
-        e.setChannelCode(canal);
-        e.setCountryCode(pais);
+        e.setChannelCode(channel);
+        e.setCountryCode(country);
         e.setMaxWeightGrams(maxWeight);
         e.setVolumetricDivisor(divisor);
         e.setMinBillableGrams(minChargeable);
@@ -92,7 +92,7 @@ class YunExpressLimitPerChannelTest {
         e.setSingleParcelOnly(true);
         e.setActive(true);
         when(limitRepository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("YUNEXPRESS",
-                canal, pais)).thenReturn(Optional.of(e));
+                channel, country)).thenReturn(Optional.of(e));
     }
 
     /** El servicio con el reparto activo pero SIN topes globales de peso: el peso lo pone la tabla. */
@@ -118,7 +118,7 @@ class YunExpressLimitPerChannelTest {
     }
 
     /** Pedido de 5 abrigos de 4 kg (20 kg en total) al país y por el canal indicados. */
-    private Order orderOf20Kg(String canal, String pais) {
+    private Order orderOf20Kg(String channel, String country) {
         OrderItem item = new OrderItem();
         item.setProductId(productOf(4000));
         item.setQuantity(5);
@@ -126,8 +126,8 @@ class YunExpressLimitPerChannelTest {
         Order o = new Order();
         o.setOrderNumber("NX-1");
         o.setCurrency("USD");
-        o.setShippingCountry(pais);
-        o.setShippingChannelCode(canal);
+        o.setShippingCountry(country);
+        o.setShippingChannelCode(channel);
         o.setItems(new ArrayList<>(List.of(item)));
         return o;
     }
@@ -217,7 +217,7 @@ class YunExpressLimitPerChannelTest {
     void theWeightShownIsTheOneTheLineBills() {
         ShippingCarrier.ParcelSpec bulky = new ShippingCarrier.ParcelSpec(800, 400, 300, 200, false);
 
-        assertThat(service().pesoFacturable(bulky, CLOTHING, "ES")).as("la ropa va por peso real").isEqualTo(800);
-        assertThat(service().pesoFacturable(bulky, GENERAL_CARGO, "ES")).as("24.000 cm3 / 8000").isEqualTo(3000);
+        assertThat(service().billableWeight(bulky, CLOTHING, "ES")).as("la ropa va por peso real").isEqualTo(800);
+        assertThat(service().billableWeight(bulky, GENERAL_CARGO, "ES")).as("24.000 cm3 / 8000").isEqualTo(3000);
     }
 }

@@ -119,8 +119,8 @@ class UnserviceableZoneIT extends BaseIntegration {
         Integer total = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM carrier_unserviceable_zone", Integer.class);
         assertThat(total).as("los 635 rangos de la lista 不可到地区清单").isGreaterThan(600);
 
-        Integer paises = jdbcTemplate
+        Integer countries = jdbcTemplate
                 .queryForObject("SELECT COUNT(DISTINCT country_code) FROM carrier_unserviceable_zone", Integer.class);
-        assertThat(paises).as("los 12 países de la UE con exclusiones numéricas").isEqualTo(12);
+        assertThat(countries).as("los 12 países de la UE con exclusiones numéricas").isEqualTo(12);
     }
 }

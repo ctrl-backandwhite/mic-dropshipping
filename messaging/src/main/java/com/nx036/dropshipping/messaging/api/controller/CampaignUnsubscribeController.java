@@ -74,7 +74,7 @@ public class CampaignUnsubscribeController {
     private String page(String language, String title, String message, String actionUrl, String actionLabel) {
         Map<String, Object> vars = Map.of("lang", language, "title", title, "message", message, "actionUrl", actionUrl,
                 "actionLabel", actionLabel);
-        return EmailTemplate.renderizar(templateEngine, "pages/unsubscribe-result", vars);
+        return EmailTemplate.render(templateEngine, "pages/unsubscribe-result", vars);
     }
 
     private ResponseEntity<String> html(String body) {

@@ -95,7 +95,7 @@ public class UserTokenService {
      * se asume robo → se revocan TODOS los tokens del sujeto y se rechaza. Lanza {@link BadCredentialsException} si algo no cuadra.
      */
     public Refresh validateAndRotate(String refreshToken) {
-        Jwt jwt = decodifica(refreshToken);
+        Jwt jwt = decode(refreshToken);
         // Detección de reuso: el jti solo puede canjearse una vez. Si ya estaba consumido,
         // es un refresh robado reutilizado → "panic": revoca todo el sujeto (cierra la sesión
         // del atacante y del usuario legítimo, que tendrá que volver a entrar).
@@ -111,7 +111,7 @@ public class UserTokenService {
      * nunca, así que no hay reuso que detectar.
      */
     public Refresh validate(String refreshToken) {
-        return refresh(decodifica(refreshToken));
+        return refresh(decode(refreshToken));
     }
 
     private static Refresh refresh(Jwt jwt) {
@@ -120,7 +120,7 @@ public class UserTokenService {
     }
 
     /** Firma, caducidad, tipo y revocación. */
-    private Jwt decodifica(String refreshToken) {
+    private Jwt decode(String refreshToken) {
         if (refreshToken == null || refreshToken.isBlank()) {
             throw new BadCredentialsException("Missing refresh token");
         }
@@ -146,8 +146,8 @@ public class UserTokenService {
     }
 
     /** El dispositivo que va firmado en el testigo de quien llama, o {@code null} si se emitió sin él. */
-    public static UUID deviceOf(Authentication autenticacion) {
-        String device = autenticacion instanceof JwtAuthenticationToken jwt
+    public static UUID deviceOf(Authentication authentication) {
+        String device = authentication instanceof JwtAuthenticationToken jwt
                 ? jwt.getToken().getClaimAsString(DEVICE)
                 : null;
         return device == null ? null : UUID.fromString(device);

@@ -159,9 +159,9 @@ class StorefrontCatalogReadTest {
     @Test
     void breadcrumbsGoFromRootToCurrentCategory() {
         // Al revés, el usuario leería "Relojes > Moda > Inicio" y no podría subir de nivel.
-        CategoryEntity raiz = category("moda", "时尚", null);
-        raiz.getTranslations().add(translation("es", "Moda"));
-        CategoryEntity child = category("moda-relojes", "手表", raiz);
+        CategoryEntity root = category("moda", "时尚", null);
+        root.getTranslations().add(translation("es", "Moda"));
+        CategoryEntity child = category("moda-relojes", "手表", root);
         child.getTranslations().add(translation("es", "Relojes"));
         when(categoryRepository.findBySlug("moda-relojes")).thenReturn(Optional.of(child));
 
@@ -172,9 +172,9 @@ class StorefrontCatalogReadTest {
 
     @Test
     void aRootCategoryHasASingleBreadcrumb() {
-        CategoryEntity raiz = category("moda", "时尚", null);
-        raiz.getTranslations().add(translation("es", "Moda"));
-        when(categoryRepository.findBySlug("moda")).thenReturn(Optional.of(raiz));
+        CategoryEntity root = category("moda", "时尚", null);
+        root.getTranslations().add(translation("es", "Moda"));
+        when(categoryRepository.findBySlug("moda")).thenReturn(Optional.of(root));
 
         assertThat(service.categoryBreadcrumb("moda", "es")).hasSize(1);
     }

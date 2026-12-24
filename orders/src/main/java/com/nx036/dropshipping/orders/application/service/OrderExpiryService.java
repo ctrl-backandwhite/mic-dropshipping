@@ -55,22 +55,22 @@ public class OrderExpiryService {
      * @return cuántos se cancelaron en esta pasada
      */
     public int expireUnpaid() {
-        Instant limite = Instant.now().minus(unpaidExpiry);
-        List<UUID> candidates = orderRepository.findIdsByStatusInAndCreatedAtBefore(UNPAID, limite, MAX_PER_PASS);
-        int cancelados = 0;
+        Instant limit = Instant.now().minus(unpaidExpiry);
+        List<UUID> candidates = orderRepository.findIdsByStatusInAndCreatedAtBefore(UNPAID, limit, MAX_PER_PASS);
+        int cancelled = 0;
         for (UUID id : candidates) {
             try {
                 if (orderUseCase.cancelWithoutCharge(id, REASON)) {
-                    cancelados++;
+                    cancelled++;
                 }
             } catch (RuntimeException e) {
                 log.warn("Caducidad: el pedido {} no se pudo cancelar, se sigue con el resto: {}", id,
                         ErrorMessages.humanize(e), e);
             }
         }
-        if (cancelados > 0) {
-            log.info("Caducidad: {} pedido(s) sin pagar cancelados (más de {})", cancelados, unpaidExpiry);
+        if (cancelled > 0) {
+            log.info("Caducidad: {} pedido(s) sin pagar cancelados (más de {})", cancelled, unpaidExpiry);
         }
-        return cancelados;
+        return cancelled;
     }
 }

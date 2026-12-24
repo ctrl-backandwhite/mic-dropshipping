@@ -144,14 +144,14 @@ class DeviceSessionRevocationFilterTest {
     void aRevokedDeviceIsRejectedWithoutInvalidatingTheCurrentSession() throws Exception {
         authenticate();
         req.setSession(new org.springframework.mock.web.MockHttpSession());
-        org.springframework.mock.web.MockHttpSession sesion = (org.springframework.mock.web.MockHttpSession) req
+        org.springframework.mock.web.MockHttpSession session = (org.springframework.mock.web.MockHttpSession) req
                 .getSession(false);
         when(deviceSessionService.isRevoked(any())).thenReturn(true);
 
         filter.doFilter(req, res, chain);
 
         assertThat(res.getStatus()).isEqualTo(401);
-        assertThat(sesion.isInvalid()).as("la sesión NO se invalida a mitad de petición").isFalse();
+        assertThat(session.isInvalid()).as("la sesión NO se invalida a mitad de petición").isFalse();
         assertThat(SecurityContextHolder.getContext().getAuthentication()).as("pero deja de estar autenticado")
                 .isNull();
         verifyNoInteractions(chain);

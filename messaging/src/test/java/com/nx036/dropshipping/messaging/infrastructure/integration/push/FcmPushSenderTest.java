@@ -41,7 +41,7 @@ class FcmPushSenderTest {
     private static final UUID USER = UUID.fromString("11111111-1111-1111-1111-111111111111");
 
     /** Lo que recibió el servidor simulado: ruta, cabecera de autorización y cuerpo, por petición. */
-    private record RequestData(String path, String autorizacion, JsonNode body) {
+    private record RequestData(String path, String authorization, JsonNode body) {
     }
 
     private HttpServer server;
@@ -76,7 +76,7 @@ class FcmPushSenderTest {
         server.stop(0);
     }
 
-    private static UserDevice dispositivo(String token) {
+    private static UserDevice device(String token) {
         return UserDevice.builder().id(UUID.randomUUID()).userId(USER).pushToken(token).platform("android").build();
     }
 
@@ -90,17 +90,17 @@ class FcmPushSenderTest {
     @Test
     @DisplayName("éxito: un mensaje por testigo, data-only con title/message/body/channelId y prioridad alta")
     void successWithTheContractShape() {
-        when(devices.ofUser(USER)).thenReturn(List.of(dispositivo("tok-1"), dispositivo("tok-2")));
+        when(devices.ofUser(USER)).thenReturn(List.of(device("tok-1"), device("tok-2")));
         Map<String, Object> payloadData = Map.of("avisoId", "a1", "eventType", "ORDER_PAID", "target", "ORDER",
                 "orderId", "o1");
 
-        sender.reparte(USER, "Pago confirmado", "Hemos recibido el pago", payloadData);
+        sender.allocate(USER, "Pago confirmado", "Hemos recibido el pago", payloadData);
 
         assertThat(requests).hasSize(2);
         RequestData first = requests.stream()
                 .filter(p -> "tok-1".equals(p.body().path("message").path("token").asText())).findFirst().orElseThrow();
         assertThat(first.path()).isEqualTo("/v1/projects/nx036-fc8b0/messages:send");
-        assertThat(first.autorizacion()).isEqualTo("Bearer token-de-acceso");
+        assertThat(first.authorization()).isEqualTo("Bearer token-de-acceso");
         JsonNode message = first.body().path("message");
         // Data-only: SIN bloque notification (con él Android lo pinta el sistema y no expo-notifications).
         assertThat(message.has("notification")).isFalse();
@@ -121,9 +121,9 @@ class FcmPushSenderTest {
     void returnsTheAcceptedOnes() {
         answerError("malo", 500, "{}");
 
-        int aceptados = sender.splitByDevices(List.of(dispositivo("bueno"), dispositivo("malo")), "t", "c", Map.of());
+        int accepted = sender.splitByDevices(List.of(device("bueno"), device("malo")), "t", "c", Map.of());
 
-        assertThat(aceptados).isEqualTo(1);
+        assertThat(accepted).isEqualTo(1);
     }
 
     @Test
@@ -134,11 +134,11 @@ class FcmPushSenderTest {
                         {"error":{"code":404,"message":"Requested entity was not found.","status":"NOT_FOUND",
                          "details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}""");
 
-        int aceptados = sender.splitByDevices(List.of(dispositivo("muerto"), dispositivo("vivo")), "t", "c", Map.of());
+        int accepted = sender.splitByDevices(List.of(device("muerto"), device("vivo")), "t", "c", Map.of());
 
-        verify(devices).retiraToken("muerto");
-        verify(devices, never()).retiraToken("vivo");
-        assertThat(aceptados).isEqualTo(1);
+        verify(devices).removeToken("muerto");
+        verify(devices, never()).removeToken("vivo");
+        assertThat(accepted).isEqualTo(1);
     }
 
     @Test
@@ -152,10 +152,10 @@ class FcmPushSenderTest {
                  "details":[{"@type":"type.googleapis.com/google.rpc.BadRequest",
                  "fieldViolations":[{"field":"message.token","description":"bad"}]}]}}""");
 
-        sender.splitByDevices(List.of(dispositivo("basura"), dispositivo("basura2")), "t", "c", Map.of());
+        sender.splitByDevices(List.of(device("basura"), device("basura2")), "t", "c", Map.of());
 
-        verify(devices).retiraToken("basura");
-        verify(devices).retiraToken("basura2");
+        verify(devices).removeToken("basura");
+        verify(devices).removeToken("basura2");
     }
 
     /** Si lo inválido es el MENSAJE, borrar el dispositivo no lo arregla y se perdería a un usuario bueno. */
@@ -166,20 +166,20 @@ class FcmPushSenderTest {
                 {"error":{"code":400,"message":"Invalid JSON payload received","status":"INVALID_ARGUMENT",
                  "details":[{"fieldViolations":[{"field":"message.data","description":"bad"}]}]}}""");
 
-        sender.splitByDevices(List.of(dispositivo("tok")), "t", "c", Map.of());
+        sender.splitByDevices(List.of(device("tok")), "t", "c", Map.of());
 
-        verify(devices, never()).retiraToken("tok");
+        verify(devices, never()).removeToken("tok");
     }
 
     @Test
     @DisplayName("un 5xx de Firebase no se propaga ni borra el dispositivo")
     void serverErrorDoesNotPropagateOrDelete() {
         answerError("tok", 503, "{\"error\":{\"status\":\"UNAVAILABLE\",\"message\":\"down\"}}");
-        when(devices.ofUser(USER)).thenReturn(List.of(dispositivo("tok")));
+        when(devices.ofUser(USER)).thenReturn(List.of(device("tok")));
 
-        assertThatCode(() -> sender.reparte(USER, "t", "c", Map.of())).doesNotThrowAnyException();
+        assertThatCode(() -> sender.allocate(USER, "t", "c", Map.of())).doesNotThrowAnyException();
 
-        verify(devices, never()).retiraToken("tok");
+        verify(devices, never()).removeToken("tok");
     }
 
     @Test
@@ -187,9 +187,9 @@ class FcmPushSenderTest {
     void errorWithoutJsonDoesNotBreak() {
         answerError("tok", 502, "<html>bad gateway</html>");
 
-        assertThatCode(() -> sender.splitByDevices(List.of(dispositivo("tok")), "t", "c", Map.of()))
+        assertThatCode(() -> sender.splitByDevices(List.of(device("tok")), "t", "c", Map.of()))
                 .doesNotThrowAnyException();
-        verify(devices, never()).retiraToken("tok");
+        verify(devices, never()).removeToken("tok");
     }
 
     @Test
@@ -199,7 +199,7 @@ class FcmPushSenderTest {
             throw new IllegalStateException("oauth caido");
         }, "p", "http://127.0.0.1:" + server.getAddress().getPort());
 
-        int n = noToken.splitByDevices(List.of(dispositivo("tok")), "t", "c", Map.of());
+        int n = noToken.splitByDevices(List.of(device("tok")), "t", "c", Map.of());
 
         assertThat(n).isZero();
         assertThat(requests).isEmpty();
@@ -212,8 +212,8 @@ class FcmPushSenderTest {
                 "http://127.0.0.1:" + server.getAddress().getPort());
 
         assertThat(noCredential.isActive()).isFalse();
-        noCredential.reparte(USER, "t", "c", Map.of());
-        assertThat(noCredential.splitByDevices(List.of(dispositivo("tok")), "t", "c", Map.of())).isZero();
+        noCredential.allocate(USER, "t", "c", Map.of());
+        assertThat(noCredential.splitByDevices(List.of(device("tok")), "t", "c", Map.of())).isZero();
         assertThat(requests).isEmpty();
         verify(devices, never()).ofUser(USER);
     }
@@ -239,7 +239,7 @@ class FcmPushSenderTest {
     void withoutDevicesDoesNothing() {
         when(devices.ofUser(USER)).thenReturn(List.of());
 
-        sender.reparte(USER, "t", "c", Map.of());
+        sender.allocate(USER, "t", "c", Map.of());
 
         assertThat(requests).isEmpty();
         assertThat(sender.splitByDevices(List.of(), "t", "c", Map.of())).isZero();

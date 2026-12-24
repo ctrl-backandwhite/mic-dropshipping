@@ -251,7 +251,7 @@ public final class CatalogDtos {
      * @param noMarcados   identificadores pedidos que no existen o no están verificados (no se anuncian)
      * @param quedanMas    hay más «cambiados desde el anuncio» de los que cupieron en el tope: repetir la llamada
      */
-    public record ReanuncioView(int marcados, List<String> noMarcados, boolean quedanMas) {
+    public record ReannouncementView(int marcados, List<String> noMarcados, boolean quedanMas) {
     }
 
     public record ProductSummaryView(UUID id, String slug, String title, String mainImage, BigDecimal basePrice, // legacy display in CNY (kept for back-compat)
@@ -374,12 +374,12 @@ public final class CatalogDtos {
         }
 
         /** La misma ficha con los países donde está el producto. */
-        public ProductSummaryView withStockCountries(List<String> paises) {
+        public ProductSummaryView withStockCountries(List<String> countries) {
             return new ProductSummaryView(id, slug, title, mainImage, basePrice, currency, rating, reviewCount,
                     monthlySales, trendScore, status, priceUsd, displayPrice, displayCurrency, displaySymbol,
                     displayFormatted, inventoryCount, availableUnits, verified, originalFormatted, discountPercent,
                     promotionName, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered,
-                    paises);
+                    countries);
         }
     }
 
@@ -477,8 +477,8 @@ public final class CatalogDtos {
                 String dutyUserFormatted, String metaTitle, String metaDescription, boolean verified, String videoUrl,
                 boolean hasVideo, String originalFormatted, Integer discountPercent, String promotionName,
                 ProductComplianceView compliance, Integer extraDutyCents, String extraDutyFormatted, UUID dutyGroupId,
-                boolean dutyCovered, boolean shippingCovered, BigDecimal etiquetadoCny, BigDecimal reempaquetadoCny,
-                String etiquetadoFormatted, String reempaquetadoFormatted) {
+                boolean dutyCovered, boolean shippingCovered, BigDecimal labelingCny, BigDecimal repackagingCny,
+                String labelingFormatted, String repackagingFormatted) {
             this(id, slug, source, externalId, supplier, categoryId, title, shortDescription, description, titleZh,
                     shortDescriptionZh, descriptionZh, brand, moq, basePrice, currency, rating, reviewCount,
                     monthlySales, repurchaseRate, trendScore, status, sourceUrl, ingestedAt, lastSyncedAt, images,
@@ -488,8 +488,8 @@ public final class CatalogDtos {
                     profitMarginFormatted, basePriceFormatted, shippingUserCny, dutyUserEur, shippingUserFormatted,
                     dutyUserFormatted, metaTitle, metaDescription, verified, videoUrl, hasVideo, originalFormatted,
                     discountPercent, promotionName, compliance, extraDutyCents, extraDutyFormatted, dutyGroupId,
-                    dutyCovered, shippingCovered, etiquetadoCny, reempaquetadoCny, etiquetadoFormatted,
-                    reempaquetadoFormatted, List.of());
+                    dutyCovered, shippingCovered, labelingCny, repackagingCny, labelingFormatted, repackagingFormatted,
+                    List.of());
         }
 
         /** Se garantiza «nunca nulo»: quien consume el JSON no tiene que distinguir ausente de vacío. */

@@ -69,10 +69,10 @@ public class GoogleIdTokenVerifier {
      * que los de la web (ver {@link ResilientOidcIdTokenDecoderFactory}), que con medio segundo fallaba de
      * forma intermitente.
      */
-    public static GoogleIdTokenVerifier contraGoogle(String clientId, Duration conexion, Duration reading,
+    public static GoogleIdTokenVerifier contraGoogle(String clientId, Duration connection, Duration reading,
             ConsumedGoogleIdTokens consumed) {
         SimpleClientHttpRequestFactory requests = new SimpleClientHttpRequestFactory();
-        requests.setConnectTimeout(conexion);
+        requests.setConnectTimeout(connection);
         requests.setReadTimeout(reading);
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(GOOGLE_KEYS).jwsAlgorithm(SignatureAlgorithm.RS256)
                 .restOperations(new RestTemplate(requests)).build();
@@ -83,7 +83,7 @@ public class GoogleIdTokenVerifier {
         JwtClaimValidator<Object> issuer = new JwtClaimValidator<>(JwtClaimNames.ISS,
                 iss -> iss != null && EMISORES.contains(iss.toString()));
         JwtClaimValidator<Object> audience = new JwtClaimValidator<>(JwtClaimNames.AUD,
-                aud -> aud instanceof Collection<?> lista ? lista.contains(clientId) : clientId.equals(aud));
+                aud -> aud instanceof Collection<?> list ? list.contains(clientId) : clientId.equals(aud));
         return new DelegatingOAuth2TokenValidator<>(new JwtTimestampValidator(), issuer, audience);
     }
 
@@ -92,7 +92,7 @@ public class GoogleIdTokenVerifier {
      *             con {@code GOOGLE_TOKEN_INVALID} si el token no es de Google para nosotros o no es de este
      *             intento, y con {@code GOOGLE_EMAIL_UNVERIFIED} si no trae un correo verificado
      */
-    public GoogleIdentity verifica(String idToken, String nonce) {
+    public GoogleIdentity verify(String idToken, String nonce) {
         if (!StringUtils.hasText(idToken) || !StringUtils.hasText(nonce)) {
             throw new GoogleSignInRejectedException(ErrorCode.GOOGLE_TOKEN_INVALID);
         }
@@ -106,9 +106,9 @@ public class GoogleIdTokenVerifier {
             throw new GoogleSignInRejectedException(ErrorCode.GOOGLE_TOKEN_INVALID);
         }
         String email = jwt.getClaimAsString("email");
-        Object verificado = jwt.getClaims().get("email_verified");
+        Object verifiedOnly = jwt.getClaims().get("email_verified");
         // Google lo manda como booleano; se acepta también la cadena por si algún flujo lo serializa así.
-        boolean emailVerified = Boolean.TRUE.equals(verificado) || "true".equals(verificado);
+        boolean emailVerified = Boolean.TRUE.equals(verifiedOnly) || "true".equals(verifiedOnly);
         if (!StringUtils.hasText(email) || !emailVerified) {
             throw new GoogleSignInRejectedException(ErrorCode.GOOGLE_EMAIL_UNVERIFIED);
         }

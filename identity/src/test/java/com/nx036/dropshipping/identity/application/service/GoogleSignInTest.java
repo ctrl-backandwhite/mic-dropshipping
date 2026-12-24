@@ -25,7 +25,7 @@ class GoogleSignInTest {
     @Mock
     private TotpService totpService;
 
-    private static User cuenta() {
+    private static User count() {
         return User.builder().id(UUID.randomUUID()).email("ana@example.com").role(UserRole.USER).active(true).build();
     }
 
@@ -36,7 +36,7 @@ class GoogleSignInTest {
 
     @Test
     void an_operational_account_without_second_factor_signs_in() {
-        User user = cuenta();
+        User user = count();
         GoogleSignIn.Decision d = decide(new GoogleLoginOutcome(user, false, user.getEmail()));
 
         assertThat(d.verdict()).isEqualTo(GoogleSignIn.Verdict.CONCEDIDO);
@@ -54,25 +54,25 @@ class GoogleSignInTest {
 
     @Test
     void a_deactivated_deleted_or_locked_account_cannot_sign_in() {
-        User deactivated = cuenta();
+        User deactivated = count();
         deactivated.setActive(false);
         assertThat(decide(new GoogleLoginOutcome(deactivated, false, deactivated.getEmail())).verdict())
                 .isEqualTo(GoogleSignIn.Verdict.CUENTA_NO_OPERATIVA);
 
-        User unsubscribed = cuenta();
+        User unsubscribed = count();
         unsubscribed.setDeletedAt(Instant.now());
         assertThat(decide(new GoogleLoginOutcome(unsubscribed, false, unsubscribed.getEmail())).verdict())
                 .isEqualTo(GoogleSignIn.Verdict.CUENTA_NO_OPERATIVA);
 
-        User bloqueada = cuenta();
-        bloqueada.setLockedUntil(Instant.now().plusSeconds(600));
-        assertThat(decide(new GoogleLoginOutcome(bloqueada, false, bloqueada.getEmail())).verdict())
+        User locked = count();
+        locked.setLockedUntil(Instant.now().plusSeconds(600));
+        assertThat(decide(new GoogleLoginOutcome(locked, false, locked.getEmail())).verdict())
                 .isEqualTo(GoogleSignIn.Verdict.CUENTA_NO_OPERATIVA);
     }
 
     @Test
     void an_expired_lockout_keeps_nobody_out() {
-        User user = cuenta();
+        User user = count();
         user.setLockedUntil(Instant.now().minusSeconds(60));
         assertThat(decide(new GoogleLoginOutcome(user, false, user.getEmail())).verdict())
                 .isEqualTo(GoogleSignIn.Verdict.CONCEDIDO);
@@ -80,7 +80,7 @@ class GoogleSignInTest {
 
     @Test
     void with_active_second_factor_google_login_is_denied() {
-        User user = cuenta();
+        User user = count();
         when(totpService.isEnabled(user.getId())).thenReturn(true);
         assertThat(decide(new GoogleLoginOutcome(user, false, user.getEmail())).verdict())
                 .isEqualTo(GoogleSignIn.Verdict.SEGUNDO_FACTOR);

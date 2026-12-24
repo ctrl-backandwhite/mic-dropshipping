@@ -33,19 +33,19 @@ class LocalizedNoticeTest {
     private final CatalogNames names = mock(CatalogNames.class);
     private final LocalizedNotice notices = new LocalizedNotice(names);
 
-    private static PlatformNotification aviso(String kind, Map<String, Object> data) {
+    private static PlatformNotification notice(String kind, Map<String, Object> data) {
         return PlatformNotification.builder().id(UUID.randomUUID()).eventType(kind).title("Título guardado")
                 .body("Cuerpo guardado").payload(data).build();
     }
 
-    private PlatformNotification lee(String lang, PlatformNotification notice) {
+    private PlatformNotification read(String lang, PlatformNotification notice) {
         return notices.en(lang, List.of(notice)).getFirst();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"es", "en", "pt", "zh", "de", "fr", "it", "nl"})
     void theConfirmedPaymentIsReadInEveryLanguage(String lang) {
-        PlatformNotification readNotice = lee(lang, aviso("ORDER_PAID", Map.of("orderNumber", "NX-9")));
+        PlatformNotification readNotice = read(lang, notice("ORDER_PAID", Map.of("orderNumber", "NX-9")));
 
         assertThat(readNotice.getTitle()).isEqualTo(OrderEmailLabel.PAID_TITLE.of(lang));
         assertThat(readNotice.getBody()).isEqualTo(OrderEmailLabel.PAID_BODY.of(lang, "NX-9")).contains("NX-9");
@@ -53,10 +53,10 @@ class LocalizedNoticeTest {
 
     @Test
     void refundAndDeliveredPackageToo() {
-        assertThat(lee("fr", aviso("ORDER_REFUNDED", Map.of("orderNumber", "NX-9"))).getTitle())
+        assertThat(read("fr", notice("ORDER_REFUNDED", Map.of("orderNumber", "NX-9"))).getTitle())
                 .isEqualTo(OrderEmailLabel.REFUNDED_TITLE.of("fr"));
-        PlatformNotification packageBox = lee("fr",
-                aviso("ORDER_PARCEL_DELIVERED", Map.of("orderNumber", "NX-9", "parcelNo", 2, "parcelCount", 3)));
+        PlatformNotification packageBox = read("fr",
+                notice("ORDER_PARCEL_DELIVERED", Map.of("orderNumber", "NX-9", "parcelNo", 2, "parcelCount", 3)));
         assertThat(packageBox.getBody()).contains("NX-9").endsWith("Colis 2 sur 3");
     }
 
@@ -66,26 +66,27 @@ class LocalizedNoticeTest {
         Map<String, Object> ddu = Map.of("orderNumber", "NX-9", "taxesOnDelivery", true);
         Map<String, Object> ddp = Map.of("orderNumber", "NX-9", "taxesOnDelivery", false);
 
-        assertThat(lee("en", aviso("ORDER_OUT_FOR_DELIVERY", ddu)).getBody()).endsWith(ShipmentPhaseMessage.ddu("en"));
-        assertThat(lee("en", aviso("ORDER_OUT_FOR_DELIVERY", ddp)).getBody())
+        assertThat(read("en", notice("ORDER_OUT_FOR_DELIVERY", ddu)).getBody())
+                .endsWith(ShipmentPhaseMessage.ddu("en"));
+        assertThat(read("en", notice("ORDER_OUT_FOR_DELIVERY", ddp)).getBody())
                 .isEqualTo(ShipmentPhaseMessage.OUT_FOR_DELIVERY.body("en", "NX-9"));
     }
 
     @Test
     void anOldNoticeWithoutDataStaysAsStored() {
-        assertThat(lee("de", aviso("ORDER_PAID", null)).getBody()).isEqualTo("Cuerpo guardado");
-        assertThat(lee("de", aviso("ORDER_OUT_FOR_DELIVERY", Map.of("orderNumber", "NX-9"))).getBody())
+        assertThat(read("de", notice("ORDER_PAID", null)).getBody()).isEqualTo("Cuerpo guardado");
+        assertThat(read("de", notice("ORDER_OUT_FOR_DELIVERY", Map.of("orderNumber", "NX-9"))).getBody())
                 .as("no se sabe si llevaba el recordatorio del impuesto").isEqualTo("Cuerpo guardado");
-        assertThat(lee("de", aviso("ORDER_PARCEL_DELIVERED", Map.of("orderNumber", "NX-9"))).getBody())
+        assertThat(read("de", notice("ORDER_PARCEL_DELIVERED", Map.of("orderNumber", "NX-9"))).getBody())
                 .isEqualTo("Cuerpo guardado");
     }
 
     @Test
     void theMessageWrittenByAnAdministratorIsNotTouched() {
-        PlatformNotification message = aviso("ADMIN_BROADCAST", Map.of("orderNumber", "NX-9"));
+        PlatformNotification message = notice("ADMIN_BROADCAST", Map.of("orderNumber", "NX-9"));
 
-        assertThat(lee("de", message)).usingRecursiveComparison().isEqualTo(message);
-        assertThat(lee("de", aviso(null, null)).getTitle()).isEqualTo("Título guardado");
+        assertThat(read("de", message)).usingRecursiveComparison().isEqualTo(message);
+        assertThat(read("de", notice(null, null)).getTitle()).isEqualTo("Título guardado");
         verifyNoInteractions(names, names);
     }
 
@@ -101,7 +102,7 @@ class LocalizedNoticeTest {
                         List.of(Map.of("slug", "a", "title", "Camisa negra", "price", "9,99 €"),
                                 Map.of("slug", "b", "title", "Gorra")))));
 
-        PlatformNotification readNotice = lee("de", aviso("NEW_PRODUCTS", data));
+        PlatformNotification readNotice = read("de", notice("NEW_PRODUCTS", data));
 
         assertThat(readNotice.getTitle()).isEqualTo(NewProductsEmailLabel.TITLE.of("de"));
         assertThat(readNotice.getPayload().toString()).contains("Kleidung", "Schwarzes Hemd", "9,99 €", "Gorra")
@@ -113,8 +114,8 @@ class LocalizedNoticeTest {
     void aMalformedPayloadDoesNotBreakTheInbox() {
         Map<String, Object> data = Map.of("groups", List.of("basura", Map.of("categoryId", "no-es-uuid", "name", "X")));
 
-        assertThat(lee("es", aviso("VIEWED_PRODUCTS", data)).getPayload().toString()).contains("X");
-        assertThat(lee("es", aviso("VIEWED_PRODUCTS", Map.of("otra", 1))).getPayload()).containsEntry("otra", 1);
+        assertThat(read("es", notice("VIEWED_PRODUCTS", data)).getPayload().toString()).contains("X");
+        assertThat(read("es", notice("VIEWED_PRODUCTS", Map.of("otra", 1))).getPayload()).containsEntry("otra", 1);
         verifyNoInteractions(names);
     }
 
@@ -125,7 +126,7 @@ class LocalizedNoticeTest {
                 LocalizedNotice.withTexts(l -> new NoticeText("Título " + l, "Cuerpo " + l)));
         data.put("promotionId", "p1");
 
-        PlatformNotification readNotice = lee("de", aviso("PROMOTION_STARTED", data));
+        PlatformNotification readNotice = read("de", notice("PROMOTION_STARTED", data));
 
         assertThat(readNotice.getTitle()).isEqualTo("Título de");
         assertThat(readNotice.getBody()).isEqualTo("Cuerpo de");
@@ -135,7 +136,7 @@ class LocalizedNoticeTest {
 
     @Test
     void ifStoredTextsLackThatLanguageTheStoredOneRemains() {
-        PlatformNotification readNotice = lee("de", aviso("AFFILIATE_APPLIED", Map.of("textos",
+        PlatformNotification readNotice = read("de", notice("AFFILIATE_APPLIED", Map.of("textos",
                 Map.of("es", Map.of("title", "Hola", "body", "Qué tal"), "de", Map.of("title", "x")))));
 
         assertThat(readNotice.getTitle()).isEqualTo("Título guardado");

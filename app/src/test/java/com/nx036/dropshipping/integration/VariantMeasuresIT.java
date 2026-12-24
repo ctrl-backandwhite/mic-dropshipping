@@ -47,10 +47,10 @@ class VariantMeasuresIT extends BaseIntegration {
                 .expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody();
 
         assertThat(sheet.get("variants").findValuesAsString("weightGrams")).containsExactlyInAnyOrder("395", "350");
-        assertThat(pesoDe(sizeL)).isEqualTo(395);
+        assertThat(weightOf(sizeL)).isEqualTo(395);
         assertThat(jdbcTemplate.queryForObject("SELECT weight_grams FROM product WHERE id = ?", Integer.class, product))
                 .isEqualTo(350);
-        JsonNode packageBox = client.get().uri(ruta()).header("Authorization", "Bearer " + jwt.userToken("ADMIN"))
+        JsonNode packageBox = client.get().uri(path()).header("Authorization", "Bearer " + jwt.userToken("ADMIN"))
                 .exchange().expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody();
         assertThat(packageBox.get("lengthMm").asInt()).isEqualTo(300);
         assertThat(packageBox.get("heightMm").asInt()).isEqualTo(40);
@@ -63,7 +63,7 @@ class VariantMeasuresIT extends BaseIntegration {
                 {"variantes":[{"id":"%s","weightGrams":350},{"id":"%s","weightGrams":0}]}""".formatted(sizeS, sizeL))
                 .expectStatus().isBadRequest();
 
-        assertThat(pesoDe(sizeS)).isEqualTo(330);
+        assertThat(weightOf(sizeS)).isEqualTo(330);
     }
 
     @Test
@@ -71,10 +71,10 @@ class VariantMeasuresIT extends BaseIntegration {
     void adminOnly() {
         put(jwt.userToken("USER"), "{\"variantes\":[{\"id\":\"%s\",\"weightGrams\":1}]}".formatted(sizeS))
                 .expectStatus().isForbidden();
-        client.get().uri(ruta()).header("Authorization", "Bearer " + jwt.userToken("USER")).exchange().expectStatus()
+        client.get().uri(path()).header("Authorization", "Bearer " + jwt.userToken("USER")).exchange().expectStatus()
                 .isForbidden();
 
-        assertThat(pesoDe(sizeS)).isEqualTo(330);
+        assertThat(weightOf(sizeS)).isEqualTo(330);
     }
 
     @Test
@@ -87,33 +87,34 @@ class VariantMeasuresIT extends BaseIntegration {
                 .isEqualTo(3);
     }
 
-    private WebTestClient.ResponseSpec changesMinimum(int unidades) {
+    private WebTestClient.ResponseSpec changesMinimum(int units) {
         return client.put().uri("/api/admin/catalog/products/" + product)
                 .header("Authorization", "Bearer " + jwt.userToken("ADMIN")).contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"moq\":" + unidades + "}").exchange();
+                .bodyValue("{\"moq\":" + units + "}").exchange();
     }
 
-    private String ruta() {
+    private String path() {
         return "/api/admin/catalog/products/" + product + "/medidas";
     }
 
     private WebTestClient.ResponseSpec put(String token, String json) {
-        return client.put().uri(ruta()).header("Authorization", "Bearer " + token)
+        return client.put().uri(path()).header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(json).exchange();
     }
 
-    private Integer pesoDe(UUID variant) {
+    private Integer weightOf(UUID variant) {
         return jdbcTemplate.queryForObject("SELECT weight_grams FROM product_variant WHERE id = ?", Integer.class,
                 variant);
     }
 
-    private UUID variant(String sizeValue, int peso) {
+    private UUID variant(String sizeValue, int measuredWeight) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update(
                 "INSERT INTO product_variant (id, product_id, sku, external_id, price, stock, active, "
                         + "weight_grams, options_json, created_at, updated_at) VALUES (?, ?, ?, ?, 50, 10, true, ?, "
                         + "?::jsonb, now(), now())",
-                id, product, "SKU-" + sizeValue, "SKU-" + sizeValue, peso, "{\"Talla\":\"" + sizeValue + "\"}");
+                id, product, "SKU-" + sizeValue, "SKU-" + sizeValue, measuredWeight,
+                "{\"Talla\":\"" + sizeValue + "\"}");
         return id;
     }
 }

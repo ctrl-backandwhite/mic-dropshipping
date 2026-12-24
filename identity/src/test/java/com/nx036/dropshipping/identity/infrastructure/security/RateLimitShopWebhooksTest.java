@@ -12,7 +12,7 @@ import static org.mockito.Mockito.mock;
 /** El identificador de tienda lo escribe quien llama: inventarlos no puede dar cupo ni claves sin fin. */
 class RateLimitShopWebhooksTest {
 
-    private static MockHttpServletResponse envia(RateLimitFilter filter, String path) throws Exception {
+    private static MockHttpServletResponse send(RateLimitFilter filter, String path) throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest("POST", path);
         req.setRemoteAddr("10.0.0.1");
         MockHttpServletResponse res = new MockHttpServletResponse();
@@ -25,10 +25,10 @@ class RateLimitShopWebhooksTest {
     void quotaPerIp() throws Exception {
         RateLimitFilter filter = new RateLimitFilter();
         for (int i = 0; i < 600; i++) {
-            assertThat(envia(filter, "/api/v1/integrations/shops/t" + i + "/orders").getStatus()).isEqualTo(200);
+            assertThat(send(filter, "/api/v1/integrations/shops/t" + i + "/orders").getStatus()).isEqualTo(200);
         }
 
-        MockHttpServletResponse res = envia(filter, "/api/v1/integrations/shops/otra/orders");
+        MockHttpServletResponse res = send(filter, "/api/v1/integrations/shops/otra/orders");
 
         assertThat(res.getStatus()).isEqualTo(429);
         assertThat(res.getHeader("X-RateLimit-Policy")).isEqualTo("inbound.shop.ip");
@@ -37,7 +37,7 @@ class RateLimitShopWebhooksTest {
     @Test
     @DisplayName("una ruta que solo empieza igual no es un webhook de tienda")
     void prefixWithSlash() throws Exception {
-        assertThat(envia(new RateLimitFilter(), "/api/v1/integrations/shopsotra").getHeader("X-RateLimit-Policy"))
+        assertThat(send(new RateLimitFilter(), "/api/v1/integrations/shopsotra").getHeader("X-RateLimit-Policy"))
                 .isNull();
     }
 }

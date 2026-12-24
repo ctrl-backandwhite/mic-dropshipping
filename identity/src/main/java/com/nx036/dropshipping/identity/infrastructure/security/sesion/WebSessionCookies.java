@@ -39,7 +39,7 @@ public final class WebSessionCookies {
 
     public static void put(HttpServletResponse res, String id) {
         escribe(res, SESION, id, true, WebSessionService.TOTAL);
-        escribe(res, CSRF, csrfDe(id), false, WebSessionService.TOTAL);
+        escribe(res, CSRF, csrfOf(id), false, WebSessionService.TOTAL);
     }
 
     public static void remove(HttpServletResponse res) {
@@ -48,7 +48,7 @@ public final class WebSessionCookies {
     }
 
     /** El identificador que trae la petición, o {@code null}. */
-    public static String lee(HttpServletRequest req) {
+    public static String read(HttpServletRequest req) {
         if (req.getCookies() == null) {
             return null;
         }
@@ -60,7 +60,7 @@ public final class WebSessionCookies {
         return null;
     }
 
-    static String csrfDe(String id) {
+    static String csrfOf(String id) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(id.getBytes(StandardCharsets.US_ASCII), "HmacSHA256"));

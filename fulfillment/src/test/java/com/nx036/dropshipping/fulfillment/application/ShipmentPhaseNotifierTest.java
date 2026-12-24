@@ -63,7 +63,7 @@ class ShipmentPhaseNotifierTest {
 
     @Test
     void theFirstTimeAParcelReachesAPhaseItNotifiesThroughAllThreeChannels() {
-        boolean notified = notifier.avisa(order, parcel, ShipmentPhase.EN_REPARTO, 3, true);
+        boolean notified = notifier.notifyBuyer(order, parcel, ShipmentPhase.EN_REPARTO, 3, true);
 
         assertThat(notified).isTrue();
         verify(email).shipmentPhase(order, "a@b.c", "fr", ShipmentPhase.EN_REPARTO, "TRK-2", "Colis 2 sur 3", true);
@@ -76,7 +76,7 @@ class ShipmentPhaseNotifierTest {
     void ifThePhaseWasAlreadyReservedItIsNotNotifiedAgain() {
         when(notices.reserve(parcel.getId(), "EN_REPARTO")).thenReturn(0);
 
-        assertThat(notifier.avisa(order, parcel, ShipmentPhase.EN_REPARTO, 1, false)).isFalse();
+        assertThat(notifier.notifyBuyer(order, parcel, ShipmentPhase.EN_REPARTO, 1, false)).isFalse();
 
         verifyNoInteractions(email, inApp);
     }
@@ -109,7 +109,7 @@ class ShipmentPhaseNotifierTest {
 
     @Test
     void withASingleParcelTheNoticeDoesNotSayThePackageNumber() {
-        notifier.avisa(order, parcel, ShipmentPhase.EN_REPARTO, 1, false);
+        notifier.notifyBuyer(order, parcel, ShipmentPhase.EN_REPARTO, 1, false);
 
         verify(email).shipmentPhase(order, "a@b.c", "fr", ShipmentPhase.EN_REPARTO, "TRK-2", null, false);
     }
@@ -118,9 +118,9 @@ class ShipmentPhaseNotifierTest {
     void nonEssentialPhasesAreNotNotified() {
         for (ShipmentPhase phase : new ShipmentPhase[]{ShipmentPhase.EN_ALMACEN, ShipmentPhase.EN_TRANSITO,
                 ShipmentPhase.EN_ADUANA, ShipmentPhase.EN_DESTINO, ShipmentPhase.ENTREGADO}) {
-            assertThat(notifier.avisa(order, parcel, phase, 1, false)).isFalse();
+            assertThat(notifier.notifyBuyer(order, parcel, phase, 1, false)).isFalse();
         }
-        assertThat(notifier.avisa(order, parcel, null, 1, false)).isFalse();
+        assertThat(notifier.notifyBuyer(order, parcel, null, 1, false)).isFalse();
         verifyNoInteractions(notices, email, inApp);
     }
 
@@ -128,7 +128,7 @@ class ShipmentPhaseNotifierTest {
     void anOrderWithoutBuyerDoesNotNotify() {
         order.setUserId(null);
 
-        assertThat(notifier.avisa(order, parcel, ShipmentPhase.EN_REPARTO, 1, false)).isFalse();
+        assertThat(notifier.notifyBuyer(order, parcel, ShipmentPhase.EN_REPARTO, 1, false)).isFalse();
 
         verifyNoInteractions(notices, email, inApp);
     }
@@ -141,7 +141,7 @@ class ShipmentPhaseNotifierTest {
     void anIncidentOnlyInOurDataIsNotToldToTheBuyer() {
         when(incidents.hasTransitIncident(parcel.getId())).thenReturn(false);
 
-        assertThat(notifier.avisa(order, parcel, ShipmentPhase.INCIDENCIA, 1, false)).isFalse();
+        assertThat(notifier.notifyBuyer(order, parcel, ShipmentPhase.INCIDENCIA, 1, false)).isFalse();
 
         verify(notices, never()).reserve(any(), anyString());
         verifyNoInteractions(email, inApp);
@@ -151,7 +151,7 @@ class ShipmentPhaseNotifierTest {
     void aJourneyIncidentIsNotified() {
         when(incidents.hasTransitIncident(parcel.getId())).thenReturn(true);
 
-        assertThat(notifier.avisa(order, parcel, ShipmentPhase.INCIDENCIA, 1, false)).isTrue();
+        assertThat(notifier.notifyBuyer(order, parcel, ShipmentPhase.INCIDENCIA, 1, false)).isTrue();
 
         verify(inApp).orderShipmentPhase(eq(order.getUserId()), eq(order.getId()), eq("NX-1"),
                 eq(ShipmentPhase.INCIDENCIA), eq("fr"), anyBoolean());
@@ -163,7 +163,7 @@ class ShipmentPhaseNotifierTest {
         doThrow(new RuntimeException("cola caída")).when(email).shipmentPhase(any(), any(), any(), any(), any(), any(),
                 anyBoolean());
 
-        assertThat(notifier.avisa(order, parcel, ShipmentPhase.EN_REPARTO, 1, false)).isTrue();
+        assertThat(notifier.notifyBuyer(order, parcel, ShipmentPhase.EN_REPARTO, 1, false)).isTrue();
 
         verify(inApp).orderShipmentPhase(any(), any(), any(), eq(ShipmentPhase.EN_REPARTO), any(), anyBoolean());
     }
@@ -173,7 +173,7 @@ class ShipmentPhaseNotifierTest {
         doThrow(new RuntimeException("bd")).when(inApp).orderShipmentPhase(any(), any(), any(), any(), any(),
                 anyBoolean());
 
-        assertThat(notifier.avisa(order, parcel, ShipmentPhase.EN_REPARTO, 1, false)).isTrue();
+        assertThat(notifier.notifyBuyer(order, parcel, ShipmentPhase.EN_REPARTO, 1, false)).isTrue();
 
         verify(email).shipmentPhase(any(), any(), any(), eq(ShipmentPhase.EN_REPARTO), any(), any(), anyBoolean());
         verify(email, org.mockito.Mockito.times(1)).shipmentPhase(any(), any(), any(), any(), any(), any(),

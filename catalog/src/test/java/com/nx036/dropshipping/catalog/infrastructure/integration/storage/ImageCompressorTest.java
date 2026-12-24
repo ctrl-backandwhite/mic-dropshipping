@@ -108,7 +108,7 @@ class ImageCompressorTest {
     /** El tipo se traduce a su content-type real: `jpg` no es un tipo válido en una cabecera HTTP. */
     @Test
     @DisplayName("el content-type de un jpg es image/jpeg")
-    void elContentTypeDeUnJpg() {
+    void contentTypeOfAJpg() {
         ImageCompressor.CompressedImage output = compressor.compress(new byte[]{0}, "jpg");
 
         assertThat(output.contentType()).isEqualTo("image/jpeg");

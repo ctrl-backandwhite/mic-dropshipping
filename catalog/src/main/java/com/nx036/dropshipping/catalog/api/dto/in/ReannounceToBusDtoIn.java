@@ -20,7 +20,7 @@ import java.util.List;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-public class ReanunciarAlBusDtoIn {
+public class ReannounceToBusDtoIn {
 
     /** Tope de una llamada: lo que no quepa se manda en otra, para no encolar el catálogo entero de golpe. */
     public static final int MAX_PER_CALL = 2000;

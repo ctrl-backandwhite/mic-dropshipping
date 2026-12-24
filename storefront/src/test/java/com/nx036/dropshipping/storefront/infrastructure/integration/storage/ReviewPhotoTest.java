@@ -109,7 +109,7 @@ class ReviewPhotoTest {
         when(compressor.dimensiones(any())).thenReturn(new int[]{9000, 9000});
         assertThatThrownBy(() -> service.save(List.of(fakeJpeg(1000)))).isInstanceOfSatisfying(
                 ReviewImageException.class, e -> assertThat(e.getCode()).isEqualTo("REVIEW_IMAGE_INVALID"));
-        verify(compressor, never()).recodificar(any());
+        verify(compressor, never()).reencode(any());
         verify(storage, never()).upload(anyString(), any(), anyString());
     }
 
@@ -129,7 +129,7 @@ class ReviewPhotoTest {
     @DisplayName("si la recodificación falla la foto se rechaza y no se sube el original")
     void reencodingFails() {
         when(compressor.dimensiones(any())).thenReturn(new int[]{100, 100});
-        when(compressor.recodificar(any())).thenThrow(new IllegalStateException("roto"));
+        when(compressor.reencode(any())).thenThrow(new IllegalStateException("roto"));
         assertThatThrownBy(() -> service.save(List.of(fakeJpeg(1000)))).isInstanceOfSatisfying(
                 ReviewImageException.class, e -> assertThat(e.getCode()).isEqualTo("REVIEW_IMAGE_INVALID"));
         verify(storage, never()).upload(anyString(), any(), anyString());
@@ -139,7 +139,7 @@ class ReviewPhotoTest {
     @DisplayName("si una de las cuatro es inválida no se sube NINGUNA")
     void allOrNothing() {
         when(compressor.dimensiones(any())).thenReturn(new int[]{100, 100});
-        when(compressor.recodificar(any()))
+        when(compressor.reencode(any()))
                 .thenReturn(new ImageCompressor.CompressedImage(new byte[]{1, 2, 3}, "webp", "image/webp", 100, 100));
         assertThatThrownBy(() -> service.save(List.of(fakeJpeg(500), TestPhotos.text("hola mundo!!"))))
                 .isInstanceOf(ReviewImageException.class);
@@ -150,7 +150,7 @@ class ReviewPhotoTest {
     @DisplayName("cuatro fotos válidas: se recodifican y suben con la clave por hash, en orden")
     void happyPath() {
         when(compressor.dimensiones(any())).thenReturn(new int[]{800, 600});
-        when(compressor.recodificar(any()))
+        when(compressor.reencode(any()))
                 .thenReturn(new ImageCompressor.CompressedImage(new byte[]{1, 2, 3}, "webp", "image/webp", 800, 600));
         when(storage.upload(anyString(), any(), eq("image/webp"))).thenAnswer(i -> "https://cdn/" + i.getArgument(0));
 
@@ -160,17 +160,17 @@ class ReviewPhotoTest {
         assertThat(storedOnes).hasSize(4);
         assertThat(storedOnes.get(0).width()).isEqualTo(800);
         assertThat(storedOnes.get(0).height()).isEqualTo(600);
-        ArgumentCaptor<String> clave = ArgumentCaptor.forClass(String.class);
-        verify(storage, times(4)).upload(clave.capture(), any(), eq("image/webp"));
+        ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+        verify(storage, times(4)).upload(key.capture(), any(), eq("image/webp"));
         // sha256 de {1,2,3}: el nombre lo manda el CONTENIDO guardado, no el fichero que subió el comprador.
-        assertThat(clave.getValue())
+        assertThat(key.getValue())
                 .isEqualTo("media/03/039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81.webp");
         assertThat(storedOnes.get(0).url()).startsWith("https://cdn/media/03/");
     }
 
     @Test
     @DisplayName("sin ficheros no hace nada, ni siquiera mira el almacén")
-    void sinFotos() {
+    void withoutPhotos() {
         assertThat(service.save(List.of())).isEmpty();
         verify(storage, never()).isReady();
     }
@@ -181,7 +181,7 @@ class ReviewPhotoTest {
         ReviewPhoto withDefaults = new ReviewPhoto(storage, compressor);
         when(compressor.dimensiones(any())).thenReturn(new int[]{6000, 5000});
         assertThatThrownBy(() -> withDefaults.save(List.of(fakeJpeg(1000)))).isInstanceOf(ReviewImageException.class);
-        verify(compressor, never()).recodificar(any());
+        verify(compressor, never()).reencode(any());
     }
 
     @Test
@@ -191,7 +191,7 @@ class ReviewPhotoTest {
         AtomicInteger peak = new AtomicInteger();
         CountDownLatch releaser = new CountDownLatch(1);
         when(compressor.dimensiones(any())).thenReturn(new int[]{100, 100});
-        when(compressor.recodificar(any())).thenAnswer(call -> {
+        when(compressor.reencode(any())).thenAnswer(call -> {
             peak.accumulateAndGet(inside.incrementAndGet(), Math::max);
             releaser.await(5, TimeUnit.SECONDS);
             inside.decrementAndGet();

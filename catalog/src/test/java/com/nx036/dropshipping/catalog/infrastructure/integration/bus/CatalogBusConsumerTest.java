@@ -45,7 +45,7 @@ class CatalogBusConsumerTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
 
-    private CatalogUseCase catalogo;
+    private CatalogUseCase catalog;
     private com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository categorias;
     private ProductRepository productos;
     private KafkaTemplate<String, Object> bus;
@@ -56,11 +56,11 @@ class CatalogBusConsumerTest {
     void setUp() {
         bus = mock(KafkaTemplate.class);
         when(bus.send(anyString(), anyString(), any())).thenReturn(CompletableFuture.completedFuture(null));
-        catalogo = mock(CatalogUseCase.class);
+        catalog = mock(CatalogUseCase.class);
         categorias = mock(
                 com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository.class);
         productos = mock(ProductRepository.class);
-        consumidor = new CatalogBusConsumer(catalogo, categorias, productos, bus);
+        consumidor = new CatalogBusConsumer(catalog, categorias, productos, bus);
     }
 
     @Test
@@ -70,7 +70,7 @@ class CatalogBusConsumerTest {
                 json(PublishedCategory.de("moda-mujer", Map.of("es", "Mujer", "en", "Women", "zh", "女装"), null, true)));
 
         ArgumentCaptor<Map<String, String>> names = ArgumentCaptor.captor();
-        verify(catalogo).applyCategoryFromBus(eq("moda-mujer"), isNull(), eq("女装"), eq(true), names.capture());
+        verify(catalog).applyCategoryFromBus(eq("moda-mujer"), isNull(), eq("女装"), eq(true), names.capture());
         // El chino va en su propio campo; repetirlo entre las traducciones crearía una fila de
         // traducción al chino que el escaparate no espera.
         assertThat(names.getValue()).containsEntry("es", "Mujer").doesNotContainKey("zh");
@@ -87,7 +87,7 @@ class CatalogBusConsumerTest {
         consumidor.receiveCategory(
                 json(PublishedCategory.de("moda-mujer-abrigos", Map.of("es", "Abrigos"), "moda-mujer", true)));
 
-        verify(catalogo).applyCategoryFromBus(eq("moda-mujer-abrigos"), eq(idPadre), isNull(), eq(true), any());
+        verify(catalog).applyCategoryFromBus(eq("moda-mujer-abrigos"), eq(idPadre), isNull(), eq(true), any());
     }
 
     @Test
@@ -100,7 +100,7 @@ class CatalogBusConsumerTest {
         assertThatThrownBy(() -> consumidor.receiveCategory(
                 json(PublishedCategory.de("moda-mujer-abrigos", Map.of("es", "Abrigos"), "moda-mujer", true))))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("moda-mujer");
-        verify(catalogo, never()).applyCategoryFromBus(any(), any(), any(), anyBoolean(), any());
+        verify(catalog, never()).applyCategoryFromBus(any(), any(), any(), anyBoolean(), any());
     }
 
     @Test
@@ -109,7 +109,7 @@ class CatalogBusConsumerTest {
         consumidor.receiveProduct(json(CertifiedProduct.de(ficha())));
 
         ArgumentCaptor<BulkProductDtoIn> captor = ArgumentCaptor.captor();
-        verify(catalogo).applyProductSheetFromBus(captor.capture(), eq(BusEvent.VERSION));
+        verify(catalog).applyProductSheetFromBus(captor.capture(), eq(BusEvent.VERSION));
         assertThat(captor.getValue().getExternalId()).isEqualTo("1688-987");
     }
 
@@ -122,7 +122,7 @@ class CatalogBusConsumerTest {
 
         consumidor.receiveProduct(old);
 
-        verify(catalogo).applyProductSheetFromBus(any(), eq(3));
+        verify(catalog).applyProductSheetFromBus(any(), eq(3));
     }
 
     @Test
@@ -133,7 +133,7 @@ class CatalogBusConsumerTest {
 
         consumidor.receiveProduct(withNewField);
 
-        verify(catalogo).applyProductSheetFromBus(any(), anyInt());
+        verify(catalog).applyProductSheetFromBus(any(), anyInt());
     }
 
     @Test
@@ -141,7 +141,7 @@ class CatalogBusConsumerTest {
     void failedProductIsRetried() {
         // Confirmarlo lo perdería para siempre, sin más rastro que una línea de registro.
         doThrow(new IllegalStateException("No se pudo aplicar el producto 1688-987: categoría desconocida"))
-                .when(catalogo).applyProductSheetFromBus(any(), anyInt());
+                .when(catalog).applyProductSheetFromBus(any(), anyInt());
 
         assertThatThrownBy(() -> consumidor.receiveProduct(json(CertifiedProduct.de(ficha()))))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("1688-987");
@@ -154,7 +154,7 @@ class CatalogBusConsumerTest {
         // Qué se rompería: la ficha incompleta entraba ACTIVE en producción y el fallo aparecía con un
         // pedido cobrado; o, si solo se lanzaba, se reintentaba cinco veces sin dejar motivo propio.
         doThrow(new ProductSheetRejectedException("1688-987", "ADUANA_INCOMPLETA: 1688-987: falta partida arancelaria"))
-                .when(catalogo).applyProductSheetFromBus(any(), anyInt());
+                .when(catalog).applyProductSheetFromBus(any(), anyInt());
 
         consumidor.receiveProduct(json(CertifiedProduct.de(ficha())));
 
@@ -168,7 +168,7 @@ class CatalogBusConsumerTest {
     @Test
     @DisplayName("Si el descarte no llega al broker el mensaje NO se da por procesado")
     void withoutRejectionAckItIsRetried() {
-        doThrow(new ProductSheetRejectedException("1688-987", "ADUANA_INCOMPLETA: x")).when(catalogo)
+        doThrow(new ProductSheetRejectedException("1688-987", "ADUANA_INCOMPLETA: x")).when(catalog)
                 .applyProductSheetFromBus(any(), anyInt());
         when(bus.send(anyString(), anyString(), any()))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("broker caído")));
@@ -188,7 +188,7 @@ class CatalogBusConsumerTest {
 
         consumidor.receiveWithdrawal(json(WithdrawnProduct.de("1688-987", "abrigo", "prohibido")));
 
-        verify(catalogo).updateStatus(id, ProductStatus.PAUSED);
+        verify(catalog).updateStatus(id, ProductStatus.PAUSED);
     }
 
     @Test
@@ -198,7 +198,7 @@ class CatalogBusConsumerTest {
 
         consumidor.receiveWithdrawal(json(WithdrawnProduct.de("1688-000", "nada", "prohibido")));
 
-        verify(catalogo, never()).updateStatus(any(UUID.class), any(ProductStatus.class));
+        verify(catalog, never()).updateStatus(any(UUID.class), any(ProductStatus.class));
     }
 
     @Test

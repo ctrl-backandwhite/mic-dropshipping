@@ -81,14 +81,14 @@ class EveryCronDecidesOnLockingTest {
 
         try (Stream<Path> files = SourceTree.mainJava().stream()) {
             for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
-                String codigo = Files.readString(file);
-                if (!SCHEDULED_ANNOTATION.matcher(codigo).find()) {
+                String codeText = Files.readString(file);
+                if (!SCHEDULED_ANNOTATION.matcher(codeText).find()) {
                     continue;
                 }
                 String name = file.getFileName().toString();
                 Exempt exempt = DELIBERATELY_UNLOCKED.get(name);
-                int scheduled = cuenta(SCHEDULED_ANNOTATION, codigo);
-                int withLock = cuenta(LOCK_ANNOTATION, codigo) + (exempt == null ? 0 : exempt.howMany());
+                int scheduled = count(SCHEDULED_ANNOTATION, codeText);
+                int withLock = count(LOCK_ANNOTATION, codeText) + (exempt == null ? 0 : exempt.howMany());
                 if (scheduled != withLock) {
                     undecided.add("%s: %d @Scheduled y %d @SchedulerLock".formatted(name, scheduled, withLock));
                 }
@@ -133,7 +133,7 @@ class EveryCronDecidesOnLockingTest {
      * {@link JobLockConfig} menciona {@code @Scheduled} al explicar la regla, y eso
      * contaba como un cron sin cerrojo.
      */
-    private int cuenta(Pattern annotation, String codigo) {
-        return (int) annotation.matcher(codigo).results().count();
+    private int count(Pattern annotation, String codeText) {
+        return (int) annotation.matcher(codeText).results().count();
     }
 }

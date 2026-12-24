@@ -47,7 +47,7 @@ class CategoryRuleReachesSubcategoriesTest {
     private final UUID boots = UUID.randomUUID();
 
     private final PriceRuleRepository rules = mock(PriceRuleRepository.class);
-    private final CategoryRepository categorias = mock(CategoryRepository.class);
+    private final CategoryRepository categories = mock(CategoryRepository.class);
     private final List<Object[]> tree = new ArrayList<>(
             List.of(fila(fashion, null), fila(footwear, fashion), fila(sneakers, footwear), fila(boots, footwear)));
 
@@ -58,24 +58,24 @@ class CategoryRuleReachesSubcategoriesTest {
 
     private MarginService service(PriceRuleEntity... rs) {
         when(rules.findByActiveTrueOrderByPositionAsc()).thenReturn(List.of(rs));
-        when(categorias.findParentIds()).thenAnswer(inv -> List.copyOf(tree));
+        when(categories.findParentIds()).thenAnswer(inv -> List.copyOf(tree));
         return new MarginService(rules, mock(ProductGroupMemberRepository.class),
                 mock(CategoryGroupMemberRepository.class), mock(MoqMarginSettingRepository.class),
-                mock(CrossReplicaPriceInvalidation.class), categorias);
+                mock(CrossReplicaPriceInvalidation.class), categories);
     }
 
     private static Object[] fila(UUID id, UUID padre) {
         return new Object[]{id, padre};
     }
 
-    private static PriceRuleEntity regla(PriceRuleScope scope, UUID scopeId, String pct) {
+    private static PriceRuleEntity rule(PriceRuleScope scope, UUID scopeId, String pct) {
         PriceRuleEntity r = PriceRuleEntity.builder().scope(scope).scopeId(scopeId).channel(PriceRuleChannel.STOREFRONT)
                 .marginType(MarginType.PERCENTAGE).marginValue(new BigDecimal(pct)).active(true).build();
         r.setId(UUID.randomUUID());
         return r;
     }
 
-    private static ProductEntity producto(UUID category) {
+    private static ProductEntity product(UUID category) {
         ProductEntity p = ProductEntity.builder().build();
         p.setId(UUID.randomUUID());
         if (category != null) {
@@ -93,31 +93,31 @@ class CategoryRuleReachesSubcategoriesTest {
     @Test
     @DisplayName("una regla en la raíz llega a un producto de tercer nivel")
     void theRootReachesTheThirdLevel() {
-        MarginService s = service(regla(PriceRuleScope.CATEGORY, fashion, "100"));
+        MarginService s = service(rule(PriceRuleScope.CATEGORY, fashion, "100"));
 
-        assertThat(pct(s, producto(sneakers))).isEqualByComparingTo("100");
+        assertThat(pct(s, product(sneakers))).isEqualByComparingTo("100");
     }
 
     @Test
     @DisplayName("la regla de la subcategoría manda en la suya; la hermana sigue con la del padre")
     void theNearestOneWins() {
-        MarginService s = service(regla(PriceRuleScope.CATEGORY, footwear, "100"),
-                regla(PriceRuleScope.CATEGORY, sneakers, "60"));
+        MarginService s = service(rule(PriceRuleScope.CATEGORY, footwear, "100"),
+                rule(PriceRuleScope.CATEGORY, sneakers, "60"));
 
-        assertThat(pct(s, producto(sneakers))).isEqualByComparingTo("60");
-        assertThat(pct(s, producto(boots))).isEqualByComparingTo("100");
+        assertThat(pct(s, product(sneakers))).isEqualByComparingTo("60");
+        assertThat(pct(s, product(boots))).isEqualByComparingTo("100");
     }
 
     @Test
     @DisplayName("el nivel manda sobre la posición: la regla más cercana gana aunque esté más abajo en la lista")
     void theLevelWinsOverThePosition() {
-        PriceRuleEntity padre = regla(PriceRuleScope.CATEGORY, fashion, "100");
+        PriceRuleEntity padre = rule(PriceRuleScope.CATEGORY, fashion, "100");
         padre.setPosition(0);
-        PriceRuleEntity child = regla(PriceRuleScope.CATEGORY, sneakers, "60");
+        PriceRuleEntity child = rule(PriceRuleScope.CATEGORY, sneakers, "60");
         child.setPosition(99);
         MarginService s = service(padre, child);
 
-        assertThat(pct(s, producto(sneakers))).isEqualByComparingTo("60");
+        assertThat(pct(s, product(sneakers))).isEqualByComparingTo("60");
     }
 
     @Test
@@ -125,24 +125,24 @@ class CategoryRuleReachesSubcategoriesTest {
     void theLevelWinsBeforeTheCountry() {
         // Decisión: lo específico de la categoría pesa más que lo específico del país. Quien quiera precio de
         // país para una subcategoría con regla propia, pone la regla de país en esa subcategoría.
-        PriceRuleEntity parentSpain = regla(PriceRuleScope.CATEGORY, footwear, "100");
+        PriceRuleEntity parentSpain = rule(PriceRuleScope.CATEGORY, footwear, "100");
         parentSpain.setCountryCode("ES");
-        MarginService s = service(parentSpain, regla(PriceRuleScope.CATEGORY, sneakers, "60"));
+        MarginService s = service(parentSpain, rule(PriceRuleScope.CATEGORY, sneakers, "60"));
         PricingCountryHolder.set("ES");
 
-        assertThat(pct(s, producto(sneakers))).isEqualByComparingTo("60");
-        assertThat(pct(s, producto(boots))).isEqualByComparingTo("100");
+        assertThat(pct(s, product(sneakers))).isEqualByComparingTo("60");
+        assertThat(pct(s, product(boots))).isEqualByComparingTo("100");
     }
 
     @Test
     @DisplayName("producto y proveedor siguen ganando a cualquier regla de categoría")
     void productAndSupplierBeatCategory() {
-        ProductEntity p = producto(sneakers);
+        ProductEntity p = product(sneakers);
         SupplierEntity supplier = new SupplierEntity();
         supplier.setId(UUID.randomUUID());
         p.setSupplier(supplier);
-        MarginService s = service(regla(PriceRuleScope.CATEGORY, sneakers, "60"),
-                regla(PriceRuleScope.SUPPLIER, supplier.getId(), "40"), regla(PriceRuleScope.PRODUCT, p.getId(), "20"));
+        MarginService s = service(rule(PriceRuleScope.CATEGORY, sneakers, "60"),
+                rule(PriceRuleScope.SUPPLIER, supplier.getId(), "40"), rule(PriceRuleScope.PRODUCT, p.getId(), "20"));
 
         assertThat(pct(s, p)).isEqualByComparingTo("20");
     }
@@ -150,20 +150,20 @@ class CategoryRuleReachesSubcategoriesTest {
     @Test
     @DisplayName("sin categoría no casa ninguna regla de categoría y cae a la global")
     void withoutCategoryItFallsBackToTheGlobalOne() {
-        MarginService s = service(regla(PriceRuleScope.CATEGORY, fashion, "100"),
-                regla(PriceRuleScope.GLOBAL, null, "30"));
+        MarginService s = service(rule(PriceRuleScope.CATEGORY, fashion, "100"),
+                rule(PriceRuleScope.GLOBAL, null, "30"));
 
-        assertThat(pct(s, producto(null))).isEqualByComparingTo("30");
+        assertThat(pct(s, product(null))).isEqualByComparingTo("30");
     }
 
     @Test
     @DisplayName("una categoría fuera del árbol cargado casa solo consigo misma")
     void unknownCategoryMatchesItself() {
         UUID newOne = UUID.randomUUID();
-        MarginService s = service(regla(PriceRuleScope.CATEGORY, newOne, "70"),
-                regla(PriceRuleScope.CATEGORY, fashion, "100"));
+        MarginService s = service(rule(PriceRuleScope.CATEGORY, newOne, "70"),
+                rule(PriceRuleScope.CATEGORY, fashion, "100"));
 
-        assertThat(pct(s, producto(newOne))).isEqualByComparingTo("70");
+        assertThat(pct(s, product(newOne))).isEqualByComparingTo("70");
     }
 
     @Test
@@ -171,9 +171,9 @@ class CategoryRuleReachesSubcategoriesTest {
     void aCycleDoesNotHang() {
         // Un padre mal metido a mano (calzado ← zapatillas ← calzado) colgaría cada ficha del catálogo.
         tree.set(1, fila(footwear, sneakers));
-        MarginService s = service(regla(PriceRuleScope.GLOBAL, null, "30"));
+        MarginService s = service(rule(PriceRuleScope.GLOBAL, null, "30"));
 
-        assertThat(pct(s, producto(sneakers))).isEqualByComparingTo("30");
+        assertThat(pct(s, product(sneakers))).isEqualByComparingTo("30");
     }
 
     @Test
@@ -181,13 +181,13 @@ class CategoryRuleReachesSubcategoriesTest {
     void theTreeIsReloaded() {
         UUID household = UUID.randomUUID();
         tree.add(fila(household, null));
-        MarginService s = service(regla(PriceRuleScope.CATEGORY, fashion, "100"),
-                regla(PriceRuleScope.CATEGORY, household, "50"));
-        assertThat(pct(s, producto(boots))).isEqualByComparingTo("100");
+        MarginService s = service(rule(PriceRuleScope.CATEGORY, fashion, "100"),
+                rule(PriceRuleScope.CATEGORY, household, "50"));
+        assertThat(pct(s, product(boots))).isEqualByComparingTo("100");
 
         tree.set(1, fila(footwear, household));
         s.invalidateCache();
 
-        assertThat(pct(s, producto(boots))).isEqualByComparingTo("50");
+        assertThat(pct(s, product(boots))).isEqualByComparingTo("50");
     }
 }

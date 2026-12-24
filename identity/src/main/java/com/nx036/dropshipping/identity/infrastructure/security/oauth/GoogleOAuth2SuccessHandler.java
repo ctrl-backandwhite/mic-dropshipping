@@ -43,27 +43,27 @@ public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler 
     private final UserTokenService userTokenService;
     private final DeviceSessionService deviceSessionService;
     private final TotpService totpService;
-    private final WebSessionService sesionWebService;
+    private final WebSessionService webSessionService;
     private final OAuthRedirectResolver redirects;
     /** Decide si puede creerse la geolocalización del CDN. Ver {@link CdnGeolocation}. */
     private final CdnGeolocation cdn;
 
     public GoogleOAuth2SuccessHandler(UserUseCase userUseCase, UserTokenService userTokenService,
-            DeviceSessionService deviceSessionService, TotpService totpService, WebSessionService sesionWebService,
+            DeviceSessionService deviceSessionService, TotpService totpService, WebSessionService webSessionService,
             String frontBaseUrl, CdnGeolocation cdn) {
-        this(userUseCase, userTokenService, deviceSessionService, totpService, sesionWebService,
+        this(userUseCase, userTokenService, deviceSessionService, totpService, webSessionService,
                 new OAuthRedirectResolver(frontBaseUrl, ""), cdn);
     }
 
     public GoogleOAuth2SuccessHandler(UserUseCase userUseCase, UserTokenService userTokenService,
-            DeviceSessionService deviceSessionService, TotpService totpService, WebSessionService sesionWebService,
+            DeviceSessionService deviceSessionService, TotpService totpService, WebSessionService webSessionService,
             OAuthRedirectResolver redirects, CdnGeolocation cdn) {
         this.cdn = cdn;
         this.userUseCase = userUseCase;
         this.userTokenService = userTokenService;
         this.deviceSessionService = deviceSessionService;
         this.totpService = totpService;
-        this.sesionWebService = sesionWebService;
+        this.webSessionService = webSessionService;
         this.redirects = redirects;
     }
 
@@ -146,7 +146,7 @@ public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler 
         userUseCase.notifyLoginDetected(user.getEmail());
         // Al navegador nunca le llegan los testigos: la web recibe siempre la sesión en su cookie.
         if (target == OAuthClientTarget.WEB) {
-            WebSessionCookies.put(response, sesionWebService.abre(user.getId(), device, tokens));
+            WebSessionCookies.put(response, webSessionService.open(user.getId(), device, tokens));
             response.sendRedirect(redirects.successWithCookie(OAuthClientTargetFilter.consumeNonce(request)));
             return;
         }

@@ -66,7 +66,7 @@ class PasswordResetCodeTest {
     private final UUID userId = UUID.randomUUID();
     private User user;
     private PasswordResetTokenEntity fila;
-    private String codigo;
+    private String codeText;
     private String enlace;
 
     @BeforeEach
@@ -96,21 +96,21 @@ class PasswordResetCodeTest {
         String body = (String) vars.getValue().get("bodyHtml");
         Matcher m = SIX_DIGITS.matcher(body);
         assertThat(m.find()).as("el correo lleva el código de 6 cifras bien visible").isTrue();
-        codigo = m.group();
+        codeText = m.group();
         enlace = ((String) vars.getValue().get("ctaUrl")).replaceAll(".*token=", "");
         when(tokens.findFirstByUser_IdAndConsumedAtIsNullAndCodeHashIsNotNullOrderByCreatedAtDesc(userId))
                 .thenReturn(Optional.of(fila));
     }
 
-    private static String anotherCode(String codigo) {
-        return "000000".equals(codigo) ? "111111" : "000000";
+    private static String anotherCode(String codeText) {
+        return "000000".equals(codeText) ? "111111" : "000000";
     }
 
     @Test
     @DisplayName("pedir el reset guarda el código CON HASH (nunca en claro) y deja el enlace funcionando")
     void storesTheHash() {
-        assertThat(codigo).hasSize(6);
-        assertThat(fila.getCodeHash()).isNotBlank().doesNotContain(codigo).hasSize(64);
+        assertThat(codeText).hasSize(6);
+        assertThat(fila.getCodeHash()).isNotBlank().doesNotContain(codeText).hasSize(64);
         assertThat(fila.getCodeAttempts()).isZero();
         assertThat(fila.getTokenHash()).hasSize(64);
         assertThat(enlace).hasSize(64).as("el token del enlace sigue siendo el de 48 bytes en hex").isNotBlank();
@@ -119,7 +119,7 @@ class PasswordResetCodeTest {
     @Test
     @DisplayName("código correcto: cambia la contraseña, consume la fila, revoca sesiones y audita")
     void correctCode() {
-        useCase.confirmPasswordResetWithCode(EMAIL, codigo, NEW_PASSWORD);
+        useCase.confirmPasswordResetWithCode(EMAIL, codeText, NEW_PASSWORD);
 
         assertThat(encoder.matches(NEW_PASSWORD, user.getPasswordHash())).isTrue();
         assertThat(fila.getConsumedAt()).isNotNull();
@@ -132,14 +132,14 @@ class PasswordResetCodeTest {
     @Test
     @DisplayName("código con espacios alrededor (pegado del correo) también vale")
     void codeWithSpaces() {
-        useCase.confirmPasswordResetWithCode(EMAIL.toUpperCase(), "  " + codigo + " ", NEW_PASSWORD);
+        useCase.confirmPasswordResetWithCode(EMAIL.toUpperCase(), "  " + codeText + " ", NEW_PASSWORD);
         assertThat(fila.getConsumedAt()).isNotNull();
     }
 
     @Test
     @DisplayName("código incorrecto: error genérico, cuenta el intento y NO cambia la contraseña")
     void incorrectCode() {
-        assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, anotherCode(codigo), NEW_PASSWORD))
+        assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, anotherCode(codeText), NEW_PASSWORD))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("text", IdentityErrorCode.RESET_CODE_INVALID);
 
@@ -153,7 +153,7 @@ class PasswordResetCodeTest {
     @DisplayName("al 5.º fallo la fila queda consumida: ni el código bueno la reabre (fuerza bruta de 1e6)")
     void fiveAttempts() {
         for (int i = 0; i < 5; i++) {
-            assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, anotherCode(codigo), NEW_PASSWORD))
+            assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, anotherCode(codeText), NEW_PASSWORD))
                     .isInstanceOf(BusinessException.class);
         }
         assertThat(fila.getCodeAttempts()).isEqualTo(5);
@@ -162,7 +162,7 @@ class PasswordResetCodeTest {
         // Con la fila consumida el repositorio ya no la devuelve (consumed_at IS NULL): el código bueno falla.
         when(tokens.findFirstByUser_IdAndConsumedAtIsNullAndCodeHashIsNotNullOrderByCreatedAtDesc(userId))
                 .thenReturn(Optional.empty());
-        assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, codigo, NEW_PASSWORD))
+        assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, codeText, NEW_PASSWORD))
                 .isInstanceOf(BusinessException.class);
         assertThat(user.getPasswordHash()).isNull();
     }
@@ -177,7 +177,7 @@ class PasswordResetCodeTest {
     void failureCapPerAccount() {
         when(tokens.sumCodeAttemptsSince(eq(userId), any(Instant.class))).thenReturn(10L);
 
-        assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, codigo, NEW_PASSWORD))
+        assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, codeText, NEW_PASSWORD))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("text", IdentityErrorCode.RESET_CODE_INVALID);
         assertThat(user.getPasswordHash()).isNull();
@@ -190,7 +190,7 @@ class PasswordResetCodeTest {
     void underTheFailureCap() {
         when(tokens.sumCodeAttemptsSince(eq(userId), any(Instant.class))).thenReturn(9L);
 
-        useCase.confirmPasswordResetWithCode(EMAIL, codigo, NEW_PASSWORD);
+        useCase.confirmPasswordResetWithCode(EMAIL, codeText, NEW_PASSWORD);
 
         assertThat(fila.getConsumedAt()).isNotNull();
     }
@@ -200,7 +200,7 @@ class PasswordResetCodeTest {
     void expiredCode() {
         fila.setCreatedAt(Instant.now().minus(16, ChronoUnit.MINUTES));
 
-        assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, codigo, NEW_PASSWORD))
+        assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, codeText, NEW_PASSWORD))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("text", IdentityErrorCode.RESET_CODE_INVALID);
         assertThat(user.getPasswordHash()).isNull();
@@ -222,7 +222,7 @@ class PasswordResetCodeTest {
         when(tokens.findFirstByUser_IdAndConsumedAtIsNullAndCodeHashIsNotNullOrderByCreatedAtDesc(userId))
                 .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, codigo, NEW_PASSWORD))
+        assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, codeText, NEW_PASSWORD))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("text", IdentityErrorCode.RESET_CODE_INVALID);
     }
@@ -239,7 +239,7 @@ class PasswordResetCodeTest {
     @Test
     @DisplayName("contraseña débil: se rechaza SIN gastar un intento del código")
     void weakPassword() {
-        assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, codigo, "weak"))
+        assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, codeText, "weak"))
                 .isInstanceOf(BusinessException.class);
         assertThat(fila.getCodeAttempts()).isZero();
         assertThat(fila.getConsumedAt()).isNull();

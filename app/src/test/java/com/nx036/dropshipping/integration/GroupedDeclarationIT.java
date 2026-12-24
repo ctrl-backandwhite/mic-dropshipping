@@ -85,7 +85,7 @@ class GroupedDeclarationIT extends BaseIntegration {
     private static final int DUTY_PER_LINE_CENTS = 300;
     private static final int PORTE_CENTS = 900;
 
-    private static final String CANAL = "FZZXR";
+    private static final String CHANNEL = "FZZXR";
     private static final String CARRIER = "YUNEXPRESS";
 
     private static final ObjectMapper JSON = JsonMapper.builder().build();
@@ -149,7 +149,7 @@ class GroupedDeclarationIT extends BaseIntegration {
         when(fulfillment.name()).thenReturn(CARRIER);
         when(fulfillment.quote(anyString(), any()))
                 .thenReturn(new ShippingQuote(true, COUNTRY, PORTE_CENTS, "Standard Shipping", "Standard Shipping", 5,
-                        8, "EU", List.of(new ShippingOption(CANAL, "Apparel line", PORTE_CENTS, 5, 8))));
+                        8, "EU", List.of(new ShippingOption(CHANNEL, "Apparel line", PORTE_CENTS, 5, 8))));
 
         addressId = createAddress();
     }
@@ -218,7 +218,7 @@ class GroupedDeclarationIT extends BaseIntegration {
         String body = """
                 {"country":"%s","region":null,"couponCode":null,"shippingOptionCode":"%s",
                  "items":[{"productId":"%s","quantity":1},{"productId":"%s","quantity":1}]}
-                """.formatted(COUNTRY, CANAL, blueDress, redDress);
+                """.formatted(COUNTRY, CHANNEL, blueDress, redDress);
         return body(client.post().uri(QUOTE).header(HttpHeaders.AUTHORIZATION, bearer(customerToken))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange().expectStatus().isOk());
     }
@@ -227,7 +227,7 @@ class GroupedDeclarationIT extends BaseIntegration {
         String body = """
                 {"shippingAddressId":"%s","paymentMethod":"WALLET","shippingOptionCode":"%s",
                  "items":[{"productId":"%s","quantity":1},{"productId":"%s","quantity":1}]}
-                """.formatted(addressId, CANAL, blueDress, redDress);
+                """.formatted(addressId, CHANNEL, blueDress, redDress);
         JsonNode order = body(client.post().uri(CHECKOUT).header(HttpHeaders.AUTHORIZATION, bearer(customerToken))
                 // La clave de idempotencia es OBLIGATORIA en todo lo que mueve dinero: sin ella el
                 // servidor responde 400. Un arnés de prueba es un cliente más y tiene que mandarla.
@@ -301,11 +301,9 @@ class GroupedDeclarationIT extends BaseIntegration {
         return id;
     }
 
-    private void insertTranslation(UUID productId, String language, String titulo) {
-        jdbcTemplate.update(
-                "INSERT INTO product_translation (id, product_id, language, title, created_at,"
-                        + " updated_at) VALUES (gen_random_uuid(), ?, ?, ?, now(), now())",
-                productId, language, titulo);
+    private void insertTranslation(UUID productId, String language, String title) {
+        jdbcTemplate.update("INSERT INTO product_translation (id, product_id, language, title, created_at,"
+                + " updated_at) VALUES (gen_random_uuid(), ?, ?, ?, now(), now())", productId, language, title);
     }
 
     private void insertUser(UUID id, String email) {
@@ -319,20 +317,20 @@ class GroupedDeclarationIT extends BaseIntegration {
                 + " VALUES (gen_random_uuid(), ?, ?, 0, 'USD', 'ACTIVE', now(), now())", id, centimos);
     }
 
-    private void insertVat(String pais, int rateBps) {
+    private void insertVat(String country, int rateBps) {
         jdbcTemplate.update(
                 "INSERT INTO country_tax_rate (id, country_code, label, rate_bps, active,"
                         + " created_at, updated_at) VALUES (gen_random_uuid(), ?, 'IVA', ?, true, now(), now())",
-                pais, rateBps);
+                country, rateBps);
     }
 
     /** Regla de aduana del destino con el derecho por línea en USD y sin franquicia configurada. */
-    private void insertCustomsRule(String pais, int dutyUsdCents) {
+    private void insertCustomsRule(String country, int dutyUsdCents) {
         jdbcTemplate.update("INSERT INTO country_customs_rule (id, country_code, tax_mode,"
                 + " de_minimis_amount, de_minimis_currency, over_threshold_policy, per_article_fee_amount,"
                 + " per_article_fee_currency, group_declaration_lines, active, created_at, updated_at)"
                 + " VALUES (gen_random_uuid(), ?, 'DDP', 0, 'USD', 'SURCHARGE', ?::numeric, 'USD', true,"
-                + " true, now(), now())", pais, BigDecimal.valueOf(dutyUsdCents, 2).toPlainString());
+                + " true, now(), now())", country, BigDecimal.valueOf(dutyUsdCents, 2).toPlainString());
     }
 
     /* ==================================================================================

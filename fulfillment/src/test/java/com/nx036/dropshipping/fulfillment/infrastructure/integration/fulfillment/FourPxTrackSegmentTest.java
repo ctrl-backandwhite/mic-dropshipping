@@ -66,18 +66,18 @@ class FourPxTrackSegmentTest {
      */
     @ParameterizedTest(name = "{0} es tránsito normal, no una incidencia")
     @ValueSource(strings = {"FPX_Q_UEPC", "FPX_Q_AAEC", "FPX_Q_ECC", "FPX_Q_DFEC"})
-    void theFourNormalCustomsProceduresAreNotIncidents(String codigo) {
-        assertThat(FourPxCustomsIssue.isIncident(codigo)).isFalse();
-        assertThat(FourPxTrackSegment.from(codigo)).isEqualTo(FourPxTrackSegment.ADUANA_DE_EXPORTACION);
+    void theFourNormalCustomsProceduresAreNotIncidents(String codeText) {
+        assertThat(FourPxCustomsIssue.isIncident(codeText)).isFalse();
+        assertThat(FourPxTrackSegment.from(codeText)).isEqualTo(FourPxTrackSegment.ADUANA_DE_EXPORTACION);
     }
 
     @ParameterizedTest(name = "{0} sí es una incidencia del panel")
     @ValueSource(strings = {"FPX_Q_IP", "FPX_Q_IH", "FPX_Q_HL", "FPX_Q_NW", "FPX_Q_MN", "FPX_Q_PD", "FPX_Q_VE",
             "FPX_Q_DE", "FPX_Q_ER", "FPX_Q_AC", "FPX_Q_HEC", "FPX_Q_ECR", "FPX_Q_ECCD", "FPX_Q_ECI", "FPX_Y_OVER",
             "FPX_Y_DS"})
-    void theSixteenProblemsAreIncidents(String codigo) {
-        assertThat(FourPxCustomsIssue.isIncident(codigo)).isTrue();
-        assertThat(FourPxCustomsIssue.explain(codigo)).isNotBlank();
+    void theSixteenProblemsAreIncidents(String codeText) {
+        assertThat(FourPxCustomsIssue.isIncident(codeText)).isTrue();
+        assertThat(FourPxCustomsIssue.explain(codeText)).isNotBlank();
     }
 
     @Test

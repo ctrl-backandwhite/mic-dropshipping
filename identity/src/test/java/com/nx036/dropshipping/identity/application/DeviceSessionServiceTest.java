@@ -496,24 +496,24 @@ class DeviceSessionServiceTest {
 
     @Test
     @org.junit.jupiter.api.DisplayName("solo cuenta como recién identificado un dispositivo propio, abierto y de hace poco")
-    void recienIdentificado() {
+    void justIdentified() {
         UUID owner = UUID.randomUUID();
         UUID id = UUID.randomUUID();
-        UserSessionEntity sesion = UserSessionEntity.builder().userId(owner).deviceToken("t")
+        UserSessionEntity session = UserSessionEntity.builder().userId(owner).deviceToken("t")
                 .authenticatedAt(java.time.Instant.now()).build();
-        when(repository.findById(id)).thenReturn(Optional.of(sesion));
+        when(repository.findById(id)).thenReturn(Optional.of(session));
         java.time.Duration margin = java.time.Duration.ofMinutes(15);
 
-        assertThat(service.recienIdentificado(owner, id, margin)).isTrue();
-        assertThat(service.recienIdentificado(UUID.randomUUID(), id, margin)).isFalse();
+        assertThat(service.justIdentified(owner, id, margin)).isTrue();
+        assertThat(service.justIdentified(UUID.randomUUID(), id, margin)).isFalse();
 
-        sesion.setRevokedAt(java.time.Instant.now());
-        assertThat(service.recienIdentificado(owner, id, margin)).isFalse();
+        session.setRevokedAt(java.time.Instant.now());
+        assertThat(service.justIdentified(owner, id, margin)).isFalse();
 
-        sesion.setRevokedAt(null);
-        sesion.setAuthenticatedAt(null);
-        assertThat(service.recienIdentificado(owner, id, margin)).isFalse();
-        assertThat(service.recienIdentificado(owner, id, margin)).isFalse();
+        session.setRevokedAt(null);
+        session.setAuthenticatedAt(null);
+        assertThat(service.justIdentified(owner, id, margin)).isFalse();
+        assertThat(service.justIdentified(owner, id, margin)).isFalse();
     }
 
     @Test
@@ -534,9 +534,9 @@ class DeviceSessionServiceTest {
         when(repository.findById(id)).thenReturn(Optional.of(fila.getValue()));
         java.time.Duration margin = java.time.Duration.ofMinutes(15);
 
-        assertThat(service.recienIdentificado(owner, id, margin)).isTrue();
+        assertThat(service.justIdentified(owner, id, margin)).isTrue();
 
         fila.getValue().setAuthenticatedAt(java.time.Instant.now().minus(margin));
-        assertThat(service.recienIdentificado(owner, id, margin)).isFalse();
+        assertThat(service.justIdentified(owner, id, margin)).isFalse();
     }
 }

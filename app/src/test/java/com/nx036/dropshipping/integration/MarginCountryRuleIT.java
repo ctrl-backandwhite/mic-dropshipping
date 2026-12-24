@@ -221,15 +221,15 @@ class MarginCountryRuleIT extends BaseIntegration {
      * ================================================================================== */
 
     /** Pide la ficha con una cabecera de país y comprueba el precio publicado. */
-    private void productSheetPriceWith(String header, String pais, String expectedPrice) {
-        client.get().uri(PRODUCT_SHEET, product).header(header, pais).exchange().expectStatus().isOk().expectBody()
+    private void productSheetPriceWith(String header, String country, String expectedPrice) {
+        client.get().uri(PRODUCT_SHEET, product).header(header, country).exchange().expectStatus().isOk().expectBody()
                 .jsonPath("$.displayFormatted").isEqualTo(expectedPrice);
     }
 
     /** Ídem sobre el listado del escaparate, que exige usuario autenticado. */
-    private void listingPrice(String token, String pais, String expectedPrice) {
+    private void listingPrice(String token, String country, String expectedPrice) {
         WebTestClient.BodyContentSpec body = client.get().uri(LISTING).header("Authorization", token)
-                .header(PricingCountryFilter.HEADER_COUNTRY, pais).exchange().expectStatus().isOk().expectBody();
+                .header(PricingCountryFilter.HEADER_COUNTRY, country).exchange().expectStatus().isOk().expectBody();
         body.jsonPath("$.totalElements").isEqualTo(1);
         body.jsonPath("$.items[0].displayFormatted").isEqualTo(expectedPrice);
     }
@@ -244,19 +244,19 @@ class MarginCountryRuleIT extends BaseIntegration {
     }
 
     /** Regla GLOBAL del canal del escaparate; {@code pais} nulo = vale para cualquier país. */
-    private void seedGlobalRule(String pais, String percentage) {
+    private void seedGlobalRule(String country, String percentage) {
         jdbcTemplate.update(
                 "INSERT INTO price_rule (id, scope, scope_id, margin_type, margin_value, active, "
                         + "position, channel, country_code, description) VALUES (gen_random_uuid(), 'GLOBAL', NULL, "
                         + "'PERCENTAGE', ?, TRUE, 0, 'STOREFRONT', ?, ?)",
-                new BigDecimal(percentage), pais, pais == null ? "margen global" : "margen " + pais);
+                new BigDecimal(percentage), country, country == null ? "margen global" : "margen " + country);
     }
 
     /** Las 26 reglas de la UE que faltan (España ya está sembrada), como en la migración v107. */
     private void seedEu27() {
-        for (String pais : UE_27) {
-            if (!"ES".equals(pais)) {
-                seedGlobalRule(pais, "104.00");
+        for (String country : UE_27) {
+            if (!"ES".equals(country)) {
+                seedGlobalRule(country, "104.00");
             }
         }
         refreshRules();
@@ -283,11 +283,11 @@ class MarginCountryRuleIT extends BaseIntegration {
         return id;
     }
 
-    private void seedCurrency(String codigo, String name, String symbol, String locale, String rate) {
+    private void seedCurrency(String codeText, String name, String symbol, String locale, String rate) {
         jdbcTemplate.update(
                 "INSERT INTO currency_rate (id, code, name, symbol, locale, rate_vs_usd, active) "
                         + "VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, TRUE) ON CONFLICT (code) DO UPDATE "
                         + "SET rate_vs_usd = EXCLUDED.rate_vs_usd, active = TRUE",
-                codigo, name, symbol, locale, new BigDecimal(rate));
+                codeText, name, symbol, locale, new BigDecimal(rate));
     }
 }

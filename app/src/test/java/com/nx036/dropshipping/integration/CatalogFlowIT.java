@@ -237,7 +237,7 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("Ordenación por precio ascendente y descendente sobre el precio mostrado")
-    void ordenPorPrecio() {
+    void orderByPrice() {
         List<BigDecimal> asc = displayPrices(getJson(PRODUCTS + "?size=50&sort=price_asc", userToken));
         assertThat(asc).isSorted();
 
@@ -432,7 +432,7 @@ class CatalogFlowIT extends BaseIntegration {
         // El coste del proveedor son 120 CNY. Lo que se publica es el precio de venta en la divisa del
         // usuario, así que no puede coincidir con ese número; y no hay ningún campo de coste ni de margen.
         assertThat(new BigDecimal(v.get("price").asText())).isNotEqualByComparingTo(new BigDecimal("120"));
-        assertThat(camposDe(v)).doesNotContain("cost", "costUsd", "basePrice", "priceCny", "margin",
+        assertThat(fieldsOf(v)).doesNotContain("cost", "costUsd", "basePrice", "priceCny", "margin",
                 "appliedMarginPercent");
     }
 
@@ -597,8 +597,8 @@ class CatalogFlowIT extends BaseIntegration {
         assertThat(ids.size()).isEqualTo(1);
         assertThat(ids.get(0).asText()).isEqualTo(id.toString());
 
-        JsonNode lista = getJson("/api/me/favorites", userToken);
-        assertThat(slugs(lista)).containsExactly(SLUG_BOOTS);
+        JsonNode list = getJson("/api/me/favorites", userToken);
+        assertThat(slugs(list)).containsExactly(SLUG_BOOTS);
 
         // Desmarcar dos veces tampoco falla.
         client.delete().uri("/api/me/favorites/" + id).header(AUTH, bearer(userToken)).exchange().expectStatus().isOk();
@@ -719,7 +719,7 @@ class CatalogFlowIT extends BaseIntegration {
 
     @Test
     @DisplayName("La importación masiva es exclusiva del admin: un usuario normal recibe 403")
-    void bulkSoloAdmin() {
+    void bulkIsAdminOnly() {
         client.post().uri(ADMIN_CATALOG + "/products/bulk").header(AUTH, bearer(userToken))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("[]").exchange().expectStatus().isForbidden();
     }
@@ -842,12 +842,12 @@ class CatalogFlowIT extends BaseIntegration {
     }
 
     /** Fila mínima que cumple TODAS las reglas de calidad: categoría, título, precio, envío, IVA e imagen. */
-    private static String validRow(String externalId, String titulo, String price) {
+    private static String validRow(String externalId, String title, String price) {
         return """
                 {"categorySlug":"ropa","externalId":"%s","titleEs":"%s","price":%s,
                  "shippingCny":5,"ivaCny":1,"hsCode":"610910","weightGrams":200,"imageUrls":["https://cdn.nx036.test/img/%s.jpg"]}
                 """
-                .formatted(externalId, titulo, price, externalId);
+                .formatted(externalId, title, price, externalId);
     }
 
     /* ============================================================================================
@@ -881,7 +881,7 @@ class CatalogFlowIT extends BaseIntegration {
         throw new AssertionError("No está en la página el producto " + slug);
     }
 
-    private static List<String> camposDe(JsonNode node) {
+    private static List<String> fieldsOf(JsonNode node) {
         List<String> out = new ArrayList<>();
         node.propertyNames().forEach(out::add);
         return out;
@@ -974,11 +974,11 @@ class CatalogFlowIT extends BaseIntegration {
                 productId, position, role, "https://origen.test/" + productId + "-" + position + ".jpg", cdnUrl);
     }
 
-    private void insertVariant(UUID productId, String sku, String titulo, String priceCny, int stock,
-            Map<String, String> opciones) {
+    private void insertVariant(UUID productId, String sku, String title, String priceCny, int stock,
+            Map<String, String> options) {
         StringBuilder json = new StringBuilder("{");
         boolean first = true;
-        for (Map.Entry<String, String> e : opciones.entrySet()) {
+        for (Map.Entry<String, String> e : options.entrySet()) {
             if (!first) {
                 json.append(',');
             }
@@ -989,7 +989,7 @@ class CatalogFlowIT extends BaseIntegration {
         jdbcTemplate.update(
                 "INSERT INTO product_variant (id, product_id, external_id, sku, title, price, stock, "
                         + "options_json, active) VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), true)",
-                productId, "EXT-" + sku, sku, titulo, new BigDecimal(priceCny), stock, json.toString());
+                productId, "EXT-" + sku, sku, title, new BigDecimal(priceCny), stock, json.toString());
     }
 
     private UUID insertVariantOption(UUID productId, String nameZh, String name) {

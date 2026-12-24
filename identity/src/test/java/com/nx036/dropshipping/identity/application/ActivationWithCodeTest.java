@@ -86,7 +86,7 @@ class ActivationWithCodeTest {
     }
 
     /** Da de alta a Ana y devuelve el código que le ha llegado por correo. */
-    private User altaDeAna() {
+    private User annaSignup() {
         User ana = useCase.register(User.builder().email(EMAIL).displayName("Ana").language("es").build(),
                 "Str0ngP@ssword!");
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(ana));
@@ -106,8 +106,8 @@ class ActivationWithCodeTest {
     @Test
     @DisplayName("el correo trae un código de 6 cifras y NINGÚN enlace; en la base solo queda su hash")
     void theEmailCarriesTheCodeWithoutLink() {
-        User ana = altaDeAna();
-        String codigo = codeFromEmail();
+        User ana = annaSignup();
+        String codeText = codeFromEmail();
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
@@ -117,14 +117,14 @@ class ActivationWithCodeTest {
         // texto fuera inglés o alemán (PRE, 18-dic-2026), y el traductor de Gmail o un lector de pantalla
         // lo leían mal.
         assertThat(vars.getValue()).containsKey("lang");
-        assertThat(ana.getActivationCode()).isNotEqualTo(codigo).hasSize(64);
+        assertThat(ana.getActivationCode()).isNotEqualTo(codeText).hasSize(64);
         assertThat(ana.getActivationAttempts()).isZero();
     }
 
     @Test
     @DisplayName("con el correo y el código del correo la cuenta queda activa y el código se borra")
     void theRightCodeActivates() {
-        User ana = altaDeAna();
+        User ana = annaSignup();
 
         User activated = useCase.activate(EMAIL, codeFromEmail());
 
@@ -136,10 +136,10 @@ class ActivationWithCodeTest {
     @Test
     @DisplayName("el correo se normaliza y los espacios del código se ignoran: «123 456» pegado del correo vale")
     void normalizesEmailAndCode() {
-        altaDeAna();
-        String codigo = codeFromEmail();
+        annaSignup();
+        String codeText = codeFromEmail();
 
-        User activated = useCase.activate("  Ana@Example.com ", codigo.substring(0, 3) + " " + codigo.substring(3));
+        User activated = useCase.activate("  Ana@Example.com ", codeText.substring(0, 3) + " " + codeText.substring(3));
 
         assertThat(activated.isActive()).isTrue();
     }
@@ -147,7 +147,7 @@ class ActivationWithCodeTest {
     @Test
     @DisplayName("un código erróneo no activa, cuenta un intento y da el mismo error que todo lo demás")
     void aWrongCodeCountsAsAnAttempt() {
-        User ana = altaDeAna();
+        User ana = annaSignup();
         String bad = anotherCode(codeFromEmail());
 
         assertThatThrownBy(() -> useCase.activate(EMAIL, bad)).isInstanceOf(BusinessException.class).extracting("code")
@@ -159,7 +159,7 @@ class ActivationWithCodeTest {
     @Test
     @DisplayName("tras 5 fallos el código deja de valer aunque luego llegue el bueno")
     void onFifthFailureTheCodeDies() {
-        User ana = altaDeAna();
+        User ana = annaSignup();
         String bueno = codeFromEmail();
         String bad = anotherCode(bueno);
         for (int i = 0; i < UserUseCaseImpl.ACTIVATION_CODE_MAX_ATTEMPTS; i++) {
@@ -173,7 +173,7 @@ class ActivationWithCodeTest {
     @Test
     @DisplayName("sin intento reservado ni se compara: el código bueno tampoco entra")
     void withoutAReservedAttemptNothingIsCompared() {
-        altaDeAna();
+        annaSignup();
         String bueno = codeFromEmail();
         when(userRepository.reserveActivationAttempt(any(UUID.class), anyInt(), anyInt())).thenReturn(false);
 
@@ -185,7 +185,7 @@ class ActivationWithCodeTest {
     @DisplayName("pedir otro código NO devuelve los intentos del día: con 10 en 24 h ni el bueno entra")
     void resendingDoesNotRestoreTheDailyCap() {
         // Sin este tope, reenviando sin fin desde IP distintas se probaban 5 códigos de cada correo nuevo.
-        altaDeAna();
+        annaSignup();
         for (int round = 0; round < 2; round++) {
             String bad = anotherCode(codeFromEmail());
             for (int i = 0; i < UserUseCaseImpl.ACTIVATION_CODE_MAX_ATTEMPTS; i++) {
@@ -202,7 +202,7 @@ class ActivationWithCodeTest {
     @Test
     @DisplayName("pedir otro código pone los intentos a cero y el anterior deja de valer")
     void resendingGivesANewCode() {
-        User ana = altaDeAna();
+        User ana = annaSignup();
         String primero = codeFromEmail();
         assertThatThrownBy(() -> useCase.activate(EMAIL, anotherCode(primero))).isInstanceOf(BusinessException.class);
 
@@ -219,11 +219,11 @@ class ActivationWithCodeTest {
     @Test
     @DisplayName("un código caducado no activa")
     void expiredCode() {
-        User ana = altaDeAna();
-        String codigo = codeFromEmail();
+        User ana = annaSignup();
+        String codeText = codeFromEmail();
         ana.setActivationCodeExpiresAt(Instant.now().minus(1, ChronoUnit.MINUTES));
 
-        assertThatThrownBy(() -> useCase.activate(EMAIL, codigo)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> useCase.activate(EMAIL, codeText)).isInstanceOf(BusinessException.class);
         assertThat(ana.isActive()).isFalse();
     }
 
@@ -234,15 +234,15 @@ class ActivationWithCodeTest {
         assertThatThrownBy(() -> useCase.activate("nadie@example.com", "123456")).isInstanceOf(BusinessException.class)
                 .extracting("code").isEqualTo("ACTIVATION_CODE_INVALID");
 
-        User ana = altaDeAna();
-        String codigo = codeFromEmail();
+        User ana = annaSignup();
+        String codeText = codeFromEmail();
         ana.setActive(true);
-        assertThatThrownBy(() -> useCase.activate(EMAIL, codigo)).isInstanceOf(BusinessException.class)
+        assertThatThrownBy(() -> useCase.activate(EMAIL, codeText)).isInstanceOf(BusinessException.class)
                 .extracting("code").isEqualTo("ACTIVATION_CODE_INVALID");
 
         ana.setActive(false);
         ana.setDeletedAt(Instant.now());
-        assertThatThrownBy(() -> useCase.activate(EMAIL, codigo)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> useCase.activate(EMAIL, codeText)).isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -260,7 +260,7 @@ class ActivationWithCodeTest {
     @Test
     @DisplayName("esperaActivacion: solo con la contraseña buena de una cuenta pendiente (ni activa ni de baja)")
     void pendingActivationOnlyWithTheRightPassword() {
-        User ana = altaDeAna();
+        User ana = annaSignup();
 
         assertThat(useCase.awaitsActivation(" ANA@example.com", "Str0ngP@ssword!")).isTrue();
         assertThat(useCase.awaitsActivation(EMAIL, "otra")).isFalse();
@@ -290,7 +290,7 @@ class ActivationWithCodeTest {
         verifyNoInteractions(userRepository);
     }
 
-    private static String anotherCode(String codigo) {
-        return codigo.equals("000000") ? "000001" : "000000";
+    private static String anotherCode(String codeText) {
+        return codeText.equals("000000") ? "000001" : "000000";
     }
 }

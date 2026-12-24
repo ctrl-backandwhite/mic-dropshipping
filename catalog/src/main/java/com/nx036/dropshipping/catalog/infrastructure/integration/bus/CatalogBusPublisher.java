@@ -51,7 +51,7 @@ import java.util.Set;
 // Y además con la conexión encendida: sin ella no hay broker al que hablar, y los
 // eventos se acumularían fallando uno tras otro sin que nadie lo mirara.
 @ConditionalOnExpression("${nexadrop.bus.enabled:false}")
-public class CatalogoBusService {
+public class CatalogBusPublisher {
 
     private static final String AGGREGATE = "producto";
     /** Marca el evento para que el dispatcher lo mande al bus y no al Kafka interno. */
@@ -60,7 +60,7 @@ public class CatalogoBusService {
 
     private final EventPublisher publisher;
 
-    public CatalogoBusService(EventPublisher publisher) {
+    public CatalogBusPublisher(EventPublisher publisher) {
         this.publisher = publisher;
     }
 

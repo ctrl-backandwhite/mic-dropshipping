@@ -34,14 +34,14 @@ public final class SplitByClass {
     }
 
     /** ¿El carrito mezcla las dos clases? Solo entonces tiene sentido un plan dividido. */
-    public static boolean hasMix(List<Unit> unidades) {
+    public static boolean hasMix(List<Unit> units) {
         boolean general = false;
-        boolean bateria = false;
-        for (Unit u : unidades) {
+        boolean battery = false;
+        for (Unit u : units) {
             general |= !u.withBattery();
-            bateria |= u.withBattery();
+            battery |= u.withBattery();
         }
-        return general && bateria;
+        return general && battery;
     }
 
     /**
@@ -49,13 +49,13 @@ public final class SplitByClass {
      * volumétrico son del canal que la lleva). Sin unidades devuelve un solo bulto vacío, como
      * {@link ParcelSplitter#split}.
      */
-    public static List<Bin> reparte(List<Unit> unidades, Limits limitesGeneral, Limits limitesBateria) {
-        if (unidades.isEmpty()) {
-            return ParcelSplitter.split(unidades, limitesGeneral);
+    public static List<Bin> allocate(List<Unit> units, Limits limitesGeneral, Limits batteryLimits) {
+        if (units.isEmpty()) {
+            return ParcelSplitter.split(units, limitesGeneral);
         }
         List<Unit> generales = new ArrayList<>();
         List<Unit> withBattery = new ArrayList<>();
-        for (Unit u : unidades) {
+        for (Unit u : units) {
             (u.withBattery() ? withBattery : generales).add(u);
         }
         List<Bin> parcels = new ArrayList<>();
@@ -63,7 +63,7 @@ public final class SplitByClass {
             parcels.addAll(ParcelSplitter.split(generales, limitesGeneral));
         }
         if (!withBattery.isEmpty()) {
-            parcels.addAll(ParcelSplitter.split(withBattery, limitesBateria));
+            parcels.addAll(ParcelSplitter.split(withBattery, batteryLimits));
         }
         return parcels;
     }
@@ -90,14 +90,14 @@ public final class SplitByClass {
      * <p>Es la misma regla con la que se forman los pedidos de almacén ({@link DisjointSets}), con un paquete de entrada por
      * proveedor ({@code Unit.group}). Las unidades sin proveedor no cuentan.
      */
-    public static boolean leaveOrderMixed(List<Unit> unidades, Limits limitesGeneral, Limits limitesBateria) {
+    public static boolean leaveOrderMixed(List<Unit> units, Limits limitesGeneral, Limits batteryLimits) {
         Map<String, Integer> suppliers = new LinkedHashMap<>();
-        unidades.stream().map(Unit::group).filter(Objects::nonNull)
+        units.stream().map(Unit::group).filter(Objects::nonNull)
                 .forEach(g -> suppliers.putIfAbsent(g, suppliers.size()));
         if (suppliers.size() < 2) {
             return false;
         }
-        List<Bin> parcels = reparte(unidades, limitesGeneral, limitesBateria);
+        List<Bin> parcels = allocate(units, limitesGeneral, batteryLimits);
         DisjointSets links = new DisjointSets(suppliers.size() + parcels.size());
         for (int b = 0; b < parcels.size(); b++) {
             for (Unit u : parcels.get(b).units()) {

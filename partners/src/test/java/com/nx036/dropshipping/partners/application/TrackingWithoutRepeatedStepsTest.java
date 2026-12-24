@@ -93,9 +93,9 @@ class TrackingWithoutRepeatedStepsTest {
     }
 
     /** Lo que el transportista ya dejó dicho en el seguimiento. */
-    private void theCarrierAlreadyReported(OrderStatus status, String descripcion) {
+    private void theCarrierAlreadyReported(OrderStatus status, String description) {
         when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(ORDER)).thenReturn(List.of(OrderTrackingEventEntity
-                .builder().orderId(ORDER).status(status.name()).description(descripcion).location("ES")
+                .builder().orderId(ORDER).status(status.name()).description(description).location("ES")
                 .source("YUNEXPRESS").occurredAt(Instant.now()).createdAt(Instant.now()).build()));
     }
 

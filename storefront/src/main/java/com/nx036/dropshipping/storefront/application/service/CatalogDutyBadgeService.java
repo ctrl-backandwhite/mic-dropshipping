@@ -106,30 +106,30 @@ public class CatalogDutyBadgeService {
                 || customsValuation.perArticleFeeUsdCents(countryCode) <= 0) {
             return Map.of();
         }
-        List<ProductEntity> pagina = productRepository.findAllById(pageProductIds);
-        Map<UUID, UUID> groups = approvedGroupsOf(pagina);
+        List<ProductEntity> currentPage = productRepository.findAllById(pageProductIds);
+        Map<UUID, UUID> groups = approvedGroupsOf(currentPage);
 
         List<UUID> cart = cartProductIds == null ? List.of() : cartProductIds;
         if (cart.isEmpty()) {
             // Sin carrito no hay importe, pero el grupo sí se devuelve: el filtro «ver los que no suman
             // arancel» tiene que funcionar desde la ficha de un producto aunque no haya nada comprado.
             Map<UUID, DutyBadge> groupOnly = new HashMap<>();
-            for (ProductEntity p : pagina) {
+            for (ProductEntity p : currentPage) {
                 groupOnly.put(p.getId(), new DutyBadge(null, null, groups.get(p.getId()), covered(p, countryCode)));
             }
             return groupOnly;
         }
 
-        List<Line> base = lineasDe(productRepository.findAllById(cart), countryCode);
+        List<Line> base = linesOf(productRepository.findAllById(cart), countryCode);
         int baseDuty = dutyOf(base, countryCode);
 
         Map<UUID, DutyBadge> badges = new HashMap<>();
-        for (ProductEntity p : pagina) {
+        for (ProductEntity p : currentPage) {
             List<Line> withProduct = new ArrayList<>(base);
-            withProduct.add(lineaDe(p, countryCode));
+            withProduct.add(lineOf(p, countryCode));
             int extra = Math.max(0, dutyOf(withProduct, countryCode) - baseDuty);
             badges.put(p.getId(),
-                    new DutyBadge(extra, formateado(extra), groups.get(p.getId()), covered(p, countryCode)));
+                    new DutyBadge(extra, formatted(extra), groups.get(p.getId()), covered(p, countryCode)));
         }
         return badges;
     }
@@ -166,24 +166,24 @@ public class CatalogDutyBadgeService {
      * de las tres. Devolver solo una dejaría fuera dos tercios.
      */
     @Transactional(readOnly = true)
-    public List<DeclaredLine> lineasDe(List<UUID> productIds) {
+    public List<DeclaredLine> linesOf(List<UUID> productIds) {
         if (productIds == null || productIds.isEmpty()) {
             return List.of();
         }
         List<ProductEntity> products = productRepository.findAllById(productIds);
         Map<UUID, UUID> groups = approvedGroupsOf(products);
-        Set<DeclaredLine> lineas = new LinkedHashSet<>();
+        Set<DeclaredLine> lines = new LinkedHashSet<>();
         for (ProductEntity p : products) {
             UUID group = groups.get(p.getId());
             if (group != null) {
-                lineas.add(new DeclaredLine(group, origenNormalizado(p)));
+                lines.add(new DeclaredLine(group, normalizedOrigin(p)));
             }
         }
-        return List.copyOf(lineas);
+        return List.copyOf(lines);
     }
 
     /** El país de origen comparable: en mayúsculas, sin espacios y con el nulo como cadena vacía. */
-    private static String origenNormalizado(ProductEntity p) {
+    private static String normalizedOrigin(ProductEntity p) {
         String origen = p.getCountryOfOrigin();
         return origen == null ? "" : origen.trim().toUpperCase(java.util.Locale.ROOT);
     }
@@ -192,22 +192,22 @@ public class CatalogDutyBadgeService {
      * El derecho por línea de esas mercancías, repartidas en bultos como las repartirá el transportista.
      *
      * <p>Las líneas del distintivo llevan valor 0 a propósito (el catálogo no tiene un carrito con precios: ver
-     * {@link #lineaDe}), así que aquí la franquicia de 150 EUR por bulto no interviene y el descuento por la compra no
+     * {@link #lineOf}), así que aquí la franquicia de 150 EUR por bulto no interviene y el descuento por la compra no
      * tiene nada que descontar: el criterio NETO del cobro ({@code parcelsOf} con descuento) y este coinciden, porque
      * 0 menos cualquier descuento sigue siendo 0. El distintivo compara el derecho con y sin el producto, y esa
      * diferencia es la misma en bruto y en neto. Si algún día se le dan precios, hay que pasar aquí la bolsa estimada.
      */
-    private int dutyOf(List<Line> lineas, String countryCode) {
-        List<DutyParcel> parcels = customsDutyLines.parcelsOf(lineas, null, null, countryCode);
+    private int dutyOf(List<Line> lines, String countryCode) {
+        List<DutyParcel> parcels = customsDutyLines.parcelsOf(lines, null, null, countryCode);
         return customsValuation.perLineDutyUsdCents(countryCode, parcels);
     }
 
-    private List<Line> lineasDe(List<ProductEntity> products, String countryCode) {
-        List<Line> lineas = new ArrayList<>(products.size());
+    private List<Line> linesOf(List<ProductEntity> products, String countryCode) {
+        List<Line> lines = new ArrayList<>(products.size());
         for (ProductEntity p : products) {
-            lineas.add(lineaDe(p, countryCode));
+            lines.add(lineOf(p, countryCode));
         }
-        return lineas;
+        return lines;
     }
 
     /**
@@ -217,7 +217,7 @@ public class CatalogDutyBadgeService {
      * checkout: es lo que hace que dos productos del mismo grupo compartan línea. Resolverla de otra forma
      * aquí prometería una agrupación que después no ocurre.
      */
-    private Line lineaDe(ProductEntity p, String countryCode) {
+    private Line lineOf(ProductEntity p, String countryCode) {
         return new Line(p.getId(), p.getHsCode(), declarationGroups.describeFor(p, countryCode), p.getCountryOfOrigin(),
                 1, 0, ProductWeight.unitGrams(p, null), dimension(p, 0), dimension(p, 1), dimension(p, 2),
                 ParcelAggregator.hasBattery(p));
@@ -239,7 +239,7 @@ public class CatalogDutyBadgeService {
      * arancel» sobre él sería una promesa que la aduana no va a cumplir. Se cargan todos de una vez
      * —son 185 filas— en vez de preguntar por cada producto de la página.
      */
-    private Map<UUID, UUID> approvedGroupsOf(List<ProductEntity> pagina) {
+    private Map<UUID, UUID> approvedGroupsOf(List<ProductEntity> currentPage) {
         Map<String, UUID> byTriple = new HashMap<>();
         for (CustomsDeclarationGroupEntity g : groupRepository.findAllByOrderByProductCountDesc()) {
             if (g.getApprovedAt() != null) {
@@ -247,7 +247,7 @@ public class CatalogDutyBadgeService {
             }
         }
         Map<UUID, UUID> ofEachProduct = new HashMap<>();
-        for (ProductEntity p : pagina) {
+        for (ProductEntity p : currentPage) {
             String hs6 = hs6Of(p.getHsCode());
             if (hs6 == null) {
                 continue;
@@ -263,12 +263,12 @@ public class CatalogDutyBadgeService {
     }
 
     private static String hs6Of(String hsCode) {
-        String digitos = hsCode == null ? "" : hsCode.replaceAll("[^0-9]", "");
-        return digitos.length() < 6 ? null : digitos.substring(0, 6);
+        String digits = hsCode == null ? "" : hsCode.replaceAll("[^0-9]", "");
+        return digits.length() < 6 ? null : digits.substring(0, 6);
     }
 
     /** El importe ya escrito en la moneda del comprador: el front no calcula ni formatea importes. */
-    private String formateado(int usdCents) {
+    private String formatted(int usdCents) {
         BigDecimal display = currencyService.usdToDisplay(BigDecimal.valueOf(usdCents).movePointLeft(2)).setScale(2,
                 RoundingMode.HALF_UP);
         return currencyService.formatDisplay(display, CurrencyHolder.get());

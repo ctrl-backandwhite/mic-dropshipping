@@ -90,7 +90,7 @@ class ProductHistoryFlowIT extends EmailITSupport {
         visit(token, tShirt);
 
         assertThat(historyTitles(token)).containsExactly("Camiseta");
-        assertThat(filasEnBd(userId)).isEqualTo(1);
+        assertThat(rowsInDb(userId)).isEqualTo(1);
         // Lo único que se perdería al consolidar —cuántas veces ha vuelto— se conserva en el contador.
         assertThat(countedVisits(userId, tShirt)).isEqualTo(3);
     }
@@ -119,7 +119,7 @@ class ProductHistoryFlowIT extends EmailITSupport {
 
         // Y si el intruso visita la misma ficha, se la anota en SU historial sin tocar el del dueño.
         visit(intruderToken, tShirt);
-        assertThat(filasEnBd(userId)).isEqualTo(1);
+        assertThat(rowsInDb(userId)).isEqualTo(1);
         assertThat(countedVisits(userId, tShirt)).isEqualTo(1);
     }
 
@@ -130,7 +130,7 @@ class ProductHistoryFlowIT extends EmailITSupport {
         client.post().uri(VIEWS + "/" + tShirt).exchange().expectStatus().isUnauthorized();
         client.get().uri(VIEWS).exchange().expectStatus().isUnauthorized();
 
-        assertThat(filasEnBd(userId)).isZero();
+        assertThat(rowsInDb(userId)).isZero();
     }
 
     @Test
@@ -139,7 +139,7 @@ class ProductHistoryFlowIT extends EmailITSupport {
         client.post().uri(VIEWS + "/" + UUID.randomUUID()).header(HttpHeaders.AUTHORIZATION, bearer(token)).exchange()
                 .expectStatus().isNotFound();
 
-        assertThat(filasEnBd(userId)).isZero();
+        assertThat(rowsInDb(userId)).isZero();
     }
 
     /** Retirar un producto no puede dejar el historial apuntando a una ficha que ya no se sabe pintar. */
@@ -204,7 +204,7 @@ class ProductHistoryFlowIT extends EmailITSupport {
             Part photo = partWithCid(email, cid);
             assertThat(photo).as("la foto %s viaja dentro del mensaje", cid).isNotNull();
             assertThat(dispositionOf(photo)).isEqualTo(Part.INLINE);
-            assertThat(bytesDe(photo)).isNotEmpty();
+            assertThat(bytesOf(photo)).isNotEmpty();
         }
     }
 
@@ -277,14 +277,14 @@ class ProductHistoryFlowIT extends EmailITSupport {
     /** Títulos del historial, en el orden en que los devuelve la API (visita más reciente primero). */
     @SuppressWarnings("unchecked")
     private List<String> historyTitles(String userToken) {
-        Map<String, Object> pagina = client.get().uri(VIEWS + "?lang=es")
+        Map<String, Object> currentPage = client.get().uri(VIEWS + "?lang=es")
                 .header(HttpHeaders.AUTHORIZATION, bearer(userToken)).exchange().expectStatus().isOk().expectBody(PAGE)
                 .returnResult().getResponseBody();
-        List<Map<String, Object>> items = (List<Map<String, Object>>) pagina.get("items");
+        List<Map<String, Object>> items = (List<Map<String, Object>>) currentPage.get("items");
         return items.stream().map(i -> String.valueOf(i.get("title"))).toList();
     }
 
-    private int filasEnBd(UUID user) {
+    private int rowsInDb(UUID user) {
         Integer total = jdbcTemplate.queryForObject("SELECT count(*) FROM product_view WHERE user_id = ?",
                 Integer.class, user);
         return total == null ? 0 : total;
@@ -322,16 +322,16 @@ class ProductHistoryFlowIT extends EmailITSupport {
         return id;
     }
 
-    private UUID createProduct(String slug, String titulo) {
+    private UUID createProduct(String slug, String title) {
         UUID id = UUID.randomUUID();
         String suffix = id.toString().substring(0, 8);
         jdbcTemplate.update(
                 "INSERT INTO product (id, slug, external_id, source, title_zh, status, moq,"
                         + " base_price, currency, weight_grams, created_at, updated_at)"
                         + " VALUES (?, ?, ?, 'TEST', ?, 'ACTIVE', 1, 10.0000, 'CNY', 500, now(), now())",
-                id, slug + "-" + suffix, "ext-" + suffix, titulo);
+                id, slug + "-" + suffix, "ext-" + suffix, title);
         jdbcTemplate.update("INSERT INTO product_translation (id, product_id, language, title, description) "
-                + "VALUES (gen_random_uuid(), ?, 'es', ?, ?)", id, titulo, titulo + " — descripción");
+                + "VALUES (gen_random_uuid(), ?, 'es', ?, ?)", id, title, title + " — descripción");
         jdbcTemplate.update(
                 "INSERT INTO product_image (id, product_id, position, role, source_url, cdn_url) "
                         + "VALUES (gen_random_uuid(), ?, 0, 'MAIN', ?, ?)",
@@ -352,12 +352,13 @@ class ProductHistoryFlowIT extends EmailITSupport {
         clearCaches();
     }
 
-    private void insertCurrency(String codigo, String name, String symbol, String pais, String locale, String rate) {
+    private void insertCurrency(String codeText, String name, String symbol, String country, String locale,
+            String rate) {
         jdbcTemplate.update("""
                 INSERT INTO currency_rate (id, code, name, symbol, country_code, locale, rate_vs_usd, active,
                                            last_synced_at, created_at, updated_at)
                 VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, CAST(? AS NUMERIC), true, now(), now(), now())
                 ON CONFLICT (code) DO NOTHING
-                """, codigo, name, symbol, pais, locale, rate);
+                """, codeText, name, symbol, country, locale, rate);
     }
 }

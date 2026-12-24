@@ -16,19 +16,19 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class SplitByDeclaredCapTest {
 
-    private static Unit unidad(int peso, int valor, String clave) {
-        return new Unit(0, peso, valor, 0, 0, 0, false, null, clave);
+    private static Unit unit(int measuredWeight, int valor, String key) {
+        return new Unit(0, measuredWeight, valor, 0, 0, 0, false, null, key);
     }
 
-    private static List<Bin> porPeso(List<Unit> unidades) {
-        return ParcelSplitter.split(unidades, new Limits(2000, 0, 0));
+    private static List<Bin> byWeight(List<Unit> units) {
+        return ParcelSplitter.split(units, new Limits(2000, 0, 0));
     }
 
     @Test
     void aParcelReachingTheCapWithAdditionsIsSplit() {
         // Dos unidades de 140 $ caben en 2 kg (un solo bulto por peso), pero con porte y derechos declararían
         // más de 155 $ en un paquete que el transportista rechaza. Por separado, 140 + 8 + 5 = 153 $ cada una.
-        List<Bin> parcels = porPeso(List.of(unidad(900, 14000, "A"), unidad(900, 14000, "B")));
+        List<Bin> parcels = byWeight(List.of(unit(900, 14000, "A"), unit(900, 14000, "B")));
         assertThat(parcels).hasSize(1);
 
         List<Bin> r = SplitByDeclaredCap.aplica(parcels, 15500, 0, 1599, 1000);
@@ -39,7 +39,7 @@ class SplitByDeclaredCapTest {
 
     @Test
     void aParcelBelowTheCapIsUntouched() {
-        List<Bin> parcels = porPeso(List.of(unidad(900, 5000, "A"), unidad(900, 5000, "B")));
+        List<Bin> parcels = byWeight(List.of(unit(900, 5000, "A"), unit(900, 5000, "B")));
 
         List<Bin> r = SplitByDeclaredCap.aplica(parcels, 15500, 0, 1599, 543);
 
@@ -48,7 +48,7 @@ class SplitByDeclaredCapTest {
 
     @Test
     void withoutCapNothingIsSplit() {
-        List<Bin> parcels = porPeso(List.of(unidad(900, 14000, "A"), unidad(900, 14000, "B")));
+        List<Bin> parcels = byWeight(List.of(unit(900, 14000, "A"), unit(900, 14000, "B")));
 
         assertThat(SplitByDeclaredCap.aplica(parcels, 0, 0, 1599, 543)).isSameAs(parcels);
     }
@@ -56,7 +56,7 @@ class SplitByDeclaredCapTest {
     @Test
     void aSingleUnitAlreadyOverTravelsAloneAndDoesNotBlock() {
         // No se puede partir un artículo: se deja en su bulto, el tope lo decide la compra, no este reparto.
-        List<Bin> parcels = porPeso(List.of(unidad(900, 20000, "A")));
+        List<Bin> parcels = byWeight(List.of(unit(900, 20000, "A")));
 
         List<Bin> r = SplitByDeclaredCap.aplica(parcels, 15500, 0, 1599, 543);
 
@@ -65,7 +65,7 @@ class SplitByDeclaredCapTest {
 
     @Test
     void theDiscountLowersTheDeclaredValueAndAvoidsSplitting() {
-        List<Bin> parcels = porPeso(List.of(unidad(900, 7000, "A"), unidad(900, 7000, "B")));
+        List<Bin> parcels = byWeight(List.of(unit(900, 7000, "A"), unit(900, 7000, "B")));
         // Sin descuento: 140 + 15,99 + 10 = 165,99 → se parte. Con 20 $ de descuento: 145,99 < 155.
         assertThat(SplitByDeclaredCap.aplica(parcels, 15500, 0, 1599, 1000)).hasSize(2);
         assertThat(SplitByDeclaredCap.aplica(parcels, 15500, 2000, 1599, 1000)).hasSize(1);
@@ -73,9 +73,9 @@ class SplitByDeclaredCapTest {
 
     @Test
     void splitNeitherLosesNorDuplicatesUnits() {
-        List<Unit> unidades = List.of(unidad(600, 6000, "A"), unidad(600, 6000, "A"), unidad(600, 6000, "B"),
-                unidad(100, 100, "C"));
-        List<Bin> r = SplitByDeclaredCap.aplica(porPeso(unidades), 8000, 0, 1500, 1000);
+        List<Unit> units = List.of(unit(600, 6000, "A"), unit(600, 6000, "A"), unit(600, 6000, "B"),
+                unit(100, 100, "C"));
+        List<Bin> r = SplitByDeclaredCap.aplica(byWeight(units), 8000, 0, 1500, 1000);
 
         assertThat(r.stream().mapToInt(b -> b.units().size()).sum()).isEqualTo(4);
         assertThat(r.stream().mapToInt(Bin::valueCents).sum()).isEqualTo(18100);
@@ -88,11 +88,11 @@ class SplitByDeclaredCapTest {
      */
     @Test
     void withThousandsOfExpensiveUnitsItStaysUnderTheParcelCapAndEndsSoon() {
-        List<Unit> unidades = new java.util.ArrayList<>();
+        List<Unit> units = new java.util.ArrayList<>();
         for (int i = 0; i < 3000; i++) {
-            unidades.add(unidad(10, 14000, "A"));
+            units.add(unit(10, 14000, "A"));
         }
-        List<Bin> parcels = porPeso(unidades);
+        List<Bin> parcels = byWeight(units);
 
         long start = System.nanoTime();
         List<Bin> r;
@@ -110,13 +110,13 @@ class SplitByDeclaredCapTest {
     /** Al tope de bultos y aún con uno por encima del valor: se rechaza, nunca se devuelve un reparto que incumple. */
     @Test
     void ifAtTheParcelCapOneIsStillOverItIsRejected() {
-        List<Unit> unidades = new java.util.ArrayList<>();
+        List<Unit> units = new java.util.ArrayList<>();
         for (int i = 0; i < 3000; i++) {
-            unidades.add(unidad(10, 14000, "A"));
+            units.add(unit(10, 14000, "A"));
         }
         // Porte enorme: ningún reparto en 200 bultos deja cada uno por debajo de 155 $.
         org.assertj.core.api.Assertions
-                .assertThatThrownBy(() -> SplitByDeclaredCap.aplica(porPeso(unidades), 15500, 0, 10_000_000, 543))
+                .assertThatThrownBy(() -> SplitByDeclaredCap.aplica(byWeight(units), 15500, 0, 10_000_000, 543))
                 .isInstanceOf(com.nx036.dropshipping.common.api.exception.BusinessException.class);
     }
 

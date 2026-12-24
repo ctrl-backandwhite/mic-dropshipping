@@ -51,8 +51,8 @@ class DispatchByChosenCarrierTest {
     @BeforeEach
     void prepareScenario() {
         orderRepository = mock(OrderRepository.class);
-        yunExpress = transportista("YUNEXPRESS");
-        segundo = transportista("SEGUNDO");
+        yunExpress = carrier("YUNEXPRESS");
+        segundo = carrier("SEGUNDO");
         order = new Order();
         order.setId(UUID.randomUUID());
         order.setOrderNumber("NX-1787000000-0001");
@@ -147,7 +147,7 @@ class DispatchByChosenCarrierTest {
                 mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
     }
 
-    private static FulfillmentProvider transportista(String name) {
+    private static FulfillmentProvider carrier(String name) {
         FulfillmentProvider carrier = mock(FulfillmentProvider.class);
         lenient().when(carrier.name()).thenReturn(name);
         lenient().when(carrier.readyToShip(any(Order.class))).thenReturn(true);

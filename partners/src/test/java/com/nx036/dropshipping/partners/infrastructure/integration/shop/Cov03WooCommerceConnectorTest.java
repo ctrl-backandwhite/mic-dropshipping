@@ -58,7 +58,7 @@ class Cov03WooCommerceConnectorTest {
         return ShopConnection.builder().id(UUID.randomUUID()).platform("woocommerce").shopHandle(handle).build();
     }
 
-    private static ShopProductData producto() {
+    private static ShopProductData product() {
         return new ShopProductData("Chaqueta roja", "descripción", "corta", new BigDecimal("19.90"));
     }
 
@@ -84,7 +84,7 @@ class Cov03WooCommerceConnectorTest {
     @ParameterizedTest
     @ValueSource(strings = {"solo-una-clave", ""})
     void aTokenNotShapedKeyColonSecretIsRejectedBeforeCalling(String token) throws Exception {
-        PushResult res = connector.push(shop("https://mitienda.com"), token, producto());
+        PushResult res = connector.push(shop("https://mitienda.com"), token, product());
 
         assertThat(res.ok()).isFalse();
         assertThat(res.error()).contains("consumerKey:consumerSecret");
@@ -93,7 +93,7 @@ class Cov03WooCommerceConnectorTest {
 
     @Test
     void withoutATokenPublishingIsNotAttempted() throws Exception {
-        PushResult res = connector.push(shop("https://mitienda.com"), null, producto());
+        PushResult res = connector.push(shop("https://mitienda.com"), null, product());
 
         assertThat(res.ok()).isFalse();
         verify(httpClient, never()).send(any(), any());
@@ -103,7 +103,7 @@ class Cov03WooCommerceConnectorTest {
     void credentialsTravelAsBasicAuthInBase64() throws Exception {
         responds(201, "{\"id\":42}");
 
-        connector.push(shop("https://mitienda.com"), "ck_abc:cs_xyz", producto());
+        connector.push(shop("https://mitienda.com"), "ck_abc:cs_xyz", product());
 
         ArgumentCaptor<HttpRequest> req = ArgumentCaptor.forClass(HttpRequest.class);
         verify(httpClient).send(req.capture(), any());
@@ -120,7 +120,7 @@ class Cov03WooCommerceConnectorTest {
         // Sin normalizar, "mitienda.com/" acabaría llamando a "…com//wp-json/…" y WooCommerce responde 404.
         responds(201, "{\"id\":1}");
 
-        connector.push(shop(handle), "ck:cs", producto());
+        connector.push(shop(handle), "ck:cs", product());
 
         ArgumentCaptor<HttpRequest> req = ArgumentCaptor.forClass(HttpRequest.class);
         verify(httpClient).send(req.capture(), any());
@@ -129,9 +129,9 @@ class Cov03WooCommerceConnectorTest {
 
     @Test
     void withoutShopUrlItWarnsItIsMissingAndCallsNobody() throws Exception {
-        assertThat(connector.push(shop(null), "ck:cs", producto()).error())
+        assertThat(connector.push(shop(null), "ck:cs", product()).error())
                 .isEqualTo(PartnerMessage.SHOP_ADDRESS_INVALID.of("es", "https://mi-tienda.com"));
-        assertThat(connector.push(shop("   "), "ck:cs", producto()).ok()).isFalse();
+        assertThat(connector.push(shop("   "), "ck:cs", product()).ok()).isFalse();
         verify(httpClient, never()).send(any(), any());
     }
 
@@ -142,7 +142,7 @@ class Cov03WooCommerceConnectorTest {
         // Sin el identificador remoto, la siguiente sincronización crearía un producto duplicado.
         responds(201, "{\"id\":9876,\"status\":\"publish\"}");
 
-        PushResult res = connector.push(shop("https://mitienda.com"), "ck:cs", producto());
+        PushResult res = connector.push(shop("https://mitienda.com"), "ck:cs", product());
 
         assertThat(res.ok()).isTrue();
         assertThat(res.remoteProductId()).isEqualTo("woo-9876");
@@ -152,7 +152,7 @@ class Cov03WooCommerceConnectorTest {
     void aSuccessfulReplyWithoutIdIsNotTreatedAsFailed() throws Exception {
         responds(200, "{}");
 
-        PushResult res = connector.push(shop("https://mitienda.com"), "ck:cs", producto());
+        PushResult res = connector.push(shop("https://mitienda.com"), "ck:cs", product());
 
         assertThat(res.ok()).isTrue();
         assertThat(res.remoteProductId()).isEqualTo("woo");
@@ -163,7 +163,7 @@ class Cov03WooCommerceConnectorTest {
         // El destino lo elige el usuario: devolverle el cuerpo era leer lo que contestara cualquier servidor.
         responds(401, "{\"code\":\"secreto-interno\"}");
 
-        PushResult res = connector.push(shop("https://mitienda.com"), "ck:cs", producto());
+        PushResult res = connector.push(shop("https://mitienda.com"), "ck:cs", product());
 
         assertThat(res.ok()).isFalse();
         assertThat(res.error()).contains("401").doesNotContain("secreto-interno");
@@ -173,7 +173,7 @@ class Cov03WooCommerceConnectorTest {
     void aNetworkFailureIsReportedAsConnectionErrorWithoutInternals() throws Exception {
         doThrow(new IOException("connection refused")).when(httpClient).send(any(HttpRequest.class), any());
 
-        PushResult res = connector.push(shop("https://mitienda.com"), "ck:cs", producto());
+        PushResult res = connector.push(shop("https://mitienda.com"), "ck:cs", product());
 
         assertThat(res.ok()).isFalse();
         assertThat(res.error()).isEqualTo("No se pudo conectar con WooCommerce.");
@@ -184,7 +184,7 @@ class Cov03WooCommerceConnectorTest {
         // Tragarse la interrupción deja al pool de hilos sin enterarse de que le han pedido parar.
         doThrow(new InterruptedException("stop")).when(httpClient).send(any(HttpRequest.class), any());
 
-        PushResult res = connector.push(shop("https://mitienda.com"), "ck:cs", producto());
+        PushResult res = connector.push(shop("https://mitienda.com"), "ck:cs", product());
 
         assertThat(res.ok()).isFalse();
         assertThat(Thread.currentThread().isInterrupted()).isTrue();

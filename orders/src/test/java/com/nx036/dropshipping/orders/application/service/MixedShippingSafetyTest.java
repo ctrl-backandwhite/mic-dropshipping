@@ -42,7 +42,7 @@ class MixedShippingSafetyTest {
         return new Unit(0, 350, 3000, 280, 200, 110, false, supplier, "42|bolso");
     }
 
-    private static Unit reloj(String supplier) {
+    private static Unit clock(String supplier) {
         return new Unit(1, 60, 1500, 120, 100, 80, true, supplier, "91|reloj");
     }
 
@@ -74,53 +74,53 @@ class MixedShippingSafetyTest {
         when(limits.resolve(anyString(), anyString(), anyString())).thenReturn(global);
         CustomsDutyLinesService service = new CustomsDutyLinesService(limits);
         List<Bin> captured = new ArrayList<>();
-        List<CustomsDutyLinesService.Line> lineas = List.of(
+        List<CustomsDutyLinesService.Line> lines = List.of(
                 new CustomsDutyLinesService.Line(UUID.randomUUID(), "420222", "Handbag", "CN", 2, 3000, 350, 280, 200,
                         110, false, null),
                 new CustomsDutyLinesService.Line(UUID.randomUUID(), "910211", "Watch", "CN", 2, 1500, 60, 120, 100, 80,
                         true, null));
 
-        service.parcelsOf(lineas, "YUNEXPRESS", "THZXR", "ES", bins -> {
+        service.parcelsOf(lines, "YUNEXPRESS", "THZXR", "ES", bins -> {
             captured.addAll(bins);
             return bins;
         });
 
         assertThat(captured).hasSizeGreaterThanOrEqualTo(2);
         assertThat(captured).allSatisfy(
-                b -> assertThat(ParcelSplitter.pesoFacturable(b.units(), List.of(), 6000)).isLessThanOrEqualTo(2000));
+                b -> assertThat(ParcelSplitter.billableWeight(b.units(), List.of(), 6000)).isLessThanOrEqualTo(2000));
     }
 
     // ---------------------------------------------------------------- Decisión del titular: proveedor que cruza clases
 
     @Test
     void aSupplierCrossingBothClassesPlusAGeneralOneLeavesTheOrderMixed() {
-        assertThat(SplitByClass.leaveOrderMixed(List.of(bag(A), reloj(A), bag(B)), LIMITS, LIMITS)).isTrue();
+        assertThat(SplitByClass.leaveOrderMixed(List.of(bag(A), clock(A), bag(B)), LIMITS, LIMITS)).isTrue();
     }
 
     @Test
     void withASingleSupplierTheOrderIsNotLeftMixed() {
-        assertThat(SplitByClass.leaveOrderMixed(List.of(bag(A), bag(A), reloj(A), reloj(A)), LIMITS, LIMITS)).isFalse();
+        assertThat(SplitByClass.leaveOrderMixed(List.of(bag(A), bag(A), clock(A), clock(A)), LIMITS, LIMITS)).isFalse();
     }
 
     @Test
     void withOneSupplierPerClassTheOrderIsNotLeftMixed() {
-        assertThat(SplitByClass.leaveOrderMixed(List.of(bag(A), reloj(B)), LIMITS, LIMITS)).isFalse();
+        assertThat(SplitByClass.leaveOrderMixed(List.of(bag(A), clock(B)), LIMITS, LIMITS)).isFalse();
     }
 
     @Test
     void unitsWithoutSupplierDoNotCountForTheCrossing() {
-        assertThat(SplitByClass.leaveOrderMixed(List.of(bag(null), reloj(null), bag(null)), LIMITS, LIMITS)).isFalse();
+        assertThat(SplitByClass.leaveOrderMixed(List.of(bag(null), clock(null), bag(null)), LIMITS, LIMITS)).isFalse();
     }
 
-    private static ProductEntity producto(String hs, String bateria, int grams, int l, int a, int h,
+    private static ProductEntity product(String hs, String battery, int grams, int l, int a, int h,
             SupplierEntity supplier) {
-        ProductEntity p = ProductEntity.builder().hsCode(hs).batteryType(bateria).packageWeightGrams(grams).lengthMm(l)
+        ProductEntity p = ProductEntity.builder().hsCode(hs).batteryType(battery).packageWeightGrams(grams).lengthMm(l)
                 .widthMm(a).heightMm(h).build();
         p.setSupplier(supplier);
         return p;
     }
 
-    private static SupplierEntity proveedor() {
+    private static SupplierEntity supplier() {
         SupplierEntity s = new SupplierEntity();
         s.setId(UUID.randomUUID());
         return s;
@@ -128,20 +128,20 @@ class MixedShippingSafetyTest {
 
     @Test
     void theAggregatorDoesNotOfferTheSplitIfTheSupplierCrossesClasses() {
-        SupplierEntity a = proveedor();
-        SupplierEntity b = proveedor();
+        SupplierEntity a = supplier();
+        SupplierEntity b = supplier();
         ParcelAggregator cruzado = new ParcelAggregator();
-        cruzado.add(producto("420222", "NONE", 350, 280, 200, 110, a), null, 1, 3000);
-        cruzado.add(producto("910211", "BUTTON_CELL", 60, 120, 100, 80, a), null, 1, 1500);
-        cruzado.add(producto("420222", "NONE", 350, 280, 200, 110, b), null, 1, 3000);
+        cruzado.add(product("420222", "NONE", 350, 280, 200, 110, a), null, 1, 3000);
+        cruzado.add(product("910211", "BUTTON_CELL", 60, 120, 100, 80, a), null, 1, 1500);
+        cruzado.add(product("420222", "NONE", 350, 280, 200, 110, b), null, 1, 3000);
         ParcelAggregator cleaned = new ParcelAggregator();
-        cleaned.add(producto("420222", "NONE", 350, 280, 200, 110, a), null, 2, 3000);
-        cleaned.add(producto("910211", "BUTTON_CELL", 60, 120, 100, 80, a), null, 2, 1500);
+        cleaned.add(product("420222", "NONE", 350, 280, 200, 110, a), null, 2, 3000);
+        cleaned.add(product("910211", "BUTTON_CELL", 60, 120, 100, 80, a), null, 2, 1500);
         ParcelAggregator.Limits caps = new ParcelAggregator.Limits(2000, 0, 8000);
 
         assertThat(cruzado.hasMix()).isTrue();
-        assertThat(cruzado.admiteDivision(caps)).as("A cruza las clases y B aporta solo general: mixto").isFalse();
-        assertThat(cleaned.admiteDivision(caps)).isTrue();
+        assertThat(cruzado.allowsSplit(caps)).as("A cruza las clases y B aporta solo general: mixto").isFalse();
+        assertThat(cleaned.allowsSplit(caps)).isTrue();
     }
 
     @Test

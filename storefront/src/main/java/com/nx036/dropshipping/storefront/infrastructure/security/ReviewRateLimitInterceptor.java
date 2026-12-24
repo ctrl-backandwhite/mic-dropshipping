@@ -25,8 +25,9 @@ public class ReviewRateLimitInterceptor implements HandlerInterceptor {
             return true;
         }
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        boolean autenticado = auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken);
-        limiter.check(request, autenticado ? auth.getName() : null);
+        boolean authenticated = auth != null && auth.isAuthenticated()
+                && !(auth instanceof AnonymousAuthenticationToken);
+        limiter.check(request, authenticated ? auth.getName() : null);
         return true;
     }
 }

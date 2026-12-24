@@ -110,12 +110,12 @@ class SupplierPurchaseServiceTest {
     @Test
     void twoSuppliersAreTwoPurchases() {
         withWarehouse();
-        UUID deA = productOf(SUPPLIER_A);
-        UUID deB = productOf(SUPPLIER_B);
+        UUID ofA = productOf(SUPPLIER_A);
+        UUID ofB = productOf(SUPPLIER_B);
         when(purchaseRepository.existsByOrderId(ORDER_ID)).thenReturn(false);
         createsThePurchaseOnInsert();
 
-        service.planPurchases(order(List.of(line(deA, 1), line(deB, 1))));
+        service.planPurchases(order(List.of(line(ofA, 1), line(ofB, 1))));
 
         ArgumentCaptor<UUID> suppliers = ArgumentCaptor.forClass(UUID.class);
         verify(purchaseRepository, times(2)).insertIfAbsent(eq(ORDER_ID), suppliers.capture(), eq("CNCHASHAN"), any());
@@ -442,7 +442,7 @@ class SupplierPurchaseServiceTest {
         when(purchaseRepository.queueByBuyer(anyCollection(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(fila(purchase.getId(), 3)), PageRequest.of(0, 25), 1));
         when(purchaseRepository.findAllById(any())).thenReturn(List.of(purchase));
-        when(purchaseRepository.compradoresDe(Set.of(ORDER_ID))).thenReturn(List.of());
+        when(purchaseRepository.buyersOf(Set.of(ORDER_ID))).thenReturn(List.of());
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order));
         when(waybills.de(order)).thenReturn(List.of("YT1", "YT2"));
 
@@ -583,15 +583,15 @@ class SupplierPurchaseServiceTest {
         // bulto que el almacén DESTRUYE sin compensación a los 30 días si nadie da instrucciones.
         SupplierPurchaseEntity alreadyPurchased = SupplierPurchaseEntity.builder().id(UUID.randomUUID())
                 .orderId(ORDER_ID).status(SupplierPurchaseStatus.PURCHASED).build();
-        SupplierPurchaseEntity enCamino = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+        SupplierPurchaseEntity onTheWay = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.IN_TRANSIT).build();
-        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(alreadyPurchased, enCamino));
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(alreadyPurchased, onTheWay));
 
         int withdrawnOnes = service.cancelUnbought(ORDER_ID, "pedido cancelado");
 
         assertThat(withdrawnOnes).isZero();
         assertThat(alreadyPurchased.getStatus()).isEqualTo(SupplierPurchaseStatus.PURCHASED);
-        assertThat(enCamino.getStatus()).isEqualTo(SupplierPurchaseStatus.IN_TRANSIT);
+        assertThat(onTheWay.getStatus()).isEqualTo(SupplierPurchaseStatus.IN_TRANSIT);
         verify(purchaseRepository, never()).save(any());
     }
 

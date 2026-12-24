@@ -50,7 +50,7 @@ public interface VariantValueRepository extends JpaRepository<VariantValueEntity
     @Transactional
     @Query("UPDATE VariantValueEntity v SET v.imageCdnUrl = NULL, v.imageMirrorFailedAt = NULL "
             + "WHERE v.imageCdnUrl IN :urls")
-    int desapuntaImagenes(@Param("urls") java.util.Collection<String> urls);
+    int unlinkImages(@Param("urls") java.util.Collection<String> urls);
 
     /**
      * Valores de eje (color) con imagen de origen pendientes de espejar (sin cdn o con cdn de otro
@@ -103,5 +103,5 @@ public interface VariantValueRepository extends JpaRepository<VariantValueEntity
     @Query(value = "UPDATE variant_value SET image_mirror_failed_at = NULL WHERE id IN ("
             + "SELECT id FROM variant_value WHERE image_mirror_failed_at IS NOT NULL "
             + "AND image_mirror_failed_at <= :antesDe ORDER BY image_mirror_failed_at LIMIT :tope)", nativeQuery = true)
-    int requeueFailed(@Param("antesDe") Instant antesDe, @Param("tope") int tope);
+    int requeueFailed(@Param("antesDe") Instant before, @Param("tope") int tope);
 }

@@ -374,13 +374,13 @@ class EuComplianceIT extends BaseIntegration {
                 .exchange().expectStatus().isOk();
     }
 
-    private void createWarning(UUID category, String codigo, Map<String, String> texts) {
-        createWarning(category, codigo, 0, texts);
+    private void createWarning(UUID category, String codeText, Map<String, String> texts) {
+        createWarning(category, codeText, 0, texts);
     }
 
-    private void createWarning(UUID category, String codigo, int position, Map<String, String> texts) {
+    private void createWarning(UUID category, String codeText, int position, Map<String, String> texts) {
         client.put().uri("/api/admin/compliance/categories/" + category + "/warnings").header("Authorization", admin())
-                .bodyValue(Map.of("code", codigo, "position", position, "active", true, "texts", texts)).exchange()
+                .bodyValue(Map.of("code", codeText, "position", position, "active", true, "texts", texts)).exchange()
                 .expectStatus().isOk();
         clearCaches();
     }

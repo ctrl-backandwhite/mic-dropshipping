@@ -62,7 +62,7 @@ public class CustomsProfileService {
      *
      * @param bateriaExplicita la ficha trajo un tipo de batería (aunque sea {@code NONE}): no se sustituye
      */
-    public boolean applyDefaults(ProductEntity product, String categorySlug, boolean bateriaExplicita) {
+    public boolean applyDefaults(ProductEntity product, String categorySlug, boolean explicitBattery) {
         if (isNoneOrBlank(product.getBatteryType())) {
             product.setBatteryType("NONE"); // columna obligatoria: nunca puede quedar nula
         }
@@ -75,14 +75,14 @@ public class CustomsProfileService {
         CategoryCustomsProfileEntity profile = found.get();
         // Las dos mitades se evalúan SIEMPRE (no se usa ||, que cortocircuitaría): la segunda también
         // tiene huecos que rellenar aunque la primera ya haya tocado algo.
-        boolean touchedCustoms = applyCustomsDefaults(product, profile, bateriaExplicita);
+        boolean touchedCustoms = applyCustomsDefaults(product, profile, explicitBattery);
         boolean touchedPackaging = applyPackagingDefaults(product, profile);
         return touchedCustoms || touchedPackaging;
     }
 
     /** Partida arancelaria, material, uso declarado y tipo de batería: lo que exige la declaración. */
     private static boolean applyCustomsDefaults(ProductEntity product, CategoryCustomsProfileEntity profile,
-            boolean bateriaExplicita) {
+            boolean explicitBattery) {
         boolean touched = false;
         if (isBlank(product.getHsCode()) && !isBlank(profile.getHsCode())) {
             product.setHsCode(profile.getHsCode());
@@ -96,7 +96,7 @@ public class CustomsProfileService {
             product.setCustomsUsage(profile.getUsageText());
             touched = true;
         }
-        if (!bateriaExplicita && isNoneOrBlank(product.getBatteryType()) && !isNoneOrBlank(profile.getBatteryType())) {
+        if (!explicitBattery && isNoneOrBlank(product.getBatteryType()) && !isNoneOrBlank(profile.getBatteryType())) {
             product.setBatteryType(profile.getBatteryType());
             touched = true;
         }

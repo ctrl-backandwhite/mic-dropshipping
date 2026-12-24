@@ -102,12 +102,12 @@ class YunExpressRateParsingTest {
 
     @Test
     void theLabelPrefersEmbeddedContentOverTheExpiringUrl() throws IOException {
-        String soloUrl = """
+        String urlOnly = """
                 {"url":"https://example.com/label.pdf","label_type":"PDF","label_string":""}""";
         String embedded = """
                 {"url":"https://example.com/label.pdf","label_string":"JVBERi0xLjQK"}""";
 
-        assertThat(YunExpressFulfillmentService.labelOf(mapper.readTree(soloUrl)))
+        assertThat(YunExpressFulfillmentService.labelOf(mapper.readTree(urlOnly)))
                 .isEqualTo("https://example.com/label.pdf");
         assertThat(YunExpressFulfillmentService.labelOf(mapper.readTree(embedded))).isEqualTo("JVBERi0xLjQK");
     }

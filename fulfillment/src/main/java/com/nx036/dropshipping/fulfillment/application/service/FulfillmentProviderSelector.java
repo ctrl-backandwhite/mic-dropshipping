@@ -83,7 +83,7 @@ public class FulfillmentProviderSelector implements OrderCarriers {
         if (name == null || name.isBlank()) {
             return Optional.empty();
         }
-        String buscado = name.trim();
-        return carriers.stream().filter(carrier -> buscado.equalsIgnoreCase(carrier.name())).findFirst();
+        String wanted = name.trim();
+        return carriers.stream().filter(carrier -> wanted.equalsIgnoreCase(carrier.name())).findFirst();
     }
 }

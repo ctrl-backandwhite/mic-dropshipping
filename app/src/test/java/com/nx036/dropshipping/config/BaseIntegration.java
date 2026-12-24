@@ -134,7 +134,7 @@ public abstract class BaseIntegration {
             marginService.invalidateCache();
         }
         if (carrierRateService != null) {
-            carrierRateService.invalida();
+            carrierRateService.invalidate();
         }
         if (cacheManager == null) {
             return;

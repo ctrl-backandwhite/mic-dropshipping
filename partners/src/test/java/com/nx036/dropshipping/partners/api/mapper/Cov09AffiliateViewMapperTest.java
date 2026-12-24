@@ -40,7 +40,7 @@ class Cov09AffiliateViewMapperTest {
         subject = new AffiliateViewMapper();
     }
 
-    private static AffiliateReferralCodeEntity codigo(String code, int clicks) {
+    private static AffiliateReferralCodeEntity code(String code, int clicks) {
         AffiliateReferralCodeEntity c = AffiliateReferralCodeEntity.builder().code(code).label("verano").active(true)
                 .clicks(clicks).build();
         c.setId(UUID.randomUUID());
@@ -67,7 +67,7 @@ class Cov09AffiliateViewMapperTest {
 
     @Test
     void theReferralCodeIsPublishedWithItsShareLink() {
-        ReferralCodeView view = subject.toCodeView(codigo("ADA10", 7));
+        ReferralCodeView view = subject.toCodeView(code("ADA10", 7));
 
         assertThat(view.code()).isEqualTo("ADA10");
         assertThat(view.url()).isEqualTo("/?ref=ADA10");
@@ -149,7 +149,7 @@ class Cov09AffiliateViewMapperTest {
                 commission("PAID", 800L, UUID.randomUUID(), Instant.now()),
                 commission("REJECTED", 1600L, UUID.randomUUID(), Instant.now()));
 
-        AffiliateStats stats = subject.stats(List.of(codigo("A", 10)), List.of(), commissions, "USD");
+        AffiliateStats stats = subject.stats(List.of(code("A", 10)), List.of(), commissions, "USD");
 
         assertThat(stats.pendingCents()).isEqualTo(300L);
         assertThat(stats.approvedCents()).isEqualTo(400L);
@@ -165,7 +165,7 @@ class Cov09AffiliateViewMapperTest {
                 conversion(UUID.randomUUID(), UUID.randomUUID(), 100L),
                 conversion(UUID.randomUUID(), UUID.randomUUID(), 100L));
 
-        AffiliateStats stats = subject.stats(List.of(codigo("A", 0)), conversions, List.of(), "USD");
+        AffiliateStats stats = subject.stats(List.of(code("A", 0)), conversions, List.of(), "USD");
 
         assertThat(stats.clicks()).isEqualTo(3);
         assertThat(stats.conversions()).isEqualTo(3);
@@ -173,7 +173,7 @@ class Cov09AffiliateViewMapperTest {
 
     @Test
     void realClicksOfAllCodesAreSummedWhenTheyExceedConversions() {
-        AffiliateStats stats = subject.stats(List.of(codigo("A", 40), codigo("B", 2)),
+        AffiliateStats stats = subject.stats(List.of(code("A", 40), code("B", 2)),
                 List.of(conversion(UUID.randomUUID(), UUID.randomUUID(), 100L)), List.of(), "EUR");
 
         assertThat(stats.clicks()).isEqualTo(42);
@@ -191,7 +191,7 @@ class Cov09AffiliateViewMapperTest {
                 .earningsUsdCents(5000).payoutUsdCents(1000).commissionPercentOverride(new BigDecimal("12.5")).build();
         affiliate.setId(UUID.randomUUID());
 
-        AdminAffiliateRow row = subject.toAdminRow(affiliate, List.of(codigo("A", 9)),
+        AdminAffiliateRow row = subject.toAdminRow(affiliate, List.of(code("A", 9)),
                 List.of(commission("PENDING", 100L, UUID.randomUUID(), Instant.now()),
                         commission("APPROVED", 250L, UUID.randomUUID(), Instant.now())),
                 "USD");
@@ -213,7 +213,7 @@ class Cov09AffiliateViewMapperTest {
         AffiliateEntity affiliate = AffiliateEntity.builder().status("ACTIVE").referralsCount(5).build();
         affiliate.setId(UUID.randomUUID());
 
-        AdminAffiliateRow row = subject.toAdminRow(affiliate, List.of(codigo("A", 1)), List.of(), "USD");
+        AdminAffiliateRow row = subject.toAdminRow(affiliate, List.of(code("A", 1)), List.of(), "USD");
 
         assertThat(row.clicks()).isEqualTo(5);
     }

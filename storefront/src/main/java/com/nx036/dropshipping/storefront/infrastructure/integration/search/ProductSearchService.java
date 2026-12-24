@@ -321,17 +321,17 @@ public class ProductSearchService {
 
     /** Copia del documento indexado con solo los campos de {@link #CAMPOS_PUBLICOS}. */
     private static Map<String, Object> publicFieldsOnly(Map<?, ?> source) {
-        Map<String, Object> publico = new HashMap<>();
+        Map<String, Object> isPublic = new HashMap<>();
         if (source == null) {
-            return publico;
+            return isPublic;
         }
         for (Map.Entry<?, ?> campo : source.entrySet()) {
-            String clave = String.valueOf(campo.getKey());
-            if (CAMPOS_PUBLICOS.contains(clave)) {
-                publico.put(clave, campo.getValue());
+            String key = String.valueOf(campo.getKey());
+            if (CAMPOS_PUBLICOS.contains(key)) {
+                isPublic.put(key, campo.getValue());
             }
         }
-        return publico;
+        return isPublic;
     }
 
     /** Todo el catálogo visible (sin término de búsqueda). */

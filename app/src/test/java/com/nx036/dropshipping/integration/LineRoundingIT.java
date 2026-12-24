@@ -126,12 +126,12 @@ class LineRoundingIT extends BaseIntegration {
         JsonNode cart = body(quoteCart(100));
 
         // 0,15 × 0,92 = 0,138 → el unitario que ve el cliente es 0,14 €...
-        assertThat(importe(cart.get("items").get(0).get("unitFormatted").asText())).isEqualByComparingTo("0.14");
+        assertThat(amount(cart.get("items").get(0).get("unitFormatted").asText())).isEqualByComparingTo("0.14");
         // ...pero la línea son 100 × 0,15 = 15,00 $, y ESO convertido da 13,80 €.
-        assertThat(importe(cart.get("items").get(0).get("lineTotalFormatted").asText()))
+        assertThat(amount(cart.get("items").get(0).get("lineTotalFormatted").asText()))
                 .as("0,14 € × 100 = 14,00 € era el cobro inflado: 20 céntimos de más, un +1,45 %")
                 .isEqualByComparingTo("13.80");
-        assertThat(importe(cart.get("subtotalFormatted").asText())).isEqualByComparingTo("13.80");
+        assertThat(amount(cart.get("subtotalFormatted").asText())).isEqualByComparingTo("13.80");
     }
 
     @Test
@@ -139,31 +139,30 @@ class LineRoundingIT extends BaseIntegration {
     void thePreviewShowsTheSameLineAmount() {
         JsonNode previousOne = body(quote(100));
 
-        assertThat(importe(previousOne.get("items").get(0).get("unitFormatted").asText())).isEqualByComparingTo("0.14");
-        assertThat(importe(previousOne.get("items").get(0).get("lineTotalFormatted").asText()))
+        assertThat(amount(previousOne.get("items").get(0).get("unitFormatted").asText())).isEqualByComparingTo("0.14");
+        assertThat(amount(previousOne.get("items").get(0).get("lineTotalFormatted").asText()))
                 .isEqualByComparingTo("13.80");
-        assertThat(importe(previousOne.get("subtotalFormatted").asText())).isEqualByComparingTo("13.80");
+        assertThat(amount(previousOne.get("subtotalFormatted").asText())).isEqualByComparingTo("13.80");
         // 13,80 de producto + 4,60 de envío (5,00 $ × 0,92) = 18,40 €, sin IVA ni aduanas configurados.
-        assertThat(importe(previousOne.get("shippingFormatted").asText())).isEqualByComparingTo("4.60");
-        assertThat(importe(previousOne.get("totalFormatted").asText())).isEqualByComparingTo("18.40");
+        assertThat(amount(previousOne.get("shippingFormatted").asText())).isEqualByComparingTo("4.60");
+        assertThat(amount(previousOne.get("totalFormatted").asText())).isEqualByComparingTo("18.40");
     }
 
     @Test
     @DisplayName("la ficha del pedido cobrado repite las mismas cifras que la vista previa")
     void theOrderDetailRepeatsThePreviewFigures() {
         JsonNode previousOne = body(quote(100));
-        JsonNode creado = body(checkout(100));
+        JsonNode created = body(checkout(100));
 
-        JsonNode detail = body(client.get().uri(MY_ORDERS + "/" + creado.get("id").asText())
+        JsonNode detail = body(client.get().uri(MY_ORDERS + "/" + created.get("id").asText())
                 .header(HttpHeaders.AUTHORIZATION, bearer(token)).header(CURRENCY_HEADER, "EUR").exchange()
                 .expectStatus().isOk());
 
-        assertThat(importe(detail.get("items").get(0).get("lineTotalFormatted").asText()))
-                .isEqualByComparingTo("13.80");
-        assertThat(importe(detail.get("subtotalFormatted").asText())).isEqualByComparingTo("13.80");
-        assertThat(importe(detail.get("totalFormatted").asText()))
+        assertThat(amount(detail.get("items").get(0).get("lineTotalFormatted").asText())).isEqualByComparingTo("13.80");
+        assertThat(amount(detail.get("subtotalFormatted").asText())).isEqualByComparingTo("13.80");
+        assertThat(amount(detail.get("totalFormatted").asText()))
                 .as("lo que se le enseñó antes de pagar es lo que dice su pedido, al céntimo")
-                .isEqualByComparingTo(importe(previousOne.get("totalFormatted").asText()));
+                .isEqualByComparingTo(amount(previousOne.get("totalFormatted").asText()));
     }
 
     @Test
@@ -189,8 +188,8 @@ class LineRoundingIT extends BaseIntegration {
         JsonNode cart = body(quoteCart(1));
 
         // Sin cantidad que multiplicar no hay redondeo que multiplicar: unitario e importe coinciden.
-        assertThat(importe(cart.get("items").get(0).get("unitFormatted").asText())).isEqualByComparingTo("0.14");
-        assertThat(importe(cart.get("items").get(0).get("lineTotalFormatted").asText())).isEqualByComparingTo("0.14");
+        assertThat(amount(cart.get("items").get(0).get("unitFormatted").asText())).isEqualByComparingTo("0.14");
+        assertThat(amount(cart.get("items").get(0).get("lineTotalFormatted").asText())).isEqualByComparingTo("0.14");
     }
 
     @Test
@@ -204,7 +203,7 @@ class LineRoundingIT extends BaseIntegration {
 
         JsonNode cart = body(quoteCart(3));
 
-        assertThat(importe(cart.get("items").get(0).get("lineTotalFormatted").asText()))
+        assertThat(amount(cart.get("items").get(0).get("lineTotalFormatted").asText()))
                 .as("0,525 € sube a 0,53, nunca baja a 0,52").isEqualByComparingTo("0.53");
     }
 
@@ -226,11 +225,11 @@ class LineRoundingIT extends BaseIntegration {
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange().expectStatus().isOk());
 
         BigDecimal sum = BigDecimal.ZERO;
-        for (JsonNode linea : cart.get("items")) {
-            sum = sum.add(importe(linea.get("lineTotalFormatted").asText()));
+        for (JsonNode line : cart.get("items")) {
+            sum = sum.add(amount(line.get("lineTotalFormatted").asText()));
         }
         assertThat(sum).isEqualByComparingTo("64.69");
-        assertThat(importe(cart.get("subtotalFormatted").asText()))
+        assertThat(amount(cart.get("subtotalFormatted").asText()))
                 .as("sumando los importes que se enseñan se llega al subtotal, sin céntimos sueltos")
                 .isEqualByComparingTo(sum);
         assertThat(sum).as("64,92 € era la suma de unitarios redondeados").isNotEqualByComparingTo("64.92");
@@ -240,30 +239,30 @@ class LineRoundingIT extends BaseIntegration {
     @DisplayName("con varias líneas, la vista previa y el pedido cobrado siguen coincidiendo al céntimo")
     void withSeveralLinesPreviewAndChargeMatch() {
         UUID almostTwoDollars = insertProduct("1.9900");
-        String lineas = """
+        String lines = """
                 {"productId":"%s","quantity":100},{"productId":"%s","quantity":3}
                 """.formatted(productId, almostTwoDollars);
 
         JsonNode previousOne = body(client.post().uri(QUOTE).header(HttpHeaders.AUTHORIZATION, bearer(token))
                 .header(CURRENCY_HEADER, "EUR").contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"country\":\"" + COUNTRY + "\",\"region\":null,\"items\":[" + lineas + "]}").exchange()
+                .bodyValue("{\"country\":\"" + COUNTRY + "\",\"region\":null,\"items\":[" + lines + "]}").exchange()
                 .expectStatus().isOk());
-        JsonNode creado = body(client.post().uri(CHECKOUT).header("Idempotency-Key", UUID.randomUUID().toString())
+        JsonNode created = body(client.post().uri(CHECKOUT).header("Idempotency-Key", UUID.randomUUID().toString())
                 .header(HttpHeaders.AUTHORIZATION, bearer(token)).header(CURRENCY_HEADER, "EUR")
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"shippingAddressId\":\"" + addressId
-                        + "\",\"paymentMethod\":\"WALLET\"," + "\"items\":[" + lineas + "]}")
+                        + "\",\"paymentMethod\":\"WALLET\"," + "\"items\":[" + lines + "]}")
                 .exchange().expectStatus().isCreated());
 
-        JsonNode detail = body(client.get().uri(MY_ORDERS + "/" + creado.get("id").asText())
+        JsonNode detail = body(client.get().uri(MY_ORDERS + "/" + created.get("id").asText())
                 .header(HttpHeaders.AUTHORIZATION, bearer(token)).header(CURRENCY_HEADER, "EUR").exchange()
                 .expectStatus().isOk());
 
         // 13,80 + 5,49 = 19,29 € de producto, más 4,60 € de envío = 23,89 €.
-        assertThat(importe(previousOne.get("subtotalFormatted").asText())).isEqualByComparingTo("19.29");
-        assertThat(importe(detail.get("subtotalFormatted").asText())).isEqualByComparingTo("19.29");
-        assertThat(importe(detail.get("totalFormatted").asText()))
-                .isEqualByComparingTo(importe(previousOne.get("totalFormatted").asText()));
-        assertThat(importe(detail.get("totalFormatted").asText())).isEqualByComparingTo("23.89");
+        assertThat(amount(previousOne.get("subtotalFormatted").asText())).isEqualByComparingTo("19.29");
+        assertThat(amount(detail.get("subtotalFormatted").asText())).isEqualByComparingTo("19.29");
+        assertThat(amount(detail.get("totalFormatted").asText()))
+                .isEqualByComparingTo(amount(previousOne.get("totalFormatted").asText()));
+        assertThat(amount(detail.get("totalFormatted").asText())).isEqualByComparingTo("23.89");
     }
 
     /* ==================================================================================
@@ -320,8 +319,8 @@ class LineRoundingIT extends BaseIntegration {
      * según la versión de CLDR puede ser duro o fino— para que el caso mida el importe y no la máquina
      * virtual donde corre.
      */
-    private static BigDecimal importe(String formateado) {
-        String cleaned = formateado.replaceAll("[^0-9,.-]", "").replace(".", "").replace(',', '.');
+    private static BigDecimal amount(String formatted) {
+        String cleaned = formatted.replaceAll("[^0-9,.-]", "").replace(".", "").replace(',', '.');
         return new BigDecimal(cleaned);
     }
 
@@ -333,10 +332,12 @@ class LineRoundingIT extends BaseIntegration {
 
     /* ---------- Siembra ---------- */
 
-    private void seedCurrency(String codigo, String name, String symbol, String locale, String rate) {
-        jdbcTemplate.update("INSERT INTO currency_rate (id, code, name, symbol, locale, rate_vs_usd, active)"
-                + " VALUES (gen_random_uuid(), ?, ?, ?, ?, ?::numeric, TRUE) ON CONFLICT (code) DO UPDATE"
-                + " SET rate_vs_usd = EXCLUDED.rate_vs_usd, active = TRUE", codigo, name, symbol, locale, rate);
+    private void seedCurrency(String codeText, String name, String symbol, String locale, String rate) {
+        jdbcTemplate.update(
+                "INSERT INTO currency_rate (id, code, name, symbol, locale, rate_vs_usd, active)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, ?, ?::numeric, TRUE) ON CONFLICT (code) DO UPDATE"
+                        + " SET rate_vs_usd = EXCLUDED.rate_vs_usd, active = TRUE",
+                codeText, name, symbol, locale, rate);
     }
 
     private void insertUser(UUID id, String email) {
@@ -350,12 +351,12 @@ class LineRoundingIT extends BaseIntegration {
                 + " VALUES (gen_random_uuid(), ?, ?, 0, 'USD', 'ACTIVE', now(), now())", id, centimos);
     }
 
-    private void insertZone(String pais, int baseCents) {
+    private void insertZone(String country, int baseCents) {
         jdbcTemplate.update(
                 "INSERT INTO carrier_shipping_zone (id, carrier, country_code, country_name, zone,"
                         + " base_cents, per_kg_cents, eta_min_days, eta_max_days, enabled)"
                         + " VALUES (gen_random_uuid(), 'YUNEXPRESS', ?, ?, 'EU', ?, 0, 5, 10, true)",
-                pais, pais, baseCents);
+                country, country, baseCents);
     }
 
     /** Producto tarifado en USD y sin regla de margen: el precio de venta ES el precio sembrado. */
@@ -369,11 +370,11 @@ class LineRoundingIT extends BaseIntegration {
         return id;
     }
 
-    private UUID createAddress(String pais) {
+    private UUID createAddress(String country) {
         String body = """
                 {"fullName":"Comprador de prueba","phone":"+34600000000","line1":"Gran Via 1",
                  "city":"Madrid","postalCode":"28013","country":"%s","isDefault":true}
-                """.formatted(pais);
+                """.formatted(country);
         JsonNode created = body(client.post().uri(ADDRESSES).header(HttpHeaders.AUTHORIZATION, bearer(token))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange().expectStatus().isCreated());
         return UUID.fromString(created.get("id").asText());

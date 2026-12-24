@@ -126,11 +126,11 @@ class DomesticShippingPerVariantTest {
         assertThat(exported.getVariants().get(0).getShippingCny()).isEqualByComparingTo("16");
     }
 
-    private static ProductVariantEntity variantWith(BigDecimal envio, Integer weightGrams) {
+    private static ProductVariantEntity variantWith(BigDecimal shipment, Integer weightGrams) {
         ProductEntity p = ProductEntity.builder().source("1688").externalId("X").basePrice(new BigDecimal("10"))
                 .currency("CNY").build();
         ProductVariantEntity v = ProductVariantEntity.builder().product(p).sku("SKU-1").price(new BigDecimal("10"))
-                .stock(5).options(Map.of("Talla", "M")).weightGrams(weightGrams).shippingCny(envio).active(true)
+                .stock(5).options(Map.of("Talla", "M")).weightGrams(weightGrams).shippingCny(shipment).active(true)
                 .build();
         p.setVariants(List.of(v));
         return v;

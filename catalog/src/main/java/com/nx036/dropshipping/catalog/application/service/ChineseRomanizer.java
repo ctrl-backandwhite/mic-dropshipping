@@ -59,7 +59,7 @@ public final class ChineseRomanizer {
 
     /** El nombre de una fábrica o proveedor en latino. */
     public static String company(String name) {
-        if (!tieneChino(name)) {
+        if (!hasChinese(name)) {
             return name;
         }
         String rest = name.strip();
@@ -103,7 +103,7 @@ public final class ChineseRomanizer {
         }
         for (String chunk : rest.split("·")) {
             if (!chunk.isEmpty()) {
-                parts.add(tieneChino(chunk) ? pinyin(chunk) : chunk);
+                parts.add(hasChinese(chunk) ? pinyin(chunk) : chunk);
             }
         }
         if (!category.isEmpty() && !giro.contains(category)) {
@@ -112,12 +112,12 @@ public final class ChineseRomanizer {
         if (!giro.isEmpty()) {
             parts.add(giro);
         }
-        return oElOriginal(arregla(String.join(" ", parts)), name);
+        return oElOriginal(fix(String.join(" ", parts)), name);
     }
 
     /** Un lugar («浙江省金华市») como «Jinhua, Zhejiang». */
     public static String place(String text) {
-        if (!tieneChino(text)) {
+        if (!hasChinese(text)) {
             return text;
         }
         // 1688 lo escribe de las dos maneras: «浙江省金华市» y «浙江 金华».
@@ -148,7 +148,7 @@ public final class ChineseRomanizer {
             city = pinyin(ANY_DIVISION.matcher(rest).replaceAll(""));
             rest = "";
         }
-        String cola = tieneChino(rest) ? pinyin(rest) : rest.strip();
+        String cola = hasChinese(rest) ? pinyin(rest) : rest.strip();
         String where = (city + " " + cola).strip();
         if (!province.isEmpty() && !where.isEmpty() && !where.equals(province)) {
             return where + ", " + province;
@@ -156,12 +156,12 @@ public final class ChineseRomanizer {
         return oElOriginal(where.isEmpty() ? province : where, text);
     }
 
-    private static boolean tieneChino(String text) {
+    private static boolean hasChinese(String text) {
         return text != null && CHINO.matcher(text).find();
     }
 
-    private static String oElOriginal(String romanizado, String original) {
-        return romanizado.isEmpty() || tieneChino(romanizado) ? original : romanizado;
+    private static String oElOriginal(String romanized, String original) {
+        return romanized.isEmpty() || hasChinese(romanized) ? original : romanized;
     }
 
     /** Sílabas juntas y sin tonos, con la inicial en mayúscula; lo que no es chino se queda como está. */
@@ -177,8 +177,8 @@ public final class ChineseRomanizer {
             }
             int c = text.codePointAt(i);
             if (Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN) {
-                String silaba = PINYIN.transliterate(Character.toString(c));
-                joint.append(NO_TONES.transliterate(U_WITH_DIAERESIS.matcher(silaba).replaceAll("v")));
+                String syllable = PINYIN.transliterate(Character.toString(c));
+                joint.append(NO_TONES.transliterate(U_WITH_DIAERESIS.matcher(syllable).replaceAll("v")));
             } else {
                 joint.appendCodePoint(c);
             }
@@ -196,7 +196,7 @@ public final class ChineseRomanizer {
         return null;
     }
 
-    private static String arregla(String text) {
+    private static String fix(String text) {
         String outside = PARENTESIS_ABRE.matcher(text).replaceAll(" (");
         outside = PARENTESIS_CIERRA.matcher(outside).replaceAll(") ");
         outside = LOWERCASE_AFTER_PARENTHESIS.matcher(outside)

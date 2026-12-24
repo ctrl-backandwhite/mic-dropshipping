@@ -199,8 +199,8 @@ class EmailTemplatesRenderTest {
     void paidAndPendingInvoiceWithTheirStatusColors() throws IOException {
         InvoiceService invoice = invoiceService();
 
-        String paid = invoice.renderHtml(pedido(OrderStatus.PAID), "es", "https://pagos.example.com/f/1");
-        String pending = invoice.renderHtml(pedido(OrderStatus.PENDING), "es", "https://pagos.example.com/f/1");
+        String paid = invoice.renderHtml(order(OrderStatus.PAID), "es", "https://pagos.example.com/f/1");
+        String pending = invoice.renderHtml(order(OrderStatus.PENDING), "es", "https://pagos.example.com/f/1");
 
         assertThat(paid).contains(EmailColor.PAGADA_FONDO.hex()).contains(EmailColor.PAGADA_TEXTO.hex());
         assertThat(pending).contains(EmailColor.PENDIENTE_FONDO.hex()).contains(EmailColor.PENDIENTE_TEXTO.hex());
@@ -213,14 +213,14 @@ class EmailTemplatesRenderTest {
     void theInvoicePdfPaintsTheCanvasWhiteAndTheEmailUsesTheWebBackground() {
         InvoiceService invoice = invoiceService();
 
-        String email = invoice.renderHtml(pedido(OrderStatus.PAID), "es", "https://pagos.example.com/f/1");
+        String email = invoice.renderHtml(order(OrderStatus.PAID), "es", "https://pagos.example.com/f/1");
 
         assertThat(email).contains("background:" + EmailColor.FONDO.hex() + ";padding:28px 12px");
     }
 
     @Test
     void campaignUnsubscribePage() throws IOException {
-        String html = EmailTemplate.renderizar(motor, "pages/unsubscribe-result",
+        String html = EmailTemplate.render(motor, "pages/unsubscribe-result",
                 Map.of("lang", "es", "title", "Te has dado de baja", "message", "No recibirás más correos.",
                         "actionUrl", "https://nx036.com", "actionLabel", "Volver a la tienda"));
         // Es una página, no un correo: el logo va en SVG y no por CID.
@@ -237,7 +237,7 @@ class EmailTemplatesRenderTest {
 
     /** {@code vista} es el nombre del fichero de {@code target/correos}: una plantilla puede tener varias. */
     private String check(String vista, String template, Map<String, Object> variables) throws IOException {
-        String html = EmailTemplate.renderizar(motor, "emails/" + template, variables);
+        String html = EmailTemplate.render(motor, "emails/" + template, variables);
         verify(html);
         writeView(vista, html);
         return html;
@@ -270,7 +270,7 @@ class EmailTemplatesRenderTest {
         return service;
     }
 
-    private static Order pedido(OrderStatus status) {
+    private static Order order(OrderStatus status) {
         return Order.builder().orderNumber("NX-100").currency("EUR").status(status).shippingCents(500).taxCents(210)
                 .items(List.of(OrderItem.builder().unitPriceCents(4000).quantity(2).titleSnapshot("Blazer de mujer")
                         .skuSnapshot("SKU-1").build()))

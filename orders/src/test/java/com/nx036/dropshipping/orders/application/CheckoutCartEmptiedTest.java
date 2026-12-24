@@ -191,7 +191,7 @@ class CheckoutCartEmptiedTest {
         when(orderRepository.findById(any())).thenAnswer(i -> Optional.ofNullable(stored.get()));
     }
 
-    private static MeCheckoutDtoIn peticion(String paymentMethod, UUID productId) {
+    private static MeCheckoutDtoIn request(String paymentMethod, UUID productId) {
         MeCheckoutDtoIn req = new MeCheckoutDtoIn();
         req.setShippingAddressInline(new AddressInput("Nombre Apellido", "+34600000000", "cliente@example.com",
                 "Calle 1", null, "Madrid", "Madrid", "28001", "ES"));
@@ -210,7 +210,7 @@ class CheckoutCartEmptiedTest {
     @Test
     @DisplayName("pagando con saldo el pedido sale PAGADO y lo comprado sale de la cesta")
     void payingWithBalanceThePurchasedItemsLeaveTheCart() {
-        Order order = subject.checkout(userId, peticion("WALLET", productId), "idem-1");
+        Order order = subject.checkout(userId, request("WALLET", productId), "idem-1");
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
         Order cleared = clearedOrder();
@@ -234,11 +234,11 @@ class CheckoutCartEmptiedTest {
     @Test
     @DisplayName("el cargo del checkout con saldo usa la misma clave que el pago posterior del pedido")
     void walletChargeUsesTheOrderCanonicalKey() {
-        Order order = subject.checkout(userId, peticion("WALLET", productId), "idem-9");
+        Order order = subject.checkout(userId, request("WALLET", productId), "idem-9");
 
-        ArgumentCaptor<String> clave = ArgumentCaptor.forClass(String.class);
-        verify(walletUseCase).charge(any(), anyLong(), any(), clave.capture(), anyString());
-        assertThat(clave.getValue()).isEqualTo(WalletUseCase.orderChargeKey(order.getId()));
+        ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+        verify(walletUseCase).charge(any(), anyLong(), any(), key.capture(), anyString());
+        assertThat(key.getValue()).isEqualTo(WalletUseCase.orderChargeKey(order.getId()));
     }
 
     /**
@@ -248,7 +248,7 @@ class CheckoutCartEmptiedTest {
     @Test
     @DisplayName("con pago externo el pedido queda PENDIENTE y la cesta no se toca")
     void withExternalPaymentTheCartIsUntouched() {
-        Order order = subject.checkout(userId, peticion("CARD", productId), "idem-2");
+        Order order = subject.checkout(userId, request("CARD", productId), "idem-2");
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING);
         verify(cartService, never()).removePurchased(any());
@@ -259,7 +259,7 @@ class CheckoutCartEmptiedTest {
     void ifBalanceIsNotEnoughTheCartIsNotEmptied() {
         doThrow(new BusinessException(ErrorCode.WALLET_INSUFFICIENT_BALANCE)).when(walletUseCase).charge(any(),
                 anyLong(), any(), anyString(), anyString());
-        MeCheckoutDtoIn req = peticion("WALLET", productId);
+        MeCheckoutDtoIn req = request("WALLET", productId);
 
         assertThatThrownBy(() -> subject.checkout(userId, req, "idem-3")).isInstanceOf(BusinessException.class);
 
@@ -275,7 +275,7 @@ class CheckoutCartEmptiedTest {
     void aFailureEmptyingTheCartDoesNotBreakCheckout() {
         doThrow(new IllegalStateException("la base de datos no responde")).when(cartService).removePurchased(any());
 
-        Order order = subject.checkout(userId, peticion("WALLET", productId), "idem-4");
+        Order order = subject.checkout(userId, request("WALLET", productId), "idem-4");
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
         verify(walletUseCase).charge(any(), anyLong(), any(), anyString(), anyString());

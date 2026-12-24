@@ -264,7 +264,7 @@ public class GlobalExceptionHandler {
 
     /** Un invitado ha pedido más allá de la primera página del catálogo. */
     @ExceptionHandler(SessionRequiredException.class)
-    public ResponseEntity<ApiResponseDtoOut<?>> handleSesionRequerida(SessionRequiredException ex) {
+    public ResponseEntity<ApiResponseDtoOut<?>> handleSessionRequired(SessionRequiredException ex) {
         return new ResponseEntity<>(body(ex), HttpStatus.UNAUTHORIZED);
     }
 

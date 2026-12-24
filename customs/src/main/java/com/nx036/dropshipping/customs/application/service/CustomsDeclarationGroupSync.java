@@ -99,11 +99,11 @@ public class CustomsDeclarationGroupSync {
      * Lo que se escribe cuando la partida NO está en la nomenclatura que conocemos: el número y nada
      * más. Es un relleno para que el borrador exista, no una descripción de mercancía.
      */
-    private static String enGenerico(String hs6) {
+    private static String toGeneric(String hs6) {
         return "Goods of HS heading " + hs6;
     }
 
-    private static String zhGenerico(String hs6) {
+    private static String genericZh(String hs6) {
         return "税则号列 " + hs6 + " 项下货品";
     }
 
@@ -124,14 +124,14 @@ public class CustomsDeclarationGroupSync {
             return false;
         }
         String ename = group.getEname() == null ? "" : group.getEname().trim();
-        return ename.startsWith(enGenerico(hs6));
+        return ename.startsWith(toGeneric(hs6));
     }
 
     /** Un grupo nuevo: el borrador, sin firma y por tanto sin agrupar todavía. */
     private static CustomsDeclarationGroupEntity draftOf(Triple triple, Instant now) {
         Optional<Hs6DeclarationText> tariffLine = Hs6DeclarationText.byCode(triple.hs6());
-        String inTariffLine = tariffLine.map(Hs6DeclarationText::ename).orElseGet(() -> enGenerico(triple.hs6()));
-        String zhTariffLine = tariffLine.map(Hs6DeclarationText::cname).orElseGet(() -> zhGenerico(triple.hs6()));
+        String inTariffLine = tariffLine.map(Hs6DeclarationText::ename).orElseGet(() -> toGeneric(triple.hs6()));
+        String zhTariffLine = tariffLine.map(Hs6DeclarationText::cname).orElseGet(() -> genericZh(triple.hs6()));
         return CustomsDeclarationGroupEntity.builder().hs6(triple.hs6()).material(triple.material())
                 .usageCode(triple.usageCode())
                 .ename(cropped(inTariffLine + part(triple.rawMaterial()) + part(triple.rawUsage())))
@@ -168,8 +168,8 @@ public class CustomsDeclarationGroupSync {
      * criterio que {@code CustomsDeclarationGroupService}: lo que no se puede clasificar no se agrupa.
      */
     private static String hs6Of(String hsCode) {
-        String digitos = hsCode == null ? "" : hsCode.replaceAll("[^0-9]", "");
-        return digitos.length() < 6 ? null : digitos.substring(0, 6);
+        String digits = hsCode == null ? "" : hsCode.replaceAll("[^0-9]", "");
+        return digits.length() < 6 ? null : digits.substring(0, 6);
     }
 
     /**

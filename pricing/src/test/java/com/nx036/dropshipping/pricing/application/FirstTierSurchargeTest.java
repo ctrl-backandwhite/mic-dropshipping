@@ -70,8 +70,8 @@ class FirstTierSurchargeTest {
         // se guarda en `product_price_tier.surcharge_pct` y el cobro sigue usando el 50 % del
         // producto. Ningún error, ninguna traza: sólo un precio que no es el que se fijó.
         ProductEntity p = productWith(new BigDecimal("50.00"));
-        List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00"), new BigDecimal("8.00")),
-                tramo(p, 100, new BigDecimal("8.00"), null));
+        List<ProductPriceTierEntity> ladder = List.of(tier(p, 1, new BigDecimal("10.00"), new BigDecimal("8.00")),
+                tier(p, 100, new BigDecimal("8.00"), null));
 
         PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 1, ladder);
 
@@ -86,8 +86,8 @@ class FirstTierSurchargeTest {
         // use siempre su columna pondría a cero el recargo de los 9.718 productos ya cargados, que
         // la tienen vacía.
         ProductEntity p = productWith(new BigDecimal("50.00"));
-        List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00"), null),
-                tramo(p, 100, new BigDecimal("8.00"), null));
+        List<ProductPriceTierEntity> ladder = List.of(tier(p, 1, new BigDecimal("10.00"), null),
+                tier(p, 100, new BigDecimal("8.00"), null));
 
         PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 1, ladder);
 
@@ -134,7 +134,7 @@ class FirstTierSurchargeTest {
         return p;
     }
 
-    private static ProductPriceTierEntity tramo(ProductEntity p, int minQty, BigDecimal unitPrice,
+    private static ProductPriceTierEntity tier(ProductEntity p, int minQty, BigDecimal unitPrice,
             BigDecimal surcharge) {
         return ProductPriceTierEntity.builder().product(p).minQty(minQty).unitPrice(unitPrice).surchargePct(surcharge)
                 .build();

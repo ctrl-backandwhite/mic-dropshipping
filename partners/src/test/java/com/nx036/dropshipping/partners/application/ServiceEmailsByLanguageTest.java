@@ -155,7 +155,7 @@ class ServiceEmailsByLanguageTest {
         return c;
     }
 
-    private static ConsumerRecord<String, Object> evento(String topic, Map<String, Object> payload) {
+    private static ConsumerRecord<String, Object> event(String topic, Map<String, Object> payload) {
         return new ConsumerRecord<>(topic, 0, 0L, "k", payload);
     }
 
@@ -167,7 +167,7 @@ class ServiceEmailsByLanguageTest {
         e.put("locale", "zh");
         e.put("ctaUrl", "/affiliate");
 
-        consumer(mock(NewsletterSubscriberRepository.class)).onDispatch(evento(NexaTopics.NOTIFICATIONS_DISPATCH, e));
+        consumer(mock(NewsletterSubscriberRepository.class)).onDispatch(event(NexaTopics.NOTIFICATIONS_DISPATCH, e));
 
         ArgumentCaptor<Map<String, Object>> v = vars();
         verify(email).enqueue(eq("li@example.com"), eq("新佣金"), eq("emails/notification"), v.capture());
@@ -179,9 +179,9 @@ class ServiceEmailsByLanguageTest {
         NewsletterSubscriberRepository subs = mock(NewsletterSubscriberRepository.class);
         NewsletterSubscriberEntity withIt = NewsletterSubscriberEntity.builder().email("hans@example.com").token("t1")
                 .build();
-        NewsletterSubscriberEntity sin = NewsletterSubscriberEntity.builder().email("anonimo@example.com").token("t2")
-                .build();
-        when(subs.findByStatus("SUBSCRIBED")).thenReturn(List.of(withIt, sin));
+        NewsletterSubscriberEntity without = NewsletterSubscriberEntity.builder().email("anonimo@example.com")
+                .token("t2").build();
+        when(subs.findByStatus("SUBSCRIBED")).thenReturn(List.of(withIt, without));
         when(users.findByEmail("hans@example.com"))
                 .thenReturn(Optional.of(UserEntity.builder().email("hans@example.com").language("de").build()));
         when(users.findByEmail("anonimo@example.com")).thenReturn(Optional.empty());
@@ -189,7 +189,7 @@ class ServiceEmailsByLanguageTest {
         e.put("subject", "Novedades");
         e.put("bodyHtml", "<p>Hola</p>");
 
-        consumer(subs).onNewsletter(evento(NexaTopics.NEWSLETTER_SEND, e));
+        consumer(subs).onNewsletter(event(NexaTopics.NEWSLETTER_SEND, e));
 
         ArgumentCaptor<Map<String, Object>> v = vars();
         verify(email).enqueue(eq("hans@example.com"), eq("Novedades"), eq("emails/notification"), v.capture());

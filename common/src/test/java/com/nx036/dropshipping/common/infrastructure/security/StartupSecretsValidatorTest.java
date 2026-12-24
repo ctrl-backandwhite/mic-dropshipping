@@ -41,8 +41,8 @@ class StartupSecretsValidatorTest {
         List<String> keys = keysReadBy(StartupSecretsValidator.class);
 
         assertThat(keys).isNotEmpty();
-        assertThat(keys).allSatisfy(clave -> assertThat(configuration)
-                .as("el validador lee '%s', que no está definida en application.yml", clave).containsKey(clave));
+        assertThat(keys).allSatisfy(key -> assertThat(configuration)
+                .as("el validador lee '%s', que no está definida en application.yml", key).containsKey(key));
     }
 
     @Test
@@ -159,12 +159,12 @@ class StartupSecretsValidatorTest {
             if (annotation == null) {
                 continue;
             }
-            keys.add(claveDe(annotation.value()));
+            keys.add(keyOf(annotation.value()));
         }
         return keys;
     }
 
-    private static String claveDe(String expression) {
+    private static String keyOf(String expression) {
         String interior = expression.substring(2, expression.length() - 1);
         int separator = interior.indexOf(':');
         return separator >= 0 ? interior.substring(0, separator) : interior;

@@ -49,7 +49,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class BusAnnouncementScheduler {
 
     private final ProductRepository productRepository;
-    private final ObjectProvider<CatalogoBusService> busCatalogo;
+    private final ObjectProvider<CatalogBusPublisher> catalogBus;
     private final CatalogUseCase catalogUseCase;
 
     /**
@@ -60,10 +60,10 @@ public class BusAnnouncementScheduler {
      */
     private final TransactionTemplate transaccion;
 
-    public BusAnnouncementScheduler(ProductRepository productRepository, ObjectProvider<CatalogoBusService> busCatalogo,
+    public BusAnnouncementScheduler(ProductRepository productRepository, ObjectProvider<CatalogBusPublisher> catalogBus,
             CatalogUseCase catalogUseCase, PlatformTransactionManager transactionManager) {
         this.productRepository = productRepository;
-        this.busCatalogo = busCatalogo;
+        this.catalogBus = catalogBus;
         this.catalogUseCase = catalogUseCase;
         this.transaccion = new TransactionTemplate(transactionManager);
     }
@@ -86,16 +86,16 @@ public class BusAnnouncementScheduler {
     /** Impide que se solapen dos lotes cuando uno tarda más que el intervalo del barrido. */
     private final AtomicBoolean batchRunning = new AtomicBoolean(false);
 
-    private Executor orquestador() {
+    private Executor orchestrator() {
         Executor actual = orquestador;
         if (actual == null) {
             synchronized (this) {
                 actual = orquestador;
                 if (actual == null) {
-                    ExecutorService creado = Executors.newSingleThreadExecutor();
-                    ownOrchestrator = creado;
-                    orquestador = creado;
-                    actual = creado;
+                    ExecutorService created = Executors.newSingleThreadExecutor();
+                    ownOrchestrator = created;
+                    orquestador = created;
+                    actual = created;
                 }
             }
         }
@@ -124,13 +124,13 @@ public class BusAnnouncementScheduler {
      */
     @SchedulerLock(name = "anunciar-al-bus", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
     public void announcePending() {
-        if (!enabled || busCatalogo.getIfAvailable() == null) {
+        if (!enabled || catalogBus.getIfAvailable() == null) {
             return;
         }
         if (!batchRunning.compareAndSet(false, true)) {
             return;
         }
-        orquestador().execute(() -> {
+        orchestrator().execute(() -> {
             try {
                 announceBatch();
             } catch (Exception e) {
@@ -143,7 +143,7 @@ public class BusAnnouncementScheduler {
 
     /** Anuncia los pendientes que quepan en un lote. Devuelve cuántos se consiguieron. */
     public int announceBatch() {
-        CatalogoBusService bus = busCatalogo.getIfAvailable();
+        CatalogBusPublisher bus = catalogBus.getIfAvailable();
         if (bus == null) {
             return 0;
         }
@@ -163,7 +163,7 @@ public class BusAnnouncementScheduler {
         return doneCount;
     }
 
-    private boolean announceOne(CatalogoBusService bus, ProductEntity pending) {
+    private boolean announceOne(CatalogBusPublisher bus, ProductEntity pending) {
         UUID id = pending.getId();
         try {
             transaccion.executeWithoutResult(status -> publish(bus, id));
@@ -186,7 +186,7 @@ public class BusAnnouncementScheduler {
      * <p>Un producto certificado pero PAUSADO o ARCHIVADO aquí no se vende aquí, así que sale como
      * retirada: antes llegaba como alta y el destino lo dejaba a la venta.
      */
-    private void publish(CatalogoBusService bus, UUID id) {
+    private void publish(CatalogBusPublisher bus, UUID id) {
         ProductEntity p = productRepository.findById(id).orElse(null);
         if (p == null) {
             return; // lo borraron entre el barrido y ahora: no hay nada que contar

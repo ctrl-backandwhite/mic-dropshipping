@@ -64,16 +64,16 @@ class CapsWithPurchaseDiscountTest {
         when(taxes.taxCentsFor(any(), any(), anyInt())).thenReturn(0);
     }
 
-    private static CustomsDutyLinesService.Line reloj(int quantity, int priceCents) {
+    private static CustomsDutyLinesService.Line clock(int quantity, int priceCents) {
         return new CustomsDutyLinesService.Line(UUID.randomUUID(), "910211", "Wrist watch", "CN", quantity, priceCents,
                 60, 0, 0, 0, false, null);
     }
 
-    private CheckoutTotalsService.WithLimit calcula(int quantity, int priceCents, int cuponCents, int dutyAllowance) {
+    private CheckoutTotalsService.WithLimit calcula(int quantity, int priceCents, int couponCents, int dutyAllowance) {
         int subtotal = quantity * priceCents;
-        ShippingOption opcion = new ShippingOption("THPHR", "Global", 600, 6, 10, "YUNEXPRESS");
-        return service.computeWithCap("ES", null, subtotal - cuponCents, cuponCents, opcion, 600,
-                List.of(new ParcelSpec(60 * quantity, 0, 0, 0, false)), List.of(reloj(quantity, priceCents)),
+        ShippingOption option = new ShippingOption("THPHR", "Global", 600, 6, 10, "YUNEXPRESS");
+        return service.computeWithCap("ES", null, subtotal - couponCents, couponCents, option, 600,
+                List.of(new ParcelSpec(60 * quantity, 0, 0, 0, false)), List.of(clock(quantity, priceCents)),
                 new CheckoutTotalsService.Subsidy(0, dutyAllowance),
                 new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", subtotal), parcels -> null);
     }
@@ -125,7 +125,7 @@ class CapsWithPurchaseDiscountTest {
                 eq(11_000));
     }
 
-    private CustomsDutyLinesService.Line pesada(int priceCents) {
+    private CustomsDutyLinesService.Line heavy(int priceCents) {
         return new CustomsDutyLinesService.Line(UUID.randomUUID(), "910211", "Wrist watch " + priceCents, "CN", 1,
                 priceCents, 1_500, 0, 0, 0, false, null);
     }
@@ -135,17 +135,17 @@ class CapsWithPurchaseDiscountTest {
         // La emisión comprueba CADA bulto (ShipmentChannel.verifica), y el contrato tiene mínimos (4PX: US 1, MA 5, ZA 5).
         // Dos bultos de 1,5 kg: uno de 30,00 y otro de 5,00. El mínimo es 10,00: solo el pequeño lo incumple, y mirar solo el
         // mayor lo dejaba pasar para que la emisión lo rechazase con el pedido cobrado.
-        CustomsDutyLinesService lineas = new CustomsDutyLinesService(null);
-        org.springframework.test.util.ReflectionTestUtils.setField(lineas, "maxParcelWeightGrams", 2_000);
+        CustomsDutyLinesService lines = new CustomsDutyLinesService(null);
+        org.springframework.test.util.ReflectionTestUtils.setField(lines, "maxParcelWeightGrams", 2_000);
         CheckoutTotalsService withParcels = new CheckoutTotalsService(taxes,
-                new CustomsValuationService(rules, mock(CurrencyRateService.class)), carriers, contract, lineas);
+                new CustomsValuationService(rules, mock(CurrencyRateService.class)), carriers, contract, lines);
         when(contract.rejectionByValue(eq("YUNEXPRESS"), eq("THPHR"), eq("ES"), eq(500)))
                 .thenReturn(Optional.of("mín. 10 USD"));
-        ShippingOption opcion = new ShippingOption("THPHR", "Global", 600, 6, 10, "YUNEXPRESS");
+        ShippingOption option = new ShippingOption("THPHR", "Global", 600, 6, 10, "YUNEXPRESS");
 
-        CheckoutTotalsService.WithLimit r = withParcels.computeWithCap("ES", null, 3_500, 0, opcion, 600,
+        CheckoutTotalsService.WithLimit r = withParcels.computeWithCap("ES", null, 3_500, 0, option, 600,
                 List.of(new ParcelSpec(1_500, 0, 0, 0, false), new ParcelSpec(1_500, 0, 0, 0, false)),
-                List.of(pesada(3_000), pesada(500)), CheckoutTotalsService.Subsidy.NONE,
+                List.of(heavy(3_000), heavy(500)), CheckoutTotalsService.Subsidy.NONE,
                 new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 3_500), parcels -> null);
 
         assertThat(r.parcels()).isEqualTo(2);
@@ -155,24 +155,24 @@ class CapsWithPurchaseDiscountTest {
     @Test
     void thePreliminaryFilterMeasuresEachParcelNotTheOrder() {
         // Tope por BULTO de 50,00: el pedido de 60,00 en dos bultos de 30,00 sí cabe, y el de un solo bulto de 60,00 no.
-        CustomsDutyLinesService lineas = new CustomsDutyLinesService(null);
-        org.springframework.test.util.ReflectionTestUtils.setField(lineas, "maxParcelWeightGrams", 2_000);
+        CustomsDutyLinesService lines = new CustomsDutyLinesService(null);
+        org.springframework.test.util.ReflectionTestUtils.setField(lines, "maxParcelWeightGrams", 2_000);
         CheckoutTotalsService withParcels = new CheckoutTotalsService(taxes,
-                new CustomsValuationService(rules, mock(CurrencyRateService.class)), carriers, contract, lineas);
+                new CustomsValuationService(rules, mock(CurrencyRateService.class)), carriers, contract, lines);
         when(contract.rejectionByValue(eq("YUNEXPRESS"), eq("THPHR"), eq("ES"), anyInt()))
                 .thenAnswer(inv -> inv.<Integer>getArgument(3) >= 5_000 ? Optional.of("50 USD") : Optional.empty());
-        ShippingOption opcion = new ShippingOption("THPHR", "Global", 600, 6, 10, "YUNEXPRESS");
-        com.nx036.dropshipping.shipping.domain.model.ShippingQuote cotizacion = new com.nx036.dropshipping.shipping.domain.model.ShippingQuote(
-                true, "ES", 600, "YUNEXPRESS", "x", 6, 10, "EU", List.of(opcion));
+        ShippingOption option = new ShippingOption("THPHR", "Global", 600, 6, 10, "YUNEXPRESS");
+        com.nx036.dropshipping.shipping.domain.model.ShippingQuote quote = new com.nx036.dropshipping.shipping.domain.model.ShippingQuote(
+                true, "ES", 600, "YUNEXPRESS", "x", 6, 10, "EU", List.of(option));
 
-        List<ShippingOption> twoParcels = withParcels.optionsNotAcceptingValuePerParcel(cotizacion, "ES",
-                List.of(pesada(3_000), pesada(3_000)), 0);
-        List<ShippingOption> oneParcel = withParcels.optionsNotAcceptingValuePerParcel(cotizacion, "ES",
+        List<ShippingOption> twoParcels = withParcels.optionsNotAcceptingValuePerParcel(quote, "ES",
+                List.of(heavy(3_000), heavy(3_000)), 0);
+        List<ShippingOption> oneParcel = withParcels.optionsNotAcceptingValuePerParcel(quote, "ES",
                 List.of(new CustomsDutyLinesService.Line(UUID.randomUUID(), "910211", "Watch", "CN", 1, 6_000, 500, 0,
                         0, 0, false, null)),
                 0);
 
         assertThat(twoParcels).isEmpty();
-        assertThat(oneParcel).containsExactly(opcion);
+        assertThat(oneParcel).containsExactly(option);
     }
 }

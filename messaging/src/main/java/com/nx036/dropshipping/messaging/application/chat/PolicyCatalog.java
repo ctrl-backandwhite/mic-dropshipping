@@ -40,7 +40,7 @@ public class PolicyCatalog {
         return doneCount;
     }
 
-    public boolean vacio() {
+    public boolean empty() {
         return doneCount.isBlank();
     }
 

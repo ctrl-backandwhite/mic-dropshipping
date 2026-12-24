@@ -103,12 +103,12 @@ class OrderAmountsIsTheSingleSourceTest {
     }
 
     /** Pedido de sólo producto (sin envío, impuesto ni descuento) con las líneas indicadas. */
-    private static Order orderWith(List<OrderItem> lineas) {
-        int subtotal = lineas.stream().mapToInt(l -> l.getUnitPriceCents() * l.getQuantity()).sum();
-        return Order.builder().currency("USD").subtotalCents(subtotal).totalCents(subtotal).items(lineas).build();
+    private static Order orderWith(List<OrderItem> lines) {
+        int subtotal = lines.stream().mapToInt(l -> l.getUnitPriceCents() * l.getQuantity()).sum();
+        return Order.builder().currency("USD").subtotalCents(subtotal).totalCents(subtotal).items(lines).build();
     }
 
-    private static OrderItem linea(int unitPriceCents, int quantity) {
+    private static OrderItem line(int unitPriceCents, int quantity) {
         return OrderItem.builder().unitPriceCents(unitPriceCents).quantity(quantity).build();
     }
 
@@ -144,7 +144,7 @@ class OrderAmountsIsTheSingleSourceTest {
         // 15,00 $ = 13,80 €. Veinte céntimos de más en un pedido de trece euros: un 1,45 %.
         euroA("0.92");
 
-        OrderAmounts.Breakdown b = amounts.of(orderWith(List.of(linea(15, 100))), "EUR");
+        OrderAmounts.Breakdown b = amounts.of(orderWith(List.of(line(15, 100))), "EUR");
 
         assertThat(b.subtotal()).isEqualByComparingTo("13.80");
         assertThat(b.subtotal()).as("0,14 € × 100 = 14,00 € era el cobro inflado").isNotEqualByComparingTo("14.00");
@@ -156,7 +156,7 @@ class OrderAmountsIsTheSingleSourceTest {
         // unitario convertido, 0,15 × 0,92 = 0,138 → 0,14 €. La corrección no puede mover este número.
         euroA("0.92");
 
-        OrderAmounts.Breakdown b = amounts.of(orderWith(List.of(linea(15, 1))), "EUR");
+        OrderAmounts.Breakdown b = amounts.of(orderWith(List.of(line(15, 1))), "EUR");
 
         assertThat(b.subtotal()).isEqualByComparingTo("0.14");
         assertThat(b.subtotal()).isEqualByComparingTo(currencyRateService.usdTo(new BigDecimal("0.15"), "EUR"));
@@ -168,7 +168,7 @@ class OrderAmountsIsTheSingleSourceTest {
         // céntimo justo, el peor caso. HALF_UP lo sube a 0,53 €; truncar dejaría 0,52 y cobraría de menos.
         euroA("0.875");
 
-        OrderAmounts.Breakdown b = amounts.of(orderWith(List.of(linea(20, 3))), "EUR");
+        OrderAmounts.Breakdown b = amounts.of(orderWith(List.of(line(20, 3))), "EUR");
 
         assertThat(b.subtotal()).as("0,525 € sube a 0,53, no baja a 0,52").isEqualByComparingTo("0.53");
     }
@@ -181,7 +181,7 @@ class OrderAmountsIsTheSingleSourceTest {
         //   7,05 $ ×   7 = 49,35 $ × 0,92 = 45,402   → 45,40 €
         // Subtotal = 13,80 + 5,49 + 45,40 = 64,69 €.
         euroA("0.92");
-        Order order = orderWith(List.of(linea(15, 100), linea(199, 3), linea(705, 7)));
+        Order order = orderWith(List.of(line(15, 100), line(199, 3), line(705, 7)));
 
         OrderAmounts.Breakdown b = amounts.of(order, "EUR");
 

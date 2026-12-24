@@ -103,7 +103,7 @@ class MixedShippingIT extends BaseIntegration {
         when(fulfillment.isSupported(anyString())).thenReturn(true);
         when(fulfillment.name()).thenReturn(CARRIER);
         // YunExpress emite cada bulto por su canal: soporta el pedido dividido.
-        when(fulfillment.admiteEnvioDividido()).thenReturn(true);
+        when(fulfillment.allowsSplitShipment()).thenReturn(true);
     }
 
     @Test
@@ -112,14 +112,13 @@ class MixedShippingIT extends BaseIntegration {
         JsonNode previousOne = body(quoteSpec(null).expectStatus().isOk());
 
         assertThat(previousOne.get("supported").asBoolean()).as("antes de este cambio: SIN_CANAL_ADMISIBLE").isTrue();
-        JsonNode opciones = previousOne.get("options");
-        assertThat(opciones).extracting(o -> o.get("code").asText()).containsExactly("THPHR+THZXR", "ZBZXRPH+THZXR",
+        JsonNode options = previousOne.get("options");
+        assertThat(options).extracting(o -> o.get("code").asText()).containsExactly("THPHR+THZXR", "ZBZXRPH+THZXR",
                 "THZXR");
-        assertThat(opciones.get(0).get("lineType").asText()).isEqualTo("MIXTA");
-        assertThat(opciones.get(0).get("amountUsdCents").asInt()).isEqualTo(600 + 990);
-        assertThat(opciones.get(2).get("lineType").asText()).isEqualTo("CON_BATERIA");
-        assertThat(opciones.get(2).get("amountUsdCents").asInt()).as("dos bultos por la línea común")
-                .isEqualTo(2 * 990);
+        assertThat(options.get(0).get("lineType").asText()).isEqualTo("MIXTA");
+        assertThat(options.get(0).get("amountUsdCents").asInt()).isEqualTo(600 + 990);
+        assertThat(options.get(2).get("lineType").asText()).isEqualTo("CON_BATERIA");
+        assertThat(options.get(2).get("amountUsdCents").asInt()).as("dos bultos por la línea común").isEqualTo(2 * 990);
     }
 
     @Test
@@ -186,19 +185,19 @@ class MixedShippingIT extends BaseIntegration {
         return "[{\"productId\":\"" + bag + "\",\"quantity\":2},{\"productId\":\"" + clock + "\",\"quantity\":2}]";
     }
 
-    private WebTestClient.ResponseSpec quoteSpec(String canal) {
+    private WebTestClient.ResponseSpec quoteSpec(String channel) {
         String body = """
                 {"country":"%s","region":null,"couponCode":null,"shippingOptionCode":%s,"shippingCarrier":%s,
                  "items":%s}
-                """.formatted(COUNTRY, canal == null ? "null" : "\"" + canal + "\"",
-                canal == null ? "null" : "\"" + CARRIER + "\"", items());
+                """.formatted(COUNTRY, channel == null ? "null" : "\"" + channel + "\"",
+                channel == null ? "null" : "\"" + CARRIER + "\"", items());
         return client.post().uri(QUOTE).header(HttpHeaders.AUTHORIZATION, bearer(token))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange();
     }
 
-    private WebTestClient.ResponseSpec checkoutSpec(String canal) {
+    private WebTestClient.ResponseSpec checkoutSpec(String channel) {
         String body = "{\"shippingAddressId\":\"" + addressId + "\",\"paymentMethod\":\"WALLET\","
-                + "\"shippingOptionCode\":\"" + canal + "\",\"shippingCarrier\":\"" + CARRIER + "\",\"items\":"
+                + "\"shippingOptionCode\":\"" + channel + "\",\"shippingCarrier\":\"" + CARRIER + "\",\"items\":"
                 + items() + "}";
         return client.post().uri(CHECKOUT).header(HttpHeaders.AUTHORIZATION, bearer(token))
                 .header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
@@ -207,7 +206,7 @@ class MixedShippingIT extends BaseIntegration {
 
     /* ---------- Siembra y lecturas ---------- */
 
-    private UUID insertProduct(String hs, String bateria, int grams, int largo, int width, int alto) {
+    private UUID insertProduct(String hs, String battery, int grams, int largo, int width, int alto) {
         UUID id = UUID.randomUUID();
         String suffix = id.toString().substring(0, 8);
         jdbcTemplate.update(
@@ -215,7 +214,7 @@ class MixedShippingIT extends BaseIntegration {
                         + " shipping_cny, iva_cny, weight_grams, hs_code, battery_type, length_mm, width_mm, height_mm,"
                         + " created_at, updated_at) VALUES (?, ?, ?, 'TEST', 'Producto de prueba', 'ACTIVE', 1,"
                         + " 10.0000::numeric, 'USD', 0, 0, ?, ?, ?, ?, ?, ?, now(), now())",
-                id, "producto-" + suffix, "ext-" + suffix, grams, hs, bateria, largo, width, alto);
+                id, "producto-" + suffix, "ext-" + suffix, grams, hs, battery, largo, width, alto);
         return id;
     }
 

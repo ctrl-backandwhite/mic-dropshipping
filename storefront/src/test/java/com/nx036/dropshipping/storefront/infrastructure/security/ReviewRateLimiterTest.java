@@ -39,9 +39,9 @@ class ReviewRateLimiterTest {
 
     @BeforeEach
     void setUp() {
-        limiter = new ReviewRateLimiter((clave, capacity, period) -> {
-            declaredOnes.add(clave + "|" + capacity + "|" + period);
-            return buckets.computeIfAbsent(clave,
+        limiter = new ReviewRateLimiter((key, capacity, period) -> {
+            declaredOnes.add(key + "|" + capacity + "|" + period);
+            return buckets.computeIfAbsent(key,
                     k -> Bucket.builder()
                             .addLimit(Bandwidth.builder().capacity(capacity).refillIntervally(capacity, period).build())
                             .build());
@@ -127,7 +127,7 @@ class ReviewRateLimiterTest {
 
     @Test
     @DisplayName("la IP sale del mismo resolvedor que el filtro: cabeceras de proxy de confianza, no getRemoteAddr")
-    void ipDeProxy() {
+    void proxyIp() {
         for (int i = 0; i < 10; i++) {
             MockHttpServletRequest req = from("172.16.0." + i); // el proxy cambia, el cliente no
             req.addHeader("X-Forwarded-For", "6.6.6.6, 5.5.5.5");

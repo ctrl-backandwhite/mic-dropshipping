@@ -72,7 +72,7 @@ class WebSessionIT extends BaseIntegration {
         return c.getValue();
     }
 
-    private int pedidos(String id) {
+    private int orders(String id) {
         return client.get().uri("/api/me/orders").cookie(SESION, id).exchange().returnResult(String.class).getStatus()
                 .value();
     }
@@ -88,7 +88,7 @@ class WebSessionIT extends BaseIntegration {
         String id = cookie(access, SESION);
 
         assertThat(access.getResponseBody()).contains(EMAIL).doesNotContain("eyJ");
-        assertThat(pedidos(id)).isEqualTo(200);
+        assertThat(orders(id)).isEqualTo(200);
         Map<String, Object> fila = jdbcTemplate.queryForMap("select * from web_session");
         assertThat(fila.values()).noneMatch(v -> String.valueOf(v).contains(id))
                 .noneMatch(v -> String.valueOf(v).contains("eyJ"));
@@ -97,7 +97,7 @@ class WebSessionIT extends BaseIntegration {
 
     @Test
     @DisplayName("la app y los scripts siguen recibiendo su par de testigos, sin cookies de sesión")
-    void laAppNoCambia() {
+    void theAppDoesNotChange() {
         for (String httpClient : new String[]{null, "mobile"}) {
             EntityExchangeResult<String> access = logsIn(httpClient);
             assertThat(access.getResponseBody()).contains("\"token\":\"eyJ").contains("\"refreshToken\":\"eyJ");
@@ -117,7 +117,7 @@ class WebSessionIT extends BaseIntegration {
                 .expectStatus().isForbidden();
         client.post().uri("/api/auth/logout").cookie(SESION, id).header("X-XSRF-TOKEN", csrf)
                 .header("Sec-Fetch-Site", "cross-site").exchange().expectStatus().isForbidden();
-        assertThat(pedidos(id)).isEqualTo(200);
+        assertThat(orders(id)).isEqualTo(200);
     }
 
     @Test
@@ -131,7 +131,7 @@ class WebSessionIT extends BaseIntegration {
         client.post().uri("/api/auth/logout").cookie(SESION, id).header("X-XSRF-TOKEN", cookie(access, CSRF))
                 .header("Sec-Fetch-Site", "same-origin").exchange().expectStatus().isNoContent();
 
-        assertThat(pedidos(id)).isEqualTo(401);
+        assertThat(orders(id)).isEqualTo(401);
         client.get().uri("/api/me/orders").header("Authorization", bearer(mobile)).exchange().expectStatus().isOk();
     }
 
@@ -158,7 +158,7 @@ class WebSessionIT extends BaseIntegration {
         }
 
         assertThat(tokens).hasSize(1);
-        assertThat(pedidos(id)).isEqualTo(200);
+        assertThat(orders(id)).isEqualTo(200);
     }
 
     @Test
@@ -166,11 +166,11 @@ class WebSessionIT extends BaseIntegration {
     void expirations() {
         String id = cookie(logsIn("web"), SESION);
         jdbcTemplate.update("update web_session set last_used_at = now() - interval '23 hours'");
-        assertThat(pedidos(id)).isEqualTo(200);
+        assertThat(orders(id)).isEqualTo(200);
         jdbcTemplate.update("update web_session set last_used_at = now() - interval '25 hours'");
-        assertThat(pedidos(id)).isEqualTo(401);
+        assertThat(orders(id)).isEqualTo(401);
         jdbcTemplate.update("update web_session set last_used_at = now(), expires_at = now() - interval '1 second'");
-        assertThat(pedidos(id)).isEqualTo(401);
+        assertThat(orders(id)).isEqualTo(401);
     }
 
     @Test
@@ -179,7 +179,7 @@ class WebSessionIT extends BaseIntegration {
         String id = cookie(logsIn("web"), SESION);
         jdbcTemplate.update("update web_session set last_used_at = now() - interval '20 hours'");
 
-        pedidos(id);
+        orders(id);
 
         assertThat(jdbcTemplate.queryForObject("select last_used_at > now() - interval '1 minute' from web_session",
                 Boolean.class)).isTrue();
@@ -195,7 +195,7 @@ class WebSessionIT extends BaseIntegration {
 
         jdbcTemplate.update("update users set active = false where id = ?", user);
         accessExpires();
-        assertThat(pedidos(id)).isEqualTo(401);
+        assertThat(orders(id)).isEqualTo(401);
     }
 
     /** Con la marca de revocación puesta, un testigo viejo haría fallar con 401 hasta las rutas públicas. */
@@ -206,7 +206,7 @@ class WebSessionIT extends BaseIntegration {
         revocations.revokeAllForClient(user.toString());
 
         client.get().uri("/api/catalog/home/sections").cookie(SESION, id).exchange().expectStatus().isOk();
-        assertThat(pedidos(id)).isEqualTo(401);
+        assertThat(orders(id)).isEqualTo(401);
         assertThat(jdbcTemplate.queryForObject("select closed_at is not null from web_session", Boolean.class))
                 .isTrue();
     }
@@ -221,7 +221,7 @@ class WebSessionIT extends BaseIntegration {
         client.post().uri("/api/me/sessions/" + device + "/revoke").header("Authorization", bearer(mobile)).exchange()
                 .expectStatus().isNoContent();
 
-        assertThat(pedidos(id)).isEqualTo(401);
+        assertThat(orders(id)).isEqualTo(401);
     }
 
     @Test
@@ -234,7 +234,7 @@ class WebSessionIT extends BaseIntegration {
                 .returnResult();
 
         assertThat(cookie(access, SESION)).isNotEqualTo(planted);
-        assertThat(pedidos(planted)).isEqualTo(401);
+        assertThat(orders(planted)).isEqualTo(401);
     }
 
     @Test

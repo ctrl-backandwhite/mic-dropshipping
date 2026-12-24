@@ -81,7 +81,7 @@ public class PartnerCatalogController implements PartnerCatalogApi {
 
     @Override
     public ProductDetailView detailByExternal(String source, String externalId, String lang) {
-        exigeAdmin();
+        requireAdmin();
         return catalogUseCase.getProductByExternal(source, externalId, lang);
     }
 
@@ -145,20 +145,20 @@ public class PartnerCatalogController implements PartnerCatalogApi {
 
     @Override
     public SupplierView supplierDetail(UUID id) {
-        exigeAdmin();
+        requireAdmin();
         return storefrontRead.supplierDetail(id);
     }
 
     @Override
     public PageResponse<ProductSummaryView> productsBySupplier(UUID id, int page, int size, String lang, String sort) {
-        exigeAdmin();
+        requireAdmin();
         return storefrontRead.productsBySupplier(id, page, size, lang, sort);
     }
 
     /* ============================ Lo que no sale ============================ */
 
     /** No existe para quien no administra: un 403 confirmaría que está. */
-    private static void exigeAdmin() {
+    private static void requireAdmin() {
         if (!SecurityUtils.isAdmin()) {
             throw new NotFoundException(CatalogErrorCode.SUPPLIER_NOT_FOUND);
         }
@@ -172,11 +172,11 @@ public class PartnerCatalogController implements PartnerCatalogApi {
         return variant == null || SecurityUtils.isAdmin() ? variant : variant.withoutSource();
     }
 
-    private static PageResponse<ProductSummaryView> withoutSupplier(PageResponse<ProductSummaryView> pagina) {
+    private static PageResponse<ProductSummaryView> withoutSupplier(PageResponse<ProductSummaryView> currentPage) {
         if (SecurityUtils.isAdmin()) {
-            return pagina;
+            return currentPage;
         }
-        return new PageResponse<>(pagina.items().stream().map(ProductSummaryView::withoutSource).toList(),
-                pagina.page(), pagina.size(), pagina.totalElements(), pagina.totalPages());
+        return new PageResponse<>(currentPage.items().stream().map(ProductSummaryView::withoutSource).toList(),
+                currentPage.page(), currentPage.size(), currentPage.totalElements(), currentPage.totalPages());
     }
 }

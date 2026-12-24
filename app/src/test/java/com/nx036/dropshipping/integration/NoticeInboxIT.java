@@ -27,7 +27,7 @@ class NoticeInboxIT extends BaseIntegration {
     private UUID other;
 
     @BeforeEach
-    void usuarios() {
+    void users() {
         yo = createUser();
         other = createUser();
     }
@@ -49,13 +49,13 @@ class NoticeInboxIT extends BaseIntegration {
                   FROM generate_series(1, ?) n""", user, howMany, howMany);
     }
 
-    private int cuenta(UUID user) {
+    private int count(UUID user) {
         return jdbcTemplate.queryForObject("SELECT count(*) FROM notification WHERE user_id = ?", Integer.class, user);
     }
 
-    private int titled(String titulo) {
+    private int titled(String title) {
         return jdbcTemplate.queryForObject("SELECT count(*) FROM notification WHERE user_id = ? AND title = ?",
-                Integer.class, yo, titulo);
+                Integer.class, yo, title);
     }
 
     private void store(String kind, Map<String, Object> data) {
@@ -70,11 +70,11 @@ class NoticeInboxIT extends BaseIntegration {
 
         store("ORDER_PAID", Map.of());
 
-        assertThat(cuenta(yo)).isEqualTo(300);
+        assertThat(count(yo)).isEqualTo(300);
         assertThat(titled("nuevo")).isEqualTo(1);
         assertThat(titled("aviso 6")).as("se van los seis más antiguos").isZero();
         assertThat(titled("aviso 7")).isEqualTo(1);
-        assertThat(cuenta(other)).isEqualTo(305);
+        assertThat(count(other)).isEqualTo(305);
     }
 
     /** Una solicitud de contacto abierta es trabajo del personal: borrarla sería perder a un cliente. */
@@ -90,7 +90,7 @@ class NoticeInboxIT extends BaseIntegration {
 
         assertThat(titled("aviso 1")).isEqualTo(1);
         assertThat(titled("aviso 2")).isZero();
-        assertThat(cuenta(yo)).isEqualTo(301);
+        assertThat(count(yo)).isEqualTo(301);
     }
 
     @Test

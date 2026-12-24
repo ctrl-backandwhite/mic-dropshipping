@@ -62,9 +62,9 @@ class ScheduledMirroringTest {
 
     @Test
     void eachSweepDoesItsJob() {
-        scheduled.espeja();
+        scheduled.mirror();
         scheduled.requeueFailed();
-        scheduled.comprime();
+        scheduled.compress();
 
         verify(mirroring).mirrorPendingScheduled();
         verify(mirroring).requeueFailedScheduled();

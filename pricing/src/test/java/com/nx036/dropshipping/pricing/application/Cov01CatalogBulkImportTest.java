@@ -21,7 +21,7 @@ import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.catalog.domain.enums.MirrorStatus;
 import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
 import com.nx036.dropshipping.catalog.domain.enums.ReviewSource;
-import com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogoBusService;
+import com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogBusPublisher;
 import com.nx036.dropshipping.catalog.infrastructure.integration.search.CategoryIndexer;
 import com.nx036.dropshipping.catalog.infrastructure.integration.search.ProductIndexer;
 import com.nx036.dropshipping.catalog.infrastructure.integration.storage.ImageMirrorService;
@@ -162,7 +162,7 @@ class Cov01CatalogBulkImportTest {
      * colaboradores que se le nombran, y el que falta llega como null.
      */
     @Mock
-    private ObjectProvider<CatalogoBusService> busCatalogo;
+    private ObjectProvider<CatalogBusPublisher> catalogBus;
 
     @Mock
     private CrossReplicaPriceInvalidation priceInvalidation;
@@ -527,10 +527,10 @@ class Cov01CatalogBulkImportTest {
      */
     @Test
     void withoutHsCodeNorProfileProvidingItNothingEntersOrChanges() {
-        BulkProductDtoIn sinPartida = validRow();
-        sinPartida.setHsCode(" ");
+        BulkProductDtoIn withoutHsCode = validRow();
+        withoutHsCode.setHsCode(" ");
 
-        BulkResultDtoOut result = useCase.bulkCreateProducts(List.of(sinPartida, validRow()));
+        BulkResultDtoOut result = useCase.bulkCreateProducts(List.of(withoutHsCode, validRow()));
 
         assertThat(result.getCreated()).isEqualTo(1);
         assertThat(result.getErrors()).singleElement().asString().startsWith("Fila 1: ").contains("HSCode")
@@ -542,10 +542,10 @@ class Cov01CatalogBulkImportTest {
     void withoutHsCodeItGetsInIfCategoryProfileProvidesIt() {
         when(customsProfileService.resolve(CATEGORY_SLUG)).thenReturn(Optional
                 .of(CategoryCustomsProfileEntity.builder().categorySlug(CATEGORY_SLUG).hsCode("611241").build()));
-        BulkProductDtoIn sinPartida = validRow();
-        sinPartida.setHsCode(null);
+        BulkProductDtoIn withoutHsCode = validRow();
+        withoutHsCode.setHsCode(null);
 
-        assertThat(useCase.bulkCreateProducts(List.of(sinPartida)).getCreated()).isEqualTo(1);
+        assertThat(useCase.bulkCreateProducts(List.of(withoutHsCode)).getCreated()).isEqualTo(1);
     }
 
     @Test
@@ -553,10 +553,10 @@ class Cov01CatalogBulkImportTest {
         // En la carga manual lo ausente se conserva: rechazarla impediría reimportar un producto completo.
         managed.setHsCode("910211");
         when(productJpaRepository.findFirstByExternalId("OFFER-1")).thenReturn(Optional.of(managed));
-        BulkProductDtoIn sinPartida = validRow();
-        sinPartida.setHsCode(null);
+        BulkProductDtoIn withoutHsCode = validRow();
+        withoutHsCode.setHsCode(null);
 
-        assertThat(useCase.bulkCreateProducts(List.of(sinPartida)).getCreated()).isEqualTo(1);
+        assertThat(useCase.bulkCreateProducts(List.of(withoutHsCode)).getCreated()).isEqualTo(1);
     }
 
     @Test
@@ -1394,12 +1394,12 @@ class Cov01CatalogBulkImportTest {
         CategoryEntity withEs = CategoryEntity.builder().slug("a").nameZh("女装").build();
         withEs.getTranslations()
                 .add(CategoryTranslationEntity.builder().category(withEs).language("es").name("Mujer").build());
-        CategoryEntity soloZh = CategoryEntity.builder().slug("b").nameZh("鞋").build();
-        CategoryEntity soloSlug = CategoryEntity.builder().slug("c").build();
+        CategoryEntity zhOnly = CategoryEntity.builder().slug("b").nameZh("鞋").build();
+        CategoryEntity slugOnly = CategoryEntity.builder().slug("c").build();
         when(category1688MappingRepository.findAll())
                 .thenReturn(List.of(Category1688MappingEntity.builder().category(withEs).build(),
-                        Category1688MappingEntity.builder().category(soloZh).build(),
-                        Category1688MappingEntity.builder().category(soloSlug).build(),
+                        Category1688MappingEntity.builder().category(zhOnly).build(),
+                        Category1688MappingEntity.builder().category(slugOnly).build(),
                         Category1688MappingEntity.builder().build()));
 
         List<String> names = useCase.listCategory1688Mappings().stream().map(m -> m.categoryName()).toList();

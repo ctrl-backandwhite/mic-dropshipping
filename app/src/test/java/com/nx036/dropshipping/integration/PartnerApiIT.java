@@ -177,7 +177,7 @@ class PartnerApiIT extends BaseIntegration {
     @Test
     @DisplayName("Una clave con catalog.read lee el catálogo del partner")
     void catalogScopeReadsCatalog() {
-        String token = tokenDeClave(List.of(SCOPE_CATALOG), SCOPE_CATALOG);
+        String token = keyToken(List.of(SCOPE_CATALOG), SCOPE_CATALOG);
 
         client.get().uri(PARTNER_CATALOG).header(AUTH, bearer(token)).exchange().expectStatus().isOk();
     }
@@ -185,7 +185,7 @@ class PartnerApiIT extends BaseIntegration {
     @Test
     @DisplayName("Una clave con catalog.read NO puede tocar pedidos (403)")
     void catalogScopeDoesNotTouchOrders() {
-        String token = tokenDeClave(List.of(SCOPE_CATALOG), SCOPE_CATALOG);
+        String token = keyToken(List.of(SCOPE_CATALOG), SCOPE_CATALOG);
 
         // Las tres entradas de /orders comparten cubo de cuota (misma regla, misma credencial) y en
         // sandbox solo cabe UNA por minuto. Se vacía entre llamadas para que lo que responda cada una
@@ -202,7 +202,7 @@ class PartnerApiIT extends BaseIntegration {
     @Test
     @DisplayName("Una clave con orders.write entra en pedidos pero NO en el catálogo (403)")
     void ordersScopeDoesNotReadCatalog() {
-        String token = tokenDeClave(List.of(SCOPE_ORDERS), SCOPE_ORDERS);
+        String token = keyToken(List.of(SCOPE_ORDERS), SCOPE_ORDERS);
 
         int status = client.post().uri(PARTNER_ORDERS).header(AUTH, bearer(token))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().returnResult(Void.class).getStatus()
@@ -215,7 +215,7 @@ class PartnerApiIT extends BaseIntegration {
     @Test
     @DisplayName("Una clave con shop.sync no abre ni catálogo ni pedidos (403 en ambos)")
     void shopScopeOpensNothing() {
-        String token = tokenDeClave(List.of(SCOPE_SHOP), SCOPE_SHOP);
+        String token = keyToken(List.of(SCOPE_SHOP), SCOPE_SHOP);
 
         client.get().uri(PARTNER_CATALOG).header(AUTH, bearer(token)).exchange().expectStatus().isForbidden();
         client.post().uri(PARTNER_ORDERS).header(AUTH, bearer(token)).contentType(MediaType.APPLICATION_JSON)
@@ -225,8 +225,7 @@ class PartnerApiIT extends BaseIntegration {
     @Test
     @DisplayName("Una clave con los tres ámbitos entra en catálogo y en pedidos")
     void keyWithAllScopes() {
-        String token = tokenDeClave(List.of(SCOPE_CATALOG, SCOPE_ORDERS, SCOPE_SHOP),
-                SCOPE_CATALOG + " " + SCOPE_ORDERS);
+        String token = keyToken(List.of(SCOPE_CATALOG, SCOPE_ORDERS, SCOPE_SHOP), SCOPE_CATALOG + " " + SCOPE_ORDERS);
 
         client.get().uri(PARTNER_CATALOG).header(AUTH, bearer(token)).exchange().expectStatus().isOk();
         int status = client.post().uri(PARTNER_ORDERS).header(AUTH, bearer(token))
@@ -238,9 +237,9 @@ class PartnerApiIT extends BaseIntegration {
     @Test
     @DisplayName("Caso borde: pedir en el canje un ámbito que la clave no tiene se rechaza")
     void exchangeOfUngrantedScope() {
-        JsonNode clave = createKey("Solo catálogo", List.of(SCOPE_CATALOG));
+        JsonNode key = createKey("Solo catálogo", List.of(SCOPE_CATALOG));
 
-        client.post().uri(TOKEN).header(HttpHeaders.AUTHORIZATION, basic(clave))
+        client.post().uri(TOKEN).header(HttpHeaders.AUTHORIZATION, basic(key))
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .bodyValue("grant_type=client_credentials&scope=" + SCOPE_ORDERS).exchange().expectStatus()
                 .is4xxClientError();
@@ -249,9 +248,9 @@ class PartnerApiIT extends BaseIntegration {
     @Test
     @DisplayName("Caso borde: un secreto equivocado no obtiene token")
     void wrongSecret() {
-        JsonNode clave = createKey("Con secreto", List.of(SCOPE_CATALOG));
+        JsonNode key = createKey("Con secreto", List.of(SCOPE_CATALOG));
         String badBasic = "Basic " + Base64.getEncoder()
-                .encodeToString((clave.get("clientId").asText() + ":sk_lo-que-sea").getBytes(StandardCharsets.UTF_8));
+                .encodeToString((key.get("clientId").asText() + ":sk_lo-que-sea").getBytes(StandardCharsets.UTF_8));
 
         client.post().uri(TOKEN).header(HttpHeaders.AUTHORIZATION, badBasic)
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
@@ -272,14 +271,14 @@ class PartnerApiIT extends BaseIntegration {
 
     @Test
     @DisplayName("Ni siquiera un token de ADMIN abre la Partner API: es otra cadena de autorización")
-    void tokenDeAdminNoValeEnPartner() {
+    void adminTokenIsNotValidInPartner() {
         client.get().uri(PARTNER_CATALOG).header(AUTH, bearer(adminToken)).exchange().expectStatus().isForbidden();
     }
 
     @Test
     @DisplayName("Y al revés: un token de partner no entra en la cadena de admin")
-    void tokenDePartnerNoValeEnAdmin() {
-        String token = tokenDeClave(List.of(SCOPE_CATALOG), SCOPE_CATALOG);
+    void partnerTokenIsNotValidInAdmin() {
+        String token = keyToken(List.of(SCOPE_CATALOG), SCOPE_CATALOG);
 
         int status = client.get().uri(ADMIN_DASHBOARD).header(AUTH, bearer(token)).exchange().returnResult(Void.class)
                 .getStatus().value();
@@ -305,7 +304,7 @@ class PartnerApiIT extends BaseIntegration {
     @Test
     @DisplayName("Caso borde: un token con la firma manipulada es 401, no 403")
     void tokenWithTamperedSignature() {
-        String token = tokenDeClave(List.of(SCOPE_CATALOG), SCOPE_CATALOG);
+        String token = keyToken(List.of(SCOPE_CATALOG), SCOPE_CATALOG);
         String tampered = token.substring(0, token.length() - 4) + "AAAA";
 
         client.get().uri(PARTNER_CATALOG).header(AUTH, bearer(tampered)).exchange().expectStatus().isUnauthorized();
@@ -328,7 +327,7 @@ class PartnerApiIT extends BaseIntegration {
     @Test
     @DisplayName("La ficha del partner NO expone el coste ni el margen")
     void partnerSeesNeitherCostNorMargin() {
-        String token = tokenDeClave(List.of(SCOPE_CATALOG), SCOPE_CATALOG);
+        String token = keyToken(List.of(SCOPE_CATALOG), SCOPE_CATALOG);
 
         JsonNode sheet = client.get().uri("/api/v1/partner/catalog/products/" + SLUG).header(AUTH, bearer(token))
                 .exchange().expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody();
@@ -350,7 +349,7 @@ class PartnerApiIT extends BaseIntegration {
     @Test
     @DisplayName("Las variantes del partner llevan precio de venta, no el coste del proveedor")
     void partnerSeesOnlyTheSalePrice() {
-        String token = tokenDeClave(List.of(SCOPE_CATALOG), SCOPE_CATALOG);
+        String token = keyToken(List.of(SCOPE_CATALOG), SCOPE_CATALOG);
         UUID productId = jdbcTemplate.queryForObject("SELECT id FROM product WHERE slug = ?", UUID.class, SLUG);
         jdbcTemplate.update("INSERT INTO product_variant (id, product_id, external_id, sku, title, price, stock, "
                 + "options_json, active) VALUES (gen_random_uuid(), ?, 'EXT-V1', 'SKU-V1', 'Talla M', ?, 4, "
@@ -378,7 +377,7 @@ class PartnerApiIT extends BaseIntegration {
     @Test
     @DisplayName("El listado del partner NO publica el coste en CNY")
     void partnerMustNotSeeCostInTheList() {
-        String token = tokenDeClave(List.of(SCOPE_CATALOG), SCOPE_CATALOG);
+        String token = keyToken(List.of(SCOPE_CATALOG), SCOPE_CATALOG);
 
         JsonNode page = client.get().uri(PARTNER_CATALOG).header(AUTH, bearer(token)).exchange().expectStatus().isOk()
                 .expectBody(JsonNode.class).returnResult().getResponseBody();
@@ -567,9 +566,9 @@ class PartnerApiIT extends BaseIntegration {
      * Crea una clave con los ámbitos indicados y la CANJEA de verdad en {@code /oauth2/token} por un JWT con
      * los {@code scopesPedidos} (separados por espacios, como manda OAuth2).
      */
-    private String tokenDeClave(List<String> scopesDeLaClave, String orderScopes) {
-        JsonNode clave = createKey("Clave de prueba " + UUID.randomUUID(), scopesDeLaClave);
-        EntityExchangeResult<JsonNode> res = client.post().uri(TOKEN).header(HttpHeaders.AUTHORIZATION, basic(clave))
+    private String keyToken(List<String> keyScopes, String orderScopes) {
+        JsonNode key = createKey("Clave de prueba " + UUID.randomUUID(), keyScopes);
+        EntityExchangeResult<JsonNode> res = client.post().uri(TOKEN).header(HttpHeaders.AUTHORIZATION, basic(key))
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .bodyValue("grant_type=client_credentials&scope=" + orderScopes.replace(" ", "%20")).exchange()
                 .expectStatus().isOk().expectBody(JsonNode.class).returnResult();
@@ -578,8 +577,8 @@ class PartnerApiIT extends BaseIntegration {
         return body.get("access_token").asText();
     }
 
-    private static String basic(JsonNode clave) {
-        String par = clave.get("clientId").asText() + ":" + clave.get("clientSecret").asText();
+    private static String basic(JsonNode key) {
+        String par = key.get("clientId").asText() + ":" + key.get("clientSecret").asText();
         return "Basic " + Base64.getEncoder().encodeToString(par.getBytes(StandardCharsets.UTF_8));
     }
 

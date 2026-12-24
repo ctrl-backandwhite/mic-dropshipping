@@ -42,9 +42,9 @@ public class ShipmentPhaseNotifier {
      * @return {@code true} si este bulto acaba de reservar el aviso de esa fase y se ha intentado enviarlo
      */
     @Transactional
-    public boolean avisa(Order order, OrderShipmentEntity shipment, ShipmentPhase phase, int totalParcels,
+    public boolean notifyBuyer(Order order, OrderShipmentEntity shipment, ShipmentPhase phase, int totalParcels,
             boolean taxesOnDelivery) {
-        if (phase == null || !phase.avisaAlComprador() || order.getUserId() == null) {
+        if (phase == null || !phase.notifiesBuyer() || order.getUserId() == null) {
             return false;
         }
         // Una incidencia de NUESTROS datos (marca ajena, partida incompleta) la ve el equipo, no el

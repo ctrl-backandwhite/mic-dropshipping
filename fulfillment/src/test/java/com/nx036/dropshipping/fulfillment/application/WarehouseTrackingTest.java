@@ -82,36 +82,36 @@ class WarehouseTrackingTest {
         reg = PackOrderRegistrationEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(PackOrderRegistrationStatus.REGISTERED).orderCode("000094251202000004")
                 .serviceType("CONSOLIDATE").ytNumber("YT1").createdAt(now).updatedAt(now).build();
-        purchases = List.of(compra("SF1", SupplierPurchaseStatus.IN_TRANSIT));
+        purchases = List.of(purchase("SF1", SupplierPurchaseStatus.IN_TRANSIT));
         lenient().when(purchaseService.forOrder(ORDER_ID)).thenAnswer(i -> purchases);
         lenient().when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
         lenient().when(purchaseService.markReceived(any())).thenAnswer(i -> {
-            SupplierPurchaseEntity p = porId(i.getArgument(0));
+            SupplierPurchaseEntity p = byId(i.getArgument(0));
             p.setStatus(SupplierPurchaseStatus.AT_WAREHOUSE);
             return p;
         });
         lenient().when(purchaseService.markPacked(any(), anyString(), anyString())).thenAnswer(i -> {
-            SupplierPurchaseEntity p = porId(i.getArgument(0));
+            SupplierPurchaseEntity p = byId(i.getArgument(0));
             p.setStatus(SupplierPurchaseStatus.PACKED);
             return p;
         });
     }
 
-    private SupplierPurchaseEntity porId(UUID id) {
+    private SupplierPurchaseEntity byId(UUID id) {
         return purchases.stream().filter(p -> p.getId().equals(id)).findFirst().orElseThrow();
     }
 
-    private static SupplierPurchaseEntity compra(String domestic, SupplierPurchaseStatus status) {
+    private static SupplierPurchaseEntity purchase(String domestic, SupplierPurchaseStatus status) {
         return SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID).domesticTracking(domestic)
                 .status(status).build();
     }
 
-    private static WarehouseOrderStatus estado(WarehouseStatus e, Map<String, Instant> arrivals, Instant packed,
+    private static WarehouseOrderStatus status(WarehouseStatus e, Map<String, Instant> arrivals, Instant packed,
             Instant outbound, List<String> incidents) {
-        return new WarehouseOrderStatus(e, e == null ? "9" : e.codigo(), arrivals, packed, outbound, incidents, 1750L);
+        return new WarehouseOrderStatus(e, e == null ? "9" : e.code(), arrivals, packed, outbound, incidents, 1750L);
     }
 
-    private static Map<String, Instant> llegadas(Object... pares) {
+    private static Map<String, Instant> arrivals(Object... pares) {
         Map<String, Instant> m = new LinkedHashMap<>();
         for (int i = 0; i < pares.length; i += 2) {
             m.put((String) pares[i], (Instant) pares[i + 1]);
@@ -126,7 +126,7 @@ class WarehouseTrackingTest {
     @Test
     void receivingAParcelMovesThePurchaseToInWarehouseAndNotifiesBuyerOnce() {
         theWarehouseResponds(
-                estado(WarehouseStatus.PENDIENTE_DE_ENVIO, llegadas("SF1", ARRIVED), null, null, List.of()));
+                status(WarehouseStatus.PENDIENTE_DE_ENVIO, arrivals("SF1", ARRIVED), null, null, List.of()));
 
         service.trackOrder(reg);
         service.trackOrder(reg);
@@ -143,9 +143,9 @@ class WarehouseTrackingTest {
 
     @Test
     void withSeveralParcelsOnlyTheArrivedOneIsMarked() {
-        purchases = List.of(compra("SF1", SupplierPurchaseStatus.IN_TRANSIT),
-                compra("SF2", SupplierPurchaseStatus.IN_TRANSIT));
-        theWarehouseResponds(estado(WarehouseStatus.PENDIENTE_DE_ENVIO, llegadas("SF1", ARRIVED, "SF2", null), null,
+        purchases = List.of(purchase("SF1", SupplierPurchaseStatus.IN_TRANSIT),
+                purchase("SF2", SupplierPurchaseStatus.IN_TRANSIT));
+        theWarehouseResponds(status(WarehouseStatus.PENDIENTE_DE_ENVIO, arrivals("SF1", ARRIVED, "SF2", null), null,
                 null, List.of()));
 
         service.trackOrder(reg);
@@ -158,9 +158,9 @@ class WarehouseTrackingTest {
 
     @Test
     void aPurchaseAlreadyMarkedByAdminDoesNotGoBackNorGetTouchedAgain() {
-        purchases = List.of(compra("SF1", SupplierPurchaseStatus.PACKED),
-                compra("SF2", SupplierPurchaseStatus.AT_WAREHOUSE));
-        theWarehouseResponds(estado(WarehouseStatus.PENDIENTE_DE_ENVIO, llegadas("SF1", ARRIVED, "SF2", ARRIVED), null,
+        purchases = List.of(purchase("SF1", SupplierPurchaseStatus.PACKED),
+                purchase("SF2", SupplierPurchaseStatus.AT_WAREHOUSE));
+        theWarehouseResponds(status(WarehouseStatus.PENDIENTE_DE_ENVIO, arrivals("SF1", ARRIVED, "SF2", ARRIVED), null,
                 null, List.of()));
 
         service.trackOrder(reg);
@@ -173,9 +173,9 @@ class WarehouseTrackingTest {
 
     @Test
     void aCancelledPurchaseIsUntouchedEvenIfTheWarehouseSaysItArrived() {
-        purchases = List.of(compra("SF1", SupplierPurchaseStatus.CANCELLED));
+        purchases = List.of(purchase("SF1", SupplierPurchaseStatus.CANCELLED));
         theWarehouseResponds(
-                estado(WarehouseStatus.PENDIENTE_DE_ENVIO, llegadas("SF1", ARRIVED), null, null, List.of()));
+                status(WarehouseStatus.PENDIENTE_DE_ENVIO, arrivals("SF1", ARRIVED), null, null, List.of()));
 
         service.trackOrder(reg);
 
@@ -184,9 +184,10 @@ class WarehouseTrackingTest {
 
     @Test
     void whenRepackedPurchasesBecomeRepackedEvenIfArrivalWasNotRecorded() {
-        purchases = List.of(compra("SF1", SupplierPurchaseStatus.IN_TRANSIT),
-                compra("SF2", SupplierPurchaseStatus.AT_WAREHOUSE), compra("SF3", SupplierPurchaseStatus.CANCELLED));
-        theWarehouseResponds(estado(WarehouseStatus.PENDIENTE_DE_ENVIO, llegadas("SF1", null, "SF2", ARRIVED), PACKED,
+        purchases = List.of(purchase("SF1", SupplierPurchaseStatus.IN_TRANSIT),
+                purchase("SF2", SupplierPurchaseStatus.AT_WAREHOUSE),
+                purchase("SF3", SupplierPurchaseStatus.CANCELLED));
+        theWarehouseResponds(status(WarehouseStatus.PENDIENTE_DE_ENVIO, arrivals("SF1", null, "SF2", ARRIVED), PACKED,
                 null, List.of()));
 
         service.trackOrder(reg);
@@ -203,7 +204,7 @@ class WarehouseTrackingTest {
     @Test
     void leavingTheWarehouseStopsPollingAndForcesThatOrdersWaybillPoll() {
         Instant departed = Instant.parse("2026-12-10T10:00:00Z");
-        theWarehouseResponds(estado(WarehouseStatus.ENVIADA, llegadas("SF1", ARRIVED), PACKED, departed, List.of()));
+        theWarehouseResponds(status(WarehouseStatus.ENVIADA, arrivals("SF1", ARRIVED), PACKED, departed, List.of()));
 
         service.trackOrder(reg);
 
@@ -214,7 +215,7 @@ class WarehouseTrackingTest {
 
     @Test
     void aShippedStatusWithoutDepartureDateAlsoClosesTracking() {
-        theWarehouseResponds(estado(WarehouseStatus.ENVIADA, llegadas("SF1", ARRIVED), null, null, List.of()));
+        theWarehouseResponds(status(WarehouseStatus.ENVIADA, arrivals("SF1", ARRIVED), null, null, List.of()));
 
         service.trackOrder(reg);
 
@@ -225,7 +226,7 @@ class WarehouseTrackingTest {
 
     @Test
     void aFailureForcingTheWaybillPollDoesNotUndoTheRecordedDeparture() {
-        theWarehouseResponds(estado(WarehouseStatus.ENVIADA, llegadas("SF1", ARRIVED), PACKED, PACKED, List.of()));
+        theWarehouseResponds(status(WarehouseStatus.ENVIADA, arrivals("SF1", ARRIVED), PACKED, PACKED, List.of()));
         doAnswer(i -> {
             throw new IllegalStateException("transportista caído");
         }).when(fulfillmentSync).syncOrderById(ORDER_ID, true);
@@ -238,7 +239,7 @@ class WarehouseTrackingTest {
 
     @Test
     void anIncidentNotifiesStaffOnlyOnceWhileItDoesNotChange() {
-        theWarehouseResponds(estado(WarehouseStatus.INCIDENCIA, llegadas("SF1", null), null, null,
+        theWarehouseResponds(status(WarehouseStatus.INCIDENCIA, arrivals("SF1", null), null, null,
                 List.of("Sin pedido: no coincide")));
 
         service.trackOrder(reg);
@@ -251,13 +252,13 @@ class WarehouseTrackingTest {
 
     @Test
     void aDifferentIncidentNotifiesAgainAndAResolvedOneClearsTheNotice() {
-        theWarehouseResponds(estado(WarehouseStatus.INCIDENCIA, llegadas("SF1", null), null, null, List.of("A")));
+        theWarehouseResponds(status(WarehouseStatus.INCIDENCIA, arrivals("SF1", null), null, null, List.of("A")));
         service.trackOrder(reg);
-        theWarehouseResponds(estado(WarehouseStatus.INCIDENCIA, llegadas("SF1", null), null, null, List.of("B")));
+        theWarehouseResponds(status(WarehouseStatus.INCIDENCIA, arrivals("SF1", null), null, null, List.of("B")));
         service.trackOrder(reg);
         verify(staffNotice, times(2)).notifyAdmins(any(), any());
 
-        theWarehouseResponds(estado(WarehouseStatus.PENDIENTE_DE_ENVIO, llegadas("SF1", null), null, null, List.of()));
+        theWarehouseResponds(status(WarehouseStatus.PENDIENTE_DE_ENVIO, arrivals("SF1", null), null, null, List.of()));
         service.trackOrder(reg);
 
         assertThat(reg.getExceptionInfo()).isNull();
@@ -265,7 +266,7 @@ class WarehouseTrackingTest {
 
     @Test
     void anOrderVoidedInTheWarehouseNotifiesStaffButCancelsNothing() {
-        theWarehouseResponds(estado(WarehouseStatus.ANULADA, llegadas("SF1", null), null, null, List.of()));
+        theWarehouseResponds(status(WarehouseStatus.ANULADA, arrivals("SF1", null), null, null, List.of()));
 
         service.trackOrder(reg);
         service.trackOrder(reg);
@@ -301,7 +302,7 @@ class WarehouseTrackingTest {
     void aSuccessfulQueryClearsTheErrorAndTheSinceMark() {
         reg.setCheckError("fallo");
         reg.setCheckFailingSince(Instant.now().minus(Duration.ofHours(8)));
-        theWarehouseResponds(estado(WarehouseStatus.EN_REVISION, llegadas("SF1", null), null, null, List.of()));
+        theWarehouseResponds(status(WarehouseStatus.EN_REVISION, arrivals("SF1", null), null, null, List.of()));
 
         service.trackOrder(reg);
 
@@ -311,7 +312,7 @@ class WarehouseTrackingTest {
 
     @Test
     void anUnknownStatusNeitherBreaksNorChangesThePurchase() {
-        theWarehouseResponds(estado(null, llegadas("SF1", null), null, null, List.of()));
+        theWarehouseResponds(status(null, arrivals("SF1", null), null, null, List.of()));
 
         service.trackOrder(reg);
 
@@ -328,7 +329,7 @@ class WarehouseTrackingTest {
         when(repository.findByStatusAndOutboundAtIsNull(PackOrderRegistrationStatus.REGISTERED))
                 .thenReturn(List.of(other, reg));
         when(client.queryOrder("OTRA")).thenThrow(new IllegalStateException("bug inesperado"));
-        theWarehouseResponds(estado(WarehouseStatus.EN_REVISION, llegadas("SF1", null), null, null, List.of()));
+        theWarehouseResponds(status(WarehouseStatus.EN_REVISION, arrivals("SF1", null), null, null, List.of()));
 
         int vistas = service.trackOrders();
 
@@ -358,7 +359,7 @@ class WarehouseTrackingTest {
 
     @Test
     void ordersUnansweredForOverSixHoursAreListedForTheDailyNotice() {
-        PackOrderRegistrationEntity sin = PackOrderRegistrationEntity.builder().id(UUID.randomUUID())
+        PackOrderRegistrationEntity without = PackOrderRegistrationEntity.builder().id(UUID.randomUUID())
                 .orderId(UUID.randomUUID()).status(PackOrderRegistrationStatus.REGISTERED)
                 .checkFailingSince(Instant.now().minus(Duration.ofHours(7))).createdAt(Instant.now())
                 .updatedAt(Instant.now()).build();
@@ -370,9 +371,9 @@ class WarehouseTrackingTest {
                 .orderId(UUID.randomUUID()).status(PackOrderRegistrationStatus.REGISTERED).exceptionInfo("roto")
                 .createdAt(Instant.now()).updatedAt(Instant.now()).build();
         when(repository.findByStatusAndOutboundAtIsNull(PackOrderRegistrationStatus.REGISTERED))
-                .thenReturn(List.of(sin, recent, withIncident));
+                .thenReturn(List.of(without, recent, withIncident));
 
-        assertThat(service.withoutWarehouseReply()).containsExactly(sin);
+        assertThat(service.withoutWarehouseReply()).containsExactly(without);
         assertThat(service.withWarehouseIncident()).containsExactly(withIncident);
     }
 
@@ -391,7 +392,7 @@ class WarehouseTrackingTest {
         reg.setDispatchGroup(1);
         when(repository.findByOrderIdOrderByDispatchGroupAsc(ORDER_ID))
                 .thenReturn(List.of(reg, anotherGroup(2, PackOrderRegistrationStatus.REGISTERED, null)));
-        theWarehouseResponds(estado(WarehouseStatus.ENVIADA, llegadas("SF1", ARRIVED), PACKED, PACKED, List.of()));
+        theWarehouseResponds(status(WarehouseStatus.ENVIADA, arrivals("SF1", ARRIVED), PACKED, PACKED, List.of()));
 
         service.trackOrder(reg);
 
@@ -404,7 +405,7 @@ class WarehouseTrackingTest {
         reg.setDispatchGroup(2);
         when(repository.findByOrderIdOrderByDispatchGroupAsc(ORDER_ID))
                 .thenReturn(List.of(anotherGroup(1, PackOrderRegistrationStatus.REGISTERED, PACKED), reg));
-        theWarehouseResponds(estado(WarehouseStatus.ENVIADA, llegadas("SF1", ARRIVED), PACKED, PACKED, List.of()));
+        theWarehouseResponds(status(WarehouseStatus.ENVIADA, arrivals("SF1", ARRIVED), PACKED, PACKED, List.of()));
 
         service.trackOrder(reg);
 
@@ -415,7 +416,7 @@ class WarehouseTrackingTest {
     void aCancelledGroupDoesNotStopTheOrderFromBeingShipped() {
         when(repository.findByOrderIdOrderByDispatchGroupAsc(ORDER_ID))
                 .thenReturn(List.of(anotherGroup(1, PackOrderRegistrationStatus.CANCELLED, null), reg));
-        theWarehouseResponds(estado(WarehouseStatus.ENVIADA, llegadas("SF1", ARRIVED), PACKED, PACKED, List.of()));
+        theWarehouseResponds(status(WarehouseStatus.ENVIADA, arrivals("SF1", ARRIVED), PACKED, PACKED, List.of()));
 
         service.trackOrder(reg);
 
@@ -426,11 +427,11 @@ class WarehouseTrackingTest {
     void repackingAGroupOnlyMarksThatGroupsPurchases() {
         // Qué se rompería: el primer grupo reempaquetado daba por empaquetado el pedido entero y el comprador
         // recibía el aviso de «preparado» con mercancía del otro grupo sin haber llegado.
-        purchases = List.of(compra("SF1", SupplierPurchaseStatus.AT_WAREHOUSE),
-                compra("JT2", SupplierPurchaseStatus.IN_TRANSIT));
+        purchases = List.of(purchase("SF1", SupplierPurchaseStatus.AT_WAREHOUSE),
+                purchase("JT2", SupplierPurchaseStatus.IN_TRANSIT));
         reg.setDomesticNumbers("SF1");
         theWarehouseResponds(
-                estado(WarehouseStatus.PENDIENTE_DE_ENVIO, llegadas("SF1", ARRIVED), PACKED, null, List.of()));
+                status(WarehouseStatus.PENDIENTE_DE_ENVIO, arrivals("SF1", ARRIVED), PACKED, null, List.of()));
 
         service.trackOrder(reg);
 

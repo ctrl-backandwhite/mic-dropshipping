@@ -93,9 +93,9 @@ class CarrierCoverageServiceTest {
         };
     }
 
-    private CarrierShippingZoneEntity entrada(String carrier, String pais) {
-        return CarrierShippingZoneEntity.builder().carrier(carrier).countryCode(pais).countryName("Kenia").zone("AF1")
-                .baseCents(900).perKgCents(450).etaMinDays(7).etaMaxDays(14).enabled(true).build();
+    private CarrierShippingZoneEntity input(String carrier, String country) {
+        return CarrierShippingZoneEntity.builder().carrier(carrier).countryCode(country).countryName("Kenia")
+                .zone("AF1").baseCents(900).perKgCents(450).etaMinDays(7).etaMaxDays(14).enabled(true).build();
     }
 
     // ---------------------------------------------------------------- lo que no se puede sembrar
@@ -106,7 +106,7 @@ class CarrierCoverageServiceTest {
      */
     @Test
     void aNonexistentCarrierCannotHaveCoverage() {
-        assertThatThrownBy(() -> service.upsert(entrada("FOURPEX", "KE"))).isInstanceOf(BusinessException.class)
+        assertThatThrownBy(() -> service.upsert(input("FOURPEX", "KE"))).isInstanceOf(BusinessException.class)
                 .hasMessageContaining("no existe").hasMessageContaining("FOURPX");
         verify(repository, never()).save(any());
     }
@@ -117,22 +117,22 @@ class CarrierCoverageServiceTest {
      */
     @Test
     void theCountryWildcardIsNotValidForCoverage() {
-        assertThatThrownBy(() -> service.upsert(entrada("FOURPX", "*"))).isInstanceOf(BusinessException.class)
+        assertThatThrownBy(() -> service.upsert(input("FOURPX", "*"))).isInstanceOf(BusinessException.class)
                 .hasMessageContaining("país a país");
     }
 
     @Test
     void aCountryCodeThatIsNotIsoTwoIsNotAccepted() {
-        assertThatThrownBy(() -> service.upsert(entrada("FOURPX", "KEN"))).isInstanceOf(BusinessException.class)
+        assertThatThrownBy(() -> service.upsert(input("FOURPX", "KEN"))).isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("text", ShippingErrorCode.COUNTRY_CODE_INVALID);
-        assertThatThrownBy(() -> service.upsert(entrada("FOURPX", "K1"))).isInstanceOf(BusinessException.class)
+        assertThatThrownBy(() -> service.upsert(input("FOURPX", "K1"))).isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("text", ShippingErrorCode.COUNTRY_CODE_INVALID);
     }
 
     /** Un plazo al revés prometería al comprador una fecha imposible y rompería el orden del checkout. */
     @Test
     void aReversedDeliveryWindowIsNotSaved() {
-        CarrierShippingZoneEntity reversed = entrada("FOURPX", "KE");
+        CarrierShippingZoneEntity reversed = input("FOURPX", "KE");
         reversed.setEtaMinDays(20);
         reversed.setEtaMaxDays(7);
 
@@ -146,7 +146,7 @@ class CarrierCoverageServiceTest {
      */
     @Test
     void aMissingMaximumDeliveryTimeIsSaved() {
-        CarrierShippingZoneEntity withoutDeliveryTime = entrada("FOURPX", "KE");
+        CarrierShippingZoneEntity withoutDeliveryTime = input("FOURPX", "KE");
         withoutDeliveryTime.setEtaMinDays(7);
         withoutDeliveryTime.setEtaMaxDays(0);
 
@@ -157,7 +157,7 @@ class CarrierCoverageServiceTest {
 
     @Test
     void carrierAndCountryAreUppercased() {
-        CarrierShippingZoneEntity stored = service.upsert(entrada("fourpx", "ke"));
+        CarrierShippingZoneEntity stored = service.upsert(input("fourpx", "ke"));
 
         assertThat(stored.getCarrier()).isEqualTo("FOURPX");
         assertThat(stored.getCountryCode()).isEqualTo("KE");
@@ -166,12 +166,12 @@ class CarrierCoverageServiceTest {
     /** Guardar sobre una pareja que ya existe la SUSTITUYE, no crea una segunda fila. */
     @Test
     void savingOverAnExistingDestinationUpdatesIt() {
-        CarrierShippingZoneEntity existing = entrada("FOURPX", "KE");
+        CarrierShippingZoneEntity existing = input("FOURPX", "KE");
         existing.setEnabled(false);
         when(repository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase("FOURPX", "KE"))
                 .thenReturn(Optional.of(existing));
 
-        CarrierShippingZoneEntity stored = service.upsert(entrada("FOURPX", "KE"));
+        CarrierShippingZoneEntity stored = service.upsert(input("FOURPX", "KE"));
 
         assertThat(stored).isSameAs(existing);
         assertThat(stored.isEnabled()).isTrue();
@@ -186,7 +186,7 @@ class CarrierCoverageServiceTest {
         when(repository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(anyString(), anyString()))
                 .thenReturn(Optional.empty());
 
-        assertThat(service.upsert(entrada("FOURPX", "NG")).isEnabled()).isTrue();
+        assertThat(service.upsert(input("FOURPX", "NG")).isEnabled()).isTrue();
         verify(repository).save(any());
     }
 
@@ -202,7 +202,7 @@ class CarrierCoverageServiceTest {
 
     @Test
     void deletingAnExistingDestinationRemovesIt() {
-        CarrierShippingZoneEntity existing = entrada("FOURPX", "KE");
+        CarrierShippingZoneEntity existing = input("FOURPX", "KE");
         when(repository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase("FOURPX", "KE"))
                 .thenReturn(Optional.of(existing));
 

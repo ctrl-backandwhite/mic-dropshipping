@@ -78,13 +78,13 @@ class Cov02MeAffiliateControllerTest {
 
         when(service.getOrCreateForUser(USER_ID)).thenReturn(affiliate);
         when(service.config()).thenReturn(config);
-        when(service.listCodes(affiliate.getId())).thenReturn(List.of(codigo("ana01", 7)));
+        when(service.listCodes(affiliate.getId())).thenReturn(List.of(code("ana01", 7)));
         when(service.conversionsForAffiliate(affiliate.getId())).thenReturn(List.of());
         when(service.commissionsForAffiliate(affiliate.getId())).thenAnswer(inv -> commissions);
         when(service.payoutsForAffiliate(affiliate.getId())).thenAnswer(inv -> charges);
     }
 
-    private static AffiliateReferralCodeEntity codigo(String code, int clicks) {
+    private static AffiliateReferralCodeEntity code(String code, int clicks) {
         AffiliateReferralCodeEntity c = AffiliateReferralCodeEntity.builder().code(code).label("Principal").active(true)
                 .clicks(clicks).build();
         c.setId(UUID.randomUUID());
@@ -226,7 +226,7 @@ class Cov02MeAffiliateControllerTest {
         AffiliateConversionEntity conv2 = AffiliateConversionEntity.builder().affiliateId(affiliate.getId())
                 .baseAmountCents(2000).currency("EUR").build();
         conv2.setId(UUID.randomUUID());
-        when(service.listCodes(affiliate.getId())).thenReturn(List.of(codigo("ana01", 0)));
+        when(service.listCodes(affiliate.getId())).thenReturn(List.of(code("ana01", 0)));
         when(service.conversionsForAffiliate(affiliate.getId())).thenReturn(List.of(conv1, conv2));
 
         AffiliateDashboardView vista = controller.dashboard(auth).getBody();
@@ -240,10 +240,10 @@ class Cov02MeAffiliateControllerTest {
 
     @Test
     void requestingPayoutWithoutBodyUsesWalletAsDefaultMethod() {
-        AffiliatePayoutEntity creado = AffiliatePayoutEntity.builder().affiliateId(affiliate.getId()).amountCents(9000)
+        AffiliatePayoutEntity created = AffiliatePayoutEntity.builder().affiliateId(affiliate.getId()).amountCents(9000)
                 .currency("EUR").status("REQUESTED").method("WALLET").build();
-        creado.setId(UUID.randomUUID());
-        when(service.requestPayout(USER_ID, "WALLET")).thenReturn(creado);
+        created.setId(UUID.randomUUID());
+        when(service.requestPayout(USER_ID, "WALLET")).thenReturn(created);
 
         Map<String, Object> body = controller.requestPayout(auth, null).getBody();
 
@@ -253,10 +253,10 @@ class Cov02MeAffiliateControllerTest {
 
     @Test
     void requestingPayoutWithNullMethodInBodyAlsoFallsBackToWallet() {
-        AffiliatePayoutEntity creado = AffiliatePayoutEntity.builder().affiliateId(affiliate.getId()).amountCents(9000)
+        AffiliatePayoutEntity created = AffiliatePayoutEntity.builder().affiliateId(affiliate.getId()).amountCents(9000)
                 .currency("EUR").status("REQUESTED").method("WALLET").build();
-        creado.setId(UUID.randomUUID());
-        when(service.requestPayout(USER_ID, "WALLET")).thenReturn(creado);
+        created.setId(UUID.randomUUID());
+        when(service.requestPayout(USER_ID, "WALLET")).thenReturn(created);
 
         controller.requestPayout(auth, new PayoutRequest(null));
 
@@ -265,10 +265,10 @@ class Cov02MeAffiliateControllerTest {
 
     @Test
     void requestingPayoutRespectsTheChosenMethod() {
-        AffiliatePayoutEntity creado = AffiliatePayoutEntity.builder().affiliateId(affiliate.getId()).amountCents(9000)
+        AffiliatePayoutEntity created = AffiliatePayoutEntity.builder().affiliateId(affiliate.getId()).amountCents(9000)
                 .currency("EUR").status("REQUESTED").method("BANK").build();
-        creado.setId(UUID.randomUUID());
-        when(service.requestPayout(USER_ID, "BANK")).thenReturn(creado);
+        created.setId(UUID.randomUUID());
+        when(service.requestPayout(USER_ID, "BANK")).thenReturn(created);
 
         Map<String, Object> body = controller.requestPayout(auth, new PayoutRequest("BANK")).getBody();
 
@@ -302,7 +302,7 @@ class Cov02MeAffiliateControllerTest {
 
     @Test
     void creatingACodeLinksItToTheAuthenticatedUsersAffiliate() {
-        AffiliateReferralCodeEntity newOne = codigo("ana02", 0);
+        AffiliateReferralCodeEntity newOne = code("ana02", 0);
         when(service.addCode(affiliate.getId(), "Instagram")).thenReturn(newOne);
 
         ReferralCodeView vista = controller.addCode(auth, new AddCodeRequest("Instagram")).getBody();

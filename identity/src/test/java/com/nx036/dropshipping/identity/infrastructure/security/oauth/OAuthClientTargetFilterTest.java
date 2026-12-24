@@ -25,7 +25,7 @@ class OAuthClientTargetFilterTest {
         chain = new MockFilterChain();
     }
 
-    private MockHttpServletRequest peticion(String uri, String client) {
+    private MockHttpServletRequest request(String uri, String client) {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", uri);
         request.setRequestURI(uri);
         if (client != null) {
@@ -36,7 +36,7 @@ class OAuthClientTargetFilterTest {
 
     @Test
     void recordsTheMobileAppWhenTheFlowStarts() throws ServletException, IOException {
-        MockHttpServletRequest request = peticion("/oauth2/authorization/google", "mobile");
+        MockHttpServletRequest request = request("/oauth2/authorization/google", "mobile");
 
         filter.doFilter(request, response, chain);
 
@@ -49,7 +49,7 @@ class OAuthClientTargetFilterTest {
      */
     @Test
     void theSessionOnlyHoldsJdkTypes() throws ServletException, IOException {
-        MockHttpServletRequest request = peticion("/oauth2/authorization/google", "mobile");
+        MockHttpServletRequest request = request("/oauth2/authorization/google", "mobile");
         request.setParameter(OAuthClientTargetFilter.NONCE_PARAMETER, "abc");
 
         filter.doFilter(request, response, chain);
@@ -60,7 +60,7 @@ class OAuthClientTargetFilterTest {
 
     @Test
     void withoutParameterTheClientIsWeb() throws ServletException, IOException {
-        MockHttpServletRequest request = peticion("/oauth2/authorization/google", null);
+        MockHttpServletRequest request = request("/oauth2/authorization/google", null);
 
         filter.doFilter(request, response, chain);
 
@@ -69,7 +69,7 @@ class OAuthClientTargetFilterTest {
 
     @Test
     void aMadeUpValueDoesNotChangeTheDestination() throws ServletException, IOException {
-        MockHttpServletRequest request = peticion("/oauth2/authorization/google", "https://atacante.example");
+        MockHttpServletRequest request = request("/oauth2/authorization/google", "https://atacante.example");
 
         filter.doFilter(request, response, chain);
 
@@ -80,10 +80,10 @@ class OAuthClientTargetFilterTest {
     void providerCallbackCannotChangeTheDestinationOfAnOngoingFlow() throws ServletException, IOException {
         // Un flujo arrancado desde la web debe terminar en la web. Si el parámetro se admitiera también
         // en la vuelta, bastaría con manipular esa URL para desviar los tokens a la aplicación.
-        MockHttpServletRequest startup = peticion("/oauth2/authorization/google", null);
+        MockHttpServletRequest startup = request("/oauth2/authorization/google", null);
         filter.doFilter(startup, response, chain);
 
-        MockHttpServletRequest round = peticion("/login/oauth2/code/google", "mobile");
+        MockHttpServletRequest round = request("/login/oauth2/code/google", "mobile");
         round.setSession(startup.getSession());
         filter.doFilter(round, response, new MockFilterChain());
 
@@ -92,7 +92,7 @@ class OAuthClientTargetFilterTest {
 
     @Test
     void alwaysLetsTheRequestThrough() throws ServletException, IOException {
-        MockHttpServletRequest request = peticion("/api/me", null);
+        MockHttpServletRequest request = request("/api/me", null);
         MockFilterChain chain = new MockFilterChain();
 
         filter.doFilter(request, response, chain);
@@ -104,7 +104,7 @@ class OAuthClientTargetFilterTest {
     void fromAndroidNoTokensAreReturnedToTheAppScheme() throws ServletException, IOException {
         // La app de Android usa el selector nativo; cualquier otra app del teléfono puede registrar nx036:// y
         // quedarse con los testigos de un flujo que ella misma abrió en el navegador.
-        MockHttpServletRequest request = peticion("/oauth2/authorization/google", "mobile");
+        MockHttpServletRequest request = request("/oauth2/authorization/google", "mobile");
         request.addHeader("User-Agent",
                 "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 Chrome/140 Mobile");
 
@@ -115,7 +115,7 @@ class OAuthClientTargetFilterTest {
 
     @Test
     void fromIphoneTheAppWebSignInStillWorks() throws ServletException, IOException {
-        MockHttpServletRequest request = peticion("/oauth2/authorization/google", "mobile");
+        MockHttpServletRequest request = request("/oauth2/authorization/google", "mobile");
         request.addHeader("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Safari/604.1");
 
         filter.doFilter(request, response, chain);

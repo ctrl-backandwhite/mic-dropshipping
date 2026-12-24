@@ -122,7 +122,7 @@ public final class BulkProductStructure {
             // una reimportación posterior. Estable de verdad: sale de la FIRMA de sus opciones, no de su
             // posición en la lista, porque el orden cambia entre un export y el siguiente y un
             // identificador por posición escribía los datos de una variante en otra.
-            String sku = has(v.getSku()) ? v.getSku() : generado(externalId, v, index, usedOnes);
+            String sku = has(v.getSku()) ? v.getSku() : generated(externalId, v, index, usedOnes);
             usedOnes.add(sku);
             variants.add(new IngestVariant(sku, sku, title, v.getPrice() != null ? v.getPrice() : fallbackPrice,
                     v.getStock() != null ? v.getStock() : 0, v.getImageUrl(),
@@ -136,7 +136,7 @@ public final class BulkProductStructure {
      * Identificador de una variante sin SKU. Con opciones, el de su firma; sin ellas, o si la firma ya la
      * usa otra variante de la misma fila, el de su posición (el único dato que queda para distinguirla).
      */
-    private static String generado(String externalId, BulkVariant v, int index, Set<String> usedOnes) {
+    private static String generated(String externalId, BulkVariant v, int index, Set<String> usedOnes) {
         String signature = VariantSignature.de(v.getOptionValues());
         if (!signature.isEmpty()) {
             String bySignature = externalId + "-" + VariantSignature.shortIdentifier(signature);

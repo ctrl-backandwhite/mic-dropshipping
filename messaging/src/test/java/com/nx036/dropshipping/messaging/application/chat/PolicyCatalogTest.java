@@ -21,7 +21,7 @@ class PolicyCatalogTest {
     @Test
     @DisplayName("Hay hechos publicados: el asistente puede responder sobre condiciones")
     void thereAreFacts() {
-        assertFalse(catalog.vacio());
+        assertFalse(catalog.empty());
     }
 
     @Test

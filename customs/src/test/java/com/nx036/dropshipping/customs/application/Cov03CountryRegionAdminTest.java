@@ -44,8 +44,8 @@ class Cov03CountryRegionAdminTest {
     @InjectMocks
     CountryTaxService service;
 
-    private static CountryRegionEntity region(String pais, String codigo, Integer bps, boolean active) {
-        return CountryRegionEntity.builder().countryCode(pais).regionCode(codigo).regionName(codigo).rateBps(bps)
+    private static CountryRegionEntity region(String country, String codeText, Integer bps, boolean active) {
+        return CountryRegionEntity.builder().countryCode(country).regionCode(codeText).regionName(codeText).rateBps(bps)
                 .active(active).build();
     }
 

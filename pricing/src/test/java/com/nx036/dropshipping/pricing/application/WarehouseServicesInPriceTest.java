@@ -54,7 +54,7 @@ class WarehouseServicesInPriceTest {
         lenient().when(currencyService.symbolOf(anyString())).thenReturn("$");
         lenient().when(currencyService.formatDisplay(any(), any()))
                 .thenAnswer(i -> i.getArgument(0) == null ? null : ((BigDecimal) i.getArgument(0)).toPlainString());
-        rebuild(new Amounts(BigDecimal.ZERO, BigDecimal.ZERO), sinRebaja());
+        rebuild(new Amounts(BigDecimal.ZERO, BigDecimal.ZERO), withoutDiscount());
     }
 
     private void rebuild(Amounts global, PromotionService discount) {
@@ -69,7 +69,7 @@ class WarehouseServicesInPriceTest {
         pricingService = new PricingService(currencyService, promotions, marginService, customs, warehouse);
     }
 
-    private static PromotionService sinRebaja() {
+    private static PromotionService withoutDiscount() {
         PromotionService p = mock(PromotionService.class);
         lenient().when(p.applyAutomatic(any(), any(), any()))
                 .thenAnswer(i -> PromotionService.Discounted.none(i.getArgument(1)));
@@ -79,62 +79,61 @@ class WarehouseServicesInPriceTest {
     @Test
     @DisplayName("con los dos a cero el precio es idéntico al de antes del cambio")
     void withZeroNothingMoves() {
-        PricedAmount price = pricingService.priceFor(producto("10.00", null, null));
+        PricedAmount price = pricingService.priceFor(product("10.00", null, null));
 
         // 10 de coste + 5 de margen interno (50 %). Si cambia, se rompió el «idéntico con cero» del contrato.
         assertThat(price.displayAmount()).isEqualByComparingTo("15.00");
         assertThat(price.retailUsd()).isEqualByComparingTo("15.00");
-        assertThat(price.etiquetadoFormatted()).isEqualTo("0.00");
-        assertThat(price.reempaquetadoFormatted()).isEqualTo("0.00");
+        assertThat(price.labelingFormatted()).isEqualTo("0.00");
+        assertThat(price.repackagingFormatted()).isEqualTo("0.00");
     }
 
     @Test
     @DisplayName("un servicio sin fila global (nulo) cuenta como cero y no revienta")
     void nullGlobalIsZero() {
-        rebuild(null, sinRebaja());
+        rebuild(null, withoutDiscount());
 
-        assertThat(pricingService.priceFor(producto("10.00", null, null)).displayAmount())
-                .isEqualByComparingTo("15.00");
+        assertThat(pricingService.priceFor(product("10.00", null, null)).displayAmount()).isEqualByComparingTo("15.00");
     }
 
     @Test
     @DisplayName("el global se suma por unidad en el total cobrado")
     void theGlobalOneIsAdded() {
-        rebuild(new Amounts(new BigDecimal("2"), new BigDecimal("0.5")), sinRebaja());
+        rebuild(new Amounts(new BigDecimal("2"), new BigDecimal("0.5")), withoutDiscount());
 
-        PricedAmount price = pricingService.priceFor(producto("10.00", null, null));
+        PricedAmount price = pricingService.priceFor(product("10.00", null, null));
 
         assertThat(price.displayAmount()).isEqualByComparingTo("17.50");
         assertThat(price.retailUsd()).isEqualByComparingTo("17.50");
-        assertThat(price.etiquetadoFormatted()).isEqualTo("2.00");
-        assertThat(price.reempaquetadoFormatted()).isEqualTo("0.50");
+        assertThat(price.labelingFormatted()).isEqualTo("2.00");
+        assertThat(price.repackagingFormatted()).isEqualTo("0.50");
     }
 
     @Test
     @DisplayName("el valor del producto manda sobre el global, también cuando es cero")
     void theProductOneWins() {
-        rebuild(new Amounts(new BigDecimal("2"), new BigDecimal("0.5")), sinRebaja());
+        rebuild(new Amounts(new BigDecimal("2"), new BigDecimal("0.5")), withoutDiscount());
 
         // Etiquetado propio 1,5; reempaquetado propio 0 (un cero escrito NO hereda, que sería 0,5).
-        PricedAmount price = pricingService.priceFor(producto("10.00", new BigDecimal("1.5"), BigDecimal.ZERO));
+        PricedAmount price = pricingService.priceFor(product("10.00", new BigDecimal("1.5"), BigDecimal.ZERO));
 
         assertThat(price.displayAmount()).isEqualByComparingTo("16.50");
-        assertThat(price.etiquetadoFormatted()).isEqualTo("1.50");
-        assertThat(price.reempaquetadoFormatted()).isEqualTo("0.00");
+        assertThat(price.labelingFormatted()).isEqualTo("1.50");
+        assertThat(price.repackagingFormatted()).isEqualTo("0.00");
     }
 
     @Test
     @DisplayName("el tramo de cantidad no los escala: se suman igual aunque el coste baje a la mitad")
     void theTierDoesNotScaleThem() {
-        rebuild(new Amounts(new BigDecimal("2"), new BigDecimal("0.5")), sinRebaja());
-        ProductEntity p = producto("10.00", null, null);
+        rebuild(new Amounts(new BigDecimal("2"), new BigDecimal("0.5")), withoutDiscount());
+        ProductEntity p = product("10.00", null, null);
 
         // Un tramo que cobra la mitad: coste 5, margen interno 2,5 → 7,5 y los 2,5 de servicios ENTEROS.
         PricedAmount tier = pricingService.priceForSupplierAmount(p, null, new BigDecimal("5.00"), null);
 
         assertThat(tier.displayAmount()).isEqualByComparingTo("10.00");
-        assertThat(tier.etiquetadoFormatted()).isEqualTo("2.00");
-        assertThat(tier.reempaquetadoFormatted()).isEqualTo("0.50");
+        assertThat(tier.labelingFormatted()).isEqualTo("2.00");
+        assertThat(tier.repackagingFormatted()).isEqualTo("0.50");
     }
 
     @Test
@@ -148,10 +147,10 @@ class WarehouseServicesInPriceTest {
                     new BigDecimal("100"));
         });
         CustomsValuationService customs = mock(CustomsValuationService.class);
-        PricingService withFactor = new PricingService(currencyService, sinRebaja(), withMargin, customs,
+        PricingService withFactor = new PricingService(currencyService, withoutDiscount(), withMargin, customs,
                 warehouseWith(new Amounts(new BigDecimal("2"), new BigDecimal("0.5"))));
 
-        PricedAmount price = withFactor.priceFor(producto("10.00", null, null));
+        PricedAmount price = withFactor.priceFor(product("10.00", null, null));
 
         // base 20 + margen interno 5 × 2 = 10 → 30; más 2,5 de servicios SIN doblar (no 35).
         assertThat(price.displayAmount()).isEqualByComparingTo("32.50");
@@ -170,7 +169,7 @@ class WarehouseServicesInPriceTest {
         });
         rebuild(new Amounts(new BigDecimal("2"), new BigDecimal("0.5")), half);
 
-        PricedAmount price = pricingService.priceFor(producto("10.00", null, null));
+        PricedAmount price = pricingService.priceFor(product("10.00", null, null));
 
         ArgumentCaptor<BigDecimal> floor = ArgumentCaptor.forClass(BigDecimal.class);
         verify(half).applyAutomatic(any(), any(), floor.capture());
@@ -183,9 +182,9 @@ class WarehouseServicesInPriceTest {
     @Test
     @DisplayName("la ganancia los descuenta: lo cobrado menos coste, porte y servicios")
     void theProfitDeductsThem() {
-        rebuild(new Amounts(new BigDecimal("2"), new BigDecimal("0.5")), sinRebaja());
+        rebuild(new Amounts(new BigDecimal("2"), new BigDecimal("0.5")), withoutDiscount());
 
-        PricedAmount price = pricingService.priceFor(producto("10.00", null, null));
+        PricedAmount price = pricingService.priceFor(product("10.00", null, null));
 
         // 17,5 cobrado − 10 de coste − 0 de porte − 2,5 de servicios = 5 (el margen interno).
         assertThat(price.profitFormatted()).isEqualTo("5.00");
@@ -200,8 +199,8 @@ class WarehouseServicesInPriceTest {
         when(currencyService.usdToDisplay(any())).thenAnswer(i -> i.getArgument(0) == null
                 ? null
                 : ((BigDecimal) i.getArgument(0)).multiply(new BigDecimal("0.9213")).setScale(2, RoundingMode.HALF_UP));
-        rebuild(new Amounts(new BigDecimal("0.3333"), new BigDecimal("1.7777")), sinRebaja());
-        ProductEntity p = producto("37.37", null, null);
+        rebuild(new Amounts(new BigDecimal("0.3333"), new BigDecimal("1.7777")), withoutDiscount());
+        ProductEntity p = product("37.37", null, null);
         p.setShippingCny(new BigDecimal("6.66"));
         p.setSurchargePct(new BigDecimal("12.345"));
         p.setShippingUserCny(new BigDecimal("1.11"));
@@ -209,16 +208,16 @@ class WarehouseServicesInPriceTest {
         PricedAmount price = pricingService.priceFor(p);
 
         BigDecimal sum = BigDecimal.ZERO;
-        for (String linea : List.of(price.baseFormatted(), price.internalMarginFormatted(), price.shippingFormatted(),
+        for (String line : List.of(price.baseFormatted(), price.internalMarginFormatted(), price.shippingFormatted(),
                 price.surchargeFormatted(), price.profitMarginFormatted(), price.shippingUserFormatted(),
-                price.dutyUserFormatted(), price.etiquetadoFormatted(), price.reempaquetadoFormatted())) {
-            sum = sum.add(new BigDecimal(linea));
+                price.dutyUserFormatted(), price.labelingFormatted(), price.repackagingFormatted())) {
+            sum = sum.add(new BigDecimal(line));
         }
         assertThat(sum.setScale(2, RoundingMode.HALF_UP))
                 .isEqualByComparingTo(new BigDecimal(price.displayFormatted()));
         // Y cada servicio es una línea de verdad, no cero.
-        assertThat(new BigDecimal(price.etiquetadoFormatted())).isPositive();
-        assertThat(new BigDecimal(price.reempaquetadoFormatted())).isPositive();
+        assertThat(new BigDecimal(price.labelingFormatted())).isPositive();
+        assertThat(new BigDecimal(price.repackagingFormatted())).isPositive();
     }
 
     private WarehouseServiceSettingService warehouseWith(Amounts amounts) {
@@ -227,7 +226,7 @@ class WarehouseServicesInPriceTest {
         return s;
     }
 
-    private static ProductEntity producto(String coste, BigDecimal labelling, BigDecimal repacking) {
+    private static ProductEntity product(String coste, BigDecimal labelling, BigDecimal repacking) {
         BigDecimal price = new BigDecimal(coste);
         ProductEntity p = ProductEntity.builder().source("1688").externalId("X").basePrice(price).currency("CNY")
                 .internalMarginPct(new BigDecimal("50")).surchargePct(BigDecimal.ZERO).build();

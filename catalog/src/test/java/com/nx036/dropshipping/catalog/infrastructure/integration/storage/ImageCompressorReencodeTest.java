@@ -41,7 +41,7 @@ class ImageCompressorReencodeTest {
         assertThat(TestPhotos.contains(withExif, "Exif")).isTrue();
         assertThat(withExif.length).isLessThan(120_000);
 
-        ImageCompressor.CompressedImage output = compressor.recodificar(withExif);
+        ImageCompressor.CompressedImage output = compressor.reencode(withExif);
 
         assertThat(output.kind()).isEqualTo("webp");
         assertThat(output.contentType()).isEqualTo("image/webp");
@@ -57,7 +57,7 @@ class ImageCompressorReencodeTest {
         // 200x100, rojo a la izquierda y azul a la derecha, marcada «girar 90° a la derecha» (6).
         byte[] photo = TestPhotos.jpegWithExifAndGps(200, 100, 6);
 
-        ImageCompressor.CompressedImage output = compressor.recodificar(photo);
+        ImageCompressor.CompressedImage output = compressor.reencode(photo);
 
         // Girada: 100 de ancho por 200 de alto, y el rojo —que estaba a la izquierda— queda ARRIBA.
         assertThat(output.width()).isEqualTo(100);
@@ -76,11 +76,11 @@ class ImageCompressorReencodeTest {
     @Test
     @DisplayName("una foto mayor de 1600 se reduce y una pequeña NO se agranda")
     void shrinksLargeOnesAndDoesNotEnlargeSmallOnes() throws Exception {
-        ImageCompressor.CompressedImage large = compressor.recodificar(TestPhotos.jpeg(2400, 1200));
+        ImageCompressor.CompressedImage large = compressor.reencode(TestPhotos.jpeg(2400, 1200));
         assertThat(large.width()).isEqualTo(1600);
         assertThat(large.alto()).isEqualTo(800);
 
-        ImageCompressor.CompressedImage small = compressor.recodificar(TestPhotos.png(120, 80));
+        ImageCompressor.CompressedImage small = compressor.reencode(TestPhotos.png(120, 80));
         assertThat(small.width()).isEqualTo(120);
         assertThat(small.alto()).isEqualTo(80);
         assertThat(small.kind()).isEqualTo("webp");
@@ -97,6 +97,6 @@ class ImageCompressorReencodeTest {
     @DisplayName("lo que no se puede recodificar se rechaza: nunca se devuelve el original con metadatos")
     void ifItFailsItIsRejected() {
         byte[] broken = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0, 0, 0};
-        assertThatThrownBy(() -> compressor.recodificar(broken)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> compressor.reencode(broken)).isInstanceOf(IllegalStateException.class);
     }
 }

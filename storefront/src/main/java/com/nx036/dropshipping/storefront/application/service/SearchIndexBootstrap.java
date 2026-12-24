@@ -78,18 +78,18 @@ public class SearchIndexBootstrap {
      * no purga y es idempotente, así que sí puede correr sin cerrojo entre réplicas.
      */
     private void completeIndexIfPartial() {
-        long enElIndice = productIndexer.documentCount();
-        if (enElIndice < 0) {
+        long inIndex = productIndexer.documentCount();
+        if (inIndex < 0) {
             return;
         }
-        long enElCatalogo = productRepository.count();
-        if (enElCatalogo == 0 || enElIndice >= enElCatalogo * MIN_INDEXED_SHARE) {
+        long inCatalog = productRepository.count();
+        if (inCatalog == 0 || inIndex >= inCatalog * MIN_INDEXED_SHARE) {
             return;
         }
         log.warn(
                 "::> [SEARCH] el índice '{}' está INCOMPLETO: {} documentos para {} productos del catálogo "
                         + "— completando en segundo plano los que faltan",
-                productIndexer.indexName(), enElIndice, enElCatalogo);
+                productIndexer.indexName(), inIndex, inCatalog);
         if (!reindexRunner.tryAcquire()) {
             log.info("::> [SEARCH] índice incompleto, pero ya hay un reindexado en curso que lo repoblará");
             return;

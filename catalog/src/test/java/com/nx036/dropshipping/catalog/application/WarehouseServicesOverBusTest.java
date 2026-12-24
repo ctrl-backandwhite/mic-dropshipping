@@ -32,7 +32,7 @@ class WarehouseServicesOverBusTest {
     private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules()
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
-    private static ProductEntity producto(BigDecimal labelling, BigDecimal repacking) {
+    private static ProductEntity product(BigDecimal labelling, BigDecimal repacking) {
         ProductEntity p = ProductEntity.builder().source("1688").externalId("OFFER-9").titleZh("鞋")
                 .basePrice(new BigDecimal("10")).currency("CNY").build();
         p.setLabelingCny(labelling);
@@ -56,7 +56,7 @@ class WarehouseServicesOverBusTest {
         ProductEntity destination = new ProductEntity();
 
         BulkProductFields.applyWarehouseServices(destination,
-                travelsThroughTheBus(producto(new BigDecimal("1.5000"), BigDecimal.ZERO)), SheetOrigin.BUS);
+                travelsThroughTheBus(product(new BigDecimal("1.5000"), BigDecimal.ZERO)), SheetOrigin.BUS);
 
         assertThat(destination.getLabelingCny()).isEqualByComparingTo("1.5");
         // Un cero propio NO es «hereda»: tiene que llegar como cero.
@@ -70,7 +70,7 @@ class WarehouseServicesOverBusTest {
         destination.setLabelingCny(new BigDecimal("3"));
         destination.setRepackagingCny(new BigDecimal("4"));
 
-        BulkProductFields.applyWarehouseServices(destination, travelsThroughTheBus(producto(null, null)),
+        BulkProductFields.applyWarehouseServices(destination, travelsThroughTheBus(product(null, null)),
                 SheetOrigin.BUS);
 
         // El evento es un «así queda ahora»: si en PRE el producto volvió a heredar, en PRO también.
@@ -99,11 +99,11 @@ class WarehouseServicesOverBusTest {
     @DisplayName("un PRO con el contrato anterior ignora los campos nuevos en vez de rechazar el mensaje")
     void anOlderConsumerDoesNotRejectTheMessage() throws Exception {
         String json = MAPPER.writeValueAsString(CertifiedProduct.de(new ProductBulkExportMapper()
-                .toBulk(producto(new BigDecimal("2"), null), List.of(), List.of(), List.of(), List.of())));
-        ObjectMapper deLaVersionAnterior = new ObjectMapper().findAndRegisterModules()
+                .toBulk(product(new BigDecimal("2"), null), List.of(), List.of(), List.of(), List.of())));
+        ObjectMapper fromPreviousVersion = new ObjectMapper().findAndRegisterModules()
                 .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
-        assertThat(deLaVersionAnterior.readTree(json).at("/ficha/etiquetadoCny").decimalValue())
+        assertThat(fromPreviousVersion.readTree(json).at("/ficha/etiquetadoCny").decimalValue())
                 .isEqualByComparingTo("2");
         assertThat(MAPPER.readValue(json, CertifiedProduct.class).version()).isEqualTo(4);
     }

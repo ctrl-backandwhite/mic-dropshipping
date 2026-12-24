@@ -49,9 +49,9 @@ class PromotionAnnouncedByLanguageTest {
 
     private final NotificationUseCase useCase = mock(NotificationUseCase.class);
     private final PromotionTargetRepository targets = mock(PromotionTargetRepository.class);
-    private final CategoryRepository categorias = mock(CategoryRepository.class);
+    private final CategoryRepository categories = mock(CategoryRepository.class);
     private final PromotionAdminService admin = new PromotionAdminService(mock(PromotionRepository.class), targets,
-            categorias, useCase, mock(CrossReplicaPriceInvalidation.class));
+            categories, useCase, mock(CrossReplicaPriceInvalidation.class));
 
     @SuppressWarnings("unchecked")
     private Function<String, NoticeText> announce(PromotionEntity p) {
@@ -99,7 +99,7 @@ class PromotionAnnouncedByLanguageTest {
                 .build();
         c.getTranslations().add(CategoryTranslationEntity.builder().category(c).language("es").name("Zapatos").build());
         c.getTranslations().add(CategoryTranslationEntity.builder().category(c).language("de").name("Schuhe").build());
-        when(categorias.findById(cat)).thenReturn(Optional.of(c));
+        when(categories.findById(cat)).thenReturn(Optional.of(c));
 
         Function<String, NoticeText> text = announce(p);
 

@@ -218,12 +218,11 @@ public class CustomsDutyLinesService {
         long expandedDiscount = totalGross == 0 ? 0 : totalDiscount * expandedGross / totalGross;
         long remainingDiscount = totalDiscount - expandedDiscount;
         units = OrderDeclaredValue.netUnits(units, (int) expandedDiscount);
-        ParcelSplitter.Limits limits = limitesDe(carrier, plan != null ? plan.canalGeneral() : channelCode,
-                countryCode);
-        int maxPeso = limits.maxWeightGrams();
+        ParcelSplitter.Limits limits = limitsOf(carrier, plan != null ? plan.canalGeneral() : channelCode, countryCode);
+        int maxWeight = limits.maxWeightGrams();
         List<ParcelSplitter.Bin> bins = parcelAdjustment.apply(plan == null
                 ? ParcelSplitter.split(units, limits)
-                : SplitByClass.reparte(units, limits, limitesDe(carrier, plan.canalBateria(), countryCode)));
+                : SplitByClass.allocate(units, limits, limitsOf(carrier, plan.canalBateria(), countryCode)));
 
         List<DutyParcel> parcels = new ArrayList<>(bins.size());
         for (ParcelSplitter.Bin bin : bins) {
@@ -235,12 +234,12 @@ public class CustomsDutyLinesService {
         // Se para al pasar el tope de bultos por pedido: por encima la cotización ya no se hace y el pedido no se
         // puede comprar, así que contar más bultos solo serviría para llenar la memoria.
         int tope = FulfillmentRouter.MAX_PARCELS_PER_ORDER + 1;
-        for (int i = 0; i < lines.size() && maxPeso > 0 && parcels.size() < tope; i++) {
+        for (int i = 0; i < lines.size() && maxWeight > 0 && parcels.size() < tope; i++) {
             Line l = lines.get(i);
-            int peso = l.unitWeightGrams() > 0 ? l.unitWeightGrams() : 500;
-            int byParcel = Math.max(1, maxPeso / peso);
-            for (int quedan = unexpanded[i]; quedan > 0 && parcels.size() < tope; quedan -= byParcel) {
-                int enEste = Math.min(quedan, byParcel);
+            int measuredWeight = l.unitWeightGrams() > 0 ? l.unitWeightGrams() : 500;
+            int byParcel = Math.max(1, maxWeight / measuredWeight);
+            for (int remaining = unexpanded[i]; remaining > 0 && parcels.size() < tope; remaining -= byParcel) {
+                int enEste = Math.min(remaining, byParcel);
                 long gross = (long) enEste * Math.max(0, l.unitPriceCents());
                 long discounted = remainingGross == 0 ? 0 : remainingDiscount * gross / remainingGross;
                 parcels.add(new DutyParcel((int) (gross - discounted), 1));
@@ -271,13 +270,13 @@ public class CustomsDutyLinesService {
      * no describe a ninguna línea contratada, y partir con él por un canal que nadie ha medido cambiaría los
      * bultos de pedidos que hoy salen bien (el {@code BPA} del sandbox no lo aplica).
      */
-    private ParcelSplitter.Limits limitesDe(String carrier, String channelCode, String countryCode) {
+    private ParcelSplitter.Limits limitsOf(String carrier, String channelCode, String countryCode) {
         if (channelLimits == null) {
             return new ParcelSplitter.Limits(maxParcelWeightGrams, maxParcelValueCents, maxParcelUnits);
         }
-        ChannelLimit limite = channelLimits.resolve(carrier, channelCode, countryCode);
-        return new ParcelSplitter.Limits(limite.maxWeightGrams(), maxParcelValueCents, maxParcelUnits)
-                .withDivisor(limite.splitDivisor());
+        ChannelLimit limit = channelLimits.resolve(carrier, channelCode, countryCode);
+        return new ParcelSplitter.Limits(limit.maxWeightGrams(), maxParcelValueCents, maxParcelUnits)
+                .withDivisor(limit.splitDivisor());
     }
 
     /** Partidas distintas dentro de un bulto: las clasificaciones que de verdad viajan en ÉL, no en el pedido. */

@@ -65,7 +65,7 @@ public class WebSessionService {
      * Abre una sesión y devuelve su identificador, que solo existe en la cookie. Cierra la que hubiera antes en ese
      * mismo navegador: el identificador es NUEVO en cada entrada, así que uno plantado de antemano no sirve de nada.
      */
-    public String abre(UUID userId, UUID device, UserTokenService.Tokens tokens) {
+    public String open(UUID userId, UUID device, UserTokenService.Tokens tokens) {
         byte[] random = new byte[32];
         randomSource.nextBytes(random);
         String id = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
@@ -90,23 +90,23 @@ public class WebSessionService {
         }
         String hash = hash(id);
         Instant now = Instant.now();
-        WebSessionEntity sesion = repository.findById(hash).orElse(null);
-        if (sesion == null || !viva(sesion, now)) {
+        WebSessionEntity session = repository.findById(hash).orElse(null);
+        if (session == null || !viva(session, now)) {
             return Optional.empty();
         }
         // Un «cierra todo» dado desde otro sitio (contraseña, rol, reuso de un refresco de la app) vale también aquí.
-        if (!revocationService.isStillValid(sesion.getUserId().toString(),
-                sesion.getAccessIssuedAt().getEpochSecond())) {
-            repository.cierra(hash, now);
+        if (!revocationService.isStillValid(session.getUserId().toString(),
+                session.getAccessIssuedAt().getEpochSecond())) {
+            repository.close(hash, now);
             return Optional.empty();
         }
-        if (expires(sesion, now)) {
-            return renueva(hash);
+        if (expires(session, now)) {
+            return renew(hash);
         }
-        if (sesion.getLastUsedAt().isBefore(now.minus(RECORD_USE_EVERY))) {
-            repository.anotaUso(hash, now);
+        if (session.getLastUsedAt().isBefore(now.minus(RECORD_USE_EVERY))) {
+            repository.recordUse(hash, now);
         }
-        return descifra(sesion);
+        return decrypt(session);
     }
 
     /*-
@@ -117,37 +117,37 @@ public class WebSessionService {
      * sale nunca de aquí, y si la transacción fallara después de consumirlo, el siguiente intento parecería un robo y
      * cerraría todas las sesiones de la persona, también la del móvil.
      */
-    private Optional<String> renueva(String hash) {
+    private Optional<String> renew(String hash) {
         return new TransactionTemplate(transactionManager).execute(status -> {
             Instant now = Instant.now();
-            WebSessionEntity sesion = repository.bloquea(hash).orElse(null);
-            if (sesion == null || !viva(sesion, now)) {
+            WebSessionEntity session = repository.lock(hash).orElse(null);
+            if (session == null || !viva(session, now)) {
                 return Optional.empty();
             }
-            if (!expires(sesion, now)) {
-                return descifra(sesion);
+            if (!expires(session, now)) {
+                return decrypt(session);
             }
             User user;
             try {
-                userTokenService.validate(crypto.decryptCiphertext(sesion.getRefreshToken()));
-                user = userUseCase.findById(sesion.getUserId());
+                userTokenService.validate(crypto.decryptCiphertext(session.getRefreshToken()));
+                user = userUseCase.findById(session.getUserId());
             } catch (BadCredentialsException | TokenCryptoService.CryptoException e) {
-                log.info("::> [SESION WEB] No se renueva la de {}: {}", sesion.getUserId(), e.getMessage());
-                sesion.setClosedAt(now);
+                log.info("::> [SESION WEB] No se renueva la de {}: {}", session.getUserId(), e.getMessage());
+                session.setClosedAt(now);
                 return Optional.empty();
             }
             if (!user.isOperational(now)) {
-                sesion.setClosedAt(now);
+                session.setClosedAt(now);
                 return Optional.empty();
             }
             // El rol sale de la ficha y no del testigo viejo: aquí es donde un cambio de rol se hace efectivo.
             UserTokenService.Tokens newOnes = userTokenService.issue(user.getId(), user.getEmail(),
-                    user.getRole().name(), Set.of(user.getRole().authority()), sesion.getDeviceSessionId());
-            sesion.setAccessToken(crypto.encrypt(newOnes.accessToken()));
-            sesion.setRefreshToken(crypto.encrypt(newOnes.refreshToken()));
-            sesion.setAccessIssuedAt(now);
-            sesion.setAccessExpiresAt(now.plusSeconds(newOnes.expiresInSeconds()));
-            sesion.setLastUsedAt(now);
+                    user.getRole().name(), Set.of(user.getRole().authority()), session.getDeviceSessionId());
+            session.setAccessToken(crypto.encrypt(newOnes.accessToken()));
+            session.setRefreshToken(crypto.encrypt(newOnes.refreshToken()));
+            session.setAccessIssuedAt(now);
+            session.setAccessExpiresAt(now.plusSeconds(newOnes.expiresInSeconds()));
+            session.setLastUsedAt(now);
             return Optional.of(newOnes.accessToken());
         });
     }
@@ -172,11 +172,11 @@ public class WebSessionService {
     }
 
     /** Si la clave maestra ya no abre la fila, no hay sesión: se vuelve a entrar, no se devuelve un error. */
-    private Optional<String> descifra(WebSessionEntity sesion) {
+    private Optional<String> decrypt(WebSessionEntity session) {
         try {
-            return Optional.of(crypto.decryptCiphertext(sesion.getAccessToken()));
+            return Optional.of(crypto.decryptCiphertext(session.getAccessToken()));
         } catch (TokenCryptoService.CryptoException e) {
-            log.warn("::> [SESION WEB] Ninguna clave abre la sesión de {}", sesion.getUserId());
+            log.warn("::> [SESION WEB] Ninguna clave abre la sesión de {}", session.getUserId());
             return Optional.empty();
         }
     }

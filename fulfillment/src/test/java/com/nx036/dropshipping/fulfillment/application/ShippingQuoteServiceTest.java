@@ -216,7 +216,7 @@ class ShippingQuoteServiceTest {
                 .widthMm(200).heightMm(110).build();
     }
 
-    private static ProductEntity reloj() {
+    private static ProductEntity clock() {
         return ProductEntity.builder().hsCode("910211").batteryType("BUTTON_CELL").packageWeightGrams(60).lengthMm(120)
                 .widthMm(100).heightMm(80).build();
     }
@@ -229,7 +229,7 @@ class ShippingQuoteServiceTest {
         UUID bagId = UUID.randomUUID();
         UUID watchId = UUID.randomUUID();
         when(productRepository.findById(bagId)).thenReturn(Optional.of(bag()));
-        when(productRepository.findById(watchId)).thenReturn(Optional.of(reloj()));
+        when(productRepository.findById(watchId)).thenReturn(Optional.of(clock()));
         org.mockito.ArgumentCaptor<com.nx036.dropshipping.shipping.application.service.ParcelAggregator.ByClass> byClass = org.mockito.ArgumentCaptor
                 .forClass(com.nx036.dropshipping.shipping.application.service.ParcelAggregator.ByClass.class);
         when(router.quoteMixed(eq("ES"), parcelsCaptor.capture(), byClass.capture(), anyList())).thenReturn(okQuote());
@@ -240,9 +240,9 @@ class ShippingQuoteServiceTest {
         // Junto: con el volumétrico a 8000 los dos bolsos y los dos relojes ya no caben en uno.
         assertThat(parcelsCaptor.getValue()).hasSize(2);
         assertThat(byClass.getValue().generales()).hasSize(1);
-        assertThat(byClass.getValue().baterias()).hasSize(1);
+        assertThat(byClass.getValue().batteries()).hasSize(1);
         assertThat(byClass.getValue().generales().get(0).withBattery()).isFalse();
-        assertThat(byClass.getValue().baterias().get(0).withBattery()).isTrue();
+        assertThat(byClass.getValue().batteries().get(0).withBattery()).isTrue();
         org.mockito.Mockito.verify(router, org.mockito.Mockito.never()).quoteAllParcels(any(), anyList(), anyList());
     }
 
@@ -262,12 +262,12 @@ class ShippingQuoteServiceTest {
         UUID bagId = UUID.randomUUID();
         UUID watchId = UUID.randomUUID();
         when(productRepository.findById(bagId)).thenReturn(Optional.of(bag()));
-        when(productRepository.findById(watchId)).thenReturn(Optional.of(reloj()));
-        List<ShippingQuoteService.Line> lineas = List.of(new ShippingQuoteService.Line(watchId, null, 1),
+        when(productRepository.findById(watchId)).thenReturn(Optional.of(clock()));
+        List<ShippingQuoteService.Line> lines = List.of(new ShippingQuoteService.Line(watchId, null, 1),
                 new ShippingQuoteService.Line(bagId, null, 1));
 
-        List<ParcelSpec> split = service.parcelsOf(lineas, true);
-        List<ParcelSpec> jointOnes = service.parcelsOf(lineas, false);
+        List<ParcelSpec> split = service.parcelsOf(lines, true);
+        List<ParcelSpec> jointOnes = service.parcelsOf(lines, false);
 
         assertThat(split).extracting(ParcelSpec::withBattery).containsExactly(false, true);
         assertThat(jointOnes).hasSize(1);
@@ -278,7 +278,7 @@ class ShippingQuoteServiceTest {
         UUID bagId = UUID.randomUUID();
         UUID watchId = UUID.randomUUID();
         when(productRepository.findById(bagId)).thenReturn(Optional.of(bag()));
-        when(productRepository.findById(watchId)).thenReturn(Optional.of(reloj()));
+        when(productRepository.findById(watchId)).thenReturn(Optional.of(clock()));
         org.springframework.test.util.ReflectionTestUtils.setField(service, "divisorVolumetrico", 0);
 
         List<ParcelSpec> jointOnes = service.parcelsOf(
@@ -298,7 +298,7 @@ class ShippingQuoteServiceTest {
         b.setId(UUID.randomUUID());
         ProductEntity bagA = bag();
         bagA.setSupplier(a);
-        ProductEntity watchA = reloj();
+        ProductEntity watchA = clock();
         watchA.setSupplier(a);
         ProductEntity bagB = bag();
         bagB.setSupplier(b);

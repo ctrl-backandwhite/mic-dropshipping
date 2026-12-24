@@ -80,7 +80,7 @@ public class TotpService {
     /** Disable 2FA after re-checking the user's account password. */
     @Transactional(noRollbackFor = BusinessException.class)
     public void disableWithPassword(UUID userId, String rawPassword) {
-        reauthentication.exigeContrasena(userId, rawPassword);
+        reauthentication.requirePassword(userId, rawPassword);
         deleteSecret(userId);
     }
 
@@ -211,7 +211,7 @@ public class TotpService {
     @Transactional(noRollbackFor = BusinessException.class)
     public List<String> regenerateBackupCodes(UUID userId, String password, String otp) {
         // verifyOtp se llama dentro de esta misma transacción: también impide repetir el código.
-        reauthentication.exigeContrasenaUOtp(userId, password, otp, () -> verifyOtp(userId, otp));
+        reauthentication.requirePasswordOrOtp(userId, password, otp, () -> verifyOtp(userId, otp));
         TotpSecretEntity rec = repo.findById(userId)
                 .orElseThrow(() -> new NotFoundException(IdentityErrorCode.TWO_FACTOR_NOT_ENABLED));
         if (!rec.isEnabled())

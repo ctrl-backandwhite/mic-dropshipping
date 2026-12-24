@@ -135,12 +135,12 @@ public class EuComplianceService {
         e.setEnabled(data.enabled());
         e.setName(trim(data.name()));
         e.setAddressLine(trim(data.addressLine()));
-        e.setPostalCode(trimNulable(data.postalCode()));
+        e.setPostalCode(trimNullable(data.postalCode()));
         e.setCity(trim(data.city()));
-        e.setRegion(trimNulable(data.region()));
+        e.setRegion(trimNullable(data.region()));
         e.setCountry(data.country() == null ? null : data.country().trim().toUpperCase());
         e.setEmail(data.email() == null ? null : data.email().trim().toLowerCase());
-        e.setPhone(trimNulable(data.phone()));
+        e.setPhone(trimNullable(data.phone()));
         e.setRole(EuOperatorRole.from(data.role()).name());
         e.setUpdatedAt(Instant.now());
         e.setUpdatedBy(actor);
@@ -181,14 +181,14 @@ public class EuComplianceService {
     @Transactional
     public SafetyWarningView upsertWarning(UUID categoryId, String code, Integer position, Boolean active,
             Map<String, String> texts, String actor) {
-        String codigo = code == null ? "" : code.trim().toUpperCase();
+        String codeText = code == null ? "" : code.trim().toUpperCase();
         Instant now = Instant.now();
         CategorySafetyWarningEntity w = warningRepository.findByCategoryIdOrderByPositionAsc(categoryId).stream()
-                .filter(x -> codigo.equalsIgnoreCase(x.getCode())).findFirst().orElseGet(() -> {
+                .filter(x -> codeText.equalsIgnoreCase(x.getCode())).findFirst().orElseGet(() -> {
                     CategorySafetyWarningEntity newOne = new CategorySafetyWarningEntity();
                     newOne.setId(UUID.randomUUID());
                     newOne.setCategoryId(categoryId);
-                    newOne.setCode(codigo);
+                    newOne.setCode(codeText);
                     newOne.setCreatedAt(now);
                     newOne.setCreatedBy(actor);
                     return newOne;
@@ -245,7 +245,7 @@ public class EuComplianceService {
         return s == null ? null : s.trim();
     }
 
-    private static String trimNulable(String s) {
+    private static String trimNullable(String s) {
         String t = trim(s);
         return t == null || t.isEmpty() ? null : t;
     }

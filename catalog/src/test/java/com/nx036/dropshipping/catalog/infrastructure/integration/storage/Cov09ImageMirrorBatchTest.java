@@ -285,7 +285,7 @@ class Cov09ImageMirrorBatchTest {
 
         service.mirrorProductsAsync(ids);
 
-        verify(requests).encarga(ids);
+        verify(requests).request(ids);
         verifyNoInteractions(imageRepository, variantRepository, variantValueRepository);
     }
 

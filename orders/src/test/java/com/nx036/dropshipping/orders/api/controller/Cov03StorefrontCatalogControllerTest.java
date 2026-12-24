@@ -182,7 +182,7 @@ class Cov03StorefrontCatalogControllerTest {
 
     /* ============================ ayudantes ============================ */
 
-    private static ProductEntity producto() {
+    private static ProductEntity product() {
         ProductEntity p = new ProductEntity();
         p.setId(UUID.randomUUID());
         p.setStatus(ProductStatus.ACTIVE);
@@ -191,14 +191,14 @@ class Cov03StorefrontCatalogControllerTest {
         return p;
     }
 
-    private static SupplierEntity proveedor() {
+    private static SupplierEntity supplier() {
         SupplierEntity s = new SupplierEntity();
         s.setId(UUID.randomUUID());
         s.setName("Shenzhen Co.");
         return s;
     }
 
-    private static ShippingRateEntity tarifa(SupplierEntity s, int baseCents, int perKgCents, Integer minGrams,
+    private static ShippingRateEntity rate(SupplierEntity s, int baseCents, int perKgCents, Integer minGrams,
             Integer maxGrams) {
         return ShippingRateEntity.builder().id(UUID.randomUUID()).supplier(s).countryCode("ES").method("STANDARD")
                 .carrier("YunExpress").transitDaysMin(7).transitDaysMax(15).baseCents(baseCents).perKgCents(perKgCents)
@@ -211,7 +211,7 @@ class Cov03StorefrontCatalogControllerTest {
      * leen solos. El canónico en dólares no puede faltar: es la base del importe de línea, que se
      * multiplica en dólares y se convierte al final.
      */
-    private static PricedAmount precio(BigDecimal display) {
+    private static PricedAmount price(BigDecimal display) {
         return new PricedAmount(null, display, display, "EUR", "€", null, null, null, null, null, null, null, null,
                 null);
     }
@@ -259,11 +259,11 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void aNonTwoLetterCountryGivesAnEmptyPageWithoutQueryOrCache() {
-        var pagina = controller.list(0, 20, "es", null, null, null, null, null, null, null, null, null, null, null,
+        var currentPage = controller.list(0, 20, "es", null, null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, "ESP' OR 1=1");
 
-        assertThat(pagina.items()).isEmpty();
-        assertThat(pagina.totalElements()).isZero();
+        assertThat(currentPage.items()).isEmpty();
+        assertThat(currentPage.totalElements()).isZero();
         org.mockito.Mockito.verifyNoInteractions(storefrontRead);
     }
 
@@ -310,7 +310,7 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void ifTheOfferIsAlreadyInTheCatalogTheExistingProductIsReturned() {
-        ProductEntity p = producto();
+        ProductEntity p = product();
         ProductSummaryView view = summary(p.getId());
         when(productRepository.findBySourceAndExternalId("1688", "OFFER-77")).thenReturn(Optional.of(p));
         when(productMapper.toSummary(p, "es")).thenReturn(view);
@@ -336,11 +336,11 @@ class Cov03StorefrontCatalogControllerTest {
     void theCartIsQuotedAtCurrentPriceAndSubtotalIsTheSumOfLines() {
         // El carrito del navegador congela el precio al añadir; el checkout re-cotiza aquí para que lo
         // mostrado sea EXACTAMENTE lo cobrado.
-        ProductEntity p = producto();
+        ProductEntity p = product();
         when(pricingService.displayCurrencyCode()).thenReturn("EUR");
         when(pricingService.displayCurrencySymbol()).thenReturn("€");
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
-        when(pricingService.priceFor(eq(p), isNull(), anyInt(), any())).thenReturn(precio(new BigDecimal("12.50")));
+        when(pricingService.priceFor(eq(p), isNull(), anyInt(), any())).thenReturn(price(new BigDecimal("12.50")));
         when(currencyService.formatDisplay(any(), eq("EUR"))).thenAnswer(inv -> inv.getArgument(0) + " €");
 
         CartQuoteOut out = controller.cartQuote(List.of(new CartQuoteItemIn(p.getId(), null, 3)));
@@ -369,12 +369,12 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void aLineOfAWithdrawnProductIsDroppedWithoutBreakingTheQuote() {
-        ProductEntity live = producto();
+        ProductEntity live = product();
         UUID deleted = UUID.randomUUID();
         when(pricingService.displayCurrencyCode()).thenReturn("EUR");
         when(productRepository.findById(live.getId())).thenReturn(Optional.of(live));
         when(productRepository.findById(deleted)).thenReturn(Optional.empty());
-        when(pricingService.priceFor(eq(live), isNull(), anyInt(), any())).thenReturn(precio(new BigDecimal("10.00")));
+        when(pricingService.priceFor(eq(live), isNull(), anyInt(), any())).thenReturn(price(new BigDecimal("10.00")));
 
         CartQuoteOut out = controller
                 .cartQuote(List.of(new CartQuoteItemIn(deleted, null, 1), new CartQuoteItemIn(live.getId(), null, 1)));
@@ -385,10 +385,10 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void aProductWithoutPriceIsNotQuotedInsteadOfChargedAtZero() {
-        ProductEntity p = producto();
+        ProductEntity p = product();
         when(pricingService.displayCurrencyCode()).thenReturn("EUR");
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
-        when(pricingService.priceFor(eq(p), isNull(), anyInt(), any())).thenReturn(precio(null));
+        when(pricingService.priceFor(eq(p), isNull(), anyInt(), any())).thenReturn(price(null));
 
         CartQuoteOut out = controller.cartQuote(List.of(new CartQuoteItemIn(p.getId(), null, 2)));
 
@@ -398,10 +398,10 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void aNonPositiveQuantityIsQuotedAsOneUnitNeverAsACredit() {
-        ProductEntity p = producto();
+        ProductEntity p = product();
         when(pricingService.displayCurrencyCode()).thenReturn("EUR");
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
-        when(pricingService.priceFor(eq(p), isNull(), anyInt(), any())).thenReturn(precio(new BigDecimal("9.00")));
+        when(pricingService.priceFor(eq(p), isNull(), anyInt(), any())).thenReturn(price(new BigDecimal("9.00")));
 
         CartQuoteOut out = controller.cartQuote(List.of(new CartQuoteItemIn(p.getId(), null, -5)));
 
@@ -419,13 +419,13 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void aLineWithVariantIsQuotedAtThatVariantPrice() {
-        ProductEntity p = producto();
+        ProductEntity p = product();
         ProductVariantEntity v = new ProductVariantEntity();
         v.setId(UUID.randomUUID());
         p.getVariants().add(v);
         when(pricingService.displayCurrencyCode()).thenReturn("EUR");
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
-        when(pricingService.priceFor(eq(p), eq(v), anyInt(), any())).thenReturn(precio(new BigDecimal("20.00")));
+        when(pricingService.priceFor(eq(p), eq(v), anyInt(), any())).thenReturn(price(new BigDecimal("20.00")));
 
         CartQuoteOut out = controller.cartQuote(List.of(new CartQuoteItemIn(p.getId(), v.getId(), 2)));
 
@@ -437,13 +437,13 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void freightIsBasePlusPricePerKiloOfTheTotalWeight() {
-        ProductEntity p = producto();
-        SupplierEntity s = proveedor();
+        ProductEntity p = product();
+        SupplierEntity s = supplier();
         p.setSupplier(s);
         p.setWeightGrams(500);
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
         when(rateRepository.findBySupplier_IdAndCountryCodeAndActiveTrue(s.getId(), "ES"))
-                .thenReturn(List.of(tarifa(s, 500, 200, null, null)));
+                .thenReturn(List.of(rate(s, 500, 200, null, null)));
 
         List<ShippingQuoteItem> quote = controller.shippingQuote(new ShippingQuoteRequest(p.getId(), null, 3, "es"));
 
@@ -457,13 +457,13 @@ class Cov03StorefrontCatalogControllerTest {
     void aRateNotCoveringThePackageWeightIsNotOffered() {
         // Ofrecer una tarifa fuera de su rango de peso significa cobrar un porte que el transportista
         // rechazará después.
-        ProductEntity p = producto();
-        SupplierEntity s = proveedor();
+        ProductEntity p = product();
+        SupplierEntity s = supplier();
         p.setSupplier(s);
         p.setPackageWeightGrams(2000);
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
         when(rateRepository.findBySupplier_IdAndCountryCodeAndActiveTrue(s.getId(), "ES")).thenReturn(
-                List.of(tarifa(s, 100, 0, null, 1000), tarifa(s, 200, 0, 5000, null), tarifa(s, 300, 0, 1000, 3000)));
+                List.of(rate(s, 100, 0, null, 1000), rate(s, 200, 0, 5000, null), rate(s, 300, 0, 1000, 3000)));
 
         List<ShippingQuoteItem> quote = controller.shippingQuote(new ShippingQuoteRequest(p.getId(), null, 1, "ES"));
 
@@ -473,12 +473,12 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void shippingOptionsGoFromCheapestToMostExpensive() {
-        ProductEntity p = producto();
-        SupplierEntity s = proveedor();
+        ProductEntity p = product();
+        SupplierEntity s = supplier();
         p.setSupplier(s);
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
         when(rateRepository.findBySupplier_IdAndCountryCodeAndActiveTrue(s.getId(), "ES"))
-                .thenReturn(List.of(tarifa(s, 1500, 0, null, null), tarifa(s, 400, 0, null, null)));
+                .thenReturn(List.of(rate(s, 1500, 0, null, null), rate(s, 400, 0, null, null)));
 
         List<ShippingQuoteItem> quote = controller.shippingQuote(new ShippingQuoteRequest(p.getId(), null, 1, "es"));
 
@@ -488,12 +488,12 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void withoutKnownWeight500GramsAreUsedSoFreightIsNotZero() {
-        ProductEntity p = producto();
-        SupplierEntity s = proveedor();
+        ProductEntity p = product();
+        SupplierEntity s = supplier();
         p.setSupplier(s);
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
         when(rateRepository.findBySupplier_IdAndCountryCodeAndActiveTrue(s.getId(), "ES"))
-                .thenReturn(List.of(tarifa(s, 0, 1000, null, null)));
+                .thenReturn(List.of(rate(s, 0, 1000, null, null)));
 
         List<ShippingQuoteItem> quote = controller.shippingQuote(new ShippingQuoteRequest(p.getId(), null, 1, "es"));
 
@@ -502,7 +502,7 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void aProductWithoutSupplierCannotShipAndIsReportedNotFound() {
-        ProductEntity p = producto();
+        ProductEntity p = product();
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
         ShippingQuoteRequest req = new ShippingQuoteRequest(p.getId(), null, 1, "es");
 
@@ -520,9 +520,9 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void ratesAreQueriedWithUppercaseCountryAndShownInEuros() {
-        SupplierEntity s = proveedor();
+        SupplierEntity s = supplier();
         when(rateRepository.findBySupplier_IdAndCountryCodeAndActiveTrue(s.getId(), "ES"))
-                .thenReturn(List.of(tarifa(s, 1234, 567, null, 3000)));
+                .thenReturn(List.of(rate(s, 1234, 567, null, 3000)));
 
         List<ShippingRateView> vistas = controller.shippingRates(s.getId(), "es");
 
@@ -534,7 +534,7 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void shippingZonesGiveTheCountryWithoutNamingTheSupplier() {
-        SupplierEntity s = proveedor();
+        SupplierEntity s = supplier();
         ShippingZoneEntity z = ShippingZoneEntity.builder().id(UUID.randomUUID()).supplier(s).countryCode("ES")
                 .region("EU").active(true).build();
         when(zoneRepository.findBySupplier_IdAndActiveTrueOrderByCountryCodeAsc(s.getId())).thenReturn(List.of(z));
@@ -552,8 +552,8 @@ class Cov03StorefrontCatalogControllerTest {
     void theEstimateStartsFromThePriceTierForTheQuantity() {
         // Sin tramo, el coste sale del precio unitario suelto y la rentabilidad estimada engaña: un pedido
         // de 100 unidades no se compra al precio de 1.
-        ProductEntity p = producto();
-        SupplierEntity s = proveedor();
+        ProductEntity p = product();
+        SupplierEntity s = supplier();
         p.setSupplier(s);
         p.setCurrency("CNY");
         p.setBasePrice(new BigDecimal("99"));
@@ -567,7 +567,7 @@ class Cov03StorefrontCatalogControllerTest {
         when(marginService.apply(new BigDecimal("10"), p, null)).thenReturn(new MarginService.PriceWithMargin(
                 new BigDecimal("10"), new BigDecimal("25"), null, new BigDecimal("150")));
         when(rateRepository.findBySupplier_IdAndCountryCodeAndActiveTrue(s.getId(), "ES"))
-                .thenReturn(List.of(tarifa(s, 300, 0, null, null), tarifa(s, 900, 0, null, null)));
+                .thenReturn(List.of(rate(s, 300, 0, null, null), rate(s, 900, 0, null, null)));
         currencyIdentity();
 
         MarginEstimate est = controller.marginEstimate(p.getId(), "es", 12, null);
@@ -585,7 +585,7 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void withoutPriceTiersTheBasePriceIsUsedAndNoTierIsDeclared() {
-        ProductEntity p = producto();
+        ProductEntity p = product();
         p.setBasePrice(new BigDecimal("50"));
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
         when(priceTierRepository.findByProductIdOrderByMinQtyAsc(p.getId())).thenReturn(List.of());
@@ -605,7 +605,7 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void aProductWithoutCostOrMarginDoesNotDivideByZeroOnPercentage() {
-        ProductEntity p = producto();
+        ProductEntity p = product();
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
         when(priceTierRepository.findByProductIdOrderByMinQtyAsc(p.getId())).thenReturn(List.of());
         when(marginService.apply(BigDecimal.ZERO, p, null))
@@ -620,7 +620,7 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void theConfiguredPlatformCommissionIsSubtractedFromProfit() {
-        ProductEntity p = producto();
+        ProductEntity p = product();
         p.setBasePrice(new BigDecimal("1"));
         ReflectionTestUtils.setField(controller, "platformCommissionPct", new BigDecimal("10"));
         when(productRepository.findById(p.getId())).thenReturn(Optional.of(p));
@@ -640,8 +640,8 @@ class Cov03StorefrontCatalogControllerTest {
     void estimatedFreightUsesTheChosenVariantWeightOverTheProductOne() {
         // DROP-675: dos colores del mismo producto pueden pesar muy distinto; estimar con el peso del
         // producto da un porte que no es el que se pagará.
-        ProductEntity p = producto();
-        SupplierEntity s = proveedor();
+        ProductEntity p = product();
+        SupplierEntity s = supplier();
         p.setSupplier(s);
         p.setWeightGrams(200);
         p.setBasePrice(BigDecimal.ONE);
@@ -655,7 +655,7 @@ class Cov03StorefrontCatalogControllerTest {
         when(marginService.apply(any(), any(), any()))
                 .thenReturn(new MarginService.PriceWithMargin(BigDecimal.ONE, new BigDecimal("2"), null, null));
         when(rateRepository.findBySupplier_IdAndCountryCodeAndActiveTrue(s.getId(), "ES"))
-                .thenReturn(List.of(tarifa(s, 0, 100, null, null)));
+                .thenReturn(List.of(rate(s, 0, 100, null, null)));
         currencyIdentity();
 
         MarginEstimate est = controller.marginEstimate(p.getId(), "es", 1, v.getId());
@@ -705,14 +705,14 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void theSuggestionUsesTheRequestedLanguageElseChinese() {
-        ProductEntity withTranslation = producto();
+        ProductEntity withTranslation = product();
         withTranslation.setSlug("chaqueta-roja");
         withTranslation.setTitleZh("红夹克");
         ProductTranslationEntity t = new ProductTranslationEntity();
         t.setLanguage("es");
         t.setTitle("Chaqueta roja");
         withTranslation.getTranslations().add(t);
-        ProductEntity withoutTranslation = producto();
+        ProductEntity withoutTranslation = product();
         withoutTranslation.setSlug("chaqueta-azul");
         withoutTranslation.setTitleZh("蓝夹克");
         when(productRepository.findVisibleByStatus(eq(ProductStatus.ACTIVE), any()))
@@ -726,10 +726,10 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void theSuggestionAlsoMatchesByExternalIdAndRespectsTheLimit() {
-        ProductEntity a = producto();
+        ProductEntity a = product();
         a.setExternalId("OFFER-9911");
         a.setTitleZh("A");
-        ProductEntity b = producto();
+        ProductEntity b = product();
         b.setExternalId("OFFER-9912");
         b.setTitleZh("B");
         when(productRepository.findVisibleByStatus(eq(ProductStatus.ACTIVE), any()))
@@ -751,7 +751,7 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void theTagIsPagedInTheDbWithACapForGuests() {
-        ProductEntity active = producto();
+        ProductEntity active = product();
         when(productRepository.findVisibleByTag(ProductStatus.ACTIVE, "oferta", PageRequest.of(0, 24)))
                 .thenReturn(List.of(active));
         ProductSummaryView vista = summary(active.getId());
@@ -790,9 +790,9 @@ class Cov03StorefrontCatalogControllerTest {
         CategoryView empty = new CategoryView(UUID.randomUUID(), "vacia", "Vacía", null, null, 0, null, 0, List.of());
         CategoryView child = new CategoryView(UUID.randomUUID(), "calzado", "Calzado", null, null, 0, null, 30,
                 List.of());
-        CategoryView raiz = new CategoryView(UUID.randomUUID(), "moda", "Moda", null, null, 0, null, 5,
+        CategoryView root = new CategoryView(UUID.randomUUID(), "moda", "Moda", null, null, 0, null, 5,
                 List.of(child, empty));
-        when(storefrontRead.categoriesTree("es")).thenReturn(List.of(raiz));
+        when(storefrontRead.categoriesTree("es")).thenReturn(List.of(root));
 
         HomeSectionsResponse home = controller.homeSections("es", 8);
 
@@ -824,16 +824,16 @@ class Cov03StorefrontCatalogControllerTest {
     @Test
     void imageSearchIsDeterministicAndTheUploadedPhotoWinsOverTheUrl() {
         // Sin resultados estables, recargar la misma búsqueda daría una lista distinta cada vez.
-        List<ProductEntity> pool = List.of(producto(), producto(), producto());
+        List<ProductEntity> pool = List.of(product(), product(), product());
         when(productRepository.findVisibleByStatus(eq(ProductStatus.ACTIVE), any())).thenReturn(new PageImpl<>(pool));
         when(productMapper.toSummary(any(), anyString()))
                 .thenAnswer(inv -> summary(((ProductEntity) inv.getArgument(0)).getId()));
 
         ImageSearchRequest withBoth = new ImageSearchRequest("BASE64", "https://otra/foto.jpg", 3);
-        ImageSearchRequest soloBase64 = new ImageSearchRequest("BASE64", null, 3);
+        ImageSearchRequest base64Only = new ImageSearchRequest("BASE64", null, 3);
         List<UUID> first = controller.searchByImage(withBoth, "es").stream().map(r -> r.product().id()).toList();
         List<UUID> repeated = controller.searchByImage(withBoth, "es").stream().map(r -> r.product().id()).toList();
-        List<UUID> samePhoto = controller.searchByImage(soloBase64, "es").stream().map(r -> r.product().id()).toList();
+        List<UUID> samePhoto = controller.searchByImage(base64Only, "es").stream().map(r -> r.product().id()).toList();
 
         assertThat(repeated).isEqualTo(first);
         assertThat(samePhoto).isEqualTo(first);
@@ -844,7 +844,7 @@ class Cov03StorefrontCatalogControllerTest {
     void imageSearchNeverReturnsMoreThanTwentyFourResults(int orders) {
         List<ProductEntity> pool = new ArrayList<>();
         for (int i = 0; i < 40; i++) {
-            pool.add(producto());
+            pool.add(product());
         }
         when(productRepository.findVisibleByStatus(eq(ProductStatus.ACTIVE), any())).thenReturn(new PageImpl<>(pool));
         when(productMapper.toSummary(any(), anyString()))
@@ -860,7 +860,7 @@ class Cov03StorefrontCatalogControllerTest {
     void withoutLimitImageSearchReturnsTwelveResultsSortedBySimilarity() {
         List<ProductEntity> pool = new ArrayList<>();
         for (int i = 0; i < 20; i++) {
-            pool.add(producto());
+            pool.add(product());
         }
         when(productRepository.findVisibleByStatus(eq(ProductStatus.ACTIVE), any())).thenReturn(new PageImpl<>(pool));
         when(productMapper.toSummary(any(), anyString()))
@@ -920,7 +920,7 @@ class Cov03StorefrontCatalogControllerTest {
     @Test
     void sheetProjectionsComeFromTheDetailServiceNotOwnQueries() {
         UUID id = UUID.randomUUID();
-        ProductEntity related = producto();
+        ProductEntity related = product();
         // El doble se construye ANTES del when(): crear un mock dentro de un thenReturn a medio escribir
         // deja a Mockito con un stub sin terminar.
         ProductSummaryView vista = summary(related.getId());
@@ -1099,10 +1099,10 @@ class Cov03StorefrontCatalogControllerTest {
         UUID id = UUID.randomUUID();
         when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(sheetWithPhotos(id));
 
-        ProductDetailView deAdmin = controller.detailBySlug("vestido", "es", List.of());
+        ProductDetailView forAdmin = controller.detailBySlug("vestido", "es", List.of());
 
-        assertThat(deAdmin.images()).hasSize(2);
-        assertThat(deAdmin.images().getFirst().sourceUrl()).isEqualTo(DE_1688);
+        assertThat(forAdmin.images()).hasSize(2);
+        assertThat(forAdmin.images().getFirst().sourceUrl()).isEqualTo(DE_1688);
     }
 
     @Test
@@ -1320,7 +1320,7 @@ class Cov03StorefrontCatalogControllerTest {
                 new CatalogDutyBadgeService.DeclaredLine(UUID.randomUUID(), "CN"),
                 new CatalogDutyBadgeService.DeclaredLine(UUID.randomUUID(), ""));
         when(customsValuation.perArticleFeeUsdCents(any())).thenReturn(300);
-        when(dutyBadges.lineasDe(List.of(inCart))).thenReturn(threeLines);
+        when(dutyBadges.linesOf(List.of(inCart))).thenReturn(threeLines);
 
         controller.list(0, 20, "es", null, null, null, null, null, null, null, null, null, null, null, null, null, null,
                 null, null, Boolean.TRUE, List.of(inCart), null, null);

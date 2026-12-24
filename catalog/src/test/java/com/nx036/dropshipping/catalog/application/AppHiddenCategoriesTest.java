@@ -30,7 +30,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("Categorías ocultas en la app móvil")
 class AppHiddenCategoriesTest {
 
-    private final CategoryRepository categorias = mock(CategoryRepository.class);
+    private final CategoryRepository categories = mock(CategoryRepository.class);
     private final UUID lingerie = UUID.randomUUID();
     private final UUID child = UUID.randomUUID();
     private final UUID visible = UUID.randomUUID();
@@ -38,8 +38,8 @@ class AppHiddenCategoriesTest {
 
     @BeforeEach
     void setUp() {
-        when(categorias.idsHiddenInApp()).thenReturn(List.of(lingerie, child));
-        rule = new AppHiddenCategories(categorias);
+        when(categories.idsHiddenInApp()).thenReturn(List.of(lingerie, child));
+        rule = new AppHiddenCategories(categories);
     }
 
     @AfterEach
@@ -57,14 +57,14 @@ class AppHiddenCategoriesTest {
 
     @Test
     @DisplayName("sin cabecera X-Client (web) no se oculta nada y no se consulta la base")
-    void laWebNoCambia() {
+    void theWebDoesNotChange() {
         assertThat(rule.isActiveEntry()).isFalse();
         assertThat(rule.hiddenOnes()).isEmpty();
         assertThat(rule.hidden(lingerie)).isFalse();
         assertThat(rule.masked(productOf(child))).isFalse();
-        assertThatCode(() -> rule.exigeVisible(lingerie)).doesNotThrowAnyException();
-        assertThat(rule.claveDeCache()).isEqualTo("web");
-        verify(categorias, times(0)).idsHiddenInApp();
+        assertThatCode(() -> rule.requireVisible(lingerie)).doesNotThrowAnyException();
+        assertThat(rule.cacheKey()).isEqualTo("web");
+        verify(categories, times(0)).idsHiddenInApp();
     }
 
     @Test
@@ -78,7 +78,7 @@ class AppHiddenCategoriesTest {
         assertThat(rule.hidden(visible)).isFalse();
         assertThat(rule.masked(productOf(child))).isTrue();
         assertThat(rule.masked(productOf(visible))).isFalse();
-        assertThat(rule.claveDeCache()).isEqualTo("app");
+        assertThat(rule.cacheKey()).isEqualTo("app");
     }
 
     @Test
@@ -93,11 +93,11 @@ class AppHiddenCategoriesTest {
 
     @Test
     @DisplayName("exigeVisible lanza NotFound para una categoría oculta: la ficha da 404, no 403")
-    void exigeVisible() {
+    void requireVisible() {
         PaymentClientHolder.set("mobile");
 
-        assertThatThrownBy(() -> rule.exigeVisible(child)).isInstanceOf(NotFoundException.class);
-        assertThatCode(() -> rule.exigeVisible(visible)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> rule.requireVisible(child)).isInstanceOf(NotFoundException.class);
+        assertThatCode(() -> rule.requireVisible(visible)).doesNotThrowAnyException();
     }
 
     @Test
@@ -126,7 +126,7 @@ class AppHiddenCategoriesTest {
         rule.hiddenOnes();
         rule.hidden(lingerie);
 
-        verify(categorias, times(1)).idsHiddenInApp();
+        verify(categories, times(1)).idsHiddenInApp();
     }
 
     @Test
@@ -134,9 +134,9 @@ class AppHiddenCategoriesTest {
     void invalidate() {
         PaymentClientHolder.set("mobile");
         rule.hiddenOnes();
-        rule.invalida();
+        rule.invalidate();
         rule.hiddenOnes();
 
-        verify(categorias, times(2)).idsHiddenInApp();
+        verify(categories, times(2)).idsHiddenInApp();
     }
 }

@@ -390,7 +390,7 @@ class SearchFlowIT extends BaseIntegration {
      * cada idioma del mapa. La descripción se rellena con el propio título para que NO aporte coincidencias
      * inesperadas: las descripciones solo entran en la segunda pasada de la búsqueda.
      */
-    private UUID insertProduct(String slug, String titleZh, Map<String, String> titulos) {
+    private UUID insertProduct(String slug, String titleZh, Map<String, String> titles) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO product (id, slug, external_id, source, supplier_id, category_id, title_zh, "
                 + "status, base_price, currency, rating, monthly_sales, trend_score, ship_from, free_shipping, "
@@ -401,7 +401,7 @@ class SearchFlowIT extends BaseIntegration {
                 "INSERT INTO product_image (id, product_id, position, role, source_url, cdn_url) "
                         + "VALUES (gen_random_uuid(), ?, 0, 'MAIN', ?, ?)",
                 id, "https://origen.test/" + slug + ".jpg", IMG_CDN + slug + ".jpg");
-        for (Map.Entry<String, String> t : titulos.entrySet()) {
+        for (Map.Entry<String, String> t : titles.entrySet()) {
             jdbcTemplate.update("INSERT INTO product_translation (id, product_id, language, title, description) "
                     + "VALUES (gen_random_uuid(), ?, ?, ?, ?)", id, t.getKey(), t.getValue(), t.getValue());
         }

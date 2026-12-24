@@ -70,14 +70,14 @@ public final class ShippingOptionResolver {
         if (quote == null || quote.options() == null || withdrawnOnes == null || withdrawnOnes.isEmpty()) {
             return quote;
         }
-        List<ShippingOption> quedan = quote.options().stream().filter(o -> !withdrawnOnes.contains(o)).toList();
-        if (quedan.isEmpty() || quedan.size() == quote.options().size()) {
+        List<ShippingOption> remaining = quote.options().stream().filter(o -> !withdrawnOnes.contains(o)).toList();
+        if (remaining.isEmpty() || remaining.size() == quote.options().size()) {
             return quote;
         }
         // La cabecera pasa a ser la de la más barata que queda: era la de una opción que ya no se ofrece.
-        ShippingOption first = quedan.getFirst();
+        ShippingOption first = remaining.getFirst();
         return new ShippingQuote(quote.supported(), quote.countryCode(), first.amountUsdCents(), quote.carrier(),
-                quote.serviceName(), first.etaMinDays(), first.etaMaxDays(), quote.zone(), quedan);
+                quote.serviceName(), first.etaMinDays(), first.etaMaxDays(), quote.zone(), remaining);
     }
 
     /**
@@ -91,10 +91,10 @@ public final class ShippingOptionResolver {
         if (requestedCode == null || !requestedCode.contains(ShippingOption.MIXED_SEPARATOR)) {
             return;
         }
-        String pedida = requestedCode.trim();
-        boolean ofrecida = quote != null && quote.options() != null
-                && quote.options().stream().anyMatch(o -> o.isMixed() && o.code().equalsIgnoreCase(pedida));
-        if (!ofrecida) {
+        String requested = requestedCode.trim();
+        boolean offered = quote != null && quote.options() != null
+                && quote.options().stream().anyMatch(o -> o.isMixed() && o.code().equalsIgnoreCase(requested));
+        if (!offered) {
             throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE);
         }
     }

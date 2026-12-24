@@ -54,7 +54,7 @@ public class ExternalShopSheet {
                 || (product.getCategory() != null && !product.getCategory().isActive())) {
             return new ProductSheet(null, ErrorCode.SHOP_PRODUCT_NOT_AVAILABLE.of(lang));
         }
-        ProductTranslationEntity text = traduccion(product, lang).or(() -> fallbackTranslation(product, lang))
+        ProductTranslationEntity text = translation(product, lang).or(() -> fallbackTranslation(product, lang))
                 .orElse(null);
         if (text == null) {
             return new ProductSheet(null, ErrorCode.SHOP_PRODUCT_NOT_TRANSLATED.of(lang));
@@ -67,7 +67,7 @@ public class ExternalShopSheet {
                 withoutSupplier(text.getShortDescription()), price), null);
     }
 
-    private static Optional<ProductTranslationEntity> traduccion(ProductEntity product, String lang) {
+    private static Optional<ProductTranslationEntity> translation(ProductEntity product, String lang) {
         return product.getTranslations().stream()
                 .filter(t -> lang.equalsIgnoreCase(t.getLanguage()) && t.getTitle() != null && !t.getTitle().isBlank())
                 .filter(t -> "zh".equals(lang) || !hasChinese(t.getTitle())).findFirst();
@@ -75,7 +75,7 @@ public class ExternalShopSheet {
 
     /** Inglés como reserva; nunca el título chino, que es el del proveedor. */
     private static Optional<ProductTranslationEntity> fallbackTranslation(ProductEntity product, String lang) {
-        return "en".equals(lang) ? Optional.empty() : traduccion(product, "en");
+        return "en".equals(lang) ? Optional.empty() : translation(product, "en");
     }
 
     private static boolean hasChinese(String text) {
@@ -102,8 +102,8 @@ public class ExternalShopSheet {
             return null;
         }
         String previousCurrency = CurrencyHolder.get();
-        String paisAnterior = PricingCountryHolder.get();
-        PriceRuleChannel canalAnterior = PricingChannelHolder.get();
+        String previousCountry = PricingCountryHolder.get();
+        PriceRuleChannel previousChannel = PricingChannelHolder.get();
         try {
             CurrencyHolder.set(currency);
             PricingCountryHolder.set(country);
@@ -112,8 +112,8 @@ public class ExternalShopSheet {
             return price != null && price.signum() > 0 ? price : null;
         } finally {
             CurrencyHolder.set(previousCurrency);
-            PricingCountryHolder.set(paisAnterior);
-            PricingChannelHolder.set(canalAnterior);
+            PricingCountryHolder.set(previousCountry);
+            PricingChannelHolder.set(previousChannel);
         }
     }
 }

@@ -34,14 +34,14 @@ class OrdersToolTest {
         tool = new OrdersTool(orders, mapper);
     }
 
-    private Order pedido(String numero, Instant date, OrderStatus status) {
+    private Order pedido(String number, Instant date, OrderStatus status) {
         Order o = new Order();
-        o.setOrderNumber(numero);
+        o.setOrderNumber(number);
         o.setPlacedAt(date);
         o.setStatus(status);
         o.setTotalCents(2990);
         o.setCurrency("EUR");
-        o.setTrackingNumber("YT" + numero);
+        o.setTrackingNumber("YT" + number);
         o.setShippingCarrier("YunExpress");
         return o;
     }
@@ -63,9 +63,9 @@ class OrdersToolTest {
 
         tool.execute(maliciousArguments, new ChatContext(whoAsks, "es"));
 
-        ArgumentCaptor<UUID> capturado = ArgumentCaptor.forClass(UUID.class);
-        Mockito.verify(orders).listMyOrders(capturado.capture());
-        assertEquals(whoAsks, capturado.getValue());
+        ArgumentCaptor<UUID> captured = ArgumentCaptor.forClass(UUID.class);
+        Mockito.verify(orders).listMyOrders(captured.capture());
+        assertEquals(whoAsks, captured.getValue());
     }
 
     @Test

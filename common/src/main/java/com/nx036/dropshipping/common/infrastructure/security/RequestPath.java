@@ -24,7 +24,7 @@ public final class RequestPath {
             return "";
         }
         try {
-            return normaliza(rawText);
+            return normalize(rawText);
         } catch (IllegalArgumentException e) {
             return rawText;
         }
@@ -35,7 +35,7 @@ public final class RequestPath {
      *
      * @throws IllegalArgumentException si un {@code %} no va seguido de dos cifras hexadecimales
      */
-    static String normaliza(String rawText) {
+    static String normalize(String rawText) {
         List<String> segments = new ArrayList<>();
         for (String segment : rawText.split("/", -1)) {
             int point = segment.indexOf(';');

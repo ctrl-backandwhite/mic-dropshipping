@@ -36,7 +36,7 @@ public interface OrderJpaRepositoryAdapter extends JpaRepository<CustomerOrderEn
     @Query("SELECT o.id FROM CustomerOrderEntity o WHERE o.status IN :statuses AND o.createdAt < :limite "
             + "ORDER BY o.createdAt ASC")
     List<UUID> findIdsByStatusInAndCreatedAtBefore(@Param("statuses") Collection<OrderStatus> statuses,
-            @Param("limite") Instant limite, Pageable pageable);
+            @Param("limite") Instant limit, Pageable pageable);
 
     /**
      * De esos pedidos, los que alguna vez movieron dinero: un pago SUCCEEDED/REFUNDED o un movimiento del

@@ -151,8 +151,8 @@ class ShippingOptionCheckoutIT extends BaseIntegration {
 
         int cheapVat = textCents(cheap.get("taxFormatted").asText());
         int expensiveVat = textCents(cara.get("taxFormatted").asText());
-        assertThat(cheapVat).isEqualTo(ivaDe(UNIT_CENTS + CHEAP_FREIGHT));
-        assertThat(expensiveVat).isEqualTo(ivaDe(UNIT_CENTS + EXPENSIVE_FREIGHT));
+        assertThat(cheapVat).isEqualTo(vatOf(UNIT_CENTS + CHEAP_FREIGHT));
+        assertThat(expensiveVat).isEqualTo(vatOf(UNIT_CENTS + EXPENSIVE_FREIGHT));
         assertThat(textCents(cara.get("totalFormatted").asText()) - textCents(cheap.get("totalFormatted").asText()))
                 .as("la diferencia de total es la del porte MÁS su impuesto")
                 .isEqualTo(EXPENSIVE_FREIGHT - CHEAP_FREIGHT + (expensiveVat - cheapVat));
@@ -207,29 +207,29 @@ class ShippingOptionCheckoutIT extends BaseIntegration {
     }
 
     /** El 21% de una base, al céntimo y redondeando como el sistema (mitad hacia arriba). */
-    private static int ivaDe(int baseCents) {
+    private static int vatOf(int baseCents) {
         return java.math.BigDecimal.valueOf(baseCents).multiply(java.math.BigDecimal.valueOf(2100))
                 .divide(java.math.BigDecimal.valueOf(10_000), 0, RoundingMode.HALF_UP).intValueExact();
     }
 
     /* ---------- Peticiones ---------- */
 
-    private WebTestClient.ResponseSpec quoteSpec(String canal) {
+    private WebTestClient.ResponseSpec quoteSpec(String channel) {
         String body = """
                 {"country":"%s","region":null,"couponCode":null,"shippingOptionCode":%s,
                  "items":[{"productId":"%s","quantity":1}]}
-                """.formatted(COUNTRY, canal == null ? "null" : "\"" + canal + "\"", productId);
+                """.formatted(COUNTRY, channel == null ? "null" : "\"" + channel + "\"", productId);
         return client.post().uri(QUOTE).header(HttpHeaders.AUTHORIZATION, bearer(token))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange();
     }
 
-    private JsonNode quote(String canal) {
-        return body(quoteSpec(canal).expectStatus().isOk());
+    private JsonNode quote(String channel) {
+        return body(quoteSpec(channel).expectStatus().isOk());
     }
 
-    private JsonNode checkout(String canal) {
-        String canalJson = canal == null ? "" : ",\"shippingOptionCode\":\"" + canal + "\"";
-        String body = "{\"shippingAddressId\":\"" + addressId + "\",\"paymentMethod\":\"WALLET\"" + canalJson
+    private JsonNode checkout(String channel) {
+        String channelJson = channel == null ? "" : ",\"shippingOptionCode\":\"" + channel + "\"";
+        String body = "{\"shippingAddressId\":\"" + addressId + "\",\"paymentMethod\":\"WALLET\"" + channelJson
                 + ",\"items\":[{\"productId\":\"" + productId + "\",\"quantity\":1}]}";
         return body(client.post().uri(CHECKOUT).header(HttpHeaders.AUTHORIZATION, bearer(token))
                 // La clave de idempotencia es OBLIGATORIA en todo lo que mueve dinero: sin ella el
@@ -271,18 +271,18 @@ class ShippingOptionCheckoutIT extends BaseIntegration {
         return id;
     }
 
-    private void insertVat(String pais, int rateBps) {
+    private void insertVat(String country, int rateBps) {
         jdbcTemplate.update(
                 "INSERT INTO country_tax_rate (id, country_code, label, rate_bps, active,"
                         + " created_at, updated_at) VALUES (gen_random_uuid(), ?, 'IVA', ?, true, now(), now())",
-                pais, rateBps);
+                country, rateBps);
     }
 
-    private UUID createAddress(String pais) {
+    private UUID createAddress(String country) {
         String body = """
                 {"fullName":"Comprador de prueba","phone":"+34600000000","line1":"Gran Via 1",
                  "city":"Madrid","postalCode":"28013","country":"%s","isDefault":true}
-                """.formatted(pais);
+                """.formatted(country);
         JsonNode created = body(client.post().uri(ADDRESSES).header(HttpHeaders.AUTHORIZATION, bearer(token))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange().expectStatus().isCreated());
         return UUID.fromString(created.get("id").asText());
@@ -306,8 +306,8 @@ class ShippingOptionCheckoutIT extends BaseIntegration {
     }
 
     /** Céntimos de un importe ya formateado por el backend ("$17.85"). */
-    private static int textCents(String formateado) {
-        String cleaned = formateado.replace(",", "").replaceAll("[^0-9.\\-]", "");
+    private static int textCents(String formatted) {
+        String cleaned = formatted.replace(",", "").replaceAll("[^0-9.\\-]", "");
         return new java.math.BigDecimal(cleaned).movePointRight(2).setScale(0, RoundingMode.HALF_UP).intValueExact();
     }
 }

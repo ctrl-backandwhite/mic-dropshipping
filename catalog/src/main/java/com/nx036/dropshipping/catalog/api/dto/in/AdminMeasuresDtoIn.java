@@ -14,7 +14,7 @@ import java.util.UUID;
  * @param paquete   medidas del paquete, que son las que cotizan el envío; nulo = no se tocan
  * @param variantes filas cambiadas; nulo o vacío = ninguna
  */
-public record AdminMedidasDtoIn(@Schema(description = "Package dimensions; absent = unchanged") PackageBox paquete,
+public record AdminMeasuresDtoIn(@Schema(description = "Package dimensions; absent = unchanged") PackageBox paquete,
         @Schema(description = "Changed variants, with their final values") @Size(max = 2000) List<@NotNull VariantData> variantes) {
 
     public record PackageBox(Integer lengthMm, Integer widthMm, Integer heightMm) {

@@ -23,15 +23,15 @@ class YunExpressCustomsDeclarationTest {
             new CustomsDutyLinesService(null), null, null, null, null, null,
             new OrderDeclaration(null, new CustomsDutyLinesService(null)), null);
 
-    private static ParcelDeclaration linea(String eName, String cName) {
+    private static ParcelDeclaration line(String eName, String cName) {
         return new ParcelDeclaration(eName, cName, "6109100000", "none", "CN", 1, 12.5, "USD", 0.3, "Cotton",
                 "Daily wear", "https://example.com/p/1", "SKU-1", null, null, null);
     }
 
     @Test
     void detectsAMissingOrLatinScriptChineseName() {
-        List<ParcelDeclaration> parcels = List.of(linea("Men's quartz watch", "Reloj de pulsera para hombre"), // el bug real: español en CName
-                linea("Mesh office chair", null), linea("Cotton T-shirt", "1234"));
+        List<ParcelDeclaration> parcels = List.of(line("Men's quartz watch", "Reloj de pulsera para hombre"), // el bug real: español en CName
+                line("Mesh office chair", null), line("Cotton T-shirt", "1234"));
 
         List<String> gaps = service.customsGaps(parcels);
 
@@ -40,7 +40,7 @@ class YunExpressCustomsDeclarationTest {
 
     @Test
     void aCompleteDeclarationHasNoGaps() {
-        assertThat(service.customsGaps(List.of(linea("Men's quartz watch", "男士石英手表长方形表壳不锈钢表带")))).isEmpty();
+        assertThat(service.customsGaps(List.of(line("Men's quartz watch", "男士石英手表长方形表壳不锈钢表带")))).isEmpty();
     }
 
     @Test
@@ -56,12 +56,12 @@ class YunExpressCustomsDeclarationTest {
 
     @Test
     void stillDetectsTheOtherCustomsGaps() {
-        ParcelDeclaration sinPartida = new ParcelDeclaration("Watch", "手表", null, "none", "CN", 1, 12.5, "USD", 0.3,
+        ParcelDeclaration withoutHsCode = new ParcelDeclaration("Watch", "手表", null, "none", "CN", 1, 12.5, "USD", 0.3,
                 null, null, null, "SKU-2", null, null, null);
         ParcelDeclaration withoutWeightOrValue = new ParcelDeclaration("Watch", "手表", "9102190000", "none", "CN", 1,
                 0.0, "USD", 0.0, null, null, null, "SKU-3", null, null, null);
 
-        assertThat(service.customsGaps(List.of(sinPartida))).anyMatch(g -> g.startsWith("sin partida arancelaria"));
+        assertThat(service.customsGaps(List.of(withoutHsCode))).anyMatch(g -> g.startsWith("sin partida arancelaria"));
         assertThat(service.customsGaps(List.of(withoutWeightOrValue))).anyMatch(g -> g.startsWith("sin peso unitario"))
                 .anyMatch(g -> g.startsWith("sin valor declarado"));
     }

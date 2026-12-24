@@ -231,9 +231,9 @@ class Cov06AdminProductGroupControllerTest {
         when(groupRepository.findAllByOrderByNameAsc()).thenReturn(List.of(g));
         when(memberRepository.countByIdGroupId(id)).thenReturn(7L);
 
-        List<Map<String, Object>> lista = controller.list();
+        List<Map<String, Object>> list = controller.list();
 
-        assertThat(lista).hasSize(1);
-        assertThat(lista.get(0)).containsEntry("memberCount", 7L).containsEntry("name", "Verano");
+        assertThat(list).hasSize(1);
+        assertThat(list.get(0)).containsEntry("memberCount", 7L).containsEntry("name", "Verano");
     }
 }

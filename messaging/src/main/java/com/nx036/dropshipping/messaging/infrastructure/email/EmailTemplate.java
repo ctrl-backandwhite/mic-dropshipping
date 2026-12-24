@@ -20,7 +20,7 @@ public final class EmailTemplate {
     private EmailTemplate() {
     }
 
-    public static String renderizar(TemplateEngine motor, String template, Map<String, Object> variables) {
+    public static String render(TemplateEngine motor, String template, Map<String, Object> variables) {
         Context ctx = new Context();
         variables.forEach(ctx::setVariable);
         ctx.setVariable(TOPIC, EmailColor.forTemplate());

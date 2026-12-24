@@ -113,7 +113,7 @@ class YunfulfillmentPackOrderServiceTest {
                 .ytNumber("YT999").claimedAt(now).createdAt(now).updatedAt(now).pendingSince(now).build();
     }
 
-    private void existente(PackOrderRegistrationEntity r) {
+    private void existing(PackOrderRegistrationEntity r) {
         when(repository.findByOrderIdOrderByDispatchGroupAsc(ORDER_ID)).thenReturn(List.of(r));
     }
 
@@ -319,7 +319,7 @@ class YunfulfillmentPackOrderServiceTest {
     @Test
     void sendingASingleParcelPendingCreatesTheRepackingOrder() {
         PackOrderRegistrationEntity r = reg(PackOrderRegistrationStatus.PENDING);
-        existente(r);
+        existing(r);
         claimWon(r);
         readyRegistration(ready(List.of("SF123")));
         when(client.createConsolidationOrder(any())).thenReturn(ok("000094251202000004"));
@@ -343,7 +343,7 @@ class YunfulfillmentPackOrderServiceTest {
     @Test
     void sendingSeveralParcelsConsolidatesWithTheFiveYuanService() {
         PackOrderRegistrationEntity r = reg(PackOrderRegistrationStatus.PENDING);
-        existente(r);
+        existing(r);
         claimWon(r);
         readyRegistration(ready(List.of("SF123", "JT456")));
         when(client.createConsolidationOrder(any())).thenReturn(ok("OC-2"));
@@ -360,7 +360,7 @@ class YunfulfillmentPackOrderServiceTest {
     void withVerifyOffSendingLeavesADraftAndDoesNotMarkPurchases() {
         ReflectionTestUtils.setField(service, "verify", false);
         PackOrderRegistrationEntity r = reg(PackOrderRegistrationStatus.PENDING);
-        existente(r);
+        existing(r);
         claimWon(r);
         readyRegistration(ready(List.of("SF123")));
         when(client.createConsolidationOrder(any())).thenReturn(ok("OC-3"));
@@ -375,7 +375,7 @@ class YunfulfillmentPackOrderServiceTest {
     @Test
     void sendingWithAFailureKeepsTheReasonAndDoesNotAutoRetry() {
         PackOrderRegistrationEntity r = reg(PackOrderRegistrationStatus.PENDING);
-        existente(r);
+        existing(r);
         claimWon(r);
         readyRegistration(ready(List.of("SF123")));
         when(client.createConsolidationOrder(any())).thenReturn(new Outcome(false, null, "dup", "40001", "YT单号重复"));
@@ -391,7 +391,7 @@ class YunfulfillmentPackOrderServiceTest {
     @Test
     void noConnectionLeavesItFailedAndADropAfterSendingLeavesItDoubtful() {
         PackOrderRegistrationEntity r = reg(PackOrderRegistrationStatus.PENDING);
-        existente(r);
+        existing(r);
         claimWon(r);
         readyRegistration(ready(List.of("SF123")));
         when(client.createConsolidationOrder(any()))
@@ -400,7 +400,7 @@ class YunfulfillmentPackOrderServiceTest {
 
         // Qué se rompería: tomar el timeout por «no se creó» y reenviar duplica la orden en el almacén.
         PackOrderRegistrationEntity r2 = reg(PackOrderRegistrationStatus.FAILED);
-        existente(r2);
+        existing(r2);
         claimWon(r2);
         org.mockito.Mockito.doThrow(new YunFulfillmentException("Se cortó la comunicación", true, null)).when(client)
                 .createConsolidationOrder(any());
@@ -413,7 +413,7 @@ class YunfulfillmentPackOrderServiceTest {
     @Test
     void successWithoutOrderNumberIsTreatedAsDoubtful() {
         PackOrderRegistrationEntity r = reg(PackOrderRegistrationStatus.PENDING);
-        existente(r);
+        existing(r);
         claimWon(r);
         readyRegistration(ready(List.of("SF123")));
         when(client.createConsolidationOrder(any())).thenReturn(new Outcome(true, null, "Success", null, null));
@@ -424,7 +424,7 @@ class YunfulfillmentPackOrderServiceTest {
     @Test
     void retryingAFailedOneOnlyHappensWithTheButton() {
         PackOrderRegistrationEntity r = reg(PackOrderRegistrationStatus.FAILED);
-        existente(r);
+        existing(r);
         claimWon(r);
         readyRegistration(ready(List.of("SF123")));
         when(client.createConsolidationOrder(any())).thenReturn(ok("OC-8"));
@@ -446,7 +446,7 @@ class YunfulfillmentPackOrderServiceTest {
     void sendingWithoutRecordOrCancelledIsNotPending() {
         assertThatThrownBy(() -> service.send(ORDER_ID)).isInstanceOfSatisfying(BaseException.class,
                 e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PACK_ORDER_NOT_PENDING.name()));
-        existente(reg(PackOrderRegistrationStatus.CANCELLED));
+        existing(reg(PackOrderRegistrationStatus.CANCELLED));
         assertThatThrownBy(() -> service.send(ORDER_ID)).isInstanceOfSatisfying(BaseException.class,
                 e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PACK_ORDER_NOT_PENDING.name()));
         verifyNoInteractions(client);
@@ -456,7 +456,7 @@ class YunfulfillmentPackOrderServiceTest {
     void sendingAnAlreadyRegisteredOrderIsRejectedToAvoidDuplicates() {
         PackOrderRegistrationEntity r = reg(PackOrderRegistrationStatus.REGISTERED);
         r.setOrderCode("OC-5");
-        existente(r);
+        existing(r);
 
         assertThatThrownBy(() -> service.send(ORDER_ID)).isInstanceOfSatisfying(BaseException.class,
                 e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PACK_ORDER_ALREADY_REGISTERED.name()));
@@ -467,7 +467,7 @@ class YunfulfillmentPackOrderServiceTest {
     void sendingAnOrderWithCallInProgressOrDoubtfulIsRejected() {
         for (PackOrderRegistrationStatus st : List.of(PackOrderRegistrationStatus.SUBMITTING,
                 PackOrderRegistrationStatus.UNCERTAIN)) {
-            existente(reg(st));
+            existing(reg(st));
             assertThatThrownBy(() -> service.send(ORDER_ID)).isInstanceOfSatisfying(BaseException.class,
                     e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PACK_ORDER_IN_PROGRESS.name()));
         }
@@ -477,7 +477,7 @@ class YunfulfillmentPackOrderServiceTest {
     @Test
     void ifTheOrderWasUploadedByHand_SendingIsRefusedEvenIfPending() {
         // Qué se rompería: subir el .xls a mano y luego pulsar Enviar registraría el mismo YT dos veces.
-        existente(reg(PackOrderRegistrationStatus.PENDING));
+        existing(reg(PackOrderRegistrationStatus.PENDING));
         SupplierPurchaseEntity dumped = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.IN_TRANSIT).exportedAt(Instant.now()).build();
         when(purchaseService.forOrder(ORDER_ID)).thenReturn(List.of(dumped));
@@ -490,7 +490,7 @@ class YunfulfillmentPackOrderServiceTest {
     @Test
     void aCancelledPurchaseWithAnOldOrderDoesNotPreventSending() {
         PackOrderRegistrationEntity r = reg(PackOrderRegistrationStatus.PENDING);
-        existente(r);
+        existing(r);
         claimWon(r);
         SupplierPurchaseEntity cancelled = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.CANCELLED).packOrderNo("VIEJA").build();
@@ -503,7 +503,7 @@ class YunfulfillmentPackOrderServiceTest {
 
     @Test
     void sendingAnOrderNoLongerReadyExplainsWhy() {
-        existente(reg(PackOrderRegistrationStatus.PENDING));
+        existing(reg(PackOrderRegistrationStatus.PENDING));
         when(exportService.readiness()).thenReturn(new Readiness(List.of(), List.of()));
         when(exportService.plan()).thenReturn(new PackOrderExportService.PackOrderPlan(List.of(), List.of(), List.of(),
                 List.of(new PackOrderIssue(ORDER_ID, "NX-100", "El pedido no tiene número YT"))));
@@ -518,7 +518,7 @@ class YunfulfillmentPackOrderServiceTest {
     @Test
     void ifAnotherGetsTheClaimFirstTheWarehouseIsNotCalled() {
         PackOrderRegistrationEntity r = reg(PackOrderRegistrationStatus.PENDING);
-        existente(r);
+        existing(r);
         when(repository.claim(eq(r.getId()), anyCollection(), any())).thenReturn(0);
         readyRegistration(ready(List.of("SF123")));
 
@@ -532,7 +532,7 @@ class YunfulfillmentPackOrderServiceTest {
     @Test
     void cancellingAPendingOneOnlyDiscardsItHereWithoutTouchingWarehouse() {
         PackOrderRegistrationEntity r = reg(PackOrderRegistrationStatus.PENDING);
-        existente(r);
+        existing(r);
 
         PackOrderRegistrationEntity out = service.cancel(ORDER_ID, "  Cliente pidió cancelar ");
 
@@ -543,7 +543,7 @@ class YunfulfillmentPackOrderServiceTest {
 
     @Test
     void cancellingAFailedOneDoesNotTouchTheWarehouseEither() {
-        existente(reg(PackOrderRegistrationStatus.FAILED));
+        existing(reg(PackOrderRegistrationStatus.FAILED));
 
         assertThat(service.cancel(ORDER_ID, "descartado").getStatus()).isEqualTo(PackOrderRegistrationStatus.CANCELLED);
         verifyNoInteractions(client);
@@ -553,7 +553,7 @@ class YunfulfillmentPackOrderServiceTest {
     void cancellingARegisteredOrderVoidsItInTheWarehouseAndClearsPurchases() {
         PackOrderRegistrationEntity r = reg(PackOrderRegistrationStatus.REGISTERED);
         r.setOrderCode("OC-9");
-        existente(r);
+        existing(r);
         when(client.cancelConsolidationOrder("OC-9", "error de datos")).thenReturn(ok("OC-9"));
 
         PackOrderRegistrationEntity out = service.cancel(ORDER_ID, "error de datos");
@@ -567,7 +567,7 @@ class YunfulfillmentPackOrderServiceTest {
     void cancellingADraftVoidsItButDoesNotTouchPurchases() {
         PackOrderRegistrationEntity r = reg(PackOrderRegistrationStatus.DRAFT);
         r.setOrderCode("OC-3");
-        existente(r);
+        existing(r);
         when(client.cancelConsolidationOrder("OC-3", "prueba")).thenReturn(ok("OC-3"));
 
         assertThat(service.cancel(ORDER_ID, "prueba").getStatus()).isEqualTo(PackOrderRegistrationStatus.CANCELLED);
@@ -580,7 +580,7 @@ class YunfulfillmentPackOrderServiceTest {
         // bulto que va a llegar con instrucciones.
         PackOrderRegistrationEntity r = reg(PackOrderRegistrationStatus.REGISTERED);
         r.setOrderCode("OC-9");
-        existente(r);
+        existing(r);
         when(client.cancelConsolidationOrder(anyString(), anyString()))
                 .thenReturn(new Outcome(false, null, "x", "50002", "订单已审核，无法取消"));
 
@@ -597,7 +597,7 @@ class YunfulfillmentPackOrderServiceTest {
     void ifTheNetworkFailsWhenCancellingTheStatusDoesNotChange() {
         PackOrderRegistrationEntity r = reg(PackOrderRegistrationStatus.REGISTERED);
         r.setOrderCode("OC-9");
-        existente(r);
+        existing(r);
         when(client.cancelConsolidationOrder(anyString(), anyString()))
                 .thenThrow(new YunFulfillmentException("Se cortó", true, null));
 
@@ -611,7 +611,7 @@ class YunfulfillmentPackOrderServiceTest {
         ReflectionTestUtils.setField(service, "enabled", false);
         PackOrderRegistrationEntity r = reg(PackOrderRegistrationStatus.REGISTERED);
         r.setOrderCode("OC-9");
-        existente(r);
+        existing(r);
 
         assertThatThrownBy(() -> service.cancel(ORDER_ID, "motivo")).isInstanceOfSatisfying(BaseException.class,
                 e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PACK_ORDER_API_DISABLED.name()));
@@ -621,7 +621,7 @@ class YunfulfillmentPackOrderServiceTest {
     void cancellingWithACallInProgressOrDoubtfulIsInProgress() {
         for (PackOrderRegistrationStatus st : List.of(PackOrderRegistrationStatus.SUBMITTING,
                 PackOrderRegistrationStatus.UNCERTAIN)) {
-            existente(reg(st));
+            existing(reg(st));
             assertThatThrownBy(() -> service.cancel(ORDER_ID, "motivo")).isInstanceOfSatisfying(BaseException.class,
                     e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PACK_ORDER_IN_PROGRESS.name()));
         }
@@ -630,7 +630,7 @@ class YunfulfillmentPackOrderServiceTest {
 
     @Test
     void cancellingTwiceOrWithoutRecordFails() {
-        existente(reg(PackOrderRegistrationStatus.CANCELLED));
+        existing(reg(PackOrderRegistrationStatus.CANCELLED));
         assertThatThrownBy(() -> service.cancel(ORDER_ID, "motivo")).isInstanceOfSatisfying(BaseException.class,
                 e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PACK_ORDER_NOT_PENDING.name()));
         when(repository.findByOrderIdOrderByDispatchGroupAsc(ORDER_ID)).thenReturn(List.of());
@@ -639,7 +639,7 @@ class YunfulfillmentPackOrderServiceTest {
 
     @Test
     void theCancellationReasonIsThreeToTwoHundredChars() {
-        existente(reg(PackOrderRegistrationStatus.PENDING));
+        existing(reg(PackOrderRegistrationStatus.PENDING));
 
         assertThatThrownBy(() -> service.cancel(ORDER_ID, "ab")).isInstanceOf(BaseException.class);
         assertThatThrownBy(() -> service.cancel(ORDER_ID, null)).isInstanceOf(BaseException.class);
@@ -653,13 +653,13 @@ class YunfulfillmentPackOrderServiceTest {
     @Test
     void onlyACancelledRecordCanBeDeleted() {
         PackOrderRegistrationEntity cancelled = reg(PackOrderRegistrationStatus.CANCELLED);
-        existente(cancelled);
+        existing(cancelled);
         service.reset(ORDER_ID);
         verify(repository).deleteAll(List.of(cancelled));
 
         for (PackOrderRegistrationStatus st : EnumSet.complementOf(EnumSet.of(PackOrderRegistrationStatus.CANCELLED))) {
             PackOrderRegistrationEntity other = reg(st);
-            existente(other);
+            existing(other);
             assertThatThrownBy(() -> service.reset(ORDER_ID)).isInstanceOfSatisfying(BaseException.class,
                     e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PACK_ORDER_NOT_PENDING.name()));
             verify(repository, never()).deleteAll(List.of(other));
@@ -758,12 +758,12 @@ class YunfulfillmentPackOrderServiceTest {
     // ---------------------------------------------------------------- un pedido de almacén por grupo de salida
 
     /** Un grupo de salida listo: sus compras (con seguimiento nacional), sus guías y su servicio. */
-    private static ReadyGroup group(int numero, PackServiceType service, List<String> domestic, List<String> yts,
-            String nota) {
+    private static ReadyGroup group(int number, PackServiceType service, List<String> domestic, List<String> yts,
+            String note) {
         List<SupplierPurchaseEntity> purchases = domestic.stream().map(d -> SupplierPurchaseEntity.builder()
                 .id(UUID.randomUUID()).orderId(ORDER_ID).domesticTracking(d).build()).toList();
-        return new ReadyGroup(numero, purchases,
-                new PackOrderRow(service, "CNCHASHAN", domestic, yts, false, false, true, nota));
+        return new ReadyGroup(number, purchases,
+                new PackOrderRow(service, "CNCHASHAN", domestic, yts, false, false, true, note));
     }
 
     private static ReadyOrder orderWithGroups(ReadyGroup... groups) {
@@ -780,7 +780,7 @@ class YunfulfillmentPackOrderServiceTest {
         return r;
     }
 
-    private void existentes(PackOrderRegistrationEntity... regs) {
+    private void existingOnes(PackOrderRegistrationEntity... regs) {
         when(repository.findByOrderIdOrderByDispatchGroupAsc(ORDER_ID)).thenReturn(List.of(regs));
     }
 
@@ -821,7 +821,7 @@ class YunfulfillmentPackOrderServiceTest {
     void sendingASplitOrderCreatesOneOrderPerGroupWithServiceWaybillsAndNote() {
         PackOrderRegistrationEntity g1 = groupRecord(1, PackOrderRegistrationStatus.PENDING, "SF1", "YT1,YT2");
         PackOrderRegistrationEntity g2 = groupRecord(2, PackOrderRegistrationStatus.PENDING, "JT2", "YT3");
-        existentes(g1, g2);
+        existingOnes(g1, g2);
         claimWon(g1);
         claimWon(g2);
         readyRegistration(orderWithGroups(
@@ -850,7 +850,7 @@ class YunfulfillmentPackOrderServiceTest {
     void ifOneGroupFailsTheOtherIsSentAndTheOrderShowsTheFailure() {
         PackOrderRegistrationEntity g1 = groupRecord(1, PackOrderRegistrationStatus.PENDING, "SF1", "YT1,YT2");
         PackOrderRegistrationEntity g2 = groupRecord(2, PackOrderRegistrationStatus.PENDING, "JT2", "YT3");
-        existentes(g1, g2);
+        existingOnes(g1, g2);
         claimWon(g1);
         claimWon(g2);
         readyRegistration(orderWithGroups(group(1, PackServiceType.SPLIT, List.of("SF1"), List.of("YT1", "YT2"), "n"),
@@ -870,7 +870,7 @@ class YunfulfillmentPackOrderServiceTest {
     void sendingDoesNotCallTheWarehouseIfAnyGroupIsNoLongerReady() {
         PackOrderRegistrationEntity g1 = groupRecord(1, PackOrderRegistrationStatus.PENDING, "SF1", "YT1");
         PackOrderRegistrationEntity g2 = groupRecord(2, PackOrderRegistrationStatus.PENDING, "JT2", "YT3");
-        existentes(g1, g2);
+        existingOnes(g1, g2);
         readyRegistration(orderWithGroups(group(1, PackServiceType.REPACKAGING, List.of("SF1"), List.of("YT1"), "")));
         when(exportService.plan()).thenReturn(new PackOrderExportService.PackOrderPlan(List.of(), List.of(), List.of(),
                 List.of(new PackOrderIssue(ORDER_ID, "NX-100", "Falta el seguimiento nacional"))));
@@ -885,7 +885,7 @@ class YunfulfillmentPackOrderServiceTest {
         PackOrderRegistrationEntity g1 = groupRecord(1, PackOrderRegistrationStatus.REGISTERED, "SF1", "YT1");
         g1.setOrderCode("OC-1");
         PackOrderRegistrationEntity g2 = groupRecord(2, PackOrderRegistrationStatus.FAILED, "JT2", "YT3");
-        existentes(g1, g2);
+        existingOnes(g1, g2);
         claimWon(g2);
         readyRegistration(orderWithGroups(group(2, PackServiceType.REPACKAGING, List.of("JT2"), List.of("YT3"), "")));
         when(client.createConsolidationOrder(any())).thenReturn(ok("OC-2"));
@@ -903,7 +903,7 @@ class YunfulfillmentPackOrderServiceTest {
         PackOrderRegistrationEntity g2 = groupRecord(2, PackOrderRegistrationStatus.REGISTERED, "JT2", "YT3");
         g2.setOrderCode("OC-2");
         PackOrderRegistrationEntity g3 = groupRecord(3, PackOrderRegistrationStatus.PENDING, "ZT3", "YT4");
-        existentes(g1, g2, g3);
+        existingOnes(g1, g2, g3);
         when(client.cancelConsolidationOrder(anyString(), anyString())).thenReturn(ok("x"));
 
         service.cancel(ORDER_ID, "error de datos");
@@ -921,7 +921,7 @@ class YunfulfillmentPackOrderServiceTest {
         PackOrderRegistrationEntity g1 = groupRecord(1, PackOrderRegistrationStatus.REGISTERED, "SF1", "YT1");
         g1.setOrderCode("OC-1");
         PackOrderRegistrationEntity g2 = groupRecord(2, PackOrderRegistrationStatus.UNCERTAIN, "JT2", "YT3");
-        existentes(g1, g2);
+        existingOnes(g1, g2);
 
         assertThatThrownBy(() -> service.cancel(ORDER_ID, "motivo")).isInstanceOfSatisfying(BaseException.class,
                 e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PACK_ORDER_IN_PROGRESS.name()));
@@ -933,7 +933,7 @@ class YunfulfillmentPackOrderServiceTest {
     void cancellingSkipsAlreadyCancelledGroups() {
         PackOrderRegistrationEntity g1 = groupRecord(1, PackOrderRegistrationStatus.CANCELLED, "SF1", "YT1");
         PackOrderRegistrationEntity g2 = groupRecord(2, PackOrderRegistrationStatus.PENDING, "JT2", "YT3");
-        existentes(g1, g2);
+        existingOnes(g1, g2);
 
         service.cancel(ORDER_ID, "motivo");
 
@@ -945,7 +945,7 @@ class YunfulfillmentPackOrderServiceTest {
     void deletingOnlyRemovesCancelledGroupsAndKeepsLiveOnes() {
         PackOrderRegistrationEntity g1 = groupRecord(1, PackOrderRegistrationStatus.REGISTERED, "SF1", "YT1");
         PackOrderRegistrationEntity g2 = groupRecord(2, PackOrderRegistrationStatus.CANCELLED, "JT2", "YT3");
-        existentes(g1, g2);
+        existingOnes(g1, g2);
 
         service.reset(ORDER_ID);
 
@@ -957,9 +957,9 @@ class YunfulfillmentPackOrderServiceTest {
         PackOrderRegistrationEntity ok = groupRecord(1, PackOrderRegistrationStatus.REGISTERED, "SF1", "YT1");
         PackOrderRegistrationEntity failed = groupRecord(2, PackOrderRegistrationStatus.FAILED, "JT2", "YT3");
         PackOrderRegistrationEntity doubtful = groupRecord(3, PackOrderRegistrationStatus.UNCERTAIN, "ZT3", "YT4");
-        existentes(ok, failed);
+        existingOnes(ok, failed);
         assertThat(service.find(ORDER_ID)).containsSame(failed);
-        existentes(ok, failed, doubtful);
+        existingOnes(ok, failed, doubtful);
         assertThat(service.find(ORDER_ID)).containsSame(doubtful);
         when(repository.findByOrderIdIn(anyCollection())).thenReturn(List.of(ok, failed));
         assertThat(service.findAll(List.of(ORDER_ID))).containsEntry(ORDER_ID, failed);

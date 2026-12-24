@@ -58,15 +58,15 @@ class ReauthenticationTest {
         when(passwordEncoder.matches("buena", "h")).thenReturn(true);
     }
 
-    private static void rechaza(Runnable action, ErrorCode codigo) {
+    private static void reject(Runnable action, ErrorCode codeText) {
         assertThatThrownBy(action::run).isInstanceOf(BusinessException.class).extracting("code")
-                .isEqualTo(codigo.name());
+                .isEqualTo(codeText.name());
     }
 
     @Test
     @DisplayName("una contraseña mala cuenta para el mismo bloqueo que el acceso")
     void countedFailure() {
-        rechaza(() -> reauthentication.exigeContrasena(userId, "mala"), ErrorCode.INVALID_PASSWORD);
+        reject(() -> reauthentication.requirePassword(userId, "mala"), ErrorCode.INVALID_PASSWORD);
 
         verify(userUseCase).recordFailedLogin("ana@nx036.test");
     }
@@ -76,14 +76,14 @@ class ReauthenticationTest {
     void lockedAccount() {
         user.setLockedUntil(Instant.now().plusSeconds(60));
 
-        rechaza(() -> reauthentication.exigeContrasena(userId, "buena"), ErrorCode.ACCOUNT_LOCKED);
+        reject(() -> reauthentication.requirePassword(userId, "buena"), ErrorCode.ACCOUNT_LOCKED);
         verify(passwordEncoder, never()).matches(anyString(), anyString());
     }
 
     @Test
     @DisplayName("sin contraseña vale haberse identificado hace un momento en este dispositivo")
     void recentSession() {
-        when(devices.recienIdentificado(userId, device, RECIEN)).thenReturn(true);
+        when(devices.justIdentified(userId, device, RECIEN)).thenReturn(true);
 
         assertThatCode(() -> reauthentication.requirePasswordOrRecentSession(userId, null, device))
                 .doesNotThrowAnyException();
@@ -92,31 +92,31 @@ class ReauthenticationTest {
     @Test
     @DisplayName("sin contraseña y con la sesión vieja se pide confirmar")
     void oldSession() {
-        rechaza(() -> reauthentication.requirePasswordOrRecentSession(userId, " ", device), ErrorCode.REAUTH_REQUIRED);
+        reject(() -> reauthentication.requirePasswordOrRecentSession(userId, " ", device), ErrorCode.REAUTH_REQUIRED);
         verify(userUseCase, never()).recordFailedLogin(any());
     }
 
     @Test
     @DisplayName("una contraseña mala no se salva por tener la sesión reciente")
     void wrongWithRecentSession() {
-        when(devices.recienIdentificado(userId, device, RECIEN)).thenReturn(true);
+        when(devices.justIdentified(userId, device, RECIEN)).thenReturn(true);
 
-        rechaza(() -> reauthentication.requirePasswordOrRecentSession(userId, "mala", device),
+        reject(() -> reauthentication.requirePasswordOrRecentSession(userId, "mala", device),
                 ErrorCode.INVALID_PASSWORD);
     }
 
     @Test
     @DisplayName("para nuevos códigos de respaldo vale el código actual de la app, y el malo cuenta como fallo")
     void withOtp() {
-        assertThatCode(() -> reauthentication.exigeContrasenaUOtp(userId, null, "123456", () -> true))
+        assertThatCode(() -> reauthentication.requirePasswordOrOtp(userId, null, "123456", () -> true))
                 .doesNotThrowAnyException();
-        rechaza(() -> reauthentication.exigeContrasenaUOtp(userId, null, "000000", () -> false), ErrorCode.INVALID_OTP);
+        reject(() -> reauthentication.requirePasswordOrOtp(userId, null, "000000", () -> false), ErrorCode.INVALID_OTP);
         verify(userUseCase).recordFailedLogin("ana@nx036.test");
     }
 
     @Test
     @DisplayName("sin contraseña ni código no se regeneran")
     void withNothing() {
-        rechaza(() -> reauthentication.exigeContrasenaUOtp(userId, null, null, () -> true), ErrorCode.REAUTH_REQUIRED);
+        reject(() -> reauthentication.requirePasswordOrOtp(userId, null, null, () -> true), ErrorCode.REAUTH_REQUIRED);
     }
 }

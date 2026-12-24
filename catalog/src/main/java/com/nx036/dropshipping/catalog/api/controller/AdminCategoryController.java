@@ -47,7 +47,7 @@ public class AdminCategoryController implements AdminCategoryApi {
     public ResponseEntity<PageResponse<AdminCategoryDtoOut>> listPaged(String q, Boolean hasProducts, int page,
             int size) {
         // Ordered by position then slug — covered by the (position) / (parent_id, position) indexes (v57).
-        PageRequest pageable = PageRequest.of(Math.max(0, page), PageSizeLimit.acota(size),
+        PageRequest pageable = PageRequest.of(Math.max(0, page), PageSizeLimit.clamp(size),
                 Sort.by(Sort.Order.asc("position"), Sort.Order.asc("slug")));
         Page<Category> result = useCase.findAllPaged(q, hasProducts, pageable);
         return ResponseEntity.ok(PageResponse.map(result, mapper::toDtoOut));

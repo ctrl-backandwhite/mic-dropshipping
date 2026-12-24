@@ -58,12 +58,12 @@ class CheckoutTotalsSplitPlanTest {
 
     @BeforeEach
     void prepare() {
-        CustomsDutyLinesService lineas = new CustomsDutyLinesService(limits);
-        service = new CheckoutTotalsService(taxes, customs, carriers, contract, lineas);
+        CustomsDutyLinesService lines = new CustomsDutyLinesService(limits);
+        service = new CheckoutTotalsService(taxes, customs, carriers, contract, lines);
         // Las dos líneas llevan 2 kg por bulto y dividen el volumen entre 8000, como en el contrato real.
-        for (String canal : List.of("THPHR", "THZXR", "ZBZXRPH", "OTRA")) {
-            when(limits.resolve(any(), eq(canal), any())).thenReturn(new ChannelLimit(canal, "ES", 2000, 8000, 0, 0, 0,
-                    0, false, CarrierChannelLimitService.Origen.CANAL));
+        for (String channel : List.of("THPHR", "THZXR", "ZBZXRPH", "OTRA")) {
+            when(limits.resolve(any(), eq(channel), any())).thenReturn(new ChannelLimit(channel, "ES", 2000, 8000, 0, 0,
+                    0, 0, false, CarrierChannelLimitService.Origen.CANAL));
         }
         when(customs.taxModeFor(any())).thenReturn(TaxMode.DDP);
         when(customs.declaredValueRule(anyString())).thenReturn(new DeclaredValueRule(false, 0));
@@ -172,7 +172,7 @@ class CheckoutTotalsSplitPlanTest {
 
         assertThat(requotes.get()).isEqualTo(1);
         assertThat(r.parcels()).isEqualTo(3);
-        assertThat(r.opcion().code()).isEqualTo("THPHR+THZXR");
+        assertThat(r.option().code()).isEqualTo("THPHR+THZXR");
         assertThat(r.totals().shippingBaseCents()).isEqualTo(600 + 1_980);
     }
 
@@ -180,19 +180,19 @@ class CheckoutTotalsSplitPlanTest {
     void shippingOfARegularOptionHasNoPlan() {
         ShippingOption normal = new ShippingOption("THZXR", "Global battery", 990, 5, 8, "YUNEXPRESS");
 
-        CheckoutTotalsService.Envio envio = CheckoutTotalsService.Envio.de(normal, 4_500);
+        CheckoutTotalsService.Envio shipment = CheckoutTotalsService.Envio.de(normal, 4_500);
 
-        assertThat(envio.plan()).isNull();
-        assertThat(envio.canal()).isEqualTo("THZXR");
+        assertThat(shipment.plan()).isNull();
+        assertThat(shipment.channel()).isEqualTo("THZXR");
         assertThat(CheckoutTotalsService.Envio.de(combined(), 4_500).plan()).isEqualTo(PLAN);
-        assertThat(CheckoutTotalsService.Envio.de(combined(), 4_500).canal()).isEqualTo("THPHR");
+        assertThat(CheckoutTotalsService.Envio.de(combined(), 4_500).channel()).isEqualTo("THPHR");
     }
 
     // ── Fallar cerrado si la opción elegida desaparece al recotizar (revisión de seguridad, 19-dic-2026) ──
 
-    private static ShippingQuote quoteWith(ShippingOption... opciones) {
-        return new ShippingQuote(true, "ES", opciones[0].amountUsdCents(), "YUNEXPRESS", "x", 6, 10, "EU",
-                List.of(opciones));
+    private static ShippingQuote quoteWith(ShippingOption... options) {
+        return new ShippingQuote(true, "ES", options[0].amountUsdCents(), "YUNEXPRESS", "x", 6, 10, "EU",
+                List.of(options));
     }
 
     @Test
@@ -259,7 +259,7 @@ class CheckoutTotalsSplitPlanTest {
                 CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("YUNEXPRESS", "THZXR", 6_000),
                 parcels -> quoteWith(new ShippingOption("THZXR", "Global battery", 1_980, 5, 8, "YUNEXPRESS")));
 
-        assertThat(r.opcion().code()).isEqualTo("THZXR");
+        assertThat(r.option().code()).isEqualTo("THZXR");
         assertThat(r.totals().shippingBaseCents()).isEqualTo(1_980);
     }
 }

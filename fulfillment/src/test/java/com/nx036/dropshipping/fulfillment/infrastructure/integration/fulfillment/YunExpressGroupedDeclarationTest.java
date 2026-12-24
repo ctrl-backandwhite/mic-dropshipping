@@ -43,19 +43,19 @@ class YunExpressGroupedDeclarationTest {
 
     @Test
     void mergesLinesDeclaredAlikeAndKeepsTheTotalValue() {
-        Order order = orderWith(linea("Men's woven cotton trousers", "620443", 1, 1240),
-                linea("Men's woven cotton trousers", "620443", 1, 980),
-                linea("Knitted cotton t-shirts", "610990", 1, 620));
+        Order order = orderWith(line("Men's woven cotton trousers", "620443", 1, 1240),
+                line("Men's woven cotton trousers", "620443", 1, 980),
+                line("Knitted cotton t-shirts", "610990", 1, 620));
 
-        List<ParcelDeclaration> lineas = service.declaredParcels(order);
+        List<ParcelDeclaration> lines = service.declaredParcels(order);
 
-        assertThat(lineas).hasSize(2);
-        ParcelDeclaration trousers = lineas.stream().filter(l -> "Men's woven cotton trousers".equals(l.eName()))
+        assertThat(lines).hasSize(2);
+        ParcelDeclaration trousers = lines.stream().filter(l -> "Men's woven cotton trousers".equals(l.eName()))
                 .findFirst().orElseThrow();
         assertThat(trousers.quantity()).isEqualTo(2);
         assertThat(trousers.quantity() * trousers.unitPrice()).isEqualTo(22.20, within(0.01));
 
-        double total = lineas.stream().mapToDouble(l -> l.quantity() * l.unitPrice()).sum();
+        double total = lines.stream().mapToDouble(l -> l.quantity() * l.unitPrice()).sum();
         assertThat(total).isEqualTo(28.40, within(0.01));
     }
 
@@ -63,8 +63,8 @@ class YunExpressGroupedDeclarationTest {
     void theSameTariffLineWithDIFFERENTDescriptionsStaysAsTwoLines() {
         // Sin grupo aprobado cada producto conserva su descripción, y la aduana los cuenta por separado.
         // Fusionarlos aquí cobraría de menos y la diferencia la pondría el comercio.
-        Order order = orderWith(linea("Blue denim jeans", "620443", 1, 1240),
-                linea("Beige chino trousers", "620443", 1, 980));
+        Order order = orderWith(line("Blue denim jeans", "620443", 1, 1240),
+                line("Beige chino trousers", "620443", 1, 980));
 
         assertThat(service.declaredParcels(order)).hasSize(2);
     }
@@ -82,7 +82,7 @@ class YunExpressGroupedDeclarationTest {
      */
     @Test
     void withoutHsCodeEachProductIsItsOwnLineAsWhenCharging() {
-        Order order = orderWith(linea("Cotton tote bag", null, 1, 1240), linea("Cotton tote bag", null, 1, 1240));
+        Order order = orderWith(line("Cotton tote bag", null, 1, 1240), line("Cotton tote bag", null, 1, 1240));
 
         assertThat(service.declaredParcels(order))
                 .as("sin HS el cobro cuenta dos derechos; la guía tiene que declarar dos líneas").hasSize(2);
@@ -91,12 +91,12 @@ class YunExpressGroupedDeclarationTest {
     @Test
     void theQuantityIsSummedWithoutMultiplyingTheDuty() {
         // Cinco unidades de la misma referencia son UNA línea: la cantidad no multiplica el derecho.
-        Order order = orderWith(linea("Knitted cotton t-shirts", "610990", 3, 620),
-                linea("Knitted cotton t-shirts", "610990", 2, 620));
+        Order order = orderWith(line("Knitted cotton t-shirts", "610990", 3, 620),
+                line("Knitted cotton t-shirts", "610990", 2, 620));
 
-        List<ParcelDeclaration> lineas = service.declaredParcels(order);
+        List<ParcelDeclaration> lines = service.declaredParcels(order);
 
-        assertThat(lineas).singleElement().extracting(ParcelDeclaration::quantity).isEqualTo(5);
+        assertThat(lines).singleElement().extracting(ParcelDeclaration::quantity).isEqualTo(5);
     }
 
     @Test
@@ -108,9 +108,9 @@ class YunExpressGroupedDeclarationTest {
                 lineZh("Women's or girls' dresses, of synthetic fibres", "女式合成纤维制连衣裙", "620443", 1, 1240),
                 lineZh("Women's or girls' dresses, of synthetic fibres", "女式合成纤维制连衣裙", "620443", 1, 980));
 
-        List<ParcelDeclaration> lineas = service.declaredParcels(order);
+        List<ParcelDeclaration> lines = service.declaredParcels(order);
 
-        assertThat(lineas).singleElement().extracting(ParcelDeclaration::cName).isEqualTo("女式合成纤维制连衣裙");
+        assertThat(lines).singleElement().extracting(ParcelDeclaration::cName).isEqualTo("女式合成纤维制连衣裙");
     }
 
     @Test
@@ -130,9 +130,9 @@ class YunExpressGroupedDeclarationTest {
         // Dos productos distintos con el mismo externalId no pueden dar el mismo PID dos veces.
         Order order = orderWith(a, b, c);
 
-        List<ParcelDeclaration> lineas = service.declaredParcels(order);
+        List<ParcelDeclaration> lines = service.declaredParcels(order);
 
-        assertThat(lineas).singleElement().satisfies(l -> {
+        assertThat(lines).singleElement().satisfies(l -> {
             assertThat(l.quantity()).isEqualTo(3);
             assertThat(l.mpid()).isEqualTo("NX036-1011,NX036-2022");
             assertThat(l.nspid()).isEqualTo("1688-1011,1688-2022");
@@ -151,24 +151,24 @@ class YunExpressGroupedDeclarationTest {
                     "1688");
         }
 
-        List<ParcelDeclaration> lineas = service.declaredParcels(orderWith(items));
+        List<ParcelDeclaration> lines = service.declaredParcels(orderWith(items));
 
-        assertThat(lineas).hasSize(2);
-        assertThat(lineas).allSatisfy(l -> {
+        assertThat(lines).hasSize(2);
+        assertThat(lines).allSatisfy(l -> {
             assertThat(l.mpid().length()).isLessThanOrEqualTo(2350);
             assertThat(l.nspid().length()).isLessThanOrEqualTo(2350);
         });
-        assertThat(lineas.stream().mapToInt(ParcelDeclaration::quantity).sum()).isEqualTo(50);
-        assertThat(lineas.stream().mapToDouble(l -> l.quantity() * l.unitPrice()).sum()).isEqualTo(310.0, within(0.01));
+        assertThat(lines.stream().mapToInt(ParcelDeclaration::quantity).sum()).isEqualTo(50);
+        assertThat(lines.stream().mapToDouble(l -> l.quantity() * l.unitPrice()).sum()).isEqualTo(310.0, within(0.01));
         // Ningún PID se pierde ni se duplica al partir.
-        List<String> allOnes = lineas.stream().flatMap(l -> List.of(l.mpid().split(",")).stream()).toList();
+        List<String> allOnes = lines.stream().flatMap(l -> List.of(l.mpid().split(",")).stream()).toList();
         assertThat(allOnes).hasSize(50).doesNotHaveDuplicates();
     }
 
     // ------------------------------------------------------------------ declaración POR BULTO
 
-    private List<ParcelSplitter.Bin> reparte(Order order, int maxUnits) {
-        return ParcelSplitter.split(declaration.unidadesDe(order), new ParcelSplitter.Limits(0, 0, maxUnits));
+    private List<ParcelSplitter.Bin> allocate(Order order, int maxUnits) {
+        return ParcelSplitter.split(declaration.unitsOf(order), new ParcelSplitter.Limits(0, 0, maxUnits));
     }
 
     /**
@@ -181,15 +181,15 @@ class YunExpressGroupedDeclarationTest {
      */
     private void assertsThatEachParcelDeclaresWhatItCarries(Order order, List<ParcelSplitter.Bin> parcels) {
         for (ParcelSplitter.Bin parcel : parcels) {
-            List<OrderDeclaration.Linea> lineas = declaration.parcelLines(order, parcel);
-            assertThat(lineas.stream().mapToInt(OrderDeclaration.Linea::quantity).sum())
+            List<OrderDeclaration.Linea> lines = declaration.parcelLines(order, parcel);
+            assertThat(lines.stream().mapToInt(OrderDeclaration.Linea::quantity).sum())
                     .as("unidades declaradas = unidades del bulto").isEqualTo(parcel.units().size());
-            assertThat(lineas.stream().mapToDouble(l -> l.quantity() * l.unitAmount()).sum())
+            assertThat(lines.stream().mapToDouble(l -> l.quantity() * l.unitAmount()).sum())
                     .as("valor declarado = valor del bulto").isEqualTo(parcel.valueCents() / 100.0, within(0.01));
             List<String> parcelPids = parcel.units().stream().map(u -> order.getItems().get(u.lineIndex()))
                     .map(i -> products.findById(i.getProductId()).orElseThrow().getExternalId()).distinct()
                     .map(id -> "NX036-" + id).sorted().toList();
-            List<String> declaredPids = lineas.stream().flatMap(l -> List.of(l.mpid().split(",")).stream()).sorted()
+            List<String> declaredPids = lines.stream().flatMap(l -> List.of(l.mpid().split(",")).stream()).sorted()
                     .toList();
             assertThat(declaredPids).as("solo los PID de los artículos que viajan").isEqualTo(parcelPids);
         }
@@ -200,12 +200,12 @@ class YunExpressGroupedDeclarationTest {
         OrderItem a = lineWithPid("Knitted cotton t-shirts", "610990", 1, 620, "1011", "1688");
         OrderItem b = lineWithPid("Knitted cotton t-shirts", "610990", 2, 700, "2022", "1688");
         Order order = orderWith(a, b);
-        List<ParcelSplitter.Bin> parcels = reparte(order, 0);
+        List<ParcelSplitter.Bin> parcels = allocate(order, 0);
 
-        List<OrderDeclaration.Linea> lineas = declaration.parcelLines(order, parcels.get(0));
+        List<OrderDeclaration.Linea> lines = declaration.parcelLines(order, parcels.get(0));
 
         assertThat(parcels).hasSize(1);
-        assertThat(lineas).singleElement().satisfies(l -> {
+        assertThat(lines).singleElement().satisfies(l -> {
             assertThat(l.quantity()).isEqualTo(3);
             assertThat(l.mpid()).isEqualTo("NX036-1011,NX036-2022");
         });
@@ -220,7 +220,7 @@ class YunExpressGroupedDeclarationTest {
         OrderItem b = lineWithPid("Knitted cotton t-shirts", "610990", 1, 700, "2022", "1688");
         OrderItem c = lineWithPid("Men's woven cotton trousers", "620443", 1, 1240, "3033", "1688");
         Order order = orderWith(a, b, c);
-        List<ParcelSplitter.Bin> parcels = reparte(order, 2);
+        List<ParcelSplitter.Bin> parcels = allocate(order, 2);
 
         assertThat(parcels).hasSize(2);
         assertsThatEachParcelDeclaresWhatItCarries(order, parcels);
@@ -229,12 +229,12 @@ class YunExpressGroupedDeclarationTest {
                 .mapToDouble(l -> l.quantity() * l.unitAmount()).sum();
         assertThat(total).isEqualTo(2 * 6.20 + 7.00 + 12.40, within(0.01));
         // Los derechos por partida se cuentan por línea de declaración REAL de cada bulto.
-        long lineasDeclaradas = parcels.stream().mapToLong(bu -> declaration.parcelLines(order, bu).size()).sum();
+        long declaredLines = parcels.stream().mapToLong(bu -> declaration.parcelLines(order, bu).size()).sum();
         long tariffLinesPerParcel = parcels.stream()
                 .mapToLong(bu -> bu.units().stream()
                         .map(u -> order.getItems().get(u.lineIndex()).getDeclaredDescription()).distinct().count())
                 .sum();
-        assertThat(lineasDeclaradas).isEqualTo(tariffLinesPerParcel);
+        assertThat(declaredLines).isEqualTo(tariffLinesPerParcel);
     }
 
     @Test
@@ -246,12 +246,12 @@ class YunExpressGroupedDeclarationTest {
                     "1688");
         }
         Order order = orderWith(items);
-        List<ParcelSplitter.Bin> parcels = reparte(order, 0);
+        List<ParcelSplitter.Bin> parcels = allocate(order, 0);
 
-        List<OrderDeclaration.Linea> lineas = declaration.parcelLines(order, parcels.get(0));
+        List<OrderDeclaration.Linea> lines = declaration.parcelLines(order, parcels.get(0));
 
-        assertThat(lineas).hasSize(2);
-        assertThat(lineas).allSatisfy(l -> assertThat(l.mpid().length()).isLessThanOrEqualTo(2350));
+        assertThat(lines).hasSize(2);
+        assertThat(lines).allSatisfy(l -> assertThat(l.mpid().length()).isLessThanOrEqualTo(2350));
         assertsThatEachParcelDeclaresWhatItCarries(order, parcels);
     }
 
@@ -260,16 +260,16 @@ class YunExpressGroupedDeclarationTest {
         OrderItem a = lineWithPid("Knitted cotton t-shirts", "610990", 1, 620, "1011", "1688");
         OrderItem c = lineWithPid("Men's woven cotton trousers", "620443", 1, 1240, "3033", "1688");
         Order order = orderWith(a, c);
-        ParcelSplitter.Bin soloC = new ParcelSplitter.Bin(
-                declaration.unidadesDe(order).stream().filter(u -> u.lineIndex() == 1).toList(), null, 1240);
+        ParcelSplitter.Bin onlyC = new ParcelSplitter.Bin(
+                declaration.unitsOf(order).stream().filter(u -> u.lineIndex() == 1).toList(), null, 1240);
 
-        assertThat(declaration.parcelLines(order, soloC)).singleElement()
+        assertThat(declaration.parcelLines(order, onlyC)).singleElement()
                 .satisfies(l -> assertThat(l.mpid()).isEqualTo("NX036-3033"));
     }
 
-    private OrderItem lineWithPid(String descripcion, String hs, int quantity, int unitCents, String externalId,
+    private OrderItem lineWithPid(String description, String hs, int quantity, int unitCents, String externalId,
             String source) {
-        OrderItem item = linea(descripcion, hs, quantity, unitCents);
+        OrderItem item = line(description, hs, quantity, unitCents);
         ProductEntity p = products.findById(item.getProductId()).orElseThrow();
         p.setExternalId(externalId);
         p.setSource(source);
@@ -282,7 +282,7 @@ class YunExpressGroupedDeclarationTest {
         return o;
     }
 
-    private OrderItem linea(String declaredDescription, String hs, int quantity, int unitCents) {
+    private OrderItem line(String declaredDescription, String hs, int quantity, int unitCents) {
         UUID productId = UUID.randomUUID();
         ProductEntity p = new ProductEntity();
         p.setId(productId);

@@ -23,8 +23,8 @@ public final class ProductSlug {
     private ProductSlug() {
     }
 
-    public static String de(String titulo) {
-        String base = titulo == null ? "" : SLUG.slugify(titulo);
+    public static String de(String title) {
+        String base = title == null ? "" : SLUG.slugify(title);
         if (base.length() > MAX_TITLE_LENGTH) {
             base = base.substring(0, MAX_TITLE_LENGTH);
         }

@@ -49,18 +49,18 @@ class OnDemandMirroringTest {
     @Test
     void whatTheStoreRequestsIsWhatTheWorkerMirrors() {
         List<UUID> ids = List.of(UUID.randomUUID(), UUID.randomUUID());
-        requests.encarga(ids);
+        requests.request(ids);
 
         ArgumentCaptor<Object> message = ArgumentCaptor.forClass(Object.class);
         verify(redis).convertAndSend(eq("nexadrop:imagenes:espejar"), message.capture());
-        with(true).recibe(message.getValue().toString());
+        with(true).receive(message.getValue().toString());
 
         verify(mirroring).mirrorProductsAsync(ids);
     }
 
     @Test
     void aBulkLoadTravelsInSeveralMessages() {
-        requests.encarga(Stream.generate(UUID::randomUUID).limit(401).toList());
+        requests.request(Stream.generate(UUID::randomUUID).limit(401).toList());
 
         verify(redis, times(3)).convertAndSend(anyString(), anyString());
     }
@@ -69,19 +69,19 @@ class OnDemandMirroringTest {
     void withRedisDownTheImportDoesNotBreak() {
         doThrow(new RedisConnectionFailureException("caído")).when(redis).convertAndSend(anyString(), anyString());
 
-        assertThatCode(() -> requests.encarga(List.of(UUID.randomUUID()))).doesNotThrowAnyException();
+        assertThatCode(() -> requests.request(List.of(UUID.randomUUID()))).doesNotThrowAnyException();
     }
 
     @Test
     void anUnreadableRequestIsIgnored() {
-        requests.recibe("no-es-un-id,,");
+        requests.receive("no-es-un-id,,");
 
         verifyNoInteractions(mirroring);
     }
 
     @Test
     void theStoreDoesNotListen() {
-        requests.suscribirse();
+        requests.subscribe();
 
         verify(connections, never()).getIfAvailable();
         assertThat(requests).isNotNull();

@@ -108,19 +108,19 @@ class Cov10UserUseCaseImplTest {
         User candidate = User.builder().email("ana@x.com").firstName(" Ana ").lastName1("Pérez ").lastName2(" Gil")
                 .language("es").build();
 
-        User creado = useCase.register(candidate, "Str0ngP@ssword!");
+        User created = useCase.register(candidate, "Str0ngP@ssword!");
 
         // Sin esto la barra de navegación y los emails saludarían a un usuario sin nombre.
-        assertThat(creado.getDisplayName()).isEqualTo("Ana Pérez Gil");
+        assertThat(created.getDisplayName()).isEqualTo("Ana Pérez Gil");
     }
 
     @Test
     void aSignUpWithNoNameLeavesTheVisibleNameEmptyWithoutCrashing() {
-        User creado = useCase.register(User.builder().email("ana@x.com").build(), "Str0ngP@ssword!");
+        User created = useCase.register(User.builder().email("ana@x.com").build(), "Str0ngP@ssword!");
 
-        assertThat(creado.getDisplayName()).isNull();
+        assertThat(created.getDisplayName()).isNull();
         // Sin idioma se asume español: el email tiene que salir en algún idioma.
-        assertThat(creado.getLanguage()).isEqualTo("es");
+        assertThat(created.getLanguage()).isEqualTo("es");
     }
 
     @Test
@@ -169,18 +169,18 @@ class Cov10UserUseCaseImplTest {
 
         ArgumentCaptor<Map<String, Object>> data = ArgumentCaptor.forClass(Map.class);
         verify(accountMailer).send(eq("ana@x.com"), anyString(), eq("emails/account-deletion-code"), data.capture());
-        String codigo = (String) data.getValue().get("code");
-        assertThat(codigo).matches("\\d{6}");
+        String codeText = (String) data.getValue().get("code");
+        assertThat(codeText).matches("\\d{6}");
         // En la base, solo su huella: leer la tabla no sirve para dar de baja a nadie.
-        assertThat(u.getDeletionCode()).hasSize(64).doesNotContain(codigo);
+        assertThat(u.getDeletionCode()).hasSize(64).doesNotContain(codeText);
         assertThat(u.getDeletionCodeExpiresAt()).isAfter(Instant.now());
         verify(userRepository).resetDeletionAttempts(id);
     }
 
-    private static String fingerprint(UUID id, String codigo) {
+    private static String fingerprint(UUID id, String codeText) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(("baja:" + id + ":" + codigo).getBytes(StandardCharsets.UTF_8)));
+                    .digest(("baja:" + id + ":" + codeText).getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

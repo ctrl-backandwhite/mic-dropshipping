@@ -83,8 +83,8 @@ class FourPxSandboxProbeTest {
                 new FourPxRequests.LogisticsProducts("5"));
 
         assertThat(reply.hasData()).isTrue();
-        for (JsonNode canal : reply.data()) {
-            assertThat(canal.path("logistics_product_code").asText("")).isNotBlank();
+        for (JsonNode channel : reply.data()) {
+            assertThat(channel.path("logistics_product_code").asText("")).isNotBlank();
         }
     }
 

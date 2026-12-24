@@ -58,7 +58,7 @@ class MirroringDoesNotGetStuckTest {
         set(compressor, "quality", 0.82f);
         set(compressor, "minimumToTouch", 120000);
 
-        byte[] original = jpegDe(300, 200);
+        byte[] original = jpegOf(300, 200);
         ImageCompressor.CompressedImage output = compressor.uncompressed(original, "jpg");
 
         assertThat(output.data())
@@ -86,7 +86,7 @@ class MirroringDoesNotGetStuckTest {
         assertThat(output.width()).isZero();
     }
 
-    private static byte[] jpegDe(int width, int alto) throws Exception {
+    private static byte[] jpegOf(int width, int alto) throws Exception {
         java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(width, alto,
                 java.awt.image.BufferedImage.TYPE_INT_RGB);
         for (int y = 0; y < alto; y++) {

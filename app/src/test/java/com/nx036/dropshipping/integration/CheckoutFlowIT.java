@@ -141,10 +141,10 @@ class CheckoutFlowIT extends BaseIntegration {
         int expectedTotal = expectedSubtotal + SHIPPING_CENTS;
         long balanceBefore = balanceInDb();
 
-        JsonNode cotizacion = body(quote(3, null).expectStatus().isOk());
-        assertThat(cotizacion.get("supported").asBoolean()).isTrue();
-        assertThat(cotizacion.get("subtotalUsdCents").asInt()).isEqualTo(expectedSubtotal);
-        assertThat(cotizacion.get("amountUsdCents").asInt()).isEqualTo(SHIPPING_CENTS);
+        JsonNode quote = body(quote(3, null).expectStatus().isOk());
+        assertThat(quote.get("supported").asBoolean()).isTrue();
+        assertThat(quote.get("subtotalUsdCents").asInt()).isEqualTo(expectedSubtotal);
+        assertThat(quote.get("amountUsdCents").asInt()).isEqualTo(SHIPPING_CENTS);
 
         JsonNode order = body(checkout(orderOf(3), null).expectStatus().isCreated());
 
@@ -192,13 +192,13 @@ class CheckoutFlowIT extends BaseIntegration {
         int leftover = 3 * 500 - 500;
         int expectedTotal = 3 * unit - leftover + SHIPPING_CENTS;
 
-        JsonNode cotizacion = body(quote(3, null).expectStatus().isOk());
-        assertThat(cotizacion.get("subtotalUsdCents").asInt()).as("el subsidio va dentro del precio de cada unidad")
+        JsonNode quote = body(quote(3, null).expectStatus().isOk());
+        assertThat(quote.get("subtotalUsdCents").asInt()).as("el subsidio va dentro del precio de cada unidad")
                 .isEqualTo(3 * unit);
-        assertThat(cotizacion.get("purchaseDiscountUsdCents").asInt()).isEqualTo(leftover);
-        assertThat(textCents(cotizacion.get("purchaseDiscountFormatted").asText())).isEqualTo(leftover);
-        assertThat(cotizacion.get("totalUsdCents").asInt()).isEqualTo(expectedTotal);
-        assertThat(textCents(cotizacion.get("totalFormatted").asText())).isEqualTo(expectedTotal);
+        assertThat(quote.get("purchaseDiscountUsdCents").asInt()).isEqualTo(leftover);
+        assertThat(textCents(quote.get("purchaseDiscountFormatted").asText())).isEqualTo(leftover);
+        assertThat(quote.get("totalUsdCents").asInt()).isEqualTo(expectedTotal);
+        assertThat(textCents(quote.get("totalFormatted").asText())).isEqualTo(expectedTotal);
 
         JsonNode order = body(checkout(orderOf(3), null).expectStatus().isCreated());
 
@@ -235,10 +235,10 @@ class CheckoutFlowIT extends BaseIntegration {
         int unit = 1_550;
         int total = 10 * unit - 4_500 + SHIPPING_CENTS;
 
-        JsonNode cotizacion = body(quote(10, null).expectStatus().isOk());
-        assertThat(cotizacion.get("subtotalUsdCents").asInt()).isEqualTo(10 * unit);
-        assertThat(cotizacion.get("purchaseDiscountUsdCents").asInt()).as("sobran 45 de los 50").isEqualTo(4_500);
-        assertThat(cotizacion.get("totalUsdCents").asInt()).isEqualTo(total);
+        JsonNode quote = body(quote(10, null).expectStatus().isOk());
+        assertThat(quote.get("subtotalUsdCents").asInt()).isEqualTo(10 * unit);
+        assertThat(quote.get("purchaseDiscountUsdCents").asInt()).as("sobran 45 de los 50").isEqualTo(4_500);
+        assertThat(quote.get("totalUsdCents").asInt()).isEqualTo(total);
 
         JsonNode order = body(checkout(orderOf(10), null).expectStatus().isCreated());
 
@@ -789,12 +789,12 @@ class CheckoutFlowIT extends BaseIntegration {
     @Test
     @DisplayName("una línea con productId nulo se rechaza con 400")
     void lineWithNullProductIsRejected() {
-        String sinProducto = """
+        String withoutProduct = """
                 {"shippingAddressId":"%s","paymentMethod":"WALLET",
                  "items":[{"productId":null,"quantity":1}]}
                 """.formatted(addressId);
 
-        checkout(sinProducto, null).expectStatus().isBadRequest();
+        checkout(withoutProduct, null).expectStatus().isBadRequest();
 
         assertThat(ordersInDb()).isZero();
     }
@@ -900,10 +900,10 @@ class CheckoutFlowIT extends BaseIntegration {
     @DisplayName("la misma clave de idempotencia dos veces deja UN solo pedido y UN solo cobro")
     void sameIdempotencyKeyOneOrderAndOneCharge() {
         int total = 3 * UNIT_CENTS + SHIPPING_CENTS;
-        String clave = "cert-idem-" + UUID.randomUUID();
+        String key = "cert-idem-" + UUID.randomUUID();
 
-        JsonNode primero = body(checkout(orderOf(3), clave).expectStatus().isCreated());
-        JsonNode segundo = body(checkout(orderOf(3), clave).expectStatus().isCreated());
+        JsonNode primero = body(checkout(orderOf(3), key).expectStatus().isCreated());
+        JsonNode segundo = body(checkout(orderOf(3), key).expectStatus().isCreated());
 
         assertThat(segundo.get("id").asText()).isEqualTo(primero.get("id").asText());
         assertThat(ordersInDb()).isEqualTo(1);
@@ -916,10 +916,10 @@ class CheckoutFlowIT extends BaseIntegration {
     @DisplayName("reenviar la misma clave cinco veces sigue dejando un solo pedido y un solo cobro")
     void resendingTheSameKeyFiveTimesDoesNotDuplicate() {
         int total = UNIT_CENTS + SHIPPING_CENTS;
-        String clave = "cert-idem-" + UUID.randomUUID();
+        String key = "cert-idem-" + UUID.randomUUID();
 
         for (int i = 0; i < 5; i++) {
-            checkout(orderOf(1), clave).expectStatus().isCreated();
+            checkout(orderOf(1), key).expectStatus().isCreated();
         }
 
         assertThat(ordersInDb()).isEqualTo(1);
@@ -994,11 +994,11 @@ class CheckoutFlowIT extends BaseIntegration {
         checkout(cardOrder(1), "clave-b").expectStatus().isCreated(); // a queda CANCELLED, b PENDING
         JsonNode paid = body(checkout(orderOf(1), "clave-c").expectStatus().isCreated());
 
-        JsonNode lista = body(client.get().uri("/api/me/orders").header(HttpHeaders.AUTHORIZATION, bearer(token))
+        JsonNode list = body(client.get().uri("/api/me/orders").header(HttpHeaders.AUTHORIZATION, bearer(token))
                 .exchange().expectStatus().isOk());
 
-        assertThat(lista).hasSize(1);
-        assertThat(lista.get(0).get("id").asText()).isEqualTo(paid.get("id").asText());
+        assertThat(list).hasSize(1);
+        assertThat(list.get(0).get("id").asText()).isEqualTo(paid.get("id").asText());
     }
 
     @Test
@@ -1023,9 +1023,9 @@ class CheckoutFlowIT extends BaseIntegration {
         age(oldOne);
         age(paid); // un PAID de hace 25 h NO caduca
 
-        int cancelados = expiry.expireUnpaid();
+        int cancelled = expiry.expireUnpaid();
 
-        assertThat(cancelados).isEqualTo(1);
+        assertThat(cancelled).isEqualTo(1);
         assertThat(orderStatus(oldOne)).isEqualTo("CANCELLED");
         assertThat(orderNotes(oldOne)).contains("Caducado sin pago");
         assertThat(paymentStatuses(oldOne)).containsExactly("CANCELLED");
@@ -1082,8 +1082,8 @@ class CheckoutFlowIT extends BaseIntegration {
     @Test
     @DisplayName("la clave de idempotencia es de cada usuario: la de otro no le devuelve su pedido")
     void idempotencyKeyDoesNotCrossBetweenUsers() {
-        String clave = "clave-compartida";
-        JsonNode mine = body(checkout(orderOf(1), clave).expectStatus().isCreated());
+        String key = "clave-compartida";
+        JsonNode mine = body(checkout(orderOf(1), key).expectStatus().isCreated());
 
         UUID otherId = UUID.randomUUID();
         String anotherToken = jwt.userToken(otherId, "otro@nx036.local", "USER");
@@ -1095,7 +1095,7 @@ class CheckoutFlowIT extends BaseIntegration {
                 {"shippingAddressId":"%s","paymentMethod":"WALLET",
                  "items":[{"productId":"%s","quantity":1}]}
                 """.formatted(anotherAddress, productId);
-        JsonNode itsOwn = body(checkoutComo(anotherToken, otherBody, clave).expectStatus().isCreated());
+        JsonNode itsOwn = body(checkoutComo(anotherToken, otherBody, key).expectStatus().isCreated());
 
         assertThat(itsOwn.get("id").asText()).isNotEqualTo(mine.get("id").asText());
         assertThat(ordersInDb()).isEqualTo(2);
@@ -1258,16 +1258,16 @@ class CheckoutFlowIT extends BaseIntegration {
     @Test
     @DisplayName("el detalle del propio pedido devuelve los mismos importes que la respuesta del checkout")
     void orderDetailReturnsTheSameAmounts() {
-        JsonNode creado = body(checkout(orderOf(3), null).expectStatus().isCreated());
+        JsonNode created = body(checkout(orderOf(3), null).expectStatus().isCreated());
 
-        JsonNode detail = body(client.get().uri(MY_ORDERS + "/" + creado.get("id").asText())
+        JsonNode detail = body(client.get().uri(MY_ORDERS + "/" + created.get("id").asText())
                 .header(HttpHeaders.AUTHORIZATION, bearer(token)).exchange().expectStatus().isOk());
 
-        assertThat(centimos(detail, "subtotal")).isEqualTo(centimos(creado, "subtotal"));
-        assertThat(centimos(detail, "shipping")).isEqualTo(centimos(creado, "shipping"));
-        assertThat(centimos(detail, "tax")).isEqualTo(centimos(creado, "tax"));
-        assertThat(centimos(detail, "discount")).isEqualTo(centimos(creado, "discount"));
-        assertThat(centimos(detail, "total")).isEqualTo(centimos(creado, "total"));
+        assertThat(centimos(detail, "subtotal")).isEqualTo(centimos(created, "subtotal"));
+        assertThat(centimos(detail, "shipping")).isEqualTo(centimos(created, "shipping"));
+        assertThat(centimos(detail, "tax")).isEqualTo(centimos(created, "tax"));
+        assertThat(centimos(detail, "discount")).isEqualTo(centimos(created, "discount"));
+        assertThat(centimos(detail, "total")).isEqualTo(centimos(created, "total"));
     }
 
     /* ==================================================================================
@@ -1334,14 +1334,14 @@ class CheckoutFlowIT extends BaseIntegration {
 
     /** Sube una línea a la cesta del servidor tal como lo haría la web o la app. */
     private void meterEnLaCesta(UUID product, int quantity) {
-        String linea = """
+        String line = """
                 {"productId":"%s","variantId":null,"sku":"SKU-1","slug":"producto","title":"Producto",
                  "image":"https://cdn.local/p.jpg","variantLabel":null,"unitPriceSource":10.00,
                  "sourceCurrency":"USD","quantity":%d,"moq":1,"unitPriceDisplay":10.00,
                  "displayCurrency":"USD","displaySymbol":"$"}
                 """.formatted(product, quantity);
         client.put().uri(CESTA).header(HttpHeaders.AUTHORIZATION, bearer(token)).contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(linea).exchange().expectStatus().isOk();
+                .bodyValue(line).exchange().expectStatus().isOk();
     }
 
     private List<Map<String, Object>> linesInTheCart() {
@@ -1457,9 +1457,9 @@ class CheckoutFlowIT extends BaseIntegration {
     }
 
     /** Pedido con {@code lineas} líneas de una unidad cada una, para tantear el tope de líneas. */
-    private String multiLineOrder(int lineas) {
+    private String multiLineOrder(int lines) {
         StringBuilder items = new StringBuilder();
-        for (int i = 0; i < lineas; i++) {
+        for (int i = 0; i < lines; i++) {
             if (i > 0) {
                 items.append(',');
             }
@@ -1488,8 +1488,8 @@ class CheckoutFlowIT extends BaseIntegration {
      * Céntimos de un importe YA formateado por el backend ("$35.00"). Sin fila en {@code currency_rate} el
      * formateador cae al locale en-US, así que el separador de miles es la coma y el decimal el punto.
      */
-    private static int textCents(String formateado) {
-        String cleaned = formateado.replace(",", "").replaceAll("[^0-9.\\-]", "");
+    private static int textCents(String formatted) {
+        String cleaned = formatted.replace(",", "").replaceAll("[^0-9.\\-]", "");
         return new BigDecimal(cleaned).movePointRight(2).setScale(0, RoundingMode.HALF_UP).intValueExact();
     }
 
@@ -1516,12 +1516,12 @@ class CheckoutFlowIT extends BaseIntegration {
     }
 
     /** Cobertura del transportista. Con {@code per_kg_cents = 0} el porte es plano y no depende del peso. */
-    private void insertZone(String pais, int baseCents) {
+    private void insertZone(String country, int baseCents) {
         jdbcTemplate.update(
                 "INSERT INTO carrier_shipping_zone (id, carrier, country_code, country_name, zone,"
                         + " base_cents, per_kg_cents, eta_min_days, eta_max_days, enabled)"
                         + " VALUES (gen_random_uuid(), 'YUNEXPRESS', ?, ?, 'EU', ?, 0, 5, 10, true)",
-                pais, pais, baseCents);
+                country, country, baseCents);
     }
 
     /**
@@ -1597,11 +1597,11 @@ class CheckoutFlowIT extends BaseIntegration {
         return id;
     }
 
-    private void insertVat(String pais, int rateBps) {
+    private void insertVat(String country, int rateBps) {
         jdbcTemplate.update(
                 "INSERT INTO country_tax_rate (id, country_code, label, rate_bps, active,"
                         + " created_at, updated_at) VALUES (gen_random_uuid(), ?, 'IVA', ?, true, now(), now())",
-                pais, rateBps);
+                country, rateBps);
     }
 
     /** Rebaja AUTOMÁTICA (sin código): la que se anuncia en el escaparate y compite contra el cupón. */
@@ -1619,16 +1619,16 @@ class CheckoutFlowIT extends BaseIntegration {
      * <p>Los parámetros van como texto con un cast explícito ({@code ?::numeric}) porque el driver de
      * PostgreSQL no puede deducir el tipo de un parámetro nulo y aborta la sentencia.
      */
-    private void insertCoupon(String codigo, String percentage, Integer amountCents, Instant from, Instant until,
-            boolean active, Integer maxUsos, int usesMade, Integer minimumOrderCents) {
+    private void insertCoupon(String codeText, String percentage, Integer amountCents, Instant from, Instant until,
+            boolean active, Integer maxUses, int usesMade, Integer minimumOrderCents) {
         jdbcTemplate.update(
                 "INSERT INTO promotion (id, name, code, kind, scope, audience, percent_off,"
                         + " amount_off_cents, starts_at, ends_at, active, priority, max_uses, used_count,"
                         + " min_order_cents, created_at)"
                         + " VALUES (gen_random_uuid(), ?, ?, 'COUPON', 'ALL', 'BOTH', ?::numeric, ?::integer,"
                         + " ?::timestamptz, ?::timestamptz, ?, 0, ?::integer, ?, ?::integer, now())",
-                "Cupón " + codigo, codigo, percentage, asText(amountCents), asText(from), asText(until), active,
-                asText(maxUsos), usesMade, asText(minimumOrderCents));
+                "Cupón " + codeText, codeText, percentage, asText(amountCents), asText(from), asText(until), active,
+                asText(maxUses), usesMade, asText(minimumOrderCents));
     }
 
     /** Valor como texto para los parámetros con cast, o {@code null} si no hay valor. */
@@ -1636,15 +1636,15 @@ class CheckoutFlowIT extends BaseIntegration {
         return valor == null ? null : String.valueOf(valor);
     }
 
-    private UUID createAddress(String pais) {
-        return createAddress(pais, token);
+    private UUID createAddress(String country) {
+        return createAddress(country, token);
     }
 
-    private UUID createAddress(String pais, String tokenOfWhom) {
+    private UUID createAddress(String country, String tokenOfWhom) {
         String body = """
                 {"fullName":"Comprador de prueba","phone":"+34600000000","line1":"Gran Via 1",
                  "city":"Madrid","postalCode":"28013","country":"%s","isDefault":true}
-                """.formatted(pais);
+                """.formatted(country);
         JsonNode created = body(client.post().uri(ADDRESSES).header(HttpHeaders.AUTHORIZATION, bearer(tokenOfWhom))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange().expectStatus().isCreated());
         return UUID.fromString(created.get("id").asText());

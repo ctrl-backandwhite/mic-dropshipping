@@ -60,10 +60,10 @@ class PasswordPolicyTest {
     void longest_allowed_without_uppercase_is_fast() {
         // Peor caso que el motor llega a ver: 128 caracteres que no casan con [A-Z]. El tope de longitud
         // ya acotaba el coste; esto evita que un patrón con retroceso vuelva a colarse en la validación.
-        String limite = "a1!".repeat(42) + "aa";
-        assertThat(limite).hasSize(128);
+        String limit = "a1!".repeat(42) + "aa";
+        assertThat(limit).hasSize(128);
         long start = System.nanoTime();
-        assertThatThrownBy(() -> policy.validate(limite)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> policy.validate(limit)).isInstanceOf(BusinessException.class);
         assertThat((System.nanoTime() - start) / 1_000_000).as("validar 128 caracteres sin mayúscula").isLessThan(200L);
     }
 

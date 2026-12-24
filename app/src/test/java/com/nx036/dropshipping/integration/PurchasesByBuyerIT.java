@@ -47,11 +47,11 @@ class PurchasesByBuyerIT extends BaseIntegration {
         ana = user("ana_1@test.es", "Ana", "Ruiz");
         luis = user("anax1@test.es", "Luis", null);
         // Intercalados a propósito: Ana, Luis, Ana, socio, Ana.
-        compra("NX-A1", ana, null, 50, "PENDING");
-        compra("NX-L1", luis, null, 40, "PENDING");
-        compra("NX-A2", ana, null, 30, "PURCHASED");
-        compra("NX-S1", null, partner(luis), 20, "PENDING");
-        compra("NX-A3", ana, null, 10, "PENDING");
+        purchase("NX-A1", ana, null, 50, "PENDING");
+        purchase("NX-L1", luis, null, 40, "PENDING");
+        purchase("NX-A2", ana, null, 30, "PURCHASED");
+        purchase("NX-S1", null, partner(luis), 20, "PENDING");
+        purchase("NX-A3", ana, null, 10, "PENDING");
     }
 
     @Test
@@ -95,8 +95,8 @@ class PurchasesByBuyerIT extends BaseIntegration {
         assertThat(service.openQueueView(null, "nadie", 0, 25).getContent()).isEmpty();
     }
 
-    private static List<String> numbers(Page<PurchaseView> pagina) {
-        return pagina.getContent().stream().map(PurchaseView::orderNumber).toList();
+    private static List<String> numbers(Page<PurchaseView> currentPage) {
+        return currentPage.getContent().stream().map(PurchaseView::orderNumber).toList();
     }
 
     private UUID user(String email, String name, String lastName) {
@@ -115,14 +115,14 @@ class PurchasesByBuyerIT extends BaseIntegration {
         return id;
     }
 
-    private void compra(String numero, UUID user, UUID partner, int minutesAgo, String status) {
+    private void purchase(String number, UUID user, UUID partner, int minutesAgo, String status) {
         UUID order = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO customer_order (id, order_number, user_id, partner_app_id, shipping_address_id, status,
                                             subtotal_cents, shipping_cents, tax_cents, total_cents,
                                             currency, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, 'PAID', 464, 1017, 197, 1678, 'USD', now(), now())
-                """, order, numero, user, partner, address);
+                """, order, number, user, partner, address);
         jdbcTemplate.update(
                 "INSERT INTO supplier_purchase (id, order_id, supplier_id, status, warehouse_code, created_at)"
                         + " VALUES (gen_random_uuid(), ?, ?, ?, 'CNCHASHAN', now() - make_interval(mins => ?))",

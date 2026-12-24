@@ -50,7 +50,7 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariantEn
     @Transactional
     @Query("UPDATE ProductVariantEntity v SET v.imageCdnUrl = NULL, v.imageMirrorFailedAt = NULL "
             + "WHERE v.imageCdnUrl IN :urls")
-    int desapuntaImagenes(@Param("urls") java.util.Collection<String> urls);
+    int unlinkImages(@Param("urls") java.util.Collection<String> urls);
 
     List<ProductVariantEntity> findByProductId(UUID productId);
 
@@ -129,5 +129,5 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariantEn
     @Query(value = "UPDATE product_variant SET image_mirror_failed_at = NULL WHERE id IN ("
             + "SELECT id FROM product_variant WHERE image_mirror_failed_at IS NOT NULL "
             + "AND image_mirror_failed_at <= :antesDe ORDER BY image_mirror_failed_at LIMIT :tope)", nativeQuery = true)
-    int requeueFailed(@Param("antesDe") Instant antesDe, @Param("tope") int tope);
+    int requeueFailed(@Param("antesDe") Instant before, @Param("tope") int tope);
 }

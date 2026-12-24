@@ -99,7 +99,7 @@ class RefundPolicyIT extends OrderLifecycleSupport {
 
         // El pedido tiene que llevar arancel de verdad: sin él esta prueba no probaría nada.
         assertThat(dutyOf(orderId)).as("el pedido lleva cobrado el derecho de la Unión").isEqualTo(DUTY_CENTS);
-        assertThat(totalDe(orderId)).isEqualTo(totalWithDutyCents());
+        assertThat(totalOf(orderId)).isEqualTo(totalWithDutyCents());
 
         assertThat(cancelAsCustomer(compradorId, orderId)).isEqualTo(200);
 
@@ -196,7 +196,7 @@ class RefundPolicyIT extends OrderLifecycleSupport {
         assertThat(dutyOf(orderId)).isEqualTo(DUTY_CENTS);
         assertThat(shippingOf(orderId)).as("el derecho viaja DENTRO del porte a efectos de cobro")
                 .isEqualTo(SHIPPING_CENTS + DUTY_CENTS);
-        assertThat(totalDe(orderId)).isEqualTo(totalWithDutyCents());
+        assertThat(totalOf(orderId)).isEqualTo(totalWithDutyCents());
         assertThat(balanceOf(compradorId))
                 .as("y el cliente ha pagado el arancel: sale de su monedero como parte del total")
                 .isEqualTo(INITIAL_BALANCE_CENTS - totalWithDutyCents());

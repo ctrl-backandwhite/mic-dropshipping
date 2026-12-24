@@ -58,7 +58,7 @@ class ReloadingTheMarginRevertsToDefaultTest {
                 mock(CategoryRepository.class));
     }
 
-    private MoqMarginSettingEntity ajuste(boolean active, String percentage) {
+    private MoqMarginSettingEntity setting(boolean active, String percentage) {
         MoqMarginSettingEntity e = new MoqMarginSettingEntity();
         e.setId(FILA_UNICA);
         e.setEnabled(active);
@@ -81,7 +81,7 @@ class ReloadingTheMarginRevertsToDefaultTest {
     @Test
     @DisplayName("con fila, manda la fila")
     void withARowTheRowWins() {
-        when(moq.findById(FILA_UNICA)).thenReturn(Optional.of(ajuste(false, "100")));
+        when(moq.findById(FILA_UNICA)).thenReturn(Optional.of(setting(false, "100")));
         MarginService service = service();
 
         service.warm();
@@ -95,7 +95,7 @@ class ReloadingTheMarginRevertsToDefaultTest {
     void ifTheRowDisappearsItRevertsToTheDefaultValue() {
         // ESTE es el caso que rompía la batería: primero hay fila y se cachea; después el TRUNCATE se la
         // lleva; al recargar, con `ifPresent` a secas los valores viejos se quedaban pegados.
-        when(moq.findById(FILA_UNICA)).thenReturn(Optional.of(ajuste(false, "100")));
+        when(moq.findById(FILA_UNICA)).thenReturn(Optional.of(setting(false, "100")));
         MarginService service = service();
         service.warm();
         assertThat(service.getMoqMargin().factorPercent()).isEqualByComparingTo("100");

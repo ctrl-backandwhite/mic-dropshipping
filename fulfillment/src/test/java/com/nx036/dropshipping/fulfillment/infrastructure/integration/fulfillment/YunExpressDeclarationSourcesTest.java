@@ -155,10 +155,10 @@ class YunExpressDeclarationSourcesTest {
         OrderItem withoutPhoto = item();
         assertThat(declare(orderWith(withoutPhoto)).eName()).isEqualTo("Men's quartz watch");
 
-        OrderItem soloSnapshot = item();
-        soloSnapshot.setTitleSnapshot("Reloj vendido");
+        OrderItem snapshotOnly = item();
+        snapshotOnly.setTitleSnapshot("Reloj vendido");
         p.setTranslations(List.of());
-        assertThat(declare(orderWith(soloSnapshot)).eName()).isEqualTo("Reloj vendido");
+        assertThat(declare(orderWith(snapshotOnly)).eName()).isEqualTo("Reloj vendido");
     }
 
     @Test

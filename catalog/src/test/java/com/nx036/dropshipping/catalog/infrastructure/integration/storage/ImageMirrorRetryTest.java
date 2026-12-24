@@ -84,13 +84,13 @@ class ImageMirrorRetryTest {
     @Test
     void requeuesOnlyThoseThatCompletedTheirWait() {
         // base 5 min: el primer intento espera 5, el segundo 10, el tercero 20...
-        ProductImageEntity lista = failed(1, NOW.minus(Duration.ofMinutes(30)));
+        ProductImageEntity list = failed(1, NOW.minus(Duration.ofMinutes(30)));
         ProductImageEntity notYet = failed(1, NOW.minus(Duration.ofMinutes(2)));
-        when(imageRepository.findFailedForRetry(anyInt(), anyInt())).thenReturn(List.of(lista, notYet));
+        when(imageRepository.findFailedForRetry(anyInt(), anyInt())).thenReturn(List.of(list, notYet));
 
         service.requeueFailedForRetry(NOW);
 
-        verify(imageRepository).requeueToPending(List.of(lista.getId()));
+        verify(imageRepository).requeueToPending(List.of(list.getId()));
     }
 
     @Test

@@ -58,7 +58,7 @@ class CategoryTranslationMigrationTest {
 
     @Test
     @DisplayName("el chino se rellena desde name_zh, que es donde ya estaba el nombre")
-    void elChinoSaleDeNameZh() throws IOException {
+    void chineseComesFromNameZh() throws IOException {
         String sql = migration();
 
         assertThat(sql).contains("INSERT INTO category_translation").contains("'zh'").contains("c.name_zh");

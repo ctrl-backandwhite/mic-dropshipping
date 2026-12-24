@@ -33,7 +33,7 @@ public class ScheduledMirroring {
     /** Espeja un lote de imágenes PENDING. El cerrojo evita gastar N veces el ancho de banda hacia 1688. */
     @Scheduled(fixedDelayString = "${nexadrop.storage.mirror-interval-ms:8000}")
     @SchedulerLock(name = "espejar-imagenes", lockAtMostFor = "PT10M", lockAtLeastFor = "PT2S")
-    public void espeja() {
+    public void mirror() {
         mirroring.mirrorPendingScheduled();
     }
 
@@ -46,7 +46,7 @@ public class ScheduledMirroring {
     /** Comprimir es caro en CPU: varias réplicas comprimiendo lo mismo saturan el nodo. */
     @Scheduled(fixedDelayString = "${nexadrop.storage.compresion-interval-ms:30000}")
     @SchedulerLock(name = "comprimir-imagenes", lockAtMostFor = "PT10M", lockAtLeastFor = "PT5S")
-    public void comprime() {
+    public void compress() {
         mirroring.compressPendingScheduled();
     }
 

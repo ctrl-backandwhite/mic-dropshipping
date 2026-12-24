@@ -48,11 +48,11 @@ class PromotionShowcaseServiceTest {
         service = new PromotionShowcaseService(promotionRepository, targetRepository, storefrontRead);
 
         lenient().when(storefrontRead.productList(anyInt(), anyInt(), anyString(), any(), any(), any(), any(), any(),
-                anyString())).thenReturn(pagina(2));
-        lenient().when(storefrontRead.favorites(any(), anyInt(), anyInt(), anyString())).thenReturn(pagina(1));
+                anyString())).thenReturn(page(2));
+        lenient().when(storefrontRead.favorites(any(), anyInt(), anyInt(), anyString())).thenReturn(page(1));
     }
 
-    private static PageResponse<ProductSummaryView> pagina(int howMany) {
+    private static PageResponse<ProductSummaryView> page(int howMany) {
         List<ProductSummaryView> items = new java.util.ArrayList<>();
         for (int i = 0; i < howMany; i++) {
             items.add(new ProductSummaryView(UUID.randomUUID(), "slug-" + i, "Producto " + i, null, null, null, null, 0,

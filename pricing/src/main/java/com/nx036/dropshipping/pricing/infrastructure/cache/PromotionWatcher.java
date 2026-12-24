@@ -38,7 +38,7 @@ public class PromotionWatcher {
     }
 
     @Scheduled(fixedDelay = 60_000)
-    public void revisa() {
+    public void check() {
         Instant now = clock.instant();
         try {
             if (promotions.countWithValidityChange(ultimaRevision, now) > 0) {

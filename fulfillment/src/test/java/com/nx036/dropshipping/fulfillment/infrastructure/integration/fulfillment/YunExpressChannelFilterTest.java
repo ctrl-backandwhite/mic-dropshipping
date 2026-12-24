@@ -31,36 +31,36 @@ import static org.assertj.core.api.Assertions.tuple;
  */
 class YunExpressChannelFilterTest {
 
-    private static RateOption canal(String code, String amount) {
+    private static RateOption channel(String code, String amount) {
         return new RateOption(code, "Nombre " + code, new BigDecimal(amount), "RMB", 5, 10);
     }
 
     /** Lo que cotiza España a 0,5 kg, con sus precios reales. */
     private static List<RateOption> spain() {
-        return List.of(canal("FZZXR", "55.00"), // línea de ropa
-                canal("FZZXR-AMZ", "55.00"), // ✗ exige IOSS de Amazon
-                canal("CNDWA", "57.00"), // ✗ postal, DAP
-                canal("THPHR", "57.50"), // línea global
-                canal("EUB-SZ", "56.00"), // ✗ postal, DAP
-                canal("BKPHR", "66.00"));
+        return List.of(channel("FZZXR", "55.00"), // línea de ropa
+                channel("FZZXR-AMZ", "55.00"), // ✗ exige IOSS de Amazon
+                channel("CNDWA", "57.00"), // ✗ postal, DAP
+                channel("THPHR", "57.50"), // línea global
+                channel("EUB-SZ", "56.00"), // ✗ postal, DAP
+                channel("BKPHR", "66.00"));
     }
 
     @Test
     @DisplayName("con IVA prepagado descarta los postales y los de Amazon")
     void discardsThoseIncompatibleWithPrepayment() {
-        List<RateOption> ofrecibles = YunExpressFulfillmentService.deliverableRates(spain(), true);
+        List<RateOption> offerable = YunExpressFulfillmentService.deliverableRates(spain(), true);
 
-        assertThat(ofrecibles).extracting(RateOption::productCode).containsExactly("FZZXR", "THPHR", "BKPHR")
+        assertThat(offerable).extracting(RateOption::productCode).containsExactly("FZZXR", "THPHR", "BKPHR")
                 .doesNotContain("CNDWA", "EUB-SZ", "FZZXR-AMZ");
     }
 
     @Test
     @DisplayName("el más barato que queda es el que se cobra")
     void theCheapestUsableOneIsFirst() {
-        List<RateOption> ofrecibles = YunExpressFulfillmentService.deliverableRates(spain(), true);
+        List<RateOption> offerable = YunExpressFulfillmentService.deliverableRates(spain(), true);
 
         // 55,00 de FZZXR y no los 55,00 del -AMZ ni los 56,00 del postal.
-        assertThat(ofrecibles).first().extracting(RateOption::productCode, RateOption::amount).containsExactly("FZZXR",
+        assertThat(offerable).first().extracting(RateOption::productCode, RateOption::amount).containsExactly("FZZXR",
                 new BigDecimal("55.00"));
     }
 
@@ -69,17 +69,17 @@ class YunExpressChannelFilterTest {
     void outsidePrepaymentNothingIsDiscarded() {
         // En un destino DDU el impuesto lo paga el destinatario en cualquier canal: quitar los postales
         // solo encarecería el envío sin ganar nada.
-        List<RateOption> ofrecibles = YunExpressFulfillmentService.deliverableRates(spain(), false);
+        List<RateOption> offerable = YunExpressFulfillmentService.deliverableRates(spain(), false);
 
-        assertThat(ofrecibles).hasSize(6);
+        assertThat(offerable).hasSize(6);
     }
 
     @Test
     @DisplayName("las opciones salen ordenadas de más barata a más cara")
     void theyComeSortedByPrice() {
-        List<RateOption> ofrecibles = YunExpressFulfillmentService.deliverableRates(spain(), true);
+        List<RateOption> offerable = YunExpressFulfillmentService.deliverableRates(spain(), true);
 
-        assertThat(ofrecibles).extracting(RateOption::productCode, o -> o.amount().toPlainString())
+        assertThat(offerable).extracting(RateOption::productCode, o -> o.amount().toPlainString())
                 .containsExactly(tuple("FZZXR", "55.00"), tuple("THPHR", "57.50"), tuple("BKPHR", "66.00"));
     }
 
@@ -88,7 +88,7 @@ class YunExpressChannelFilterTest {
     void withoutUsableChannelsReturnsEmpty() {
         // Es lo que pasa hoy en Argentina: su único canal es el postal. Devolver vacío deja que el
         // llamante caiga a la tabla de zonas en vez de reventar.
-        List<RateOption> postalOnly = List.of(canal("CNDWA", "103.95"), canal("EUB-SZ", "110.00"));
+        List<RateOption> postalOnly = List.of(channel("CNDWA", "103.95"), channel("EUB-SZ", "110.00"));
 
         assertThat(YunExpressFulfillmentService.deliverableRates(postalOnly, true)).isEmpty();
     }

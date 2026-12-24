@@ -4,7 +4,7 @@ import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.PageSizeLimit;
-import com.nx036.dropshipping.fulfillment.application.service.AdminOrderCanalService;
+import com.nx036.dropshipping.fulfillment.application.service.AdminOrderChannelService;
 import com.nx036.dropshipping.orders.api.dto.in.AdminCreateOrderDtoIn;
 import com.nx036.dropshipping.orders.api.dto.in.AdminImportOrdersDtoIn;
 import com.nx036.dropshipping.orders.api.dto.out.AdminImportResultDtoOut;
@@ -60,7 +60,7 @@ class Cov01AdminOrderControllerTest {
     @Mock
     OrderIndexer orderIndexer;
     @Mock
-    AdminOrderCanalService orderChannel;
+    AdminOrderChannelService orderChannel;
     @Mock
     com.nx036.dropshipping.orders.application.service.OrderChargeService orderChargeService;
 
@@ -70,7 +70,7 @@ class Cov01AdminOrderControllerTest {
     @org.junit.jupiter.api.BeforeEach
     void ordersWithValidChannel() {
         // Por defecto todo pedido sale por su canal: las pruebas del listado no van de eso.
-        org.mockito.Mockito.lenient().when(orderChannel.de(any())).thenReturn(new AdminOrderCanalService.OrderChannel(
+        org.mockito.Mockito.lenient().when(orderChannel.de(any())).thenReturn(new AdminOrderChannelService.OrderChannel(
                 com.nx036.dropshipping.shipping.domain.enums.LineType.GENERAL, true, null, null));
     }
 
@@ -152,7 +152,7 @@ class Cov01AdminOrderControllerTest {
         when(orderUseCase.pageAdminOrders(any(), any(), any(), anyInt(), anyInt()))
                 .thenReturn(new OrderUseCase.OrderPage(List.of(order), 0, 20, 1L));
         when(adminOrderMapper.toRows(anyList())).thenReturn(List.of(AdminOrderRowDtoOut.builder().build()));
-        when(orderChannel.de(order)).thenReturn(new AdminOrderCanalService.OrderChannel(
+        when(orderChannel.de(order)).thenReturn(new AdminOrderChannelService.OrderChannel(
                 com.nx036.dropshipping.shipping.domain.enums.LineType.DESCONOCIDA, false,
                 InadmissibleChannelReason.SIN_CANAL, "no anota canal"));
 
@@ -169,10 +169,10 @@ class Cov01AdminOrderControllerTest {
         Order order = Order.builder().id(id).shippingCarrier("FOURPX").shippingChannelCode("QC").build();
         when(orderUseCase.getAdminOrderDetail(id, "es")).thenReturn(order);
         when(adminOrderMapper.toDetail(order)).thenReturn(AdminOrderDetailDtoOut.builder().id(id).build());
-        when(orderChannel.de(order)).thenReturn(new AdminOrderCanalService.OrderChannel(
+        when(orderChannel.de(order)).thenReturn(new AdminOrderChannelService.OrderChannel(
                 com.nx036.dropshipping.shipping.domain.enums.LineType.GENERAL, true, null, null));
-        when(orderChannel.parcelsOf(order)).thenReturn(List
-                .of(new AdminOrderCanalService.OrderParcel(1, "4PX", "QC", "T1", "W1", "FORWARDED", 500, 1000, true)));
+        when(orderChannel.parcelsOf(order)).thenReturn(List.of(
+                new AdminOrderChannelService.OrderParcel(1, "4PX", "QC", "T1", "W1", "FORWARDED", 500, 1000, true)));
 
         AdminOrderDetailDtoOut sheet = controller.detail(id, "es").getBody();
 

@@ -135,7 +135,7 @@ class TotpServiceTest {
     @Test
     void disableWithPassword_correctPasswordDeletesRecord() {
         service.disableWithPassword(userId, "good");
-        verify(reauthentication).exigeContrasena(userId, "good");
+        verify(reauthentication).requirePassword(userId, "good");
         verify(repo).deleteById(userId);
     }
 

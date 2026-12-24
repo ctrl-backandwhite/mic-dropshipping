@@ -61,10 +61,10 @@ class CarrierChannelLimitServiceTest {
     }
 
     /** Fila de la tabla tal y como la siembra la migración. */
-    private static CarrierChannelLimitEntity fila(String canal, String pais, int maxWeight, int divisor) {
+    private static CarrierChannelLimitEntity fila(String channel, String country, int maxWeight, int divisor) {
         CarrierChannelLimitEntity e = new CarrierChannelLimitEntity();
-        e.setChannelCode(canal);
-        e.setCountryCode(pais);
+        e.setChannelCode(channel);
+        e.setCountryCode(country);
         e.setMaxWeightGrams(maxWeight);
         e.setVolumetricDivisor(divisor);
         e.setMinBillableGrams(0);
@@ -76,9 +76,9 @@ class CarrierChannelLimitServiceTest {
         return e;
     }
 
-    private void hayFila(String canal, String pais, CarrierChannelLimitEntity fila) {
-        when(repository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(YUN_NAME, canal, pais))
-                .thenReturn(Optional.ofNullable(fila));
+    private void hayFila(String channel, String country, CarrierChannelLimitEntity fila) {
+        when(repository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(YUN_NAME, channel,
+                country)).thenReturn(Optional.ofNullable(fila));
     }
 
     @Test
@@ -87,10 +87,10 @@ class CarrierChannelLimitServiceTest {
         hayFila(CLOTHING, "DK", fila(CLOTHING, "DK", 15000, 0));
         hayFila(CLOTHING, "*", fila(CLOTHING, "*", 30000, 0));
 
-        ChannelLimit limite = service.resolve(YUN_NAME, CLOTHING, "DK");
+        ChannelLimit limit = service.resolve(YUN_NAME, CLOTHING, "DK");
 
-        assertThat(limite.maxWeightGrams()).as("Dinamarca solo admite 15 kg en la línea de ropa").isEqualTo(15000);
-        assertThat(limite.origen()).isEqualTo(Origen.EXACTA);
+        assertThat(limit.maxWeightGrams()).as("Dinamarca solo admite 15 kg en la línea de ropa").isEqualTo(15000);
+        assertThat(limit.origen()).isEqualTo(Origen.EXACTA);
     }
 
     @Test
@@ -99,10 +99,10 @@ class CarrierChannelLimitServiceTest {
         hayFila(CLOTHING, "ES", null);
         hayFila(CLOTHING, "*", fila(CLOTHING, "*", 30000, 0));
 
-        ChannelLimit limite = service.resolve(YUN_NAME, CLOTHING, "ES");
+        ChannelLimit limit = service.resolve(YUN_NAME, CLOTHING, "ES");
 
-        assertThat(limite.maxWeightGrams()).isEqualTo(30000);
-        assertThat(limite.origen()).isEqualTo(Origen.CANAL);
+        assertThat(limit.maxWeightGrams()).isEqualTo(30000);
+        assertThat(limit.origen()).isEqualTo(Origen.CANAL);
     }
 
     @Test
@@ -113,11 +113,11 @@ class CarrierChannelLimitServiceTest {
         hayFila(SANDBOX, "ES", null);
         hayFila(SANDBOX, "*", null);
 
-        ChannelLimit limite = service.resolve(YUN_NAME, SANDBOX, "ES");
+        ChannelLimit limit = service.resolve(YUN_NAME, SANDBOX, "ES");
 
-        assertThat(limite.maxWeightGrams()).isEqualTo(2000);
-        assertThat(limite.volumetricDivisor()).isEqualTo(6000);
-        assertThat(limite.origen()).isEqualTo(Origen.GLOBAL);
+        assertThat(limit.maxWeightGrams()).isEqualTo(2000);
+        assertThat(limit.volumetricDivisor()).isEqualTo(6000);
+        assertThat(limit.origen()).isEqualTo(Origen.GLOBAL);
     }
 
     @Test
@@ -142,10 +142,10 @@ class CarrierChannelLimitServiceTest {
         hayFila(CLOTHING, "DK", disabled);
         hayFila(CLOTHING, "*", fila(CLOTHING, "*", 30000, 0));
 
-        ChannelLimit limite = service.resolve(YUN_NAME, CLOTHING, "DK");
+        ChannelLimit limit = service.resolve(YUN_NAME, CLOTHING, "DK");
 
-        assertThat(limite.maxWeightGrams()).isEqualTo(30000);
-        assertThat(limite.origen()).isEqualTo(Origen.CANAL);
+        assertThat(limit.maxWeightGrams()).isEqualTo(30000);
+        assertThat(limit.origen()).isEqualTo(Origen.CANAL);
     }
 
     @Test
@@ -164,8 +164,8 @@ class CarrierChannelLimitServiceTest {
         hayFila(CLOTHING, "*", fila(CLOTHING, "*", 30000, 0));
         hayFila(GENERAL_CARGO, "*", fila(GENERAL_CARGO, "*", 30000, 8000));
 
-        assertThat(service.resolve(YUN_NAME, CLOTHING, null).aplicaVolumetrico()).isFalse();
-        assertThat(service.resolve(YUN_NAME, GENERAL_CARGO, null).aplicaVolumetrico()).isTrue();
+        assertThat(service.resolve(YUN_NAME, CLOTHING, null).appliesVolumetric()).isFalse();
+        assertThat(service.resolve(YUN_NAME, GENERAL_CARGO, null).appliesVolumetric()).isTrue();
         assertThat(service.resolve(YUN_NAME, GENERAL_CARGO, null).volumetricDivisor()).isEqualTo(8000);
     }
 

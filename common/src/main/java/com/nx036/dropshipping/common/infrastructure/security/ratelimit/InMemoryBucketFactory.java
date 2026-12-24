@@ -30,6 +30,6 @@ public class InMemoryBucketFactory implements BucketFactory {
     /** Aquí es donde vive de verdad la cuota consumida, así que aquí es donde hay que vaciarla. */
     @Override
     public void clear() {
-        buckets.vacia();
+        buckets.clear();
     }
 }

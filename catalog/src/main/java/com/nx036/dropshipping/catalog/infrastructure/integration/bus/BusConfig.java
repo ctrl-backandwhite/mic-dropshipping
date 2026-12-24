@@ -48,9 +48,9 @@ public class BusConfig {
     // pide por su nombre.
     @Bean(defaultCandidate = false)
     public ProducerFactory<String, Object> busProducerFactory(
-            @Value("${nexadrop.bus.bootstrap-servers}") String servidores) {
+            @Value("${nexadrop.bus.bootstrap-servers}") String servers) {
         Map<String, Object> props = new HashMap<>();
-        props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, servidores);
+        props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, servers);
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, JsonSerializer.class);
         // Confirmación de TODAS las réplicas y reintentos idempotentes: por aquí
@@ -72,10 +72,10 @@ public class BusConfig {
      */
     @Bean(defaultCandidate = false)
     public ConsumerFactory<String, String> busConsumerFactory(
-            @Value("${nexadrop.bus.bootstrap-servers}") String servidores,
+            @Value("${nexadrop.bus.bootstrap-servers}") String servers,
             @Value("${nexadrop.bus.group-id:nexadrop-catalogo}") String group) {
         Map<String, Object> props = new HashMap<>();
-        props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, servidores);
+        props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, servers);
         props.put(ConsumerConfig.GROUP_ID_CONFIG, group);
         props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
         // Se recibe como texto y se interpreta a mano. Deserializar directo a la clase Java ataría
@@ -98,14 +98,14 @@ public class BusConfig {
     public ConcurrentKafkaListenerContainerFactory<String, String> busListenerContainerFactory(
             @Qualifier("busConsumerFactory") ConsumerFactory<String, String> busConsumerFactory,
             @Qualifier("busKafkaTemplate") KafkaTemplate<String, Object> busKafkaTemplate) {
-        ConcurrentKafkaListenerContainerFactory<String, String> factoria = new ConcurrentKafkaListenerContainerFactory<>();
-        factoria.setConsumerFactory(busConsumerFactory);
+        ConcurrentKafkaListenerContainerFactory<String, String> factory = new ConcurrentKafkaListenerContainerFactory<>();
+        factory.setConsumerFactory(busConsumerFactory);
         // Un solo hilo: el orden dentro de cada producto importa —la categoría antes que el
         // producto, el alta antes que la corrección— y con varios hilos se pierde.
-        factoria.setConcurrency(1);
-        factoria.getContainerProperties().setAckMode(AckMode.RECORD);
-        factoria.setCommonErrorHandler(manejadorDeErrores(busKafkaTemplate));
-        return factoria;
+        factory.setConcurrency(1);
+        factory.getContainerProperties().setAckMode(AckMode.RECORD);
+        factory.setCommonErrorHandler(errorHandler(busKafkaTemplate));
+        return factory;
     }
 
     @Bean(defaultCandidate = false)
@@ -126,14 +126,14 @@ public class BusConfig {
      * entera y ningún producto posterior llega a la tienda, sin más señal que un registro que se
      * repite. Apartado, la propagación continúa y el mensaje queda guardado para mirarlo.
      */
-    private DefaultErrorHandler manejadorDeErrores(KafkaTemplate<String, Object> template) {
+    private DefaultErrorHandler errorHandler(KafkaTemplate<String, Object> template) {
         DeadLetterPublishingRecoverer aDescartes = new DeadLetterPublishingRecoverer(template,
-                (record, excepcion) -> new TopicPartition(BusEvent.DESCARTES, -1));
+                (record, exception) -> new TopicPartition(BusEvent.DESCARTES, -1));
         // 5 intentos separados 15 s: cerca de un minuto de margen, suficiente para que llegue una
         // categoría que venía por detrás sin dejar la cola parada un cuarto de hora.
-        DefaultErrorHandler manejador = new DefaultErrorHandler(aDescartes, new FixedBackOff(15_000L, 4));
+        DefaultErrorHandler handler = new DefaultErrorHandler(aDescartes, new FixedBackOff(15_000L, 4));
         // Un mensaje ilegible no se arregla esperando: va derecho a descartes.
-        manejador.addNotRetryableExceptions(IllegalArgumentException.class);
-        return manejador;
+        handler.addNotRetryableExceptions(IllegalArgumentException.class);
+        return handler;
     }
 }

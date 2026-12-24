@@ -39,20 +39,20 @@ class BusSheetReceivedTest {
         return m;
     }
 
-    private static BulkVariant variant(String sku, Map<String, String> opts, Integer peso, Boolean active) {
+    private static BulkVariant variant(String sku, Map<String, String> opts, Integer measuredWeight, Boolean active) {
         BulkVariant v = new BulkVariant();
         v.setSku(sku);
         v.setOptionValues(opts);
-        v.setWeightGrams(peso);
+        v.setWeightGrams(measuredWeight);
         v.setActive(active);
         return v;
     }
 
-    private static ProductVariantEntity existente(String sku, Map<String, String> opts, Integer peso) {
+    private static ProductVariantEntity existing(String sku, Map<String, String> opts, Integer measuredWeight) {
         ProductVariantEntity pv = new ProductVariantEntity();
         pv.setSku(sku);
         pv.setOptions(opts);
-        pv.setWeightGrams(peso);
+        pv.setWeightGrams(measuredWeight);
         pv.setActive(true);
         return pv;
     }
@@ -124,8 +124,8 @@ class BusSheetReceivedTest {
         // Qué se perdía: 4 de 38.357 variantes sin peso en producción. Poco, pero cada una es una guía que
         // se cotiza con el peso genérico del producto y se reclama después.
         ProductEntity p = new ProductEntity();
-        ProductVariantEntity red = existente(null, options("Rojo", "M"), null);
-        ProductVariantEntity blue = existente(null, options("Azul", "M"), null);
+        ProductVariantEntity red = existing(null, options("Rojo", "M"), null);
+        ProductVariantEntity blue = existing(null, options("Azul", "M"), null);
         p.setVariants(new ArrayList<>(List.of(red, blue)));
         BulkProductDtoIn r = new BulkProductDtoIn();
         // Orden contrario al de la base: no puede importar.
@@ -142,7 +142,7 @@ class BusSheetReceivedTest {
     @DisplayName("La variante inactiva en origen queda inactiva en destino")
     void theInactiveVariantIsRespected() {
         ProductEntity p = new ProductEntity();
-        ProductVariantEntity v = existente("S1", options("Rojo", "M"), 100);
+        ProductVariantEntity v = existing("S1", options("Rojo", "M"), 100);
         p.setVariants(new ArrayList<>(List.of(v)));
         BulkProductDtoIn r = new BulkProductDtoIn();
         r.setVariants(List.of(variant("S1", options("Rojo", "M"), 100, false)));
@@ -156,7 +156,7 @@ class BusSheetReceivedTest {
     @DisplayName("Sin 'active' en la ficha la variante no se toca (los JSON de carga de siempre)")
     void withoutActiveItIsNotTouched() {
         ProductEntity p = new ProductEntity();
-        ProductVariantEntity v = existente("S1", options("Rojo", "M"), 100);
+        ProductVariantEntity v = existing("S1", options("Rojo", "M"), 100);
         p.setVariants(new ArrayList<>(List.of(v)));
         BulkProductDtoIn r = new BulkProductDtoIn();
         r.setVariants(List.of(variant("S1", options("Rojo", "M"), 100, null)));
@@ -169,8 +169,8 @@ class BusSheetReceivedTest {
     @Test
     @DisplayName("Por el bus, un peso que origen ya no tiene VACÍA el de destino; en la carga manual se conserva")
     void emptyWeightErasesViaTheBusButNotOnManualLoad() {
-        ProductVariantEntity viaBus = existente("S1", options("Rojo", "M"), 500);
-        ProductVariantEntity manual = existente("S1", options("Rojo", "M"), 500);
+        ProductVariantEntity viaBus = existing("S1", options("Rojo", "M"), 500);
+        ProductVariantEntity manual = existing("S1", options("Rojo", "M"), 500);
         BulkProductDtoIn r = new BulkProductDtoIn();
         r.setVariants(List.of(variant("S1", options("Rojo", "M"), null, null)));
         ProductEntity pb = new ProductEntity();

@@ -163,16 +163,16 @@ public class ImageMirrorService {
      *  distintas y una no tiene por qué esperar a la otra. */
     private final AtomicBoolean compressionRunning = new AtomicBoolean(false);
 
-    private Executor orquestador() {
+    private Executor orchestrator() {
         Executor actual = orquestador;
         if (actual == null) {
             synchronized (this) {
                 actual = orquestador;
                 if (actual == null) {
-                    ExecutorService creado = Executors.newSingleThreadExecutor();
-                    ownOrchestrator = creado;
-                    orquestador = creado;
-                    actual = creado;
+                    ExecutorService created = Executors.newSingleThreadExecutor();
+                    ownOrchestrator = created;
+                    orquestador = created;
+                    actual = created;
                 }
             }
         }
@@ -228,7 +228,7 @@ public class ImageMirrorService {
         if (!batchRunning.compareAndSet(false, true)) {
             return;
         }
-        orquestador().execute(() -> {
+        orchestrator().execute(() -> {
             try {
                 if (!healedStaleUrls) {
                     healStaleCdnUrls();
@@ -298,9 +298,9 @@ public class ImageMirrorService {
      * la avalancha que lo provocó.
      */
     private void requeueFailedVariantImages(Instant now) {
-        Instant antesDe = now.minus(Duration.ofMinutes(retryBaseMinutes));
-        int values = variantValueRepository.requeueFailed(antesDe, retryBatch);
-        int variants = variantRepository.requeueFailed(antesDe, retryBatch);
+        Instant before = now.minus(Duration.ofMinutes(retryBaseMinutes));
+        int values = variantValueRepository.requeueFailed(before, retryBatch);
+        int variants = variantRepository.requeueFailed(before, retryBatch);
         if (values + variants > 0) {
             log.info("Mirror reintento: {} muestras de color y {} imágenes de variante vuelven a la cola", values,
                     variants);
@@ -381,10 +381,10 @@ public class ImageMirrorService {
      * claves.
      */
     private void requeueVariantImagesWithoutObject(Set<String> keys, String base) {
-        int samples = desapunta(variantValueRepository.distinctImageCdnUrls(base + "%"), keys, base,
-                variantValueRepository::desapuntaImagenes);
-        int variants = desapunta(variantRepository.distinctImageCdnUrls(base + "%"), keys, base,
-                variantRepository::desapuntaImagenes);
+        int samples = unlink(variantValueRepository.distinctImageCdnUrls(base + "%"), keys, base,
+                variantValueRepository::unlinkImages);
+        int variants = unlink(variantRepository.distinctImageCdnUrls(base + "%"), keys, base,
+                variantRepository::unlinkImages);
         if (samples > 0 || variants > 0) {
             log.info("Mirror auto-heal: {} muestras de color y {} fotos de variante con objeto inexistente"
                     + " vuelven a la cola", samples, variants);
@@ -392,8 +392,7 @@ public class ImageMirrorService {
     }
 
     /** Las URLs de la lista cuyo objeto ya no está, devueltas a la cola en tandas. */
-    private int desapunta(List<String> urls, Set<String> keys, String base,
-            Function<List<String>, Integer> unregister) {
+    private int unlink(List<String> urls, Set<String> keys, String base, Function<List<String>, Integer> unregister) {
         List<String> deadOnes = new ArrayList<>();
         for (String url : urls) {
             if (url != null && url.length() > base.length() && !keys.contains(url.substring(base.length()))) {
@@ -467,7 +466,7 @@ public class ImageMirrorService {
      * se marca y se sigue, que es lo que impide que una foto muerta deje sin espejar a las demás.
      */
     private <T> int mirrorInParallel(List<T> rows, Function<T, UUID> id, Function<T, String> origen,
-            BiConsumer<UUID, String> alLograrlo, BiConsumer<UUID, Instant> onFailure, String what) {
+            BiConsumer<UUID, String> onSuccess, BiConsumer<UUID, Instant> onFailure, String what) {
         if (rows.isEmpty()) {
             return 0;
         }
@@ -486,12 +485,12 @@ public class ImageMirrorService {
         // su propio despliegue. Si el codificador WebP nativo se lleva la máquina virtual por delante
         // —que es lo que pasó el 5-sep-2026—, cae un trabajador reponible, no el escaparate.
         List<Future<String>> orders = rows.stream()
-                .map(fila -> pool().submit(() -> espejaRecordando(origen.apply(fila)))).toList();
+                .map(fila -> pool().submit(() -> mirrorRemembering(origen.apply(fila)))).toList();
         int ok = 0;
         for (int i = 0; i < orders.size(); i++) {
             UUID which = id.apply(rows.get(i));
             try {
-                alLograrlo.accept(which, orders.get(i).get());
+                onSuccess.accept(which, orders.get(i).get());
                 ok++;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -567,7 +566,7 @@ public class ImageMirrorService {
         }
         if (!mirrorEnabled) {
             // Este proceso es la tienda: lo hace el trabajador, y hay que decírselo.
-            requests.encarga(productIds);
+            requests.request(productIds);
             return;
         }
         mirrorProductImagesOf(productIds);
@@ -679,16 +678,16 @@ public class ImageMirrorService {
      * tener que adivinar cuánto falta.
      */
     @Transactional
-    public CompressionRequeue requeueForCompression(int limite) {
-        int reencoladas = imageRepository.requeueUncompressed(Math.max(1, Math.min(limite, 2000)));
-        long quedan = imageRepository.countByMirrorStatusAndWidthIsNull(MirrorStatus.MIRRORED);
-        log.info("Compresión del histórico: {} imágenes vuelven a la cola, quedan {} sin comprimir", reencoladas,
-                quedan);
-        return new CompressionRequeue(reencoladas, quedan);
+    public CompressionRequeue requeueForCompression(int limit) {
+        int requeued = imageRepository.requeueUncompressed(Math.max(1, Math.min(limit, 2000)));
+        long remaining = imageRepository.countByMirrorStatusAndWidthIsNull(MirrorStatus.MIRRORED);
+        log.info("Compresión del histórico: {} imágenes vuelven a la cola, quedan {} sin comprimir", requeued,
+                remaining);
+        return new CompressionRequeue(requeued, remaining);
     }
 
     /** Cuántas se han devuelto a la cola en este lote y cuántas siguen sin comprimir. */
-    public record CompressionRequeue(int reencoladas, long pendingOnes) {
+    public record CompressionRequeue(int requeued, long pendingOnes) {
     }
 
     /**
@@ -758,7 +757,7 @@ public class ImageMirrorService {
         // tallas, su foto de material y su foto de embalaje en decenas de fichas: todas esas son la
         // misma descarga repetida.
         for (String candidate : candidateUrls(src)) {
-            Optional<MirroredSourceImageEntity> knownOne = mirroredSources.findById(hashDeUrl(candidate));
+            Optional<MirroredSourceImageEntity> knownOne = mirroredSources.findById(hashOfUrl(candidate));
             if (knownOne.isPresent()) {
                 MirroredSourceImageEntity y = knownOne.get();
                 imageRepository.markMirrored(id, y.getCdnUrl(), y.getBytes(), y.getHash(), y.getWidth(), y.getHeight(),
@@ -768,7 +767,7 @@ public class ImageMirrorService {
                     // Ya estaba comprimida en su día: no hay nada que hacer en la segunda pasada.
                     imageRepository.markUncompressed(id, Instant.now());
                 }
-                mirroredSources.anotaUso(y.getUrlHash(), Instant.now());
+                mirroredSources.recordUse(y.getUrlHash(), Instant.now());
                 return true;
             }
         }
@@ -786,7 +785,7 @@ public class ImageMirrorService {
                 imageRepository.markMirrored(id, s.url(), s.bytes(), s.hash(), integerOrNull(s.width()),
                         integerOrNull(s.alto()), MirrorStatus.MIRRORED, Instant.now());
                 imageRepository.resetAttempts(id);
-                recuerdaOrigen(candidate, s, false);
+                rememberSource(candidate, s, false);
                 return true;
             } catch (Exception e) {
                 if (e instanceof InterruptedException) {
@@ -816,7 +815,7 @@ public class ImageMirrorService {
         if (!mirrorEnabled || !storage.isReady() || !compressionRunning.compareAndSet(false, true)) {
             return;
         }
-        orquestador().execute(() -> {
+        orchestrator().execute(() -> {
             try {
                 compressPendingBatch(compresionBatch);
             } catch (Exception e) {
@@ -836,15 +835,15 @@ public class ImageMirrorService {
      *
      * @return cuántas se aligeraron de verdad
      */
-    int compressPendingBatch(int limite) {
+    int compressPendingBatch(int limit) {
         List<ProductImageEntity> pendingOnes = imageRepository
-                .findPendingCompression(PageRequest.of(0, Math.max(1, limite)));
+                .findPendingCompression(PageRequest.of(0, Math.max(1, limit)));
         if (pendingOnes.isEmpty()) {
             return 0;
         }
-        int aligeradas = 0;
+        int lightened = 0;
         long bytesAntes = 0;
-        long bytesDespues = 0;
+        long bytesAfter = 0;
         for (ProductImageEntity img : pendingOnes) {
             try {
                 byte[] original = storage.bytesFromPublicUrl(img.getCdnUrl());
@@ -853,15 +852,15 @@ public class ImageMirrorService {
                     continue;
                 }
                 String kind = sniffRasterImage(original);
-                ImageCompressor.CompressedImage lista = compressor.compress(original, kind);
-                if (lista.data().length >= original.length) {
+                ImageCompressor.CompressedImage list = compressor.compress(original, kind);
+                if (list.data().length >= original.length) {
                     // Comprimir no la aligera: se deja como está y se saca de la cola.
                     imageRepository.markUncompressed(img.getId(), Instant.now());
                     continue;
                 }
-                String hash = sha256(lista.data());
-                String key = "media/" + hash.substring(0, 2) + "/" + hash + "." + lista.kind();
-                String url = storage.upload(key, lista.data(), lista.contentType());
+                String hash = sha256(list.data());
+                String key = "media/" + hash.substring(0, 2) + "/" + hash + "." + list.kind();
+                String url = storage.upload(key, list.data(), list.contentType());
                 String anterior = img.getCdnUrl();
                 // SOLO VIVE LA COMPRIMIDA (regla del titular, 25-sep-2026). Dejar el original en el cubo
                 // es guardar dos copias de la misma foto y pagar dos veces por servir una.
@@ -876,7 +875,7 @@ public class ImageMirrorService {
                 //
                 // Y se borra DESPUÉS de haber reapuntado, nunca antes: si se borrara primero y fallara la
                 // escritura, quedarían todas huérfanas.
-                imageRepository.repointThoseSharingOriginal(anterior, url, (long) lista.data().length, hash,
+                imageRepository.repointThoseSharingOriginal(anterior, url, (long) list.data().length, hash,
                         Instant.now());
                 if (anterior != null && !anterior.equals(url)) {
                     // Y la MEMORIA de descargas también, o reencolar la imagen deja de arreglarla: el
@@ -887,12 +886,12 @@ public class ImageMirrorService {
                     // reapuntar solo la galería dejaba la muestra de color apuntando a lo borrado.
                     variantValueRepository.repointImagesSharingOriginal(anterior, url);
                     variantRepository.repointImagesSharingOriginal(anterior, url);
-                    mirroredSources.reapunta(anterior, url);
+                    mirroredSources.repoint(anterior, url);
                     storage.deleteByPublicUrl(anterior);
                 }
                 bytesAntes += original.length;
-                bytesDespues += lista.data().length;
-                aligeradas++;
+                bytesAfter += list.data().length;
+                lightened++;
             } catch (Exception e) {
                 // Que una imagen no se deje comprimir no es una avería: se queda como está y sale de la
                 // cola, porque reintentarla eternamente ocuparía el sitio de las que sí se pueden.
@@ -903,13 +902,13 @@ public class ImageMirrorService {
                 imageRepository.markUncompressed(img.getId(), Instant.now());
             }
         }
-        recordChanges(aligeradas);
-        if (aligeradas > 0) {
-            log.info("Compresión diferida: {} de {} aligeradas, {} kB -> {} kB (quedan {} por comprimir)", aligeradas,
-                    pendingOnes.size(), bytesAntes / 1024, bytesDespues / 1024,
+        recordChanges(lightened);
+        if (lightened > 0) {
+            log.info("Compresión diferida: {} de {} aligeradas, {} kB -> {} kB (quedan {} por comprimir)", lightened,
+                    pendingOnes.size(), bytesAntes / 1024, bytesAfter / 1024,
                     imageRepository.countPendingCompression());
         }
-        return aligeradas;
+        return lightened;
     }
 
     /**
@@ -924,21 +923,21 @@ public class ImageMirrorService {
      * <p>El síntoma de que faltaba era medible y no se veía como error: 687 URLs memorizadas y solo 5
      * descargas ahorradas. El ahorro estaba implementado justo donde menos había que ahorrar.
      */
-    private String espejaRecordando(String url) throws IOException, InterruptedException {
-        Optional<MirroredSourceImageEntity> knownOne = mirroredSources.findById(hashDeUrl(url));
+    private String mirrorRemembering(String url) throws IOException, InterruptedException {
+        Optional<MirroredSourceImageEntity> knownOne = mirroredSources.findById(hashOfUrl(url));
         if (knownOne.isPresent()) {
-            mirroredSources.anotaUso(knownOne.get().getUrlHash(), Instant.now());
+            mirroredSources.recordUse(knownOne.get().getUrlHash(), Instant.now());
             return knownOne.get().getCdnUrl();
         }
         Stored s = fetchAndStore(url, true);
         // Estas sí van comprimidas de una vez (ver el comentario de espejaEnParalelo), así que se
         // recuerdan como tales: quien reaproveche esta URL no tendrá nada pendiente de comprimir.
-        recuerdaOrigen(url, s, true);
+        rememberSource(url, s, true);
         return s.url();
     }
 
     /** sha256 de la URL en hexadecimal: es la clave de la memoria de orígenes. */
-    static String hashDeUrl(String url) {
+    static String hashOfUrl(String url) {
         try {
             return HexFormat.of().formatHex(
                     MessageDigest.getInstance("SHA-256").digest(url.trim().getBytes(StandardCharsets.UTF_8)));
@@ -953,10 +952,10 @@ public class ImageMirrorService {
      * <p>Que esto falle no puede tumbar el espejado: la imagen ya está guardada y la ficha ya la
      * enseña. Lo único que se pierde es el ahorro de la próxima vez, así que se registra y se sigue.
      */
-    private void recuerdaOrigen(String url, Stored s, boolean compressed) {
+    private void rememberSource(String url, Stored s, boolean compressed) {
         try {
             Instant now = Instant.now();
-            mirroredSources.save(MirroredSourceImageEntity.builder().urlHash(hashDeUrl(url))
+            mirroredSources.save(MirroredSourceImageEntity.builder().urlHash(hashOfUrl(url))
                     .sourceUrl(url.length() > 800 ? url.substring(0, 800) : url).cdnUrl(s.url()).bytes(s.bytes())
                     .hash(s.hash()).width(integerOrNull(s.width())).height(integerOrNull(s.alto()))
                     .compressed(compressed).createdAt(now).usedAt(now).timesUsed(1).build());
@@ -1034,17 +1033,17 @@ public class ImageMirrorService {
         // El sniff va ANTES de comprimir, y es importante que siga así: lo que se decodifica aquí ya se
         // ha comprobado que es una imagen ráster de verdad. Comprimir primero significaría abrir con el
         // decodificador algo que todavía no se sabe qué es.
-        ImageCompressor.CompressedImage lista = compress
+        ImageCompressor.CompressedImage list = compress
                 ? compressor.compress(data, type)
                 : compressor.uncompressed(data, type);
 
         // El hash se calcula sobre lo que se GUARDA, no sobre lo descargado: es la clave del fichero en
         // el almacén y sirve para no subir dos veces lo mismo. Con el hash del original, dos ajustes
         // distintos de compresión escribirían en la misma clave y el segundo no llegaría a subirse.
-        String hash = sha256(lista.data());
-        String key = "media/" + hash.substring(0, 2) + "/" + hash + "." + lista.kind();
-        return new Stored(storage.upload(key, lista.data(), lista.contentType()), lista.data().length, hash,
-                lista.width(), lista.alto());
+        String hash = sha256(list.data());
+        String key = "media/" + hash.substring(0, 2) + "/" + hash + "." + list.kind();
+        return new Stored(storage.upload(key, list.data(), list.contentType()), list.data().length, hash, list.width(),
+                list.alto());
     }
 
     /** Sigue redirects MANUALMENTE (máx {@code maxHops}), validando cada URL contra SSRF antes de pedirla. */

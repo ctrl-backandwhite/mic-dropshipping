@@ -209,5 +209,5 @@ public interface ProductImageRepository extends JpaRepository<ProductImageEntity
     @Query(value = "UPDATE product_image SET mirror_status = 'PENDING' WHERE id IN ("
             + "SELECT id FROM product_image WHERE mirror_status = 'MIRRORED' AND width IS NULL "
             + "ORDER BY bytes DESC LIMIT :limite)", nativeQuery = true)
-    int requeueUncompressed(@Param("limite") int limite);
+    int requeueUncompressed(@Param("limite") int limit);
 }

@@ -518,18 +518,18 @@ class PricingCalculationIT extends BaseIntegration {
                 + "VALUES (gen_random_uuid(), ?, ?, ?, 'CNY')", productId, minQty, unitPriceCny);
     }
 
-    private void seedCurrency(String codigo, String name, String symbol, String locale, String rate) {
+    private void seedCurrency(String codeText, String name, String symbol, String locale, String rate) {
         jdbcTemplate.update(
                 "INSERT INTO currency_rate (id, code, name, symbol, locale, rate_vs_usd, active) "
                         + "VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, TRUE) ON CONFLICT (code) DO UPDATE "
                         + "SET rate_vs_usd = EXCLUDED.rate_vs_usd, active = TRUE",
-                codigo, name, symbol, locale, new BigDecimal(rate));
+                codeText, name, symbol, locale, new BigDecimal(rate));
     }
 
-    private void seedGlobalMargin(String canal, String percentage) {
+    private void seedGlobalMargin(String channel, String percentage) {
         jdbcTemplate.update("INSERT INTO price_rule (id, scope, scope_id, margin_type, margin_value, active, "
                 + "position, channel, description) VALUES (gen_random_uuid(), 'GLOBAL', NULL, 'PERCENTAGE', "
-                + "?, TRUE, 100, ?, ?)", new BigDecimal(percentage), canal, "margen " + canal);
+                + "?, TRUE, 100, ?, ?)", new BigDecimal(percentage), channel, "margen " + channel);
     }
 
     /**
@@ -537,8 +537,8 @@ class PricingCalculationIT extends BaseIntegration {
      * de CLDR. Se normaliza a espacio normal para que el caso compruebe los separadores y no la versión de
      * la máquina virtual donde corre.
      */
-    private static String normalized(String formateado) {
-        return formateado == null ? null : formateado.replace('\u00A0', ' ').replace('\u202F', ' ');
+    private static String normalized(String formatted) {
+        return formatted == null ? null : formatted.replace('\u00A0', ' ').replace('\u202F', ' ');
     }
 
     /** Comprueba un importe de una respuesta JSON al céntimo, llegue con el tipo que llegue. */

@@ -65,14 +65,14 @@ class SupplierRateTest {
     void freight_for_five_units_is_not_five_times_that_of_one() {
         ProductVariantEntity pv = productWith(variant(new BigDecimal("8"), new BigDecimal("3"))).getVariants().get(0);
 
-        assertThat(pv.porteDe(5)).isEqualByComparingTo("20");
+        assertThat(pv.freightOf(5)).isEqualByComparingTo("20");
     }
 
     @Test
     void a_single_unit_pays_the_first() {
         ProductVariantEntity pv = productWith(variant(new BigDecimal("8"), new BigDecimal("3"))).getVariants().get(0);
 
-        assertThat(pv.porteDe(1)).isEqualByComparingTo("8");
+        assertThat(pv.freightOf(1)).isEqualByComparingTo("8");
     }
 
     @Test
@@ -80,14 +80,14 @@ class SupplierRateTest {
         ProductVariantEntity pv = productWith(variant(null, null)).getVariants().get(0);
 
         assertThat(pv.getSupplierShipFirstCny()).isNull();
-        assertThat(pv.porteDe(5)).isNull();
+        assertThat(pv.freightOf(5)).isNull();
     }
 
     @Test
     void an_order_of_zero_units_pays_no_freight() {
         ProductVariantEntity pv = productWith(variant(new BigDecimal("8"), new BigDecimal("3"))).getVariants().get(0);
 
-        assertThat(pv.porteDe(0)).isEqualByComparingTo("0");
+        assertThat(pv.freightOf(0)).isEqualByComparingTo("0");
     }
 
     /**
@@ -120,7 +120,7 @@ class SupplierRateTest {
         ProductVariantEntity pv = productWith(variant(new BigDecimal("8"), BigDecimal.ZERO)).getVariants().get(0);
 
         assertThat(pv.getSupplierShipExtraCny()).isEqualByComparingTo("0");
-        assertThat(pv.porteDe(10)).isEqualByComparingTo("8");
+        assertThat(pv.freightOf(10)).isEqualByComparingTo("8");
     }
 
     /**
@@ -156,7 +156,7 @@ class SupplierRateTest {
         ProductVariantEntity pv = productWith(variant(new BigDecimal("8"), null)).getVariants().get(0);
 
         assertThat(pv.getSupplierShipExtraCny()).isNull();
-        assertThat(pv.porteDe(5)).isEqualByComparingTo("8");
+        assertThat(pv.freightOf(5)).isEqualByComparingTo("8");
     }
 
     /**

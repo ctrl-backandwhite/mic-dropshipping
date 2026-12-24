@@ -57,7 +57,7 @@ class YunExpressWebhookIntegrityOrderTest {
         controller = new YunExpressWebhookController(cipher, fulfillment);
     }
 
-    private static String sobre(String ciphertext) {
+    private static String envelope(String ciphertext) {
         return "{\"encrypt\":\"" + ciphertext + "\"}";
     }
 
@@ -81,7 +81,7 @@ class YunExpressWebhookIntegrityOrderTest {
      */
     @Test
     void withValidSignatureVerifiesBeforeHandingTheBodyToDecryption() {
-        String body = sobre(CIPHERTEXT_B64);
+        String body = envelope(CIPHERTEXT_B64);
         String signature = signatureOf(body);
 
         ResponseEntity<String> reply = controller.receive(TIMESTAMP, signature, body);
@@ -97,7 +97,7 @@ class YunExpressWebhookIntegrityOrderTest {
     /** Con firma inválida NADA se descifra ni se procesa: 401 y punto. */
     @Test
     void withInvalidSignatureItIsNeitherDecryptedNorProcessed() {
-        String body = sobre(CIPHERTEXT_B64);
+        String body = envelope(CIPHERTEXT_B64);
         String fakeSignature = "0".repeat(64);
 
         ResponseEntity<String> reply = controller.receive(TIMESTAMP, fakeSignature, body);
@@ -115,10 +115,10 @@ class YunExpressWebhookIntegrityOrderTest {
      */
     @Test
     void tamperingTheCiphertextInvalidatesTheSignatureAndRejectsUndecrypted() {
-        String legitimateBody = sobre(CIPHERTEXT_B64);
+        String legitimateBody = envelope(CIPHERTEXT_B64);
         String interceptedSignature = signatureOf(legitimateBody);
         // Un solo carácter del Base64: mismo tamaño, sigue siendo Base64 válido, otro texto cifrado.
-        String tamperedBody = sobre("Q" + CIPHERTEXT_B64.substring(1));
+        String tamperedBody = envelope("Q" + CIPHERTEXT_B64.substring(1));
         assertThat(tamperedBody).isNotEqualTo(legitimateBody);
 
         ResponseEntity<String> reply = controller.receive(TIMESTAMP, interceptedSignature, tamperedBody);
@@ -134,7 +134,7 @@ class YunExpressWebhookIntegrityOrderTest {
         YunExpressEventCipher withoutKey = new YunExpressEventCipher();
         ReflectionTestUtils.setField(withoutKey, "encryptKey", "");
         YunExpressWebhookController controllerWithoutKey = new YunExpressWebhookController(withoutKey, fulfillment);
-        String body = sobre(CIPHERTEXT_B64);
+        String body = envelope(CIPHERTEXT_B64);
 
         ResponseEntity<String> reply = controllerWithoutKey.receive(TIMESTAMP, signatureOf(body), body);
 

@@ -60,9 +60,9 @@ class ReadinessProbeTest {
     }
 
     private Properties loadApplicationYml() {
-        YamlPropertiesFactoryBean factoria = new YamlPropertiesFactoryBean();
-        factoria.setResources(new FileSystemResource(Path.of("src/main/resources/application.yml").toFile()));
-        Properties properties = factoria.getObject();
+        YamlPropertiesFactoryBean factory = new YamlPropertiesFactoryBean();
+        factory.setResources(new FileSystemResource(Path.of("src/main/resources/application.yml").toFile()));
+        Properties properties = factory.getObject();
         assertThat(properties).as("application.yml").isNotNull();
         return properties;
     }

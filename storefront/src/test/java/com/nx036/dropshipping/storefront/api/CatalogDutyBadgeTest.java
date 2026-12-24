@@ -88,7 +88,7 @@ class CatalogDutyBadgeTest {
     void aProductOfTheSameGroupAddsNoDuty() {
         // Los dos viajan con la MISMA descripción —la del grupo aprobado—, así que la aduana los cuenta
         // como una sola línea: añadirlo al carrito no cuesta un derecho más.
-        catalogWith(producto(IN_CART, "620443", "Women's dresses"), producto(SAME_GROUP, "620443", "Women's dresses"));
+        catalogWith(product(IN_CART, "620443", "Women's dresses"), product(SAME_GROUP, "620443", "Women's dresses"));
 
         Map<UUID, DutyBadge> badges = service.badgesFor(List.of(IN_CART), List.of(SAME_GROUP), "ES");
 
@@ -97,7 +97,7 @@ class CatalogDutyBadgeTest {
 
     @Test
     void aProductOfAnotherHsCodeOpensANewLine() {
-        catalogWith(producto(IN_CART, "620443", "Women's dresses"), producto(OTHER_HS_CODE, "610990", "T-shirts"));
+        catalogWith(product(IN_CART, "620443", "Women's dresses"), product(OTHER_HS_CODE, "610990", "T-shirts"));
 
         Map<UUID, DutyBadge> badges = service.badgesFor(List.of(IN_CART), List.of(OTHER_HS_CODE), "ES");
 
@@ -119,7 +119,7 @@ class CatalogDutyBadgeTest {
     void withAnEmptyCartThereIsNoAmountToPromise() {
         // Sin referencia el mensaje no significa nada. El grupo sí se devuelve: el filtro «ver los que no
         // suman arancel» funciona desde la ficha aunque no haya carrito.
-        catalogWith(producto(SAME_GROUP, "620443", "Women's dresses"));
+        catalogWith(product(SAME_GROUP, "620443", "Women's dresses"));
         approvedGroup();
 
         Map<UUID, DutyBadge> badges = service.badgesFor(List.of(), List.of(SAME_GROUP), "ES");
@@ -134,7 +134,7 @@ class CatalogDutyBadgeTest {
         // pagan 3 EUR cada uno. Comparar grupos sin repartir en bultos daría una promesa falsa y esos
         // 3 EUR los pondría el comercio al despachar.
         ReflectionTestUtils.setField(dutyLines, "maxParcelWeightGrams", 600);
-        catalogWith(producto(IN_CART, "620443", "Women's dresses"), producto(SAME_GROUP, "620443", "Women's dresses"));
+        catalogWith(product(IN_CART, "620443", "Women's dresses"), product(SAME_GROUP, "620443", "Women's dresses"));
 
         Map<UUID, DutyBadge> badges = service.badgesFor(List.of(IN_CART), List.of(SAME_GROUP), "ES");
 
@@ -145,7 +145,7 @@ class CatalogDutyBadgeTest {
     void theFilterIsOfferedOnlyForAnAlreadyAPPROVEDGroup() {
         // Un grupo sin aprobar no agrupa nada: ofrecer «ver los que no suman arancel» sería una promesa
         // que la aduana no va a cumplir.
-        catalogWith(producto(SAME_GROUP, "620443", "Women's dresses"));
+        catalogWith(product(SAME_GROUP, "620443", "Women's dresses"));
         when(groupRepository.findAllByOrderByProductCountDesc())
                 .thenReturn(List.of(CustomsDeclarationGroupEntity.builder().id(GROUP).hs6("620443")
                         .material("POLYESTER").usageCode("DRESS").ename("Women's dresses").approvedAt(null).build()));
@@ -164,7 +164,7 @@ class CatalogDutyBadgeTest {
      */
     @Test
     void anAllowanceCoveringTheDutyIsAdvertised() {
-        ProductEntity p = producto(SAME_GROUP, "620443", "Dress");
+        ProductEntity p = product(SAME_GROUP, "620443", "Dress");
         p.setCurrency("CNY");
         p.setDutyUserEur(new BigDecimal("3.00"));
         catalogWith(p);
@@ -174,7 +174,7 @@ class CatalogDutyBadgeTest {
 
     @Test
     void aShortAllowanceIsNotAdvertised() {
-        ProductEntity p = producto(SAME_GROUP, "620443", "Dress");
+        ProductEntity p = product(SAME_GROUP, "620443", "Dress");
         p.setCurrency("CNY");
         p.setDutyUserEur(new BigDecimal("1.00"));
         catalogWith(p);
@@ -184,7 +184,7 @@ class CatalogDutyBadgeTest {
 
     @Test
     void withoutAllowanceThereIsNoPromise() {
-        ProductEntity p = producto(SAME_GROUP, "620443", "Dress");
+        ProductEntity p = product(SAME_GROUP, "620443", "Dress");
         catalogWith(p);
 
         assertThat(service.badgesFor(List.of(), List.of(p.getId()), "ES").get(p.getId()).dutyCovered()).isFalse();
@@ -196,7 +196,7 @@ class CatalogDutyBadgeTest {
      */
     @Test
     void outsideTheUnionNothingIsPromised() {
-        ProductEntity p = producto(SAME_GROUP, "620443", "Dress");
+        ProductEntity p = product(SAME_GROUP, "620443", "Dress");
         p.setCurrency("CNY");
         p.setDutyUserEur(new BigDecimal("50.00"));
         catalogWith(p);
@@ -220,7 +220,7 @@ class CatalogDutyBadgeTest {
                         .usageCode("DRESS").ename("Women's dresses").approvedAt(Instant.now()).build()));
     }
 
-    private static ProductEntity producto(UUID id, String hs, String descripcion) {
+    private static ProductEntity product(UUID id, String hs, String description) {
         ProductEntity p = new ProductEntity();
         p.setId(id);
         p.setHsCode(hs);
@@ -230,7 +230,7 @@ class CatalogDutyBadgeTest {
         p.setPackageWeightGrams(500);
         ProductTranslationEntity en = new ProductTranslationEntity();
         en.setLanguage("en");
-        en.setTitle(descripcion);
+        en.setTitle(description);
         p.setTranslations(List.of(en));
         return p;
     }

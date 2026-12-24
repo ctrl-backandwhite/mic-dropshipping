@@ -136,8 +136,8 @@ public class OrderRepositoryImpl implements OrderRepository {
     }
 
     @Override
-    public List<UUID> findIdsByStatusInAndCreatedAtBefore(Collection<OrderStatus> statuses, Instant limite, int max) {
-        return orderJpaRepositoryAdapter.findIdsByStatusInAndCreatedAtBefore(statuses, limite, PageRequest.of(0, max));
+    public List<UUID> findIdsByStatusInAndCreatedAtBefore(Collection<OrderStatus> statuses, Instant limit, int max) {
+        return orderJpaRepositoryAdapter.findIdsByStatusInAndCreatedAtBefore(statuses, limit, PageRequest.of(0, max));
     }
 
     @Override

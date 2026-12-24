@@ -29,7 +29,7 @@ class StartupWarmupTest {
 
     private static final Instant STARTUP = Instant.parse("2026-12-18T00:00:00Z");
 
-    private final CatalogWarmer precalentador = mock(CatalogWarmer.class);
+    private final CatalogWarmer warmer = mock(CatalogWarmer.class);
 
     private static Clock a(Instant instant) {
         return Clock.fixed(instant, ZoneOffset.UTC);
@@ -38,7 +38,7 @@ class StartupWarmupTest {
     @Test
     @DisplayName("recién arrancado y sin calentar, NO acepta tráfico")
     void withoutWarmingItDoesNotAccept() {
-        StartupWarmup warmup = new StartupWarmup(precalentador, true, Duration.ofSeconds(120), a(STARTUP));
+        StartupWarmup warmup = new StartupWarmup(warmer, true, Duration.ofSeconds(120), a(STARTUP));
         warmup.markStartup();
 
         assertThat(warmup.health().getStatus()).isEqualTo(Status.OUT_OF_SERVICE);
@@ -47,27 +47,27 @@ class StartupWarmupTest {
     @Test
     @DisplayName("calienta el precio de esta JVM y luego la portada, y entonces acepta tráfico")
     void warmsUpAndAccepts() {
-        StartupWarmup warmup = new StartupWarmup(precalentador, true, Duration.ofSeconds(120), a(STARTUP));
+        StartupWarmup warmup = new StartupWarmup(warmer, true, Duration.ofSeconds(120), a(STARTUP));
         warmup.markStartup();
 
-        warmup.calienta();
+        warmup.warm();
 
         // El precio primero: es la caché que vive en la memoria de ESTE pod y la que hace lenta la primera
         // petición. La portada vive en Redis y suele estar ya caliente por las otras réplicas.
-        InOrder order = inOrder(precalentador);
-        order.verify(precalentador).warmPrice();
-        order.verify(precalentador).precalienta();
+        InOrder order = inOrder(warmer);
+        order.verify(warmer).warmPrice();
+        order.verify(warmer).warmUp();
         assertThat(warmup.health().getStatus()).isEqualTo(Status.UP);
     }
 
     @Test
     @DisplayName("si el calentamiento falla, acepta tráfico igual: un pod frío es mejor que uno que nunca entra")
     void aFailureDoesNotKeepItOut() {
-        doThrow(new IllegalStateException("base ocupada")).when(precalentador).warmPrice();
-        StartupWarmup warmup = new StartupWarmup(precalentador, true, Duration.ofSeconds(120), a(STARTUP));
+        doThrow(new IllegalStateException("base ocupada")).when(warmer).warmPrice();
+        StartupWarmup warmup = new StartupWarmup(warmer, true, Duration.ofSeconds(120), a(STARTUP));
         warmup.markStartup();
 
-        warmup.calienta();
+        warmup.warm();
 
         assertThat(warmup.health().getStatus()).isEqualTo(Status.UP);
     }
@@ -75,7 +75,7 @@ class StartupWarmupTest {
     @Test
     @DisplayName("pasado el tope sin terminar, acepta tráfico: el despliegue no puede quedarse esperando")
     void theTimeoutCapLetsItIn() {
-        StartupWarmup warmup = new StartupWarmup(precalentador, true, Duration.ofSeconds(120), a(STARTUP));
+        StartupWarmup warmup = new StartupWarmup(warmer, true, Duration.ofSeconds(120), a(STARTUP));
         warmup.markStartup();
 
         StartupWarmup watchingTheCap = warmup.withClock(a(STARTUP.plusSeconds(120)));
@@ -88,12 +88,12 @@ class StartupWarmupTest {
     @Test
     @DisplayName("apagado, acepta tráfico desde el principio y no calienta nada")
     void whenOffItDoesNotHoldBack() {
-        StartupWarmup warmup = new StartupWarmup(precalentador, false, Duration.ofSeconds(120), a(STARTUP));
+        StartupWarmup warmup = new StartupWarmup(warmer, false, Duration.ofSeconds(120), a(STARTUP));
 
         warmup.onStartup();
 
         Health health = warmup.health();
         assertThat(health.getStatus()).isEqualTo(Status.UP);
-        verifyNoInteractions(precalentador);
+        verifyNoInteractions(warmer);
     }
 }

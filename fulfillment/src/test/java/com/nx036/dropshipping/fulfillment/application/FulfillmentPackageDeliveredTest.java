@@ -83,15 +83,15 @@ class FulfillmentPackageDeliveredTest {
         order.setForwardedAt(Instant.parse("2026-12-01T08:00:00Z"));
         when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
 
-        primero = bulto(1, "WB-1");
-        segundo = bulto(2, "WB-2");
+        primero = parcel(1, "WB-1");
+        segundo = parcel(2, "WB-2");
         when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(primero, segundo));
     }
 
     @Test
     void theFirstDeliveredPackageNotifiesWithItsNumberAndTheOneStillInTransitDoesNot() {
-        cuenta("WB-1", OrderStatus.DELIVERED, ShipmentPhase.ENTREGADO);
-        cuenta("WB-2", OrderStatus.SHIPPED, ShipmentPhase.EN_TRANSITO);
+        count("WB-1", OrderStatus.DELIVERED, ShipmentPhase.ENTREGADO);
+        count("WB-2", OrderStatus.SHIPPED, ShipmentPhase.EN_TRANSITO);
 
         service.pollEvents(order.getId());
 
@@ -103,8 +103,8 @@ class FulfillmentPackageDeliveredTest {
     void aPackageAlreadyDeliveredDoesNotNotifyAgain() {
         primero.setStatus("DELIVERED");
         primero.setPhase("ENTREGADO");
-        cuenta("WB-1", OrderStatus.DELIVERED, ShipmentPhase.ENTREGADO);
-        cuenta("WB-2", OrderStatus.SHIPPED, ShipmentPhase.EN_TRANSITO);
+        count("WB-1", OrderStatus.DELIVERED, ShipmentPhase.ENTREGADO);
+        count("WB-2", OrderStatus.SHIPPED, ShipmentPhase.EN_TRANSITO);
 
         service.pollEvents(order.getId());
 
@@ -116,8 +116,8 @@ class FulfillmentPackageDeliveredTest {
     void withTheLastPackageOnlyTheOrderDeliveredGoesOut() {
         primero.setStatus("DELIVERED");
         primero.setPhase("ENTREGADO");
-        cuenta("WB-1", OrderStatus.DELIVERED, ShipmentPhase.ENTREGADO);
-        cuenta("WB-2", OrderStatus.DELIVERED, ShipmentPhase.ENTREGADO);
+        count("WB-1", OrderStatus.DELIVERED, ShipmentPhase.ENTREGADO);
+        count("WB-2", OrderStatus.DELIVERED, ShipmentPhase.ENTREGADO);
 
         service.pollEvents(order.getId());
 
@@ -126,22 +126,22 @@ class FulfillmentPackageDeliveredTest {
 
     @Test
     void ifBothArriveInTheSamePollNoPerPackageNoticeGoesOut() {
-        cuenta("WB-1", OrderStatus.DELIVERED, ShipmentPhase.ENTREGADO);
-        cuenta("WB-2", OrderStatus.DELIVERED, ShipmentPhase.ENTREGADO);
+        count("WB-1", OrderStatus.DELIVERED, ShipmentPhase.ENTREGADO);
+        count("WB-2", OrderStatus.DELIVERED, ShipmentPhase.ENTREGADO);
 
         service.pollEvents(order.getId());
 
         verify(notifier, never()).notifyParcelDelivered(any(), any(), anyInt());
     }
 
-    private OrderShipmentEntity bulto(int n, String waybill) {
+    private OrderShipmentEntity parcel(int n, String waybill) {
         OrderShipmentEntity s = OrderShipmentEntity.builder().orderId(order.getId()).sequenceNo(n)
                 .waybillNumber(waybill).trackingNumber("YT-" + n).status("SHIPPED").phase("EN_TRANSITO").build();
         s.setId(UUID.randomUUID());
         return s;
     }
 
-    private void cuenta(String waybill, OrderStatus status, ShipmentPhase phase) {
+    private void count(String waybill, OrderStatus status, ShipmentPhase phase) {
         TrackingStep step = new TrackingStep(status, "hito", "Madrid, ES", Instant.parse("2026-12-10T09:00:00Z"), phase,
                 "X");
         when(provider.track(eq(waybill), any(), eq(COUNTRY)))

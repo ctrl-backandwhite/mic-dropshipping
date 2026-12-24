@@ -16,15 +16,15 @@ import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductCustomsGapView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductDetailView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductImageView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
-import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ReanuncioView;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ReannouncementView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.VariantView;
-import com.nx036.dropshipping.catalog.api.dto.in.AdminMedidasDtoIn;
+import com.nx036.dropshipping.catalog.api.dto.in.AdminMeasuresDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.AdminProductQuickEditDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.AdminVariantUpsertDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.BulkCategoryDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.BulkProductDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.BulkProductDtoIn.BulkTranslation;
-import com.nx036.dropshipping.catalog.api.dto.in.ReanunciarAlBusDtoIn;
+import com.nx036.dropshipping.catalog.api.dto.in.ReannounceToBusDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.out.BulkResultDtoOut;
 import com.nx036.dropshipping.catalog.api.dto.out.CatalogImageDtoOut;
 import com.nx036.dropshipping.catalog.api.dto.out.CatalogPriceTierDtoOut;
@@ -60,7 +60,7 @@ import com.nx036.dropshipping.catalog.domain.enums.ReviewSource;
 import com.nx036.dropshipping.catalog.domain.enums.VariantAxis;
 import com.nx036.dropshipping.catalog.domain.model.Product;
 import com.nx036.dropshipping.catalog.domain.repository.ProductRepository;
-import com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogoBusService;
+import com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogBusPublisher;
 import com.nx036.dropshipping.catalog.infrastructure.integration.search.CategoryIndexer;
 import com.nx036.dropshipping.catalog.infrastructure.integration.search.ProductIndexer;
 import com.nx036.dropshipping.catalog.infrastructure.integration.storage.ImageMirrorService;
@@ -220,7 +220,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * el bean puede no existir. ObjectProvider lo tolera sin condicionar el
      * arranque del catálogo.
      */
-    private final ObjectProvider<CatalogoBusService> busCatalogo;
+    private final ObjectProvider<CatalogBusPublisher> catalogBus;
 
     /**
      * Avisa a las demás réplicas de que un precio cambió: sus cachés de precio son locales y sin esto
@@ -298,15 +298,15 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * por el identificador les ponía el nombre equivocado.
      */
     private String readableBrand(String brand) {
-        if (!tieneChino(brand)) {
+        if (!hasChinese(brand)) {
             return brand;
         }
         return supplierRepository.findByNameZh(brand.trim()).stream().map(SupplierEntity::getName)
-                .filter(n -> Texts.has(n) && !tieneChino(n)).findFirst()
+                .filter(n -> Texts.has(n) && !hasChinese(n)).findFirst()
                 .orElseGet(() -> StringUtils.truncate(ChineseRomanizer.company(brand), MAX_BRAND));
     }
 
-    private static boolean tieneChino(String text) {
+    private static boolean hasChinese(String text) {
         return text != null && TIENE_CHINO.matcher(text).find();
     }
 
@@ -320,8 +320,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         // pasada deshacía la romanización y devolvía el chino a la insignia de fabricante. Sin nada
         // latino se romaniza aquí mismo. El original no se pierde: se queda en `name_zh`.
         String incoming = req.name();
-        boolean incomingInChinese = tieneChino(incoming);
-        boolean storedIsLatin = Texts.has(entity.getName()) && !tieneChino(entity.getName());
+        boolean incomingInChinese = hasChinese(incoming);
+        boolean storedIsLatin = Texts.has(entity.getName()) && !hasChinese(entity.getName());
         if (!(incomingInChinese && storedIsLatin)) {
             entity.setName(StringUtils.truncate(ChineseRomanizer.company(incoming), MAX_SUPPLIER_NAME));
         }
@@ -397,7 +397,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             entity = categoryRepository.save(entity);
         }
         categoryIndexer.indexCategory(entity.getId());
-        CatalogoBusService bus = busCatalogo.getIfAvailable();
+        CatalogBusPublisher bus = catalogBus.getIfAvailable();
         if (bus != null) {
             bus.publishCategory(entity);
         }
@@ -576,7 +576,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             // limpiarlo por base de datos duraba hasta la siguiente importación. Si el eje no se
             // reconoce se deja como venía: ver VariantAxis.
             VariantOptionEntity opt = VariantOptionEntity.builder().product(product).nameZh(optReq.nameZh())
-                    .name(VariantAxis.canonicoDe(optReq.nameZh()).orElse(null)).position(optReq.position()).build();
+                    .name(VariantAxis.canonicalOf(optReq.nameZh()).orElse(null)).position(optReq.position()).build();
             if (optReq.values() != null) {
                 for (IngestVariantValue v : optReq.values()) {
                     // Un lote al por mayor no es una talla: no entra en el selector (ver CanonicalSize).
@@ -694,8 +694,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * escribiría los datos de una combinación sobre otra.
      */
     private static ProductVariantEntity matchBySignature(List<ProductVariantEntity> inherited,
-            Set<ProductVariantEntity> matched, Set<String> incomingIds, Map<String, String> opciones) {
-        String signature = VariantSignature.de(opciones);
+            Set<ProductVariantEntity> matched, Set<String> incomingIds, Map<String, String> options) {
+        String signature = VariantSignature.de(options);
         if (signature.isEmpty()) {
             return null;
         }
@@ -710,11 +710,11 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     }
 
     /** Si alguno de los valores que identifican a la variante es un lote al por mayor. */
-    private boolean isBatch(Map<String, String> opciones) {
-        if (opciones == null) {
+    private boolean isBatch(Map<String, String> options) {
+        if (options == null) {
             return false;
         }
-        for (String valor : opciones.values()) {
+        for (String valor : options.values()) {
             if (CanonicalSize.isBundleOfPairs(valor)) {
                 return true;
             }
@@ -1095,17 +1095,17 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         ProductStatus filter = parseStatusTolerant(status);
         int tope = Math.max(1, max);
         List<ProductCustomsGapView> incompleteOnes = new ArrayList<>();
-        long revisados = 0;
+        long reviewed = 0;
         long totalIncomplete = 0;
-        boolean quedanMas = false;
-        int pagina = 0;
-        boolean hayMasPaginas = true;
-        while (hayMasPaginas) {
+        boolean moreLeft = false;
+        int currentPage = 0;
+        boolean hasMorePages = true;
+        while (hasMorePages) {
             Page<UUID> ids = productJpaRepository.findIdsForCustomsAudit(filter,
                     // Ordenado por id: la paginación tiene que ser estable mientras se recorre el
                     // catálogo, o un producto se repetiría en dos tandas y otro no saldría en
                     // ninguna.
-                    PageRequest.of(pagina, AUDIT_BATCH_SIZE, Sort.by(Sort.Direction.ASC, "id")));
+                    PageRequest.of(currentPage, AUDIT_BATCH_SIZE, Sort.by(Sort.Direction.ASC, "id")));
             List<UUID> batch = ids.getContent();
             if (!batch.isEmpty()) {
                 // Las traducciones y las variantes van en dos consultas porque no se pueden
@@ -1114,7 +1114,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                 List<ProductEntity> products = productJpaRepository.findWithTranslationsByIds(batch);
                 productJpaRepository.findWithVariantsByIds(batch);
                 for (ProductEntity p : products) {
-                    revisados++;
+                    reviewed++;
                     List<CustomsDataCheck.CustomsField> missingOnes = CustomsDataCheck.missingOf(p);
                     if (missingOnes.isEmpty()) {
                         continue;
@@ -1123,14 +1123,14 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                     if (incompleteOnes.size() < tope) {
                         incompleteOnes.add(toCustomsGapView(p, missingOnes));
                     } else {
-                        quedanMas = true;
+                        moreLeft = true;
                     }
                 }
             }
-            hayMasPaginas = ids.hasNext();
-            pagina++;
+            hasMorePages = ids.hasNext();
+            currentPage++;
         }
-        return new CustomsAuditView(revisados, totalIncomplete, quedanMas, incompleteOnes);
+        return new CustomsAuditView(reviewed, totalIncomplete, moreLeft, incompleteOnes);
     }
 
     /**
@@ -1216,10 +1216,10 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
-    public ProductDetailView updateMeasures(UUID productId, AdminMedidasDtoIn req, String lang) {
+    public ProductDetailView updateMeasures(UUID productId, AdminMeasuresDtoIn req, String lang) {
         ProductEntity p = productJpaRepository.findById(productId).orElseThrow(
                 () -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND).because(String.valueOf(productId)));
-        VariantMeasures.aplica(p, req);
+        VariantMeasures.apply(p, req);
         productJpaRepository.save(p);
         productIndexer.indexProduct(productId);
         announceToBus(p, Boolean.TRUE.equals(p.getVerified()));
@@ -1248,27 +1248,27 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public int bulkUpdateSurcharge(List<UUID> productIds, UUID categoryId, BigDecimal surchargePct) {
         BigDecimal valor = surchargePct != null ? surchargePct : BigDecimal.ZERO;
-        int actualizados;
+        int updated;
         if (productIds != null && !productIds.isEmpty()) {
             // Recargo solo para los productos indicados.
             String in = String.join(",", java.util.Collections.nCopies(productIds.size(), "?"));
-            actualizados = jdbcTemplate.update(
+            updated = jdbcTemplate.update(
                     "UPDATE product SET surcharge_pct = ?, updated_at = now() WHERE id IN (" + in + ")",
                     paramsWithValue(valor, productIds));
         } else if (categoryId != null) {
             // Recargo para toda una categoría.
-            actualizados = jdbcTemplate.update(
+            updated = jdbcTemplate.update(
                     "UPDATE product SET surcharge_pct = ?, updated_at = now() WHERE category_id = ?", valor,
                     categoryId);
         } else {
             // Sin filtro: todo el catálogo (update masivo global).
-            actualizados = jdbcTemplate.update("UPDATE product SET surcharge_pct = ?, updated_at = now()", valor);
+            updated = jdbcTemplate.update("UPDATE product SET surcharge_pct = ?, updated_at = now()", valor);
         }
         // El recargo es un componente del precio: los productos certificados afectados se re-anuncian al
         // bus para que el cambio llegue al destino (el export del bus lleva surcharge_pct).
         markCertifiedForBus(productIds, categoryId);
         priceInvalidation.publishAfterCommit();
-        return actualizados;
+        return updated;
     }
 
     /**
@@ -1286,40 +1286,40 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public int bulkUpdateSubsidy(List<UUID> productIds, UUID categoryId, BigDecimal shippingUserCny,
             BigDecimal dutyUserEur) {
-        List<String> asignaciones = new ArrayList<>();
+        List<String> assignments = new ArrayList<>();
         List<Object> values = new ArrayList<>();
         if (shippingUserCny != null) {
-            asignaciones.add("shipping_user_cny = ?");
+            assignments.add("shipping_user_cny = ?");
             values.add(shippingUserCny);
         }
         if (dutyUserEur != null) {
-            asignaciones.add("duty_user_eur = ?");
+            assignments.add("duty_user_eur = ?");
             values.add(dutyUserEur);
         }
-        if (asignaciones.isEmpty()) {
+        if (assignments.isEmpty()) {
             return 0;
         }
-        String sets = String.join(", ", asignaciones);
-        int actualizados;
+        String sets = String.join(", ", assignments);
+        int updated;
         if (productIds != null && !productIds.isEmpty()) {
             String in = String.join(",", java.util.Collections.nCopies(productIds.size(), "?"));
             List<Object> args = new ArrayList<>(values);
             args.addAll(productIds);
-            actualizados = jdbcTemplate.update(
+            updated = jdbcTemplate.update(
                     "UPDATE product SET " + sets + ", updated_at = now() WHERE id IN (" + in + ")", args.toArray());
         } else if (categoryId != null) {
             List<Object> args = new ArrayList<>(values);
             args.add(categoryId);
-            actualizados = jdbcTemplate.update(
-                    "UPDATE product SET " + sets + ", updated_at = now() WHERE category_id = ?", args.toArray());
+            updated = jdbcTemplate.update("UPDATE product SET " + sets + ", updated_at = now() WHERE category_id = ?",
+                    args.toArray());
         } else {
-            actualizados = jdbcTemplate.update("UPDATE product SET " + sets + ", updated_at = now()", values.toArray());
+            updated = jdbcTemplate.update("UPDATE product SET " + sets + ", updated_at = now()", values.toArray());
         }
         // Las bolsas son componentes de lo que paga el cliente: los productos certificados afectados se
         // re-anuncian al bus para que el cambio llegue al destino (el export del bus las lleva).
         markCertifiedForBus(productIds, categoryId);
         priceInvalidation.publishAfterCommit();
-        return actualizados;
+        return updated;
     }
 
     /**
@@ -1331,7 +1331,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * barrido construye después las fichas, que es donde de verdad cuesta el trabajo.
      */
     private void markCertifiedForBus(List<UUID> productIds, UUID categoryId) {
-        if (busCatalogo.getIfAvailable() == null) {
+        if (catalogBus.getIfAvailable() == null) {
             return; // entorno sin bus: no hay a quién contárselo, y la cola no debe llenarse
         }
         String brand = "UPDATE product SET bus_estado = 'PENDIENTE', bus_intentos = 0, bus_error = null "
@@ -1350,12 +1350,12 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
 
     /** Concatena el valor del recargo delante de los ids para el UPDATE ... IN (?). */
     private Object[] paramsWithValue(BigDecimal valor, List<UUID> ids) {
-        Object[] parametros = new Object[ids.size() + 1];
-        parametros[0] = valor;
+        Object[] parameters = new Object[ids.size() + 1];
+        parameters[0] = valor;
         for (int i = 0; i < ids.size(); i++) {
-            parametros[i + 1] = ids.get(i);
+            parameters[i + 1] = ids.get(i);
         }
-        return parametros;
+        return parameters;
     }
 
     /**
@@ -1372,7 +1372,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
 
     /** Marca por identificador, solo si el producto está certificado y este entorno publica en el bus. */
     private void markProductForBus(UUID productId) {
-        if (busCatalogo.getIfAvailable() == null) {
+        if (catalogBus.getIfAvailable() == null) {
             return;
         }
         productJpaRepository.markForAnnouncement(productId);
@@ -1389,7 +1389,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * modo que reenviarlo no hace daño.
      */
     private void announceToBus(ProductEntity p, boolean wasCertified) {
-        if (busCatalogo.getIfAvailable() == null) {
+        if (catalogBus.getIfAvailable() == null) {
             return;
         }
         if (!Boolean.TRUE.equals(p.getVerified()) && !wasCertified) {
@@ -1433,9 +1433,9 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         // mostrar y filtrar. Se valida (400 si no es ISO) ANTES de tocar la colección, y se sustituye en el sitio
         // para que Hibernate calcule el diff contra lo guardado en vez de borrar y reinsertar la tabla entera.
         if (req.getStockCountries() != null) {
-            Set<String> paises = ProductCountries.normaliza(req.getStockCountries());
-            p.getStockCountries().retainAll(paises);
-            p.getStockCountries().addAll(paises);
+            Set<String> countries = ProductCountries.normalize(req.getStockCountries());
+            p.getStockCountries().retainAll(countries);
+            p.getStockCountries().addAll(countries);
         }
         // Fabricante (art. 19.a del Reglamento (UE) 2023/988). Cadena vacía sirve para
         // BORRAR el dato, igual
@@ -1940,7 +1940,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         VariantValueEntity v = variantValueRepository.findById(valueId)
                 .orElseThrow(() -> new NotFoundException(CatalogErrorCode.VARIANT_VALUE_NOT_FOUND));
         String lang = language.trim().toLowerCase();
-        String val = TranslatedText.normaliza(value, lang);
+        String val = TranslatedText.normalize(value, lang);
         v.getTranslations().removeIf(tt -> lang.equalsIgnoreCase(tt.getLanguage()));
         if (val != null && !val.isEmpty()) {
             v.getTranslations()
@@ -2068,18 +2068,18 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         }
         ProductEntity product = productJpaRepository.findById(productId)
                 .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND));
-        Set<UUID> pedidas = new HashSet<>(imageIds);
+        Set<UUID> requested = new HashSet<>(imageIds);
         // Se quitan de la COLECCIÓN del padre, no por el repositorio: `Product.images` es
         // @OneToMany(orphanRemoval=true), y borrando por repositorio el producto gestionado sigue
         // referenciándolas y Hibernate las re-asocia en el flush. Es la misma razón que en el
         // borrado de una, documentada allí: respondía 204 y las fotos seguían estando.
         List<UUID> deleted = product.getImages() == null
                 ? List.of()
-                : product.getImages().stream().map(ProductImageEntity::getId).filter(pedidas::contains).toList();
+                : product.getImages().stream().map(ProductImageEntity::getId).filter(requested::contains).toList();
         if (deleted.isEmpty()) {
             return List.of();
         }
-        product.getImages().removeIf(img -> pedidas.contains(img.getId()));
+        product.getImages().removeIf(img -> requested.contains(img.getId()));
         imageRepository.flush();
         // UN solo reindex al final, y ahí está el ahorro: el borrado de una en una lo hacía por foto.
         reindexAndAnnounce(productId);
@@ -2100,7 +2100,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         if (areAllDetail(product, imageIds)) {
             reorderDetail(product, imageIds);
         } else {
-            reordenaLaGaleria(product, imageIds);
+            reorderGallery(product, imageIds);
         }
         imageRepository.flush();
         reindexAndAnnounce(productId);
@@ -2169,7 +2169,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * galería. Lo que no viene en la lista —las fotos de la descripción, sobre todo— se coloca detrás
      * conservando su orden previo y SIN cambiarle el papel.
      */
-    private void reordenaLaGaleria(ProductEntity product, List<UUID> imageIds) {
+    private void reorderGallery(ProductEntity product, List<UUID> imageIds) {
         Map<UUID, Integer> order = new HashMap<>();
         for (int i = 0; i < imageIds.size(); i++) {
             order.put(imageIds.get(i), i);
@@ -2345,8 +2345,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Transactional(readOnly = true)
     public ProductExportBatch exportPage(int page, int size, ExportFilter filter) {
         int safeSize = Math.clamp(size, 1, 1000);
-        Page<ProductEntity> pagina = findForExport(filter, PageRequest.of(Math.max(0, page), safeSize));
-        return new ProductExportBatch(aBulk(pagina.getContent()), pagina.hasNext());
+        Page<ProductEntity> currentPage = findForExport(filter, PageRequest.of(Math.max(0, page), safeSize));
+        return new ProductExportBatch(aBulk(currentPage.getContent()), currentPage.hasNext());
     }
 
     /**
@@ -3039,15 +3039,15 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * emparejado con el eje, que es peor que enseñarla sin traducir. Esas se las lleva el barrido,
      * que además avisa de cuáles son para añadirlas al enum.
      */
-    private static Map<String, String> canonicalizeKeys(Map<String, String> opciones) {
-        if (opciones == null || opciones.isEmpty()) {
-            return opciones;
+    private static Map<String, String> canonicalizeKeys(Map<String, String> options) {
+        if (options == null || options.isEmpty()) {
+            return options;
         }
-        Map<String, String> canonicas = new LinkedHashMap<>();
-        for (Map.Entry<String, String> e : opciones.entrySet()) {
-            canonicas.put(VariantAxis.canonicoDe(e.getKey()).orElse(e.getKey()), e.getValue());
+        Map<String, String> canonicals = new LinkedHashMap<>();
+        for (Map.Entry<String, String> e : options.entrySet()) {
+            canonicals.put(VariantAxis.canonicalOf(e.getKey()).orElse(e.getKey()), e.getValue());
         }
-        return canonicas;
+        return canonicals;
     }
 
     private void dropVideoIfOwnedByAnotherProduct(ProductEntity p) {
@@ -3315,7 +3315,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      */
     private UUID supplierByName(String name) {
         Optional<SupplierEntity> withThatName = supplierRepository.findFirstByNameIgnoreCase(name);
-        if (withThatName.isEmpty() && tieneChino(name)) {
+        if (withThatName.isEmpty() && hasChinese(name)) {
             String latino = ChineseRomanizer.company(name);
             withThatName = supplierRepository.findByNameZh(name).stream().findFirst().or(
                     () -> supplierRepository.findFirstByNameIgnoreCase(latino).filter(s -> !Texts.has(s.getNameZh())));
@@ -3326,7 +3326,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     /** «NAME-» y el nombre; dos fábricas homófonas romanizan igual y no pueden compartirlo. */
     private String supplierIdByName(String name) {
         String ext = StringUtils.truncate("NAME-" + SLUG.slugify(ChineseRomanizer.company(name)), 100);
-        if (tieneChino(name) && supplierRepository.findBySourceAndExternalId("1688", ext).isPresent()) {
+        if (hasChinese(name) && supplierRepository.findBySourceAndExternalId("1688", ext).isPresent()) {
             return StringUtils.truncate(ext, 91) + "-" + Integer.toHexString(name.hashCode());
         }
         return ext;
@@ -3337,7 +3337,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         return supplierRepository
                 .save(SupplierEntity.builder().source("1688").externalId(externalId)
                         .name(StringUtils.truncate(ChineseRomanizer.company(name), MAX_SUPPLIER_NAME))
-                        .nameZh(tieneChino(name) ? name : null).country("CN").verified(false).trustPass(false).build())
+                        .nameZh(hasChinese(name) ? name : null).country("CN").verified(false).trustPass(false).build())
                 .getId();
     }
 
@@ -3363,9 +3363,9 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Override
     @Transactional
     public int retryFailedBusAnnouncements() {
-        int reencolados = productJpaRepository.requeueFailedAnnouncements();
-        log.info("Anuncio al bus: {} producto(s) vuelven a la cola por petición del admin", reencolados);
-        return reencolados;
+        int requeued = productJpaRepository.requeueFailedAnnouncements();
+        log.info("Anuncio al bus: {} producto(s) vuelven a la cola por petición del admin", requeued);
+        return requeued;
     }
 
     /** Tamaño del lote de identificadores por sentencia: acota el IN y el tiempo que se retiene la fila. */
@@ -3373,35 +3373,35 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
 
     @Override
     @Transactional
-    public ReanuncioView reanunciarAlBus(List<String> externalIds, boolean changedSinceAnnouncement, Integer limite) {
-        int tope = limite == null
-                ? ReanunciarAlBusDtoIn.MAX_PER_CALL
-                : Math.clamp(limite, 1, ReanunciarAlBusDtoIn.MAX_PER_CALL);
+    public ReannouncementView reanunciarAlBus(List<String> externalIds, boolean changedSinceAnnouncement,
+            Integer limit) {
+        int tope = limit == null
+                ? ReannounceToBusDtoIn.MAX_PER_CALL
+                : Math.clamp(limit, 1, ReannounceToBusDtoIn.MAX_PER_CALL);
         int marked = 0;
         List<String> unmarked = new ArrayList<>();
         List<String> orders = externalIds == null
                 ? List.of()
-                : externalIds.stream().filter(Texts::has).distinct().limit(ReanunciarAlBusDtoIn.MAX_PER_CALL).toList();
+                : externalIds.stream().filter(Texts::has).distinct().limit(ReannounceToBusDtoIn.MAX_PER_CALL).toList();
         for (int i = 0; i < orders.size(); i += REANNOUNCE_BATCH) {
             List<String> batch = orders.subList(i, Math.min(i + REANNOUNCE_BATCH, orders.size()));
-            Set<String> verificados = new HashSet<>(productJpaRepository.externalIdsVerificados(batch));
-            batch.stream().filter(id -> !verificados.contains(id)).forEach(unmarked::add);
+            Set<String> verified = new HashSet<>(productJpaRepository.verifiedExternalIds(batch));
+            batch.stream().filter(id -> !verified.contains(id)).forEach(unmarked::add);
             marked += productJpaRepository.markForAnnouncementByExternalId(batch);
         }
-        boolean quedanMas = false;
+        boolean moreLeft = false;
         if (changedSinceAnnouncement) {
             // Se pide uno MÁS que el tope para saber si queda algo sin tocar.
-            List<UUID> cambiados = productJpaRepository
-                    .verifiedIdsChangedSinceAnnouncement(PageRequest.of(0, tope + 1));
-            quedanMas = cambiados.size() > tope;
-            List<UUID> toMark = quedanMas ? cambiados.subList(0, tope) : cambiados;
+            List<UUID> changed = productJpaRepository.verifiedIdsChangedSinceAnnouncement(PageRequest.of(0, tope + 1));
+            moreLeft = changed.size() > tope;
+            List<UUID> toMark = moreLeft ? changed.subList(0, tope) : changed;
             for (int i = 0; i < toMark.size(); i += REANNOUNCE_BATCH) {
                 marked += productJpaRepository
                         .markForAnnouncementByIds(toMark.subList(i, Math.min(i + REANNOUNCE_BATCH, toMark.size())));
             }
         }
         log.info("Anuncio al bus: {} producto(s) vuelven a la cola por re-anuncio del admin", marked);
-        return new ReanuncioView(marked, unmarked, quedanMas);
+        return new ReannouncementView(marked, unmarked, moreLeft);
     }
 
     /** Con qué nombre se reconoce el producto en la lista de fallos: español, inglés o el chino original. */

@@ -86,7 +86,7 @@ public class PackOrderExportService {
      * <p>Un pedido sin transportista anotado es anterior a que hubiera más de uno, así que se da por
      * suyo: era el único que despachaba. Con dos transportistas, en cambio, el valor está siempre.
      */
-    private static boolean esDeYunExpress(Order order) {
+    private static boolean isYunExpress(Order order) {
         String carrier = order.getShippingCarrier();
         return isBlank(carrier) || YunExpressFulfillmentService.NAME.equalsIgnoreCase(carrier.trim());
     }
@@ -242,8 +242,8 @@ public class PackOrderExportService {
     private ReadyOrder evaluateSplitOrder(Order order, List<SupplierPurchaseEntity> queue,
             List<OrderShipmentEntity> shipments, Map<Clave, PackOrderRegistrationEntity> registrations,
             boolean skipBlockedByRegistration, List<PackOrderIssue> issues) {
-        if (!esDeYunExpress(order)) {
-            issues.add(new PackOrderIssue(order.getId(), order.getOrderNumber(), noEsDeYunExpress(order)));
+        if (!isYunExpress(order)) {
+            issues.add(new PackOrderIssue(order.getId(), order.getOrderNumber(), isNotYunExpress(order)));
             return null;
         }
         List<SupplierPurchaseEntity> inForceOnes = supplierPurchaseService.forOrder(order.getId()).stream()
@@ -265,21 +265,21 @@ public class PackOrderExportService {
             }
         }
         List<Parcel> parcels = parcelsOf(shipments);
-        String descuadre = splitMismatch(purchasedUnits, parcels);
-        if (descuadre != null) {
-            issues.add(new PackOrderIssue(order.getId(), order.getOrderNumber(), descuadre));
+        String mismatch = splitMismatch(purchasedUnits, parcels);
+        if (mismatch != null) {
+            issues.add(new PackOrderIssue(order.getId(), order.getOrderNumber(), mismatch));
             return null;
         }
         Set<UUID> enCola = new LinkedHashSet<>();
         queue.forEach(p -> enCola.add(p.getId()));
         Map<UUID, String> labels = lineLabels(order);
         List<ReadyGroup> groups = new ArrayList<>();
-        for (Group g : DispatchGroups.agrupa(inForceOnes, linePurchase, parcels)) {
+        for (Group g : DispatchGroups.group(inForceOnes, linePurchase, parcels)) {
             if (g.purchases().stream().noneMatch(p -> enCola.contains(p.getId()))) {
                 // Nada pendiente en este grupo: ya se registró o se volcó, y no hay nada que decir.
                 continue;
             }
-            if (blockedByRegistration(order, registrations.get(new Clave(order.getId(), g.numero())),
+            if (blockedByRegistration(order, registrations.get(new Clave(order.getId(), g.number())),
                     skipBlockedByRegistration, issues)) {
                 continue;
             }
@@ -288,7 +288,7 @@ public class PackOrderExportService {
                 problems.forEach(r -> issues.add(new PackOrderIssue(order.getId(), order.getOrderNumber(), r)));
                 continue;
             }
-            groups.add(new ReadyGroup(g.numero(), g.purchases(), toRow(g, labels)));
+            groups.add(new ReadyGroup(g.number(), g.purchases(), toRow(g, labels)));
         }
         return groups.isEmpty() ? null : new ReadyOrder(order, queue, groups);
     }
@@ -326,12 +326,12 @@ public class PackOrderExportService {
      * @return el motivo, o {@code null} si todo cuadra
      */
     private static String splitMismatch(Map<UUID, Integer> purchasedUnits, List<Parcel> parcels) {
-        Map<UUID, Integer> repartidas = new HashMap<>();
+        Map<UUID, Integer> allocated = new HashMap<>();
         for (Parcel b : parcels) {
-            b.unitsPerLine().forEach((linea, units) -> repartidas.merge(linea, units, Integer::sum));
+            b.unitsPerLine().forEach((line, units) -> allocated.merge(line, units, Integer::sum));
         }
         for (Map.Entry<UUID, Integer> e : purchasedUnits.entrySet()) {
-            if (repartidas.getOrDefault(e.getKey(), 0) < e.getValue()) {
+            if (allocated.getOrDefault(e.getKey(), 0) < e.getValue()) {
                 return FulfillmentMessage.PARCELS_DO_NOT_COVER_PURCHASE.of(LocaleHolder.get());
             }
         }
@@ -362,7 +362,7 @@ public class PackOrderExportService {
             return problems;
         }
         if (g.mixed()) {
-            problems.add(FulfillmentMessage.MIXED_SUPPLIERS.of(LocaleHolder.get(), String.join(", ", g.guias()),
+            problems.add(FulfillmentMessage.MIXED_SUPPLIERS.of(LocaleHolder.get(), String.join(", ", g.waybills()),
                     g.purchases().size(), purchases));
             return problems;
         }
@@ -396,8 +396,8 @@ public class PackOrderExportService {
         // pedido que viaja con otro transportista no tiene nada que hacer en este fichero: su mercancía
         // va a otro almacén. Se dice así y no se deja caer en la comprobación del prefijo YT de abajo,
         // que acusaría a su guía de «no parecer un YT» — cierto, y completamente irrelevante.
-        if (!esDeYunExpress(order)) {
-            problems.add(noEsDeYunExpress(order));
+        if (!isYunExpress(order)) {
+            problems.add(isNotYunExpress(order));
             return problems;
         }
         List<SupplierPurchaseEntity> pending = purchases.stream()
@@ -420,7 +420,7 @@ public class PackOrderExportService {
         return problems;
     }
 
-    private static String noEsDeYunExpress(Order order) {
+    private static String isNotYunExpress(Order order) {
         return FulfillmentMessage.OTHER_CARRIER_WAREHOUSE.of(LocaleHolder.get(), order.getShippingCarrier());
     }
 
@@ -473,7 +473,7 @@ public class PackOrderExportService {
     private PackOrderRow toRow(Group g, Map<UUID, String> labels) {
         List<String> domestic = g.purchases().stream().map(SupplierPurchaseEntity::getDomesticTracking).toList();
         PackServiceType service = DispatchGroups.service(g);
-        return new PackOrderRow(service, g.purchases().get(0).getWarehouseCode(), domestic, g.guias(), false, false,
+        return new PackOrderRow(service, g.purchases().get(0).getWarehouseCode(), domestic, g.waybills(), false, false,
                 true, DispatchGroups.note(g, labels));
     }
 

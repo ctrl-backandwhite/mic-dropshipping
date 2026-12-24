@@ -40,7 +40,7 @@ class AppUpdateAnnouncerTest {
     private final FcmPushSender sender = mock(FcmPushSender.class);
     private final AppUpdateAnnouncer announcer = new AppUpdateAnnouncer(versiones, devices, sender);
 
-    private static UserDevice dispositivo(String language, Integer version) {
+    private static UserDevice device(String language, Integer version) {
         return UserDevice.builder().id(UUID.randomUUID()).userId(UUID.randomUUID()).pushToken("tok-" + language)
                 .platform("android").language(language).appVersionCode(version).build();
     }
@@ -49,10 +49,10 @@ class AppUpdateAnnouncerTest {
     @Test
     void notifiesOnlyOutdatedOnesGroupedByLanguage() {
         when(versiones.get("android")).thenReturn(new AppVersion("android", 9, 0, "https://play.google.com/x"));
-        UserDevice es1 = dispositivo("es", 7);
-        UserDevice es2 = dispositivo("es", null);
-        UserDevice en = dispositivo("en", 8);
-        when(devices.desactualizados("android", 9)).thenReturn(List.of(es1, es2, en));
+        UserDevice es1 = device("es", 7);
+        UserDevice es2 = device("es", null);
+        UserDevice en = device("en", 8);
+        when(devices.outdated("android", 9)).thenReturn(List.of(es1, es2, en));
         when(sender.splitByDevices(any(), anyString(), anyString(), any()))
                 .thenAnswer(i -> ((List<?>) i.getArgument(0)).size());
 
@@ -71,7 +71,7 @@ class AppUpdateAnnouncerTest {
     @Test
     void anUnknownOrNullLanguageFallsBackToSpanish() {
         when(versiones.get("android")).thenReturn(new AppVersion("android", 9, 0, "https://x.test/a"));
-        when(devices.desactualizados("android", 9)).thenReturn(List.of(dispositivo(null, 1), dispositivo("xx", 1)));
+        when(devices.outdated("android", 9)).thenReturn(List.of(device(null, 1), device("xx", 1)));
         when(sender.splitByDevices(any(), anyString(), anyString(), any())).thenReturn(2);
 
         announcer.announce("android");
@@ -83,7 +83,7 @@ class AppUpdateAnnouncerTest {
     @Test
     void withoutOutdatedOnesNothingIsSent() {
         when(versiones.get("android")).thenReturn(new AppVersion("android", 9, 0, "https://x.test/a"));
-        when(devices.desactualizados("android", 9)).thenReturn(List.of());
+        when(devices.outdated("android", 9)).thenReturn(List.of());
 
         assertThat(announcer.announce("android")).isZero();
 
@@ -100,7 +100,7 @@ class AppUpdateAnnouncerTest {
     @Test
     void theReturnedNumberIsTheOneActuallyAttempted() {
         when(versiones.get("android")).thenReturn(new AppVersion("android", 9, 0, "https://x.test/a"));
-        when(devices.desactualizados("android", 9)).thenReturn(List.of(dispositivo("es", 1)));
+        when(devices.outdated("android", 9)).thenReturn(List.of(device("es", 1)));
         // El envío está desactivado en este entorno: no se ha avisado a nadie y no se cuenta como avisado.
         when(sender.splitByDevices(any(), anyString(), anyString(), any())).thenReturn(0);
 

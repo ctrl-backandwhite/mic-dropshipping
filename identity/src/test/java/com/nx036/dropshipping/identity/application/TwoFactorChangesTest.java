@@ -55,8 +55,8 @@ class TwoFactorChangesTest {
 
     @Test
     @DisplayName("quitarla")
-    void baja() {
-        doThrow(no).when(reauthentication).exigeContrasena(userId, "x");
+    void disable() {
+        doThrow(no).when(reauthentication).requirePassword(userId, "x");
 
         assertThatThrownBy(() -> service.disableWithPassword(userId, "x")).isSameAs(no);
         verifyNoInteractions(repo);
@@ -65,7 +65,7 @@ class TwoFactorChangesTest {
     @Test
     @DisplayName("generar códigos de respaldo nuevos")
     void newCodes() {
-        doThrow(no).when(reauthentication).exigeContrasenaUOtp(eq(userId), eq(null), eq("000000"), any());
+        doThrow(no).when(reauthentication).requirePasswordOrOtp(eq(userId), eq(null), eq("000000"), any());
 
         assertThatThrownBy(() -> service.regenerateBackupCodes(userId, null, "000000")).isSameAs(no);
     }

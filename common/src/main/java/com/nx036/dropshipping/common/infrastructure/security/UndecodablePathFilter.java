@@ -23,15 +23,15 @@ public class UndecodablePathFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
         try {
-            RequestPath.normaliza(req.getRequestURI());
+            RequestPath.normalize(req.getRequestURI());
         } catch (IllegalArgumentException e) {
-            String codigo = ErrorCode.INVALID_PATH.name();
+            String codeText = ErrorCode.INVALID_PATH.name();
             res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             res.setCharacterEncoding(StandardCharsets.UTF_8.name());
             res.setContentType(MediaType.APPLICATION_JSON_VALUE);
             // Los mensajes de ErrorCode son constantes nuestras y ninguno lleva comillas dobles.
-            res.getWriter().write("{\"code\":\"" + codigo + "\",\"message\":\""
-                    + ErrorCode.localize(codigo, RequestLanguage.de(req)) + "\"}");
+            res.getWriter().write("{\"code\":\"" + codeText + "\",\"message\":\""
+                    + ErrorCode.localize(codeText, RequestLanguage.de(req)) + "\"}");
             return;
         }
         chain.doFilter(req, res);

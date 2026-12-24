@@ -196,7 +196,7 @@ class Cov04JwtRevocationServiceTest {
             // El recorrido va por SCAN y no por KEYS: KEYS bloquea Redis entero mientras barre el
             // keyspace, y esto se abre desde una pantalla de diagnóstico con usuarios conectados.
             // El cursor se construye ANTES del when: crearlo dentro deja un stubbing anidado a medias.
-            Cursor<String> cursor = cursorDe(PREFIX + "cliente-1", PREFIX + "cliente-2");
+            Cursor<String> cursor = cursorOf(PREFIX + "cliente-1", PREFIX + "cliente-2");
             when(redis.scan(any(ScanOptions.class))).thenReturn(cursor);
             when(valueOps.get(PREFIX + "cliente-1")).thenReturn("100");
             when(valueOps.get(PREFIX + "cliente-2")).thenReturn(null);
@@ -209,14 +209,14 @@ class Cov04JwtRevocationServiceTest {
 
         @Test
         void aRedisWithoutKeysReturnsAnEmptySnapshot() {
-            Cursor<String> empty = cursorDe();
+            Cursor<String> empty = cursorOf();
             when(redis.scan(any(ScanOptions.class))).thenReturn(empty);
 
             assertThat(service.snapshot()).isEmpty();
         }
 
         /** Cursor de SCAN sobre las claves dadas, como el que devuelve RedisTemplate. */
-        private Cursor<String> cursorDe(String... keys) {
+        private Cursor<String> cursorOf(String... keys) {
             Iterator<String> it = List.of(keys).iterator();
             Cursor<String> cursor = mock(Cursor.class);
             when(cursor.hasNext()).thenAnswer(inv -> it.hasNext());

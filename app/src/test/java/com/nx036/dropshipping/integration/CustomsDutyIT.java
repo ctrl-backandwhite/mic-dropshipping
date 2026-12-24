@@ -108,7 +108,7 @@ class CustomsDutyIT extends BaseIntegration {
     @Test
     @DisplayName("Un pedido con una sola referencia a España paga UN derecho de 5 EUR (543 céntimos USD)")
     void aSingleReferencePaysASingleDuty() {
-        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(linea(TSHIRTS_HS, 1, 1000, 500)));
+        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(line(TSHIRTS_HS, 1, 1000, 500)));
 
         assertThat(parcels).hasSize(1);
         assertThat(parcels.get(0).tariffLines()).isEqualTo(1);
@@ -126,7 +126,7 @@ class CustomsDutyIT extends BaseIntegration {
     @Test
     @DisplayName("Cinco unidades de la misma referencia son UNA línea: 543 céntimos, no 2.715")
     void quantityDoesNotMultiplyTheDuty() {
-        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(linea(TSHIRTS_HS, 5, 200, 300)));
+        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(line(TSHIRTS_HS, 5, 200, 300)));
 
         assertThat(parcels).hasSize(1);
         assertThat(parcels.get(0).tariffLines()).isEqualTo(1);
@@ -138,8 +138,8 @@ class CustomsDutyIT extends BaseIntegration {
     void differentProductsWithTheSameSubheadingAreOneLine() {
         // El ejemplo de la propia guía de la Comisión: anorak, cortavientos y cazadora comparten la
         // subpartida 6104 19 y pagan 5 EUR EN TOTAL. Contarlos como tres productos cobraba 15 EUR.
-        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(linea(HS_ANORAKS + "0000", 1, 300, 400),
-                linea(HS_ANORAKS + "9010", 1, 300, 400), linea(HS_ANORAKS, 1, 300, 400)));
+        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(line(HS_ANORAKS + "0000", 1, 300, 400),
+                line(HS_ANORAKS + "9010", 1, 300, 400), line(HS_ANORAKS, 1, 300, 400)));
 
         assertThat(parcels).hasSize(1);
         assertThat(parcels.get(0).tariffLines()).isEqualTo(1);
@@ -149,11 +149,11 @@ class CustomsDutyIT extends BaseIntegration {
     @Test
     @DisplayName("Muchas referencias distintas con el mismo HS6 siguen siendo UNA línea (543)")
     void manyReferencesWithTheSameHs6AreStillOneLine() {
-        List<Line> lineas = new ArrayList<>();
+        List<Line> lines = new ArrayList<>();
         for (int i = 0; i < 8; i++) {
-            lineas.add(linea(TSHIRTS_HS, 2, 100, 100));
+            lines.add(line(TSHIRTS_HS, 2, 100, 100));
         }
-        List<DutyParcel> parcels = customsLines.parcelsOf(lineas);
+        List<DutyParcel> parcels = customsLines.parcelsOf(lines);
 
         assertThat(parcels).hasSize(1);
         assertThat(parcels.get(0).tariffLines()).isEqualTo(1);
@@ -164,7 +164,7 @@ class CustomsDutyIT extends BaseIntegration {
     @DisplayName("Dos subpartidas distintas son dos líneas: 10 EUR exactos")
     void twoDifferentSubheadingsAreTwoLines() {
         List<DutyParcel> parcels = customsLines
-                .parcelsOf(List.of(linea(TSHIRTS_HS, 3, 200, 200), linea(HS_VAQUEROS, 2, 500, 400)));
+                .parcelsOf(List.of(line(TSHIRTS_HS, 3, 200, 200), line(HS_VAQUEROS, 2, 500, 400)));
 
         assertThat(parcels.get(0).tariffLines()).isEqualTo(2);
         assertThat(valuation.valuate("ES", 1600, 0, parcels).handlingFeeCents()).isEqualTo(dutyOf(2));
@@ -174,7 +174,7 @@ class CustomsDutyIT extends BaseIntegration {
     @DisplayName("Un producto SIN código HS cuenta como línea propia (se cobra de más, nunca de menos)")
     void aProductWithoutHsCodeIsItsOwnLine() {
         List<DutyParcel> parcels = customsLines
-                .parcelsOf(List.of(linea(TSHIRTS_HS, 1, 300, 200), linea(null, 1, 300, 200)));
+                .parcelsOf(List.of(line(TSHIRTS_HS, 1, 300, 200), line(null, 1, 300, 200)));
 
         assertThat(parcels.get(0).tariffLines()).isEqualTo(2);
         assertThat(valuation.valuate("ES", 600, 0, parcels).handlingFeeCents()).isEqualTo(dutyOf(2));
@@ -186,7 +186,7 @@ class CustomsDutyIT extends BaseIntegration {
         // "6109" no llega a subpartida: no se puede afirmar que dos productos compartan clasificación, así
         // que cada uno declara por su cuenta. Cobrar de más es recuperable; infradeclarar, no.
         List<DutyParcel> parcels = customsLines
-                .parcelsOf(List.of(linea("6109", 1, 300, 200), linea("6109", 1, 300, 200)));
+                .parcelsOf(List.of(line("6109", 1, 300, 200), line("6109", 1, 300, 200)));
 
         assertThat(parcels.get(0).tariffLines()).isEqualTo(2);
         assertThat(valuation.valuate("ES", 600, 0, parcels).handlingFeeCents()).isEqualTo(dutyOf(2));
@@ -195,8 +195,8 @@ class CustomsDutyIT extends BaseIntegration {
     @Test
     @DisplayName("Un HS con puntos o espacios se normaliza y SÍ agrupa: una línea (543)")
     void anHsCodeWithSeparatorsIsNormalized() {
-        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(linea("6109.10.00", 1, 300, 200),
-                linea(" 6109 10 ", 1, 300, 200), linea(TSHIRTS_HS, 1, 300, 200)));
+        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(line("6109.10.00", 1, 300, 200),
+                line(" 6109 10 ", 1, 300, 200), line(TSHIRTS_HS, 1, 300, 200)));
 
         assertThat(parcels.get(0).tariffLines()).isEqualTo(1);
         assertThat(valuation.valuate("ES", 900, 0, parcels).handlingFeeCents()).isEqualTo(543);
@@ -227,7 +227,7 @@ class CustomsDutyIT extends BaseIntegration {
     @Test
     @DisplayName("Peso EXACTO de 2 kg: un solo bulto y un solo derecho (543)")
     void theExactLimitWeightFitsInOneParcel() {
-        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(linea(TSHIRTS_HS, 4, 100, 500)));
+        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(line(TSHIRTS_HS, 4, 100, 500)));
 
         assertThat(parcels).hasSize(1);
         assertThat(valuation.valuate("ES", 400, 0, parcels).handlingFeeCents()).isEqualTo(543);
@@ -238,7 +238,7 @@ class CustomsDutyIT extends BaseIntegration {
     void oneExtraGramSplitsTheOrderAndDoublesTheDuty() {
         // 4 × 501 g = 2.004 g. El primer bulto admite tres unidades (1.503 g); la cuarta abre bulto nuevo.
         // Cada bulto lleva su propia declaración, así que cada uno paga su línea: 2 × 5 EUR = 10 EUR.
-        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(linea(TSHIRTS_HS, 4, 100, 501)));
+        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(line(TSHIRTS_HS, 4, 100, 501)));
 
         assertThat(parcels).hasSize(2);
         assertThat(parcels).allMatch(b -> b.tariffLines() == 1);
@@ -248,7 +248,7 @@ class CustomsDutyIT extends BaseIntegration {
     @Test
     @DisplayName("Valor EXACTO de 155 USD: un solo bulto (543)")
     void theExactLimitValueFitsInOneParcel() {
-        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(linea(TSHIRTS_HS, 2, 7750, 400)));
+        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(line(TSHIRTS_HS, 2, 7750, 400)));
 
         assertThat(parcels).hasSize(1);
         assertThat(parcels.get(0).valueCents()).isEqualTo(15500);
@@ -258,7 +258,7 @@ class CustomsDutyIT extends BaseIntegration {
     @Test
     @DisplayName("155 USD más 2 céntimos: dos bultos y dos derechos (10 EUR)")
     void oneExtraCentOfValueSplitsTheOrder() {
-        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(linea(TSHIRTS_HS, 2, 7751, 400)));
+        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(line(TSHIRTS_HS, 2, 7751, 400)));
 
         assertThat(parcels).hasSize(2);
         assertThat(valuation.valuate("ES", 15502, 0, parcels).handlingFeeCents()).isEqualTo(dutyOf(2));
@@ -267,7 +267,7 @@ class CustomsDutyIT extends BaseIntegration {
     @Test
     @DisplayName("Un artículo que por sí solo excede el bulto viaja igual y paga UN derecho (543)")
     void anItemThatDoesNotFitTheChannelTravelsAloneAndPaysOneLine() {
-        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(linea(HS_VAQUEROS, 1, 900, 2500)));
+        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(line(HS_VAQUEROS, 1, 900, 2500)));
 
         assertThat(parcels).hasSize(1);
         assertThat(parcels.get(0).tariffLines()).isEqualTo(1);
@@ -277,9 +277,9 @@ class CustomsDutyIT extends BaseIntegration {
     @Test
     @DisplayName("Sin peso declarado se asumen 500 g por unidad: cuatro caben, cinco no")
     void theMissingWeightIsAssumedToBeFiveHundredGrams() {
-        assertThat(customsLines.parcelsOf(List.of(linea(TSHIRTS_HS, 4, 100, 0)))).hasSize(1);
+        assertThat(customsLines.parcelsOf(List.of(line(TSHIRTS_HS, 4, 100, 0)))).hasSize(1);
 
-        List<DutyParcel> five = customsLines.parcelsOf(List.of(linea(TSHIRTS_HS, 5, 100, 0)));
+        List<DutyParcel> five = customsLines.parcelsOf(List.of(line(TSHIRTS_HS, 5, 100, 0)));
         assertThat(five).hasSize(2);
         assertThat(valuation.valuate("ES", 500, 0, five).handlingFeeCents()).isEqualTo(dutyOf(2));
     }
@@ -290,7 +290,7 @@ class CustomsDutyIT extends BaseIntegration {
         // Dos unidades de 1.100 g cada una: no caben juntas (2.200 > 2.000), así que va una por bulto y
         // cada bulto tiene UNA sola clasificación. Total 2 líneas = 10 EUR, no 4 líneas = 20 EUR.
         List<DutyParcel> parcels = customsLines
-                .parcelsOf(List.of(linea(TSHIRTS_HS, 1, 500, 1100), linea(HS_VAQUEROS, 1, 500, 1100)));
+                .parcelsOf(List.of(line(TSHIRTS_HS, 1, 500, 1100), line(HS_VAQUEROS, 1, 500, 1100)));
 
         assertThat(parcels).hasSize(2);
         assertThat(parcels).allMatch(b -> b.tariffLines() == 1);
@@ -311,10 +311,10 @@ class CustomsDutyIT extends BaseIntegration {
         // Todo el recargo de despacho es HOY el derecho por partida: si alguien siembra un handling fee o
         // un porcentaje, los importes de esta clase dejan de cuadrar y hay que revisar el cobro entero.
         for (Map<String, Object> r : rules) {
-            String pais = (String) r.get("country_code");
-            assertThat(entero(r.get("handling_fee_cents"))).as("handling fijo de %s", pais).isZero();
-            assertThat(entero(r.get("handling_percent_bps"))).as("handling %% de %s", pais).isZero();
-            assertThat(entero(r.get("vat_prepay_percent_bps"))).as("prepago IVA de %s", pais).isZero();
+            String country = (String) r.get("country_code");
+            assertThat(integer(r.get("handling_fee_cents"))).as("handling fijo de %s", country).isZero();
+            assertThat(integer(r.get("handling_percent_bps"))).as("handling %% de %s", country).isZero();
+            assertThat(integer(r.get("vat_prepay_percent_bps"))).as("prepago IVA de %s", country).isZero();
         }
     }
 
@@ -323,18 +323,18 @@ class CustomsDutyIT extends BaseIntegration {
     void justBelowTheThresholdEveryCountryChargesAsExpected() {
         List<String> mismatches = new ArrayList<>();
         for (Map<String, Object> rule : rulesWithThreshold()) {
-            String pais = (String) rule.get("country_code");
+            String country = (String) rule.get("country_code");
             int umbral = umbralEnCentimosUsd(rule);
             int entitlement = dutyPerLineInUsdCents(rule);
 
-            CustomsValuation v = valuation.valuate(pais, umbral - 1, 0, List.of(new DutyParcel(umbral - 1, 1)));
+            CustomsValuation v = valuation.valuate(country, umbral - 1, 0, List.of(new DutyParcel(umbral - 1, 1)));
 
-            note(mismatches, pais, "umbral-1 debía quedar dentro", false, v.deMinimisExceeded());
+            note(mismatches, country, "umbral-1 debía quedar dentro", false, v.deMinimisExceeded());
             // La franquicia no bloquea aquí; el transportista puede, y son cosas distintas: en la UE no
             // acepta a partir de 155 USD, que con el euro por debajo de 1,033 se alcanza ANTES que los
             // 150 EUR de la norma. Ver `limiteDelTransportistaEnCentimosUsd`.
-            note(mismatches, pais, "bloqueo en umbral-1", carrierRejects(rule, umbral - 1), v.blocked());
-            note(mismatches, pais, "recargo con una línea", entitlement, v.handlingFeeCents());
+            note(mismatches, country, "bloqueo en umbral-1", carrierRejects(rule, umbral - 1), v.blocked());
+            note(mismatches, country, "recargo con una línea", entitlement, v.handlingFeeCents());
         }
         assertThat(mismatches).as("países cuyo importe no cuadra").isEmpty();
     }
@@ -347,18 +347,18 @@ class CustomsDutyIT extends BaseIntegration {
         // frecuente de todos y además le negaría el régimen simplificado sin motivo legal.
         List<String> mismatches = new ArrayList<>();
         for (Map<String, Object> rule : rulesWithThreshold()) {
-            String pais = (String) rule.get("country_code");
+            String country = (String) rule.get("country_code");
             int umbral = umbralEnCentimosUsd(rule);
             int entitlement = dutyPerLineInUsdCents(rule);
 
-            CustomsValuation v = valuation.valuate(pais, umbral, 0, List.of(new DutyParcel(umbral, 1)));
+            CustomsValuation v = valuation.valuate(country, umbral, 0, List.of(new DutyParcel(umbral, 1)));
 
-            note(mismatches, pais, "umbral exacto debía quedar dentro", false, v.deMinimisExceeded());
+            note(mismatches, country, "umbral exacto debía quedar dentro", false, v.deMinimisExceeded());
             // Fiscalmente está DENTRO —«does not exceed»— y aun así el pedido puede no venderse: el
             // transportista rechaza «igual o mayor» que SU tope, y el borde exacto es justo el caso que
             // su condición nombra. Una cosa es que no haya que pagar impuestos y otra que alguien lo lleve.
-            note(mismatches, pais, "bloqueo en el umbral exacto", carrierRejects(rule, umbral), v.blocked());
-            note(mismatches, pais, "recargo en el umbral exacto", entitlement, v.handlingFeeCents());
+            note(mismatches, country, "bloqueo en el umbral exacto", carrierRejects(rule, umbral), v.blocked());
+            note(mismatches, country, "recargo en el umbral exacto", entitlement, v.handlingFeeCents());
         }
         assertThat(mismatches).as("países cuyo borde exacto no cuadra").isEmpty();
     }
@@ -368,18 +368,18 @@ class CustomsDutyIT extends BaseIntegration {
     void oneCentAboveTheThresholdIsOutsideAndBlocked() {
         List<String> mismatches = new ArrayList<>();
         for (Map<String, Object> rule : rulesWithThreshold()) {
-            String pais = (String) rule.get("country_code");
+            String country = (String) rule.get("country_code");
             int umbral = umbralEnCentimosUsd(rule);
 
-            CustomsValuation v = valuation.valuate(pais, umbral + 1, 0, List.of(new DutyParcel(umbral + 1, 1)));
+            CustomsValuation v = valuation.valuate(country, umbral + 1, 0, List.of(new DutyParcel(umbral + 1, 1)));
 
-            note(mismatches, pais, "umbral+1 debía quedar fuera", true, v.deMinimisExceeded());
+            note(mismatches, country, "umbral+1 debía quedar fuera", true, v.deMinimisExceeded());
             // Todas las reglas con umbral quedaron en BLOCK (migración v100/v101): la línea contratada no
             // despacha formalmente, así que aceptar el pedido sería cobrar algo que luego hay que devolver.
-            note(mismatches, pais, "umbral+1 debía bloquear", true, v.blocked());
+            note(mismatches, country, "umbral+1 debía bloquear", true, v.blocked());
             // Por encima de la franquicia NO se aplica el importe fijo, sino el arancel normal del TARIC:
             // el bulto excedido no suma derecho por línea.
-            note(mismatches, pais, "recargo por encima del umbral", 0, v.handlingFeeCents());
+            note(mismatches, country, "recargo por encima del umbral", 0, v.handlingFeeCents());
         }
         assertThat(mismatches).as("países cuyo borde superior no cuadra").isEmpty();
     }
@@ -486,11 +486,11 @@ class CustomsDutyIT extends BaseIntegration {
     @DisplayName("Los 27 de la UE cobran el derecho por partida; ninguno se lo salta ni lo duplica")
     void allTwentySevenChargeTheDutyAndOnlyThem() {
         List<String> mismatches = new ArrayList<>();
-        for (String pais : UE_27) {
-            CustomsValuation one = valuation.valuate(pais, 5000, 0, List.of(new DutyParcel(5000, 1)));
-            CustomsValuation tres = valuation.valuate(pais, 5000, 0, List.of(new DutyParcel(5000, 3)));
-            note(mismatches, pais, "una partida", 543, one.handlingFeeCents());
-            note(mismatches, pais, "tres partidas", dutyOf(3), tres.handlingFeeCents());
+        for (String country : UE_27) {
+            CustomsValuation one = valuation.valuate(country, 5000, 0, List.of(new DutyParcel(5000, 1)));
+            CustomsValuation tres = valuation.valuate(country, 5000, 0, List.of(new DutyParcel(5000, 3)));
+            note(mismatches, country, "una partida", 543, one.handlingFeeCents());
+            note(mismatches, country, "tres partidas", dutyOf(3), tres.handlingFeeCents());
         }
         assertThat(mismatches).as("países de la UE con importe incorrecto").isEmpty();
 
@@ -634,7 +634,7 @@ class CustomsDutyIT extends BaseIntegration {
         // franquicia. El reparto por valor del canal (155 USD por bulto) deja dos bultos de 140 y 70, y
         // como el umbral se evalúa BULTO A BULTO, ninguno lo supera → no se bloquea y se cobra un pedido
         // que la línea contratada rechazará en destino.
-        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(linea(HS_VAQUEROS, 3, 7000, 400)));
+        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(line(HS_VAQUEROS, 3, 7000, 400)));
 
         assertThat(parcels).hasSize(2);
         CustomsValuation v = valuation.valuate("ES", 21_000, 0, parcels);
@@ -649,7 +649,7 @@ class CustomsDutyIT extends BaseIntegration {
         // Este caso SÍ corre: fija los hechos medibles del hallazgo para que no se pierdan. El pedido de
         // 210,00 $ se reparte en dos bultos y cada uno queda por debajo de los 16.304 céntimos, que es
         // exactamente lo que impide que el umbral se dispare.
-        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(linea(HS_VAQUEROS, 3, 7000, 400)));
+        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(line(HS_VAQUEROS, 3, 7000, 400)));
 
         assertThat(parcels).hasSize(2);
         assertThat(parcels.stream().mapToInt(DutyParcel::valueCents).sum()).isEqualTo(21_000);
@@ -667,7 +667,7 @@ class CustomsDutyIT extends BaseIntegration {
      * <p>Tampoco lleva descripción: lo que estos casos miden es el reparto en bultos y la agrupación por
      * subpartida, y dejarla fuera mantiene la partida como único criterio, que es justo lo que afirman.
      */
-    private static Line linea(String hs, int quantity, int unitPriceCents, int weightGrams) {
+    private static Line line(String hs, int quantity, int unitPriceCents, int weightGrams) {
         return new Line(UUID.randomUUID(), hs, null, "CN", quantity, unitPriceCents, weightGrams, 0, 0, 0, false);
     }
 
@@ -706,8 +706,8 @@ class CustomsDutyIT extends BaseIntegration {
 
     /** ¿Rechaza el transportista ese valor declarado? Su condición es «igual o mayor», no «mayor». */
     private boolean carrierRejects(Map<String, Object> rule, int valorCentimosUsd) {
-        int limite = carrierLimitInUsdCents(rule);
-        return limite > 0 && valorCentimosUsd >= limite;
+        int limit = carrierLimitInUsdCents(rule);
+        return limit > 0 && valorCentimosUsd >= limit;
     }
 
     private int umbralEnCentimosUsd(Map<String, Object> rule) {
@@ -758,20 +758,21 @@ class CustomsDutyIT extends BaseIntegration {
         return rates.isEmpty() ? null : rates.get(0);
     }
 
-    private void getTaxRate(String pais, int bps) {
+    private void getTaxRate(String country, int bps) {
         jdbcTemplate.update("INSERT INTO country_tax_rate (id, country_code, label, rate_bps, active) "
                 + "VALUES (gen_random_uuid(), ?, ?, ?, TRUE) ON CONFLICT (country_code) DO UPDATE "
-                + "SET rate_bps = EXCLUDED.rate_bps, active = TRUE", pais, "IVA " + pais, bps);
+                + "SET rate_bps = EXCLUDED.rate_bps, active = TRUE", country, "IVA " + country, bps);
     }
 
     /** Acumula descuadres en vez de cortar en el primero: interesa la lista COMPLETA de países que fallan. */
-    private static void note(List<String> mismatches, String pais, String concept, Object expected, Object obtained) {
+    private static void note(List<String> mismatches, String country, String concept, Object expected,
+            Object obtained) {
         if (!expected.equals(obtained)) {
-            mismatches.add("%s · %s: esperado %s, obtenido %s".formatted(pais, concept, expected, obtained));
+            mismatches.add("%s · %s: esperado %s, obtenido %s".formatted(country, concept, expected, obtained));
         }
     }
 
-    private static int entero(Object valor) {
+    private static int integer(Object valor) {
         return valor == null ? 0 : ((Number) valor).intValue();
     }
 
@@ -788,7 +789,7 @@ class CustomsDutyIT extends BaseIntegration {
         try {
             PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
             Resource[] migrations = resolver.getResources("classpath*:db/changelog/*.sql");
-            List<Resource> inOrder = Arrays.stream(migrations).sorted(Comparator.comparingInt(CustomsDutyIT::versionDe)
+            List<Resource> inOrder = Arrays.stream(migrations).sorted(Comparator.comparingInt(CustomsDutyIT::versionOf)
                     .thenComparing(r -> r.getFilename() == null ? "" : r.getFilename())).toList();
             for (Resource migration : inOrder) {
                 for (String statement : statementsOf(migration.getContentAsString(StandardCharsets.UTF_8))) {
@@ -803,7 +804,7 @@ class CustomsDutyIT extends BaseIntegration {
     }
 
     /** Número de versión del nombre del fichero ({@code schema-v88-...} → 88) para respetar el orden real. */
-    private static int versionDe(Resource migration) {
+    private static int versionOf(Resource migration) {
         Matcher m = MIGRATION_VERSION.matcher(migration.getFilename() == null ? "" : migration.getFilename());
         return m.find() ? Integer.parseInt(m.group(1)) : Integer.MAX_VALUE;
     }

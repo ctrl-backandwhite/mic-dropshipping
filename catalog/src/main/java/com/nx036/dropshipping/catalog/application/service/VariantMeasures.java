@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.catalog.application.service;
 
-import com.nx036.dropshipping.catalog.api.dto.in.AdminMedidasDtoIn;
+import com.nx036.dropshipping.catalog.api.dto.in.AdminMeasuresDtoIn;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
@@ -29,8 +29,8 @@ public final class VariantMeasures {
     private VariantMeasures() {
     }
 
-    public static void aplica(ProductEntity product, AdminMedidasDtoIn change) {
-        List<AdminMedidasDtoIn.VariantData> rows = change.variantes() == null ? List.of() : change.variantes();
+    public static void apply(ProductEntity product, AdminMeasuresDtoIn change) {
+        List<AdminMeasuresDtoIn.VariantData> rows = change.variantes() == null ? List.of() : change.variantes();
         Map<UUID, ProductVariantEntity> byId = new HashMap<>();
         for (ProductVariantEntity v : product.getVariants()) {
             byId.put(v.getId(), v);
@@ -38,13 +38,13 @@ public final class VariantMeasures {
         check(change.paquete());
         checkRows(rows, byId.keySet());
 
-        AdminMedidasDtoIn.PackageBox packageBox = change.paquete();
+        AdminMeasuresDtoIn.PackageBox packageBox = change.paquete();
         if (packageBox != null) {
             product.setLengthMm(packageBox.lengthMm());
             product.setWidthMm(packageBox.widthMm());
             product.setHeightMm(packageBox.heightMm());
         }
-        for (AdminMedidasDtoIn.VariantData fila : rows) {
+        for (AdminMeasuresDtoIn.VariantData fila : rows) {
             escribe(byId.get(fila.id()), fila);
         }
         if (!rows.isEmpty()) {
@@ -52,16 +52,16 @@ public final class VariantMeasures {
         }
     }
 
-    private static void check(AdminMedidasDtoIn.PackageBox packageBox) {
+    private static void check(AdminMeasuresDtoIn.PackageBox packageBox) {
         if (packageBox != null && !(between(packageBox.lengthMm(), MAX_MEASURE_MM)
                 && between(packageBox.widthMm(), MAX_MEASURE_MM) && between(packageBox.heightMm(), MAX_MEASURE_MM))) {
             throw error(ErrorCode.MEASURES_OUT_OF_RANGE, "paquete: " + packageBox);
         }
     }
 
-    private static void checkRows(List<AdminMedidasDtoIn.VariantData> rows, Set<UUID> ofProduct) {
+    private static void checkRows(List<AdminMeasuresDtoIn.VariantData> rows, Set<UUID> ofProduct) {
         Set<UUID> vistas = new HashSet<>();
-        for (AdminMedidasDtoIn.VariantData fila : rows) {
+        for (AdminMeasuresDtoIn.VariantData fila : rows) {
             if (!ofProduct.contains(fila.id()) || !vistas.add(fila.id())) {
                 throw error(ErrorCode.VARIANT_NOT_OF_PRODUCT, "variante: " + fila.id());
             }
@@ -76,7 +76,7 @@ public final class VariantMeasures {
      * El peso va al campo que MANDA al cotizar ({@link ProductWeight#unitGrams}): el del paquete si la
      * variante lo tiene y, si no, el neto. Escribir siempre el neto dejaría el cambio sin efecto y sin error.
      */
-    private static void escribe(ProductVariantEntity variant, AdminMedidasDtoIn.VariantData fila) {
+    private static void escribe(ProductVariantEntity variant, AdminMeasuresDtoIn.VariantData fila) {
         if (variant.getPackageWeightGrams() != null && variant.getPackageWeightGrams() > 0) {
             variant.setPackageWeightGrams(fila.weightGrams());
         } else {
@@ -98,11 +98,11 @@ public final class VariantMeasures {
         return measure == null || between(measure, MAX_MEASURE_MM);
     }
 
-    private static boolean between(Integer valor, int maximo) {
-        return valor != null && valor >= 1 && valor <= maximo;
+    private static boolean between(Integer valor, int max) {
+        return valor != null && valor >= 1 && valor <= max;
     }
 
-    private static BaseException error(ErrorCode codigo, String dato) {
-        return new ArgumentException(codigo).withDetail(List.of(dato));
+    private static BaseException error(ErrorCode codeText, String dato) {
+        return new ArgumentException(codeText).withDetail(List.of(dato));
     }
 }

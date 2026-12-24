@@ -22,7 +22,7 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
 
     @Override
     @Transactional
-    public UserDevice registra(UUID userId, String pushToken, String platform, Integer appVersionCode) {
+    public UserDevice register(UUID userId, String pushToken, String platform, Integer appVersionCode) {
         Instant now = Instant.now();
         // Se busca por TOKEN y no por usuario: si ese dispositivo ya estaba —del mismo dueño o de
         // otro— la fila se reasigna. Insertar sin más chocaría con la clave única, y dejar la fila
@@ -46,7 +46,7 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
 
     @Override
     @Transactional
-    public void olvida(UUID userId, String pushToken) {
+    public void forget(UUID userId, String pushToken) {
         // Solo se borra si el token es de quien lo pide: sin ese filtro, cualquiera con una sesión
         // podría dar de baja el dispositivo de otra persona sabiendo su token.
         jpa.deleteByUser_IdAndPushToken(userId, pushToken);
@@ -60,8 +60,8 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public List<UserDevice> desactualizados(String platform, int ultima) {
-        return jpa.findDesactualizados(platform == null ? "" : platform.trim(), ultima).stream().map(e -> {
+    public List<UserDevice> outdated(String platform, int ultima) {
+        return jpa.findOutdated(platform == null ? "" : platform.trim(), ultima).stream().map(e -> {
             UserDevice model = toModel(e);
             model.setLanguage(e.getUser().getLanguage());
             return model;
@@ -70,7 +70,7 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
 
     @Override
     @Transactional
-    public void retiraToken(String pushToken) {
+    public void removeToken(String pushToken) {
         jpa.deleteByPushToken(pushToken);
     }
 

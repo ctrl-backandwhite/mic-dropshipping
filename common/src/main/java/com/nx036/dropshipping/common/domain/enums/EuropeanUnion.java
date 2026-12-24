@@ -50,8 +50,8 @@ public enum EuropeanUnion {
             return false;
         }
         String iso = countryCode.trim().toUpperCase();
-        for (EuropeanUnion pais : values()) {
-            if (pais.name().equals(iso)) {
+        for (EuropeanUnion country : values()) {
+            if (country.name().equals(iso)) {
                 return true;
             }
         }

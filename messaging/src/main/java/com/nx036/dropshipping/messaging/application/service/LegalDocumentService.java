@@ -48,7 +48,7 @@ public class LegalDocumentService {
      * @return vacío solo si el documento no existe en ningún idioma, que sería un fallo de la semilla.
      */
     @Transactional(readOnly = true)
-    public Optional<LegalDocumentEntity> publicado(String docType, String lang) {
+    public Optional<LegalDocumentEntity> published(String docType, String lang) {
         String kind = docType.trim().toLowerCase();
         String language = lang == null || lang.isBlank() ? FALLBACK_LANGUAGE : lang.trim().toLowerCase();
         return repository.findByDocTypeAndLangAndPublishedTrue(kind, language)

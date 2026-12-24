@@ -47,9 +47,9 @@ class RateLimitReviewsPrecheckTest {
 
     @BeforeEach
     void setUp() {
-        BucketFactory recorder = (clave, capacity, period) -> {
-            declaredOnes.add(clave + "|" + capacity + "|" + period);
-            return buckets.computeIfAbsent(clave,
+        BucketFactory recorder = (key, capacity, period) -> {
+            declaredOnes.add(key + "|" + capacity + "|" + period);
+            return buckets.computeIfAbsent(key,
                     k -> Bucket.builder()
                             .addLimit(Bandwidth.builder().capacity(capacity).refillIntervally(capacity, period).build())
                             .build());
@@ -58,7 +58,7 @@ class RateLimitReviewsPrecheckTest {
         chain = mock(FilterChain.class);
     }
 
-    private MockHttpServletResponse envia(String method, String uri, String ip, String language) throws Exception {
+    private MockHttpServletResponse send(String method, String uri, String ip, String language) throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest(method, uri);
         req.setRequestURI(uri);
         req.setRemoteAddr(ip);
@@ -76,9 +76,9 @@ class RateLimitReviewsPrecheckTest {
     @DisplayName("la petición 31 en una hora desde una IP se corta en el filtro, humanizada y con Retry-After")
     void theThirtyFirst() throws Exception {
         for (int i = 0; i < 30; i++) {
-            assertThat(envia("POST", PATH, "10.0.0.1", null).getStatus()).isEqualTo(200);
+            assertThat(send("POST", PATH, "10.0.0.1", null).getStatus()).isEqualTo(200);
         }
-        MockHttpServletResponse limited = envia("POST", PATH, "10.0.0.1", "en-GB");
+        MockHttpServletResponse limited = send("POST", PATH, "10.0.0.1", "en-GB");
 
         assertThat(limited.getStatus()).isEqualTo(429);
         assertThat(Long.parseLong(limited.getHeader("Retry-After"))).isBetween(1L, 3600L);
@@ -87,7 +87,7 @@ class RateLimitReviewsPrecheckTest {
                 .contains("too many reviews");
         // La cadena —y con ella el multipart, el interceptor y el controlador— no corrió la 31.
         verify(chain, times(30)).doFilter(any(ServletRequest.class), any(ServletResponse.class));
-        assertThat(envia("POST", PATH, "10.0.0.2", null).getStatus()).isEqualTo(200);
+        assertThat(send("POST", PATH, "10.0.0.2", null).getStatus()).isEqualTo(200);
     }
 
     /** La clave lleva el resumen y no el dato: su longitud no la decide quien llama. */
@@ -99,7 +99,7 @@ class RateLimitReviewsPrecheckTest {
     @Test
     @DisplayName("la regla es 30 por hora por IP")
     void declaredRule() throws Exception {
-        envia("POST", PATH, "10.0.0.5", null);
+        send("POST", PATH, "10.0.0.5", null);
         assertThat(declaredOnes).contains("review.ip.pre:30:" + summary("ip:10.0.0.5") + "|30|" + Duration.ofHours(1));
     }
 
@@ -112,10 +112,10 @@ class RateLimitReviewsPrecheckTest {
                 "/api/catalog/products/%61bc/reviews", "/api/catalog/./products/abc/reviews",
                 "/api/catalog/products/abc/reviews;jsessionid=1/"};
         for (int i = 0; i < 30; i++) {
-            assertThat(envia("POST", variants[i % variants.length], "10.1.1.1", null).getStatus()).isEqualTo(200);
+            assertThat(send("POST", variants[i % variants.length], "10.1.1.1", null).getStatus()).isEqualTo(200);
         }
         for (String v : variants) {
-            assertThat(envia("POST", v, "10.1.1.1", null).getStatus()).as(v).isEqualTo(429);
+            assertThat(send("POST", v, "10.1.1.1", null).getStatus()).as(v).isEqualTo(429);
         }
     }
 
@@ -123,16 +123,16 @@ class RateLimitReviewsPrecheckTest {
     @DisplayName("un GET de reseñas no gasta el cupo, ni otras rutas del catálogo")
     void getDoesNotSpend() throws Exception {
         for (int i = 0; i < 40; i++) {
-            assertThat(envia("GET", PATH, "10.3.3.3", null).getStatus()).isEqualTo(200);
+            assertThat(send("GET", PATH, "10.3.3.3", null).getStatus()).isEqualTo(200);
         }
-        envia("POST", "/api/catalog/products/abc/variants/match", "10.3.3.3", null);
-        envia("POST", "/api/catalog/products/abc/reviews-extra", "10.3.3.3", null);
+        send("POST", "/api/catalog/products/abc/variants/match", "10.3.3.3", null);
+        send("POST", "/api/catalog/products/abc/reviews-extra", "10.3.3.3", null);
         assertThat(declaredOnes).noneMatch(d -> d.startsWith("review.ip.pre"));
     }
 
     @Test
     @DisplayName("solo la IP: el usuario del token no entra en la clave")
-    void soloIp() throws Exception {
+    void ipOnly() throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest("POST", PATH);
         req.setRequestURI(PATH);
         req.setRemoteAddr("10.4.4.4");

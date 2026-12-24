@@ -88,7 +88,7 @@ public record PricedAmount(BigDecimal costUsd, BigDecimal retailUsd, BigDecimal 
          * este producto —el propio o, si no lo tiene, el global—, ya en la moneda que se enseña. Cada
          * uno es una línea propia del desglose, sin margen ni tramo. SOLO ADMIN.
          */
-        String etiquetadoFormatted, String reempaquetadoFormatted) {
+        String labelingFormatted, String repackagingFormatted) {
 
     /**
      * Sin los servicios de almacén: la forma que tenía el record antes de la v190, para los usos que

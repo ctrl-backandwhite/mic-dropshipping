@@ -67,15 +67,15 @@ public class CarrierCoverageService {
     @Transactional
     public CarrierShippingZoneEntity upsert(CarrierShippingZoneEntity input) {
         String carrier = requireCarrier(input.getCarrier());
-        String pais = exigePais(input.getCountryCode());
+        String country = requireCountry(input.getCountryCode());
         if (input.getEtaMinDays() > input.getEtaMaxDays() && input.getEtaMaxDays() > 0) {
             throw new BusinessException(ShippingErrorCode.DELIVERY_DAYS_INVALID, input.getEtaMinDays(),
                     input.getEtaMaxDays());
         }
-        CarrierShippingZoneEntity fila = repository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(carrier, pais)
+        CarrierShippingZoneEntity fila = repository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(carrier, country)
                 .orElseGet(CarrierShippingZoneEntity::new);
         fila.setCarrier(carrier);
-        fila.setCountryCode(pais);
+        fila.setCountryCode(country);
         fila.setCountryName(input.getCountryName());
         fila.setZone(input.getZone());
         fila.setBaseCents(input.getBaseCents());
@@ -84,7 +84,7 @@ public class CarrierCoverageService {
         fila.setEtaMaxDays(input.getEtaMaxDays());
         fila.setEnabled(input.isEnabled());
         CarrierShippingZoneEntity stored = repository.save(fila);
-        log.info("Cobertura {}/{} guardada: {} (plazo {}-{} días)", carrier, pais,
+        log.info("Cobertura {}/{} guardada: {} (plazo {}-{} días)", carrier, country,
                 stored.isEnabled() ? "habilitada" : "deshabilitada", stored.getEtaMinDays(), stored.getEtaMaxDays());
         return stored;
     }
@@ -102,7 +102,7 @@ public class CarrierCoverageService {
     @Transactional
     public boolean delete(String carrier, String countryCode) {
         Optional<CarrierShippingZoneEntity> fila = repository
-                .findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(normaliza(carrier), normaliza(countryCode));
+                .findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(normalize(carrier), normalize(countryCode));
         fila.ifPresent(f -> {
             repository.delete(f);
             log.info("Cobertura {}/{} borrada", f.getCarrier(), f.getCountryCode());
@@ -117,7 +117,7 @@ public class CarrierCoverageService {
      * no puede pasar es sembrar cobertura para un nombre que no es de nadie.
      */
     private String requireCarrier(String carrier) {
-        String name = normaliza(carrier);
+        String name = normalize(carrier);
         List<String> validOnes = availableCarriers();
         if (!validOnes.contains(name)) {
             throw new BusinessException(ShippingErrorCode.CARRIER_NOT_FOUND, carrier, String.join(", ", validOnes));
@@ -132,18 +132,18 @@ public class CarrierCoverageService {
      * partes» no es una afirmación que ningún transportista pueda sostener, y una fila así habilitaría
      * destinos que no sirve.
      */
-    private String exigePais(String countryCode) {
-        String pais = normaliza(countryCode);
-        if (PAIS_COMODIN.equals(pais)) {
+    private String requireCountry(String countryCode) {
+        String country = normalize(countryCode);
+        if (PAIS_COMODIN.equals(country)) {
             throw new BusinessException(ShippingErrorCode.COVERAGE_WILDCARD_NOT_ALLOWED);
         }
-        if (pais.length() != 2 || !pais.chars().allMatch(Character::isLetter)) {
+        if (country.length() != 2 || !country.chars().allMatch(Character::isLetter)) {
             throw new BusinessException(ShippingErrorCode.COUNTRY_CODE_INVALID, countryCode);
         }
-        return pais;
+        return country;
     }
 
-    private static String normaliza(String valor) {
+    private static String normalize(String valor) {
         return valor == null ? "" : valor.trim().toUpperCase(Locale.ROOT);
     }
 }

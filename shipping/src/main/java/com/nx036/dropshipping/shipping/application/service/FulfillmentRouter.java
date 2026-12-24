@@ -50,13 +50,13 @@ public class FulfillmentRouter {
     private final List<ShippingCarrier> carriers;
     private final CarrierEligibilityService eligibility;
     /** Cuántas formas de envío se le llegan a ofrecer al cliente. Cero o menos = todas. */
-    private final int maxOpciones;
+    private final int maxOptions;
 
     public FulfillmentRouter(List<ShippingCarrier> carriers, CarrierEligibilityService eligibility,
-            @Value("${nexadrop.fulfillment.max-shipping-options:5}") int maxOpciones) {
+            @Value("${nexadrop.fulfillment.max-shipping-options:5}") int maxOptions) {
         this.carriers = carriers;
         this.eligibility = eligibility;
-        this.maxOpciones = maxOpciones;
+        this.maxOptions = maxOptions;
     }
 
     /**
@@ -68,14 +68,14 @@ public class FulfillmentRouter {
      * segundo transportista se rechazaba en el checkout con «No realizamos envíos a este destino»,
      * aunque sí los realizáramos. Y no daba ningún error: simplemente se perdía la venta.
      */
-    public boolean anyReaches(String pais) {
-        return carriers.stream().anyMatch(t -> t.isSupported(pais));
+    public boolean anyReaches(String country) {
+        return carriers.stream().anyMatch(t -> t.isSupported(country));
     }
 
     /** Lo que factura por ese bulto el canal de un transportista, en gramos; sin transportista conocido, lo que pesa. */
-    public int pesoFacturable(String carrier, String canal, String pais, ShippingCarrier.ParcelSpec parcel) {
+    public int billableWeight(String carrier, String channel, String country, ShippingCarrier.ParcelSpec parcel) {
         return carriers.stream().filter(t -> t.name().equalsIgnoreCase(carrier)).findFirst()
-                .map(t -> t.pesoFacturable(parcel, canal, pais)).orElse(parcel.weightGrams());
+                .map(t -> t.billableWeight(parcel, channel, country)).orElse(parcel.weightGrams());
     }
 
     /**
@@ -104,17 +104,17 @@ public class FulfillmentRouter {
      * zona— porque es lo que el resto del checkout ya usaba cuando solo había uno; lo nuevo son las
      * {@code options}, que es de donde el cliente elige.
      */
-    public ShippingQuote quote(String pais, ShippingCarrier.ParcelSpec parcel, List<ProductEntity> products) {
+    public ShippingQuote quote(String country, ShippingCarrier.ParcelSpec parcel, List<ProductEntity> products) {
         if (!eligibility.withoutTariffLine(products).isEmpty()) {
             // Ni se pregunta a los transportistas: sin partida arancelaria no hay declaración posible y
             // cualquier porte que se cotizase se cobraría para después fallar al emitir la guía.
-            log.warn("Cesta con productos sin partida arancelaria: no se cotiza el envío a {}", pais);
-            return ShippingQuote.unsupported(pais, NoShippingReason.PRODUCTO_SIN_PARTIDA);
+            log.warn("Cesta con productos sin partida arancelaria: no se cotiza el envío a {}", country);
+            return ShippingQuote.unsupported(country, NoShippingReason.PRODUCTO_SIN_PARTIDA);
         }
         List<ShippingOption> allOnes = new ArrayList<>();
         ShippingQuote header = null;
         for (ShippingCarrier carrier : carriers) {
-            ShippingQuote itsOwn = quoteWith(carrier, pais, parcel, products);
+            ShippingQuote itsOwn = quoteWith(carrier, country, parcel, products);
             if (itsOwn == null) {
                 continue;
             }
@@ -126,13 +126,13 @@ public class FulfillmentRouter {
         if (parcel == null || !parcel.withBattery()) {
             allOnes = withoutBatteryLinesIfAlternative(allOnes);
         }
-        List<ShippingOption> ofrecibles = cheapest(sort(withoutRepeatedLines(allOnes)));
+        List<ShippingOption> offerable = cheapest(sort(withoutRepeatedLines(allOnes)));
         if (header == null) {
-            return new ShippingQuote(false, pais, 0, null, null, 0, 0, null, ofrecibles,
+            return new ShippingQuote(false, country, 0, null, null, 0, 0, null, offerable,
                     NoShippingReason.SIN_CANAL_ADMISIBLE);
         }
-        return new ShippingQuote(header.supported(), pais, header.amountUsdCents(), header.carrier(),
-                header.serviceName(), header.etaMinDays(), header.etaMaxDays(), header.zone(), ofrecibles);
+        return new ShippingQuote(header.supported(), country, header.amountUsdCents(), header.carrier(),
+                header.serviceName(), header.etaMinDays(), header.etaMaxDays(), header.zone(), offerable);
     }
 
     /**
@@ -142,25 +142,25 @@ public class FulfillmentRouter {
      * se suman, canal a canal. Un canal solo se ofrece si cotiza TODOS los bultos, y su plazo es el del bulto
      * más lento. Con un solo bulto es exactamente la cotización de siempre.
      */
-    public ShippingQuote quoteAllParcels(String pais, List<ShippingCarrier.ParcelSpec> parcels,
+    public ShippingQuote quoteAllParcels(String country, List<ShippingCarrier.ParcelSpec> parcels,
             List<ProductEntity> products) {
         if (parcels == null || parcels.size() <= 1) {
-            return quote(pais, parcels == null || parcels.isEmpty() ? null : parcels.get(0), products);
+            return quote(country, parcels == null || parcels.isEmpty() ? null : parcels.get(0), products);
         }
         if (!eligibility.withoutTariffLine(products).isEmpty()) {
-            log.warn("Cesta con productos sin partida arancelaria: no se cotiza el envío a {}", pais);
-            return ShippingQuote.unsupported(pais, NoShippingReason.PRODUCTO_SIN_PARTIDA);
+            log.warn("Cesta con productos sin partida arancelaria: no se cotiza el envío a {}", country);
+            return ShippingQuote.unsupported(country, NoShippingReason.PRODUCTO_SIN_PARTIDA);
         }
         if (parcels.size() > MAX_PARCELS_PER_ORDER) {
             // 200 bultos son 400 kg: no es un pedido de la tienda, y cotizarlo serían cientos de consultas.
-            log.warn("Pedido de {} bultos a {}: por encima del tope, no se cotiza", parcels.size(), pais);
-            return ShippingQuote.unsupported(pais, NoShippingReason.SIN_CANAL_ADMISIBLE);
+            log.warn("Pedido de {} bultos a {}: por encima del tope, no se cotiza", parcels.size(), country);
+            return ShippingQuote.unsupported(country, NoShippingReason.SIN_CANAL_ADMISIBLE);
         }
         boolean withBattery = parcels.stream().anyMatch(b -> b != null && b.withBattery());
         List<ShippingOption> allOnes = new ArrayList<>();
         ShippingQuote header = null;
         for (ShippingCarrier carrier : carriers) {
-            ShippingQuote sum = sumByParcels(carrier, pais, parcels, products);
+            ShippingQuote sum = sumByParcels(carrier, country, parcels, products);
             if (sum == null) {
                 continue;
             }
@@ -172,14 +172,14 @@ public class FulfillmentRouter {
         if (!withBattery) {
             allOnes = withoutBatteryLinesIfAlternative(allOnes);
         }
-        List<ShippingOption> ofrecibles = cheapest(sort(withoutRepeatedLines(allOnes)));
-        if (header == null || ofrecibles.isEmpty()) {
-            return new ShippingQuote(false, pais, 0, null, null, 0, 0, null, ofrecibles,
+        List<ShippingOption> offerable = cheapest(sort(withoutRepeatedLines(allOnes)));
+        if (header == null || offerable.isEmpty()) {
+            return new ShippingQuote(false, country, 0, null, null, 0, 0, null, offerable,
                     NoShippingReason.SIN_CANAL_ADMISIBLE);
         }
-        ShippingOption cheapest = ofrecibles.get(0);
-        return new ShippingQuote(true, pais, cheapest.amountUsdCents(), header.carrier(), header.serviceName(),
-                cheapest.etaMinDays(), cheapest.etaMaxDays(), header.zone(), ofrecibles);
+        ShippingOption cheapest = offerable.get(0);
+        return new ShippingQuote(true, country, cheapest.amountUsdCents(), header.carrier(), header.serviceName(),
+                cheapest.etaMinDays(), cheapest.etaMaxDays(), header.zone(), offerable);
     }
 
     /**
@@ -207,62 +207,62 @@ public class FulfillmentRouter {
      * @param porClase   los bultos del reparto dividido
      * @param productos  todos los productos del carrito
      */
-    public ShippingQuote quoteMixed(String pais, List<ShippingCarrier.ParcelSpec> jointOnes,
+    public ShippingQuote quoteMixed(String country, List<ShippingCarrier.ParcelSpec> jointOnes,
             ParcelAggregator.ByClass byClass, List<ProductEntity> products) {
         if (!eligibility.withoutTariffLine(products).isEmpty()) {
-            log.warn("Cesta con productos sin partida arancelaria: no se cotiza el envío a {}", pais);
-            return ShippingQuote.unsupported(pais, NoShippingReason.PRODUCTO_SIN_PARTIDA);
+            log.warn("Cesta con productos sin partida arancelaria: no se cotiza el envío a {}", country);
+            return ShippingQuote.unsupported(country, NoShippingReason.PRODUCTO_SIN_PARTIDA);
         }
         int totalParcels = byClass.all().size();
         if (totalParcels > MAX_PARCELS_PER_ORDER || jointOnes != null && jointOnes.size() > MAX_PARCELS_PER_ORDER) {
-            log.warn("Pedido de {} bultos a {}: por encima del tope, no se cotiza", totalParcels, pais);
-            return ShippingQuote.unsupported(pais, NoShippingReason.SIN_CANAL_ADMISIBLE);
+            log.warn("Pedido de {} bultos a {}: por encima del tope, no se cotiza", totalParcels, country);
+            return ShippingQuote.unsupported(country, NoShippingReason.SIN_CANAL_ADMISIBLE);
         }
         List<ProductEntity> generales = products.stream().filter(p -> !ParcelAggregator.hasBattery(p)).toList();
         List<ProductEntity> withBattery = products.stream().filter(ParcelAggregator::hasBattery).toList();
 
         Reply ofJoint = jointOnes == null || jointOnes.isEmpty()
                 ? new Reply(List.of(), null)
-                : opcionesDe(pais, jointOnes, products);
-        Reply deGenerales = opcionesDe(pais, byClass.generales(), generales);
-        Reply deBateria = opcionesDe(pais, byClass.baterias(), withBattery);
+                : optionsOf(country, jointOnes, products);
+        Reply ofGeneral = optionsOf(country, byClass.generales(), generales);
+        Reply ofBattery = optionsOf(country, byClass.batteries(), withBattery);
         // La clase general se trata como una cesta sin batería: fuera las líneas con batería si hay otra.
-        List<ShippingOption> generalOnes = withoutBatteryLinesIfAlternative(deGenerales.opciones());
+        List<ShippingOption> generalOnes = withoutBatteryLinesIfAlternative(ofGeneral.options());
 
         java.util.Set<String> divisibleOnes = new java.util.HashSet<>();
         for (ShippingCarrier t : carriers) {
-            if (t.admiteEnvioDividido()) {
+            if (t.allowsSplitShipment()) {
                 divisibleOnes.add(t.name().toUpperCase(Locale.ROOT));
             }
         }
         List<ShippingOption> mixedOnes = combine(generalOnes.stream()
                 .filter(o -> o.carrier() != null && divisibleOnes.contains(o.carrier().toUpperCase(Locale.ROOT)))
-                .toList(), deBateria.opciones());
-        List<ShippingOption> comunes = ofJoint.opciones();
-        List<ShippingOption> candidates = sort(concat(withoutRepeatedLines(comunes), withoutRepeatedLines(mixedOnes)));
-        List<ShippingOption> ofrecibles = withOneOfEachFamily(cheapest(candidates), candidates);
-        if (ofrecibles.isEmpty()) {
-            return new ShippingQuote(false, pais, 0, null, null, 0, 0, null, ofrecibles,
+                .toList(), ofBattery.options());
+        List<ShippingOption> shared = ofJoint.options();
+        List<ShippingOption> candidates = sort(concat(withoutRepeatedLines(shared), withoutRepeatedLines(mixedOnes)));
+        List<ShippingOption> offerable = withOneOfEachFamily(cheapest(candidates), candidates);
+        if (offerable.isEmpty()) {
+            return new ShippingQuote(false, country, 0, null, null, 0, 0, null, offerable,
                     NoShippingReason.SIN_CANAL_ADMISIBLE);
         }
-        ShippingOption cheapest = ofrecibles.get(0);
+        ShippingOption cheapest = offerable.get(0);
         String zone = ofJoint.zone() != null
                 ? ofJoint.zone()
-                : deGenerales.zone() != null ? deGenerales.zone() : deBateria.zone();
-        return new ShippingQuote(true, pais, cheapest.amountUsdCents(), cheapest.carrier(), cheapest.name(),
-                cheapest.etaMinDays(), cheapest.etaMaxDays(), zone, ofrecibles);
+                : ofGeneral.zone() != null ? ofGeneral.zone() : ofBattery.zone();
+        return new ShippingQuote(true, country, cheapest.amountUsdCents(), cheapest.carrier(), cheapest.name(),
+                cheapest.etaMinDays(), cheapest.etaMaxDays(), zone, offerable);
     }
 
     /** Las opciones de todos los transportistas para esos bultos, y la zona que declara alguno. */
-    private record Reply(List<ShippingOption> opciones, String zone) {
+    private record Reply(List<ShippingOption> options, String zone) {
     }
 
-    private Reply opcionesDe(String pais, List<ShippingCarrier.ParcelSpec> parcels, List<ProductEntity> products) {
+    private Reply optionsOf(String country, List<ShippingCarrier.ParcelSpec> parcels, List<ProductEntity> products) {
         List<ShippingOption> allOnes = new ArrayList<>();
         String zone = null;
         if (parcels != null && !parcels.isEmpty()) {
             for (ShippingCarrier carrier : carriers) {
-                ShippingQuote sum = sumByParcels(carrier, pais, parcels, products);
+                ShippingQuote sum = sumByParcels(carrier, country, parcels, products);
                 if (sum != null) {
                     allOnes.addAll(sum.options());
                     zone = zone == null ? sum.zone() : zone;
@@ -276,15 +276,15 @@ public class FulfillmentRouter {
      * Cada línea general con la opción con batería más barata de su MISMO transportista. Si es la misma línea
      * en las dos clases no se combina: esa opción ya existe como envío junto.
      */
-    private static List<ShippingOption> combine(List<ShippingOption> generales, List<ShippingOption> baterias) {
+    private static List<ShippingOption> combine(List<ShippingOption> generales, List<ShippingOption> batteries) {
         List<ShippingOption> mixedOnes = new ArrayList<>();
         for (ShippingOption general : generales) {
-            baterias.stream()
+            batteries.stream()
                     .filter(b -> b.carrier() != null && b.carrier().equalsIgnoreCase(general.carrier())
                             && !b.code().equalsIgnoreCase(general.code()))
                     .min(Comparator.comparingInt(ShippingOption::amountUsdCents)
                             .thenComparingInt(ShippingOption::etaMaxDays).thenComparingInt(ShippingOption::etaMinDays))
-                    .ifPresent(bateria -> mixedOnes.add(ShippingOption.mixedOption(general, bateria)));
+                    .ifPresent(battery -> mixedOnes.add(ShippingOption.mixedOption(general, battery)));
         }
         return mixedOnes;
     }
@@ -323,8 +323,8 @@ public class FulfillmentRouter {
      * Las opciones de UN transportista para varios bultos: la suma canal a canal de lo que cotiza cada uno,
      * solo con los canales que cotizan todos. {@code null} si no puede llevar alguno de los bultos.
      */
-    private ShippingQuote sumByParcels(ShippingCarrier carrier, String pais, List<ShippingCarrier.ParcelSpec> parcels,
-            List<ProductEntity> products) {
+    private ShippingQuote sumByParcels(ShippingCarrier carrier, String country,
+            List<ShippingCarrier.ParcelSpec> parcels, List<ProductEntity> products) {
         // Los bultos IGUALES se cotizan una sola vez y se multiplican: un pedido de muchos kilos son muchos
         // bultos de 2 kg idénticos, y preguntar por cada uno sería repetir la misma consulta.
         java.util.Map<ShippingCarrier.ParcelSpec, Integer> distinctOnes = new java.util.LinkedHashMap<>();
@@ -334,26 +334,26 @@ public class FulfillmentRouter {
         java.util.Map<String, ShippingOption> accumulated = null;
         ShippingQuote first = null;
         for (java.util.Map.Entry<ShippingCarrier.ParcelSpec, Integer> e : distinctOnes.entrySet()) {
-            ShippingQuote itsOwn = quoteWith(carrier, pais, e.getKey(), products);
+            ShippingQuote itsOwn = quoteWith(carrier, country, e.getKey(), products);
             if (itsOwn == null) {
                 return null;
             }
             if (first == null) {
                 first = itsOwn;
             }
-            java.util.Map<String, ShippingOption> deEste = new java.util.LinkedHashMap<>();
+            java.util.Map<String, ShippingOption> ofThisOne = new java.util.LinkedHashMap<>();
             for (ShippingOption o : itsOwn.options()) {
-                deEste.putIfAbsent(o.code(),
+                ofThisOne.putIfAbsent(o.code(),
                         new ShippingOption(o.code(), o.name(), Math.multiplyExact(o.amountUsdCents(), e.getValue()),
                                 o.etaMinDays(), o.etaMaxDays(), o.carrier(), o.lineType()));
             }
             if (accumulated == null) {
-                accumulated = deEste;
+                accumulated = ofThisOne;
                 continue;
             }
             java.util.Map<String, ShippingOption> next = new java.util.LinkedHashMap<>();
             for (ShippingOption previousOne : accumulated.values()) {
-                ShippingOption other = deEste.get(previousOne.code());
+                ShippingOption other = ofThisOne.get(previousOne.code());
                 if (other != null) {
                     next.put(previousOne.code(),
                             new ShippingOption(previousOne.code(), previousOne.name(),
@@ -368,11 +368,11 @@ public class FulfillmentRouter {
         if (accumulated == null || accumulated.isEmpty()) {
             return null;
         }
-        List<ShippingOption> opciones = new ArrayList<>(accumulated.values());
-        ShippingOption cheap = opciones.stream().min(java.util.Comparator.comparingInt(ShippingOption::amountUsdCents))
+        List<ShippingOption> options = new ArrayList<>(accumulated.values());
+        ShippingOption cheap = options.stream().min(java.util.Comparator.comparingInt(ShippingOption::amountUsdCents))
                 .orElseThrow();
-        return new ShippingQuote(true, pais, cheap.amountUsdCents(), first.carrier(), first.serviceName(),
-                cheap.etaMinDays(), cheap.etaMaxDays(), first.zone(), opciones);
+        return new ShippingQuote(true, country, cheap.amountUsdCents(), first.carrier(), first.serviceName(),
+                cheap.etaMinDays(), cheap.etaMaxDays(), first.zone(), options);
     }
 
     /**
@@ -381,13 +381,13 @@ public class FulfillmentRouter {
      * <p>Devuelve {@code null} si no puede o no debe usarse, y <b>nunca propaga su fallo</b>: perder las
      * opciones de un transportista es una molestia; perder también las del otro es perder la venta.
      */
-    private ShippingQuote quoteWith(ShippingCarrier carrier, String pais, ShippingCarrier.ParcelSpec parcel,
+    private ShippingQuote quoteWith(ShippingCarrier carrier, String country, ShippingCarrier.ParcelSpec parcel,
             List<ProductEntity> products) {
         try {
-            if (!carrier.isSupported(pais)) {
+            if (!carrier.isSupported(country)) {
                 return null;
             }
-            ShippingQuote itsOwn = carrier.quote(pais, parcel);
+            ShippingQuote itsOwn = carrier.quote(country, parcel);
             if (itsOwn == null || !itsOwn.supported()) {
                 return null;
             }
@@ -397,21 +397,21 @@ public class FulfillmentRouter {
                 // ella nacía un pedido sin canal que al despachar caía en el transportista por defecto,
                 // sin mirar qué llevaba. Sin canal por el que despachar no hay nada que vender.
                 log.warn("{} solo cotiza a {} por su tabla de zonas, sin ningún canal: no se ofrece", carrier.name(),
-                        pais);
+                        country);
                 return null;
             }
-            List<ShippingOption> admitidas = new ArrayList<>();
-            for (ShippingOption opcion : itsOwn.options()) {
-                if (eligibility.admiteCanal(carrier.name(), opcion.code(), products,
+            List<ShippingOption> accepted = new ArrayList<>();
+            for (ShippingOption option : itsOwn.options()) {
+                if (eligibility.acceptsChannel(carrier.name(), option.code(), products,
                         parcel != null && parcel.withBattery())) {
                     // Se sella aquí: el transportista construye sus opciones sin saber con qué nombre
                     // se le conoce dentro de la plataforma, y sin ese sello no se sabría a quién pedirle
                     // la guía cuando el cliente elija.
-                    admitidas.add(
-                            opcion.with(carrier.name()).withLine(eligibility.lineType(carrier.name(), opcion.code())));
+                    accepted.add(
+                            option.with(carrier.name()).withLine(eligibility.lineType(carrier.name(), option.code())));
                 }
             }
-            if (admitidas.isEmpty()) {
+            if (accepted.isEmpty()) {
                 // Ofrecía líneas y ninguna admite ESTA mercancía: este transportista no puede llevarla.
                 // Devolver su cotización sin opciones dejaba viva su cabecera —importe y plazo—, y el
                 // checkout cobraba ese porte sin ningún canal por el que despachar después.
@@ -419,9 +419,9 @@ public class FulfillmentRouter {
             }
             return new ShippingQuote(itsOwn.supported(), itsOwn.countryCode(), itsOwn.amountUsdCents(),
                     itsOwn.carrier(), itsOwn.serviceName(), itsOwn.etaMinDays(), itsOwn.etaMaxDays(), itsOwn.zone(),
-                    admitidas);
+                    accepted);
         } catch (RuntimeException e) {
-            log.warn("El transportista {} no pudo cotizar a {}: {}", carrier.name(), pais, e.getMessage());
+            log.warn("El transportista {} no pudo cotizar a {}: {}", carrier.name(), country, e.getMessage());
             return null;
         }
     }
@@ -435,10 +435,10 @@ public class FulfillmentRouter {
      * transportista o de otro: medido en PRE ese día, a Chile y a Malta es la única línea para mercancía
      * general, y quitarla sin más dejaba a los dos destinos sin envío.
      */
-    private static List<ShippingOption> withoutBatteryLinesIfAlternative(List<ShippingOption> opciones) {
-        List<ShippingOption> withoutBattery = opciones.stream()
-                .filter(opcion -> opcion.lineType() != LineType.CON_BATERIA).toList();
-        return withoutBattery.isEmpty() ? opciones : new ArrayList<>(withoutBattery);
+    private static List<ShippingOption> withoutBatteryLinesIfAlternative(List<ShippingOption> options) {
+        List<ShippingOption> withoutBattery = options.stream()
+                .filter(option -> option.lineType() != LineType.CON_BATERIA).toList();
+        return withoutBattery.isEmpty() ? options : new ArrayList<>(withoutBattery);
     }
 
     /**
@@ -456,13 +456,13 @@ public class FulfillmentRouter {
      *
      * <p>Gana la barata venga de quien venga: la regla es el precio, no el transportista.
      */
-    private static List<ShippingOption> withoutRepeatedLines(List<ShippingOption> opciones) {
+    private static List<ShippingOption> withoutRepeatedLines(List<ShippingOption> options) {
         LinkedHashMap<String, ShippingOption> byDeadline = new LinkedHashMap<>();
-        for (ShippingOption opcion : opciones) {
-            String clave = opcion.etaMinDays() + "-" + opcion.etaMaxDays();
-            ShippingOption anterior = byDeadline.get(clave);
-            if (anterior == null || opcion.amountUsdCents() < anterior.amountUsdCents()) {
-                byDeadline.put(clave, opcion);
+        for (ShippingOption option : options) {
+            String key = option.etaMinDays() + "-" + option.etaMaxDays();
+            ShippingOption anterior = byDeadline.get(key);
+            if (anterior == null || option.amountUsdCents() < anterior.amountUsdCents()) {
+                byDeadline.put(key, option);
             }
         }
         return new ArrayList<>(byDeadline.values());
@@ -475,8 +475,8 @@ public class FulfillmentRouter {
      * en que respondieron los transportistas, que cambia entre peticiones, y el cliente ve la lista
      * bailar al recargar.
      */
-    private static List<ShippingOption> sort(List<ShippingOption> opciones) {
-        List<ShippingOption> sorted = new ArrayList<>(opciones);
+    private static List<ShippingOption> sort(List<ShippingOption> options) {
+        List<ShippingOption> sorted = new ArrayList<>(options);
         sorted.sort(Comparator.comparingInt(ShippingOption::amountUsdCents).thenComparingInt(ShippingOption::etaMaxDays)
                 .thenComparingInt(ShippingOption::etaMinDays));
         return sorted;
@@ -497,9 +497,9 @@ public class FulfillmentRouter {
      * completa sin tocar el código.
      */
     private List<ShippingOption> cheapest(List<ShippingOption> sorted) {
-        if (maxOpciones <= 0 || sorted.size() <= maxOpciones) {
+        if (maxOptions <= 0 || sorted.size() <= maxOptions) {
             return sorted;
         }
-        return new ArrayList<>(sorted.subList(0, maxOpciones));
+        return new ArrayList<>(sorted.subList(0, maxOptions));
     }
 }

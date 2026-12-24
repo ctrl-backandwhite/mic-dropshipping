@@ -78,11 +78,11 @@ class WarehouseTrackingIT extends BaseIntegration {
         return order;
     }
 
-    private static WarehouseOrderStatus estado(WarehouseStatus e, String domestic, Instant arrived, Instant departed) {
+    private static WarehouseOrderStatus status(WarehouseStatus e, String domestic, Instant arrived, Instant departed) {
         Map<String, Instant> arrivals = new LinkedHashMap<>();
         arrivals.put(domestic, arrived);
-        return new WarehouseOrderStatus(e, e.codigo(), arrivals, departed == null ? null : departed, departed,
-                List.of(), 300L);
+        return new WarehouseOrderStatus(e, e.code(), arrivals, departed == null ? null : departed, departed, List.of(),
+                300L);
     }
 
     private String purchaseStatus(UUID order) {
@@ -97,7 +97,7 @@ class WarehouseTrackingIT extends BaseIntegration {
         String code = repository.findByOrderIdOrderByDispatchGroupAsc(order).get(0).getOrderCode();
         Instant t = Instant.parse("2026-12-08T03:00:00Z");
 
-        when(client.queryOrder(code)).thenReturn(estado(WarehouseStatus.PENDIENTE_DE_ENVIO, "SF-IT-1", t, null));
+        when(client.queryOrder(code)).thenReturn(status(WarehouseStatus.PENDIENTE_DE_ENVIO, "SF-IT-1", t, null));
         service.trackOrder(repository.findByOrderIdOrderByDispatchGroupAsc(order).get(0));
         assertThat(purchaseStatus(order)).isEqualTo("AT_WAREHOUSE");
         assertThat(jdbcTemplate.queryForObject(
@@ -109,7 +109,7 @@ class WarehouseTrackingIT extends BaseIntegration {
         assertThat(r.getCheckedAt()).isNotNull();
 
         Instant departed = Instant.parse("2026-12-09T08:00:00Z");
-        when(client.queryOrder(code)).thenReturn(estado(WarehouseStatus.ENVIADA, "SF-IT-1", t, departed));
+        when(client.queryOrder(code)).thenReturn(status(WarehouseStatus.ENVIADA, "SF-IT-1", t, departed));
         assertThat(service.trackOrders()).isEqualTo(1);
         assertThat(purchaseStatus(order)).isEqualTo("PACKED");
         assertThat(repository.findByOrderIdOrderByDispatchGroupAsc(order).get(0).getOutboundAt()).isEqualTo(departed);

@@ -39,14 +39,14 @@ class OrderChargeServiceTest {
     @InjectMocks
     OrderChargeService service;
 
-    private static Payment pago(String provider, PaymentStatus status, Instant updatedAt) {
+    private static Payment payment(String provider, PaymentStatus status, Instant updatedAt) {
         return Payment.builder().provider(provider).status(status).updatedAt(updatedAt).build();
     }
 
     @Test
     void aCancelledUnchargedOrderHasNoInvoice() {
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(ORDER)).thenReturn(
-                List.of(pago("stripe", PaymentStatus.PENDING, null), pago("stripe", PaymentStatus.FAILED, null)));
+                List.of(payment("stripe", PaymentStatus.PENDING, null), payment("stripe", PaymentStatus.FAILED, null)));
         when(walletTransactionRepository.findByIdempotencyKey(WalletUseCase.orderChargeKey(ORDER)))
                 .thenReturn(Optional.empty());
 
@@ -58,7 +58,7 @@ class OrderChargeServiceTest {
     void aCancelledCardPaidOrderKeepsTheInvoiceAndRefundsToTheCard() {
         Instant refund = Instant.parse("2026-11-19T10:00:00Z");
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(ORDER))
-                .thenReturn(List.of(pago("stripe", PaymentStatus.REFUNDED, refund)));
+                .thenReturn(List.of(payment("stripe", PaymentStatus.REFUNDED, refund)));
 
         assertThat(service.invoiceAvailable(ORDER, OrderStatus.CANCELLED)).isTrue();
         OrderChargeService.Charge charge = service.findCharge(ORDER).orElseThrow();
@@ -69,7 +69,7 @@ class OrderChargeServiceTest {
     @Test
     void paypalGoesBackToPaypal() {
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(ORDER))
-                .thenReturn(List.of(pago("paypal", PaymentStatus.SUCCEEDED, null)));
+                .thenReturn(List.of(payment("paypal", PaymentStatus.SUCCEEDED, null)));
 
         assertThat(service.findCharge(ORDER).orElseThrow().refundDestination()).isEqualTo("PAYPAL");
     }
@@ -77,7 +77,7 @@ class OrderChargeServiceTest {
     @Test
     void aBalancePaymentFromPayOrderGoesBackToTheWallet() {
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(ORDER))
-                .thenReturn(List.of(pago("wallet", PaymentStatus.SUCCEEDED, null)));
+                .thenReturn(List.of(payment("wallet", PaymentStatus.SUCCEEDED, null)));
 
         assertThat(service.findCharge(ORDER).orElseThrow().refundDestination()).isEqualTo("WALLET");
     }

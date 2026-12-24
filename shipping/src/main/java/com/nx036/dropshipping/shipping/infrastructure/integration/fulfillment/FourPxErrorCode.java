@@ -103,7 +103,7 @@ public enum FourPxErrorCode {
     }
 
     /** ¿El mensaje de un fallo ya clasificado lleva este código? Lo usan quienes solo tienen la excepción. */
-    public boolean aparecenEn(String message) {
+    public boolean appearsIn(String message) {
         return message != null && message.contains(code);
     }
 
@@ -115,9 +115,9 @@ public enum FourPxErrorCode {
      * {@code errors[]} y a veces solo están en el {@code msg}.
      */
     public static FourPxErrorCode of(FourPxResponse response) {
-        String codigo = response.errorCode();
+        String codeText = response.errorCode();
         for (FourPxErrorCode value : values()) {
-            if (value.code.equals(codigo)) {
+            if (value.code.equals(codeText)) {
                 return value;
             }
         }

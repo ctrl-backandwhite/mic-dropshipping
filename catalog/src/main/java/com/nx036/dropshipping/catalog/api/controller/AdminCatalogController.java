@@ -11,11 +11,11 @@ import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.PackageMeasuresView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductDetailView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductImageView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
-import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ReanuncioView;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ReannouncementView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.UpdateProductStatusRequest;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.VariantView;
 import com.nx036.dropshipping.catalog.api.dto.in.AddProductImageDtoIn;
-import com.nx036.dropshipping.catalog.api.dto.in.AdminMedidasDtoIn;
+import com.nx036.dropshipping.catalog.api.dto.in.AdminMeasuresDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.AdminPriceTierSurchargeDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.AdminProductQuickEditDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.AdminProductSourceUrlDtoIn;
@@ -25,7 +25,7 @@ import com.nx036.dropshipping.catalog.api.dto.in.AdminVariantUpsertDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.BulkCategoryDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.BulkProductDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.DeleteProductImagesDtoIn;
-import com.nx036.dropshipping.catalog.api.dto.in.ReanunciarAlBusDtoIn;
+import com.nx036.dropshipping.catalog.api.dto.in.ReannounceToBusDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.in.ReorderProductImagesDtoIn;
 import com.nx036.dropshipping.catalog.api.dto.out.BulkResultDtoOut;
 import com.nx036.dropshipping.catalog.api.dto.out.Category1688MappingDtoOut;
@@ -137,24 +137,24 @@ public class AdminCatalogController implements AdminCatalogApi {
     }
 
     @Override
-    public ProductDetailView updateMeasures(UUID id, AdminMedidasDtoIn req, String lang) {
+    public ProductDetailView updateMeasures(UUID id, AdminMeasuresDtoIn req, String lang) {
         return catalogUseCase.updateMeasures(id, req, lang);
     }
 
     @Override
     public ResponseEntity<Map<String, Object>> bulkUpdateSurcharge(AdminSurchargeBulkDtoIn req) {
         // Recargo fijo por producto (30-ago-2026): por producto, por categoría o para todo el catálogo.
-        int actualizados = catalogUseCase.bulkUpdateSurcharge(req.getProductIds(), req.getCategoryId(),
+        int updated = catalogUseCase.bulkUpdateSurcharge(req.getProductIds(), req.getCategoryId(),
                 req.getSurchargePct());
-        return ResponseEntity.ok(Map.of("updated", actualizados));
+        return ResponseEntity.ok(Map.of("updated", updated));
     }
 
     @Override
     public ResponseEntity<Map<String, Object>> bulkUpdateSubsidy(AdminSubsidyBulkDtoIn req) {
         // Bolsas de subvención (1-sep-2026): por producto, por categoría o para todo el catálogo.
-        int actualizados = catalogUseCase.bulkUpdateSubsidy(req.getProductIds(), req.getCategoryId(),
+        int updated = catalogUseCase.bulkUpdateSubsidy(req.getProductIds(), req.getCategoryId(),
                 req.getShippingUserCny(), req.getDutyUserEur());
-        return ResponseEntity.ok(Map.of("updated", actualizados));
+        return ResponseEntity.ok(Map.of("updated", updated));
     }
 
     @Override
@@ -189,7 +189,7 @@ public class AdminCatalogController implements AdminCatalogApi {
     @Override
     public ResponseEntity<Map<String, Object>> compressImageBacklog(int limite) {
         ImageMirrorService.CompressionRequeue r = imageMirrorService.requeueForCompression(limite);
-        return ResponseEntity.accepted().body(Map.of("reencoladas", r.reencoladas(), "pendientes", r.pendingOnes()));
+        return ResponseEntity.accepted().body(Map.of("reencoladas", r.requeued(), "pendientes", r.pendingOnes()));
     }
 
     @Override
@@ -337,7 +337,7 @@ public class AdminCatalogController implements AdminCatalogApi {
     }
 
     @Override
-    public ResponseEntity<ReanuncioView> reanunciarAlBus(ReanunciarAlBusDtoIn req) {
+    public ResponseEntity<ReannouncementView> reanunciarAlBus(ReannounceToBusDtoIn req) {
         return ResponseEntity.ok(
                 catalogUseCase.reanunciarAlBus(req.getExternalIds(), req.isCambiadosDesdeElAnuncio(), req.getLimite()));
     }
@@ -421,17 +421,17 @@ public class AdminCatalogController implements AdminCatalogApi {
         // el tamaño del catálogo. Se pagina por posición y no por clave desde que el filtro es el mismo que
         // el de la lista; el porqué está en `CatalogUseCase.exportPage`.
         StreamingResponseBody body = out -> {
-            int pagina = 0;
+            int currentPage = 0;
             boolean hayMas = true;
             while (hayMas) {
-                CatalogUseCase.ProductExportBatch chunk = catalogUseCase.exportPage(pagina, safeBatch, filter);
+                CatalogUseCase.ProductExportBatch chunk = catalogUseCase.exportPage(currentPage, safeBatch, filter);
                 for (BulkProductDtoIn dto : chunk.items()) {
                     out.write(objectMapper.writeValueAsBytes(dto));
                     out.write('\n');
                 }
                 out.flush();
                 hayMas = chunk.hayMas();
-                pagina++;
+                currentPage++;
             }
         };
         return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/x-ndjson"))

@@ -53,13 +53,13 @@ public class LocalizedNotice {
     private final CatalogNames catalogNames;
 
     public List<PlatformNotification> en(String lang, List<PlatformNotification> notices) {
-        Map<String, String> titulos = productTitles(lang, notices);
-        Map<String, String> categorias = categoryNames(lang, notices);
-        return notices.stream().map(a -> redacta(lang, a, titulos, categorias)).toList();
+        Map<String, String> titles = productTitles(lang, notices);
+        Map<String, String> categories = categoryNames(lang, notices);
+        return notices.stream().map(a -> compose(lang, a, titles, categories)).toList();
     }
 
-    private static PlatformNotification redacta(String lang, PlatformNotification notice, Map<String, String> titulos,
-            Map<String, String> categorias) {
+    private static PlatformNotification compose(String lang, PlatformNotification notice, Map<String, String> titles,
+            Map<String, String> categories) {
         Map<String, Object> data = notice.getPayload() == null ? Map.of() : notice.getPayload();
         if (data.containsKey(TEXTS)) {
             return fromItsTexts(lang, notice, data);
@@ -67,10 +67,10 @@ public class LocalizedNotice {
         String kind = notice.getEventType() == null ? "" : notice.getEventType();
         return switch (kind) {
             case "NEW_PRODUCTS" -> notice.withTitle(NewProductsEmailLabel.TITLE.of(lang))
-                    .withBody(NewProductsEmailLabel.INTRO.of(lang)).withPayload(traducidos(data, titulos, categorias));
+                    .withBody(NewProductsEmailLabel.INTRO.of(lang)).withPayload(translated(data, titles, categories));
             case "VIEWED_PRODUCTS" -> notice.withTitle(ViewedProductsEmailLabel.TITLE.of(lang))
                     .withBody(ViewedProductsEmailLabel.INTRO.of(lang))
-                    .withPayload(traducidos(data, titulos, categorias));
+                    .withPayload(translated(data, titles, categories));
             default -> ofOrder(lang, notice, kind, data);
         };
     }
@@ -95,8 +95,8 @@ public class LocalizedNotice {
         PlatformNotification cleaned = notice.withPayload(withoutTexts);
         return texts instanceof Map<?, ?> byLanguage
                 && byLanguage.get(Languages.shortened(lang)) instanceof Map<?, ?> text
-                && text.get(TITLE) instanceof String titulo && text.get(BODY) instanceof String body
-                        ? cleaned.withTitle(titulo).withBody(body)
+                && text.get(TITLE) instanceof String title && text.get(BODY) instanceof String body
+                        ? cleaned.withTitle(title).withBody(body)
                         : cleaned;
     }
 
@@ -111,9 +111,9 @@ public class LocalizedNotice {
             case "ORDER_REFUNDED" -> notice.withTitle(OrderEmailLabel.REFUNDED_TITLE.of(lang))
                     .withBody(OrderEmailLabel.REFUNDED_INAPP_BODY.of(lang, order));
             case "ORDER_PARCEL_DELIVERED" ->
-                data.get(PARCEL_NO) instanceof Number numero && data.get(PARCEL_COUNT) instanceof Number total
+                data.get(PARCEL_NO) instanceof Number number && data.get(PARCEL_COUNT) instanceof Number total
                         ? notice.withTitle(ShipmentPhaseMessage.PARCEL_DELIVERED.title(lang))
-                                .withBody(packageBody(lang, order, numero.intValue(), total.intValue()))
+                                .withBody(packageBody(lang, order, number.intValue(), total.intValue()))
                         : notice;
             default -> ofPhase(lang, notice, kind, order, data.get(TAXES_ON_DELIVERY));
         };
@@ -139,9 +139,9 @@ public class LocalizedNotice {
     }
 
     /** El cuerpo de «ha llegado uno de tus paquetes», con «Paquete 2 de 3» al final. */
-    public static String packageBody(String lang, String order, int numero, int total) {
+    public static String packageBody(String lang, String order, int number, int total) {
         return ShipmentPhaseMessage.PARCEL_DELIVERED.body(lang, order) + " "
-                + ShipmentPhaseMessage.parcel(lang, numero, total);
+                + ShipmentPhaseMessage.parcel(lang, number, total);
     }
 
     /* ============ Los productos que lleva el aviso ============ */
@@ -177,15 +177,15 @@ public class LocalizedNotice {
         return map;
     }
 
-    private static Map<String, Object> traducidos(Map<String, Object> data, Map<String, String> titulos,
-            Map<String, String> categorias) {
+    private static Map<String, Object> translated(Map<String, Object> data, Map<String, String> titles,
+            Map<String, String> categories) {
         if (!data.containsKey(GROUPS)) {
             return data;
         }
         Map<String, Object> copy = new LinkedHashMap<>(data);
         copy.put(GROUPS, maps(data.get(GROUPS)).stream().map(group -> {
-            Map<String, Object> g = with(group, "name", categorias, CATEGORY_ID);
-            g.put(PRODUCTS, maps(group.get(PRODUCTS)).stream().map(p -> with(p, TITLE, titulos, SLUG)).toList());
+            Map<String, Object> g = with(group, "name", categories, CATEGORY_ID);
+            g.put(PRODUCTS, maps(group.get(PRODUCTS)).stream().map(p -> with(p, TITLE, titles, SLUG)).toList());
             return g;
         }).toList());
         return copy;
@@ -193,9 +193,9 @@ public class LocalizedNotice {
 
     /** Copia de {@code origen} con {@code campo} traducido, si hay traducción para su {@code clave}. */
     private static Map<String, Object> with(Map<String, Object> origen, String campo, Map<String, String> texts,
-            String clave) {
+            String key) {
         Map<String, Object> copy = new LinkedHashMap<>(origen);
-        String text = texts.get(String.valueOf(origen.get(clave)));
+        String text = texts.get(String.valueOf(origen.get(key)));
         if (text != null) {
             copy.put(campo, text);
         }
@@ -203,26 +203,26 @@ public class LocalizedNotice {
     }
 
     private static List<Map<String, Object>> groupsOf(List<PlatformNotification> notices) {
-        return aplana(notices, a -> a.getPayload() == null ? null : a.getPayload().get(GROUPS));
+        return flatten(notices, a -> a.getPayload() == null ? null : a.getPayload().get(GROUPS));
     }
 
     private static List<Map<String, Object>> productsOf(List<PlatformNotification> notices) {
-        return aplana(groupsOf(notices), g -> g.get(PRODUCTS));
+        return flatten(groupsOf(notices), g -> g.get(PRODUCTS));
     }
 
-    private static <T> List<Map<String, Object>> aplana(Collection<T> origen, Function<T, Object> lista) {
+    private static <T> List<Map<String, Object>> flatten(Collection<T> origen, Function<T, Object> list) {
         List<Map<String, Object>> allOnes = new ArrayList<>();
-        origen.forEach(o -> allOnes.addAll(maps(lista.apply(o))));
+        origen.forEach(o -> allOnes.addAll(maps(list.apply(o))));
         return allOnes;
     }
 
     /** El JSON guardado como lista de objetos; lo que no lo sea se descarta. */
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> maps(Object valor) {
-        if (!(valor instanceof List<?> lista)) {
+        if (!(valor instanceof List<?> list)) {
             return List.of();
         }
-        return lista.stream().filter(Map.class::isInstance).map(m -> (Map<String, Object>) m).toList();
+        return list.stream().filter(Map.class::isInstance).map(m -> (Map<String, Object>) m).toList();
     }
 
     private static UUID uuid(Object valor) {

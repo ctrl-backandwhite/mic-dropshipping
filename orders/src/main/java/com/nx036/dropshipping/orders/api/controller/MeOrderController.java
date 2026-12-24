@@ -72,14 +72,15 @@ public class MeOrderController implements MeOrderApi {
     public ResponseEntity<MeOrderPageDtoOut> page(Authentication auth, int page, int size, String status, String q,
             String from, String to, Integer year, Integer month, Integer day, String tz) {
         UUID userId = UUID.fromString(auth.getName());
-        int pagina = Math.max(0, page);
-        int tamano = Math.clamp(size, 1, MAX_PAGE_SIZE);
+        int currentPage = Math.max(0, page);
+        int pageSize = Math.clamp(size, 1, MAX_PAGE_SIZE);
         OrderUseCase.AdminOrderDateFilter dates = new OrderUseCase.AdminOrderDateFilter(parseDate(from), parseDate(to),
                 year, month, day);
-        OrderUseCase.MyOrderPage p = orderUseCase.pageMyOrders(userId, status, q, dates, parseZone(tz), pagina, tamano);
-        int totalPages = (int) ((p.total() + tamano - 1) / tamano);
+        OrderUseCase.MyOrderPage p = orderUseCase.pageMyOrders(userId, status, q, dates, parseZone(tz), currentPage,
+                pageSize);
+        int totalPages = (int) ((p.total() + pageSize - 1) / pageSize);
         return ResponseEntity
-                .ok(new MeOrderPageDtoOut(rowsOf(p.items()), pagina, tamano, p.total(), totalPages, p.years()));
+                .ok(new MeOrderPageDtoOut(rowsOf(p.items()), currentPage, pageSize, p.total(), totalPages, p.years()));
     }
 
     /** Fecha ISO {@code yyyy-MM-dd}; en blanco o malformada no acota (se ignora, no es un 400), como en el panel. */

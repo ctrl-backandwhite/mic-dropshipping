@@ -30,16 +30,16 @@ public final class ProductCountries {
      *
      * @return conjunto ordenado, nunca nulo
      */
-    public static Set<String> normaliza(Collection<String> codes) {
+    public static Set<String> normalize(Collection<String> codes) {
         Set<String> cleanedOnes = new TreeSet<>();
         if (codes == null) {
             return cleanedOnes;
         }
-        for (String codigo : codes) {
-            if (codigo == null || codigo.isBlank()) {
+        for (String codeText : codes) {
+            if (codeText == null || codeText.isBlank()) {
                 continue;
             }
-            cleanedOnes.add(validado(codigo));
+            cleanedOnes.add(validated(codeText));
         }
         return cleanedOnes;
     }
@@ -51,16 +51,16 @@ public final class ProductCountries {
      * casa con ningún producto (lista vacía), igual que un {@code shipFrom} que no existe. Rechazarlo con
      * 400 haría fallar un enlace compartido a un filtro que mañana podría tener productos.
      */
-    public static String filter(String codigo) {
-        return codigo == null || codigo.isBlank() ? null : codigo.trim().toUpperCase(Locale.ROOT);
+    public static String filter(String codeText) {
+        return codeText == null || codeText.isBlank() ? null : codeText.trim().toUpperCase(Locale.ROOT);
     }
 
-    private static String validado(String codigo) {
-        String mayusculas = codigo.trim().toUpperCase(Locale.ROOT);
-        if (!ISO.contains(mayusculas)) {
-            throw new ArgumentException(CatalogErrorCode.STOCK_COUNTRY_INVALID, codigo.trim())
+    private static String validated(String codeText) {
+        String upperCased = codeText.trim().toUpperCase(Locale.ROOT);
+        if (!ISO.contains(upperCased)) {
+            throw new ArgumentException(CatalogErrorCode.STOCK_COUNTRY_INVALID, codeText.trim())
                     .withDetail(List.of("stockCountries"));
         }
-        return mayusculas;
+        return upperCased;
     }
 }

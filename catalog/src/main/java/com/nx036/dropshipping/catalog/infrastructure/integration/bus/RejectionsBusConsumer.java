@@ -61,15 +61,15 @@ public class RejectionsBusConsumer {
 
     private void record(ConsumerRecord<String, String> record) {
         JsonNode message = leer(record.value());
-        String externalId = externalIdDe(message, record.key());
+        String externalId = externalIdOf(message, record.key());
         if (externalId == null) {
             // Una categoría u otro mensaje que no es de un producto: no hay producto al que anotarle nada.
             log.info("Bus -> descarte sin producto (clave {}), se ignora", record.key());
             return;
         }
         String reason = trimToLength(reasonOf(message, record));
-        int anotados = products.markRejectedAtDestination(externalId, reason, Instant.ofEpochMilli(record.timestamp()));
-        log.warn("Bus -> producto {} rechazado en destino ({} anotado): {}", externalId, anotados, reason);
+        int recorded = products.markRejectedAtDestination(externalId, reason, Instant.ofEpochMilli(record.timestamp()));
+        log.warn("Bus -> producto {} rechazado en destino ({} anotado): {}", externalId, recorded, reason);
     }
 
     /** El valor puede venir como objeto JSON o como TEXTO que contiene el JSON (la copia cruda del descarte). */
@@ -82,7 +82,7 @@ public class RejectionsBusConsumer {
         }
     }
 
-    private static String externalIdDe(JsonNode message, String clave) {
+    private static String externalIdOf(JsonNode message, String key) {
         if (message.hasNonNull("externalId")) {
             return message.get("externalId").asText();
         }
@@ -92,7 +92,7 @@ public class RejectionsBusConsumer {
         }
         // Un producto certificado o retirado se publica con su identificador de origen como clave.
         boolean isProductOne = message.has("ficha") || message.has("slug");
-        return isProductOne ? clave : null;
+        return isProductOne ? key : null;
     }
 
     private static String reasonOf(JsonNode message, ConsumerRecord<String, String> record) {

@@ -284,10 +284,10 @@ public class InvoiceService {
     private InvoiceAmounts computeAmounts(Order o, String cur, String locale, List<Map<String, Object>> items,
             Map<String, String> inlineImages, boolean embedImages) {
         BigDecimal subtotal = BigDecimal.ZERO;
-        List<OrderItem> lineas = o.getItems() != null ? o.getItems() : List.of();
+        List<OrderItem> lines = o.getItems() != null ? o.getItems() : List.of();
         List<BigDecimal> unitAmounts = new ArrayList<>();
         List<BigDecimal> amounts = new ArrayList<>();
-        for (OrderItem it : lineas) {
+        for (OrderItem it : lines) {
             // El importe de la línea lo calcula OrderAmounts —multiplica en dólares y convierte al
             // final—, que es la misma cuenta con la que se cobró. Multiplicar aquí el unitario ya
             // convertido daba una factura por encima del cargo real (hasta un 1,45 %), y una factura
@@ -346,8 +346,8 @@ public class InvoiceService {
         // que dar el total—, pero enseñar los dos importes con el arancel contado dos veces hacía que las
         // filas sumaran el total MÁS el arancel. Es la misma resta que hace OrderAmounts, que es lo que ve
         // el comprador en su pedido: antes el «Envío» de la factura y el del pedido no coincidían.
-        for (int i = 0; i < lineas.size(); i++) {
-            OrderItem it = lineas.get(i);
+        for (int i = 0; i < lines.size(); i++) {
+            OrderItem it = lines.get(i);
             items.add(Map.of(TITLE, it.getTitleSnapshot() != null ? it.getTitleSnapshot() : "—", "sku",
                     it.getSkuSnapshot() != null ? it.getSkuSnapshot() : "", "variant", variant(it, locale), "qty",
                     it.getQuantity(), "unit", fmt(unitAmounts.get(i), cur), "lineTotal", fmt(amounts.get(i), cur),
@@ -379,9 +379,9 @@ public class InvoiceService {
      * salía con «Negro / 38». Si no se puede traducir, se queda la que trae el pedido.
      */
     private String variant(OrderItem it, String locale) {
-        String traducida = variantLabel.inLanguage(it.getVariantId(), InvoiceLabel.lang(locale)).orElse(null);
-        if (traducida != null) {
-            return traducida;
+        String translated = variantLabel.inLanguage(it.getVariantId(), InvoiceLabel.lang(locale)).orElse(null);
+        if (translated != null) {
+            return translated;
         }
         return it.getVariantName() != null ? it.getVariantName() : "";
     }
@@ -393,7 +393,7 @@ public class InvoiceService {
 
     /** Renderiza la factura HTML en la moneda indicada. */
     public String renderHtml(Order o, String locale, String downloadUrl, String currency) {
-        return EmailTemplate.renderizar(templateEngine, EMAILS_INVOICE, model(o, locale, downloadUrl, currency));
+        return EmailTemplate.render(templateEngine, EMAILS_INVOICE, model(o, locale, downloadUrl, currency));
     }
 
     /**
@@ -508,9 +508,9 @@ public class InvoiceService {
         try (ByteArrayOutputStream os = new ByteArrayOutputStream()) {
             PdfRendererBuilder builder = new PdfRendererBuilder();
             builder.useFastMode();
-            for (int peso : new int[]{400, 700}) {
-                builder.useFont(() -> InvoiceService.class.getResourceAsStream(CJK_FONT_RESOURCE), CJK_FONT, peso,
-                        BaseRendererBuilder.FontStyle.NORMAL, true);
+            for (int measuredWeight : new int[]{400, 700}) {
+                builder.useFont(() -> InvoiceService.class.getResourceAsStream(CJK_FONT_RESOURCE), CJK_FONT,
+                        measuredWeight, BaseRendererBuilder.FontStyle.NORMAL, true);
             }
             builder.withHtmlContent(html, null);
             builder.toStream(os);
@@ -531,7 +531,7 @@ public class InvoiceService {
         m.put("pdf", true); // documento de factura: sin saludo de email ni CTA
         // El nombre del producto se muestra COMPLETO (la celda hace wrap); antes se truncaba a 40
         // caracteres pero la factura debe llevar la descripción íntegra del artículo.
-        String html = EmailTemplate.renderizar(templateEngine, EMAILS_INVOICE, m);
+        String html = EmailTemplate.render(templateEngine, EMAILS_INVOICE, m);
         try {
             return htmlAPdf(html);
         } catch (Exception e) {
@@ -553,7 +553,7 @@ public class InvoiceService {
     /** Renderiza la factura de un plan con la MISMA plantilla y diseño que la de productos. */
     public byte[] renderPlanInvoicePdf(PlanInvoiceData d, String locale) {
         Map<String, Object> m = planModel(d, locale);
-        String html = EmailTemplate.renderizar(templateEngine, EMAILS_INVOICE, m);
+        String html = EmailTemplate.render(templateEngine, EMAILS_INVOICE, m);
         try {
             return htmlAPdf(html);
         } catch (Exception e) {

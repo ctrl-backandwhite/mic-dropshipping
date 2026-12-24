@@ -83,11 +83,11 @@ class CarrierRateSyncServiceTest {
     }
 
     /** Hace que el transportista cotice ese canal según la función de precio que se le pase. */
-    private void quotes(String canal, IntFunction<Double> priceOf) {
+    private void quotes(String channel, IntFunction<Double> priceOf) {
         for (int g : POLLS) {
             Map<String, Poll> reply = new LinkedHashMap<>();
-            reply.put(canal, new Poll(BigDecimal.valueOf(priceOf.apply(g)).setScale(2, RoundingMode.HALF_UP),
-                    "Canal " + canal, 4, 14));
+            reply.put(channel, new Poll(BigDecimal.valueOf(priceOf.apply(g)).setScale(2, RoundingMode.HALF_UP),
+                    "Canal " + channel, 4, 14));
             when(carrier.probeRateRmb("ES", g)).thenReturn(reply);
         }
     }
@@ -111,11 +111,11 @@ class CarrierRateSyncServiceTest {
     private BigDecimal accordingToTheTable(List<CarrierRateEntity> tiers, int grams) {
         CarrierRateEntity tier = tiers.stream().sorted(Comparator.comparingInt(CarrierRateEntity::getUpToGrams))
                 .filter(t -> grams <= t.getUpToGrams()).findFirst().orElseThrow();
-        int escalon = tier.getStepGrams();
-        int facturables = escalon > 0 ? ((grams + escalon - 1) / escalon) * escalon : grams;
+        int step = tier.getStepGrams();
+        int billables = step > 0 ? ((grams + step - 1) / step) * step : grams;
         return tier.getRegistrationRmb()
                 .add(tier.getPricePerKgRmb().multiply(
-                        BigDecimal.valueOf(facturables).divide(BigDecimal.valueOf(1000), 6, RoundingMode.HALF_UP)))
+                        BigDecimal.valueOf(billables).divide(BigDecimal.valueOf(1000), 6, RoundingMode.HALF_UP)))
                 .setScale(2, RoundingMode.HALF_UP);
     }
 
@@ -374,7 +374,7 @@ class CarrierRateSyncServiceTest {
         // del panel quiere medir ahora, y no pasar nada sin decir por qué sería lo peor.
         synchronizer.refreshAllNow();
 
-        verify(rateService).invalida();
+        verify(rateService).invalidate();
     }
 
     @Test

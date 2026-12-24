@@ -113,7 +113,7 @@ public class PromotionService {
      */
     @Transactional(readOnly = true)
     public Discounted applyAutomatic(ProductEntity product, BigDecimal price, BigDecimal floor) {
-        List<PromotionEntity> live = automaticasVivas();
+        List<PromotionEntity> live = liveAutomatic();
         return applyBest(product, price, floor, live);
     }
 
@@ -157,7 +157,7 @@ public class PromotionService {
             return rejected(CouponMessage.COUPON_EXHAUSTED, p);
         }
         // Cupón nominativo: comprobarlo evita que se comparta y lo canjee cualquiera.
-        if (!p.getAudience().alcanza(RequestClient.esApp())) {
+        if (!p.getAudience().reaches(RequestClient.esApp())) {
             return rejected(RequestClient.esApp() ? CouponMessage.COUPON_NOT_FOR_APP : CouponMessage.COUPON_NOT_FOR_WEB,
                     p);
         }
@@ -225,7 +225,7 @@ public class PromotionService {
         }
         List<PromotionRedemptionEntity> redemptions = redemptionRepository.findByOrderId(orderId);
         for (PromotionRedemptionEntity redemption : redemptions) {
-            promotionRepository.devuelveUso(redemption.getPromotionId(), Instant.now());
+            promotionRepository.returnUse(redemption.getPromotionId(), Instant.now());
         }
         redemptionRepository.deleteAll(redemptions);
         return redemptions.size();
@@ -396,7 +396,7 @@ public class PromotionService {
             return Optional.empty();
         }
         Optional<PromotionEntity> found = promotionRepository.findById(promotionId)
-                .filter(p -> p.isLiveAt(Instant.now())).filter(p -> p.getAudience().alcanza(RequestClient.esApp()));
+                .filter(p -> p.isLiveAt(Instant.now())).filter(p -> p.getAudience().reaches(RequestClient.esApp()));
         // Promoción global: alcanza a TODO el catálogo, así que no hay nada que filtrar y se evita el
         // barrido en memoria. Devolver un predicado «siempre true» funcionaría, pero pagaría el scan.
         if (found.isEmpty() || found.get().getScope() == PromotionScope.ALL) {
@@ -457,7 +457,7 @@ public class PromotionService {
      * hace falta.
      */
     @SuppressWarnings("unchecked")
-    private List<PromotionEntity> automaticasVivas() {
+    private List<PromotionEntity> liveAutomatic() {
         return (List<PromotionEntity>) remember(MEMO_VIVAS, this::findLiveAutomatic);
     }
 
@@ -465,7 +465,7 @@ public class PromotionService {
         boolean app = RequestClient.esApp();
         // Con código es un cupón aunque su kind diga otra cosa: rebajaría el catálogo sin teclearlo.
         return promotionRepository.findLive(Instant.now()).stream()
-                .filter(p -> p.getCode() == null && p.getKind().isAutomatic() && p.getAudience().alcanza(app)).toList();
+                .filter(p -> p.getCode() == null && p.getKind().isAutomatic() && p.getAudience().reaches(app)).toList();
     }
 
     /** Los destinos de una promoción (productos o categorías), preguntados una vez por petición. */
@@ -499,24 +499,24 @@ public class PromotionService {
      * forma de avisar de que hay que refrescar, y la lista se queda vieja sin que nadie lo note. Aquí
      * no hay nada que invalidar: la petición siguiente vuelve a preguntar.
      */
-    private Object remember(String clave, Supplier<Object> calcula) {
+    private Object remember(String key, Supplier<Object> computation) {
         RequestAttributes request = RequestContextHolder.getRequestAttributes();
         if (request == null) {
             Map<String, Object> task = TASK_MEMORY.get();
             if (task == null) {
-                return calcula.get();
+                return computation.get();
             }
-            Object known = task.get(clave);
+            Object known = task.get(key);
             if (known == null) {
-                known = calcula.get();
-                task.put(clave, known);
+                known = computation.get();
+                task.put(key, known);
             }
             return known;
         }
-        Object stored = request.getAttribute(clave, RequestAttributes.SCOPE_REQUEST);
+        Object stored = request.getAttribute(key, RequestAttributes.SCOPE_REQUEST);
         if (stored == null) {
-            stored = calcula.get();
-            request.setAttribute(clave, stored, RequestAttributes.SCOPE_REQUEST);
+            stored = computation.get();
+            request.setAttribute(key, stored, RequestAttributes.SCOPE_REQUEST);
         }
         return stored;
     }

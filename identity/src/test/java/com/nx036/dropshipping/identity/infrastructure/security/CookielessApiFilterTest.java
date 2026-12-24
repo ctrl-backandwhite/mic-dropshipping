@@ -32,7 +32,7 @@ class CookielessApiFilterTest {
         return captor.getValue();
     }
 
-    private MockHttpServletRequest peticion(String uri, Cookie... cookies) {
+    private MockHttpServletRequest request(String uri, Cookie... cookies) {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", uri);
         request.setRequestURI(uri);
         // setCookies ya deriva por su cuenta la cabecera Cookie; añadirla a mano la duplicaría.
@@ -44,7 +44,7 @@ class CookielessApiFilterTest {
     @DisplayName("en la API la cookie de sesión no llega: ni en getCookies, ni en la cabecera, ni como id pedido")
     void hidesTheCookieOnTheApi() throws Exception {
         HttpServletRequest seen = through(
-                peticion("/api/catalog/products", new Cookie("SESSION", "abc"), new Cookie("XSRF-TOKEN", "xyz")));
+                request("/api/catalog/products", new Cookie("SESSION", "abc"), new Cookie("XSRF-TOKEN", "xyz")));
 
         assertThat(seen.getCookies()).extracting(Cookie::getName).containsExactly("XSRF-TOKEN");
         assertThat(seen.getHeader("Cookie")).isEqualTo("XSRF-TOKEN=xyz");
@@ -56,7 +56,7 @@ class CookielessApiFilterTest {
     @Test
     @DisplayName("si la sesión era la única cookie, no se manda una cabecera vacía")
     void noHeaderWhenOnlyTheSessionWasThere() throws Exception {
-        HttpServletRequest seen = through(peticion("/api/me", new Cookie("SESSION", "abc")));
+        HttpServletRequest seen = through(request("/api/me", new Cookie("SESSION", "abc")));
 
         assertThat(seen.getCookies()).isEmpty();
         assertThat(seen.getHeader("Cookie")).isNull();
@@ -66,7 +66,7 @@ class CookielessApiFilterTest {
     @Test
     @DisplayName("el acceso sí ve la sesión: ahí se cierra el enlace pendiente con Google")
     void loginKeepsTheSession() throws Exception {
-        HttpServletRequest seen = through(peticion(CookielessApiFilter.LOGIN, new Cookie("SESSION", "abc")));
+        HttpServletRequest seen = through(request(CookielessApiFilter.LOGIN, new Cookie("SESSION", "abc")));
 
         assertThat(seen.getCookies()).extracting(Cookie::getName).containsExactly("SESSION");
         assertThat(seen.getHeader("Cookie")).isEqualTo("SESSION=abc");
@@ -75,7 +75,7 @@ class CookielessApiFilterTest {
     @Test
     @DisplayName("fuera de la API no se toca nada: el flujo OAuth2 necesita su sesión")
     void outsideTheApiNothingIsTouched() throws Exception {
-        HttpServletRequest seen = through(peticion("/oauth2/authorization/google", new Cookie("SESSION", "abc")));
+        HttpServletRequest seen = through(request("/oauth2/authorization/google", new Cookie("SESSION", "abc")));
 
         assertThat(seen.getCookies()).extracting(Cookie::getName).containsExactly("SESSION");
     }

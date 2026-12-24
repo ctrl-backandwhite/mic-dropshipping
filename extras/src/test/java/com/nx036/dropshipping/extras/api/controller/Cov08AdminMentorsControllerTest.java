@@ -112,9 +112,9 @@ class Cov08AdminMentorsControllerTest {
         body.put("active", "false");
         userExists("mentor@nx.local", user("mentor@nx.local", "Marta"));
 
-        Map<String, Object> creado = controller.create(body).getBody();
+        Map<String, Object> created = controller.create(body).getBody();
 
-        assertThat(creado).containsEntry("expertise", List.of("SEO", "Ads"))
+        assertThat(created).containsEntry("expertise", List.of("SEO", "Ads"))
                 .containsEntry("languages", List.of("es", "en")).containsEntry("hourlyRateUsd", 49.99)
                 .containsEntry("active", false).containsEntry("name", "Marta");
     }

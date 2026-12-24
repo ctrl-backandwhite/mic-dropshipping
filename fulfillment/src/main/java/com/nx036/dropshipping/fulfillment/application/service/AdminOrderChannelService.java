@@ -26,7 +26,7 @@ import java.util.UUID;
  */
 @Service
 @RequiredArgsConstructor
-public class AdminOrderCanalService {
+public class AdminOrderChannelService {
 
     /**
      * El canal de un pedido tal como se le enseña al panel.
@@ -49,15 +49,15 @@ public class AdminOrderCanalService {
             String waybillNumber, String status, int weightGrams, int declaredValueCents, boolean matchesChannel) {
     }
 
-    private final ShipmentChannel canal;
+    private final ShipmentChannel channel;
     private final OrderShipmentRepository parcels;
     private final com.nx036.dropshipping.orders.infrastructure.persistence.repository.OrderShipmentItemRepository contents;
 
     /** El canal del pedido y si hoy podría salir por él. */
     public OrderChannel de(Order order) {
-        ShipmentChannel.Verification verificacion = canal.verifyOrder(order);
-        return new OrderChannel(canal.lineType(order), verificacion.admissible(), verificacion.reason(),
-                verificacion.detail());
+        ShipmentChannel.Verification verification = channel.verifyOrder(order);
+        return new OrderChannel(channel.lineType(order), verification.admissible(), verification.reason(),
+                verification.detail());
     }
 
     /** Los bultos emitidos del pedido, en orden, cada uno con su canal real. */
@@ -82,7 +82,7 @@ public class AdminOrderCanalService {
                 || (order.getTrackingNumber() != null && !order.getTrackingNumber().isBlank())) {
             return false;
         }
-        return !canal.verifyOrder(order).admissible();
+        return !channel.verifyOrder(order).admissible();
     }
 
     /** La clase del bulto según lo que lleva; nula si el pedido no es dividido o no se puede saber. */
@@ -90,9 +90,9 @@ public class AdminOrderCanalService {
         if (order.getShippingGroups() == null || order.getShippingGroups().isEmpty() || parcel.getId() == null) {
             return null;
         }
-        List<UUID> lineas = contents.findByShipmentId(parcel.getId()).stream()
+        List<UUID> lines = contents.findByShipmentId(parcel.getId()).stream()
                 .map(OrderShipmentItemEntity::getOrderItemId).toList();
-        return lineas.isEmpty() ? null : canal.classOfLines(order, lineas);
+        return lines.isEmpty() ? null : channel.classOfLines(order, lines);
     }
 
     /**
@@ -104,12 +104,11 @@ public class AdminOrderCanalService {
         if (parcel.getProductCode() == null) {
             return false;
         }
-        String emitido = parcel.getProductCode().trim();
+        String issued = parcel.getProductCode().trim();
         if (order.getShippingGroups() != null && !order.getShippingGroups().isEmpty()) {
             return order.getShippingGroups().stream().filter(g -> itemClass == null || g.itemClass() == itemClass)
-                    .anyMatch(g -> g.channelCode() != null && g.channelCode().trim().equalsIgnoreCase(emitido));
+                    .anyMatch(g -> g.channelCode() != null && g.channelCode().trim().equalsIgnoreCase(issued));
         }
-        return order.getShippingChannelCode() != null
-                && order.getShippingChannelCode().trim().equalsIgnoreCase(emitido);
+        return order.getShippingChannelCode() != null && order.getShippingChannelCode().trim().equalsIgnoreCase(issued);
     }
 }

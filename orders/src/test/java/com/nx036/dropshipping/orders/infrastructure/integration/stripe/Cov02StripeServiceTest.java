@@ -107,15 +107,15 @@ class Cov02StripeServiceTest {
 
     @Test
     void hostedCheckoutMarksTheChargeAsPlanAndReturnsTheSessionId() throws Exception {
-        Session sesion = mock(Session.class);
+        Session session = mock(Session.class);
         ArgumentCaptor<SessionCreateParams> captor = ArgumentCaptor.forClass(SessionCreateParams.class);
         try (MockedStatic<Session> s = mockStatic(Session.class)) {
-            s.when(() -> Session.create(any(SessionCreateParams.class))).thenReturn(sesion);
+            s.when(() -> Session.create(any(SessionCreateParams.class))).thenReturn(session);
 
             Session result = service.createCheckoutSession("cliente@nx.com", "price_1", "https://nx036.com/ok",
                     "https://nx036.com/ko");
 
-            assertThat(result).isSameAs(sesion);
+            assertThat(result).isSameAs(session);
             s.verify(() -> Session.create(captor.capture()));
             Map<String, Object> raw = captor.getValue().toMap();
             assertThat(raw).containsEntry("mode", "subscription").containsEntry("customer_email", "cliente@nx.com")
@@ -224,12 +224,12 @@ class Cov02StripeServiceTest {
     @Test
     void changingPlanReplacesTheExistingItemWithProration() throws Exception {
         // Añadir una línea nueva en vez de reemplazar la actual cobraría los dos planes a la vez.
-        SubscriptionItem linea = mock(SubscriptionItem.class);
-        when(linea.getId()).thenReturn("si_1");
-        SubscriptionItemCollection lineas = mock(SubscriptionItemCollection.class);
-        when(lineas.getData()).thenReturn(List.of(linea));
+        SubscriptionItem line = mock(SubscriptionItem.class);
+        when(line.getId()).thenReturn("si_1");
+        SubscriptionItemCollection lines = mock(SubscriptionItemCollection.class);
+        when(lines.getData()).thenReturn(List.of(line));
         Subscription actual = mock(Subscription.class);
-        when(actual.getItems()).thenReturn(lineas);
+        when(actual.getItems()).thenReturn(lines);
         Subscription updated = mock(Subscription.class);
         when(updated.getId()).thenReturn("sub_1");
         when(updated.getStatus()).thenReturn("active");
@@ -297,13 +297,13 @@ class Cov02StripeServiceTest {
         InvoiceLineItem.Period period = new InvoiceLineItem.Period();
         period.setStart(1000L);
         period.setEnd(2000L);
-        InvoiceLineItem linea = mock(InvoiceLineItem.class);
-        when(linea.getDescription()).thenReturn("Plan PRO — MONTHLY");
-        when(linea.getPeriod()).thenReturn(period);
-        InvoiceLineItemCollection lineas = mock(InvoiceLineItemCollection.class);
-        when(lineas.getData()).thenReturn(List.of(linea));
+        InvoiceLineItem line = mock(InvoiceLineItem.class);
+        when(line.getDescription()).thenReturn("Plan PRO — MONTHLY");
+        when(line.getPeriod()).thenReturn(period);
+        InvoiceLineItemCollection lines = mock(InvoiceLineItemCollection.class);
+        when(lines.getData()).thenReturn(List.of(line));
         Invoice invoice = mock(Invoice.class);
-        when(invoice.getLines()).thenReturn(lineas);
+        when(invoice.getLines()).thenReturn(lines);
         when(invoice.getSubtotal()).thenReturn(2000L);
         when(invoice.getTax()).thenReturn(420L);
         when(invoice.getCustomerName()).thenReturn("Ana");

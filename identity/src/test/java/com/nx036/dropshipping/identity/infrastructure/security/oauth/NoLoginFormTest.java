@@ -89,7 +89,7 @@ class NoLoginFormTest {
         }
 
         @Bean
-        ConsumedGoogleIdTokens consumidos() {
+        ConsumedGoogleIdTokens consumed() {
             return mock(ConsumedGoogleIdTokens.class);
         }
     }
@@ -108,7 +108,7 @@ class NoLoginFormTest {
     }
 
     @AfterAll
-    static void cierra() {
+    static void close() {
         context.close();
     }
 

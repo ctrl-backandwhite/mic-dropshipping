@@ -51,7 +51,7 @@ class YunExpressCustomsBlockTest {
     }
 
     /** Producto con todo lo obligatorio; cada test le quita justo el dato que quiere provocar. */
-    private ProductEntity producto() {
+    private ProductEntity product() {
         ProductEntity p = new ProductEntity();
         p.setId(productId);
         p.setHsCode("9102190000");
@@ -82,7 +82,7 @@ class YunExpressCustomsBlockTest {
     @Test
     @DisplayName("sin partida arancelaria no se llega a llamar al transportista")
     void withoutHsCodeTheCarrierIsNotCalled() {
-        ProductEntity p = producto();
+        ProductEntity p = product();
         p.setHsCode(null);
         Order order = orderOf(p);
 
@@ -94,7 +94,7 @@ class YunExpressCustomsBlockTest {
     @Test
     @DisplayName("el bloqueo es permanente: reintentarlo no hará aparecer el dato que falta")
     void theBlockIsPermanent() {
-        ProductEntity p = producto();
+        ProductEntity p = product();
         p.setHsCode(null);
         Order order = orderOf(p);
 
@@ -108,7 +108,7 @@ class YunExpressCustomsBlockTest {
     @DisplayName("el aviso enumera TODOS los datos que faltan, no solo el primero")
     void theNoticeListsAllTheMissingData() {
         // Corregirlos de uno en uno obligaría al administrador a relanzar el envío por cada campo.
-        ProductEntity p = producto();
+        ProductEntity p = product();
         p.setHsCode(null);
         p.setWeightGrams(null);
         Order order = orderOf(p);
@@ -121,7 +121,7 @@ class YunExpressCustomsBlockTest {
     @Test
     @DisplayName("una declaración completa no bloquea el envío")
     void aCompleteDeclarationDoesNotBlockTheShipment() {
-        Order order = orderOf(producto());
+        Order order = orderOf(product());
 
         assertThatCode(() -> service().requireCompleteCustoms(order)).doesNotThrowAnyException();
     }
@@ -131,7 +131,7 @@ class YunExpressCustomsBlockTest {
     void aShipmentToTheEuWithoutPidIsPermanentlyStopped() {
         // Qué se rompería: desde el 1-nov-2026 la aduana de la UE retiene los B2C de hasta 150 EUR sin PID,
         // con el pedido ya cobrado. Mejor cortar aquí y que el administrador lo vea.
-        ProductEntity p = producto();
+        ProductEntity p = product();
         p.setExternalId("0"); // identificador de relleno: el PID queda vacío
         Order order = orderOf(p);
 
@@ -145,7 +145,7 @@ class YunExpressCustomsBlockTest {
     @Test
     @DisplayName("fuera de la UE la falta de PID no bloquea el envío")
     void outsideTheEuPidsAreNotRequired() {
-        ProductEntity p = producto();
+        ProductEntity p = product();
         p.setExternalId("0");
         Order order = orderOf(p);
         order.setShippingCountry("CO");
@@ -156,7 +156,7 @@ class YunExpressCustomsBlockTest {
     @Test
     @DisplayName("un envío a la UE con PID completos pasa")
     void aShipmentToTheEuWithPidPasses() {
-        Order order = orderOf(producto());
+        Order order = orderOf(product());
 
         assertThatCode(() -> service().requireCompleteCustoms(order)).doesNotThrowAnyException();
     }

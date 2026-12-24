@@ -79,7 +79,7 @@ class Cov09CategoryRepositoryImplTest {
     }
 
     /** Entidad que acabó guardándose, para inspeccionar padre y traducciones. */
-    private CategoryEntity guardada() {
+    private CategoryEntity saved() {
         ArgumentCaptor<CategoryEntity> captor = ArgumentCaptor.forClass(CategoryEntity.class);
         verify(categoryJpaRepositoryAdapter).save(captor.capture());
         return captor.getValue();
@@ -91,7 +91,7 @@ class Cov09CategoryRepositoryImplTest {
     void aNewCategoryIsSavedOnAFreshEntity() {
         subject.save(model(null, null, Map.of("es", "Moda")));
 
-        assertThat(guardada().getId()).isNull();
+        assertThat(saved().getId()).isNull();
         verify(categoryJpaRepositoryAdapter, never()).findById(any());
     }
 
@@ -125,7 +125,7 @@ class Cov09CategoryRepositoryImplTest {
 
         subject.save(model(categoryId, null, Map.of()));
 
-        assertThat(guardada().getParent()).isNull();
+        assertThat(saved().getParent()).isNull();
     }
 
     @Test
@@ -136,7 +136,7 @@ class Cov09CategoryRepositoryImplTest {
 
         subject.save(model(categoryId, parentId, Map.of()));
 
-        assertThat(guardada().getParent()).isSameAs(padre);
+        assertThat(saved().getParent()).isSameAs(padre);
     }
 
     // ---------------------------------------------------------------- upsert de traducciones
@@ -150,7 +150,7 @@ class Cov09CategoryRepositoryImplTest {
 
         subject.save(model(categoryId, null, Map.of("es", "Nombre nuevo")));
 
-        assertThat(guardada().getTranslations()).hasSize(1).first().isSameAs(filaOriginal);
+        assertThat(saved().getTranslations()).hasSize(1).first().isSameAs(filaOriginal);
         assertThat(filaOriginal.getName()).isEqualTo("Nombre nuevo");
     }
 
@@ -162,9 +162,9 @@ class Cov09CategoryRepositoryImplTest {
 
         subject.save(model(categoryId, null, Map.of("ES", "Moda mujer")));
 
-        assertThat(guardada().getTranslations()).hasSize(1);
-        assertThat(guardada().getTranslations().get(0).getLanguage()).isEqualTo("es");
-        assertThat(guardada().getTranslations().get(0).getName()).isEqualTo("Moda mujer");
+        assertThat(saved().getTranslations()).hasSize(1);
+        assertThat(saved().getTranslations().get(0).getLanguage()).isEqualTo("es");
+        assertThat(saved().getTranslations().get(0).getName()).isEqualTo("Moda mujer");
     }
 
     @Test
@@ -174,8 +174,7 @@ class Cov09CategoryRepositoryImplTest {
 
         subject.save(model(categoryId, null, Map.of("es", "Moda")));
 
-        assertThat(guardada().getTranslations()).extracting(CategoryTranslationEntity::getLanguage)
-                .containsExactly("es");
+        assertThat(saved().getTranslations()).extracting(CategoryTranslationEntity::getLanguage).containsExactly("es");
     }
 
     @Test
@@ -188,10 +187,10 @@ class Cov09CategoryRepositoryImplTest {
 
         subject.save(model(categoryId, null, names));
 
-        assertThat(guardada().getTranslations()).extracting(CategoryTranslationEntity::getLanguage)
+        assertThat(saved().getTranslations()).extracting(CategoryTranslationEntity::getLanguage)
                 .containsExactlyInAnyOrder("es", "fr");
         // La fila nueva tiene que llevar su categoría o el insert se va sin category_id (columna NOT NULL).
-        assertThat(guardada().getTranslations()).allSatisfy(tr -> assertThat(tr.getCategory()).isNotNull());
+        assertThat(saved().getTranslations()).allSatisfy(tr -> assertThat(tr.getCategory()).isNotNull());
     }
 
     @Test
@@ -205,8 +204,7 @@ class Cov09CategoryRepositoryImplTest {
 
         subject.save(model(categoryId, null, names));
 
-        assertThat(guardada().getTranslations()).extracting(CategoryTranslationEntity::getLanguage)
-                .containsExactly("es");
+        assertThat(saved().getTranslations()).extracting(CategoryTranslationEntity::getLanguage).containsExactly("es");
     }
 
     @Test
@@ -218,7 +216,7 @@ class Cov09CategoryRepositoryImplTest {
 
         subject.save(model(categoryId, null, null));
 
-        assertThat(guardada().getTranslations()).isNotNull().isEmpty();
+        assertThat(saved().getTranslations()).isNotNull().isEmpty();
     }
 
     // ---------------------------------------------------------------- lecturas
@@ -283,7 +281,7 @@ class Cov09CategoryRepositoryImplTest {
 
         subject.update(model(categoryId, null, Map.of("es", "Moda")));
 
-        assertThat(guardada().getTranslations()).hasSize(1);
+        assertThat(saved().getTranslations()).hasSize(1);
     }
 
     @Test

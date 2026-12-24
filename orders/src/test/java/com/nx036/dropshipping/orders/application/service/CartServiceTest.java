@@ -241,13 +241,13 @@ class CartServiceTest {
     // ------------------------------------------------- vaciado de lo comprado al quedar el pedido PAGADO
 
     /** Pedido del {@code userId} de la clase con las líneas indicadas. */
-    private Order pedido(OrderItem... lineas) {
-        Order o = Order.builder().userId(userId).status(OrderStatus.PAID).items(Arrays.asList(lineas)).build();
+    private Order pedido(OrderItem... lines) {
+        Order o = Order.builder().userId(userId).status(OrderStatus.PAID).items(Arrays.asList(lines)).build();
         o.setId(UUID.randomUUID());
         return o;
     }
 
-    private static OrderItem linea(UUID product, UUID variant) {
+    private static OrderItem line(UUID product, UUID variant) {
         return OrderItem.builder().productId(product).variantId(variant).quantity(1).build();
     }
 
@@ -261,7 +261,7 @@ class CartServiceTest {
     void aPaidOrderRemovesOnlyItsLinesFromTheCart() {
         UUID otherProduct = UUID.randomUUID();
 
-        service.removePurchased(pedido(linea(productId, variantId), linea(otherProduct, null)));
+        service.removePurchased(pedido(line(productId, variantId), line(otherProduct, null)));
 
         verify(repo).deleteByUserIdAndProductIdAndVariantId(userId, productId, variantId);
         verify(repo).deleteByUserIdAndProductIdAndVariantId(userId, otherProduct, null);
@@ -276,12 +276,12 @@ class CartServiceTest {
     @Test
     @DisplayName("se borra por el usuario DEL PEDIDO, no por ningún otro")
     void itIsDeletedByTheOrdersUser() {
-        UUID duenoDelPedido = UUID.randomUUID();
-        Order o = Order.builder().userId(duenoDelPedido).items(List.of(linea(productId, variantId))).build();
+        UUID orderOwner = UUID.randomUUID();
+        Order o = Order.builder().userId(orderOwner).items(List.of(line(productId, variantId))).build();
 
         service.removePurchased(o);
 
-        verify(repo).deleteByUserIdAndProductIdAndVariantId(duenoDelPedido, productId, variantId);
+        verify(repo).deleteByUserIdAndProductIdAndVariantId(orderOwner, productId, variantId);
         verify(repo, never()).deleteByUserIdAndProductIdAndVariantId(eq(userId), any(), any());
     }
 
@@ -292,7 +292,7 @@ class CartServiceTest {
     @Test
     @DisplayName("repetir el vaciado del mismo pedido no falla (webhook duplicado)")
     void repeatingTheClearingOfTheSameOrderDoesNotFail() {
-        Order o = pedido(linea(productId, variantId));
+        Order o = pedido(line(productId, variantId));
 
         service.removePurchased(o);
         service.removePurchased(o);
@@ -309,10 +309,10 @@ class CartServiceTest {
     @DisplayName("sin pedido, sin dueño, sin líneas o con líneas rotas no se toca la cesta")
     void withoutOrderOwnerOrLinesTheCartIsNotTouched() {
         service.removePurchased(null);
-        service.removePurchased(Order.builder().items(List.of(linea(productId, variantId))).build());
+        service.removePurchased(Order.builder().items(List.of(line(productId, variantId))).build());
         service.removePurchased(Order.builder().userId(userId).items(null).build());
         service.removePurchased(Order.builder().userId(userId).items(List.of()).build());
-        service.removePurchased(pedido(linea(null, variantId)));
+        service.removePurchased(pedido(line(null, variantId)));
 
         verify(repo, never()).deleteByUserIdAndProductIdAndVariantId(any(), any(), any());
         verify(repo, never()).deleteByUserId(any());
@@ -348,7 +348,7 @@ class CartServiceTest {
     void aSavedLineWithoutPhotoIsServedWithTheProductPhoto() {
         when(repo.findByUserIdOrderByCreatedAtAscIdAsc(userId)).thenReturn(List.of(lineWithoutPhoto()));
         when(productImageRepository.findByProductIdInOrderByPositionAsc(List.of(productId)))
-                .thenReturn(List.of(imagen("GALLERY", 0, "https://img.nx036.com/a.jpg")));
+                .thenReturn(List.of(image("GALLERY", 0, "https://img.nx036.com/a.jpg")));
 
         List<CartItemDto> out = service.list(userId);
 
@@ -361,8 +361,8 @@ class CartServiceTest {
     void amongSeveralPhotosTheMainOneWinsNotTheFirst() {
         when(repo.findByUserIdOrderByCreatedAtAscIdAsc(userId)).thenReturn(List.of(lineWithoutPhoto()));
         when(productImageRepository.findByProductIdInOrderByPositionAsc(List.of(productId)))
-                .thenReturn(List.of(imagen("GALLERY", 0, "https://img.nx036.com/primera.jpg"),
-                        imagen("MAIN", 1, "https://img.nx036.com/principal.jpg")));
+                .thenReturn(List.of(image("GALLERY", 0, "https://img.nx036.com/primera.jpg"),
+                        image("MAIN", 1, "https://img.nx036.com/principal.jpg")));
 
         assertThat(service.list(userId).get(0).image()).isEqualTo("https://img.nx036.com/principal.jpg");
     }
@@ -376,7 +376,7 @@ class CartServiceTest {
     void theVideoIsNotUsedAsTheLinePhoto() {
         when(repo.findByUserIdOrderByCreatedAtAscIdAsc(userId)).thenReturn(List.of(lineWithoutPhoto()));
         when(productImageRepository.findByProductIdInOrderByPositionAsc(List.of(productId)))
-                .thenReturn(List.of(imagen("video", 0, "https://img.nx036.com/clip.mp4")));
+                .thenReturn(List.of(image("video", 0, "https://img.nx036.com/clip.mp4")));
 
         assertThat(service.list(userId).get(0).image()).isNull();
     }
@@ -388,7 +388,7 @@ class CartServiceTest {
     @Test
     @DisplayName("se prefiere la copia espejada a la dirección del proveedor")
     void theMirroredCopyIsPreferredOverTheSuppliers() {
-        ProductImageEntity withBoth = imagen("MAIN", 0, "https://img.nx036.com/espejada.jpg");
+        ProductImageEntity withBoth = image("MAIN", 0, "https://img.nx036.com/espejada.jpg");
         withBoth.setSourceUrl("https://cbu01.alicdn.com/original.jpg");
         when(repo.findByUserIdOrderByCreatedAtAscIdAsc(userId)).thenReturn(List.of(lineWithoutPhoto()));
         when(productImageRepository.findByProductIdInOrderByPositionAsc(List.of(productId)))
@@ -434,11 +434,11 @@ class CartServiceTest {
                 .build();
     }
 
-    private ProductImageEntity imagen(String role, int position, String cdnUrl) {
-        ProductEntity duenyo = ProductEntity.builder().slug("camisa-roja").build();
-        duenyo.setId(productId);
+    private ProductImageEntity image(String role, int position, String cdnUrl) {
+        ProductEntity owner = ProductEntity.builder().slug("camisa-roja").build();
+        owner.setId(productId);
         ProductImageEntity image = new ProductImageEntity();
-        image.setProduct(duenyo);
+        image.setProduct(owner);
         image.setRole(role);
         image.setPosition(position);
         image.setCdnUrl(cdnUrl);

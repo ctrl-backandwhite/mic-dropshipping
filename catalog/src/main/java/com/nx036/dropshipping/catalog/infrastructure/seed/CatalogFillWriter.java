@@ -7,7 +7,7 @@ import com.nx036.dropshipping.catalog.application.service.ProductSeoMetadata;
 import com.nx036.dropshipping.catalog.application.service.ProductSlug;
 import com.nx036.dropshipping.catalog.application.usecase.CatalogUseCase;
 import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
-import com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogoBusService;
+import com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogBusPublisher;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
@@ -41,7 +41,7 @@ public class CatalogFillWriter {
      * el NDJSON y el alta manual—, y antes ninguna de ellas avisaba al bus, de modo que lo corregido por
      * carga masiva en preproducción no volvía a llegar a producción.
      */
-    private final ObjectProvider<CatalogoBusService> busCatalogo;
+    private final ObjectProvider<CatalogBusPublisher> catalogBus;
 
     /** Título y descripción de un idioma: viajan juntos porque siempre se escriben en pareja. */
     public record LocalizedText(String title, String description) {
@@ -138,7 +138,7 @@ public class CatalogFillWriter {
         managed.setTrendScore(BigDecimal.valueOf(Math.round(score * 10000) / 10000.0));
 
         // Solo se deja la marca, en la MISMA transacción que el cambio; construye y publica el barrido.
-        if (busCatalogo.getIfAvailable() != null && (wasCertified || Boolean.TRUE.equals(managed.getVerified()))) {
+        if (catalogBus.getIfAvailable() != null && (wasCertified || Boolean.TRUE.equals(managed.getVerified()))) {
             managed.markForBusAnnouncement();
         }
         productRepository.save(managed);

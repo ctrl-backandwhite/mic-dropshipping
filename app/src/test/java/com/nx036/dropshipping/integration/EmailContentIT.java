@@ -73,15 +73,15 @@ class EmailContentIT extends EmailITSupport {
         assertThat(subjectOf(message)).isEqualTo(AuthEmailLabel.CONFIRM_SUBJECT.of("es"));
         assertThat(html).contains("Ana López").contains(AuthEmailLabel.ACTIVATION_CODE_INTRO.of("es"));
 
-        String codigo = extract(html, CODE_PATTERN);
-        assertThat(codigo).as("el correo debe traer el código de activación de 6 cifras").isNotBlank();
+        String codeText = extract(html, CODE_PATTERN);
+        assertThat(codeText).as("el correo debe traer el código de activación de 6 cifras").isNotBlank();
         // Sin enlace: llevaba a la web también a quien se había dado de alta en la app (17-dic-2026).
         assertThat(html).doesNotContain("/activate?code=");
 
         // En la base solo queda su hash; el código del correo, con el correo de la cuenta, la activa.
-        assertThat(activationCodeInDb(email)).isNotEqualTo(codigo);
+        assertThat(activationCodeInDb(email)).isNotEqualTo(codeText);
         client.post().uri(ACTIVATE).contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("email", email, "code", codigo)).exchange().expectStatus().isNoContent();
+                .bodyValue(Map.of("email", email, "code", codeText)).exchange().expectStatus().isNoContent();
         assertThat(isActive(email)).as("tras teclear el código la cuenta queda activa").isTrue();
     }
 
@@ -254,12 +254,12 @@ class EmailContentIT extends EmailITSupport {
         // reescribe ni se pierde por el camino.
         assertThat(emailsFor(email)).hasSize(2);
         assertThat(subjectOf(emailsFor(email).get(1))).isEqualTo(AuthEmailLabel.CONFIRM_SUBJECT.of("es"));
-        String codigo = extract(htmlBody(emailsFor(email).get(1)), CODE_PATTERN);
-        assertThat(extract(htmlBody(emailsFor(email).get(0)), CODE_PATTERN)).isEqualTo(codigo);
+        String codeText = extract(htmlBody(emailsFor(email).get(1)), CODE_PATTERN);
+        assertThat(extract(htmlBody(emailsFor(email).get(0)), CODE_PATTERN)).isEqualTo(codeText);
         assertThat(emailStatus(email)).isEqualTo("SENT");
         // Y el código que por fin llega es el de la cuenta: con él se activa.
         client.post().uri(ACTIVATE).contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("email", email, "code", codigo)).exchange().expectStatus().isNoContent();
+                .bodyValue(Map.of("email", email, "code", codeText)).exchange().expectStatus().isNoContent();
         assertThat(isActive(email)).isTrue();
     }
 

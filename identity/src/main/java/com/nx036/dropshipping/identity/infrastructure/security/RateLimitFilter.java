@@ -129,7 +129,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     /** Cubos en memoria de ESTA réplica: con tope y caducidad, para que nadie los haga crecer sin fin. */
     private final InMemoryBuckets buckets = new InMemoryBuckets();
-    private final Supplier<JwtDecoder> decodificador;
+    private final Supplier<JwtDecoder> tokenDecoder;
     private final CdnGeolocation cdn;
 
     /**
@@ -138,13 +138,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
      * pide tarde: el filtro nace con el contenedor de servlets, antes que las claves de firma.
      */
     @Autowired
-    public RateLimitFilter(BucketFactory bucketFactory, ObjectProvider<JwtDecoder> decodificador, CdnGeolocation cdn) {
-        this(bucketFactory, (Supplier<JwtDecoder>) decodificador::getIfAvailable, cdn);
+    public RateLimitFilter(BucketFactory bucketFactory, ObjectProvider<JwtDecoder> tokenDecoder, CdnGeolocation cdn) {
+        this(bucketFactory, (Supplier<JwtDecoder>) tokenDecoder::getIfAvailable, cdn);
     }
 
-    RateLimitFilter(BucketFactory bucketFactory, Supplier<JwtDecoder> decodificador, CdnGeolocation cdn) {
+    RateLimitFilter(BucketFactory bucketFactory, Supplier<JwtDecoder> tokenDecoder, CdnGeolocation cdn) {
         this.bucketFactory = bucketFactory;
-        this.decodificador = decodificador;
+        this.tokenDecoder = tokenDecoder;
         this.cdn = cdn;
     }
 
@@ -163,7 +163,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String path = RequestPath.de(req);
 
         // Freno BARATO y previo al cuerpo de la publicación de reseñas; luego sigue el flujo normal.
-        if (esPublicacionDeResena(req, path) && !applyReviewPreThrottle(req, res)) {
+        if (isReviewSubmission(req, path) && !applyReviewPreThrottle(req, res)) {
             return;
         }
 
@@ -242,7 +242,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
     }
 
-    private static boolean esPublicacionDeResena(HttpServletRequest req, String path) {
+    private static boolean isReviewSubmission(HttpServletRequest req, String path) {
         return "POST".equalsIgnoreCase(req.getMethod()) && RESENA_POST.matcher(path).matches();
     }
 
@@ -462,7 +462,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private Optional<VerifiedToken> verifiedToken(HttpServletRequest req) {
         String auth = req.getHeader("Authorization");
-        JwtDecoder decoder = decodificador.get();
+        JwtDecoder decoder = tokenDecoder.get();
         if (auth == null || !auth.startsWith("Bearer ") || decoder == null) {
             return Optional.empty();
         }
@@ -537,7 +537,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
      * al siguiente y aparecían 429 donde el caso medía 401/403.
      */
     public void reset() {
-        buckets.vacia();
+        buckets.clear();
         if (bucketFactory != null) {
             bucketFactory.clear();
         }

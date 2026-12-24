@@ -32,26 +32,26 @@ public class Reauthentication {
     private final UserUseCase userUseCase;
     private final DeviceSessionService devices;
 
-    public void exigeContrasena(UUID userId, String contrasena) {
+    public void requirePassword(UUID userId, String password) {
         UserEntity user = withoutLock(userId);
-        if (!passwordEncoder.matches(contrasena, user.getPasswordHash())) {
+        if (!passwordEncoder.matches(password, user.getPasswordHash())) {
             throw failure(user, ErrorCode.INVALID_PASSWORD);
         }
     }
 
     /** La contraseña, o haberse identificado en este dispositivo hace un momento (las cuentas de Google). */
-    public void requirePasswordOrRecentSession(UUID userId, String contrasena, UUID device) {
-        if (contrasena != null && !contrasena.isBlank()) {
-            exigeContrasena(userId, contrasena);
-        } else if (device == null || !devices.recienIdentificado(userId, device, RECIEN)) {
+    public void requirePasswordOrRecentSession(UUID userId, String password, UUID device) {
+        if (password != null && !password.isBlank()) {
+            requirePassword(userId, password);
+        } else if (device == null || !devices.justIdentified(userId, device, RECIEN)) {
             throw error(ErrorCode.REAUTH_REQUIRED);
         }
     }
 
     /** La contraseña o el código actual de la aplicación de verificación. */
-    public void exigeContrasenaUOtp(UUID userId, String contrasena, String otp, BooleanSupplier otpValid) {
-        if (contrasena != null && !contrasena.isBlank()) {
-            exigeContrasena(userId, contrasena);
+    public void requirePasswordOrOtp(UUID userId, String password, String otp, BooleanSupplier otpValid) {
+        if (password != null && !password.isBlank()) {
+            requirePassword(userId, password);
             return;
         }
         if (otp == null || otp.isBlank()) {
@@ -72,12 +72,12 @@ public class Reauthentication {
         return user;
     }
 
-    private BusinessException failure(UserEntity user, ErrorCode codigo) {
+    private BusinessException failure(UserEntity user, ErrorCode codeText) {
         userUseCase.recordFailedLogin(user.getEmail());
-        return error(codigo);
+        return error(codeText);
     }
 
-    private static BusinessException error(ErrorCode codigo) {
-        return new BusinessException(codigo);
+    private static BusinessException error(ErrorCode codeText) {
+        return new BusinessException(codeText);
     }
 }

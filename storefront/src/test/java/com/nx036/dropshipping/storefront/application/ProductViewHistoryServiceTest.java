@@ -185,15 +185,15 @@ class ProductViewHistoryServiceTest {
 
         assertThat(service.purgeExpired()).isEqualTo(7);
 
-        ArgumentCaptor<Instant> limite = ArgumentCaptor.forClass(Instant.class);
-        verify(viewRepository).deleteByViewedAtBefore(limite.capture());
-        Duration retention = Duration.between(limite.getValue(), now);
+        ArgumentCaptor<Instant> limit = ArgumentCaptor.forClass(Instant.class);
+        verify(viewRepository).deleteByViewedAtBefore(limit.capture());
+        Duration retention = Duration.between(limit.getValue(), now);
         assertThat(retention).isBetween(Duration.ofDays(90).minusMinutes(1), Duration.ofDays(90).plusMinutes(1));
     }
 
     /** Un precio ya resuelto, con lo único que el historial necesita: importe, moneda y su formato. */
-    private static PricedAmount priceOf(String amount, String currency, String formateado) {
-        return new PricedAmount(null, null, new BigDecimal(amount), currency, "€", formateado, null, null, null, null,
+    private static PricedAmount priceOf(String amount, String currency, String formatted) {
+        return new PricedAmount(null, null, new BigDecimal(amount), currency, "€", formatted, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 

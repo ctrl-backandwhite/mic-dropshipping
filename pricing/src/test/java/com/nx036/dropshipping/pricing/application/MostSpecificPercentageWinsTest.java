@@ -70,7 +70,7 @@ class MostSpecificPercentageWinsTest {
     @DisplayName("el porcentaje del tramo sustituye al del producto, no se suma")
     void theTierOneReplacesTheProductOne() {
         ProductEntity p = flipFlops();
-        List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, "100", null), tramo(p, 300, "100", "200"));
+        List<ProductPriceTierEntity> ladder = List.of(tier(p, 1, "100", null), tier(p, 300, "100", "200"));
 
         PricedAmount one = pricingService.priceFor(p, p.getVariants().get(0), 1, ladder);
         PricedAmount threeHundred = pricingService.priceFor(p, p.getVariants().get(0), 300, ladder);
@@ -91,7 +91,7 @@ class MostSpecificPercentageWinsTest {
     @DisplayName("un porcentaje menor en el tramo abarata, no encarece")
     void aLowerPercentageMakesItCheaper() {
         ProductEntity p = flipFlops();
-        List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, "100", null), tramo(p, 300, "100", "200"));
+        List<ProductPriceTierEntity> ladder = List.of(tier(p, 1, "100", null), tier(p, 300, "100", "200"));
 
         BigDecimal one = pricingService.priceFor(p, p.getVariants().get(0), 1, ladder).displayAmount();
         BigDecimal many = pricingService.priceFor(p, p.getVariants().get(0), 300, ladder).displayAmount();
@@ -105,7 +105,7 @@ class MostSpecificPercentageWinsTest {
     void theProductSurchargeIsNotAdded() {
         ProductEntity p = flipFlops();
         p.setSurchargePct(new BigDecimal("50"));
-        List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, "100", null), tramo(p, 300, "100", "200"));
+        List<ProductPriceTierEntity> ladder = List.of(tier(p, 1, "100", null), tier(p, 300, "100", "200"));
 
         PricedAmount threeHundred = pricingService.priceFor(p, p.getVariants().get(0), 300, ladder);
 
@@ -125,7 +125,7 @@ class MostSpecificPercentageWinsTest {
     void withoutOwnPercentageItInherits() {
         ProductEntity p = flipFlops();
         p.setSurchargePct(new BigDecimal("50"));
-        List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, "100", null), tramo(p, 300, "80", null));
+        List<ProductPriceTierEntity> ladder = List.of(tier(p, 1, "100", null), tier(p, 300, "80", null));
 
         PricedAmount threeHundred = pricingService.priceFor(p, p.getVariants().get(0), 300, ladder);
 
@@ -139,7 +139,7 @@ class MostSpecificPercentageWinsTest {
     void aZeroInTheTierCancels() {
         ProductEntity p = flipFlops();
         p.setSurchargePct(new BigDecimal("50"));
-        List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, "100", null), tramo(p, 300, "100", "0"));
+        List<ProductPriceTierEntity> ladder = List.of(tier(p, 1, "100", null), tier(p, 300, "100", "0"));
 
         PricedAmount threeHundred = pricingService.priceFor(p, p.getVariants().get(0), 300, ladder);
 
@@ -158,7 +158,7 @@ class MostSpecificPercentageWinsTest {
         return p;
     }
 
-    private static ProductPriceTierEntity tramo(ProductEntity p, int minQty, String unitPrice, String pct) {
+    private static ProductPriceTierEntity tier(ProductEntity p, int minQty, String unitPrice, String pct) {
         return ProductPriceTierEntity.builder().product(p).minQty(minQty).unitPrice(new BigDecimal(unitPrice))
                 .surchargePct(pct != null ? new BigDecimal(pct) : null).build();
     }

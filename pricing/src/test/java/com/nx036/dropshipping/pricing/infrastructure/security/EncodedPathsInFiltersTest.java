@@ -35,7 +35,7 @@ import static org.mockito.Mockito.when;
  */
 class EncodedPathsInFiltersTest {
 
-    private static MockHttpServletRequest peticion(String method, String uri) {
+    private static MockHttpServletRequest request(String method, String uri) {
         MockHttpServletRequest req = new MockHttpServletRequest(method, uri);
         req.setRequestURI(uri);
         return req;
@@ -52,11 +52,11 @@ class EncodedPathsInFiltersTest {
         RateLimitFilter filter = new RateLimitFilter();
         FilterChain chain = mock(FilterChain.class);
         for (int i = 0; i < 10; i++) {
-            filter.doFilter(peticion("POST", "/api/auth/login"), new MockHttpServletResponse(), chain);
+            filter.doFilter(request("POST", "/api/auth/login"), new MockHttpServletResponse(), chain);
         }
         MockHttpServletResponse res = new MockHttpServletResponse();
 
-        filter.doFilter(peticion("POST", "/api/auth/%6cogin"), res, chain);
+        filter.doFilter(request("POST", "/api/auth/%6cogin"), res, chain);
 
         assertThat(res.getStatus()).isEqualTo(429);
     }
@@ -66,7 +66,7 @@ class EncodedPathsInFiltersTest {
     void partnerRevocation() throws Exception {
         JwtRevocationService revocation = mock(JwtRevocationService.class);
         when(revocation.isStillValid(any(), anyLong())).thenReturn(false);
-        MockHttpServletRequest req = peticion("GET", "/api/v1/%70artner/orders");
+        MockHttpServletRequest req = request("GET", "/api/v1/%70artner/orders");
         req.addHeader("Authorization", bearer("socio"));
         MockHttpServletResponse res = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
@@ -82,7 +82,7 @@ class EncodedPathsInFiltersTest {
     void userRevocation() throws Exception {
         JwtRevocationService revocation = mock(JwtRevocationService.class);
         when(revocation.isStillValid(any(), anyLong())).thenReturn(false);
-        MockHttpServletRequest req = peticion("GET", "/api/%6De/orders");
+        MockHttpServletRequest req = request("GET", "/api/%6De/orders");
         req.addHeader("Authorization", bearer("usuario"));
         MockHttpServletResponse res = new MockHttpServletResponse();
 
@@ -96,7 +96,7 @@ class EncodedPathsInFiltersTest {
     void priceChannel() throws Exception {
         AtomicReference<PriceRuleChannel> seen = new AtomicReference<>();
 
-        new PricingChannelFilter().doFilter(peticion("GET", "/api/v1/%70artner/catalog"), new MockHttpServletResponse(),
+        new PricingChannelFilter().doFilter(request("GET", "/api/v1/%70artner/catalog"), new MockHttpServletResponse(),
                 (req, res) -> seen.set(PricingChannelHolder.get()));
 
         assertThat(seen.get()).isEqualTo(PriceRuleChannel.INTEGRATION);
@@ -105,7 +105,7 @@ class EncodedPathsInFiltersTest {
     @Test
     @DisplayName("la API externa codificada sigue cerrada al navegador")
     void serverToServerOnly() throws Exception {
-        MockHttpServletRequest req = peticion("GET", "/api/%761/partner/orders");
+        MockHttpServletRequest req = request("GET", "/api/%761/partner/orders");
         req.addHeader("Origin", "https://otra.example");
         MockHttpServletResponse res = new MockHttpServletResponse();
 

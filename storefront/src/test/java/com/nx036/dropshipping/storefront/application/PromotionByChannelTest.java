@@ -67,7 +67,7 @@ class PromotionByChannelTest {
                 .createdAt(Instant.now()).build();
     }
 
-    private static ProductEntity producto() {
+    private static ProductEntity product() {
         ProductEntity p = new ProductEntity();
         p.setId(UUID.randomUUID());
         return p;
@@ -76,7 +76,7 @@ class PromotionByChannelTest {
     private Discounted priceOn(String client, PromotionAudience audience) {
         PaymentClientHolder.set(client);
         when(promotionRepository.findLive(any())).thenReturn(List.of(discount("Solo un canal", audience)));
-        return service().applyAutomatic(producto(), PRICE, null);
+        return service().applyAutomatic(product(), PRICE, null);
     }
 
     @Test
@@ -161,10 +161,10 @@ class PromotionByChannelTest {
     @Test
     @DisplayName("el filtro de «ver los productos» de una rebaja de otro canal no existe para este cliente")
     void filterOfAnotherChannel() {
-        PromotionEntity deLaApp = discount("Solo app", PromotionAudience.APP);
-        deLaApp.setScope(PromotionScope.PRODUCT);
-        when(promotionRepository.findById(deLaApp.getId())).thenReturn(Optional.of(deLaApp));
+        PromotionEntity fromApp = discount("Solo app", PromotionAudience.APP);
+        fromApp.setScope(PromotionScope.PRODUCT);
+        when(promotionRepository.findById(fromApp.getId())).thenReturn(Optional.of(fromApp));
 
-        assertThat(service().reachFilter(deLaApp.getId())).isEmpty();
+        assertThat(service().reachFilter(fromApp.getId())).isEmpty();
     }
 }

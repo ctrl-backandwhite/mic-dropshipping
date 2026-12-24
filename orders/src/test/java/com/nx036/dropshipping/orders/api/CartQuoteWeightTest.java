@@ -46,7 +46,7 @@ import static org.mockito.Mockito.when;
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
-class CartQuotePesoTest {
+class CartQuoteWeightTest {
 
     private static final UUID PRODUCT = UUID.randomUUID();
     private static final UUID VARIANT = UUID.randomUUID();
@@ -81,7 +81,7 @@ class CartQuotePesoTest {
 
     @Test
     void weightIsTheVariantNETTimesTheQuantity() {
-        catalogWith(producto(500, variant(320)));
+        catalogWith(product(500, variant(320)));
 
         CartQuoteOut q = controller.cartQuote(List.of(new CartQuoteItemIn(PRODUCT, VARIANT, 3)));
 
@@ -93,7 +93,7 @@ class CartQuotePesoTest {
     @Test
     void withoutVariantWeightThePRODUCTWeightIsUsed() {
         // Sigue siendo un peso declarado en 1688, solo que de la ficha y no del SKU. Es dato real.
-        catalogWith(producto(500, variant(null)));
+        catalogWith(product(500, variant(null)));
 
         CartQuoteOut q = controller.cartQuote(List.of(new CartQuoteItemIn(PRODUCT, VARIANT, 2)));
 
@@ -104,7 +104,7 @@ class CartQuotePesoTest {
     @Test
     void withNEITHERWeightTheLineSaysSoAndTheTOTALIsIncomplete() {
         // El caso que hay que hacer visible: nada de 500 g de respaldo, nada de sumar en silencio.
-        catalogWith(producto(null, variant(null)));
+        catalogWith(product(null, variant(null)));
 
         CartQuoteOut q = controller.cartQuote(List.of(new CartQuoteItemIn(PRODUCT, VARIANT, 2)));
 
@@ -118,7 +118,7 @@ class CartQuotePesoTest {
         // Un carrito mixto: lo que se sabe se suma, lo que no se declara como incompleto. Así el «desde
         // 640 g» de la pantalla es cierto y el comprador ve que hay un dato pendiente.
         UUID other = UUID.randomUUID();
-        ProductEntity withWeight = producto(null, variant(320));
+        ProductEntity withWeight = product(null, variant(320));
         ProductEntity withoutWeight = ProductEntity.builder().weightGrams(null).variants(List.of()).build();
         withoutWeight.setId(other);
         when(productRepository.findById(PRODUCT)).thenReturn(Optional.of(withWeight));
@@ -135,7 +135,7 @@ class CartQuotePesoTest {
     void aZEROWeightCountsAsMissing() {
         // En la base el «sin peso» es NULL, pero un cero colado por una carga vieja no puede pasar por
         // peso real: un artículo no pesa cero gramos.
-        catalogWith(producto(0, variant(0)));
+        catalogWith(product(0, variant(0)));
 
         CartQuoteOut q = controller.cartQuote(List.of(new CartQuoteItemIn(PRODUCT, VARIANT, 1)));
 
@@ -161,7 +161,7 @@ class CartQuotePesoTest {
         return v;
     }
 
-    private static ProductEntity producto(Integer netWeight, ProductVariantEntity v) {
+    private static ProductEntity product(Integer netWeight, ProductVariantEntity v) {
         ProductEntity p = ProductEntity.builder().weightGrams(netWeight).variants(List.of(v)).build();
         p.setId(PRODUCT);
         return p;

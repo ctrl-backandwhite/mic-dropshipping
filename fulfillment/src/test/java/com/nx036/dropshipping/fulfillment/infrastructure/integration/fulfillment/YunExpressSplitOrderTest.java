@@ -117,9 +117,9 @@ class YunExpressSplitOrderTest {
                 TaxMode.DDP, 4500, false, OverThresholdPolicy.ALLOW, 0, false, "", true, "V1"));
         when(client.post(eq(PATH_SUBSCRIBE), any(Object.class))).thenReturn(ok("{\"success\":true}"));
         // Las dos líneas llevan 2 kg por bulto y dividen el volumen entre 8000, como en el contrato.
-        for (String canal : List.of("THPHR", "THZXR")) {
-            when(channelLimits.resolve(eq(YUN_NAME), eq(canal), anyString())).thenReturn(new ChannelLimit(canal, "ES",
-                    2000, 8000, 0, 0, 0, 0, false, CarrierChannelLimitService.Origen.CANAL));
+        for (String channel : List.of("THPHR", "THZXR")) {
+            when(channelLimits.resolve(eq(YUN_NAME), eq(channel), anyString())).thenReturn(new ChannelLimit(channel,
+                    "ES", 2000, 8000, 0, 0, 0, 0, false, CarrierChannelLimitService.Origen.CANAL));
         }
     }
 
@@ -131,17 +131,17 @@ class YunExpressSplitOrderTest {
         }
     }
 
-    private OrderItem linea(String hs, String bateria, int grams, int largo, int width, int alto, int quantity,
-            int centavos) {
+    private OrderItem line(String hs, String battery, int grams, int largo, int width, int alto, int quantity,
+            int cents) {
         UUID id = UUID.randomUUID();
         ProductEntity product = ProductEntity.builder().externalId("1000019252366").source("1688").hsCode(hs)
-                .batteryType(bateria).weightGrams(grams).lengthMm(largo).widthMm(width).heightMm(alto).build();
+                .batteryType(battery).weightGrams(grams).lengthMm(largo).widthMm(width).heightMm(alto).build();
         product.setId(id);
         when(productRepository.findById(id)).thenReturn(Optional.of(product));
         OrderItem item = new OrderItem();
         item.setProductId(id);
         item.setQuantity(quantity);
-        item.setUnitPriceCents(centavos);
+        item.setUnitPriceCents(cents);
         item.setTitleSnapshot("Item " + hs);
         item.setProductTitleZh("商品");
         item.setSkuSnapshot("SKU-" + hs);
@@ -161,8 +161,8 @@ class YunExpressSplitOrderTest {
         order.setShippingLine1("Calle Mayor 1");
         order.setShippingCity("Zaragoza");
         order.setShippingPostalCode("50001");
-        order.setItems(new ArrayList<>(List.of(linea("420222", "NONE", 350, 280, 200, 110, 2, 3000),
-                linea("910211", "LITHIUM_BUTTON", 60, 120, 100, 80, 2, 1500))));
+        order.setItems(new ArrayList<>(List.of(line("420222", "NONE", 350, 280, 200, 110, 2, 3000),
+                line("910211", "LITHIUM_BUTTON", 60, 120, 100, 80, 2, 1500))));
         order.setShippingGroups(new ArrayList<>(
                 List.of(new OrderShippingGroup(ParcelClass.GENERAL, YUN_NAME, "THPHR", "Global general", 600),
                         new OrderShippingGroup(ParcelClass.BATERIA, YUN_NAME, "THZXR", "Global battery", 990))));
@@ -221,7 +221,7 @@ class YunExpressSplitOrderTest {
         assertThat(captor.getAllValues()).extracting(p -> ((YunExpressRequests.CreateShipment) p).productCode())
                 .containsExactly("THPHR", "THZXR");
         // Cada bulto se verifica contra el canal de SU clase, no contra el del pedido.
-        verify(shipmentChannel).exige(eq(order), eq(YUN_NAME), any(ParcelSplitter.Bin.class), eq("THPHR"));
-        verify(shipmentChannel).exige(eq(order), eq(YUN_NAME), any(ParcelSplitter.Bin.class), eq("THZXR"));
+        verify(shipmentChannel).require(eq(order), eq(YUN_NAME), any(ParcelSplitter.Bin.class), eq("THPHR"));
+        verify(shipmentChannel).require(eq(order), eq(YUN_NAME), any(ParcelSplitter.Bin.class), eq("THZXR"));
     }
 }

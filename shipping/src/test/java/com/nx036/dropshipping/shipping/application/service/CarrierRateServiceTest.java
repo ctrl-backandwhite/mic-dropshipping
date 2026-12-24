@@ -35,11 +35,11 @@ class CarrierRateServiceTest {
     private CarrierRateService service;
 
     /** La tarifa real de España el 16-oct-2026. */
-    private static CarrierRateEntity tarifa(String canal, double record, double pricePerKg, int minGrams) {
-        CarrierRateEntity t = CarrierRateEntity.builder().carrier(YUN_NAME).channelCode(canal).countryCode("ES")
+    private static CarrierRateEntity rate(String channel, double record, double pricePerKg, int minGrams) {
+        CarrierRateEntity t = CarrierRateEntity.builder().carrier(YUN_NAME).channelCode(channel).countryCode("ES")
                 .upToGrams(2_000).registrationRmb(BigDecimal.valueOf(record))
                 .pricePerKgRmb(BigDecimal.valueOf(pricePerKg)).minGrams(minGrams).deviationRmb(BigDecimal.ZERO)
-                .minDays(4).maxDays(14).channelName(canal).active(true).build();
+                .minDays(4).maxDays(14).channelName(channel).active(true).build();
         t.setMeasuredAt(Instant.now());
         return t;
     }
@@ -47,8 +47,8 @@ class CarrierRateServiceTest {
     @BeforeEach
     void prepareTheSpainRate() {
         repository = mock(CarrierRateRepository.class);
-        when(repository.findByActiveTrue()).thenReturn(List.of(tarifa("FZZXR", 18, 69, 0), tarifa("THPHR", 18, 74, 0),
-                tarifa("THZXR", 18, 99, 0), tarifa("ZBZXRPH", 23, 110, 100), tarifa("DHZXRPH", 62, 115, 100)));
+        when(repository.findByActiveTrue()).thenReturn(List.of(rate("FZZXR", 18, 69, 0), rate("THPHR", 18, 74, 0),
+                rate("THZXR", 18, 99, 0), rate("ZBZXRPH", 23, 110, 100), rate("DHZXRPH", 62, 115, 100)));
         service = new CarrierRateService(repository);
     }
 
@@ -63,8 +63,8 @@ class CarrierRateServiceTest {
             // Y el caso que destapó todo: el par de zapatillas, 936 g por la línea de ropa.
             "FZZXR,  936, 82.58",})
     @DisplayName("el importe reproduce al céntimo lo que cotiza el transportista")
-    void reproducesTheRealRate(String canal, int grams, String expected) {
-        assertThat(service.freightRmb(YUN_NAME, canal, "ES", grams)).contains(new BigDecimal(expected));
+    void reproducesTheRealRate(String channel, int grams, String expected) {
+        assertThat(service.freightRmb(YUN_NAME, channel, "ES", grams)).contains(new BigDecimal(expected));
     }
 
     @ParameterizedTest(name = "ZBZXRPH a {0} g sigue costando 34,00")
@@ -84,7 +84,7 @@ class CarrierRateServiceTest {
 
     @Test
     @DisplayName("un bulto de peso cero se cobra como uno de un gramo, no como gratis")
-    void elPesoCeroNoEsGratis() {
+    void zeroWeightIsNotFree() {
         assertThat(service.freightRmb(YUN_NAME, "FZZXR", "ES", 0)).contains(new BigDecimal("18.07"));
     }
 
@@ -101,8 +101,8 @@ class CarrierRateServiceTest {
     @ParameterizedTest(name = "canal o país en blanco: [{0}] [{1}]")
     @CsvSource(value = {"'',ES", "FZZXR,''", "NULO,ES", "FZZXR,NULO"}, nullValues = "NULO")
     @DisplayName("sin canal o sin país no hay tarifa, y no se revienta")
-    void emptyChannelOrCountry(String canal, String pais) {
-        assertThat(service.freightRmb(YUN_NAME, canal, pais, 500)).isEmpty();
+    void emptyChannelOrCountry(String channel, String country) {
+        assertThat(service.freightRmb(YUN_NAME, channel, country, 500)).isEmpty();
     }
 
     @Test
@@ -116,7 +116,7 @@ class CarrierRateServiceTest {
     void aDownDatabaseDoesNotBreakTheQuote() {
         service.freightRmb(YUN_NAME, "FZZXR", "ES", 500); // llena la caché
         when(repository.findByActiveTrue()).thenThrow(new IllegalStateException("base caída"));
-        service.invalida();
+        service.invalidate();
 
         assertThat(service.freightRmb(YUN_NAME, "FZZXR", "ES", 500))
                 .as("una tarifa de hace un rato vale mucho más que ninguna").isEmpty();
@@ -127,7 +127,7 @@ class CarrierRateServiceTest {
     @Test
     @DisplayName("una tarifa sin refrescar en diez horas se denuncia como vieja")
     void reportsStaleRates() {
-        CarrierRateEntity stale = tarifa("FZZXR", 18, 69, 0);
+        CarrierRateEntity stale = rate("FZZXR", 18, 69, 0);
         stale.setMeasuredAt(Instant.now().minus(11, ChronoUnit.HOURS));
         when(repository.findByActiveTrue()).thenReturn(List.of(stale));
 
@@ -146,7 +146,7 @@ class CarrierRateServiceTest {
         // El caso real: el cron corría cada tres horas y la tabla decía que llevaba dos días sin
         // refrescarse. `updatedAt` solo cambia cuando cambia un campo, y Hibernate no emite UPDATE
         // si la medición sale idéntica — así que miles de filas recién medidas salían caducadas.
-        CarrierRateEntity recent = tarifa("FZZXR", 18, 69, 0);
+        CarrierRateEntity recent = rate("FZZXR", 18, 69, 0);
         recent.setUpdatedAt(Instant.now().minus(48, ChronoUnit.HOURS));
         recent.setMeasuredAt(Instant.now());
         when(repository.findByActiveTrue()).thenReturn(List.of(recent));
@@ -157,7 +157,7 @@ class CarrierRateServiceTest {
     @Test
     @DisplayName("una tarifa sin fecha cuenta como vieja: no se sabe de cuándo es")
     void withoutDateItCountsAsStale() {
-        CarrierRateEntity noDate = tarifa("FZZXR", 18, 69, 0);
+        CarrierRateEntity noDate = rate("FZZXR", 18, 69, 0);
         noDate.setMeasuredAt(null);
         when(repository.findByActiveTrue()).thenReturn(List.of(noDate));
 
@@ -189,14 +189,14 @@ class CarrierRateServiceTest {
         // filas: confundirlos ofrecería el mismo envío dieciséis veces en el checkout.
         List<CarrierRateEntity> tiers = new ArrayList<>();
         for (int until : new int[]{10, 50, 100, 200, 500, 1_000, 2_000}) {
-            CarrierRateEntity t = tarifa("FZZXR", 18, 69, 0);
+            CarrierRateEntity t = rate("FZZXR", 18, 69, 0);
             t.setUpToGrams(until);
             tiers.add(t);
         }
         when(repository.findByActiveTrue()).thenReturn(tiers);
-        service.invalida();
+        service.invalidate();
 
-        assertThat(service.canalesDe(YUN_NAME, "ES")).containsExactly("FZZXR");
+        assertThat(service.channelsOf(YUN_NAME, "ES")).containsExactly("FZZXR");
         assertThat(service.tiersOf(YUN_NAME, "ES", "FZZXR")).hasSize(7);
     }
 
@@ -205,12 +205,12 @@ class CarrierRateServiceTest {
     void tiersComeOutSorted() {
         List<CarrierRateEntity> unordered = new ArrayList<>();
         for (int until : new int[]{2_000, 10, 500, 100}) {
-            CarrierRateEntity t = tarifa("FZZXR", 18, 69, 0);
+            CarrierRateEntity t = rate("FZZXR", 18, 69, 0);
             t.setUpToGrams(until);
             unordered.add(t);
         }
         when(repository.findByActiveTrue()).thenReturn(unordered);
-        service.invalida();
+        service.invalidate();
 
         // Se ordenan al cargar y no al consultar: la tabla son miles de filas y se lee miles de veces
         // entre refresco y refresco. Si llegaran sin ordenar, «el primero que cubre el peso» sería
@@ -224,7 +224,7 @@ class CarrierRateServiceTest {
     void tiersWithoutChannelOrCountry() {
         assertThat(service.tiersOf(YUN_NAME, "ES", "")).isEmpty();
         assertThat(service.tiersOf(YUN_NAME, "", "FZZXR")).isEmpty();
-        assertThat(service.canalesDe(YUN_NAME, null)).isEmpty();
+        assertThat(service.channelsOf(YUN_NAME, null)).isEmpty();
     }
 
     // ------------------------------------------------------------------ lo que cabe por el mismo precio
@@ -233,11 +233,11 @@ class CarrierRateServiceTest {
     @CsvSource({"70, 30", "100, 0", "101, 99", "160, 40"})
     @DisplayName("donde se tarifa a escalones de 100 g, dice cuánto falta para el siguiente")
     void whatIsLeftUntilTheStep(int grams, int expected) {
-        CarrierRateEntity emirates = tarifa("THPHR", 18, 74, 0);
+        CarrierRateEntity emirates = rate("THPHR", 18, 74, 0);
         emirates.setCountryCode("AE");
         emirates.setStepGrams(100);
         when(repository.findByActiveTrue()).thenReturn(List.of(emirates));
-        service.invalida();
+        service.invalidate();
 
         assertThat(service.gramsAtSamePrice(YUN_NAME, "THPHR", "AE", grams)).isEqualTo(expected);
     }

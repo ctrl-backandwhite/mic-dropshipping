@@ -190,8 +190,8 @@ public class NewProductsCampaignService {
         String currency = countryCurrencyService.forCountry(user.getCountry());
         // La caché es por idioma Y DIVISA: el modelo lleva los precios ya formateados dentro, así que dos
         // usuarios del mismo idioma en países con distinta divisa no pueden compartirlo.
-        String claveCache = lang + "|" + currency;
-        List<Map<String, Object>> categories = categoriesByLang.computeIfAbsent(claveCache,
+        String cacheKey = lang + "|" + currency;
+        List<Map<String, Object>> categories = categoriesByLang.computeIfAbsent(cacheKey,
                 c -> withCurrency(currency, () -> buildCategories(categoryIds, lang)));
         if (categories.isEmpty()) {
             return false;
@@ -218,7 +218,7 @@ public class NewProductsCampaignService {
     private void leaveNotice(UUID userId, String lang, List<Map<String, Object>> categories) {
         try {
             notificationUseCase.newProducts(userId, lang, onlyProduct(categories),
-                    NoticeProducts.deNovedades(categories));
+                    NoticeProducts.ofNewArrivals(categories));
         } catch (RuntimeException e) {
             log.warn("No se pudo dejar el aviso de novedades de {}: {}", userId, e.getMessage());
         }

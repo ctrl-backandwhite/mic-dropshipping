@@ -240,7 +240,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * cada operación —no una sola para toda la API— y porque entra en la firma: equivocarla no da un
      * error que lo diga, da un rechazo genérico.
      */
-    private enum Metodo {
+    private enum ApiMethod {
 
         /** Crear el envío directo. El núcleo. */
         CREAR("ds.xms.order.create", "1.1.0"),
@@ -269,13 +269,13 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         private final String name;
         private final String version;
 
-        Metodo(String name, String version) {
+        ApiMethod(String name, String version) {
             this.name = name;
             this.version = version;
         }
     }
 
-    private FourPxResponse llama(Metodo method, Object payload) {
+    private FourPxResponse llama(ApiMethod method, Object payload) {
         return client.call(method.name, method.version, payload);
     }
 
@@ -329,20 +329,20 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
             return ShippingQuote.unsupported(countryCode);
         }
         CarrierShippingZoneEntity zone = z.get();
-        List<ShippingOption> opciones = storedRateOptions(zone.getCountryCode(), parcel);
-        if (opciones.isEmpty()) {
-            opciones = liveQuotedOptions(zone.getCountryCode(), parcel);
+        List<ShippingOption> options = storedRateOptions(zone.getCountryCode(), parcel);
+        if (options.isEmpty()) {
+            options = liveQuotedOptions(zone.getCountryCode(), parcel);
         }
-        if (!opciones.isEmpty()) {
+        if (!options.isEmpty()) {
             // Sin elección explícita se cobra la primera, que es la más barata.
-            ShippingOption cheapest = opciones.getFirst();
+            ShippingOption cheapest = options.getFirst();
             return new ShippingQuote(true, zone.getCountryCode(), cheapest.amountUsdCents(), CARRIER_NAME, CARRIER_NAME,
-                    cheapest.etaMinDays(), cheapest.etaMaxDays(), zone.getZone(), opciones);
+                    cheapest.etaMinDays(), cheapest.etaMaxDays(), zone.getZone(), options);
         }
         // Último recurso: la tarifa de reserva de la cobertura. Así el checkout nunca se queda sin
         // respuesta, que es lo que dejaría la venta sin cerrar.
-        int facturables = chargeableWeightGrams(parcel, defaultChannel(), zone.getCountryCode());
-        double kg = Math.max(0.1, facturables / 1000.0);
+        int billables = chargeableWeightGrams(parcel, defaultChannel(), zone.getCountryCode());
+        double kg = Math.max(0.1, billables / 1000.0);
         int amount = zone.getBaseCents() + (int) Math.round(zone.getPerKgCents() * kg);
         return new ShippingQuote(true, zone.getCountryCode(), amount, CARRIER_NAME, CARRIER_NAME, zone.getEtaMinDays(),
                 zone.getEtaMaxDays(), zone.getZone());
@@ -359,17 +359,17 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         if (carrierRateService == null) {
             return List.of();
         }
-        Set<String> contratados = contractedChannels();
+        Set<String> contracted = contractedChannels();
         List<ShippingOption> out = new ArrayList<>();
         // UNA opción por canal, no una por fila: cada canal guarda varios tramos y recorrerlos todos
         // ofrecería el mismo canal repetido en el checkout.
-        for (String canal : carrierRateService.canalesDe(NAME, countryCode)) {
-            if (!contratados.isEmpty() && !contratados.contains(canal)) {
+        for (String channel : carrierRateService.channelsOf(NAME, countryCode)) {
+            if (!contracted.isEmpty() && !contracted.contains(channel)) {
                 continue;
             }
-            int facturables = chargeableWeightGrams(parcel, canal, countryCode);
-            CarrierRateEntity rate = carrierRateService.rateFor(NAME, canal, countryCode, facturables).orElse(null);
-            BigDecimal rmb = carrierRateService.freightRmb(NAME, canal, countryCode, facturables).orElse(null);
+            int billables = chargeableWeightGrams(parcel, channel, countryCode);
+            CarrierRateEntity rate = carrierRateService.rateFor(NAME, channel, countryCode, billables).orElse(null);
+            BigDecimal rmb = carrierRateService.freightRmb(NAME, channel, countryCode, billables).orElse(null);
             if (rate == null || rmb == null) {
                 continue;
             }
@@ -377,7 +377,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
             if (cents == null) {
                 continue;
             }
-            out.add(new ShippingOption(canal, rate.getChannelName(), cents, rate.getMinDays(), rate.getMaxDays()));
+            out.add(new ShippingOption(channel, rate.getChannelName(), cents, rate.getMinDays(), rate.getMaxDays()));
         }
         out.sort(Comparator.comparingInt(ShippingOption::amountUsdCents));
         return out;
@@ -392,18 +392,18 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * avisos que sí importan. Y nunca propaga: una cotización no puede tumbar el checkout.
      */
     private List<ShippingOption> liveQuotedOptions(String countryCode, ParcelSpec parcel) {
-        int facturables = chargeableWeightGrams(parcel, defaultChannel(), countryCode);
-        List<String> canales = new ArrayList<>(contractedChannels());
-        FourPxRequests.EstimatedCost request = new FourPxRequests.EstimatedCost(countryCode, Math.max(1, facturables),
+        int billables = chargeableWeightGrams(parcel, defaultChannel(), countryCode);
+        List<String> channels = new ArrayList<>(contractedChannels());
+        FourPxRequests.EstimatedCost request = new FourPxRequests.EstimatedCost(countryCode, Math.max(1, billables),
                 parcel.hasDimensions() ? cm(parcel.lengthMm()) : null,
                 parcel.hasDimensions() ? cm(parcel.widthMm()) : null,
-                parcel.hasDimensions() ? cm(parcel.heightMm()) : null, "P", null, canales.isEmpty() ? null : canales);
+                parcel.hasDimensions() ? cm(parcel.heightMm()) : null, "P", null, channels.isEmpty() ? null : channels);
         try {
-            FourPxResponse reply = client.call(Metodo.COTIZAR.name, Metodo.COTIZAR.version, request,
+            FourPxResponse reply = client.call(ApiMethod.COTIZAR.name, ApiMethod.COTIZAR.version, request,
                     Duration.ofSeconds(quoteTimeoutSeconds));
-            return opcionesDe(reply, countryCode);
+            return optionsOf(reply, countryCode);
         } catch (RuntimeException e) {
-            log.debug("4PX: sin cotización en vivo para {} ({} g) -> {}", countryCode, facturables, e.getMessage());
+            log.debug("4PX: sin cotización en vivo para {} ({} g) -> {}", countryCode, billables, e.getMessage());
             return List.of();
         }
     }
@@ -414,12 +414,12 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * <p>Su {@code data} llega como <b>cadena con un array JSON dentro</b> en esta interfaz; de
      * normalizarlo se encarga {@link FourPxResponse}, así que aquí ya es una lista.
      */
-    List<ShippingOption> opcionesDe(FourPxResponse reply, String countryCode) {
+    List<ShippingOption> optionsOf(FourPxResponse reply, String countryCode) {
         List<ShippingOption> out = new ArrayList<>();
         for (JsonNode fila : reply.data()) {
-            String canal = fila.path("logistics_product_code").asText("");
+            String channel = fila.path("logistics_product_code").asText("");
             String amount = fila.path("lump_sum_fee").asText("");
-            if (canal.isBlank() || amount.isBlank()) {
+            if (channel.isBlank() || amount.isBlank()) {
                 continue;
             }
             Integer cents = aCentimosUsd(new BigDecimal(amount), ITS_RATE_CURRENCY, countryCode);
@@ -427,7 +427,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
                 continue;
             }
             int[] deadline = deadlineOf(fila.path("estimated_time").asText(""));
-            out.add(new ShippingOption(canal, fila.path("remarks").asText(""), cents, deadline[0], deadline[1]));
+            out.add(new ShippingOption(channel, fila.path("remarks").asText(""), cents, deadline[0], deadline[1]));
         }
         out.sort(Comparator.comparingInt(ShippingOption::amountUsdCents));
         return out;
@@ -474,17 +474,17 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
             return Map.of();
         }
         FourPxRequests.EstimatedCost request = new FourPxRequests.EstimatedCost(countryCode, Math.max(1, grams), null,
-                null, null, "P", null, canalesContratadosONull());
+                null, null, "P", null, contractedChannelsOrNull());
         Map<String, Poll> out = new LinkedHashMap<>();
         try {
-            for (JsonNode fila : llama(Metodo.COTIZAR, request).data()) {
-                String canal = fila.path("logistics_product_code").asText("");
+            for (JsonNode fila : llama(ApiMethod.COTIZAR, request).data()) {
+                String channel = fila.path("logistics_product_code").asText("");
                 String amount = fila.path("lump_sum_fee").asText("");
-                if (canal.isBlank() || amount.isBlank()) {
+                if (channel.isBlank() || amount.isBlank()) {
                     continue;
                 }
                 int[] deadline = deadlineOf(fila.path("estimated_time").asText(""));
-                out.put(canal,
+                out.put(channel,
                         new Poll(new BigDecimal(amount), fila.path("remarks").asText(""), deadline[0], deadline[1]));
             }
         } catch (RuntimeException e) {
@@ -493,9 +493,9 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         return out;
     }
 
-    private List<String> canalesContratadosONull() {
-        Set<String> contratados = contractedChannels();
-        return contratados.isEmpty() ? null : new ArrayList<>(contratados);
+    private List<String> contractedChannelsOrNull() {
+        Set<String> contracted = contractedChannels();
+        return contracted.isEmpty() ? null : new ArrayList<>(contracted);
     }
 
     /** Los canales contratados, leídos de la configuración. Conjunto vacío = sin restricción. */
@@ -508,8 +508,8 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
     }
 
     @Override
-    public int pesoFacturable(ParcelSpec parcel, String canal, String countryCode) {
-        return chargeableWeightGrams(parcel, canal, countryCode);
+    public int billableWeight(ParcelSpec parcel, String channel, String countryCode) {
+        return chargeableWeightGrams(parcel, channel, countryCode);
     }
 
     /**
@@ -525,14 +525,14 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * su propia tabla de canales ({@code billing_volume_weight}), reflejada en el límite sembrado.
      */
     int chargeableWeightGrams(ParcelSpec parcel, String channelCode, String countryCode) {
-        ChannelLimit limite = limitsFor(channelCode, countryCode);
+        ChannelLimit limit = limitsFor(channelCode, countryCode);
         int real = Math.max(1, parcel.weightGrams());
-        int facturable = Math.max(real, limite.minBillableGrams());
-        if (!limite.aplicaVolumetrico() || !parcel.hasDimensions()) {
-            return facturable;
+        int billable = Math.max(real, limit.minBillableGrams());
+        if (!limit.appliesVolumetric() || !parcel.hasDimensions()) {
+            return billable;
         }
-        int volumetrico = (int) Math.round(parcel.volumeCm3() / limite.volumetricDivisor() * 1000.0);
-        return Math.max(facturable, volumetrico);
+        int volumetric = (int) Math.round(parcel.volumeCm3() / limit.volumetricDivisor() * 1000.0);
+        return Math.max(billable, volumetric);
     }
 
     private ChannelLimit limitsFor(String channelCode, String countryCode) {
@@ -593,14 +593,14 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         // y una declaración incompleta no sale. Son cosas del PEDIDO y no de cada bulto, así que se
         // comprueban aquí: dentro del bucle, el fallo saldría envuelto en un «envío parcial» de cero
         // bultos, que no es lo que ha pasado y confunde a quien lo mire en la bandeja de incidencias.
-        shipmentChannel.exigeCanal(order, NAME);
+        shipmentChannel.requireChannel(order, NAME);
         requireCompleteCustoms(order);
-        String canal = canalDe(order);
+        String channel = channelOf(order);
         List<ParcelSplitter.Bin> parcels = splitOrder(order);
         // TODOS los bultos se revalidan antes de emitir NINGUNA guía: si el segundo no es admisible y el
         // primero ya se emitió, esa guía está pagada y hay que anularla a mano.
         for (ParcelSplitter.Bin parcel : parcels) {
-            shipmentChannel.exige(order, NAME, parcel);
+            shipmentChannel.require(order, NAME, parcel);
         }
         if (parcels.size() > 1) {
             log.info("4PX: pedido {} repartido en {} bultos por los límites del canal", order.getOrderNumber(),
@@ -612,7 +612,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         List<FulfillmentResult> results = new ArrayList<>();
         for (int i = 0; i < parcels.size(); i++) {
             try {
-                results.add(createParcelWaybill(order, parcels.get(i), i + 1, canal, values.get(i)));
+                results.add(createParcelWaybill(order, parcels.get(i), i + 1, channel, values.get(i)));
             } catch (RuntimeException e) {
                 log.error("4PX: el bulto {} del pedido {} falló con {} guía(s) ya emitida(s): {}", i + 1,
                         order.getOrderNumber(), results.size(), e.getMessage());
@@ -630,7 +630,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * relanzar vuelve a intentarlo cuando el producto esté corregido.
      */
     void requireCompleteCustoms(Order order) {
-        List<String> gaps = declaration.customsGaps(declaration.lineasDe(order));
+        List<String> gaps = declaration.customsGaps(declaration.linesOf(order));
         if (gaps.isEmpty()) {
             return;
         }
@@ -644,10 +644,10 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
     }
 
     private List<ParcelSplitter.Bin> splitOrder(Order order) {
-        ChannelLimit limite = limitsFor(canalDe(order), order.getShippingCountry());
-        return ParcelSplitter.split(declaration.unidadesDe(order),
-                new ParcelSplitter.Limits(limite.maxWeightGrams(), maxParcelValueCents, maxParcelUnits)
-                        .withDivisor(limite.splitDivisor()));
+        ChannelLimit limit = limitsFor(channelOf(order), order.getShippingCountry());
+        return ParcelSplitter.split(declaration.unitsOf(order),
+                new ParcelSplitter.Limits(limit.maxWeightGrams(), maxParcelValueCents, maxParcelUnits)
+                        .withDivisor(limit.splitDivisor()));
     }
 
     /**
@@ -659,7 +659,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * pedido. Se corta con un fallo PERMANENTE; {@link ShipmentChannel} ya lo habría parado antes y este es
      * el cinturón por si alguien llega aquí sin pasar por él.
      */
-    private String canalDe(Order order) {
+    private String channelOf(Order order) {
         String chosen = order.getShippingChannelCode();
         if (chosen == null || chosen.isBlank()) {
             throw FulfillmentFailure.inadmissibleChannel(order.getOrderNumber(),
@@ -677,26 +677,26 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * consulta se lee por la <b>longitud de {@code data}</b>, no por el {@code result}: 4PX dice «no
      * existe» con un éxito y la lista vacía.
      */
-    private FulfillmentResult createParcelWaybill(Order order, ParcelSplitter.Bin parcel, int sequenceNo, String canal,
-            OrderDeclaredValue.Parcel valor) {
+    private FulfillmentResult createParcelWaybill(Order order, ParcelSplitter.Bin parcel, int sequenceNo,
+            String channel, OrderDeclaredValue.Parcel valor) {
         String refNo = order.getOrderNumber() + "-" + sequenceNo;
         int etaMax = zone(order.getShippingCountry()).map(CarrierShippingZoneEntity::getEtaMaxDays).orElse(20);
         JsonNode alreadyCreated = existingShipment(refNo);
         if (alreadyCreated != null) {
             log.info("4PX: el bulto {} del pedido {} ya existía con ref {}; se reutiliza en vez de duplicarlo",
                     sequenceNo, order.getOrderNumber(), refNo);
-            return resultOf(alreadyCreated.path("consignment_info"), order, parcel, sequenceNo, etaMax, canal,
+            return resultOf(alreadyCreated.path("consignment_info"), order, parcel, sequenceNo, etaMax, channel,
                     parcelDeclaration(order, parcel, valor), valor);
         }
         ShipmentDeclaration declaredOne = parcelDeclaration(order, parcel, valor);
-        FourPxRequests.CreateOrder request = registrationBody(order, parcel, refNo, canal, valor);
-        FourPxResponse reply = llama(Metodo.CREAR, request);
+        FourPxRequests.CreateOrder request = registrationBody(order, parcel, refNo, channel, valor);
+        FourPxResponse reply = llama(ApiMethod.CREAR, request);
         if (!reply.hasData()) {
             throw new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT,
                     FulfillmentMessage.PARCEL_ACCEPTED_WITHOUT_NUMBER.of(LocaleHolder.get(), sequenceNo,
                             order.getOrderNumber()));
         }
-        return resultOf(reply.data(), order, parcel, sequenceNo, etaMax, canal, declaredOne, valor);
+        return resultOf(reply.data(), order, parcel, sequenceNo, etaMax, channel, declaredOne, valor);
     }
 
     /**
@@ -706,7 +706,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * ciegas es justamente lo que duplica la guía. Se propaga como transitorio y se reintenta.
      */
     private JsonNode existingShipment(String refNo) {
-        FourPxResponse reply = llama(Metodo.CONSULTAR, new FourPxRequests.GetOrder(refNo));
+        FourPxResponse reply = llama(ApiMethod.CONSULTAR, new FourPxRequests.GetOrder(refNo));
         if (!reply.hasData()) {
             return null;
         }
@@ -715,21 +715,21 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
     }
 
     /** El resultado del puerto a partir de los números que devuelve 4PX, en el alta o en la consulta. */
-    private FulfillmentResult resultOf(JsonNode numeros, Order order, ParcelSplitter.Bin parcel, int sequenceNo,
-            int etaMax, String canal, ShipmentDeclaration declaredOne, OrderDeclaredValue.Parcel valor) {
-        String itsNumber = numeros.path("4px_tracking_no").asText("");
-        String waybill = numeros.path("ds_consignment_no").asText("");
+    private FulfillmentResult resultOf(JsonNode numbers, Order order, ParcelSplitter.Bin parcel, int sequenceNo,
+            int etaMax, String channel, ShipmentDeclaration declaredOne, OrderDeclaredValue.Parcel valor) {
+        String itsNumber = numbers.path("4px_tracking_no").asText("");
+        String waybill = numbers.path("ds_consignment_no").asText("");
         if (itsNumber.isBlank() && waybill.isBlank()) {
             throw new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT, FulfillmentMessage.PARCEL_WITHOUT_NUMBER
-                    .of(LocaleHolder.get(), CARRIER_NAME, sequenceNo, order.getOrderNumber()) + ": " + numeros);
+                    .of(LocaleHolder.get(), CARRIER_NAME, sequenceNo, order.getOrderNumber()) + ": " + numbers);
         }
         // El número del proveedor final —el del seguimiento de última milla— PUEDE VENIR VACÍO: lo toman
         // de forma asíncrona. Se enseña el de 4PX, que ya sirve para seguir el envío desde el preaviso, y
         // la consulta posterior lo completa. Sin este respaldo el pedido se quedaría sin número.
-        String lastMile = numeros.path("logistics_channel_no").asText("");
+        String lastMile = numbers.path("logistics_channel_no").asText("");
         String tracking = !lastMile.isBlank() ? lastMile : (!itsNumber.isBlank() ? itsNumber : waybill);
         return new FulfillmentResult(CARRIER_NAME, tracking, !waybill.isBlank() ? waybill : itsNumber, etaMax,
-                sequenceNo, parcel.spec().weightGrams(), (int) valor.valorCents(), canal, contentOf(parcel),
+                sequenceNo, parcel.spec().weightGrams(), (int) valor.valorCents(), channel, contentOf(parcel),
                 declaredOne);
     }
 
@@ -740,7 +740,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
             byLine.merge(unit.lineIndex(), 1, Integer::sum);
         }
         List<ParcelContent> out = new ArrayList<>();
-        byLine.forEach((linea, quantity) -> out.add(new ParcelContent(linea, quantity)));
+        byLine.forEach((line, quantity) -> out.add(new ParcelContent(line, quantity)));
         return out;
     }
 
@@ -751,19 +751,19 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * fuera, y todas las monedas del mensaje coherentes entre sí («货币类型保持一致»). Mandar la moneda del
      * pedido haría que un comprador que paga en pesos declarase en pesos, y eso lo rechazan.
      */
-    FourPxRequests.CreateOrder registrationBody(Order order, ParcelSplitter.Bin parcel, String refNo, String canal) {
-        return registrationBody(order, parcel, refNo, canal,
+    FourPxRequests.CreateOrder registrationBody(Order order, ParcelSplitter.Bin parcel, String refNo, String channel) {
+        return registrationBody(order, parcel, refNo, channel,
                 declaration.declaredValue(order, List.of(parcel), null, false).getFirst());
     }
 
     /** El alta con el valor declarado del bulto ya repartido ({@link OrderDeclaration#declaredValue}). */
-    FourPxRequests.CreateOrder registrationBody(Order order, ParcelSplitter.Bin parcel, String refNo, String canal,
+    FourPxRequests.CreateOrder registrationBody(Order order, ParcelSplitter.Bin parcel, String refNo, String channel,
             OrderDeclaredValue.Parcel valor) {
         String destination = order.getShippingCountry();
         String currency = declaredCurrency(destination);
         CustomsValuation valuation = customsValuation.valuate(destination,
                 Math.max(0, order.getSubtotalCents() - order.getDiscountCents()), order.getTaxCents(),
-                declaration.dutiableParcels(order, NAME, canal));
+                declaration.dutiableParcels(order, NAME, channel));
         List<FourPxRequests.DeclareProduct> declaredOnes = declaredLines(order, parcel, currency, valor);
         FourPxRequests.Parcel packageBox = new FourPxRequests.Parcel(Math.max(1, parcel.spec().weightGrams()),
                 parcel.spec().hasDimensions() ? cm(parcel.spec().lengthMm()) : null,
@@ -772,9 +772,9 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
                 inTargetCurrency((int) valor.valorCents(), currency), currency, parcel.spec().withBattery() ? SI : NO,
                 declaredOnes);
         // El IOSS solo viaja a la UE, en DDP y bajo la franquicia: la misma regla que YunExpress.
-        String ioss = YunExpressFulfillmentService.declaraIoss(valuation) ? iossNumberOrNull() : null;
-        return new FourPxRequests.CreateOrder(refNo, BUSINESS_TYPE, dutyTypeDe(destination), CARGO_TYPE_OTHER,
-                new FourPxRequests.LogisticsService(canal), ioss, null, null, NO, List.of(packageBox), null,
+        String ioss = YunExpressFulfillmentService.declaresIoss(valuation) ? iossNumberOrNull() : null;
+        return new FourPxRequests.CreateOrder(refNo, BUSINESS_TYPE, dutyTypeOf(destination), CARGO_TYPE_OTHER,
+                new FourPxRequests.LogisticsService(channel), ioss, null, null, NO, List.of(packageBox), null,
                 recipientOf(order), new FourPxRequests.ReturnInfo(NO, NO), howGoodsArrive(order));
     }
 
@@ -789,15 +789,15 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * <p>Mandar {@code F} donde no está habilitado no falla de forma visible: el envío sale, nadie
      * liquida el IVA y se lo reclaman al comprador en su puerta después de habérselo cobrado aquí.
      */
-    String dutyTypeDe(String countryCode) {
-        return ddpCountries().contains(normaliza(countryCode)) ? "F" : "U";
+    String dutyTypeOf(String countryCode) {
+        return ddpCountries().contains(normalize(countryCode)) ? "F" : "U";
     }
 
     private Set<String> ddpCountries() {
         if (ddpCountries == null || ddpCountries.isBlank()) {
             return Set.of();
         }
-        return Arrays.stream(ddpCountries.split(",")).map(FourPxFulfillmentService::normaliza).filter(s -> !s.isEmpty())
+        return Arrays.stream(ddpCountries.split(",")).map(FourPxFulfillmentService::normalize).filter(s -> !s.isEmpty())
                 .collect(Collectors.toSet());
     }
 
@@ -826,7 +826,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
             BigDecimal unitAmount = inCurrencyFrom(BigDecimal.valueOf(l.unitAmount()), l.currency(), currency);
             String tariffLine = digitsOnly(l.tariffLine());
             out.add(new FourPxRequests.DeclareProduct(l.localName(), l.nameEn(), quantity, unitAmount, currency,
-                    unitAmount, currency, l.brand(), l.brand(), tariffLine, tariffLine, normaliza(l.origen()),
+                    unitAmount, currency, l.brand(), l.brand(), tariffLine, tariffLine, normalize(l.origen()),
                     grams(l.unitWeightKg()), l.saleUrl()));
         }
         return out;
@@ -886,7 +886,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
     private FourPxRequests.Party recipientOf(Order order) {
         String[] name = YunExpressFulfillmentService.splitName(order.getShippingFullName());
         return new FourPxRequests.Party(name[0], name[1], null, order.getShippingPhone(), order.getShippingEmail(),
-                order.getShippingPostalCode(), normaliza(order.getShippingCountry()), order.getShippingState(),
+                order.getShippingPostalCode(), normalize(order.getShippingCountry()), order.getShippingState(),
                 order.getShippingCity(), order.getShippingLine2(),
                 StreetAddress.withNumber(order.getShippingLine1(), order.getShippingHouseNumber()),
                 order.getShippingHouseNumber() == null || order.getShippingHouseNumber().isBlank()
@@ -940,7 +940,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * Mandarlo en esta llamada es un campo que su servidor descarta en silencio.
      */
     public String labelFor(String refNo) {
-        FourPxResponse reply = llama(Metodo.ETIQUETA, new FourPxRequests.GetLabel(refNo, "PDF", SI, SI, SI));
+        FourPxResponse reply = llama(ApiMethod.ETIQUETA, new FourPxRequests.GetLabel(refNo, "PDF", SI, SI, SI));
         if (!reply.hasData()) {
             throw new IllegalStateException("4PX no devolvió etiqueta para " + refNo + ": " + reply.errorDetail());
         }
@@ -972,7 +972,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      */
     public boolean cancelShipment(String refNo, String reason) {
         try {
-            llama(Metodo.ANULAR, new FourPxRequests.CancelOrder(refNo, reason));
+            llama(ApiMethod.ANULAR, new FourPxRequests.CancelOrder(refNo, reason));
             return true;
         } catch (FulfillmentFailure e) {
             log.warn("4PX: no se pudo anular {} -> {}", refNo, e.getMessage());
@@ -986,9 +986,9 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * <p>Sirve solo mientras el paquete está preavisado y aún no ha llegado a su almacén: es la ventana
      * en la que se puede arreglar un peso de catálogo equivocado sin perder la guía.
      */
-    public boolean actualizaPeso(String refNo, int grams) {
+    public boolean updateWeight(String refNo, int grams) {
         try {
-            llama(Metodo.CORREGIR_PESO, new FourPxRequests.UpdateWeight(refNo, Math.max(1, grams)));
+            llama(ApiMethod.CORREGIR_PESO, new FourPxRequests.UpdateWeight(refNo, Math.max(1, grams)));
             return true;
         } catch (FulfillmentFailure e) {
             log.warn("4PX: no se pudo corregir el peso de {} -> {}", refNo, e.getMessage());
@@ -1004,17 +1004,17 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * lista vacía.
      */
     public Optional<ShipmentState> statusOf(String refNo) {
-        JsonNode envio = existingShipment(refNo);
-        if (envio == null) {
+        JsonNode shipment = existingShipment(refNo);
+        if (shipment == null) {
             return Optional.empty();
         }
-        JsonNode info = envio.path("consignment_info");
-        JsonNode pesos = envio.path("parcel_confirm_info");
+        JsonNode info = shipment.path("consignment_info");
+        JsonNode weights = shipment.path("parcel_confirm_info");
         return Optional.of(new ShipmentState(info.path("consignment_status").asText(""),
                 info.path("4px_tracking_no").asText(""), info.path("logistics_channel_no").asText(""),
                 SI.equalsIgnoreCase(info.path("oda_result_sign").asText("")),
                 SI.equalsIgnoreCase(info.path("is_hold_sign").asText("")), info.path("get_no_exmsg").asText(""),
-                pesos.path("confirm_parcel_weight").asInt(0)));
+                weights.path("confirm_parcel_weight").asInt(0)));
     }
 
     /**
@@ -1039,11 +1039,12 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * puede usar esta cuenta. Sirve también para el panel de salud del transportista.
      */
     public List<SupportedCountry> logisticsProducts() {
-        FourPxResponse reply = llama(Metodo.CANALES, new FourPxRequests.LogisticsProducts(TRANSPORT_MODE_LIANYOUTONG));
+        FourPxResponse reply = llama(ApiMethod.CANALES,
+                new FourPxRequests.LogisticsProducts(TRANSPORT_MODE_LIANYOUTONG));
         List<SupportedCountry> out = new ArrayList<>();
-        for (JsonNode canal : reply.data()) {
-            out.add(new SupportedCountry(canal.path("logistics_product_code").asText(""),
-                    canal.path("logistics_product_name_en").asText("")));
+        for (JsonNode channel : reply.data()) {
+            out.add(new SupportedCountry(channel.path("logistics_product_code").asText(""),
+                    channel.path("logistics_product_name_en").asText("")));
         }
         return out;
     }
@@ -1066,7 +1067,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      */
     @Override
     public TrackingSnapshot track(String trackingNumber, Instant forwardedAt, String countryCode) {
-        if (!isActive() || frenada(trackingNumber)) {
+        if (!isActive() || isThrottled(trackingNumber)) {
             return TrackingSnapshot.withoutReply();
         }
         return query(trackingNumber, countryCode);
@@ -1084,7 +1085,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
     private TrackingSnapshot query(String trackingNumber, String countryCode) {
         JsonNode milestones;
         try {
-            milestones = llama(Metodo.SEGUIMIENTO, new FourPxRequests.GetTracking(trackingNumber)).data()
+            milestones = llama(ApiMethod.SEGUIMIENTO, new FourPxRequests.GetTracking(trackingNumber)).data()
                     .path("trackingList");
         } catch (RuntimeException e) {
             return withoutDataBecause(trackingNumber, e);
@@ -1100,9 +1101,9 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      */
     private TrackingSnapshot withoutDataBecause(String trackingNumber, RuntimeException e) {
         String message = e.getMessage();
-        if (FourPxErrorCode.SIN_TRAYECTORIA.aparecenEn(message)) {
+        if (FourPxErrorCode.SIN_TRAYECTORIA.appearsIn(message)) {
             log.debug("4PX: la guía {} aún no tiene trayectoria", trackingNumber);
-        } else if (FourPxErrorCode.DEMASIADAS_LLAMADAS.aparecenEn(message)) {
+        } else if (FourPxErrorCode.DEMASIADAS_LLAMADAS.appearsIn(message)) {
             throttledByLimit.put(trackingNumber, Instant.now().plus(RATE_LIMIT_BACKOFF));
             log.warn("4PX: límite de ritmo en el seguimiento de {}; se deja esa guía una hora", trackingNumber);
         } else {
@@ -1112,7 +1113,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
     }
 
     /** ¿Hay que saltarse esta guía ahora? Por un {@code DS000006} reciente o por el freno normal. */
-    private boolean frenada(String trackingNumber) {
+    private boolean isThrottled(String trackingNumber) {
         Instant until = trackingNumber == null ? null : throttledByLimit.get(trackingNumber);
         if (until != null) {
             if (Instant.now().isBefore(until)) {
@@ -1163,7 +1164,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
     }
 
     @Override
-    public boolean anulaElEnvio(String refNo, String reason) {
+    public boolean cancelAtCarrier(String refNo, String reason) {
         return isActive() && cancelShipment(refNo, reason);
     }
 
@@ -1179,15 +1180,15 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
             return false;
         }
         Instant now = Instant.now();
-        Instant limite = now.minus(Duration.ofMinutes(trackMinIntervalMinutes));
+        Instant limit = now.minus(Duration.ofMinutes(trackMinIntervalMinutes));
         Instant anterior = lastPoll.get(trackingNumber);
-        if (anterior != null && anterior.isAfter(limite)) {
+        if (anterior != null && anterior.isAfter(limit)) {
             return true;
         }
         if (lastPoll.size() >= MAX_GUIAS_RECORDADAS) {
             // Las guías entregadas dejan de sondearse y su entrada se queda ahí. Se limpian las que ya
             // están fuera de la ventana: son exactamente las que no frenan nada.
-            lastPoll.entrySet().removeIf(e -> e.getValue().isBefore(limite));
+            lastPoll.entrySet().removeIf(e -> e.getValue().isBefore(limit));
         }
         lastPoll.put(trackingNumber, now);
         return false;
@@ -1213,32 +1214,32 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         List<TrackingStep> steps = new ArrayList<>();
         List<TrackingIncident> incidents = new ArrayList<>();
         for (JsonNode milestone : trackingList) {
-            String codigo = milestone.path("businessLinkCode").asText("");
+            String codeText = milestone.path("businessLinkCode").asText("");
             Instant when = momentOf(milestone);
-            if (FourPxCustomsIssue.isIncident(codigo)) {
-                log.warn("4PX: incidencia de aduana {} — {}", codigo, FourPxCustomsIssue.explain(codigo));
-                FourPxCustomsIssue knownOne = FourPxCustomsIssue.of(codigo);
-                incidents.add(new TrackingIncident(codigo, FourPxCustomsIssue.explain(codigo),
+            if (FourPxCustomsIssue.isIncident(codeText)) {
+                log.warn("4PX: incidencia de aduana {} — {}", codeText, FourPxCustomsIssue.explain(codeText));
+                FourPxCustomsIssue knownOne = FourPxCustomsIssue.of(codeText);
+                incidents.add(new TrackingIncident(codeText, FourPxCustomsIssue.explain(codeText),
                         knownOne != null && knownOne.ourFault(), milestone.path("trackingContent").asText(""), when));
                 continue;
             }
-            FourPxTrackSegment tier = FourPxTrackSegment.from(codigo);
-            if (tier == null && !codigo.isBlank() && notifiedUnknownCodes.add(codigo)) {
+            FourPxTrackSegment tier = FourPxTrackSegment.from(codeText);
+            if (tier == null && !codeText.isBlank() && notifiedUnknownCodes.add(codeText)) {
                 log.warn("4PX: código de trayectoria '{}' con una forma que no reconocemos — se guarda el hito y no"
-                        + " se mueve el estado", codigo);
+                        + " se mueve el estado", codeText);
             }
             String text = milestone.path("trackingContent").asText("");
             if (text.isBlank()) {
-                text = tier != null ? tier.description() : codigo;
+                text = tier != null ? tier.description() : codeText;
             }
             if (tier == FourPxTrackSegment.DEVOLUCION) {
-                incidents.add(new TrackingIncident(codigo,
+                incidents.add(new TrackingIncident(codeText,
                         FulfillmentMessage.PARCEL_RETURNED_TO_ORIGIN.of(LocaleHolder.get()), false,
                         milestone.path("trackingContent").asText(""), when));
             }
             OrderStatus status = tier != null ? tier.status() : OrderStatus.FORWARDED;
-            steps.add(new TrackingStep(status, text, ubicacionDe(milestone, countryCode), when,
-                    tier != null ? tier.phase() : null, codigo));
+            steps.add(new TrackingStep(status, text, locationOf(milestone, countryCode), when,
+                    tier != null ? tier.phase() : null, codeText));
         }
         steps.sort(Comparator.comparing(TrackingStep::occurredAt));
         return new TrackingSnapshot(currentStatus(steps), steps, false, currentPhase(steps, incidents),
@@ -1278,7 +1279,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         return phase;
     }
 
-    private static String ubicacionDe(JsonNode milestone, String countryCode) {
+    private static String locationOf(JsonNode milestone, String countryCode) {
         for (String campo : new String[]{"occurLocation", "city", "country"}) {
             String valor = milestone.path(campo).asText("");
             if (!valor.isBlank()) {
@@ -1343,7 +1344,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      */
     @Override
     public TaxMode taxModeFor(String countryCode) {
-        return ddpCountries().contains(normaliza(countryCode)) ? TaxMode.DDP : TaxMode.DDU;
+        return ddpCountries().contains(normalize(countryCode)) ? TaxMode.DDP : TaxMode.DDU;
     }
 
     /** Número IOSS del comercio, si lo hay. Hoy no hay propio: es la negociación que sigue abierta. */
@@ -1357,41 +1358,41 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
     private ShipmentDeclaration parcelDeclaration(Order order, ParcelSplitter.Bin parcel,
             OrderDeclaredValue.Parcel valor) {
         String currency = declaredCurrency(order.getShippingCountry());
-        List<DeclaredLine> lineas = new ArrayList<>();
+        List<DeclaredLine> lines = new ArrayList<>();
         for (OrderDeclaration.Linea l : declaration.parcelLines(order, parcel, valor)) {
             int quantity = l.quantity();
             // Marca y origen SÍ se archivan aquí, al contrario que con YunExpress: a 4PX se le transmiten
             // de verdad, y esta copia es «lo que se transmitió». Material y uso van a nulo por lo mismo:
             // en este canal no se mandan.
-            lineas.add(new DeclaredLine(l.nameEn(), l.localName(), digitsOnly(l.tariffLine()), l.brand(),
-                    normaliza(l.origen()), quantity,
+            lines.add(new DeclaredLine(l.nameEn(), l.localName(), digitsOnly(l.tariffLine()), l.brand(),
+                    normalize(l.origen()), quantity,
                     inCurrencyFrom(BigDecimal.valueOf(l.unitAmount()), l.currency(), currency), currency,
                     BigDecimal.valueOf(l.unitWeightKg()), null, null, l.sku(), l.saleUrl(), null, null, null));
         }
         FourPxRequests.Party a = recipientOf(order);
         DeclaredReceiver recipient = new DeclaredReceiver(a.firstName(), a.lastName(), a.country(), a.state(), a.city(),
-                lineasDeDireccion(a), a.postCode(), a.phone(), a.email());
-        return new ShipmentDeclaration(recipient, lineas);
+                addressLines(a), a.postCode(), a.phone(), a.email());
+        return new ShipmentDeclaration(recipient, lines);
     }
 
     /** Las líneas de dirección en el orden en que se mandaron: {@code street} primero, {@code district} después. */
-    private static List<String> lineasDeDireccion(FourPxRequests.Party a) {
-        List<String> lineas = new ArrayList<>();
+    private static List<String> addressLines(FourPxRequests.Party a) {
+        List<String> lines = new ArrayList<>();
         if (a.street() != null && !a.street().isBlank()) {
-            lineas.add(a.street().trim());
+            lines.add(a.street().trim());
         }
         if (a.district() != null && !a.district().isBlank()) {
-            lineas.add(a.district().trim());
+            lines.add(a.district().trim());
         }
-        return lineas;
+        return lines;
     }
 
     /** Milímetros a centímetros con dos decimales, que es la unidad y la precisión que pide su API. */
-    private static BigDecimal cm(int milimetros) {
-        return BigDecimal.valueOf(milimetros).divide(BigDecimal.valueOf(10), 2, RoundingMode.HALF_UP);
+    private static BigDecimal cm(int millimetres) {
+        return BigDecimal.valueOf(millimetres).divide(BigDecimal.valueOf(10), 2, RoundingMode.HALF_UP);
     }
 
-    private static String normaliza(String valor) {
+    private static String normalize(String valor) {
         return valor == null ? "" : valor.trim().toUpperCase(Locale.ROOT);
     }
 }
