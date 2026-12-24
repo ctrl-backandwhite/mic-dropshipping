@@ -140,7 +140,7 @@ class MixedShippingIT extends BaseIntegration {
 
         // Y su plan: una fila por clase, con la línea, el nombre y el porte de cada una.
         List<Map<String, Object>> groups = jdbcTemplate.queryForList(
-                "SELECT g.itemClass, g.carrier, g.channel_code, g.channel_name, g.amount_cents FROM order_shipping_group g"
+                "SELECT g.clase, g.carrier, g.channel_code, g.channel_name, g.amount_cents FROM order_shipping_group g"
                         + " JOIN customer_order o ON o.id = g.order_id WHERE o.user_id = ? ORDER BY g.clase",
                 userId);
         assertThat(groups).hasSize(2);

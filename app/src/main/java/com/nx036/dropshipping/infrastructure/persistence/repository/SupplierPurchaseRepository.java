@@ -51,7 +51,7 @@ public interface SupplierPurchaseRepository extends JpaRepository<SupplierPurcha
      * <p>Se busca con {@code strpos} y no con LIKE: un «_» o un «%» en un correo es una letra, no un comodín.
      */
     @Query(value = """
-            SELECT c.id AS "id", CAST(count(*) OVER (PARTITION BY c.comprador) AS integer) AS "comprasDelComprador"
+            SELECT c.id AS "id", CAST(count(*) OVER (PARTITION BY c.comprador) AS integer) AS "buyerPurchases"
               FROM (SELECT p.id, p.created_at, COALESCE(o.user_id, o.partner_app_id, o.id) AS comprador
                       FROM supplier_purchase p
                       JOIN customer_order o ON o.id = p.order_id
@@ -79,8 +79,8 @@ public interface SupplierPurchaseRepository extends JpaRepository<SupplierPurcha
     @Query(value = """
             SELECT o.id AS "pedidoId", COALESCE(u.id, s.id) AS "compradorId",
                    COALESCE(NULLIF(trim(concat_ws(' ', u.first_name, u.last_name_1, u.last_name_2)), ''),
-                            NULLIF(trim(u.display_name), ''), NULLIF(trim(u.company_name), ''), s.name) AS "nombre",
-                   COALESCE(u.email, d.email) AS "correo"
+                            NULLIF(trim(u.display_name), ''), NULLIF(trim(u.company_name), ''), s.name) AS "displayName",
+                   COALESCE(u.email, d.email) AS "emailAddress"
               FROM customer_order o
               LEFT JOIN users u ON u.id = o.user_id
               LEFT JOIN partner_app s ON s.id = o.partner_app_id
