@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.api.dto.CatalogDtos.CustomsAuditView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestCategoryRequest;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestProductRequest;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestSupplierRequest;
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos.MedidasDelPaqueteView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductImageView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
@@ -15,6 +16,7 @@ import com.nexaplatform.dropshipping.api.dto.CatalogDtos.UpdateProductStatusRequ
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.VariantView;
 import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.in.AddProductImageDtoIn;
+import com.nexaplatform.dropshipping.api.dto.in.AdminMedidasDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPriceTierSurchargeDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminProductQuickEditDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminProductSourceUrlDtoIn;
@@ -126,6 +128,16 @@ public class AdminCatalogController implements AdminCatalogApi {
     @Override
     public ProductDetailView quickEdit(UUID id, AdminProductQuickEditDtoIn req, String lang) {
         return catalogUseCase.quickEdit(id, req, lang);
+    }
+
+    @Override
+    public MedidasDelPaqueteView medidasDelPaquete(UUID id) {
+        return catalogUseCase.medidasDelPaquete(id);
+    }
+
+    @Override
+    public ProductDetailView actualizaMedidas(UUID id, AdminMedidasDtoIn req, String lang) {
+        return catalogUseCase.actualizaMedidas(id, req, lang);
     }
 
     @Override

@@ -1,6 +1,8 @@
 package com.nexaplatform.dropshipping.api.dto.in;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.PositiveOrZero;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -32,7 +34,9 @@ public class AdminProductQuickEditDtoIn {
     @Schema(description = "ISO currency code")
     private String currency;
 
-    @Schema(description = "Minimum order quantity")
+    @Min(1)
+    @Max(10_000)
+    @Schema(description = "Minimum order quantity of the product, adding up its variants (1 = no minimum)")
     private Integer moq;
 
     @Schema(description = "Shipping cost in CNY, as declared by the supplier listing")

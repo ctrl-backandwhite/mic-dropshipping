@@ -97,6 +97,10 @@ public final class CatalogDtos {
             List<CategoryTreeView> children) {
     }
 
+    /** Las medidas del PAQUETE del producto, que son las que cotizan el envío. Solo las pide el panel. */
+    public record MedidasDelPaqueteView(Integer lengthMm, Integer widthMm, Integer heightMm) {
+    }
+
     public record ProductImageView(UUID id, int position, String role, String sourceUrl, String cdnUrl) {
 
         /**

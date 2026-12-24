@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.AnuncioBusFallidoView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ReanuncioView;
+import com.nexaplatform.dropshipping.api.dto.in.AdminMedidasDtoIn;
 import com.nexaplatform.dropshipping.application.usecase.impl.CatalogUseCaseImpl;
 import com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
@@ -11,6 +12,7 @@ import com.nexaplatform.dropshipping.infrastructure.integration.search.ProductIn
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.mapper.ProductMapper;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductPriceTierRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductVariantRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +27,7 @@ import org.springframework.beans.factory.ObjectProvider;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -61,6 +64,9 @@ class CatalogAnuncioAlBusTest {
     @Mock
     InvalidacionDePreciosEntreReplicas invalidacionDePrecios;
 
+    @Mock
+    ProductPriceTierRepository priceTierRepository;
+
     @InjectMocks
     CatalogUseCaseImpl useCase;
 
@@ -77,6 +83,23 @@ class CatalogAnuncioAlBusTest {
         p.setId(productoId);
         p.setVerified(true);
         return p;
+    }
+
+    /** El peso decide el envío: si no se anuncia, producción sigue cobrando con el de antes. */
+    @Test
+    void corregirElPesoMarcaElProductoParaElBusYOlvidaSusPrecios() {
+        ProductEntity p = verificado(ProductStatus.ACTIVE);
+        ProductVariantEntity v = ProductVariantEntity.builder().product(p).weightGrams(375).active(true).build();
+        v.setId(UUID.randomUUID());
+        p.setVariants(new ArrayList<>(List.of(v)));
+        when(productJpaRepository.findById(productoId)).thenReturn(Optional.of(p));
+
+        useCase.actualizaMedidas(productoId,
+                new AdminMedidasDtoIn(null, List.of(new AdminMedidasDtoIn.Variante(v.getId(), 395, null, null, null))),
+                "es");
+
+        assertThat(p.getBusEstado()).isEqualTo(BusAnuncioEstado.PENDIENTE);
+        verify(invalidacionDePrecios).invalidarProductoTrasCommit(productoId);
     }
 
     /** Corregir el precio de una variante cambia lo que ve el comprador: producción tiene que enterarse. */

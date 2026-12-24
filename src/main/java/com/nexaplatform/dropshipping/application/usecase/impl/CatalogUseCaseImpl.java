@@ -11,12 +11,14 @@ import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestSupplierRequest;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestVariant;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestVariantOption;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestVariantValue;
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos.MedidasDelPaqueteView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductCustomsGapView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductImageView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ReanuncioView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.VariantView;
+import com.nexaplatform.dropshipping.api.dto.in.AdminMedidasDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminProductQuickEditDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminVariantUpsertDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.BulkCategoryDtoIn;
@@ -43,6 +45,7 @@ import com.nexaplatform.dropshipping.application.service.CustomsDataCheck;
 import com.nexaplatform.dropshipping.application.service.CustomsProfileService;
 import com.nexaplatform.dropshipping.application.service.FichaRechazadaException;
 import com.nexaplatform.dropshipping.application.service.FirmaDeVariante;
+import com.nexaplatform.dropshipping.application.service.MedidasDeVariantes;
 import com.nexaplatform.dropshipping.application.service.OrigenDeFicha;
 import com.nexaplatform.dropshipping.application.service.PaisesDelProducto;
 import com.nexaplatform.dropshipping.application.service.ProductSeoMetadata;
@@ -1198,6 +1201,30 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         anunciarAlBus(p, estabaCertificado);
         invalidacionDePrecios.invalidarProductoTrasCommit(id);
         return productMapper.toDetail(p, lang, priceTierRepository.findByProductIdOrderByMinQtyAsc(p.getId()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public MedidasDelPaqueteView medidasDelPaquete(UUID productId) {
+        ProductEntity p = productJpaRepository.findById(productId)
+                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND + productId));
+        return new MedidasDelPaqueteView(p.getLengthMm(), p.getWidthMm(), p.getHeightMm());
+    }
+
+    @Override
+    @Transactional
+    @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
+            @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
+            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
+    public ProductDetailView actualizaMedidas(UUID productId, AdminMedidasDtoIn req, String lang) {
+        ProductEntity p = productJpaRepository.findById(productId)
+                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND + productId));
+        MedidasDeVariantes.aplica(p, req);
+        productJpaRepository.save(p);
+        productIndexer.indexProduct(productId);
+        anunciarAlBus(p, Boolean.TRUE.equals(p.getVerified()));
+        invalidacionDePrecios.invalidarProductoTrasCommit(productId);
+        return productMapper.toDetail(p, lang, priceTierRepository.findByProductIdOrderByMinQtyAsc(productId));
     }
 
     /**

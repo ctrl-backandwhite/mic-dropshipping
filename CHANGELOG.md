@@ -4,6 +4,16 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.21] — 2026-12-24
+
+- **Peso y medidas editables por producto** (rol admin): `GET` y `PUT /api/admin/catalog/products/{id}/medidas` leen y guardan las
+  medidas del paquete y el peso y las medidas de sus variantes. O entra todo o nada: una variante ajena, repetida o fuera de límites
+  rechaza la petición entera. El peso se escribe en el campo que usa el envío y el del producto pasa a ser el de su variante activa
+  más ligera.
+- Si el producto está verificado, el cambio se anuncia al bus como cualquier otra edición.
+- El pedido mínimo (`moq`) de la edición rápida solo admite de 1 a 10.000; antes entraban el cero y los negativos.
+- El subsidio de envío no se recalcula al cambiar un peso, y los pedidos ya creados no cambian.
+
 ## [0.1.0-alpha.20] — 2026-12-24
 
 - **El carrito sabe cuánto pesa su paquete y qué cabe en él.** `POST /api/catalog/cart-suggestions` devuelve además `parcel` (peso

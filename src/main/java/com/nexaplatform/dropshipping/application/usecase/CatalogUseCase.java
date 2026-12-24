@@ -5,11 +5,13 @@ import com.nexaplatform.dropshipping.api.dto.CatalogDtos.CustomsAuditView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestCategoryRequest;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestProductRequest;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestSupplierRequest;
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos.MedidasDelPaqueteView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductImageView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ReanuncioView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.VariantView;
+import com.nexaplatform.dropshipping.api.dto.in.AdminMedidasDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminProductQuickEditDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminVariantUpsertDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.BulkCategoryDtoIn;
@@ -282,6 +284,12 @@ public interface CatalogUseCase {
     void updateStatus(UUID id, ProductStatus status);
 
     ProductDetailView quickEdit(UUID id, AdminProductQuickEditDtoIn req, String lang);
+
+    /** Las medidas del paquete del producto, que son las que cotizan el envío. */
+    MedidasDelPaqueteView medidasDelPaquete(UUID productId);
+
+    /** Corrige peso y medidas de las variantes indicadas y las del paquete: todo o nada. */
+    ProductDetailView actualizaMedidas(UUID productId, AdminMedidasDtoIn req, String lang);
 
     /**
      * Update del recargo por producto (surcharge_pct) en lote: por producto, por categoría o para todo

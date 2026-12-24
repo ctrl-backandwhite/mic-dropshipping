@@ -5,6 +5,7 @@ import com.nexaplatform.dropshipping.api.dto.CatalogDtos.CustomsAuditView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestCategoryRequest;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestProductRequest;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestSupplierRequest;
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos.MedidasDelPaqueteView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductImageView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
@@ -13,6 +14,7 @@ import com.nexaplatform.dropshipping.api.dto.CatalogDtos.UpdateProductStatusRequ
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.VariantView;
 import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.in.AddProductImageDtoIn;
+import com.nexaplatform.dropshipping.api.dto.in.AdminMedidasDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPriceTierSurchargeDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminProductQuickEditDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminProductSourceUrlDtoIn;
@@ -101,6 +103,15 @@ public interface AdminCatalogApi {
     @Operation(summary = "Quick-edit a product")
     @PutMapping("/products/{id}")
     ProductDetailView quickEdit(@PathVariable UUID id, @Valid @RequestBody AdminProductQuickEditDtoIn req,
+            @RequestParam(defaultValue = "es") String lang);
+
+    @Operation(summary = "Get the package dimensions of a product (the ones used to quote shipping)")
+    @GetMapping("/products/{id}/medidas")
+    MedidasDelPaqueteView medidasDelPaquete(@PathVariable UUID id);
+
+    @Operation(summary = "Set weight and dimensions of the given variants, and the package dimensions (all or nothing)")
+    @PutMapping("/products/{id}/medidas")
+    ProductDetailView actualizaMedidas(@PathVariable UUID id, @Valid @RequestBody AdminMedidasDtoIn req,
             @RequestParam(defaultValue = "es") String lang);
 
     /**

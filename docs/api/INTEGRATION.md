@@ -509,6 +509,23 @@ Contrato completo: `docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md`. Im
 - Carga masiva y bus: `BulkProductDtoIn.etiquetadoCny` / `reempaquetadoCny`, opcionales. Por el bus (v4) el
   mensaje manda y nulo viaja como nulo; en una carga manual, ausente conserva el valor que había.
 
+### 5.7 bis.0 Panel de administración: peso, medidas y pedido mínimo (24-dic-2026, alpha.21)
+
+- `GET /api/admin/catalog/products/{id}/medidas` (rol admin): `{lengthMm, widthMm, heightMm}` del **paquete** del producto, que son
+  las que cotizan el envío. Van aparte para no sacarlas en la ficha pública.
+- `PUT /api/admin/catalog/products/{id}/medidas?lang=` (rol admin). Devuelve la ficha entera, como la edición rápida.
+
+```json
+{ "paquete": { "lengthMm": 320, "widthMm": 240, "heightMm": 50 },
+  "variantes": [ { "id": "…", "weightGrams": 395, "lengthMm": null, "widthMm": null, "heightMm": null } ] }
+```
+
+  `paquete` es opcional (ausente = no cambia). Solo se tocan las variantes enviadas (hasta 2000), con sus valores **finales**: una
+  medida a `null` se borra; el peso es obligatorio, de 1 a 100.000 g, y las medidas, de 1 a 10.000 mm. Fuera de límites da
+  `MEASURES_OUT_OF_RANGE` y una variante ajena o repetida `VARIANT_NOT_OF_PRODUCT`; en ambos casos no se guarda nada.
+- `PUT /api/admin/catalog/products/{id}` (edición rápida): `moq` admite de 1 a 10.000; fuera de ahí, `400`. Un mínimo mayor que 1
+  activa la regla «Ajuste por pedido mínimo» y puede bajar el precio.
+
 ### 5.7 bis.1 Panel de administración: el subsidio de arancel, en euros fijos (v198, 13-dic-2026)
 
 El campo **`dutyUserCny` pasa a llamarse `dutyUserEur`** y su importe es en **EUROS**, no en la moneda del
