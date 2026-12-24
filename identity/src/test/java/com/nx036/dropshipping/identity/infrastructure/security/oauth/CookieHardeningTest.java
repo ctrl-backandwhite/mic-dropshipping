@@ -1,10 +1,11 @@
 package com.nx036.dropshipping.identity.infrastructure.security.oauth;
 
+import com.nx036.dropshipping.testsupport.SourceTree;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.PropertySource;
-import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
@@ -115,7 +116,8 @@ class CookieHardeningTest {
     /** Lee una propiedad de un YAML del classpath sin arrancar el contexto. */
     private Object property(String file, String clave) {
         try {
-            List<PropertySource<?>> fuentes = new YamlPropertySourceLoader().load(file, new ClassPathResource(file));
+            List<PropertySource<?>> fuentes = new YamlPropertySourceLoader().load(file,
+                    new FileSystemResource(SourceTree.configuration(file)));
             for (PropertySource<?> source : fuentes) {
                 Object valor = source.getProperty(clave);
                 if (valor != null) {

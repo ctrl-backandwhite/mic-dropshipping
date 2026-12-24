@@ -4,6 +4,7 @@ import com.nx036.dropshipping.identity.api.dto.in.AddressDtoIn;
 import com.nx036.dropshipping.identity.api.dto.in.RegisterDtoIn;
 import com.nx036.dropshipping.identity.api.dto.in.UpdateProfileDtoIn;
 import com.nx036.dropshipping.identity.domain.enums.AuthEmailLabel;
+import com.nx036.dropshipping.testsupport.SourceTree;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;
@@ -13,8 +14,7 @@ import org.thymeleaf.templatemode.TemplateMode;
 import org.thymeleaf.templateresolver.StringTemplateResolver;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -52,10 +52,8 @@ class NamesWithoutMarkupTest {
 
     @Test
     void plainTextOfANoticeIsNotRenderedAsHtml() throws IOException {
-        String template;
-        try (InputStream in = getClass().getResourceAsStream("/templates/emails/notification.html")) {
-            template = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        }
+        String template = Files.readString(
+                SourceTree.root().resolve("messaging/src/main/resources/templates/emails/notification.html"));
         // Solo el bloque del cuerpo: el resto de la plantilla depende de fragmentos y del tema.
         String body = template
                 .substring(template.indexOf("<div th:style"),

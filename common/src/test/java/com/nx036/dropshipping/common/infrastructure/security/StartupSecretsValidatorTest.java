@@ -1,10 +1,11 @@
 package com.nx036.dropshipping.common.infrastructure.security;
 
+import com.nx036.dropshipping.testsupport.SourceTree;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
-import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -143,7 +144,7 @@ class StartupSecretsValidatorTest {
 
     private static Properties loadApplicationYml() {
         YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
-        yaml.setResources(new ClassPathResource("application.yml"));
+        yaml.setResources(new FileSystemResource(SourceTree.configuration("application.yml")));
         yaml.afterPropertiesSet();
         Properties properties = yaml.getObject();
         assertThat(properties).as("no se pudo leer application.yml").isNotNull();

@@ -4,6 +4,13 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.26] — 2026-12-24
+
+- Divisa, identidad, mensajería y catálogo salen de `app` a su propio módulo, cada uno con sus pruebas y su `README.md`. Se
+  sigue desplegando un único jar y no cambian la API, la base ni los precios.
+- **Seguridad:** al abrir un ticket de soporte solo se enlaza un pedido propio. Antes bastaba con que el pedido existiera; ahora
+  uno ajeno se ignora, igual que uno borrado, y el ticket se guarda sin él.
+
 ## [0.1.0-alpha.25] — 2026-12-24
 
 - **Ningún mensaje de error en duro.** Los textos salen de enums por módulo, en los 8 idiomas; ya no se puede crear una

@@ -61,6 +61,11 @@ public final class SourceTree {
         }
     }
 
+    /** Un fichero de configuración de la aplicación ({@code application.yml}…): vive en {@code app}, no en cada módulo. */
+    public static Path configuration(String name) {
+        return root().resolve("app/src/main/resources").resolve(name);
+    }
+
     /** La raíz del repositorio, se lance la prueba desde ella o desde un módulo. */
     public static Path root() {
         Path folder = Path.of("").toAbsolutePath();

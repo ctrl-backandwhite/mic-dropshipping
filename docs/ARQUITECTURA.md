@@ -12,10 +12,19 @@ tabla y el resto de dominios sale de `app` en las siguientes entregas.
 |---|---|
 | `test-support` | Solo para pruebas: Postgres de Testcontainers y `SourceTree`. No viaja en el jar |
 | `common` | Lo que usan todos: errores, idiomas, entidades base, bandeja de eventos, cifrado |
-| `app` | Arranque, configuración, migraciones y, de momento, todo lo demás. Produce el jar |
+| `currency` | Divisas y cambio |
+| `identity` | Usuarios, acceso, sesión, direcciones, captcha |
+| `messaging` | Correo, avisos, push, soporte, chat |
+| `catalog` | Producto, categorías, proveedor, imágenes, traducción, índice de búsqueda, bus |
+| `app` | Arranque, configuración, migraciones y, de momento, lo demás. Produce el jar |
 
 - **Cada módulo solo usa los que tiene encima.** Un ciclo no compila.
 - El paquete lleva el módulo delante: `com.nx036.dropshipping.common.domain…`. Dentro se mantienen las capas de abajo.
+- Si un módulo necesita algo de otro que va por debajo, declara una interfaz en su `application/port` y la implementa quien
+  tiene el dato. La llamada sigue siendo directa y en la misma transacción.
+- Cada módulo tiene su `README.md`: qué hace, qué ofrece y cómo probarlo solo.
+- Los recursos van con el módulo que los lee. `application*.yml`, `db/` e `i18n/` se quedan en `app`; una prueba de módulo que
+  necesite la configuración la lee con `SourceTree.configuration("application.yml")`.
 - Las bibliotecas y sus versiones se declaran en el `pom.xml` de la raíz, y los módulos las heredan.
 - Las migraciones de Liquibase se quedan en `app` y **no cambian de ruta**: forma parte de su identidad y se volverían a
   ejecutar.
@@ -49,13 +58,13 @@ de `infrastructure` directamente está saltándose el diseño.
 - **MinIO** para las imágenes espejadas.
 - **Stripe** y **PayPal** para el cobro; **YunExpress** para el envío.
 
-Cada integración vive en `infrastructure/integration/<nombre>`: `search`, `payment`, `fulfillment`,
+Cada integración vive en `infrastructure/integration/<nombre>` de su módulo: `search`, `payment`, `fulfillment`,
 `storage`, `translation`, `currency`, `bus`, `crawler`, `chat`, `push`, `shop`, `pricing`, `locale`.
 
 ## El bus de catálogo (PRE -> PRO)
 
 PRO es una **réplica de lo verificado en PRE**, y su catálogo se alimenta solo de aquí. Código:
-`infrastructure/integration/bus`. Contrato del mensaje: versión **4** (`BusEvent.VERSION`).
+`infrastructure/integration/bus`, en `catalog`. Contrato del mensaje: versión **4** (`BusEvent.VERSION`).
 
 - **Publica PRE, consume PRO.** Interruptores por entorno: `publicar`, `consumir` y `consumir-descartes`
   (PRE lee SOLO descartes; PRO lee SOLO productos y categorías).

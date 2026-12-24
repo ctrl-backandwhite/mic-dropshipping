@@ -1,13 +1,13 @@
 package com.nx036.dropshipping.catalog.infrastructure.integration.storage;
 
+import com.nx036.dropshipping.testsupport.SourceTree;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.lang.reflect.Field;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -40,7 +40,7 @@ class MirroringSettingsArriveTest {
     @Test
     @DisplayName("toda propiedad nexadrop.* que pide el espejado está declarada en application.yml")
     void the_settings_are_declared() throws IOException {
-        String yaml = leer("/application.yml");
+        String yaml = Files.readString(SourceTree.configuration("application.yml"));
 
         List<String> orphans = new ArrayList<>();
         for (Class<?> service : List.of(ImageMirrorService.class, VideoMirrorService.class, ImageCompressor.class)) {
@@ -69,12 +69,5 @@ class MirroringSettingsArriveTest {
         assertThat(orphans).as("estas propiedades se leen con @Value pero NO están en application.yml, así que su "
                 + "variable de entorno no llega y el valor por defecto manda siempre — que es "
                 + "exactamente lo que pasó con mirror-concurrency").isEmpty();
-    }
-
-    private static String leer(String resource) throws IOException {
-        try (InputStream in = MirroringSettingsArriveTest.class.getResourceAsStream(resource)) {
-            assertThat(in).as("no se encuentra " + resource).isNotNull();
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        }
     }
 }
