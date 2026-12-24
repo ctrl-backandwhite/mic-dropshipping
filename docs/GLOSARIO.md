@@ -62,6 +62,8 @@ Para encontrar una clase por su nombre anterior, en el historial, las notas o lo
 | `AccesoConGoogle` | `GoogleSignIn` |
 | `AccesoConGoogleRechazadoException` | `GoogleSignInRejectedException` |
 | `Acumulador` | `Accumulator` |
+| `AdminMedidasDtoIn` | `AdminMeasuresDtoIn` |
+| `AdminOrderCanalService` | `AdminOrderChannelService` |
 | `AlmacenNoResponde` | `WarehouseUnreachableException` |
 | `AnuncioBloqueadoException` | `AnnouncementBlockedException` |
 | `AnuncioBusFallidoView` | `FailedBusAnnouncementView` |
@@ -83,6 +85,7 @@ Para encontrar una clase por su nombre anterior, en el historial, las notas o lo
 | `CanalDelPedido` | `OrderChannel` |
 | `Candidato` | `Candidate` |
 | `CatalogoBusConsumer` | `CatalogBusConsumer` |
+| `CatalogoBusService` | `CatalogBusPublisher` |
 | `Categoria` | `CategoryData` |
 | `CategoriaPublicada` | `PublishedCategory` |
 | `CategoriasOcultasEnLaApp` | `AppHiddenCategories` |
@@ -148,6 +151,7 @@ Para encontrar una clase por su nombre anterior, en el historial, las notas o lo
 | `ImagenOrigenEspejadaEntity` | `MirroredSourceImageEntity` |
 | `ImagenOrigenEspejadaRepository` | `MirroredSourceImageRepository` |
 | `Importes` | `Amounts` |
+| `Instantanea` | `Snapshot` |
 | `InvalidacionDePreciosEntreReplicas` | `CrossReplicaPriceInvalidation` |
 | `Lector` | `Reader` |
 | `Lectura` | `Reading` |
@@ -159,11 +163,13 @@ Para encontrar una clase por su nombre anterior, en el historial, las notas o lo
 | `MedidasDelPaqueteView` | `PackageMeasuresView` |
 | `MedidasDeVariantes` | `VariantMeasures` |
 | `MetadatosDeTiendaConverter` | `ShopMetadataConverter` |
+| `Metodo` | `ApiMethod` |
 | `MotivoCanalNoAdmisible` | `InadmissibleChannelReason` |
 | `MotivoSinEnvio` | `NoShippingReason` |
 | `NombreDelTransportista` | `CarrierName` |
 | `NombreDePais` | `CountryName` |
 | `Operacion` | `Operation` |
+| `Origen` | `LimitSource` |
 | `OrigenDeFicha` | `SheetOrigin` |
 | `OrigenDeLaPeticion` | `RequestOrigin` |
 | `PaisesDelProducto` | `ProductCountries` |
@@ -184,9 +190,12 @@ Para encontrar una clase por su nombre anterior, en el historial, las notas o lo
 | `ProductoTarifado` | `PricedProduct` |
 | `Provincia` | `Province` |
 | `PublicarRequest` | `PublishRequest` |
+| `ReanunciarAlBusDtoIn` | `ReannounceToBusDtoIn` |
+| `ReanuncioView` | `ReannouncementView` |
 | `Reautenticacion` | `Reauthentication` |
 | `ReencoladoParaComprimir` | `CompressionRequeue` |
 | `Refresco` | `Refresh` |
+| `RefrescoDtoOut` | `RefreshDtoOut` |
 | `Regla` | `Rule` |
 | `ReglaDeCanal` | `ChannelRule` |
 | `ReglaDeDeclarado` | `DeclaredValueRule` |
