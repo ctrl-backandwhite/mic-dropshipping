@@ -3,10 +3,10 @@ package com.nx036.dropshipping.integration;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService.CheckoutTotals;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
-import com.nx036.dropshipping.application.service.CustomsDutyLinesService.DutyParcel;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService.Line;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
+import com.nx036.dropshipping.application.service.DutyParcel;
 import com.nx036.dropshipping.config.BaseIntegration;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import org.junit.jupiter.api.BeforeEach;
@@ -151,7 +151,7 @@ class CustomsRegulationIT extends BaseIntegration {
                 id, "producto-" + suffix, "ext-" + suffix, "测试商品", hsCode);
         String readNotice = jdbcTemplate.queryForObject("SELECT hs_code FROM product WHERE id = ?", String.class, id);
         // Sin descripción declarada: el producto se siembra sin traducciones, que es lo que
-        // CustomsDutyLinesService.declaredDescriptionOf leería de él. Así estos casos siguen midiendo lo
+        // DeclarationLine.descriptionOf leería de él. Así estos casos siguen midiendo lo
         // que afirman —la clasificación arancelaria— y no el texto del título.
         // 100 g por unidad: estos casos miden cómo se cuentan las partidas DENTRO de un bulto, así que el
         // pedido tiene que caber en uno (2 kg desde el 13-dic-2026) salvo donde se dice lo contrario.

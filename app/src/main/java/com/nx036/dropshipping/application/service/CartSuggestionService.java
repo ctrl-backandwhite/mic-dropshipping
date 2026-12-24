@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
+import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
 import com.nx036.dropshipping.application.service.CatalogDutyBadgeService.DutyBadge;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
 import com.nx036.dropshipping.catalog.api.mapper.ProductListFilters;
@@ -15,7 +16,6 @@ import com.nx036.dropshipping.common.infrastructure.integration.currency.Currenc
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;

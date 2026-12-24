@@ -1,6 +1,8 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nx036.dropshipping.application.port.ShippingCarrier;
+import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
 import com.nx036.dropshipping.application.service.CarrierChannelLimitService;
 import com.nx036.dropshipping.application.service.CarrierChannelLimitService.ChannelLimit;
 import com.nx036.dropshipping.application.service.CarrierRateService;
@@ -20,7 +22,6 @@ import com.nx036.dropshipping.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity;
@@ -191,7 +192,7 @@ class FourPxFulfillmentServiceTest {
             assertThat(service.isSupported("KE")).isTrue();
             assertThat(service.isSupported("ES")).isFalse();
             assertThat(service.supportedCountries()).singleElement()
-                    .extracting(FulfillmentProvider.SupportedCountry::countryCode).isEqualTo("KE");
+                    .extracting(ShippingCarrier.SupportedCountry::countryCode).isEqualTo("KE");
         }
 
         @Test

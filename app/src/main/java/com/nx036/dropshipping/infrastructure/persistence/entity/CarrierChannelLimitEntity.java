@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.infrastructure.persistence.entity;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier;
 import com.nx036.dropshipping.common.infrastructure.persistence.entity.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -35,7 +36,7 @@ import lombok.Setter;
 public class CarrierChannelLimitEntity extends BaseEntity {
 
     /**
-    * Transportista al que pertenece esta fila: el {@code nombre()} de su {@code FulfillmentProvider}
+    * Transportista al que pertenece esta fila: el {@code nombre()} de su {@code ShippingCarrier}
     * ({@code YUNEXPRESS}, {@code FOURPX}).
     *
     * <p>Se rellena SIEMPRE desde el código. La columna tiene {@code DEFAULT 'YUNEXPRESS'} en la base,

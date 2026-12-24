@@ -3,6 +3,7 @@ package com.nx036.dropshipping.application;
 import com.nx036.dropshipping.api.dto.PartnerDtos.AddressInput;
 import com.nx036.dropshipping.api.dto.PartnerDtos.CreateOrderRequest;
 import com.nx036.dropshipping.api.dto.PartnerDtos.OrderItemInput;
+import com.nx036.dropshipping.application.port.ShippingCarrier;
 import com.nx036.dropshipping.application.service.AffiliateProgramService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
@@ -140,7 +141,7 @@ class OrderUseCaseImplTest {
         org.mockito.Mockito.lenient().when(productSubsidyService.bagsFor(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(com.nx036.dropshipping.application.service.ProductSubsidyService.Bags.NONE);
         // Por defecto, sin envío en los tests de billing (no altera el total = subtotal).
-        lenient().when(router.quote(any(), any(FulfillmentProvider.ParcelSpec.class), anyList()))
+        lenient().when(router.quote(any(), any(ShippingCarrier.ParcelSpec.class), anyList()))
                 .thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress", "Standard", 7, 15, "EU",
                         List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
         // Un carrito de más de 2 kg se cotiza en varios bultos (13-dic-2026): misma respuesta.

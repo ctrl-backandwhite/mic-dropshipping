@@ -127,9 +127,7 @@ class SplitByDeclaredCapTest {
         List<Unit> unordered = List.of(new Unit(2, 500, 5000, 0, 0, 0, false, null, "C"),
                 new Unit(0, 500, 5000, 0, 0, 0, false, null, "A"), new Unit(1, 500, 5000, 0, 0, 0, false, null, "B"));
         List<Bin> parcels = List.of(new Bin(unordered,
-                com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec
-                        .ofWeight(1500),
-                15000));
+                com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec.ofWeight(1500), 15000));
 
         List<Bin> r = SplitByDeclaredCap.aplica(parcels, 10000, 0, 0, 0);
 

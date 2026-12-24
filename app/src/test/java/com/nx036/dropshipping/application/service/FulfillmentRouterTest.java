@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.domain.enums.NoShippingReason;
 import com.nx036.dropshipping.domain.model.ShippingOption;
@@ -92,7 +93,7 @@ class FulfillmentRouterTest {
     }
 
     private List<ShippingOption> optionsFor(List<ProductEntity> products) {
-        return router.quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500), products).options();
+        return router.quote(COUNTRY, ShippingCarrier.ParcelSpec.ofWeight(500), products).options();
     }
 
     // ------------------------------------------------------------------ la lista fundida
@@ -166,8 +167,7 @@ class FulfillmentRouterTest {
         when(yunexpress.quote(anyString(), any())).thenThrow(new IllegalStateException("caído"));
         when(segundo.quote(anyString(), any())).thenThrow(new IllegalStateException("caído"));
 
-        ShippingQuote cotizacion = router.quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500),
-                List.of(tshirt()));
+        ShippingQuote cotizacion = router.quote(COUNTRY, ShippingCarrier.ParcelSpec.ofWeight(500), List.of(tshirt()));
 
         assertThat(cotizacion.options()).isEmpty();
     }
@@ -299,8 +299,7 @@ class FulfillmentRouterTest {
                 .thenReturn(quote(new ShippingOption("cara", "Canal caro", 1500, 10, 12)));
         when(segundo.quote(anyString(), any())).thenReturn(eightChannels());
 
-        ShippingQuote cotizacion = router.quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500),
-                List.of(tshirt()));
+        ShippingQuote cotizacion = router.quote(COUNTRY, ShippingCarrier.ParcelSpec.ofWeight(500), List.of(tshirt()));
 
         assertThat(cotizacion.options().get(0).amountUsdCents()).isEqualTo(200);
     }
@@ -314,7 +313,7 @@ class FulfillmentRouterTest {
         when(segundo.quote(anyString(), any())).thenReturn(eightChannels());
 
         List<ShippingOption> opciones = uncapped
-                .quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500), List.of(tshirt())).options();
+                .quote(COUNTRY, ShippingCarrier.ParcelSpec.ofWeight(500), List.of(tshirt())).options();
 
         assertThat(opciones).hasSize(9);
     }
@@ -332,7 +331,7 @@ class FulfillmentRouterTest {
         when(segundo.quote(anyString(), any())).thenReturn(null);
 
         List<ShippingOption> opciones = router
-                .quote(COUNTRY, new FulfillmentProvider.ParcelSpec(500, 0, 0, 0, true), List.of(mug())).options();
+                .quote(COUNTRY, new ShippingCarrier.ParcelSpec(500, 0, 0, 0, true), List.of(mug())).options();
 
         assertThat(opciones).extracting(ShippingOption::code).containsExactly("THZXR");
     }
@@ -349,7 +348,7 @@ class FulfillmentRouterTest {
         when(fourPx.quote(anyString(), any())).thenReturn(quote(new ShippingOption("QC", "Standard", 400, 15, 17)));
         FulfillmentRouter onlyFourPx = new FulfillmentRouter(List.of(fourPx), eligibility, 5);
 
-        ShippingQuote quoted = onlyFourPx.quote(COUNTRY, new FulfillmentProvider.ParcelSpec(500, 0, 0, 0, true),
+        ShippingQuote quoted = onlyFourPx.quote(COUNTRY, new ShippingCarrier.ParcelSpec(500, 0, 0, 0, true),
                 List.of(mug()));
 
         assertThat(quoted.supported()).as("nadie puede llevarlo: el destino no se sirve para ESTE pedido").isFalse();
@@ -364,7 +363,7 @@ class FulfillmentRouterTest {
     void aProductWithoutHsCodeIsNotQuoted() {
         // Lo que se rompía: por una línea general la partida vacía no se miraba, el checkout cobraba y
         // la guía fallaba después en la declaración de aduana, con el dinero ya recibido.
-        ShippingQuote cotizacion = router.quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500),
+        ShippingQuote cotizacion = router.quote(COUNTRY, ShippingCarrier.ParcelSpec.ofWeight(500),
                 List.of(tshirt(), withoutTariffLine()));
 
         assertThat(cotizacion.supported()).isFalse();
@@ -381,7 +380,7 @@ class FulfillmentRouterTest {
                 .thenReturn(quote(new ShippingOption("FZZXR", "Apparel line", 785, 5, 8)));
         when(segundo.quote(anyString(), any())).thenReturn(null);
 
-        ShippingQuote cotizacion = router.quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500), List.of(mug()));
+        ShippingQuote cotizacion = router.quote(COUNTRY, ShippingCarrier.ParcelSpec.ofWeight(500), List.of(mug()));
 
         assertThat(cotizacion.supported()).isFalse();
         assertThat(cotizacion.blockedReason()).isEqualTo(NoShippingReason.SIN_CANAL_ADMISIBLE);
@@ -398,8 +397,8 @@ class FulfillmentRouterTest {
         FulfillmentRouter strict = new FulfillmentRouter(List.of(yunexpress, segundo),
                 new CarrierEligibilityService(TestContract.withTheContractedLines()), 5);
 
-        List<ShippingOption> opciones = strict
-                .quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500), List.of(mug())).options();
+        List<ShippingOption> opciones = strict.quote(COUNTRY, ShippingCarrier.ParcelSpec.ofWeight(500), List.of(mug()))
+                .options();
 
         assertThat(opciones).extracting(ShippingOption::code).containsExactly("THPHR");
     }
@@ -414,8 +413,7 @@ class FulfillmentRouterTest {
                 .thenReturn(new ShippingQuote(true, COUNTRY, 1200, "YUNEXPRESS", "YUNEXPRESS", 8, 15, "EU"));
         when(segundo.quote(anyString(), any())).thenReturn(null);
 
-        ShippingQuote cotizacion = router.quote(COUNTRY, FulfillmentProvider.ParcelSpec.ofWeight(500),
-                List.of(tshirt()));
+        ShippingQuote cotizacion = router.quote(COUNTRY, ShippingCarrier.ParcelSpec.ofWeight(500), List.of(tshirt()));
 
         assertThat(cotizacion.supported()).as("no hay ningún canal por el que despachar").isFalse();
         assertThat(cotizacion.options()).isEmpty();
@@ -637,7 +635,7 @@ class FulfillmentRouterTest {
     @Test
     @DisplayName("el peso facturable lo dice el transportista de la línea, y sin él vale lo que pesa el bulto")
     void theChargeableWeightIsTheCarriers() {
-        FulfillmentProvider.ParcelSpec parcel = FulfillmentProvider.ParcelSpec.ofWeight(500);
+        ShippingCarrier.ParcelSpec parcel = ShippingCarrier.ParcelSpec.ofWeight(500);
         when(yunexpress.pesoFacturable(parcel, "THPHR", COUNTRY)).thenReturn(1900);
 
         assertThat(router.pesoFacturable("yunexpress", "THPHR", COUNTRY, parcel)).isEqualTo(1900);

@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
+import com.nx036.dropshipping.catalog.application.port.PriceInvalidation;
 import com.nx036.dropshipping.infrastructure.persistence.entity.WarehouseServiceSettingEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.WarehouseServiceSettingRepository;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +27,7 @@ import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACH
  * <p>El precio de CADA producto lo consulta, así que se guarda en memoria y se relee de la base como
  * mucho cada {@link #VALIDITY_NANOS} ns: sin eso, tarificar un listado serían veinticuatro lecturas de
  * una tabla de una fila. Es una copia local a la réplica: al fijar el importe, la que recibe el PUT la
- * actualiza al instante y AVISA a las demás por Redis ({@link CrossReplicaPriceInvalidation}), que
+ * actualiza al instante y AVISA a las demás por Redis ({@link PriceInvalidation}), que
  * descartan su copia y vacían sus cachés de precio en segundos. Si el aviso falla, la copia caduca sola a
  * los 30 s y el precio ya calculado, con la caducidad de su caché {@code pricing}.
  */
@@ -41,7 +41,7 @@ public class WarehouseServiceSettingService {
 
     private final WarehouseServiceSettingRepository repository;
     /** Avisa a las demás réplicas, que tienen su propia copia del importe y su propia caché de precio. */
-    private final CrossReplicaPriceInvalidation invalidation;
+    private final PriceInvalidation invalidation;
 
     private volatile Leido readNotice;
 

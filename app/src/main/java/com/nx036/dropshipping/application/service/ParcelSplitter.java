@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
+import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;

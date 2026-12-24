@@ -1,10 +1,11 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier;
+import com.nx036.dropshipping.application.port.ShippingCarrier.SupportedCountry;
 import com.nx036.dropshipping.application.service.CarrierChannelLimitService.ChannelLimit;
 import com.nx036.dropshipping.application.service.CarrierChannelLimitService.Origen;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.SupportedCountry;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierChannelLimitEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierChannelLimitRepository;
@@ -171,7 +172,7 @@ class CarrierCoexistenceTest {
         lenient().when(t.name()).thenReturn(name);
         lenient().when(t.isSupported(eq(pais))).thenReturn(true);
         lenient().when(t.supportedCountries()).thenReturn(List.of(new SupportedCountry(pais, pais)));
-        lenient().when(t.quote(eq(pais), any(FulfillmentProvider.ParcelSpec.class)))
+        lenient().when(t.quote(eq(pais), any(ShippingCarrier.ParcelSpec.class)))
                 .thenReturn(ShippingQuote.unsupported(pais));
         return t;
     }

@@ -1,11 +1,11 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.domain.enums.LineType;
 import com.nx036.dropshipping.domain.enums.NoShippingReason;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -47,12 +47,12 @@ public class FulfillmentRouter {
     /** Tope de bultos por pedido que se cotizan: 200 son 400 kg, muy por encima de un pedido de la tienda. */
     static final int MAX_PARCELS_PER_ORDER = 200;
 
-    private final List<FulfillmentProvider> carriers;
+    private final List<ShippingCarrier> carriers;
     private final CarrierEligibilityService eligibility;
     /** Cuántas formas de envío se le llegan a ofrecer al cliente. Cero o menos = todas. */
     private final int maxOpciones;
 
-    public FulfillmentRouter(List<FulfillmentProvider> carriers, CarrierEligibilityService eligibility,
+    public FulfillmentRouter(List<ShippingCarrier> carriers, CarrierEligibilityService eligibility,
             @Value("${nexadrop.fulfillment.max-shipping-options:5}") int maxOpciones) {
         this.carriers = carriers;
         this.eligibility = eligibility;
@@ -63,7 +63,7 @@ public class FulfillmentRouter {
      * ¿Llega ALGÚN transportista a ese país?
      *
      * <p>Vive aquí y no en quien pregunta porque esta clase es la que tiene la lista de transportistas.
-     * Antes la respondía un {@code FulfillmentProvider} suelto inyectado en el caso de uso del pedido,
+     * Antes la respondía un {@code ShippingCarrier} suelto inyectado en el caso de uso del pedido,
      * que Spring resolvía al {@code @Primary}: con eso, una dirección a un destino que solo cubre el
      * segundo transportista se rechazaba en el checkout con «No realizamos envíos a este destino»,
      * aunque sí los realizáramos. Y no daba ningún error: simplemente se perdía la venta.
@@ -73,7 +73,7 @@ public class FulfillmentRouter {
     }
 
     /** Lo que factura por ese bulto el canal de un transportista, en gramos; sin transportista conocido, lo que pesa. */
-    public int pesoFacturable(String carrier, String canal, String pais, FulfillmentProvider.ParcelSpec parcel) {
+    public int pesoFacturable(String carrier, String canal, String pais, ShippingCarrier.ParcelSpec parcel) {
         return carriers.stream().filter(t -> t.name().equalsIgnoreCase(carrier)).findFirst()
                 .map(t -> t.pesoFacturable(parcel, canal, pais)).orElse(parcel.weightGrams());
     }
@@ -84,19 +84,17 @@ public class FulfillmentRouter {
      * <p>Se deduplica por código ISO porque los dos pueden servir el mismo país, y el aviso de cobertura
      * del escaparate enseña países, no transportistas: quién lo lleva se decide al cotizar.
      */
-    public List<FulfillmentProvider.SupportedCountry> coveredCountries() {
-        Map<String, FulfillmentProvider.SupportedCountry> byCountry = new LinkedHashMap<>();
-        for (FulfillmentProvider t : carriers) {
-            for (FulfillmentProvider.SupportedCountry c : t.supportedCountries()) {
+    public List<ShippingCarrier.SupportedCountry> coveredCountries() {
+        Map<String, ShippingCarrier.SupportedCountry> byCountry = new LinkedHashMap<>();
+        for (ShippingCarrier t : carriers) {
+            for (ShippingCarrier.SupportedCountry c : t.supportedCountries()) {
                 if (c.countryCode() != null && !c.countryCode().isBlank()) {
                     byCountry.putIfAbsent(c.countryCode().trim().toUpperCase(Locale.ROOT), c);
                 }
             }
         }
-        return byCountry.values().stream()
-                .sorted(Comparator.comparing(FulfillmentProvider.SupportedCountry::countryName,
-                        Comparator.nullsLast(String::compareToIgnoreCase)))
-                .toList();
+        return byCountry.values().stream().sorted(Comparator.comparing(ShippingCarrier.SupportedCountry::countryName,
+                Comparator.nullsLast(String::compareToIgnoreCase))).toList();
     }
 
     /**
@@ -106,7 +104,7 @@ public class FulfillmentRouter {
      * zona— porque es lo que el resto del checkout ya usaba cuando solo había uno; lo nuevo son las
      * {@code options}, que es de donde el cliente elige.
      */
-    public ShippingQuote quote(String pais, FulfillmentProvider.ParcelSpec parcel, List<ProductEntity> products) {
+    public ShippingQuote quote(String pais, ShippingCarrier.ParcelSpec parcel, List<ProductEntity> products) {
         if (!eligibility.withoutTariffLine(products).isEmpty()) {
             // Ni se pregunta a los transportistas: sin partida arancelaria no hay declaración posible y
             // cualquier porte que se cotizase se cobraría para después fallar al emitir la guía.
@@ -115,7 +113,7 @@ public class FulfillmentRouter {
         }
         List<ShippingOption> allOnes = new ArrayList<>();
         ShippingQuote header = null;
-        for (FulfillmentProvider carrier : carriers) {
+        for (ShippingCarrier carrier : carriers) {
             ShippingQuote itsOwn = quoteWith(carrier, pais, parcel, products);
             if (itsOwn == null) {
                 continue;
@@ -144,7 +142,7 @@ public class FulfillmentRouter {
      * se suman, canal a canal. Un canal solo se ofrece si cotiza TODOS los bultos, y su plazo es el del bulto
      * más lento. Con un solo bulto es exactamente la cotización de siempre.
      */
-    public ShippingQuote quoteAllParcels(String pais, List<FulfillmentProvider.ParcelSpec> parcels,
+    public ShippingQuote quoteAllParcels(String pais, List<ShippingCarrier.ParcelSpec> parcels,
             List<ProductEntity> products) {
         if (parcels == null || parcels.size() <= 1) {
             return quote(pais, parcels == null || parcels.isEmpty() ? null : parcels.get(0), products);
@@ -161,7 +159,7 @@ public class FulfillmentRouter {
         boolean withBattery = parcels.stream().anyMatch(b -> b != null && b.withBattery());
         List<ShippingOption> allOnes = new ArrayList<>();
         ShippingQuote header = null;
-        for (FulfillmentProvider carrier : carriers) {
+        for (ShippingCarrier carrier : carriers) {
             ShippingQuote sum = sumByParcels(carrier, pais, parcels, products);
             if (sum == null) {
                 continue;
@@ -209,7 +207,7 @@ public class FulfillmentRouter {
      * @param porClase   los bultos del reparto dividido
      * @param productos  todos los productos del carrito
      */
-    public ShippingQuote quoteMixed(String pais, List<FulfillmentProvider.ParcelSpec> jointOnes,
+    public ShippingQuote quoteMixed(String pais, List<ShippingCarrier.ParcelSpec> jointOnes,
             ParcelAggregator.ByClass byClass, List<ProductEntity> products) {
         if (!eligibility.withoutTariffLine(products).isEmpty()) {
             log.warn("Cesta con productos sin partida arancelaria: no se cotiza el envío a {}", pais);
@@ -232,7 +230,7 @@ public class FulfillmentRouter {
         List<ShippingOption> generalOnes = withoutBatteryLinesIfAlternative(deGenerales.opciones());
 
         java.util.Set<String> divisibleOnes = new java.util.HashSet<>();
-        for (FulfillmentProvider t : carriers) {
+        for (ShippingCarrier t : carriers) {
             if (t.admiteEnvioDividido()) {
                 divisibleOnes.add(t.name().toUpperCase(Locale.ROOT));
             }
@@ -259,11 +257,11 @@ public class FulfillmentRouter {
     private record Reply(List<ShippingOption> opciones, String zone) {
     }
 
-    private Reply opcionesDe(String pais, List<FulfillmentProvider.ParcelSpec> parcels, List<ProductEntity> products) {
+    private Reply opcionesDe(String pais, List<ShippingCarrier.ParcelSpec> parcels, List<ProductEntity> products) {
         List<ShippingOption> allOnes = new ArrayList<>();
         String zone = null;
         if (parcels != null && !parcels.isEmpty()) {
-            for (FulfillmentProvider carrier : carriers) {
+            for (ShippingCarrier carrier : carriers) {
                 ShippingQuote sum = sumByParcels(carrier, pais, parcels, products);
                 if (sum != null) {
                     allOnes.addAll(sum.options());
@@ -325,17 +323,17 @@ public class FulfillmentRouter {
      * Las opciones de UN transportista para varios bultos: la suma canal a canal de lo que cotiza cada uno,
      * solo con los canales que cotizan todos. {@code null} si no puede llevar alguno de los bultos.
      */
-    private ShippingQuote sumByParcels(FulfillmentProvider carrier, String pais,
-            List<FulfillmentProvider.ParcelSpec> parcels, List<ProductEntity> products) {
+    private ShippingQuote sumByParcels(ShippingCarrier carrier, String pais, List<ShippingCarrier.ParcelSpec> parcels,
+            List<ProductEntity> products) {
         // Los bultos IGUALES se cotizan una sola vez y se multiplican: un pedido de muchos kilos son muchos
         // bultos de 2 kg idénticos, y preguntar por cada uno sería repetir la misma consulta.
-        java.util.Map<FulfillmentProvider.ParcelSpec, Integer> distinctOnes = new java.util.LinkedHashMap<>();
-        for (FulfillmentProvider.ParcelSpec parcel : parcels) {
+        java.util.Map<ShippingCarrier.ParcelSpec, Integer> distinctOnes = new java.util.LinkedHashMap<>();
+        for (ShippingCarrier.ParcelSpec parcel : parcels) {
             distinctOnes.merge(parcel, 1, Integer::sum);
         }
         java.util.Map<String, ShippingOption> accumulated = null;
         ShippingQuote first = null;
-        for (java.util.Map.Entry<FulfillmentProvider.ParcelSpec, Integer> e : distinctOnes.entrySet()) {
+        for (java.util.Map.Entry<ShippingCarrier.ParcelSpec, Integer> e : distinctOnes.entrySet()) {
             ShippingQuote itsOwn = quoteWith(carrier, pais, e.getKey(), products);
             if (itsOwn == null) {
                 return null;
@@ -383,7 +381,7 @@ public class FulfillmentRouter {
      * <p>Devuelve {@code null} si no puede o no debe usarse, y <b>nunca propaga su fallo</b>: perder las
      * opciones de un transportista es una molestia; perder también las del otro es perder la venta.
      */
-    private ShippingQuote quoteWith(FulfillmentProvider carrier, String pais, FulfillmentProvider.ParcelSpec parcel,
+    private ShippingQuote quoteWith(ShippingCarrier carrier, String pais, ShippingCarrier.ParcelSpec parcel,
             List<ProductEntity> products) {
         try {
             if (!carrier.isSupported(pais)) {

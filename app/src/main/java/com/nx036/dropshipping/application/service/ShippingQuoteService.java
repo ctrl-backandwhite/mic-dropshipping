@@ -1,10 +1,10 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -58,7 +58,7 @@ public class ShippingQuoteService {
     }
 
     /** Países cubiertos por CUALQUIER transportista, para el aviso de cobertura del escaparate. */
-    public List<FulfillmentProvider.SupportedCountry> supportedCountries() {
+    public List<ShippingCarrier.SupportedCountry> supportedCountries() {
         return router.coveredCountries();
     }
 
@@ -70,7 +70,7 @@ public class ShippingQuoteService {
     public ShippingQuote quote(String country, List<Line> lines) {
         List<ProductEntity> products = new ArrayList<>();
         ParcelAggregator parcel = aggregate(lines, products);
-        List<FulfillmentProvider.ParcelSpec> parcels = parcel.parcels(caps());
+        List<ShippingCarrier.ParcelSpec> parcels = parcel.parcels(caps());
         if (parcel.admiteDivision(caps())) {
             // Carrito con mercancía con batería y sin ella: además del envío junto se ofrece el dividido.
             return router.quoteMixed(country, parcels, parcel.parcelsByClass(caps()), products);
@@ -87,7 +87,7 @@ public class ShippingQuoteService {
      * Los bultos con que se cotiza un carrito: 2 kg como máximo cada uno, y cada uno con su tarifa (es lo que
      * se emite y lo que se cobra).
      */
-    public List<FulfillmentProvider.ParcelSpec> parcelsOf(List<Line> lines) {
+    public List<ShippingCarrier.ParcelSpec> parcelsOf(List<Line> lines) {
         return parcelsOf(lines, new ArrayList<>());
     }
 
@@ -95,12 +95,12 @@ public class ShippingQuoteService {
      * Los bultos de un carrito para el plan que se cobra: el JUNTO de siempre o el DIVIDIDO por clase (primero
      * los generales, luego los de batería), que es el que emite la guía.
      */
-    public List<FulfillmentProvider.ParcelSpec> parcelsOf(List<Line> lines, boolean dividido) {
+    public List<ShippingCarrier.ParcelSpec> parcelsOf(List<Line> lines, boolean dividido) {
         ParcelAggregator parcel = aggregate(lines, new ArrayList<>());
         return dividido ? parcel.parcelsByClass(caps()).all() : parcel.parcels(caps());
     }
 
-    private List<FulfillmentProvider.ParcelSpec> parcelsOf(List<Line> lines, List<ProductEntity> products) {
+    private List<ShippingCarrier.ParcelSpec> parcelsOf(List<Line> lines, List<ProductEntity> products) {
         return aggregate(lines, products).parcels(caps());
     }
 
@@ -124,7 +124,7 @@ public class ShippingQuoteService {
     }
 
     /** Cotiza ESOS bultos (el reparto final, tras el tope de valor declarado) para las líneas del carrito. */
-    public ShippingQuote quoteParcels(String country, List<FulfillmentProvider.ParcelSpec> parcels, List<Line> lines) {
+    public ShippingQuote quoteParcels(String country, List<ShippingCarrier.ParcelSpec> parcels, List<Line> lines) {
         List<ProductEntity> products = new ArrayList<>();
         if (lines != null) {
             for (Line line : lines) {
@@ -138,8 +138,7 @@ public class ShippingQuoteService {
      * Recotiza el plan DIVIDIDO con esos bultos (ya repartidos por clase): lo que hace el cobro cuando el tope
      * de valor declarado parte un bulto. Se ofrecen solo las opciones combinadas; el junto no pinta aquí.
      */
-    public ShippingQuote quoteSplitParcels(String country, List<FulfillmentProvider.ParcelSpec> parcels,
-            List<Line> lines) {
+    public ShippingQuote quoteSplitParcels(String country, List<ShippingCarrier.ParcelSpec> parcels, List<Line> lines) {
         List<ProductEntity> products = new ArrayList<>();
         if (lines != null) {
             for (Line line : lines) {
@@ -149,7 +148,7 @@ public class ShippingQuoteService {
         return router.quoteMixed(country, null, ParcelAggregator.ByClass.de(parcels), products);
     }
 
-    private ShippingQuote quoteWithProducts(String country, List<FulfillmentProvider.ParcelSpec> parcels,
+    private ShippingQuote quoteWithProducts(String country, List<ShippingCarrier.ParcelSpec> parcels,
             List<ProductEntity> products) {
         return parcels.size() == 1
                 ? router.quote(country, parcels.get(0), products)

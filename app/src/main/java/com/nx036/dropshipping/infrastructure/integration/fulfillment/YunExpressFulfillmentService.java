@@ -7,6 +7,8 @@ import com.nx036.dropshipping.application.service.CarrierRateService;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
+import com.nx036.dropshipping.application.service.DeclarationLine;
+import com.nx036.dropshipping.application.service.DutyParcel;
 import com.nx036.dropshipping.application.service.OrderDeclaration;
 import com.nx036.dropshipping.application.service.OrderDeclaredValue;
 import com.nx036.dropshipping.application.service.ParcelAggregator;
@@ -1862,7 +1864,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * <p>Se cuentan con el MISMO transportista y canal que usa el reparto: si el derecho se contase
      * sobre otro número de bultos, lo cobrado al cliente y lo liquidado en aduana dejarían de coincidir.
      */
-    private List<CustomsDutyLinesService.DutyParcel> dutyParcelsOf(Order order) {
+    private List<DutyParcel> dutyParcelsOf(Order order) {
         return declaration.dutiableParcels(order, NAME, limitChannelOf(order));
     }
 

@@ -1,6 +1,5 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.application.service.CustomsDutyLinesService.DutyParcel;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService.Line;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierChannelLimitEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierChannelLimitRepository;

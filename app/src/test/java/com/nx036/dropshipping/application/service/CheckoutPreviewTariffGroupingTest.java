@@ -69,7 +69,7 @@ class CheckoutPreviewTariffGroupingTest {
         catalogue(sneakers, "640520", "EVA slippers");
         catalogue(boxers, "620343", "Cotton boxers");
         when(declarationGroups.describeFor(any(), eq("ES")))
-                .thenAnswer(inv -> CustomsDutyLinesService.declaredDescriptionOf(inv.getArgument(0)));
+                .thenAnswer(inv -> DeclarationLine.descriptionOf(inv.getArgument(0)));
 
         List<CustomsDutyLinesService.Line> lineas = service.customsLines(carrito(), "ES");
 

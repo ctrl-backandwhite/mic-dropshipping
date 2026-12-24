@@ -4,6 +4,7 @@ import com.nx036.dropshipping.api.dto.PartnerDtos.AddressInput;
 import com.nx036.dropshipping.api.dto.PartnerDtos.CreateOrderRequest;
 import com.nx036.dropshipping.api.dto.PartnerDtos.OrderItemInput;
 import com.nx036.dropshipping.api.dto.in.MeCheckoutDtoIn;
+import com.nx036.dropshipping.application.port.ShippingCarrier;
 import com.nx036.dropshipping.application.service.AffiliateProgramService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
@@ -169,7 +170,7 @@ class Cov06OrderUseCaseImplTest {
         org.mockito.Mockito.lenient().when(productSubsidyService.bagsFor(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(com.nx036.dropshipping.application.service.ProductSubsidyService.Bags.NONE);
         when(router.anyReaches(anyString())).thenReturn(true);
-        when(router.quote(any(), any(FulfillmentProvider.ParcelSpec.class), anyList()))
+        when(router.quote(any(), any(ShippingCarrier.ParcelSpec.class), anyList()))
                 .thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress", "Standard", 7, 15, "EU",
                         List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
         when(checkoutTotalsService.computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
@@ -291,7 +292,7 @@ class Cov06OrderUseCaseImplTest {
         ProductEntity product = producto("100.00");
         prepareCatalog(product, "100.00");
         when(affiliateProgramService.referralDiscountCents(userId, 10000L)).thenReturn(1000L);
-        when(router.quote(any(), any(FulfillmentProvider.ParcelSpec.class), anyList()))
+        when(router.quote(any(), any(ShippingCarrier.ParcelSpec.class), anyList()))
                 .thenReturn(new ShippingQuote(true, "ES", 500, "YUN", "STD", 5, 10, "EU",
                         List.of(new ShippingOption("THPHR", "Global line", 500, 5, 10, "YUNEXPRESS"))));
 

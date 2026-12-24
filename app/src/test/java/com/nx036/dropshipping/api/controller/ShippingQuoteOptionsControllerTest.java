@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.api.controller;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier;
 import com.nx036.dropshipping.application.service.CheckoutPreviewService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
 import com.nx036.dropshipping.application.service.CountryTaxService;
@@ -13,7 +14,6 @@ import com.nx036.dropshipping.domain.enums.NoShippingReason;
 import com.nx036.dropshipping.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -319,14 +319,14 @@ class ShippingQuoteOptionsControllerTest {
     @DisplayName("los países se nombran en el idioma pedido, no en el que están guardados")
     void countriesAreNamedInTheRequestedLanguage() {
         when(shippingQuoteService.supportedCountries())
-                .thenReturn(List.of(new FulfillmentProvider.SupportedCountry("DE", "Alemania"),
-                        new FulfillmentProvider.SupportedCountry("US", "Estados Unidos")));
+                .thenReturn(List.of(new ShippingCarrier.SupportedCountry("DE", "Alemania"),
+                        new ShippingCarrier.SupportedCountry("US", "Estados Unidos")));
 
         LocaleHolder.set("en");
         try {
-            List<FulfillmentProvider.SupportedCountry> paises = controller.supportedCountries().getBody();
+            List<ShippingCarrier.SupportedCountry> paises = controller.supportedCountries().getBody();
 
-            assertThat(paises).extracting(FulfillmentProvider.SupportedCountry::countryName).containsExactly("Germany",
+            assertThat(paises).extracting(ShippingCarrier.SupportedCountry::countryName).containsExactly("Germany",
                     "United States");
         } finally {
             LocaleHolder.clear();
@@ -338,12 +338,12 @@ class ShippingQuoteOptionsControllerTest {
     @DisplayName("un país que Java no conoce conserva el nombre que hubiera guardado")
     void anUnknownCountryKeepsItsName() {
         when(shippingQuoteService.supportedCountries())
-                .thenReturn(List.of(new FulfillmentProvider.SupportedCountry("XK", "Kosovo")));
+                .thenReturn(List.of(new ShippingCarrier.SupportedCountry("XK", "Kosovo")));
 
         LocaleHolder.set("en");
         try {
             assertThat(controller.supportedCountries().getBody())
-                    .extracting(FulfillmentProvider.SupportedCountry::countryName).containsExactly("Kosovo");
+                    .extracting(ShippingCarrier.SupportedCountry::countryName).containsExactly("Kosovo");
         } finally {
             LocaleHolder.clear();
         }
@@ -358,14 +358,14 @@ class ShippingQuoteOptionsControllerTest {
     @DisplayName("los países salen ordenados por el nombre traducido, no por el guardado")
     void countriesComeOutSortedByTranslatedName() {
         when(shippingQuoteService.supportedCountries())
-                .thenReturn(List.of(new FulfillmentProvider.SupportedCountry("DE", "Alemania"),
-                        new FulfillmentProvider.SupportedCountry("SA", "Arabia Saudí"),
-                        new FulfillmentProvider.SupportedCountry("AR", "Argentina")));
+                .thenReturn(List.of(new ShippingCarrier.SupportedCountry("DE", "Alemania"),
+                        new ShippingCarrier.SupportedCountry("SA", "Arabia Saudí"),
+                        new ShippingCarrier.SupportedCountry("AR", "Argentina")));
 
         LocaleHolder.set("en");
         try {
             assertThat(controller.supportedCountries().getBody())
-                    .extracting(FulfillmentProvider.SupportedCountry::countryName)
+                    .extracting(ShippingCarrier.SupportedCountry::countryName)
                     .containsExactly("Argentina", "Germany", "Saudi Arabia");
         } finally {
             LocaleHolder.clear();

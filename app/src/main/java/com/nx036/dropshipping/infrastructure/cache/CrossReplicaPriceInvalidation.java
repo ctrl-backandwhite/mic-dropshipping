@@ -155,6 +155,7 @@ public class CrossReplicaPriceInvalidation implements MessageListener, PriceInva
      * Tira TODOS los precios, fichas y listados, aquí y en las demás réplicas. Solo para lo que mueve el precio de
      * medio catálogo; para un producto está {@link #invalidateProductAfterCommit(UUID)}.
      */
+    @Override
     public void invalidateEverywhere() {
         clearLocalOnes();
         publish();

@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.application;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
 import com.nx036.dropshipping.application.service.CarrierContractService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
 import com.nx036.dropshipping.application.service.CountryTaxService;
@@ -8,7 +9,6 @@ import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.FulfillmentProviderSelector;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.domain.model.ShippingOption;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CountryCustomsRuleEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CountryCustomsRuleRepository;
 import org.junit.jupiter.api.BeforeEach;

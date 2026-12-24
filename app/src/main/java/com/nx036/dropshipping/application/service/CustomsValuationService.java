@@ -173,7 +173,7 @@ public class CustomsValuationService {
      * <p>Comparte implementación con {@link #valuate}, que es el que cobra: si el catálogo prometiera con
      * una regla y el checkout cobrara con otra, la diferencia la pondría el comercio.
      */
-    public int perLineDutyUsdCents(String countryCode, List<CustomsDutyLinesService.DutyParcel> parcels) {
+    public int perLineDutyUsdCents(String countryCode, List<DutyParcel> parcels) {
         Optional<CountryCustomsRuleEntity> found = activeRule(countryCode);
         if (found.isEmpty()) {
             return 0;
@@ -195,13 +195,13 @@ public class CustomsValuationService {
      * partida, redondearla a céntimos de dólar y multiplicar después arrastraba el redondeo: tres partidas
      * de 5 EUR salían 14,99 EUR. El cargo es fijo en euros y así tiene que verse: 15,00.
      */
-    private int perLineDuty(CountryCustomsRuleEntity r, List<CustomsDutyLinesService.DutyParcel> splitParcels) {
+    private int perLineDuty(CountryCustomsRuleEntity r, List<DutyParcel> splitParcels) {
         BigDecimal byLine = r.getPerArticleFeeAmount();
         if (byLine == null || byLine.signum() <= 0) {
             return 0;
         }
         int lineas = 0;
-        for (CustomsDutyLinesService.DutyParcel parcel : splitParcels) {
+        for (DutyParcel parcel : splitParcels) {
             if (!exceedsDeMinimis(r, parcel.valueCents())) {
                 lineas = Math.addExact(lineas, parcel.tariffLines());
             }
@@ -210,7 +210,7 @@ public class CustomsValuationService {
     }
 
     public CustomsValuation valuate(String countryCode, int intrinsicValueCents, int taxCents,
-            List<CustomsDutyLinesService.DutyParcel> parcels) {
+            List<DutyParcel> parcels) {
         return valuate(countryCode, intrinsicValueCents, taxCents, parcels, null);
     }
 
@@ -224,8 +224,8 @@ public class CustomsValuationService {
      *
      * @param regimenEfectivo el del transportista de la opción cotizada; {@code null} = el del país
      */
-    public CustomsValuation valuate(String countryCode, int intrinsicValueCents, int taxCents,
-            List<CustomsDutyLinesService.DutyParcel> parcels, TaxMode effectiveRegime) {
+    public CustomsValuation valuate(String countryCode, int intrinsicValueCents, int taxCents, List<DutyParcel> parcels,
+            TaxMode effectiveRegime) {
         return valuate(countryCode, intrinsicValueCents, taxCents, parcels, effectiveRegime, null);
     }
 
@@ -236,11 +236,11 @@ public class CustomsValuationService {
      *                             {@code null} si lo acepta. Lo resuelve {@link CarrierContractService}
      *                             con el contrato de ese transportista: es SUYO, no del país.
      */
-    public CustomsValuation valuate(String countryCode, int intrinsicValueCents, int taxCents,
-            List<CustomsDutyLinesService.DutyParcel> parcels, TaxMode effectiveRegime, String carrierCap) {
+    public CustomsValuation valuate(String countryCode, int intrinsicValueCents, int taxCents, List<DutyParcel> parcels,
+            TaxMode effectiveRegime, String carrierCap) {
         boolean carrierRejectsIt = carrierCap != null && !carrierCap.isBlank();
         int intrinsic = Math.max(0, intrinsicValueCents);
-        List<CustomsDutyLinesService.DutyParcel> splitParcels = parcels == null ? List.of() : parcels;
+        List<DutyParcel> splitParcels = parcels == null ? List.of() : parcels;
         Optional<CountryCustomsRuleEntity> found = activeRule(countryCode);
         if (found.isEmpty()) {
             return neutral(countryCode, intrinsic, effectiveRegime, carrierRejectsIt ? carrierCap : null);

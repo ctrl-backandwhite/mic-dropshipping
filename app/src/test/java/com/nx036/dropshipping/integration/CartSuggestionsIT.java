@@ -1,10 +1,10 @@
 package com.nx036.dropshipping.integration;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
 import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.config.BaseIntegration;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
 import com.nx036.dropshipping.shipping.domain.enums.ShippingErrorCode;
@@ -42,7 +42,7 @@ public class CarrierCoverageService {
      * Los transportistas registrados, solo para validar el nombre. Se piden en lista y no uno concreto
      * porque la lista es justamente lo que decide qué nombres son válidos.
      */
-    private final List<FulfillmentProvider> carriers;
+    private final List<ShippingCarrier> carriers;
 
     /** La tabla entera para el panel, destinos apagados incluidos. */
     @Transactional(readOnly = true)
@@ -52,7 +52,7 @@ public class CarrierCoverageService {
 
     /** Los nombres de transportista que se pueden usar, para que la pantalla ofrezca una lista y no texto libre. */
     public List<String> availableCarriers() {
-        return carriers.stream().map(FulfillmentProvider::name).filter(n -> n != null && !n.isBlank())
+        return carriers.stream().map(ShippingCarrier::name).filter(n -> n != null && !n.isBlank())
                 .map(n -> n.toUpperCase(Locale.ROOT)).distinct().sorted().toList();
     }
 

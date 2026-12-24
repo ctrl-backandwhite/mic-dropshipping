@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.Poll;
+import com.nx036.dropshipping.application.port.ShippingCarrier;
+import com.nx036.dropshipping.application.port.ShippingCarrier.Poll;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierRateRepository;
@@ -119,7 +119,7 @@ public class CarrierRateSyncService {
      * refresco sin arrancar. El sondeo está ahora en el puerto, con valor por defecto vacío para quien
      * no sepa medirse.
      */
-    private final List<FulfillmentProvider> carriers;
+    private final List<ShippingCarrier> carriers;
     private final CarrierShippingZoneRepository zoneRepository;
     private final CarrierRateRepository rateRepository;
     private final CarrierRateService rateService;
@@ -136,7 +136,7 @@ public class CarrierRateSyncService {
      */
     private final TransactionTemplate transaccion;
 
-    public CarrierRateSyncService(List<FulfillmentProvider> carriers, CarrierShippingZoneRepository zoneRepository,
+    public CarrierRateSyncService(List<ShippingCarrier> carriers, CarrierShippingZoneRepository zoneRepository,
             CarrierRateRepository rateRepository, CarrierRateService rateService,
             PlatformTransactionManager transactionManager) {
         this.carriers = List.copyOf(carriers);
@@ -188,7 +188,7 @@ public class CarrierRateSyncService {
     public void refreshAllNow() {
         int rows = 0;
         int fallados = 0;
-        for (FulfillmentProvider t : carriers) {
+        for (ShippingCarrier t : carriers) {
             List<CarrierShippingZoneEntity> destinations = zoneRepository
                     .findByCarrierIgnoreCaseAndEnabledTrueOrderByCountryNameAsc(t.name());
             log.info("Refrescando la tarifa de {} para {} destinos", t.name(), destinations.size());
@@ -225,7 +225,7 @@ public class CarrierRateSyncService {
      */
     public int refreshDestination(String pais) {
         int rows = 0;
-        for (FulfillmentProvider t : carriers) {
+        for (ShippingCarrier t : carriers) {
             if (!t.isSupported(pais)) {
                 continue;
             }
@@ -242,7 +242,7 @@ public class CarrierRateSyncService {
      * canales y precios distintos: medirlo una vez y guardar el resultado sin decir de quién es era
      * exactamente lo que hacía que las dos tarifas se pisaran.
      */
-    private int mide(FulfillmentProvider t, String pais) {
+    private int mide(ShippingCarrier t, String pais) {
         Map<String, Measure> byChannel = sondea(t, pais);
         if (byChannel.isEmpty()) {
             // Un transportista que no sabe medirse —o que no cotiza ese destino— no deja filas. No es un
@@ -300,7 +300,7 @@ public class CarrierRateSyncService {
      * Y solo una porque el otro extremo de la comparación —los 200 g— ya está en la rejilla de
      * sondeo; pedirlo de nuevo sería pagar dos veces por el mismo dato.
      */
-    private Map<String, Integer> detectaEscalones(FulfillmentProvider t, String pais, Map<String, Measure> byChannel) {
+    private Map<String, Integer> detectaEscalones(ShippingCarrier t, String pais, Map<String, Measure> byChannel) {
         Map<String, Poll> unsubscribed = t.probeRateRmb(pais, LOW_SUSPICION_STEP);
         Map<String, Integer> out = new LinkedHashMap<>();
         for (Map.Entry<String, Measure> e : byChannel.entrySet()) {
@@ -351,7 +351,7 @@ public class CarrierRateSyncService {
     }
 
     /** Lo que cotiza cada canal en cada peso de sondeo, más su nombre y su plazo. */
-    private Map<String, Measure> sondea(FulfillmentProvider t, String pais) {
+    private Map<String, Measure> sondea(ShippingCarrier t, String pais) {
         Map<String, Measure> byChannel = new LinkedHashMap<>();
         for (int grams : POLLS) {
             t.probeRateRmb(pais, grams)

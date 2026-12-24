@@ -66,10 +66,7 @@ public final class DispatchGroups {
     public static List<Group> agrupa(List<SupplierPurchaseEntity> purchases, Map<UUID, UUID> linePurchase,
             List<Parcel> parcels) {
         int n = purchases.size();
-        int[] padre = new int[n + parcels.size()];
-        for (int i = 0; i < padre.length; i++) {
-            padre[i] = i;
-        }
+        DisjointSets links = new DisjointSets(n + parcels.size());
         Map<UUID, Integer> purchaseIndex = new LinkedHashMap<>();
         for (int i = 0; i < n; i++) {
             purchaseIndex.put(purchases.get(i).getId(), i);
@@ -79,19 +76,19 @@ public final class DispatchGroups {
             for (UUID linea : parcels.get(b).unitsPerLine().keySet()) {
                 Integer purchase = purchaseIndex.get(linePurchase.get(linea));
                 if (purchase != null) {
-                    une(padre, n + b, purchase);
+                    links.join(n + b, purchase);
                     withPurchase[b] = true;
                 }
             }
         }
         Map<Integer, List<SupplierPurchaseEntity>> purchasesByRoot = new LinkedHashMap<>();
         for (int i = 0; i < n; i++) {
-            purchasesByRoot.computeIfAbsent(raiz(padre, i), k -> new ArrayList<>()).add(purchases.get(i));
+            purchasesByRoot.computeIfAbsent(links.root(i), k -> new ArrayList<>()).add(purchases.get(i));
         }
         Map<Integer, List<Parcel>> parcelsByRoot = new LinkedHashMap<>();
         for (int b = 0; b < parcels.size(); b++) {
             if (withPurchase[b]) {
-                parcelsByRoot.computeIfAbsent(raiz(padre, n + b), k -> new ArrayList<>()).add(parcels.get(b));
+                parcelsByRoot.computeIfAbsent(links.root(n + b), k -> new ArrayList<>()).add(parcels.get(b));
             }
         }
         List<Group> unnumbered = new ArrayList<>();
@@ -162,23 +159,5 @@ public final class DispatchGroups {
         }
         String shortText = String.join("; ", summary);
         return shortText.length() <= MAX_NOTE ? shortText : shortText.substring(0, MAX_NOTE);
-    }
-
-    private static int raiz(int[] padre, int i) {
-        int r = i;
-        while (padre[r] != r) {
-            r = padre[r];
-        }
-        int actual = i;
-        while (padre[actual] != r) {
-            int next = padre[actual];
-            padre[actual] = r;
-            actual = next;
-        }
-        return r;
-    }
-
-    private static void une(int[] padre, int a, int b) {
-        padre[raiz(padre, a)] = raiz(padre, b);
     }
 }

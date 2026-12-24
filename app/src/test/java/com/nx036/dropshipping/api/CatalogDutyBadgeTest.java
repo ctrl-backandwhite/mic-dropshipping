@@ -5,6 +5,8 @@ import com.nx036.dropshipping.application.service.CatalogDutyBadgeService.DutyBa
 import com.nx036.dropshipping.application.service.CustomsDeclarationGroupService;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
+import com.nx036.dropshipping.application.service.DeclarationLine;
+import com.nx036.dropshipping.application.service.DutyParcel;
 import com.nx036.dropshipping.application.service.ProductSubsidyService;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductTranslationEntity;
@@ -72,8 +74,8 @@ class CatalogDutyBadgeTest {
         // El derecho real lo cuenta el mismo servicio que cobra: aquí se emula su regla —3 USD por línea
         // y por bulto— para no depender de la tabla de países.
         lenient().when(customsValuation.perLineDutyUsdCents(anyString(), anyList())).thenAnswer(inv -> {
-            List<CustomsDutyLinesService.DutyParcel> parcels = inv.getArgument(1);
-            return parcels.stream().mapToInt(CustomsDutyLinesService.DutyParcel::tariffLines).sum() * 300;
+            List<DutyParcel> parcels = inv.getArgument(1);
+            return parcels.stream().mapToInt(DutyParcel::tariffLines).sum() * 300;
         });
         lenient().when(currencyService.usdToDisplay(any())).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(currencyService.formatDisplay(any(), anyString()))
@@ -234,6 +236,6 @@ class CatalogDutyBadgeTest {
     }
 
     private static String descriptionOf(Object product) {
-        return Optional.ofNullable(CustomsDutyLinesService.declaredDescriptionOf((ProductEntity) product)).orElse("");
+        return Optional.ofNullable(DeclarationLine.descriptionOf((ProductEntity) product)).orElse("");
     }
 }

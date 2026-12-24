@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.application.service.CustomsValuationService;
-import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
+import com.nx036.dropshipping.catalog.application.port.PriceInvalidation;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CountryCustomsRuleEntity;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -35,7 +35,7 @@ import java.util.List;
 public class AdminCountryCustomsController {
 
     private final CustomsValuationService customsValuationService;
-    private final CrossReplicaPriceInvalidation invalidation;
+    private final PriceInvalidation invalidation;
 
     /** Vista de salida de la regla de un país. */
     public record CustomsRuleDtoOut(String countryCode, String taxMode, BigDecimal deMinimisAmount,

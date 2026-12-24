@@ -162,9 +162,8 @@ public class OrderDeclaration {
 
     /** La clave de la línea de declaración de un artículo: la misma con la que se cuentan los derechos. */
     private String claveDeLinea(OrderItem item, ProductEntity product) {
-        return CustomsDutyLinesService.claveDeLineaDeDeclaracion(product != null ? product.getHsCode() : null,
-                nameInEnglish(item, product), product != null ? product.getCountryOfOrigin() : null,
-                item.getProductId());
+        return DeclarationLine.keyOf(product != null ? product.getHsCode() : null, nameInEnglish(item, product),
+                product != null ? product.getCountryOfOrigin() : null, item.getProductId());
     }
 
     /** Fusiona los artículos (o, con bulto, solo sus unidades presentes en él) en líneas de declaración. */
@@ -189,8 +188,7 @@ public class OrderDeclaration {
             String tariffLine = product != null ? product.getHsCode() : null;
             String origen = product != null ? product.getCountryOfOrigin() : null;
             ProductIdentifiers.Ids pid = ProductIdentifiers.de(product, variantOf(product, item));
-            byLine.computeIfAbsent(
-                    CustomsDutyLinesService.claveDeLineaDeDeclaracion(tariffLine, nameEn, origen, item.getProductId()),
+            byLine.computeIfAbsent(DeclarationLine.keyOf(tariffLine, nameEn, origen, item.getProductId()),
                     clave -> new Accumulator(new Linea(nameEn, nameInChinese(item, product), tariffLine,
                             DeclaredBrand.de(product != null ? product.getBrand() : null), origen, 0, 0.0, currency,
                             unitWeightKg(product, item), product != null ? product.getCustomsMaterial() : null,
@@ -340,7 +338,7 @@ public class OrderDeclaration {
      * <p>Se cuenta con el MISMO transportista y canal que usa el reparto real: si el derecho se contase
      * sobre otro número de bultos, lo cobrado al cliente y lo liquidado en aduana dejarían de coincidir.
      */
-    public List<CustomsDutyLinesService.DutyParcel> dutiableParcels(Order order, String carrier, String canal) {
+    public List<DutyParcel> dutiableParcels(Order order, String carrier, String canal) {
         List<CustomsDutyLinesService.Line> lineas = new ArrayList<>();
         for (OrderItem item : order.getItems()) {
             ProductEntity product = productOf(item);
@@ -349,7 +347,7 @@ public class OrderDeclaration {
             }
             ProductVariantEntity variant = variantOf(product, item);
             lineas.add(new CustomsDutyLinesService.Line(product.getId(), product.getHsCode(),
-                    CustomsDutyLinesService.declaredDescriptionOf(product), product.getCountryOfOrigin(),
+                    DeclarationLine.descriptionOf(product), product.getCountryOfOrigin(),
                     Math.max(1, item.getQuantity()), item.getUnitPriceCents(),
                     ProductWeight.unitGrams(product, variant), measure(product, variant, Measure.LARGO),
                     measure(product, variant, Measure.ANCHO), measure(product, variant, Measure.ALTO),

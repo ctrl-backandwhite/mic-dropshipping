@@ -2,14 +2,12 @@ package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.api.StorefrontCatalogApi;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
+import com.nx036.dropshipping.application.port.CartMath;
 import com.nx036.dropshipping.application.service.CatalogDutyBadgeService;
-import com.nx036.dropshipping.application.service.CheckoutPreviewService;
-import com.nx036.dropshipping.application.service.CheckoutTotalsService;
 import com.nx036.dropshipping.application.service.CountryTaxService;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.GuestShowcase;
 import com.nx036.dropshipping.application.service.MarginService;
-import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PromotionShowcaseService;
 import com.nx036.dropshipping.application.service.WelcomeExamplesService;
@@ -153,9 +151,8 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     private final WelcomeExamplesService welcomeExamples;
     private final CountryTaxService countryTaxService;
     private final GuestShowcase showcase;
-    private final CheckoutPreviewService checkoutPreview;
+    private final CartMath cartMath;
     /** La cuenta del pedido: el carrito cotiza con la MISMA aritmética con la que se cobra. */
-    private final OrderAmounts orderAmounts;
     /** Comisión de plataforma (%). DROP-680: por defecto 0 — no se inventa una comisión. */
     @Value("${nexadrop.platform.commission-pct:0}")
     private BigDecimal platformCommissionPct;
@@ -712,12 +709,12 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
         if (unit == null) {
             return null;
         }
-        // El importe de la línea lo decide OrderAmounts: multiplica en DÓLARES sobre el precio canónico y
+        // El importe de la línea lo decide CartMath: multiplica en DÓLARES sobre el precio canónico y
         // convierte al final, un solo redondeo. Multiplicar el unitario ya redondeado cobraba de más
         // —0,14 € × 100 = 14,00 € donde 100 unidades de 0,15 $ valen 13,80 €— y esa cifra es la que
         // acababa en la pasarela. El unitario se sigue enseñando redondeado porque es el precio que el
         // cliente eligió, pero ya no es la base de la cuenta.
-        BigDecimal lineTotal = orderAmounts.lineSubtotal(priced.retailUsd(), it.quantity(), displayCode);
+        BigDecimal lineTotal = cartMath.lineSubtotal(priced.retailUsd(), it.quantity(), displayCode);
         return new CartQuoteLineOut(p.getId(), v != null ? v.getId() : null, unit, lineTotal,
                 currencyService.formatDisplay(unit, displayCode), currencyService.formatDisplay(lineTotal, displayCode),
                 netWeightOf(p, v));
@@ -842,31 +839,28 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
         String currency = CurrencyHolder.get();
         Set<UUID> permitidos = welcomeExamples.examples().stream().map(ProductEntity::getId)
                 .collect(Collectors.toSet());
-        List<CheckoutPreviewService.Line> items = (lines == null
-                ? List.<StorefrontViews.WelcomeSimulationLine>of()
-                : lines).stream().filter(l -> l != null && l.productId() != null && permitidos.contains(l.productId()))
-                .filter(l -> l.quantity() > 0)
-                .map(l -> new CheckoutPreviewService.Line(l.productId(), null, Math.min(6, l.quantity()))).toList();
+        List<CartMath.Line> items = (lines == null ? List.<StorefrontViews.WelcomeSimulationLine>of() : lines).stream()
+                .filter(l -> l != null && l.productId() != null && permitidos.contains(l.productId()))
+                .filter(l -> l.quantity() > 0).map(l -> new CartMath.Line(l.productId(), Math.min(6, l.quantity())))
+                .toList();
         if (items.isEmpty()) {
             String cero = currencyService.formatDisplay(BigDecimal.ZERO, currency);
             return new StorefrontViews.WelcomeSimulationResponse(cero, cero, 0, cero, "", cero, "", cero, cero, 0, cero,
                     0, false, "");
         }
-        CheckoutPreviewService.Preview p = checkoutPreview.compute(pais, null, items, null);
-        CheckoutTotalsService.CheckoutTotals t = p.totals();
+        CartMath.Simulation t = cartMath.simulate(pais, items);
         int weightGrams = items.stream().mapToInt(i -> productRepository.findById(i.productId())
                 .map(pr -> ProductWeight.unitGrams(pr, null) * i.quantity()).orElse(0)).sum();
         return new StorefrontViews.WelcomeSimulationResponse(
-                currencyService.formatDisplay(p.subtotalDisplay(), currency),
+                currencyService.formatDisplay(t.subtotalDisplay(), currency),
                 inCurrency(t.customsHandlingCents(), currency), tariffLinesOf(t, pais),
                 inCurrency(t.shippingBaseCents(), currency),
                 t.shippingSubsidyCents() > 0 ? inCurrency(t.shippingSubsidyCents(), currency) : "",
                 inCurrency(t.shippingNetCents(), currency),
                 t.customsSubsidyCents() > 0 ? inCurrency(t.customsSubsidyCents(), currency) : "",
-                inCurrency(t.customsNetCents(), currency), currencyService.formatDisplay(p.taxDisplay(), currency),
-                p.taxRateBps(), currencyService.formatDisplay(p.totalDisplay(), currency), weightGrams,
-                t.customs().blocked() || t.customs().deMinimisExceeded(),
-                customsValuation.valuate(pais, 0, 0, List.of()).deMinimisLabel());
+                inCurrency(t.customsNetCents(), currency), currencyService.formatDisplay(t.taxDisplay(), currency),
+                t.taxRateBps(), currencyService.formatDisplay(t.totalDisplay(), currency), weightGrams,
+                t.customsLimitReached(), customsValuation.valuate(pais, 0, 0, List.of()).deMinimisLabel());
     }
 
     /**
@@ -879,7 +873,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
      * 15 EUR) y la partida suelta lleva su propio redondeo a céntimos de dólar, así que el cociente puede
      * quedar en 2,998. Truncar diría dos partidas donde hay tres.
      */
-    private int tariffLinesOf(CheckoutTotalsService.CheckoutTotals t, String pais) {
+    private int tariffLinesOf(CartMath.Simulation t, String pais) {
         int byLine = customsValuation.perArticleFeeUsdCents(pais);
         if (byLine <= 0 || t.customsHandlingCents() <= 0) {
             return 0;

@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.application.service.CustomsDutyLinesService.DutyParcel;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
+import com.nx036.dropshipping.application.service.DutyParcel;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.currency.infrastructure.persistence.entity.CurrencyRateEntity;
 import com.nx036.dropshipping.domain.enums.OverThresholdPolicy;

@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.api.controller;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier.SupportedCountry;
 import com.nx036.dropshipping.application.service.CheckoutPreviewService;
 import com.nx036.dropshipping.application.service.CountryTaxService;
 import com.nx036.dropshipping.application.service.PricingService;
@@ -11,7 +12,6 @@ import com.nx036.dropshipping.domain.enums.NoShippingReason;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.identity.domain.enums.PostalCodeFormat;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.SupportedCountry;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;

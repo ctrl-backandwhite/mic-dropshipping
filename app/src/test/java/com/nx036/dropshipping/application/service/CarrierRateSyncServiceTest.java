@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier.Poll;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.Poll;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierRateRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;

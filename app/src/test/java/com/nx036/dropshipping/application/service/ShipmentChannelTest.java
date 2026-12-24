@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
 import com.nx036.dropshipping.application.service.ShipmentChannel.Verification;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
@@ -8,7 +9,6 @@ import com.nx036.dropshipping.domain.enums.LineType;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentFailure;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierDestinationTermsEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierDestinationTermsRepository;
 import org.junit.jupiter.api.BeforeEach;

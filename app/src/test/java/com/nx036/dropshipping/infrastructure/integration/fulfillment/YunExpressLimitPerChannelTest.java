@@ -1,5 +1,7 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier;
+import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
 import com.nx036.dropshipping.application.service.CarrierChannelLimitService;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.application.service.OrderDeclaration;
@@ -7,7 +9,6 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductE
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierChannelLimitEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierChannelLimitRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -214,7 +215,7 @@ class YunExpressLimitPerChannelTest {
     /** El carrito enseña este peso: tiene que ser el que cobra la línea elegida, no otro. */
     @Test
     void theWeightShownIsTheOneTheLineBills() {
-        FulfillmentProvider.ParcelSpec bulky = new FulfillmentProvider.ParcelSpec(800, 400, 300, 200, false);
+        ShippingCarrier.ParcelSpec bulky = new ShippingCarrier.ParcelSpec(800, 400, 300, 200, false);
 
         assertThat(service().pesoFacturable(bulky, CLOTHING, "ES")).as("la ropa va por peso real").isEqualTo(800);
         assertThat(service().pesoFacturable(bulky, GENERAL_CARGO, "ES")).as("24.000 cm3 / 8000").isEqualTo(3000);

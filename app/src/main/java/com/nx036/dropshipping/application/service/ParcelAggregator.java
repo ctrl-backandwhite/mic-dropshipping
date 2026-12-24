@@ -1,9 +1,10 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier;
+import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
 import com.nx036.dropshipping.catalog.application.service.ProductWeight;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
 
 /**
  * Arma el bulto que se manda a cotizar a partir de las líneas del carrito o del pedido: peso, medidas
@@ -54,8 +55,8 @@ public final class ParcelAggregator {
         }
         int peso = ProductWeight.unitGrams(product, variant);
         String group = CustomsDutyLinesService.groupOf(product);
-        String clave = CustomsDutyLinesService.claveDeLineaDeDeclaracion(product.getHsCode(),
-                CustomsDutyLinesService.declaredDescriptionOf(product), product.getCountryOfOrigin(), product.getId());
+        String clave = DeclarationLine.keyOf(product.getHsCode(), DeclarationLine.descriptionOf(product),
+                product.getCountryOfOrigin(), product.getId());
         boolean bateria = hasBattery(product);
         for (int q = 0; q < Math.min(qty, MAX_UNIDADES - unidades.size()); q++) {
             unidades.add(new ParcelSplitter.Unit(0, peso, Math.max(0, unitValueCents), length, width, height, bateria,
@@ -176,7 +177,7 @@ public final class ParcelAggregator {
         return new ByClass(generales, baterias);
     }
 
-    /** El bulto agregado, listo para {@code FulfillmentProvider.quote}. */
+    /** El bulto agregado, listo para {@code ShippingCarrier.quote}. */
     public ParcelSpec build() {
         return new ParcelSpec(Math.max(1, weightGrams), maxLengthMm, maxWidthMm, totalHeightMm, withBattery);
     }

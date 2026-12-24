@@ -6,7 +6,11 @@ import com.nx036.dropshipping.application.service.ParcelSplitter.Unit;
 import com.nx036.dropshipping.domain.enums.ParcelClass;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * Reparte las unidades de un pedido en bultos SIN mezclar mercancía general con mercancía con batería.
@@ -83,39 +87,30 @@ public final class SplitByClass {
      * bolsos comparten bulto, el reloj va aparte, y el proveedor que cruza liga los dos bultos. Decisión del titular
      * (19-dic-2026): en ese caso NO se ofrece la opción dividida, solo el envío junto.
      *
-     * <p>Reutiliza {@link DispatchGroups#agrupa} —la misma regla que forma los pedidos de almacén— con un paquete de
-     * entrada por proveedor ({@code Unit.grupo}). Las unidades sin proveedor no cuentan.
+     * <p>Es la misma regla con la que se forman los pedidos de almacén ({@link DisjointSets}), con un paquete de entrada por
+     * proveedor ({@code Unit.group}). Las unidades sin proveedor no cuentan.
      */
     public static boolean leaveOrderMixed(List<Unit> unidades, Limits limitesGeneral, Limits limitesBateria) {
-        java.util.Map<String, java.util.UUID> supplierId = new java.util.LinkedHashMap<>();
-        for (Unit u : unidades) {
-            if (u.group() != null) {
-                supplierId.computeIfAbsent(u.group(), g -> java.util.UUID.randomUUID());
-            }
-        }
-        if (supplierId.size() < 2) {
+        Map<String, Integer> suppliers = new LinkedHashMap<>();
+        unidades.stream().map(Unit::group).filter(Objects::nonNull)
+                .forEach(g -> suppliers.putIfAbsent(g, suppliers.size()));
+        if (suppliers.size() < 2) {
             return false;
         }
-        List<com.nx036.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity> purchases = new ArrayList<>();
-        java.util.Map<java.util.UUID, java.util.UUID> linePurchase = new java.util.HashMap<>();
-        for (java.util.UUID id : supplierId.values()) {
-            // Un paquete de entrada por proveedor; su «línea» es él mismo.
-            purchases.add(com.nx036.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity.builder()
-                    .id(id).build());
-            linePurchase.put(id, id);
-        }
-        List<DispatchGroups.Parcel> parcels = new ArrayList<>();
-        int numero = 1;
-        for (Bin bin : reparte(unidades, limitesGeneral, limitesBateria)) {
-            java.util.Map<java.util.UUID, Integer> bySupplier = new java.util.HashMap<>();
-            for (Unit u : bin.units()) {
+        List<Bin> parcels = reparte(unidades, limitesGeneral, limitesBateria);
+        DisjointSets links = new DisjointSets(suppliers.size() + parcels.size());
+        for (int b = 0; b < parcels.size(); b++) {
+            for (Unit u : parcels.get(b).units()) {
                 if (u.group() != null) {
-                    bySupplier.merge(supplierId.get(u.group()), 1, Integer::sum);
+                    links.join(suppliers.size() + b, suppliers.get(u.group()));
                 }
             }
-            parcels.add(new DispatchGroups.Parcel(numero, "B" + numero, bySupplier));
-            numero++;
         }
-        return DispatchGroups.agrupa(purchases, linePurchase, parcels).stream().anyMatch(DispatchGroups.Group::mixed);
+        // Por cada conjunto ligado: cuántos proveedores y cuántos bultos.
+        Map<Integer, int[]> linked = new HashMap<>();
+        for (int node = 0; node < suppliers.size() + parcels.size(); node++) {
+            linked.computeIfAbsent(links.root(node), r -> new int[2])[node < suppliers.size() ? 0 : 1]++;
+        }
+        return linked.values().stream().anyMatch(c -> c[0] > 1 && c[1] > 1);
     }
 }

@@ -4,11 +4,13 @@ import com.nx036.dropshipping.api.dto.PartnerDtos.AddressInput;
 import com.nx036.dropshipping.api.dto.PartnerDtos.CreateOrderRequest;
 import com.nx036.dropshipping.api.dto.PartnerDtos.OrderItemInput;
 import com.nx036.dropshipping.api.dto.in.MeCheckoutDtoIn;
+import com.nx036.dropshipping.application.port.ShippingCarrier;
 import com.nx036.dropshipping.application.service.AffiliateProgramService;
 import com.nx036.dropshipping.application.service.CartService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
 import com.nx036.dropshipping.application.service.CustomsDeclarationGroupService;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
+import com.nx036.dropshipping.application.service.DeclarationLine;
 import com.nx036.dropshipping.application.service.FulfillmentProviderSelector;
 import com.nx036.dropshipping.application.service.FulfillmentRouter;
 import com.nx036.dropshipping.application.service.OperatorCommissionService;
@@ -67,7 +69,6 @@ import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserAddressEntity;
 import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserAddressRepository;
 import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.infrastructure.integration.search.OrderIndexer;
 import com.nx036.dropshipping.infrastructure.integration.search.OrderSearchService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
@@ -555,7 +556,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // Los MISMOS bultos que la vista previa (2 kg como máximo, cada uno con su tarifa).
         ParcelAggregator.Limits caps = new ParcelAggregator.Limits(maxWeightPerParcel, maxValuePerParcel,
                 divisorVolumetrico);
-        List<FulfillmentProvider.ParcelSpec> parcels = parcel.parcels(caps);
+        List<ShippingCarrier.ParcelSpec> parcels = parcel.parcels(caps);
         // Un carrito que mezcla mercancía con batería y sin ella ofrece además el envío DIVIDIDO por clase: la
         // misma decisión y el mismo enrutador que la vista previa, o el comprador elegiría una opción que aquí
         // no existe.
@@ -628,7 +629,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         int shippingCents = chosen.amountUsdCents();
         // Con plan DIVIDIDO los bultos con que se cuentan los derechos son los de cada clase (la general, primero):
         // los mismos que reparte la emisión de guías.
-        List<FulfillmentProvider.ParcelSpec> planParcels = ShippingPlan.de(chosen) != null
+        List<ShippingCarrier.ParcelSpec> planParcels = ShippingPlan.de(chosen) != null
                 ? parcel.parcelsByClass(caps).all()
                 : parcels;
 
@@ -2019,7 +2020,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
                             : item.getProductTitles() != null && item.getProductTitles().get("en") != null
                                     && !item.getProductTitles().get("en").isBlank()
                                             ? item.getProductTitles().get("en")
-                                            : CustomsDutyLinesService.declaredDescriptionOf(p);
+                                            : DeclarationLine.descriptionOf(p);
             lines.add(new CustomsDutyLinesService.Line(p.getId(), p.getHsCode(), declaredDescription,
                     p.getCountryOfOrigin(), Math.max(1, item.getQuantity()), item.getUnitPriceCents(),
                     ProductWeight.unitGrams(p, v),

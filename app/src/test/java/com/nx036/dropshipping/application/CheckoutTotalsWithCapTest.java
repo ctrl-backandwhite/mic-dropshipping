@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.application;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
 import com.nx036.dropshipping.application.service.CarrierContractService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
 import com.nx036.dropshipping.application.service.CountryTaxService;
@@ -7,13 +8,13 @@ import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
 import com.nx036.dropshipping.application.service.CustomsValuationService.DeclaredValueRule;
+import com.nx036.dropshipping.application.service.DutyParcel;
 import com.nx036.dropshipping.application.service.FulfillmentProviderSelector;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.domain.enums.OverThresholdPolicy;
 import com.nx036.dropshipping.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -69,7 +70,7 @@ class CheckoutTotalsWithCapTest {
                         .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP).intValue());
         // Los derechos de la UE: 5 EUR (aquí 5 $) por partida arancelaria y por bulto.
         when(customs.valuate(any(), anyInt(), anyInt(), anyList(), any(), any())).thenAnswer(inv -> {
-            List<CustomsDutyLinesService.DutyParcel> parcels = inv.getArgument(3);
+            List<DutyParcel> parcels = inv.getArgument(3);
             int duties = parcels.stream().mapToInt(b -> b.tariffLines() * DUTY_PER_TARIFF_LINE).sum();
             return new CustomsValuation("ES", TaxMode.DDP, 0, false, OverThresholdPolicy.ALLOW, duties, false, "", true,
                     "V1");

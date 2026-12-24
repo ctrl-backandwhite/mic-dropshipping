@@ -1,12 +1,12 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
 import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -219,7 +219,7 @@ public class CheckoutTotalsService {
     /** Sin subvención. */
     @Transactional(readOnly = true)
     public CheckoutTotals compute(String country, String region, int discountedSubtotalCents, int shippingBaseCents,
-            List<CustomsDutyLinesService.DutyParcel> parcels) {
+            List<DutyParcel> parcels) {
         return compute(country, region, discountedSubtotalCents, shippingBaseCents, parcels, Subsidy.NONE);
     }
 
@@ -244,7 +244,7 @@ public class CheckoutTotalsService {
      */
     @Transactional(readOnly = true)
     public CheckoutTotals compute(String country, String region, int discountedSubtotalCents, int shippingBaseCents,
-            List<CustomsDutyLinesService.DutyParcel> parcels, Subsidy subsidy) {
+            List<DutyParcel> parcels, Subsidy subsidy) {
         return compute(country, region, discountedSubtotalCents, shippingBaseCents, parcels, subsidy, (Envio) null);
     }
 
@@ -268,7 +268,7 @@ public class CheckoutTotalsService {
      */
     @Transactional(readOnly = true)
     public CheckoutTotals compute(String country, String region, int discountedSubtotalCents, int shippingBaseCents,
-            List<CustomsDutyLinesService.DutyParcel> parcels, Subsidy subsidy, Envio envio) {
+            List<DutyParcel> parcels, Subsidy subsidy, Envio envio) {
         String carrier = envio == null ? null : envio.carrier();
         TaxMode regimen = regimenDe(country, carrier);
         // El contrato es POR BULTO y se mide en NETO: los bultos que llegan aquí ya llevan el valor menos el descuento que se
@@ -377,8 +377,8 @@ public class CheckoutTotalsService {
         for (ShippingOption opcion : quote.options()) {
             ShippingPlan plan = ShippingPlan.de(opcion);
             String canal = plan != null ? plan.canalGeneral() : opcion.code();
-            List<CustomsDutyLinesService.DutyParcel> splitParcels = customsDutyLines.parcelsOf(lineas, opcion.carrier(),
-                    canal, plan, country, Math.max(0, discountCents), UnaryOperator.identity());
+            List<DutyParcel> splitParcels = customsDutyLines.parcelsOf(lineas, opcion.carrier(), canal, plan, country,
+                    Math.max(0, discountCents), UnaryOperator.identity());
             Envio envio = new Envio(opcion.carrier(), canal, 0, plan);
             if (splitParcels.stream().anyMatch(b -> rejectionByValue(envio, country, b.valueCents()) != null)) {
                 rechazadas.add(opcion);
@@ -388,11 +388,11 @@ public class CheckoutTotalsService {
     }
 
     /** El límite del contrato que incumple ALGÚN bulto; sin bultos, el valor que traía el envío. {@code null} si todos lo cumplen. */
-    private String rejectionOfAnyParcel(Envio envio, String country, List<CustomsDutyLinesService.DutyParcel> parcels) {
+    private String rejectionOfAnyParcel(Envio envio, String country, List<DutyParcel> parcels) {
         if (parcels == null || parcels.isEmpty()) {
             return rejectionByValue(envio, country, envio.declaredValueCents());
         }
-        for (CustomsDutyLinesService.DutyParcel parcel : parcels) {
+        for (DutyParcel parcel : parcels) {
             String rejection = rejectionByValue(envio, country, parcel.valueCents());
             if (rejection != null) {
                 return rejection;
@@ -484,8 +484,8 @@ public class CheckoutTotalsService {
             // Descuento 0 al tope: parcelsOf ya entrega los bultos NETOS del descuento supuesto.
             UnaryOperator<List<ParcelSplitter.Bin>> adjustment = byWeight -> capturado.registra(byWeight,
                     SplitByDeclaredCap.aplica(byWeight, tope, 0, porte, duty));
-            List<CustomsDutyLinesService.DutyParcel> parcels = customsDutyLines.parcelsOf(lineas, carrier, canal, plan,
-                    country, discount, adjustment);
+            List<DutyParcel> parcels = customsDutyLines.parcelsOf(lineas, carrier, canal, plan, country, discount,
+                    adjustment);
             splitParcels = capturado.usedOnes == null ? 0 : capturado.usedOnes.size();
             if (opcion != null && recotiza != null && capturado.usedOnes != null) {
                 List<ParcelSpec> especificaciones = capturado.usedOnes.stream().map(ParcelSplitter.Bin::spec).toList();

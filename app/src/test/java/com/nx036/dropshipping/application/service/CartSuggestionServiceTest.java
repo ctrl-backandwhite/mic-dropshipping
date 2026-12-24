@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
+import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
 import com.nx036.dropshipping.application.service.CartSuggestionService.Linea;
 import com.nx036.dropshipping.application.service.CartSuggestionService.ShippingEffect;
 import com.nx036.dropshipping.application.service.CartSuggestionService.Suggestion;
@@ -18,7 +19,6 @@ import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

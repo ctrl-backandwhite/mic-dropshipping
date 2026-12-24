@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.infrastructure.persistence.entity;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier;
 import com.nx036.dropshipping.common.infrastructure.persistence.entity.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -42,7 +43,7 @@ public class CarrierShippingZoneEntity extends BaseEntity {
 
     /**
      * Transportista al que pertenece esta cobertura: el {@code nombre()} de su
-     * {@code FulfillmentProvider} ({@code YUNEXPRESS}, {@code FOURPX}).
+     * {@code ShippingCarrier} ({@code YUNEXPRESS}, {@code FOURPX}).
      *
      * <p>Se rellena SIEMPRE desde el código. La columna tiene {@code DEFAULT 'YUNEXPRESS'} en la base,
      * pero ese default solo actúa cuando el INSERT no menciona la columna: está ahí para las filas que

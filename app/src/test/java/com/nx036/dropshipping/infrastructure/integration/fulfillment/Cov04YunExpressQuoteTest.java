@@ -2,6 +2,8 @@ package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
+import com.nx036.dropshipping.application.port.ShippingCarrier.SupportedCountry;
 import com.nx036.dropshipping.application.service.CarrierRateService;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
@@ -10,8 +12,6 @@ import com.nx036.dropshipping.currency.infrastructure.integration.currency.Curre
 import com.nx036.dropshipping.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.SupportedCountry;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService.RateOption;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;

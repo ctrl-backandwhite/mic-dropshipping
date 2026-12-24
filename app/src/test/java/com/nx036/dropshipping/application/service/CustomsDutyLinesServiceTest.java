@@ -1,6 +1,5 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.application.service.CustomsDutyLinesService.DutyParcel;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService.Line;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductTranslationEntity;
@@ -178,10 +177,10 @@ class CustomsDutyLinesServiceTest {
      */
     @Test
     void theDeclaredDescriptionIsTheEnglishTitle() {
-        assertThat(CustomsDutyLinesService.declaredDescriptionOf(producto("620342", "Men denim trousers")))
+        assertThat(DeclarationLine.descriptionOf(producto("620342", "Men denim trousers")))
                 .isEqualTo("Men denim trousers");
-        assertThat(CustomsDutyLinesService.declaredDescriptionOf(producto("620342", null))).isNull();
-        assertThat(CustomsDutyLinesService.declaredDescriptionOf(null)).isNull();
+        assertThat(DeclarationLine.descriptionOf(producto("620342", null))).isNull();
+        assertThat(DeclarationLine.descriptionOf(null)).isNull();
     }
 
     /**
@@ -221,8 +220,8 @@ class CustomsDutyLinesServiceTest {
 
     /** La línea aduanera tal y como la construyen los dos llamantes reales, a partir del producto. */
     private static Line lineaDe(ProductEntity p, int largoMm, int widthMm, int altoMm) {
-        return new Line(p.getId(), p.getHsCode(), CustomsDutyLinesService.declaredDescriptionOf(p),
-                p.getCountryOfOrigin(), 1, 1000, 500, largoMm, widthMm, altoMm, false);
+        return new Line(p.getId(), p.getHsCode(), DeclarationLine.descriptionOf(p), p.getCountryOfOrigin(), 1, 1000,
+                500, largoMm, widthMm, altoMm, false);
     }
 
     /**

@@ -6,6 +6,9 @@ import java.util.UUID;
 /** Avisa de que ha cambiado algo que va dentro de un precio o de una ficha. Lo atiende el módulo de precios. */
 public interface PriceInvalidation {
 
+    /** Tira ya todos los precios guardados, aquí y en las demás réplicas. */
+    void invalidateEverywhere();
+
     /** Tras el commit avisa a las demás réplicas de que han cambiado todos los precios. */
     void publishAfterCommit();
 

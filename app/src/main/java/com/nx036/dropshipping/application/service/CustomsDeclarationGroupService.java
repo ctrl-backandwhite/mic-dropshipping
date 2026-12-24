@@ -66,7 +66,7 @@ public class CustomsDeclarationGroupService {
     public String describeFor(ProductEntity product, String countryCode) {
         if (!groupingActive || !customsValuation.groupsDeclarationLinesFor(countryCode)
                 || customsValuation.perArticleFeeUsdCents(countryCode) <= 0) {
-            return CustomsDutyLinesService.declaredDescriptionOf(product);
+            return DeclarationLine.descriptionOf(product);
         }
         return describeFor(product);
     }
@@ -109,7 +109,7 @@ public class CustomsDeclarationGroupService {
      * @return la del grupo si su terna está aprobada; su propio título en inglés en cualquier otro caso
      */
     public String describeFor(ProductEntity product) {
-        String ownOne = CustomsDutyLinesService.declaredDescriptionOf(product);
+        String ownOne = DeclarationLine.descriptionOf(product);
         String hs6 = hs6Of(product);
         if (hs6 == null) {
             return ownOne;

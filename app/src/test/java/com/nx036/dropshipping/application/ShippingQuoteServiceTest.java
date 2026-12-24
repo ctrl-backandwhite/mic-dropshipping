@@ -1,12 +1,13 @@
 package com.nx036.dropshipping.application;
 
+import com.nx036.dropshipping.application.port.ShippingCarrier;
+import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
 import com.nx036.dropshipping.application.service.FulfillmentRouter;
 import com.nx036.dropshipping.application.service.ShippingQuoteService;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -200,10 +201,10 @@ class ShippingQuoteServiceTest {
     void supportedCountries_isTheUnionOfAllCarriers() {
         // Al ROUTER y no a un transportista: es quien tiene la lista, y la cobertura que se enseña es la
         // UNIÓN. Preguntando a uno, un destino que solo cubre el otro no aparecía en el desplegable.
-        FulfillmentProvider.SupportedCountry es = new FulfillmentProvider.SupportedCountry("ES", "Spain");
+        ShippingCarrier.SupportedCountry es = new ShippingCarrier.SupportedCountry("ES", "Spain");
         when(router.coveredCountries()).thenReturn(List.of(es));
 
-        List<FulfillmentProvider.SupportedCountry> result = service.supportedCountries();
+        List<ShippingCarrier.SupportedCountry> result = service.supportedCountries();
 
         assertThat(result).containsExactly(es);
     }
