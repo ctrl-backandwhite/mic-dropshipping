@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductAttributeEntity;
@@ -54,7 +55,8 @@ public class ProductDetailQueryService {
      */
     @Transactional(readOnly = true)
     public List<ProductEntity> relatedProducts(UUID id, int limit) {
-        ProductEntity product = productRepository.findById(id).orElseThrow(() -> new NotFoundException("Product"));
+        ProductEntity product = productRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND));
         UUID categoryId = product.getCategory() != null ? product.getCategory().getId() : null;
         List<ProductEntity> candidates = categoryId != null
                 ? productRepository.findByCategoryIdAndStatus(categoryId, ProductStatus.ACTIVE,

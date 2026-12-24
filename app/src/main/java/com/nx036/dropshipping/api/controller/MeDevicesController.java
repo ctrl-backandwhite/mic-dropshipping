@@ -4,6 +4,7 @@ import com.nx036.dropshipping.api.MeDevicesApi;
 import com.nx036.dropshipping.api.dto.in.DeviceRegistrationDtoIn;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.domain.repository.UserDeviceRepository;
+import com.nx036.dropshipping.messaging.domain.enums.MessagingErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -30,7 +31,7 @@ public class MeDevicesController implements MeDevicesApi {
         String token = body.getToken().trim();
         if (esTokenDeExpo(token)) {
             // Los testigos de Expo no sirven para FCM: aceptarlos dejaría una fila a la que nunca llega nada.
-            throw new ArgumentException("El token de avisos debe ser un token de Firebase Cloud Messaging");
+            throw new ArgumentException(MessagingErrorCode.PUSH_TOKEN_INVALID);
         }
         devices.registra(UUID.fromString(auth.getName()), token, body.getPlatform(), versionDe(appVersion));
         return ResponseEntity.noContent().build();

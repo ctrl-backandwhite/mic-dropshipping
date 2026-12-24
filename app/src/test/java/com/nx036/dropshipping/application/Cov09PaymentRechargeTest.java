@@ -30,6 +30,7 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.PaymentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -159,7 +160,8 @@ class Cov09PaymentRechargeTest {
     @Test
     void withoutAnyAmountNoTopUpIsOpened() {
         assertThatThrownBy(() -> subject.initiateRecharge(userId, PaymentMethod.CARD, null, "USD", null, "k1", null))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("Recharge amount is required");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.RECHARGE_AMOUNT_REQUIRED);
     }
 
     @Test
@@ -167,7 +169,8 @@ class Cov09PaymentRechargeTest {
         // signum() <= 0 no es "importe válido": se cae al de dólares y, si tampoco hay, se rechaza.
         assertThatThrownBy(
                 () -> subject.initiateRecharge(userId, PaymentMethod.CARD, 0L, "EUR", BigDecimal.ZERO, "k1", null))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("Recharge amount is required");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.RECHARGE_AMOUNT_REQUIRED);
     }
 
     // ------------------------------------------------------------ límites
@@ -176,7 +179,8 @@ class Cov09PaymentRechargeTest {
     void belowOneDollarNoTopUpIsOpened() {
         // Por debajo de 1,00 $ la comisión de la pasarela se come el ingreso.
         assertThatThrownBy(() -> subject.initiateRecharge(userId, PaymentMethod.CARD, 99L, "USD", null, "k1", null))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("Minimum recharge");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.RECHARGE_BELOW_MINIMUM);
 
         verify(gateway, never()).initiate(any());
     }
@@ -185,7 +189,8 @@ class Cov09PaymentRechargeTest {
     void aboveOneMillionDollarsNoTopUpIsOpened() {
         assertThatThrownBy(
                 () -> subject.initiateRecharge(userId, PaymentMethod.CARD, 100_000_001L, "USD", null, "k1", null))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("Maximum recharge");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.RECHARGE_ABOVE_MAXIMUM);
     }
 
     @Test
@@ -388,6 +393,7 @@ class Cov09PaymentRechargeTest {
         when(gateway.supports(any())).thenReturn(false);
 
         assertThatThrownBy(() -> subject.initiateRecharge(userId, PaymentMethod.USDT, 5000L, "USD", null, "k1", null))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("No gateway for method");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.PAYMENT_METHOD_UNSUPPORTED);
     }
 }

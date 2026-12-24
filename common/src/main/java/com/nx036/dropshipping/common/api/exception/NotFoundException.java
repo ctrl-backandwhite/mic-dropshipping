@@ -1,21 +1,13 @@
 package com.nx036.dropshipping.common.api.exception;
 
-import java.util.List;
+import com.nx036.dropshipping.common.domain.enums.MessageCode;
 
-/** Requested entity does not exist. Mapped to HTTP 404 by {@link GlobalExceptionHandler}. */
+/** Lo pedido no existe. HTTP 404 en {@link GlobalExceptionHandler}. */
 public class NotFoundException extends BaseException {
 
-    private static final String DEFAULT_CODE = "ENF001";
+    private static final String FAMILY = "ENF001";
 
-    public NotFoundException(String message) {
-        super(DEFAULT_CODE, message);
-    }
-
-    public NotFoundException(String code, String message) {
-        super(code, message);
-    }
-
-    public NotFoundException(String code, List<String> detail) {
-        super(code, detail);
+    public NotFoundException(MessageCode text, Object... params) {
+        super(FAMILY, text, params);
     }
 }

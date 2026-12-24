@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.domain.enums.Languages;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.enums.ServiceNoticeLabel;
@@ -42,10 +43,10 @@ public class ContactService {
         String cleanEmail = email == null ? "" : email.trim();
         String cleanMessage = message == null ? "" : message.trim();
         if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
-            throw new BusinessException("CONTACT_INVALID", "Indica un email válido.");
+            throw new BusinessException(ErrorCode.CONTACT_INVALID).because("email");
         }
         if (cleanMessage.isBlank()) {
-            throw new BusinessException("CONTACT_INVALID", "El mensaje no puede estar vacío.");
+            throw new BusinessException(ErrorCode.CONTACT_INVALID).because("message");
         }
         if (cleanMessage.length() > MAX_MESSAGE) {
             cleanMessage = cleanMessage.substring(0, MAX_MESSAGE);
@@ -87,13 +88,13 @@ public class ContactService {
         String cleanSubject = subject == null ? "" : subject.trim();
         String cleanMessage = message == null ? "" : message.trim();
         if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
-            throw new BusinessException("CONTACT_INVALID", "Indica un email válido.");
+            throw new BusinessException(ErrorCode.CONTACT_INVALID).because("email");
         }
         if (cleanSubject.isBlank()) {
-            throw new BusinessException("CONTACT_INVALID", "El asunto no puede estar vacío.");
+            throw new BusinessException(ErrorCode.CONTACT_INVALID).because("subject");
         }
         if (cleanMessage.isBlank()) {
-            throw new BusinessException("CONTACT_INVALID", "El mensaje no puede estar vacío.");
+            throw new BusinessException(ErrorCode.CONTACT_INVALID).because("message");
         }
         if (cleanMessage.length() > MAX_MESSAGE) {
             cleanMessage = cleanMessage.substring(0, MAX_MESSAGE);

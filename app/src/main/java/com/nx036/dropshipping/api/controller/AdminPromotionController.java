@@ -7,6 +7,7 @@ import com.nx036.dropshipping.application.service.PromotionAdminService;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionTargetEntity;
+import com.nx036.dropshipping.pricing.domain.enums.PricingErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -50,7 +51,7 @@ public class AdminPromotionController implements AdminPromotionApi {
     @Override
     public ResponseEntity<Map<String, Object>> announce(UUID id) {
         PromotionEntity p = promotionAdminService.list().stream().filter(x -> x.getId().equals(id)).findFirst()
-                .orElseThrow(() -> new NotFoundException("Promotion"));
+                .orElseThrow(() -> new NotFoundException(PricingErrorCode.PROMOTION_NOT_FOUND));
         Map<String, Object> out = new HashMap<>();
         out.put("notified", promotionAdminService.announce(p));
         return ResponseEntity.ok(out);

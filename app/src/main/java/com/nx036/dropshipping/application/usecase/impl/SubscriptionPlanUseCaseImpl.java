@@ -5,6 +5,7 @@ import com.nx036.dropshipping.application.usecase.SubscriptionPlanUseCase;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.SubscriptionPlan;
 import com.nx036.dropshipping.domain.repository.SubscriptionPlanRepository;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -53,7 +54,7 @@ public class SubscriptionPlanUseCaseImpl implements SubscriptionPlanUseCase {
     private SubscriptionPlan requireById(UUID id) {
         SubscriptionPlan model = subscriptionPlanRepository.getById(id);
         if (Objects.isNull(model)) {
-            throw new NotFoundException("Subscription plan not found: " + id);
+            throw new NotFoundException(PartnerErrorCode.PLAN_NOT_FOUND).because(String.valueOf(id));
         }
         return model;
     }

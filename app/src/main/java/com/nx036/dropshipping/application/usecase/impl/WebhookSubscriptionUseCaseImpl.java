@@ -10,6 +10,7 @@ import com.nx036.dropshipping.domain.repository.WebhookSubscriptionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.entity.WebhookDeliveryEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.WebhookSubscriptionEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.WebhookDeliveryRepository;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -73,7 +74,7 @@ public class WebhookSubscriptionUseCaseImpl implements WebhookSubscriptionUseCas
     private WebhookSubscription requireById(UUID id) {
         WebhookSubscription model = webhookSubscriptionRepository.getById(id);
         if (Objects.isNull(model)) {
-            throw new NotFoundException("Subscription");
+            throw new NotFoundException(PartnerErrorCode.SUBSCRIPTION_NOT_FOUND);
         }
         return model;
     }

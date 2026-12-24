@@ -17,7 +17,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -60,8 +59,7 @@ public class ExternalShopSheet {
         }
         BigDecimal price = salePrice(product, country, shopCurrency);
         if (price == null) {
-            return new ProductSheet(null, ErrorCode.localize(ErrorCode.SHOP_PRICE_UNAVAILABLE.name(), lang,
-                    List.of(String.valueOf(shopCurrency))));
+            return new ProductSheet(null, ErrorCode.SHOP_PRICE_UNAVAILABLE.of(lang, shopCurrency));
         }
         return new ProductSheet(new ShopProductData(text.getTitle(), withoutSupplier(text.getDescription()),
                 withoutSupplier(text.getShortDescription()), price), null);

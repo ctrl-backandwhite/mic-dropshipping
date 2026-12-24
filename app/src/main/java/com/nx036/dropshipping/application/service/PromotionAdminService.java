@@ -16,6 +16,7 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionTargetE
 import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionTargetRepository;
+import com.nx036.dropshipping.pricing.domain.enums.PricingErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
@@ -48,9 +49,6 @@ import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_SEAR
 @Service
 @RequiredArgsConstructor
 public class PromotionAdminService {
-
-    /** Código de error de negocio; el detalle concreto viaja en `detail` para que llegue al admin. */
-    private static final String BR = "BR001";
 
     private final PromotionRepository promotionRepository;
     private final PromotionTargetRepository targetRepository;
@@ -257,24 +255,24 @@ public class PromotionAdminService {
         boolean hasPercent = req.getPercentOff() != null;
         boolean hasAmount = req.getAmountOffCents() != null;
         if (hasPercent == hasAmount) {
-            throw new BusinessException(BR, List.of("Indica un porcentaje O un importe fijo, no ambos ni ninguno"));
+            throw new BusinessException(PricingErrorCode.PROMOTION_AMOUNT_OR_PERCENT);
         }
         if (hasPercent && (req.getPercentOff().compareTo(BigDecimal.ZERO) <= 0
                 || req.getPercentOff().compareTo(BigDecimal.valueOf(100)) >= 0)) {
-            throw new BusinessException(BR, List.of("El porcentaje tiene que estar entre 1 y 99"));
+            throw new BusinessException(PricingErrorCode.PROMOTION_PERCENT_RANGE);
         }
         if (hasAmount && req.getAmountOffCents() <= 0) {
-            throw new BusinessException(BR, List.of("El importe del descuento tiene que ser mayor que cero"));
+            throw new BusinessException(PricingErrorCode.PROMOTION_AMOUNT_POSITIVE);
         }
         if (req.getStartsAt() != null && req.getEndsAt() != null && !req.getEndsAt().isAfter(req.getStartsAt())) {
-            throw new BusinessException(BR, List.of("La fecha de fin tiene que ser posterior a la de inicio"));
+            throw new BusinessException(PricingErrorCode.PROMOTION_DATES_INVALID);
         }
         PromotionScope scope = parseScope(req.getScope());
         if (scope == PromotionScope.CATEGORY && (req.getCategoryIds() == null || req.getCategoryIds().isEmpty())) {
-            throw new BusinessException(BR, List.of("Elige al menos una categoría"));
+            throw new BusinessException(PricingErrorCode.PROMOTION_CATEGORY_REQUIRED);
         }
         if (scope == PromotionScope.PRODUCT && (req.getProductIds() == null || req.getProductIds().isEmpty())) {
-            throw new BusinessException(BR, List.of("Elige al menos un producto"));
+            throw new BusinessException(PricingErrorCode.PROMOTION_PRODUCT_REQUIRED);
         }
         String code = normalizeCode(req.getCode());
         kindFor(code, req.getKind());
@@ -282,7 +280,7 @@ public class PromotionAdminService {
         if (code != null) {
             promotionRepository.findByCodeIgnoreCase(code)
                     .filter(other -> existing == null || !other.getId().equals(existing.getId())).ifPresent(other -> {
-                        throw new BusinessException(BR, List.of("Ya existe un cupón con el código " + code));
+                        throw new BusinessException(PricingErrorCode.COUPON_CODE_TAKEN, code);
                     });
         }
     }
@@ -303,8 +301,7 @@ public class PromotionAdminService {
             return kind == PromotionKind.REFERRAL ? kind : PromotionKind.COUPON;
         }
         if (!kind.isAutomatic()) {
-            throw new BusinessException(BR, List.of("Una promoción sin código tiene que ser una rebaja automática"
-                    + " (SEASONAL, FLASH o CLEARANCE); para un cupón indica su código"));
+            throw new BusinessException(PricingErrorCode.PROMOTION_WITHOUT_CODE);
         }
         return kind;
     }
@@ -315,7 +312,7 @@ public class PromotionAdminService {
                     ? PromotionAudience.BOTH
                     : PromotionAudience.valueOf(v.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new BusinessException(BR, List.of("Canal no válido: " + v));
+            throw new BusinessException(PricingErrorCode.PROMOTION_CHANNEL_INVALID, v);
         }
     }
 
@@ -325,7 +322,7 @@ public class PromotionAdminService {
                     ? PromotionKind.SEASONAL
                     : PromotionKind.valueOf(v.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new BusinessException(BR, List.of("Tipo de promoción no válido: " + v));
+            throw new BusinessException(PricingErrorCode.PROMOTION_TYPE_INVALID, v);
         }
     }
 
@@ -335,7 +332,7 @@ public class PromotionAdminService {
                     ? PromotionScope.ALL
                     : PromotionScope.valueOf(v.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new BusinessException(BR, List.of("Alcance no válido: " + v));
+            throw new BusinessException(PricingErrorCode.PROMOTION_SCOPE_INVALID, v);
         }
     }
 
@@ -376,7 +373,7 @@ public class PromotionAdminService {
     }
 
     private PromotionEntity require(UUID id) {
-        return promotionRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException("No existe la promoción " + id));
+        return promotionRepository.findById(id).orElseThrow(
+                () -> new NotFoundException(PricingErrorCode.PROMOTION_NOT_FOUND).because(String.valueOf(id)));
     }
 }

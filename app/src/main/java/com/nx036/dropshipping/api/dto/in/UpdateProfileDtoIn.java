@@ -50,7 +50,7 @@ public class UpdateProfileDtoIn {
     @Schema(description = "Country")
     private String country;
 
-    @Pattern(regexp = "^(es|en|pt|zh|fr|de|it|nl)$", message = "language must be one of es|en|pt|zh|fr|de|it|nl")
+    @Pattern(regexp = "^(es|en|pt|zh|fr|de|it|nl)$", message = "LANGUAGE_UNSUPPORTED")
     @Schema(description = "Preferred language", example = "es")
     private String language;
 }

@@ -6,6 +6,7 @@ import com.nx036.dropshipping.application.service.ReviewReportService.ReportView
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.domain.enums.ReviewReportStatus;
+import com.nx036.dropshipping.storefront.domain.enums.StorefrontErrorCode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -20,7 +21,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -54,7 +54,7 @@ public class AdminReviewReportController {
         try {
             return ReviewReportStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new ArgumentException("AE001", List.of("status: OPEN, DISMISSED o ACTIONED"));
+            throw new ArgumentException(StorefrontErrorCode.REVIEW_REPORT_STATUS_INVALID);
         }
     }
 }

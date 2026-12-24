@@ -17,6 +17,7 @@ import com.nx036.dropshipping.api.mapper.ProductBulkExportMapper;
 import com.nx036.dropshipping.application.service.CustomsProfileService;
 import com.nx036.dropshipping.application.usecase.CatalogUseCase;
 import com.nx036.dropshipping.application.usecase.impl.CatalogUseCaseImpl;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.enums.MirrorStatus;
@@ -682,7 +683,7 @@ class Cov01CatalogBulkImportTest {
         when(categoryRepository.findBySlug("no-existe")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> useCase.createProductManual(r)).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Categoría no encontrada");
+                .hasFieldOrPropertyWithValue("text", CatalogErrorCode.CATEGORY_SLUG_NOT_FOUND);
     }
 
     @Test
@@ -719,7 +720,7 @@ class Cov01CatalogBulkImportTest {
         r.setCategorySlug(null);
 
         assertThatThrownBy(() -> useCase.createProductManual(r)).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("No se pudo resolver la categoría");
+                .hasFieldOrPropertyWithValue("text", CatalogErrorCode.CATEGORY_NOT_RESOLVED);
     }
 
     @Test
@@ -1283,12 +1284,12 @@ class Cov01CatalogBulkImportTest {
     void aFailingProductDoesNotStopTheBatchAndItsErrorCarriesItsId() {
         UUID bad = UUID.randomUUID();
         UUID bueno = UUID.randomUUID();
-        doThrow(new BusinessException("Tiene pedidos")).when(self).deleteProduct(bad);
+        doThrow(new BusinessException(CatalogErrorCode.PRODUCT_HAS_ORDERS)).when(self).deleteProduct(bad);
 
         CatalogUseCase.BulkOutcome outcome = useCase.bulkDeleteProducts(List.of(bad, bueno));
 
         assertThat(outcome.succeeded()).isEqualTo(1);
-        assertThat(outcome.errors()).containsExactly(bad + ": Tiene pedidos");
+        assertThat(outcome.errors()).containsExactly(bad + ": " + CatalogErrorCode.PRODUCT_HAS_ORDERS.of("es"));
     }
 
     @Test

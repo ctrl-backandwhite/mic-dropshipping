@@ -10,6 +10,8 @@ import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.api.exception.RateLimitExceededException;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.AfterEach;
@@ -62,32 +64,34 @@ class Cov09GlobalExceptionHandlerTest {
 
     @Test
     void eachBusinessExceptionTypeHasItsHttpStatus() {
-        assertThat(subject.handleNotFound(new NotFoundException("User")).getStatusCode())
+        assertThat(subject.handleNotFound(new NotFoundException(IdentityErrorCode.USER_NOT_FOUND)).getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(subject.handleArgument(new ArgumentException("mal")).getStatusCode())
+        assertThat(subject.handleArgument(new ArgumentException(IdentityErrorCode.ROLE_INVALID)).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(subject.handleDomain(new DomainException("conflicto")).getStatusCode())
+        assertThat(subject.handleDomain(new DomainException(IdentityErrorCode.ROLE_INVALID)).getStatusCode())
                 .isEqualTo(HttpStatus.CONFLICT);
         // ConflictException es subclase de DomainException: el mismo 409, con su propio código.
-        assertThat(subject.handleDomain(new ConflictException("ya existe")).getBody().getCode()).isEqualTo("CF001");
-        assertThat(subject.handleBusiness(new BusinessException("no se puede")).getStatusCode())
+        assertThat(subject.handleDomain(new ConflictException(IdentityErrorCode.EMAIL_ALREADY_REGISTERED)).getBody()
+                .getCode()).isEqualTo("CF001");
+        assertThat(subject.handleBusiness(new BusinessException(IdentityErrorCode.ROLE_INVALID)).getStatusCode())
                 .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
-        assertThat(subject.handleRateLimit(new RateLimitExceededException("demasiadas")).getStatusCode())
+        assertThat(subject.handleRateLimit(new RateLimitExceededException(ErrorCode.RL001)).getStatusCode())
                 .isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
         // Cualquier otra BaseException no clasificada es un fallo nuestro: 500.
-        assertThat(subject.handleBase(new BaseException("XX999", "raro")).getStatusCode())
+        assertThat(subject.handleBase(new UnclassifiedException()).getStatusCode())
                 .isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
     @Test
-    void theMessageComesInTheRequestLanguageWhenTheCodeIsCatalogued() {
-        // El usuario nunca debe leer el literal interno ("User"), sino el texto catalogado en su idioma.
+    void aModuleMessageKeepsItsFamilyCodeAndComesInTheRequestLanguage() {
+        // El código es el que ya conocen quienes usan la API; el texto dice qué falta, en el idioma de quien lee.
         LocaleHolder.set("en");
 
-        ApiResponseDtoOut<?> body = subject.handleNotFound(new NotFoundException("User")).getBody();
+        ApiResponseDtoOut<?> body = subject.handleNotFound(new NotFoundException(IdentityErrorCode.USER_NOT_FOUND))
+                .getBody();
 
         assertThat(body.getCode()).isEqualTo("ENF001");
-        assertThat(body.getMessage()).isEqualTo("The requested item was not found.");
+        assertThat(body.getMessage()).isEqualTo(IdentityErrorCode.USER_NOT_FOUND.of("en"));
     }
 
     @Test
@@ -106,17 +110,21 @@ class Cov09GlobalExceptionHandlerTest {
     }
 
     @Test
-    void anUncataloguedCodeKeepsTheExceptionMessage() {
-        // Si no, un error específico (p.ej. "confirma en la pasarela real") se perdería tras un genérico.
-        ApiResponseDtoOut<?> body = subject.handleBusiness(new BusinessException("ALGO_SIN_CATALOGAR",
-                "Esta recarga debe completarse en la pasarela de pago real")).getBody();
+    void theTechnicalReasonStaysInTheLogAndNeverReachesTheResponse() {
+        BaseException failure = new BusinessException(OrderErrorCode.PAYPAL_REFUND_FAILED, "PENDING")
+                .because("PAYPAL 500: INTERNAL_SERVICE_ERROR debug_id=abc");
 
-        assertThat(body.getMessage()).isEqualTo("Esta recarga debe completarse en la pasarela de pago real");
+        ApiResponseDtoOut<?> body = subject.handleBusiness((BusinessException) failure).getBody();
+
+        assertThat(failure.getMessage()).contains("debug_id=abc");
+        assertThat(body.getMessage()).isEqualTo(OrderErrorCode.PAYPAL_REFUND_FAILED.of("es", "PENDING"));
+        assertThat(String.valueOf(body.getDetails())).doesNotContain("debug_id");
     }
 
     @Test
     void everyErrorResponseCarriesCodeAndTimestamp() {
-        ApiResponseDtoOut<?> body = subject.handleBusiness(new BusinessException("no se puede")).getBody();
+        ApiResponseDtoOut<?> body = subject.handleBusiness(new BusinessException(IdentityErrorCode.ROLE_INVALID))
+                .getBody();
 
         assertThat(body.getCode()).isEqualTo("BR001");
         assertThat(body.getTimestamp()).isNotNull();
@@ -146,7 +154,7 @@ class Cov09GlobalExceptionHandlerTest {
         when(ex.getBindingResult()).thenReturn(binding);
         when(binding.getFieldErrors()).thenReturn(List.of());
 
-        assertThat(subject.handleMethodArgumentNotValid(ex).getBody().getMessage()).isEqualTo("Datos inválidos");
+        assertThat(subject.handleMethodArgumentNotValid(ex).getBody().getMessage()).isEqualTo(ErrorCode.BR001.of("es"));
     }
 
     @Test
@@ -281,4 +289,11 @@ class Cov09GlobalExceptionHandlerTest {
         assertThat(res.getBody().getDetails()).isEmpty();
     }
 
+    /** Una excepción propia que nadie ha asignado a un estado HTTP. */
+    private static final class UnclassifiedException extends BaseException {
+
+        UnclassifiedException() {
+            super("XX999", IdentityErrorCode.ROLE_INVALID);
+        }
+    }
 }

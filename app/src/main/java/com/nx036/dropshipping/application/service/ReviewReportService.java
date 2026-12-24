@@ -11,6 +11,7 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.ProductTranslati
 import com.nx036.dropshipping.infrastructure.persistence.entity.ReviewReportEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductReviewJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ReviewReportRepository;
+import com.nx036.dropshipping.storefront.domain.enums.StorefrontErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -70,7 +71,7 @@ public class ReviewReportService {
         // el título del producto lanzaba LazyInitializationException y el aviso nunca salía.
         Notice notice = transactionTemplate.execute(status -> {
             ProductReviewEntity review = reviews.findById(reviewId).filter(ProductReviewEntity::isApproved)
-                    .orElseThrow(() -> new NotFoundException("Review"));
+                    .orElseThrow(() -> new NotFoundException(StorefrontErrorCode.REVIEW_NOT_FOUND));
             int inserted = reports.insertIfAbsent(reviewId, userId, reason.name(), cleanComment);
             if (inserted == 0 || reports.countByReviewId(reviewId) != 1) {
                 return null;
@@ -124,7 +125,8 @@ public class ReviewReportService {
      */
     @Transactional
     public ReportView resolve(UUID id, ReviewReportAction action, String note, String resolvedBy) {
-        ReviewReportEntity report = reports.findById(id).orElseThrow(() -> new NotFoundException("ReviewReport"));
+        ReviewReportEntity report = reports.findById(id)
+                .orElseThrow(() -> new NotFoundException(StorefrontErrorCode.REVIEW_REPORT_NOT_FOUND));
         if (report.getStatus() == ReviewReportStatus.OPEN) {
             String cleanNote = note == null || note.isBlank() ? null : truncate(note.trim(), TEXT_MAX);
             Instant now = Instant.now();

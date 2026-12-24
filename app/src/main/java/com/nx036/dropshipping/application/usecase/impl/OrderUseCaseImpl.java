@@ -33,6 +33,7 @@ import com.nx036.dropshipping.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.application.usecase.OrderUseCase;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.ErrorMessages;
@@ -55,6 +56,7 @@ import com.nx036.dropshipping.domain.model.Payment;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.infrastructure.integration.search.OrderIndexer;
 import com.nx036.dropshipping.infrastructure.integration.search.OrderSearchService;
@@ -74,14 +76,15 @@ import com.nx036.dropshipping.infrastructure.persistence.repository.ProductVaria
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserAddressRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
+import com.nx036.dropshipping.shipping.domain.enums.ShippingErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -120,8 +123,6 @@ public class OrderUseCaseImpl implements OrderUseCase {
 
     // Literales repetidos extraídos a constantes (java:S1192): una sola fuente por valor.
     private static final String ORDER_NOT_FOUND = "Order not found";
-    /** Recurso del 404 corto que devuelven el checkout y el detalle del cliente. */
-    private static final String ORDER_RESOURCE = "Order";
     private static final String WALLET = "WALLET";
     /** Un pedido solo está «sin pagar» —y es cancelable sin cobro— en estos dos estados. */
     private static final List<OrderStatus> UNPAID = List.of(OrderStatus.PENDING, OrderStatus.AWAITING_PAYMENT);
@@ -213,7 +214,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
                 .findFirstByShopConnectionIdAndExternalOrderId(shopConnectionId, req.externalOrderId());
         if (alreadyCreated.isPresent()) {
             return orderRepository.findById(alreadyCreated.get().getId())
-                    .orElseThrow(() -> new NotFoundException(ORDER_RESOURCE));
+                    .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         }
         requireServiceableDestination(req.shippingAddress());
         Order creado = newOrder(null, userId, req);
@@ -231,7 +232,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
      */
     private Order newOrder(UUID partnerAppId, UUID userId, CreateOrderRequest req) {
         if (req.items() == null || req.items().isEmpty()) {
-            throw new BusinessException("CART_EMPTY", "Order must have at least one item");
+            throw new BusinessException(ErrorCode.CART_EMPTY);
         }
 
         // Origen de la orden: si la petición viene por una integración (Shopify/WooCommerce/API de partners)
@@ -357,21 +358,18 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // Cantidad dentro de un rango sano ANTES de calcular importes. Cierra el desbordamiento de
         // enteros del cobro (unitCents * quantity) y rechaza cantidades ≤ 0 aunque el DTO no valide.
         if (itemReq.quantity() <= 0 || itemReq.quantity() > MAX_LINE_QUANTITY) {
-            throw new BusinessException("INVALID_QUANTITY",
-                    "La cantidad por línea debe estar entre 1 y " + MAX_LINE_QUANTITY)
-                    .withParams(String.valueOf(MAX_LINE_QUANTITY));
+            throw new BusinessException(ErrorCode.INVALID_QUANTITY, String.valueOf(MAX_LINE_QUANTITY));
         }
         ProductEntity product = productRepository.findById(itemReq.productId())
-                .orElseThrow(() -> new NotFoundException("Product not found: " + itemReq.productId()));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND)
+                        .because(String.valueOf(itemReq.productId())));
         // Un producto retirado no se vende, aunque la línea siga en un carrito viejo. El carrito vive en
         // el navegador del cliente: añade hoy, el administrador pausa o archiva mañana —porque el
         // proveedor lo dio de baja, porque se agotó o porque no puede venderse— y el cliente compra la
         // semana que viene. Sin esta comprobación el pedido se aceptaba y se cobraba igual, y el
         // escaparate ni siquiera enseñaba ya el producto.
         if (product.getStatus() != ProductStatus.ACTIVE) {
-            throw new BusinessException("PRODUCT_UNAVAILABLE", "«" + orderTitle(product, orderLang)
-                    + "» ya no está disponible. Quítalo del carrito" + " para continuar.")
-                    .withParams(orderTitle(product, orderLang));
+            throw new BusinessException(ErrorCode.PRODUCT_UNAVAILABLE, orderTitle(product, orderLang));
         }
         ProductVariantEntity variant = itemReq.variantId() == null
                 ? null
@@ -382,8 +380,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
                         // Una variante de OTRO producto o retirada se trata igual: el precio y el peso salen de la
                         // variante, así que aceptarla dejaba comprar un artículo caro al precio de uno barato.
                         .filter(v -> v.isActive() && product.getId().equals(v.getProduct().getId()))
-                        .orElseThrow(() -> new NotFoundException("CART_ITEM_UNAVAILABLE",
-                                List.of(itemReq.variantId().toString())));
+                        .orElseThrow(() -> new NotFoundException(ErrorCode.CART_ITEM_UNAVAILABLE)
+                                .withDetail(List.of(itemReq.variantId().toString())));
 
         // Dropshipping: NO rechazamos por stock. La plataforma no mantiene inventario propio; el
         // proveedor abastece bajo demanda (stock efectivamente ilimitado), así que un pedido siempre
@@ -400,7 +398,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
                 ladders.getOrDefault(product.getId(), List.of()));
         BigDecimal unitPrice = priced.retailUsd();
         if (unitPrice == null) {
-            throw new BusinessException("Product " + product.getSlug() + " has no price");
+            throw new BusinessException(OrderErrorCode.PRODUCT_WITHOUT_PRICE, product.getSlug());
         }
         // El precio de línea debe COINCIDIR con el precio que ve el usuario en el catálogo/carrito. El
         // catálogo redondea a 2 decimales al céntimo MÁS CERCANO (HALF_UP, ver CurrencyRateService), así
@@ -491,8 +489,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
         for (Map.Entry<UUID, Integer> e : qtyByProduct.entrySet()) {
             int moq = productRepository.findById(e.getKey()).map(ProductEntity::getMoq).orElse(1);
             if (moq > 1 && e.getValue() < moq) {
-                throw new BusinessException(ErrorCode.MOQ_NOT_REACHED.name(), "El pedido mínimo de este producto es de "
-                        + moq + " unidades y solo hay " + e.getValue() + ".");
+                throw new BusinessException(ErrorCode.MOQ_NOT_REACHED)
+                        .because("El pedido mínimo de este producto es de " + moq + " unidades y solo hay "
+                                + e.getValue() + ".");
             }
         }
     }
@@ -531,11 +530,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
             return;
         }
         if (quote.blockedReason() == NoShippingReason.PRODUCTO_SIN_PARTIDA) {
-            throw new BusinessException(ErrorCode.SHIPPING_PRODUCT_WITHOUT_CUSTOMS_CODE.name(),
-                    "Algún producto del pedido no tiene partida arancelaria: no se puede declarar en aduana.");
+            throw new BusinessException(ErrorCode.SHIPPING_PRODUCT_WITHOUT_CUSTOMS_CODE);
         }
-        throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE.name(),
-                "Ningún canal de transporte admite este pedido para el destino indicado.");
+        throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE);
     }
 
     /**
@@ -672,12 +669,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
             // línea de e-commerce no despacha y habría aranceles. Se rechaza ANTES de cobrar. El texto que
             // ve el cliente lo localiza el front por el CODE; este es el fallback técnico.
             String limite = totals.customs().deMinimisLabel();
-            throw new BusinessException("CUSTOMS_THRESHOLD_EXCEEDED",
-                    "El valor de los productos supera el límite de importación de " + order.getShippingCountry()
-                            + (limite.isBlank() ? "" : " (" + limite + ")")
-                            + ", por encima del cual se aplican aranceles de aduana. Reduce el carrito por"
-                            + " debajo de ese importe para completar la compra.")
-                    .withParams(order.getShippingCountry(), limite.isBlank() ? "" : " (" + limite + ")");
+            throw new BusinessException(ErrorCode.CUSTOMS_THRESHOLD_EXCEEDED, order.getShippingCountry(),
+                    limite.isBlank() ? "" : " (" + limite + ")");
         }
         order.setSubtotalCents(subtotal);
         // El descuento por la compra (lo que sobró de la subvención del arancel) se SUMA al descuento: así el
@@ -803,7 +796,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         UUID userId = null;
         if (customerEmail != null && !customerEmail.isBlank()) {
             userId = userRepository.findByEmail(customerEmail.trim()).map(u -> u.getId())
-                    .orElseThrow(() -> new NotFoundException("No existe un usuario con email: " + customerEmail));
+                    .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_EMAIL_NOT_FOUND, customerEmail));
         }
         Order order = newOrder(null, userId, req);
         log.info("Admin manual order {} created ({} items, customer={})", order.getOrderNumber(), req.items().size(),
@@ -818,7 +811,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
     }
 
     private Order requireOrder(UUID id) {
-        return orderRepository.findById(id).orElseThrow(() -> new NotFoundException("Order not found: " + id));
+        return orderRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND).because(String.valueOf(id)));
     }
 
     @Override
@@ -854,7 +848,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // de otro partner o del escaparate (partnerAppId null) → 404, sin filtrar su existencia.
         UUID partnerId = resolvePartnerId(jwt);
         if (order.getPartnerAppId() == null || !order.getPartnerAppId().equals(partnerId)) {
-            throw new NotFoundException("Order not found: " + id);
+            throw new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND).because(String.valueOf(id));
         }
         return order;
     }
@@ -962,7 +956,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
     @Override
     @Transactional(readOnly = true)
     public Order getAdminOrderDetail(UUID id, String lang) {
-        Order o = orderRepository.findById(id).orElseThrow(() -> new NotFoundException(ORDER_NOT_FOUND));
+        Order o = orderRepository.findById(id).orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         // DROP-632: localise the line titles for the admin's language (the admin detail used
         // to fall through to the raw Chinese snapshot) and consolidate the duplicated
         // base/variant lines into a single resolved-SKU line.
@@ -1017,7 +1011,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
     @Override
     @Transactional
     public Order forwardOrder(UUID id) {
-        Order o = orderRepository.findById(id).orElseThrow(() -> new NotFoundException(ORDER_NOT_FOUND));
+        Order o = orderRepository.findById(id).orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         // Ya enviado al proveedor: se devuelve tal cual (idempotente), que es lo razonable si el panel
         // repite el clic o llegan dos peticiones.
         if (o.getStatus() == OrderStatus.FORWARDED) {
@@ -1029,13 +1023,12 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // había avanzado. Sus hermanos (ship/deliver/refund) sí lanzan, y no había motivo para la excepción.
         if (o.getStatus() != OrderStatus.PENDING && o.getStatus() != OrderStatus.AWAITING_PAYMENT
                 && o.getStatus() != OrderStatus.PAID) {
-            throw new BusinessException(
-                    "Solo se puede enviar al proveedor un pedido pendiente o pagado; este está " + o.getStatus());
+            throw new BusinessException(OrderErrorCode.ORDER_SEND_NOT_ALLOWED, o.getStatus());
         }
         // Avanzar un pedido SIN COBRAR es decisión del administrador (los que crea a mano y cobra por fuera). Un
         // operador podía despachar un pedido impagado, gastar su guía y cobrar la comisión de la entrega.
         if (o.getStatus() != OrderStatus.PAID && !SecurityUtils.isAdmin()) {
-            throw new BusinessException(ErrorCode.ORDER_NOT_CHARGED.name(), "Order " + id + " has not been paid");
+            throw new BusinessException(ErrorCode.ORDER_NOT_CHARGED).because("Order " + id + " has not been paid");
         }
         requireCustomsDataOnItems(o);
         o.setStatus(OrderStatus.FORWARDED);
@@ -1081,11 +1074,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
             }
         }
         if (!problems.isEmpty()) {
-            throw new BusinessException("INCOMPLETE_CUSTOMS_DATA",
-                    "No se puede enviar al proveedor: faltan datos obligatorios de aduana. "
-                            + String.join(". ", problems)
-                            + ". Complétalos en la ficha del producto y vuelve a intentarlo.")
-                    .withParams(String.join(". ", problems));
+            throw new BusinessException(ErrorCode.INCOMPLETE_CUSTOMS_DATA, String.join(". ", problems));
         }
     }
 
@@ -1101,10 +1090,10 @@ public class OrderUseCaseImpl implements OrderUseCase {
     @Override
     @Transactional
     public Order shipOrder(UUID id) {
-        Order o = orderRepository.findById(id).orElseThrow(() -> new NotFoundException(ORDER_NOT_FOUND));
+        Order o = orderRepository.findById(id).orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         // DROP-631: "Marcar en camino" is only valid once the order was forwarded to the supplier.
         if (o.getStatus() != OrderStatus.FORWARDED) {
-            throw new BusinessException("Solo se puede marcar en camino un pedido enviado al proveedor");
+            throw new BusinessException(OrderErrorCode.ORDER_SHIP_NOT_ALLOWED);
         }
         o.setStatus(OrderStatus.SHIPPED);
         o.setShippedAt(Instant.now());
@@ -1121,10 +1110,10 @@ public class OrderUseCaseImpl implements OrderUseCase {
     @Override
     @Transactional
     public Order deliverOrder(UUID id) {
-        Order o = orderRepository.findById(id).orElseThrow(() -> new NotFoundException(ORDER_NOT_FOUND));
+        Order o = orderRepository.findById(id).orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         // DROP-631: delivery only valid from "en camino" (SHIPPED).
         if (o.getStatus() != OrderStatus.SHIPPED) {
-            throw new BusinessException("Solo se puede entregar un pedido que está en camino");
+            throw new BusinessException(OrderErrorCode.ORDER_DELIVER_NOT_ALLOWED);
         }
         o.setStatus(OrderStatus.DELIVERED);
         o.setDeliveredAt(Instant.now());
@@ -1177,7 +1166,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
     @Transactional
     public Order cancelOrderFromPurchase(UUID purchaseId, String reason) {
         UUID orderId = supplierPurchaseService.orderIdOf(purchaseId);
-        Order o = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException(ORDER_NOT_FOUND));
+        Order o = orderRepository.findById(orderId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         boolean alreadyClosed = o.getStatus() == OrderStatus.CANCELLED || o.getStatus() == OrderStatus.REFUNDED;
         Order result = alreadyClosed ? enrich(o) : cancelOrder(orderId);
         // Después de cancelUnbought, que pone un motivo genérico: el de esta compra es el del admin.
@@ -1275,11 +1265,11 @@ public class OrderUseCaseImpl implements OrderUseCase {
             return enrich(o); // idempotent
         }
         if (o.getStatus() == OrderStatus.CANCELLED) {
-            throw new BusinessException("Cannot refund a cancelled order");
+            throw new BusinessException(OrderErrorCode.ORDER_CANCELLED_NOT_REFUNDABLE);
         }
         RefundData devolucion = refundCharged(o);
         if (devolucion == RefundData.NADA) {
-            throw new BusinessException(ErrorCode.ORDER_NOT_CHARGED.name(), "Order " + id + " was never charged");
+            throw new BusinessException(ErrorCode.ORDER_NOT_CHARGED).because("Order " + id + " was never charged");
         }
         stockService.restoreForOrder(o); // la venta no se concretó → devolvemos el stock descontado
         supplierPurchaseService.cancelUnbought(id, "Pedido reembolsado");
@@ -1306,23 +1296,22 @@ public class OrderUseCaseImpl implements OrderUseCase {
     public Order cancelMyOrder(UUID userId, UUID orderId) {
         // Los mensajes son un fallback técnico (en inglés, para logs); el texto que ve el usuario lo
         // localiza el front a partir del CODE devuelto, en su idioma de navegación.
-        Order o = orderRepository.findById(orderId)
-                .orElseThrow(() -> new NotFoundException("ORDER_NOT_FOUND", ORDER_NOT_FOUND));
+        Order o = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException(ErrorCode.ORDER_NOT_FOUND));
         if (o.getUserId() == null || !o.getUserId().equals(userId)) {
-            throw new NotFoundException("ORDER_NOT_FOUND", ORDER_NOT_FOUND); // no filtramos pedidos ajenos
+            throw new NotFoundException(ErrorCode.ORDER_NOT_FOUND); // no filtramos pedidos ajenos
         }
         o = lockForRefund(orderId);
         if (o.getStatus() != OrderStatus.PAID) {
             // Ya avanzó (enviado a proveedor/en camino/entregado) o ya está cancelado/reembolsado.
-            throw new BusinessException("ORDER_NOT_CANCELLABLE",
-                    "The order can no longer be cancelled because it is already being processed.");
+            throw new BusinessException(ErrorCode.ORDER_NOT_CANCELLABLE)
+                    .because("The order can no longer be cancelled because it is already being processed.");
         }
         // El estado PAID no basta: el tablero de compras avanza por su cuenta y marcar «COMPRADO» NO
         // mueve el pedido, que sigue en PAID hasta que salen TODAS sus compras. Un pedido con el género
         // ya pagado en 1688 seguía ofreciendo cancelar, y ese reembolso salía entero de la caja del
         // comercio sin nadie a quien reclamárselo.
         if (supplierPurchaseService.anyBought(orderId)) {
-            throw new BusinessException("ORDER_NOT_CANCELLABLE",
+            throw new BusinessException(ErrorCode.ORDER_NOT_CANCELLABLE).because(
                     "The order can no longer be cancelled: the goods were already purchased from the supplier.");
         }
         RefundData devolucion = refundCharged(o);
@@ -1354,7 +1343,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
      */
     private Order lockForRefund(UUID orderId) {
         paymentUseCase.lockPayments(orderId);
-        return orderRepository.findByIdForUpdate(orderId).orElseThrow(() -> new NotFoundException(ORDER_NOT_FOUND));
+        return orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
     }
 
     /**
@@ -1395,13 +1385,12 @@ public class OrderUseCaseImpl implements OrderUseCase {
     @Transactional
     public Order createDemoOrder() {
         if (!demoOrdersEnabled) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Demo order creation is disabled in this environment.");
+            throw new AccessDeniedException("Los pedidos de demostración están apagados en este entorno");
         }
         ProductEntity p = productRepository.findAll().stream()
                 .filter(x -> x.getStatus() != null && x.getStatus().name().equals("ACTIVE"))
                 .filter(x -> x.getBasePrice() != null).findFirst()
-                .orElseThrow(() -> new NotFoundException("No active product to seed demo order"));
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.DEMO_PRODUCT_MISSING));
         AddressInput addr = new AddressInput("Demo Customer", "+34000000", "demo@nx036.local", "C/ Demo 1", null,
                 "Madrid", "M", "28001", "ES");
         CreateOrderRequest req = new CreateOrderRequest("DEMO-" + Instant.now().getEpochSecond(), addr, null,
@@ -1490,14 +1479,15 @@ public class OrderUseCaseImpl implements OrderUseCase {
                                 List.of(OrderStatus.PENDING, OrderStatus.AWAITING_PAYMENT, OrderStatus.PAID))
                         .orElse(null);
         if (reusable != null && reusable.getStatus() == OrderStatus.PAID) {
-            return orderRepository.findById(reusable.getId()).orElseThrow(() -> new NotFoundException(ORDER_RESOURCE));
+            return orderRepository.findById(reusable.getId())
+                    .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         }
         boolean reused = reusable != null;
 
         Order created;
         if (reused) {
             created = orderRepository.findById(reusable.getId())
-                    .orElseThrow(() -> new NotFoundException(ORDER_RESOURCE));
+                    .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         } else {
             CreateOrderRequest orderReq = new CreateOrderRequest("ME-" + Instant.now().getEpochSecond(), addr, null,
                     items, req.getNotes(), req.getCouponCode(), req.getShippingOptionCode(), req.getShippingCarrier());
@@ -1508,7 +1498,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // For CARD/PAYPAL/USDT the order stays PENDING and the client follows up
         // with /me/orders/{id}/payment-intent for the external flow.
         String method = req.getPaymentMethod() == null ? WALLET : req.getPaymentMethod().toUpperCase();
-        Order o = orderRepository.findById(created.getId()).orElseThrow(() -> new NotFoundException(ORDER_RESOURCE));
+        Order o = orderRepository.findById(created.getId())
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         if (WALLET.equals(method)) {
             long charge = created.getTotalCents();
             // Clave de idempotencia del cargo ACOTADA AL PEDIDO: el débito es único por pedido y no se puede
@@ -1597,9 +1588,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
         AddressInput addr = req.getShippingAddressInline();
         if (req.getShippingAddressId() != null) {
             UserAddressEntity saved = userAddressRepository.findById(req.getShippingAddressId())
-                    .orElseThrow(() -> new NotFoundException("Address not found"));
+                    .orElseThrow(() -> new NotFoundException(IdentityErrorCode.ADDRESS_NOT_FOUND));
             if (!saved.getUser().getId().equals(userId)) {
-                throw new NotFoundException("Address not found");
+                throw new NotFoundException(IdentityErrorCode.ADDRESS_NOT_FOUND);
             }
             // El email del destinatario es el de la direccion guardada; sin el, el de la cuenta del comprador
             // (el transportista lo pide para avisar de la entrega).
@@ -1611,7 +1602,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
                     saved.getHouseNumber());
         }
         if (addr == null) {
-            throw new BusinessException("SHIPPING_ADDRESS_REQUIRED", "Shipping address is required");
+            throw new BusinessException(ErrorCode.SHIPPING_ADDRESS_REQUIRED);
         }
         requireServiceableDestination(addr);
         return addr;
@@ -1623,8 +1614,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // Al ROUTER y no a un transportista suelto: con uno solo se rechazaban los destinos que únicamente
         // cubre el otro. Ver FulfillmentRouter.algunoLlegaA.
         if (!router.anyReaches(destination)) {
-            throw new BusinessException(
-                    "No realizamos envíos a este destino (" + destination + "). Elige un país soportado.");
+            throw new BusinessException(ShippingErrorCode.DESTINATION_NOT_SERVED, destination);
         }
         // El código postal tiene que ser el del país elegido. Va ANTES del bloqueo de zonas y no es un
         // detalle de formulario: las zonas excluidas se comparan por número, así que un código con una
@@ -1634,8 +1624,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // Canarias, Ceuta y Melilla—. Se comprueba AQUÍ, antes de cobrar: aceptarlo dejaría un pedido
         // pagado que nadie puede despachar.
         if (unserviceableZoneService.isUnserviceable(addr.country(), addr.postalCode())) {
-            throw new BusinessException("UNSERVICEABLE_POSTAL_CODE", "El transportista no entrega en el código postal "
-                    + addr.postalCode() + ". Prueba con otra dirección.").withParams(addr.postalCode());
+            throw new BusinessException(ErrorCode.UNSERVICEABLE_POSTAL_CODE, addr.postalCode());
         }
     }
 
@@ -1701,9 +1690,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
     @Override
     @Transactional(readOnly = true)
     public Order getMyOrderDetail(UUID userId, UUID id, String lang) {
-        Order o = orderRepository.findById(id).orElseThrow(() -> new NotFoundException(ORDER_RESOURCE));
+        Order o = orderRepository.findById(id).orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         if (!userId.equals(o.getUserId()))
-            throw new NotFoundException(ORDER_RESOURCE);
+            throw new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND);
         resolveItemTitles(o, lang);
         return o;
     }

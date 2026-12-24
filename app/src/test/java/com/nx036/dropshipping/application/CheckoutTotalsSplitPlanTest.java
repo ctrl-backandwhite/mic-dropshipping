@@ -11,6 +11,7 @@ import com.nx036.dropshipping.application.service.CustomsValuationService.Custom
 import com.nx036.dropshipping.application.service.CustomsValuationService.DeclaredValueRule;
 import com.nx036.dropshipping.application.service.FulfillmentProviderSelector;
 import com.nx036.dropshipping.application.service.ShippingPlan;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.domain.enums.OverThresholdPolicy;
 import com.nx036.dropshipping.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.model.ShippingOption;
@@ -210,7 +211,7 @@ class CheckoutTotalsSplitPlanTest {
                         List.of(handbags(1), watches(2)), CheckoutTotalsService.Subsidy.NONE,
                         CheckoutTotalsService.Envio.de(combined, 6_000), parcels -> quoteWith(otherCombined)))
                 .isInstanceOf(com.nx036.dropshipping.common.api.exception.BusinessException.class)
-                .hasMessageContaining("canal");
+                .hasFieldOrPropertyWithValue("text", ErrorCode.SHIPPING_NOT_AVAILABLE);
     }
 
     @Test

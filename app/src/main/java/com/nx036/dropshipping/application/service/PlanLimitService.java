@@ -7,6 +7,7 @@ import com.nx036.dropshipping.domain.repository.CustomerSubscriptionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PlanFeatureEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SubscriptionPlanEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SubscriptionPlanRepository;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,8 +50,7 @@ public class PlanLimitService {
     public void assertWithinLimit(UUID userId, String featureKey, long currentCount) {
         long limit = limitFor(userId, featureKey);
         if (limit >= 0 && currentCount >= limit) {
-            throw new BusinessException(
-                    "Has alcanzado el límite de tu plan (" + limit + "). Mejora tu plan para añadir más.");
+            throw new BusinessException(PartnerErrorCode.PLAN_LIMIT_REACHED, limit);
         }
     }
 }

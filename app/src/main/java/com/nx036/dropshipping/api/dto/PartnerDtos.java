@@ -48,7 +48,7 @@ public final class PartnerDtos {
     }
 
     public record OrderItemInput(@NotNull UUID productId, UUID variantId,
-            @Positive @Max(value = 100_000, message = "Cantidad por línea demasiado alta") int quantity) {
+            @Positive @Max(value = 100_000, message = "LINE_QUANTITY_TOO_HIGH") int quantity) {
     }
 
     public record CreateOrderRequest(String externalOrderId, @Valid @NotNull AddressInput shippingAddress,

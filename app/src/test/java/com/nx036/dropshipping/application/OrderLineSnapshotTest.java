@@ -22,6 +22,7 @@ import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.domain.model.Order;
@@ -41,6 +42,7 @@ import com.nx036.dropshipping.infrastructure.persistence.repository.ProductVaria
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserAddressRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -354,7 +356,7 @@ class OrderLineSnapshotTest {
         pricedAt(null);
 
         assertThatThrownBy(() -> firstLine(null, 1)).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("has no price");
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.PRODUCT_WITHOUT_PRICE);
     }
 
     @Test
@@ -362,7 +364,7 @@ class OrderLineSnapshotTest {
         CreateOrderRequest withoutLines = new CreateOrderRequest("EXT-1", address(), null, List.of(), null);
 
         assertThatThrownBy(() -> subject.createOrder(null, null, withoutLines)).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("at least one item");
+                .hasFieldOrPropertyWithValue("text", ErrorCode.CART_EMPTY);
     }
 
     @Test

@@ -17,6 +17,7 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.ShopProductListi
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopProductListingRepository;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -52,7 +53,7 @@ public class InboundShopWebhookController implements InboundShopWebhookApi {
             byte[] rawBody) {
 
         ShopConnectionEntity shop = shopRepo.findById(shopId)
-                .orElseThrow(() -> new NotFoundException("ShopConnection"));
+                .orElseThrow(() -> new NotFoundException(PartnerErrorCode.SHOP_NOT_FOUND));
 
         String secret = inboundSecret(shop);
         if (secret == null) {

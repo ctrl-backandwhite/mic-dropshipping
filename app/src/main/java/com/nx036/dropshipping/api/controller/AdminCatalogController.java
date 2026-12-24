@@ -32,6 +32,7 @@ import com.nx036.dropshipping.api.dto.out.Category1688MappingDtoOut;
 import com.nx036.dropshipping.api.dto.out.CategoryAttributeSchemaDtoOut;
 import com.nx036.dropshipping.application.service.ProductCountries;
 import com.nx036.dropshipping.application.usecase.CatalogUseCase;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
@@ -444,7 +445,7 @@ public class AdminCatalogController implements AdminCatalogApi {
         //  · Content-Length declarado por encima del tope → se rechaza sin leer.
         //  · nº de registros y longitud de una línea acotados para no agotar memoria.
         if (request.getContentLengthLong() > MAX_IMPORT_BYTES) {
-            throw new BusinessException("El fichero NDJSON supera el tamaño máximo permitido");
+            throw new BusinessException(CatalogErrorCode.IMPORT_FILE_TOO_LARGE);
         }
         NdjsonImportAccumulator acc = new NdjsonImportAccumulator();
         List<BulkProductDtoIn> buffer = new ArrayList<>(safeBatch);
@@ -454,11 +455,10 @@ public class AdminCatalogController implements AdminCatalogApi {
             String line;
             while ((line = reader.readLine()) != null) {
                 if (line.length() > MAX_IMPORT_LINE_CHARS) {
-                    throw new BusinessException("Una línea del NDJSON supera el tamaño máximo permitido");
+                    throw new BusinessException(CatalogErrorCode.IMPORT_LINE_TOO_LONG);
                 }
                 if (++records > MAX_IMPORT_RECORDS) {
-                    throw new BusinessException(
-                            "El NDJSON supera el número máximo de registros (" + MAX_IMPORT_RECORDS + ")");
+                    throw new BusinessException(CatalogErrorCode.IMPORT_TOO_MANY_RECORDS, MAX_IMPORT_RECORDS);
                 }
                 BulkProductDtoIn row = parseNdjsonRow(line, acc);
                 if (row == null) {
@@ -471,7 +471,7 @@ public class AdminCatalogController implements AdminCatalogApi {
                 }
             }
         } catch (IOException ex) {
-            throw new BusinessException("No se pudo leer el cuerpo NDJSON de importación");
+            throw new BusinessException(CatalogErrorCode.IMPORT_UNREADABLE);
         }
         if (!buffer.isEmpty()) {
             acc.merge(catalogUseCase.bulkCreateProducts(buffer));
@@ -544,7 +544,7 @@ public class AdminCatalogController implements AdminCatalogApi {
     @PostMapping("/category-1688-mappings")
     public ResponseEntity<UUID> upsertCategory1688Mapping(@RequestBody Map<String, String> body) {
         if (body.get("categoryId") == null) {
-            throw new ArgumentException("AE001", "Falta categoryId", List.of("categoryId"));
+            throw new ArgumentException(CatalogErrorCode.FIELD_REQUIRED, "categoryId");
         }
         UUID categoryId = UUID.fromString(body.get("categoryId"));
         UUID id = catalogUseCase.upsertCategory1688Mapping(body.get("external1688Id"), body.get("external1688Name"),

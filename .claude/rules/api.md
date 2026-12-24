@@ -11,8 +11,12 @@ cambio de nombre no es un refactor, es una rotura para quien ya integró.
 - **Una ruta, un campo o una cabecera que cambie → `docs/api/INTEGRATION.md`, en el MISMO commit.**
   Si van separados, el segundo no llega. Pasó: el contrato documentaba un campo de pago que no
   existe en el código, y quien integrara siguiéndolo no encontraba nada.
-- **Los mensajes de error se traducen a los ocho idiomas** desde `ErrorCode`, que es la única fuente
-  de verdad. Añadir un error es añadir una constante con sus ocho traducciones.
+- **Ningún mensaje en duro.** Todo texto que lea una persona vive en un enum que implementa `MessageCode`, con sus 8
+  traducciones: `ErrorCode` si el código se publica con nombre propio en la API, y si no, el del módulo
+  (`OrderErrorCode`, `CouponMessage`…), que conserva el código de su familia (BR001, ENF001…). Añadir un mensaje es añadir una
+  constante; los datos van como `{0}`, `{1}`: `new BusinessException(OrderErrorCode.X, dato)`. Lo que solo ayuda a diagnosticar
+  va en `.because("…")`: al registro, nunca a la respuesta. En una validación, `message = "NOMBRE_DE_ValidationMessage"`.
+  Lo vigilan `HardcodedMessageTest` y `EightLanguageTextsTest`. En una prueba se comprueba el código, no el texto.
 - **Todo texto que ve una persona va en los ocho idiomas y en el idioma de SU DESTINATARIO**, no en el de
   quien dispara el envío (un cron, un admin, un webhook). Los textos viven en enums con 8 traducciones
   (`ServiceNoticeLabel`, `OrderEmailLabel`…) y se piden con `Idiomas.corto(user.getLanguage())`. Nunca un

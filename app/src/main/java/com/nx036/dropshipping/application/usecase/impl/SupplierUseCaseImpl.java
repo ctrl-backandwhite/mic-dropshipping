@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.application.usecase.impl;
 
 import com.nx036.dropshipping.application.usecase.SupplierUseCase;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.PageSizeLimit;
@@ -148,7 +149,7 @@ public class SupplierUseCaseImpl implements SupplierUseCase {
     private Supplier getById(UUID id) {
         Supplier model = supplierRepository.getById(id);
         if (Objects.isNull(model)) {
-            throw new NotFoundException("Supplier");
+            throw new NotFoundException(CatalogErrorCode.SUPPLIER_NOT_FOUND);
         }
         return model;
     }
@@ -168,7 +169,7 @@ public class SupplierUseCaseImpl implements SupplierUseCase {
     @Transactional
     public Supplier create(Supplier model) {
         if (model.getName() == null || model.getName().isBlank()) {
-            throw new BusinessException("El nombre del proveedor es obligatorio");
+            throw new BusinessException(CatalogErrorCode.SUPPLIER_NAME_REQUIRED);
         }
         model.setId(null);
         model.setSource(model.getSource() != null ? model.getSource() : "manual");
@@ -189,7 +190,7 @@ public class SupplierUseCaseImpl implements SupplierUseCase {
     public Supplier update(UUID id, Supplier model) {
         Supplier existing = supplierRepository.getById(id);
         if (Objects.isNull(existing)) {
-            throw new NotFoundException("Proveedor no encontrado");
+            throw new NotFoundException(CatalogErrorCode.SUPPLIER_NOT_FOUND);
         }
         if (model.getName() != null && !model.getName().isBlank())
             existing.setName(model.getName());
@@ -217,13 +218,12 @@ public class SupplierUseCaseImpl implements SupplierUseCase {
     public void delete(UUID id) {
         Supplier existing = supplierRepository.getById(id);
         if (Objects.isNull(existing)) {
-            throw new NotFoundException("Proveedor no encontrado");
+            throw new NotFoundException(CatalogErrorCode.SUPPLIER_NOT_FOUND);
         }
         Long products = em.createQuery("SELECT count(p) FROM ProductEntity p WHERE p.supplier.id = :id", Long.class)
                 .setParameter("id", id).getSingleResult();
         if (products != null && products > 0) {
-            throw new BusinessException(
-                    "No se puede eliminar: el proveedor tiene " + products + " productos asociados");
+            throw new BusinessException(CatalogErrorCode.SUPPLIER_HAS_PRODUCTS, products);
         }
         supplierRepository.delete(id);
         supplierIndexer.deleteFromIndex(id);

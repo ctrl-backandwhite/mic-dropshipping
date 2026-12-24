@@ -3,11 +3,13 @@ package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.Wallet;
 import com.nx036.dropshipping.domain.repository.WalletRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.WalletEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.WalletEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.WalletJpaRepositoryAdapter;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
@@ -61,7 +63,7 @@ public class WalletRepositoryImpl implements WalletRepository {
     @Override
     public long currentBalanceCents(UUID userId) {
         return walletJpaRepositoryAdapter.currentBalance(userId)
-                .orElseThrow(() -> new NotFoundException("Wallet not found"));
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.WALLET_NOT_FOUND));
     }
 
     @Override
@@ -88,7 +90,7 @@ public class WalletRepositoryImpl implements WalletRepository {
     private WalletEntity resolveEntity(Wallet model) {
         if (model.getId() != null) {
             return walletJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("Wallet not found"));
+                    .orElseThrow(() -> new NotFoundException(OrderErrorCode.WALLET_NOT_FOUND));
         }
         return new WalletEntity();
     }
@@ -106,6 +108,7 @@ public class WalletRepositoryImpl implements WalletRepository {
         if (userId == null) {
             return null;
         }
-        return userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User not found"));
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
     }
 }

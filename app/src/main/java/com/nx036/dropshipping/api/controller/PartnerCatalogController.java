@@ -10,6 +10,7 @@ import com.nx036.dropshipping.api.dto.StorefrontViews.VariantView;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nx036.dropshipping.api.mapper.ProductListFilters;
 import com.nx036.dropshipping.application.usecase.CatalogUseCase;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
@@ -159,7 +160,7 @@ public class PartnerCatalogController implements PartnerCatalogApi {
     /** No existe para quien no administra: un 403 confirmaría que está. */
     private static void exigeAdmin() {
         if (!SecurityUtils.isAdmin()) {
-            throw new NotFoundException("Supplier");
+            throw new NotFoundException(CatalogErrorCode.SUPPLIER_NOT_FOUND);
         }
     }
 

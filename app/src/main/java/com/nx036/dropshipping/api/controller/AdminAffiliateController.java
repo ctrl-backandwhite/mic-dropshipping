@@ -10,6 +10,7 @@ import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateSe
 import com.nx036.dropshipping.infrastructure.integration.search.AffiliateIndexer;
 import com.nx036.dropshipping.infrastructure.persistence.entity.*;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateProgramConfigEntity;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -56,7 +57,7 @@ public class AdminAffiliateController {
         AffiliateProgramConfigEntity cfg = service.config();
         String currency = cfg.getCurrency();
         AffiliateEntity a = service.allAffiliates().stream().filter(x -> x.getId().equals(id)).findFirst()
-                .orElseThrow(() -> new NotFoundException("Affiliate not found"));
+                .orElseThrow(() -> new NotFoundException(PartnerErrorCode.AFFILIATE_NOT_FOUND));
         List<AffiliateReferralCodeEntity> codes = service.listCodes(id);
         List<AffiliateConversionEntity> convs = service.conversionsForAffiliate(id);
         List<AffiliateCommissionEntity> comms = service.commissionsForAffiliate(id);

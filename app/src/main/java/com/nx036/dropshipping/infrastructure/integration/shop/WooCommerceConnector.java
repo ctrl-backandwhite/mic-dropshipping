@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.common.application.service.Texts;
 import com.nx036.dropshipping.common.infrastructure.integration.http.BoundedBody;
 import com.nx036.dropshipping.domain.model.ShopConnection;
+import com.nx036.dropshipping.partners.domain.enums.PartnerMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -30,9 +31,8 @@ import java.util.Map;
 public class WooCommerceConnector implements ShopConnector {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
-    private static final String NO_CREDENTIALS = "Credenciales WooCommerce inválidas: usa 'consumerKey:consumerSecret' como token.";
-    private static final String URL_INVALIDA = "URL de tienda inválida: se esperaba la URL base de WordPress (https://mi-tienda.com).";
-    private static final String NO_CONNECTION = "No se pudo conectar con WooCommerce.";
+    private static final String NAME = "WooCommerce";
+    private static final String ADDRESS_EXAMPLE = "https://mi-tienda.com";
     private final ObjectMapper objectMapper;
     // Anti-SSRF: NUNCA seguir redirecciones automáticamente. Solo se valida el host INICIAL (ShopHostGuard);
     // un 3xx a un host interno (169.254.169.254, 10.x…) se seguiría sin re-validar y su cuerpo se reflejaría
@@ -53,34 +53,34 @@ public class WooCommerceConnector implements ShopConnector {
     @Override
     public CurrencyResult shopCurrency(ShopConnection shop, String decryptedToken) {
         if (decryptedToken == null || !decryptedToken.contains(":")) {
-            return CurrencyResult.fail(NO_CREDENTIALS);
+            return CurrencyResult.fail(PartnerMessage.SHOP_CREDENTIALS_INVALID, NAME);
         }
         String base = normalizeBase(shop.getShopHandle());
         if (base == null) {
-            return CurrencyResult.fail(URL_INVALIDA);
+            return CurrencyResult.fail(PartnerMessage.SHOP_ADDRESS_INVALID, ADDRESS_EXAMPLE);
         }
         try {
             HttpResponse<String> res = send(
                     peticion(base, "/wp-json/wc/v3/data/currencies/current", decryptedToken).GET().build());
             if (res.statusCode() / 100 != 2) {
-                return CurrencyResult.fail("WooCommerce respondió " + res.statusCode());
+                return CurrencyResult.fail(PartnerMessage.SHOP_REJECTED, NAME, res.statusCode());
             }
             String code = objectMapper.readTree(res.body()).path("code").asText(null);
-            return code == null ? CurrencyResult.fail(NO_CONNECTION) : CurrencyResult.of(code);
+            return code == null ? CurrencyResult.fail(PartnerMessage.SHOP_UNREACHABLE, NAME) : CurrencyResult.of(code);
         } catch (Exception ex) {
             recordFailure(shop, ex);
-            return CurrencyResult.fail(NO_CONNECTION);
+            return CurrencyResult.fail(PartnerMessage.SHOP_UNREACHABLE, NAME);
         }
     }
 
     @Override
     public PushResult push(ShopConnection shop, String decryptedToken, ShopProductData product) {
         if (decryptedToken == null || !decryptedToken.contains(":")) {
-            return PushResult.fail(NO_CREDENTIALS);
+            return PushResult.fail(PartnerMessage.SHOP_CREDENTIALS_INVALID, NAME);
         }
         String base = normalizeBase(shop.getShopHandle());
         if (base == null) {
-            return PushResult.fail(URL_INVALIDA);
+            return PushResult.fail(PartnerMessage.SHOP_ADDRESS_INVALID, ADDRESS_EXAMPLE);
         }
         try {
             Map<String, Object> body = Map.of("name", product.title(), "type", "simple", "regular_price",
@@ -97,10 +97,10 @@ public class WooCommerceConnector implements ShopConnector {
             }
             // El cuerpo NO se devuelve ni se registra: el destino lo elige el usuario.
             log.warn("WooCommerce push failed for shop {}: {}", shop.getId(), res.statusCode());
-            return PushResult.fail("WooCommerce respondió " + res.statusCode());
+            return PushResult.fail(PartnerMessage.SHOP_REJECTED, NAME, res.statusCode());
         } catch (Exception ex) {
             recordFailure(shop, ex);
-            return PushResult.fail(NO_CONNECTION);
+            return PushResult.fail(PartnerMessage.SHOP_UNREACHABLE, NAME);
         }
     }
 

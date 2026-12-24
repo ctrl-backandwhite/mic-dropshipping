@@ -3,6 +3,7 @@ package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.Payment;
 import com.nx036.dropshipping.domain.repository.PaymentRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PaymentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.WalletEntity;
@@ -10,6 +11,7 @@ import com.nx036.dropshipping.infrastructure.persistence.mapper.PaymentEntityMap
 import com.nx036.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.WalletJpaRepositoryAdapter;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -115,7 +117,7 @@ public class PaymentRepositoryImpl implements PaymentRepository {
     private PaymentEntity resolveEntity(Payment model) {
         if (model.getId() != null) {
             return paymentJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("Payment not found"));
+                    .orElseThrow(() -> new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND));
         }
         return new PaymentEntity();
     }
@@ -140,7 +142,8 @@ public class PaymentRepositoryImpl implements PaymentRepository {
         if (userId == null) {
             return null;
         }
-        return userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User not found"));
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
     }
 
     /** Resolves the related wallet from its id, failing if it does not exist. */
@@ -149,6 +152,6 @@ public class PaymentRepositoryImpl implements PaymentRepository {
             return null;
         }
         return walletJpaRepositoryAdapter.findById(walletId)
-                .orElseThrow(() -> new NotFoundException("Wallet not found"));
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.WALLET_NOT_FOUND));
     }
 }

@@ -10,6 +10,7 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.NewsletterCampai
 import com.nx036.dropshipping.infrastructure.persistence.entity.NewsletterSubscriberEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.NewsletterCampaignRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.NewsletterSubscriberRepository;
+import com.nx036.dropshipping.messaging.domain.enums.MessagingErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -51,7 +52,7 @@ public class NewsletterService {
     @Transactional
     public SubscribeResult subscribe(String email, UUID userId, String source) {
         if (email == null || email.isBlank()) {
-            throw new BusinessException("Email obligatorio");
+            throw new BusinessException(MessagingErrorCode.EMAIL_REQUIRED);
         }
         String normalized = email.trim().toLowerCase();
         NewsletterSubscriberEntity sub = subscriberRepo.findByEmailIgnoreCase(normalized).orElse(null);
@@ -138,7 +139,7 @@ public class NewsletterService {
     @Transactional
     public NewsletterCampaignEntity send(String subject, String bodyHtml) {
         if (subject == null || subject.isBlank() || bodyHtml == null || bodyHtml.isBlank()) {
-            throw new BusinessException("Asunto y contenido obligatorios");
+            throw new BusinessException(MessagingErrorCode.NEWSLETTER_CONTENT_REQUIRED);
         }
         int recipients = (int) subscriberRepo.countByStatus(SUBSCRIBED);
         NewsletterCampaignEntity campaign = campaignRepo.save(NewsletterCampaignEntity.builder().subject(subject)

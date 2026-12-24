@@ -6,6 +6,7 @@ import com.nx036.dropshipping.api.dto.out.AdminDeclarationGroupDtoOut;
 import com.nx036.dropshipping.application.service.CustomsDeclarationGroupSync;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
+import com.nx036.dropshipping.customs.domain.enums.CustomsErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomsDeclarationGroupEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CustomsDeclarationGroupRepository;
 import lombok.RequiredArgsConstructor;
@@ -72,7 +73,7 @@ public class AdminDeclarationGroupController implements AdminDeclarationGroupApi
     public ResponseEntity<AdminDeclarationGroupDtoOut> approve(UUID id, Authentication auth) {
         CustomsDeclarationGroupEntity group = search(id);
         if (group.getEname() == null || group.getEname().isBlank()) {
-            throw new ArgumentException("No se puede aprobar un grupo sin descripción en inglés");
+            throw new ArgumentException(CustomsErrorCode.DECLARATION_GROUP_WITHOUT_ENGLISH);
         }
         // Firmar un grupo cuya descripción sigue siendo el relleno de su partida —«Goods of HS heading
         // 611212»— SÍ se permite: es lo que se hace en producción, y quien firma es quien responde de
@@ -101,7 +102,8 @@ public class AdminDeclarationGroupController implements AdminDeclarationGroupApi
     }
 
     private CustomsDeclarationGroupEntity search(UUID id) {
-        return groupRepository.findById(id).orElseThrow(() -> new NotFoundException("DeclarationGroup"));
+        return groupRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException(CustomsErrorCode.DECLARATION_GROUP_NOT_FOUND));
     }
 
     private static AdminDeclarationGroupDtoOut vista(CustomsDeclarationGroupEntity g) {

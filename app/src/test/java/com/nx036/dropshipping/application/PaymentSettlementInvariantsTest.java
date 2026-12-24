@@ -16,6 +16,7 @@ import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.DomainException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
@@ -33,6 +34,7 @@ import com.nx036.dropshipping.infrastructure.integration.payment.StripeGateway;
 import com.nx036.dropshipping.infrastructure.integration.stripe.StripeService;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -301,7 +303,8 @@ class PaymentSettlementInvariantsTest {
         orderPayment(PaymentStatus.valueOf(status), "pi_3Abc");
 
         assertThatThrownBy(() -> subject.refundOrderPayment(orderId, paymentId, 100L))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("succeeded");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.PAYMENT_NOT_REFUNDABLE);
     }
 
     @Test
@@ -391,8 +394,8 @@ class PaymentSettlementInvariantsTest {
         when(walletUseCase.getOrCreate(userId)).thenReturn(wallet);
         when(userRepository.findById(userId)).thenReturn(
                 Optional.of(mock(com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity.class)));
-        doThrow(new BusinessException("Saldo insuficiente")).when(walletUseCase).charge(any(), anyLong(), any(),
-                anyString(), anyString());
+        doThrow(new BusinessException(ErrorCode.WALLET_INSUFFICIENT_BALANCE)).when(walletUseCase).charge(any(),
+                anyLong(), any(), anyString(), anyString());
 
         assertThatThrownBy(() -> subject.chargeWalletForOrder(orderId, userId, "idem-1"))
                 .isInstanceOf(BusinessException.class);

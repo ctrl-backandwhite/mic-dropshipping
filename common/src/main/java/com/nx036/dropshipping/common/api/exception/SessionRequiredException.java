@@ -7,6 +7,6 @@ package com.nx036.dropshipping.common.api.exception;
 public class SessionRequiredException extends BaseException {
 
     public SessionRequiredException() {
-        super(ErrorCode.LOGIN_REQUIRED_TO_SEE_MORE.name(), ErrorCode.LOGIN_REQUIRED_TO_SEE_MORE.name());
+        super(ErrorCode.LOGIN_REQUIRED_TO_SEE_MORE.name(), ErrorCode.LOGIN_REQUIRED_TO_SEE_MORE);
     }
 }

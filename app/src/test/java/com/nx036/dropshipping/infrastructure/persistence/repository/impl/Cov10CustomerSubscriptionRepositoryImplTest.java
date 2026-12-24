@@ -2,6 +2,7 @@ package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.CustomerSubscription;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerSubscriptionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SubscriptionPlanEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
@@ -9,6 +10,7 @@ import com.nx036.dropshipping.infrastructure.persistence.mapper.CustomerSubscrip
 import com.nx036.dropshipping.infrastructure.persistence.repository.CustomerSubscriptionJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SubscriptionPlanRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -100,7 +102,7 @@ class Cov10CustomerSubscriptionRepositoryImplTest {
         CustomerSubscription model = CustomerSubscription.builder().userId(userId).build();
 
         assertThatThrownBy(() -> repository.save(model)).isInstanceOf(NotFoundException.class)
-                .hasMessageContaining("User");
+                .hasFieldOrPropertyWithValue("text", IdentityErrorCode.USER_NOT_FOUND);
         verify(customerSubscriptionJpaRepositoryAdapter, never()).save(any());
     }
 
@@ -111,7 +113,7 @@ class Cov10CustomerSubscriptionRepositoryImplTest {
         CustomerSubscription model = CustomerSubscription.builder().planId(planId).build();
 
         assertThatThrownBy(() -> repository.save(model)).isInstanceOf(NotFoundException.class)
-                .hasMessageContaining("Plan");
+                .hasFieldOrPropertyWithValue("text", PartnerErrorCode.PLAN_NOT_FOUND);
     }
 
     @Test

@@ -8,6 +8,7 @@ import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.domain.enums.UserRole;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.domain.repository.UserRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PasswordResetTokenEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
@@ -139,7 +140,8 @@ class PasswordResetCodeTest {
     @DisplayName("código incorrecto: error genérico, cuenta el intento y NO cambia la contraseña")
     void incorrectCode() {
         assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, anotherCode(codigo), NEW_PASSWORD))
-                .isInstanceOf(BusinessException.class).hasMessage("Invalid or expired token");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", IdentityErrorCode.RESET_CODE_INVALID);
 
         assertThat(fila.getCodeAttempts()).isEqualTo(1);
         assertThat(fila.getConsumedAt()).isNull();
@@ -176,7 +178,8 @@ class PasswordResetCodeTest {
         when(tokens.sumCodeAttemptsSince(eq(userId), any(Instant.class))).thenReturn(10L);
 
         assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, codigo, NEW_PASSWORD))
-                .isInstanceOf(BusinessException.class).hasMessage("Invalid or expired token");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", IdentityErrorCode.RESET_CODE_INVALID);
         assertThat(user.getPasswordHash()).isNull();
         // No gasta intento: el tope no se alimenta de sí mismo.
         assertThat(fila.getCodeAttempts()).isZero();
@@ -198,7 +201,8 @@ class PasswordResetCodeTest {
         fila.setCreatedAt(Instant.now().minus(16, ChronoUnit.MINUTES));
 
         assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, codigo, NEW_PASSWORD))
-                .isInstanceOf(BusinessException.class).hasMessage("Invalid or expired token");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", IdentityErrorCode.RESET_CODE_INVALID);
         assertThat(user.getPasswordHash()).isNull();
     }
 
@@ -208,7 +212,8 @@ class PasswordResetCodeTest {
         when(userRepository.findByEmail("nadie@x.com")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode("nadie@x.com", "123456", NEW_PASSWORD))
-                .isInstanceOf(BusinessException.class).hasMessage("Invalid or expired token");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", IdentityErrorCode.RESET_CODE_INVALID);
     }
 
     @Test
@@ -218,14 +223,16 @@ class PasswordResetCodeTest {
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, codigo, NEW_PASSWORD))
-                .isInstanceOf(BusinessException.class).hasMessage("Invalid or expired token");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", IdentityErrorCode.RESET_CODE_INVALID);
     }
 
     @Test
     @DisplayName("un código que no son 6 cifras no llega a mirar la base: error genérico")
     void badFormat() {
         assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, "12ab56", NEW_PASSWORD))
-                .isInstanceOf(BusinessException.class).hasMessage("Invalid or expired token");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", IdentityErrorCode.RESET_CODE_INVALID);
         assertThat(fila.getCodeAttempts()).isZero();
     }
 

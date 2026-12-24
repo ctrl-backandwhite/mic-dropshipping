@@ -16,8 +16,11 @@ import com.nx036.dropshipping.application.service.WebSessionService;
 import com.nx036.dropshipping.application.usecase.UserUseCase;
 import com.nx036.dropshipping.application.usecase.impl.AuthUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.domain.enums.UserRole;
 import com.nx036.dropshipping.domain.model.User;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
+import com.nx036.dropshipping.identity.domain.enums.IdentityMessage;
 import com.nx036.dropshipping.infrastructure.security.jwt.UserTokenService;
 import com.nx036.dropshipping.infrastructure.security.oauth.GoogleOAuth2SuccessHandler;
 import jakarta.servlet.http.HttpServletRequest;
@@ -109,7 +112,7 @@ class AuthUseCaseImplTest {
         RegisterDtoOut out = useCase.register(req);
 
         assertThat(out.getUserId()).isEqualTo(id);
-        assertThat(out.getMessage()).contains("activate");
+        assertThat(out.getMessage()).isEqualTo(IdentityMessage.ACCOUNT_CREATED.of("es"));
         verify(userUseCase).register(mapped, "Str0ngP@ssword!");
     }
 
@@ -515,7 +518,7 @@ class AuthUseCaseImplTest {
         Authentication auth = new UsernamePasswordAuthenticationToken(id.toString(), null, List.of());
         ChangePasswordDtoIn req = ChangePasswordDtoIn.builder().currentPassword("wrong")
                 .newPassword("Str0ngN3wP@ssw0rd!").build();
-        BusinessException badOne = new BusinessException("INVALID_PASSWORD", "mala");
+        BusinessException badOne = new BusinessException(ErrorCode.INVALID_PASSWORD);
         doThrow(badOne).when(reauthentication).exigeContrasena(id, "wrong");
 
         assertThatThrownBy(() -> useCase.changePassword(auth, req)).isSameAs(badOne);
@@ -528,7 +531,7 @@ class AuthUseCaseImplTest {
         ChangePasswordDtoIn req = ChangePasswordDtoIn.builder().currentPassword("x").newPassword("y").build();
 
         assertThatThrownBy(() -> useCase.changePassword(null, req)).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Not authenticated");
+                .hasFieldOrPropertyWithValue("text", IdentityErrorCode.NOT_AUTHENTICATED);
         verify(userUseCase, never()).findById(any());
     }
 }

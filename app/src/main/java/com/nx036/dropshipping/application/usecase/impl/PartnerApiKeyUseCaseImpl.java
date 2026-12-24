@@ -4,8 +4,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.application.usecase.PartnerApiKeyUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.model.ApiKey;
 import com.nx036.dropshipping.infrastructure.security.oauth.JwtRevocationService;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
+import com.nx036.dropshipping.partners.domain.enums.PartnerMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -80,7 +83,7 @@ public class PartnerApiKeyUseCaseImpl implements PartnerApiKeyUseCase {
         // Limit: max 5 active API keys per user.
         long existing = countForUser(userId);
         if (existing >= MAX_KEYS_PER_USER) {
-            throw new BusinessException("API key quota exceeded (5 per user). Revoke unused keys first.");
+            throw new BusinessException(PartnerErrorCode.API_KEY_LIMIT_REACHED, 5);
         }
 
         List<String> scopes = (command.getScopes() == null || command.getScopes().isEmpty())
@@ -105,7 +108,7 @@ public class PartnerApiKeyUseCaseImpl implements PartnerApiKeyUseCase {
 
         log.info("::> [PARTNER-KEYS] API key created clientId={} owner={}", clientId, userId);
         return ApiKey.builder().clientId(clientId).clientSecret(clientSecret).name(command.getName()).scopes(scopes)
-                .createdAt(now).message("Store the clientSecret now — it will not be shown again.").build();
+                .createdAt(now).message(PartnerMessage.CLIENT_SECRET_SHOWN_ONCE.of(LocaleHolder.get())).build();
     }
 
     /** Lists the API keys owned by the user (no secrets). */
@@ -125,11 +128,11 @@ public class PartnerApiKeyUseCaseImpl implements PartnerApiKeyUseCase {
         // Check ownership before delete.
         RegisteredClient client = repo.findByClientId(clientId);
         if (client == null) {
-            throw new NotFoundException("API key");
+            throw new NotFoundException(PartnerErrorCode.API_KEY_NOT_FOUND);
         }
         Object owner = client.getClientSettings().getSetting(OWNER_KEY);
         if (owner == null || !userId.toString().equals(owner.toString())) {
-            throw new NotFoundException("API key"); // 404 instead of 403 (no leak that it exists)
+            throw new NotFoundException(PartnerErrorCode.API_KEY_NOT_FOUND); // 404 instead of 403 (no leak that it exists)
         }
         jdbc.update("DELETE FROM oauth2_registered_client WHERE client_id = ?", clientId);
         // Immediate revocation of any live JWT for this credential.
@@ -176,7 +179,7 @@ public class PartnerApiKeyUseCaseImpl implements PartnerApiKeyUseCase {
     private void validateScopes(List<String> scopes) {
         for (String s : scopes) {
             if (!ALLOWED_SCOPES.contains(s)) {
-                throw new BusinessException("Unknown scope: " + s);
+                throw new BusinessException(PartnerErrorCode.API_SCOPE_UNKNOWN, s);
             }
         }
     }

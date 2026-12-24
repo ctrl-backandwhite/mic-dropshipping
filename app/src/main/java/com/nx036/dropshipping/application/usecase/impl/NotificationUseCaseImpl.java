@@ -19,6 +19,7 @@ import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.domain.repository.NotificationRepository;
 import com.nx036.dropshipping.domain.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
+import com.nx036.dropshipping.messaging.domain.enums.MessagingErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -110,7 +111,7 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
     private PlatformNotification getOwned(UUID id, UUID ownerUserId) {
         PlatformNotification n = notificationRepository.getById(id);
         if (Objects.isNull(n) || ownerUserId == null || !ownerUserId.equals(n.getUserId())) {
-            throw new NotFoundException("Notificación no encontrada");
+            throw new NotFoundException(MessagingErrorCode.NOTIFICATION_NOT_FOUND);
         }
         return n;
     }
@@ -243,7 +244,7 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
             return allOnes.size();
         }
         User user = userRepository.findByEmail(target.trim().toLowerCase())
-                .orElseThrow(() -> new BusinessException("Usuario no encontrado: " + target));
+                .orElseThrow(() -> new BusinessException(MessagingErrorCode.RECIPIENT_NOT_FOUND, target));
         create(user.getId(), title, body, "ADMIN_MESSAGE", null);
         return 1;
     }

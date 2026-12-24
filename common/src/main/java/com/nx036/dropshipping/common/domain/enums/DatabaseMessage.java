@@ -1,0 +1,102 @@
+package com.nx036.dropshipping.common.domain.enums;
+
+/** Fallos de base de datos contados sin SQL: los textos de error que ve una persona, en los 8 idiomas y en el orden de {@code Lang}. */
+public enum DatabaseMessage implements MessageCode {
+
+    OPERATION_FAILED("No se pudo completar la operación.", "The operation could not be completed.",
+            "Não foi possível concluir a operação.", "无法完成操作。", "L'opération n'a pas pu être effectuée.",
+            "Der Vorgang konnte nicht abgeschlossen werden.", "Impossibile completare l'operazione.",
+            "De bewerking kon niet worden voltooid."),
+    UNEXPECTED_FAILURE("No se pudo completar la operación por un error inesperado.",
+            "The operation could not be completed because of an unexpected error.",
+            "Não foi possível concluir a operação devido a um erro inesperado.", "发生意外错误，无法完成操作。",
+            "L'opération n'a pas pu être effectuée en raison d'une erreur inattendue.",
+            "Der Vorgang konnte wegen eines unerwarteten Fehlers nicht abgeschlossen werden.",
+            "Impossibile completare l'operazione per un errore imprevisto.",
+            "De bewerking kon door een onverwachte fout niet worden voltooid."),
+    DATA_CONFLICT("No se pudo guardar por un conflicto de datos. Revisa los valores e inténtalo de nuevo.",
+            "It could not be saved because of a data conflict. Check the values and try again.",
+            "Não foi possível guardar devido a um conflito de dados. Verifique os valores e tente novamente.",
+            "数据冲突，无法保存。请检查后重试。",
+            "Enregistrement impossible en raison d'un conflit de données. Vérifiez les valeurs et réessayez.",
+            "Speichern wegen eines Datenkonflikts nicht möglich. Prüfe die Werte und versuche es erneut.",
+            "Impossibile salvare per un conflitto di dati. Controlla i valori e riprova.",
+            "Opslaan is niet gelukt door een gegevensconflict. Controleer de waarden en probeer het opnieuw."),
+    REQUIRED_FIELD("Falta un valor obligatorio en el campo {0}.", "A required value is missing in the field {0}.",
+            "Falta um valor obrigatório no campo {0}.", "字段 {0} 缺少必填值。",
+            "Une valeur obligatoire manque dans le champ {0}.", "Im Feld {0} fehlt ein Pflichtwert.",
+            "Manca un valore obbligatorio nel campo {0}.", "In het veld {0} ontbreekt een verplichte waarde."),
+    REQUIRED_VALUE("Falta un valor obligatorio.", "A required value is missing.", "Falta um valor obrigatório.",
+            "缺少必填值。", "Une valeur obligatoire est manquante.", "Ein Pflichtwert fehlt.",
+            "Manca un valore obbligatorio.", "Er ontbreekt een verplichte waarde."),
+    TEXT_TOO_LONG_LIMIT("Un texto supera el largo máximo de {0} caracteres. Acórtalo.",
+            "A text exceeds the maximum length of {0} characters. Shorten it.",
+            "Um texto ultrapassa o máximo de {0} caracteres. Encurte-o.", "有文本超过 {0} 个字符的上限，请缩短。",
+            "Un texte dépasse la longueur maximale de {0} caractères. Raccourcissez-le.",
+            "Ein Text überschreitet die Höchstlänge von {0} Zeichen. Kürze ihn.",
+            "Un testo supera la lunghezza massima di {0} caratteri. Accorcialo.",
+            "Een tekst is langer dan het maximum van {0} tekens. Maak die korter."),
+    TEXT_TOO_LONG("Un texto supera el largo máximo permitido. Acórtalo.",
+            "A text exceeds the maximum length allowed. Shorten it.",
+            "Um texto ultrapassa o comprimento máximo permitido. Encurte-o.", "有文本超过允许的最大长度，请缩短。",
+            "Un texte dépasse la longueur maximale autorisée. Raccourcissez-le.",
+            "Ein Text überschreitet die erlaubte Höchstlänge. Kürze ihn.",
+            "Un testo supera la lunghezza massima consentita. Accorcialo.",
+            "Een tekst is langer dan toegestaan. Maak die korter."),
+    MISSING_REFERENCE("Se hace referencia a un registro que no existe (categoría, proveedor o relación no válida).",
+            "It refers to a record that does not exist (invalid category, supplier or relation).",
+            "Faz referência a um registo que não existe (categoria, fornecedor ou relação inválida).",
+            "引用了不存在的记录（类目、供应商或关联无效）。",
+            "Référence à un enregistrement qui n'existe pas (catégorie, fournisseur ou relation non valide).",
+            "Es wird auf einen Datensatz verwiesen, den es nicht gibt (Kategorie, Lieferant oder Verknüpfung ungültig).",
+            "Si fa riferimento a un record che non esiste (categoria, fornitore o relazione non validi).",
+            "Er wordt verwezen naar een record dat niet bestaat (ongeldige categorie, leverancier of koppeling)."),
+    RULE_NOT_MET("Un valor no cumple una regla de validación. Revisa los campos del registro.",
+            "A value does not meet a validation rule. Check the fields of the record.",
+            "Um valor não cumpre uma regra de validação. Verifique os campos do registo.", "有值不符合校验规则，请检查该记录的字段。",
+            "Une valeur ne respecte pas une règle de validation. Vérifiez les champs de l'enregistrement.",
+            "Ein Wert erfüllt eine Prüfregel nicht. Prüfe die Felder des Datensatzes.",
+            "Un valore non rispetta una regola di validazione. Controlla i campi del record.",
+            "Een waarde voldoet niet aan een validatieregel. Controleer de velden van het record."),
+    INVALID_FORMAT("Un valor tiene un formato no válido (número, fecha o identificador mal escrito).",
+            "A value has an invalid format (malformed number, date or identifier).",
+            "Um valor tem um formato inválido (número, data ou identificador mal escrito).", "有值格式无效（数字、日期或标识书写有误）。",
+            "Une valeur a un format non valide (nombre, date ou identifiant mal écrit).",
+            "Ein Wert hat ein ungültiges Format (Zahl, Datum oder Kennung falsch geschrieben).",
+            "Un valore ha un formato non valido (numero, data o identificativo scritto male).",
+            "Een waarde heeft een ongeldig formaat (getal, datum of ID verkeerd geschreven)."),
+    RECORD_CONFLICT(
+            "No se pudo guardar el registro por un conflicto de datos. Revisa los valores duplicados u obligatorios.",
+            "The record could not be saved because of a data conflict. Check duplicate or required values.",
+            "Não foi possível guardar o registo devido a um conflito de dados. Verifique os valores duplicados ou obrigatórios.",
+            "数据冲突，无法保存该记录。请检查重复值或必填值。",
+            "L'enregistrement n'a pas pu être sauvegardé en raison d'un conflit de données. Vérifiez les valeurs en double ou obligatoires.",
+            "Der Datensatz konnte wegen eines Datenkonflikts nicht gespeichert werden. Prüfe doppelte oder Pflichtwerte.",
+            "Impossibile salvare il record per un conflitto di dati. Controlla i valori duplicati o obbligatori.",
+            "Het record kon door een gegevensconflict niet worden opgeslagen. Controleer dubbele of verplichte waarden."),
+    DUPLICATE_KEY("Ya existe un registro con {0} = {1}. Ese valor debe ser único.",
+            "A record with {0} = {1} already exists. That value must be unique.",
+            "Já existe um registo com {0} = {1}. Esse valor deve ser único.", "已存在 {0} = {1} 的记录。该值必须唯一。",
+            "Un enregistrement avec {0} = {1} existe déjà. Cette valeur doit être unique.",
+            "Es gibt bereits einen Datensatz mit {0} = {1}. Dieser Wert muss eindeutig sein.",
+            "Esiste già un record con {0} = {1}. Quel valore deve essere unico.",
+            "Er bestaat al een record met {0} = {1}. Die waarde moet uniek zijn."),
+    DUPLICATE("Ya existe un registro con esos datos. Revisa los campos que deben ser únicos.",
+            "A record with that data already exists. Check the fields that must be unique.",
+            "Já existe um registo com esses dados. Verifique os campos que devem ser únicos.", "已存在相同数据的记录。请检查必须唯一的字段。",
+            "Un enregistrement avec ces données existe déjà. Vérifiez les champs qui doivent être uniques.",
+            "Es gibt bereits einen Datensatz mit diesen Daten. Prüfe die Felder, die eindeutig sein müssen.",
+            "Esiste già un record con questi dati. Controlla i campi che devono essere unici.",
+            "Er bestaat al een record met deze gegevens. Controleer de velden die uniek moeten zijn.");
+
+    private final LocalizedText text;
+
+    DatabaseMessage(String... translations) {
+        this.text = new LocalizedText(translations);
+    }
+
+    @Override
+    public String of(String lang) {
+        return text.of(lang);
+    }
+}

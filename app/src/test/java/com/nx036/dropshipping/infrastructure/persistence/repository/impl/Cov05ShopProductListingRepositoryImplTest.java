@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.ShopProductListing;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
@@ -9,6 +10,7 @@ import com.nx036.dropshipping.infrastructure.persistence.mapper.ShopProductListi
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopProductListingJpaRepositoryAdapter;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -107,7 +109,7 @@ class Cov05ShopProductListingRepositoryImplTest {
         ShopProductListing model = model(null);
 
         assertThatThrownBy(() -> repository.save(model)).isInstanceOf(NotFoundException.class)
-                .hasMessageContaining("Shop");
+                .hasFieldOrPropertyWithValue("text", PartnerErrorCode.SHOP_NOT_FOUND);
         verify(shopProductListingJpaRepositoryAdapter, never()).save(any());
     }
 
@@ -119,7 +121,7 @@ class Cov05ShopProductListingRepositoryImplTest {
         ShopProductListing model = model(null);
 
         assertThatThrownBy(() -> repository.save(model)).isInstanceOf(NotFoundException.class)
-                .hasMessageContaining("Product");
+                .hasFieldOrPropertyWithValue("text", CatalogErrorCode.PRODUCT_NOT_FOUND);
         verify(shopProductListingJpaRepositoryAdapter, never()).save(any());
     }
 
@@ -161,7 +163,7 @@ class Cov05ShopProductListingRepositoryImplTest {
         ShopProductListing model = model(LISTING_ID);
 
         assertThatThrownBy(() -> repository.update(model)).isInstanceOf(NotFoundException.class)
-                .hasMessageContaining("Listing");
+                .hasFieldOrPropertyWithValue("text", PartnerErrorCode.LISTING_NOT_FOUND);
         verify(shopProductListingJpaRepositoryAdapter, never()).save(any());
     }
 

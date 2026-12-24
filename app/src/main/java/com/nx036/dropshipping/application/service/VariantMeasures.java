@@ -2,6 +2,7 @@ package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.api.dto.in.AdminMedidasDtoIn;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
+import com.nx036.dropshipping.common.api.exception.BaseException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
@@ -101,7 +102,7 @@ public final class VariantMeasures {
         return valor != null && valor >= 1 && valor <= maximo;
     }
 
-    private static ArgumentException error(ErrorCode codigo, String dato) {
-        return new ArgumentException(codigo.name(), codigo.of("es") + " (" + dato + ")", List.of(dato));
+    private static BaseException error(ErrorCode codigo, String dato) {
+        return new ArgumentException(codigo).withDetail(List.of(dato));
     }
 }

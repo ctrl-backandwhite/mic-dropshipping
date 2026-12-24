@@ -30,6 +30,7 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.PaymentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -155,7 +156,8 @@ class RechargeInitiationTest {
     @Test
     void withoutAnyAmountTheTopUpIsRejected() {
         assertThatThrownBy(() -> subject.initiateRecharge(userId, PaymentMethod.CARD, null, "EUR", null, "k1", null))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("amount is required");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.RECHARGE_AMOUNT_REQUIRED);
 
         verify(gateway, never()).initiate(any());
     }
@@ -180,7 +182,8 @@ class RechargeInitiationTest {
     void noTopUpBelowTheGatewayMinimum() {
         // Por debajo de 1,00 $ la comisión se come el importe; el intento sólo genera ruido.
         assertThatThrownBy(() -> subject.initiateRecharge(userId, PaymentMethod.CARD, 99L, null, null, "k1", null))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("Minimum recharge");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.RECHARGE_BELOW_MINIMUM);
     }
 
     @Test
@@ -189,7 +192,8 @@ class RechargeInitiationTest {
         // desmesurado en la pasarela.
         assertThatThrownBy(
                 () -> subject.initiateRecharge(userId, PaymentMethod.CARD, 100_000_001L, null, null, "k1", null))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("Maximum recharge");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.RECHARGE_ABOVE_MAXIMUM);
     }
 
     @Test

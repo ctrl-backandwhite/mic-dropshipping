@@ -36,6 +36,7 @@ import com.nx036.dropshipping.infrastructure.persistence.repository.ProductVaria
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserAddressRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -240,7 +241,8 @@ class OrderUseCaseImplTest {
 
         UUID partnerAppId = UUID.randomUUID();
         assertThatThrownBy(() -> orderUseCase.createOrder(partnerAppId, null, req))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("no price");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.PRODUCT_WITHOUT_PRICE);
     }
 
     @Test

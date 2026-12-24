@@ -2,6 +2,7 @@ package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.usecase.impl.WalletUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.domain.model.Wallet;
 import com.nx036.dropshipping.domain.model.WalletTransaction;
@@ -10,6 +11,7 @@ import com.nx036.dropshipping.domain.repository.WalletTransactionRepository;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.integration.search.WalletIndexer;
 import com.nx036.dropshipping.infrastructure.integration.search.WalletSearchService;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -127,7 +129,8 @@ class WalletLedgerInvariantsTest {
         Wallet w = wallet(5_000L, 0L);
 
         assertThatThrownBy(() -> subject.charge(userId, 5_001L, orderId, "k1", "Pedido"))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("Insufficient");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", ErrorCode.WALLET_INSUFFICIENT_BALANCE);
 
         assertThat(w.getBalanceUsdCents()).isEqualTo(5_000L);
         verify(txRepository, never()).save(any());
@@ -151,7 +154,8 @@ class WalletLedgerInvariantsTest {
         wallet(5_000L, 0L);
 
         assertThatThrownBy(() -> subject.charge(userId, amount, orderId, "k1", "Pedido"))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("positive");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.WALLET_AMOUNT_NOT_POSITIVE);
 
         verify(txRepository, never()).save(any());
     }
@@ -162,7 +166,8 @@ class WalletLedgerInvariantsTest {
         wallet(5_000L, 0L);
 
         assertThatThrownBy(() -> subject.deposit(userId, amount, null, "k1", "Recarga"))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("positive");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.WALLET_AMOUNT_NOT_POSITIVE);
     }
 
     // ---------------------------------------------------------------- idempotencia
@@ -224,7 +229,8 @@ class WalletLedgerInvariantsTest {
         Wallet w = wallet(1_000L, 0L);
 
         assertThatThrownBy(() -> subject.adminAdjustEntry(userId, -1_001L, "Corrección", "a1"))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("negative");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.WALLET_WOULD_GO_NEGATIVE);
 
         assertThat(w.getBalanceUsdCents()).isEqualTo(1_000L);
     }

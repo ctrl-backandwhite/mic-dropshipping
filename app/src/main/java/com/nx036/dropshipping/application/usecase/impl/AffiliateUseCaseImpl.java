@@ -4,6 +4,7 @@ import com.nx036.dropshipping.application.usecase.AffiliateUseCase;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.Affiliate;
 import com.nx036.dropshipping.domain.repository.AffiliateRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +34,8 @@ public class AffiliateUseCaseImpl implements AffiliateUseCase {
     @Transactional
     public Affiliate getOrCreate(UUID userId) {
         return affiliateRepository.findByUserId(userId).orElseGet(() -> {
-            UserEntity user = userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User"));
+            UserEntity user = userRepository.findById(userId)
+                    .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
             return affiliateRepository
                     .save(Affiliate.builder().userId(userId).code(generateCode(user)).active(true).build());
         });

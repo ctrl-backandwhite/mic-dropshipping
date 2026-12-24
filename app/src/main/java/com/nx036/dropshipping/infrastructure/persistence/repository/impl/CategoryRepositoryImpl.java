@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.Category;
 import com.nx036.dropshipping.domain.repository.CategoryRepository;
@@ -91,7 +92,7 @@ public class CategoryRepositoryImpl implements CategoryRepository {
     private CategoryEntity resolveEntity(Category model) {
         if (model.getId() != null) {
             return categoryJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("Category"));
+                    .orElseThrow(() -> new NotFoundException(CatalogErrorCode.CATEGORY_NOT_FOUND));
         }
         return new CategoryEntity();
     }
@@ -111,7 +112,7 @@ public class CategoryRepositoryImpl implements CategoryRepository {
             return null;
         }
         return categoryJpaRepositoryAdapter.findById(parentId)
-                .orElseThrow(() -> new NotFoundException("Parent category"));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PARENT_CATEGORY_NOT_FOUND));
     }
 
     /**

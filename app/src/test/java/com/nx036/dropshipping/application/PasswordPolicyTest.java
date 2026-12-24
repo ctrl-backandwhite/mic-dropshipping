@@ -2,6 +2,7 @@ package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.PasswordPolicy;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,9 +40,9 @@ class PasswordPolicyTest {
         // entradas los tiene: el rechazo llega siempre por la familia que falta, nunca por "too common".
         // Se rechazan igual —no hay agujero—, pero esa rama no es alcanzable y el test lo dice.
         assertThatThrownBy(() -> policy.validate("password1234")).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("uppercase");
+                .hasFieldOrPropertyWithValue("text", IdentityErrorCode.PASSWORD_NEEDS_UPPERCASE);
         assertThatThrownBy(() -> policy.validate("Qwerty123")).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("symbol");
+                .hasFieldOrPropertyWithValue("text", IdentityErrorCode.PASSWORD_NEEDS_SYMBOL);
     }
 
     @Test
@@ -78,6 +79,6 @@ class PasswordPolicyTest {
     void rejects_too_long() {
         String tooLong = "A1!a".repeat(40);
         assertThatThrownBy(() -> policy.validate(tooLong)).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("at most 128");
+                .hasFieldOrPropertyWithValue("text", IdentityErrorCode.PASSWORD_TOO_LONG);
     }
 }

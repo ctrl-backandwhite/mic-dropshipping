@@ -3,6 +3,7 @@ package com.nx036.dropshipping.application;
 import com.nx036.dropshipping.application.service.PromotionService;
 import com.nx036.dropshipping.application.service.PromotionService.Discounted;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.enums.PromotionKind;
 import com.nx036.dropshipping.domain.enums.PromotionScope;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryEntity;
@@ -14,6 +15,8 @@ import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepo
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionRedemptionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionTargetRepository;
+import com.nx036.dropshipping.pricing.domain.enums.CouponMessage;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -300,7 +303,7 @@ class PromotionServiceTest {
         PromotionService.CouponCheck c = service.checkCoupon("NADA", UUID.randomUUID(), 10_00);
 
         assertThat(c.valid()).isFalse();
-        assertThat(c.reason()).isEqualTo("Ese código no existe");
+        assertThat(c.reason()).isEqualTo(CouponMessage.COUPON_NOT_FOUND.of("es"));
     }
 
     @Test
@@ -308,7 +311,8 @@ class PromotionServiceTest {
         PromotionEntity p = coupon("VIEJO");
         p.setEndsAt(Instant.now().minus(1, ChronoUnit.DAYS));
 
-        assertThat(service.checkCoupon("VIEJO", UUID.randomUUID(), 10_00).reason()).isEqualTo("Ese cupón ha caducado");
+        assertThat(service.checkCoupon("VIEJO", UUID.randomUUID(), 10_00).reason())
+                .isEqualTo(CouponMessage.COUPON_EXPIRED.of("es"));
     }
 
     @Test
@@ -317,7 +321,7 @@ class PromotionServiceTest {
         p.setStartsAt(Instant.now().plus(2, ChronoUnit.DAYS));
 
         assertThat(service.checkCoupon("PRONTO", UUID.randomUUID(), 10_00).reason())
-                .isEqualTo("Ese cupón todavía no ha empezado");
+                .isEqualTo(CouponMessage.COUPON_NOT_STARTED.of("es"));
     }
 
     @Test
@@ -327,7 +331,7 @@ class PromotionServiceTest {
         p.setUsedCount(50);
 
         assertThat(service.checkCoupon("AGOTADO", UUID.randomUUID(), 10_00).reason())
-                .isEqualTo("Ese cupón se ha agotado");
+                .isEqualTo(CouponMessage.COUPON_EXHAUSTED.of("es"));
     }
 
     @Test
@@ -337,7 +341,7 @@ class PromotionServiceTest {
         p.setUserId(owner);
 
         assertThat(service.checkCoupon("SOLOTUYO", UUID.randomUUID(), 10_00).reason())
-                .isEqualTo("Ese cupón no está disponible para tu cuenta");
+                .isEqualTo(CouponMessage.COUPON_NOT_FOR_ACCOUNT.of("es"));
         assertThat(service.checkCoupon("SOLOTUYO", owner, 10_00).valid()).isTrue();
     }
 
@@ -349,7 +353,8 @@ class PromotionServiceTest {
         p.setMaxUsesPerUser(1);
         when(redemptionRepository.countByPromotionIdAndUserId(p.getId(), who)).thenReturn(1L);
 
-        assertThat(service.checkCoupon("UNAVEZ", who, 10_00).reason()).isEqualTo("Ya has usado ese cupón");
+        assertThat(service.checkCoupon("UNAVEZ", who, 10_00).reason())
+                .isEqualTo(CouponMessage.COUPON_ALREADY_USED.of("es"));
     }
 
     @Test
@@ -358,7 +363,7 @@ class PromotionServiceTest {
         p.setMinOrderCents(50_00);
 
         assertThat(service.checkCoupon("MIN50", UUID.randomUUID(), 10_00).reason())
-                .isEqualTo("Ese cupón necesita un pedido mínimo de 50.00");
+                .isEqualTo(CouponMessage.COUPON_MINIMUM_ORDER.of("es", "50.00"));
     }
 
     @Test
@@ -367,7 +372,7 @@ class PromotionServiceTest {
         p.setActive(false);
 
         assertThat(service.checkCoupon("PAUSADO", UUID.randomUUID(), 10_00).reason())
-                .isEqualTo("Ese cupón ya no está disponible");
+                .isEqualTo(CouponMessage.COUPON_UNAVAILABLE.of("es"));
     }
 
     @Test
@@ -506,5 +511,17 @@ class PromotionServiceTest {
 
         assertThat(service.reachFilter(p.getId())).isEmpty();
         assertThat(service.reachFilter(null)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("el motivo sale en el idioma de quien compra, no siempre en español")
+    void theReasonComesInTheBuyersLanguage() {
+        LocaleHolder.set("de");
+        try {
+            assertThat(service.checkCoupon("NO-EXISTE", UUID.randomUUID(), 10_00).reason())
+                    .isEqualTo("Diesen Code gibt es nicht.");
+        } finally {
+            LocaleHolder.clear();
+        }
     }
 }

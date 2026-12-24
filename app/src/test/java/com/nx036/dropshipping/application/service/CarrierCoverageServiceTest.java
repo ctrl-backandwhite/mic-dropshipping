@@ -4,6 +4,7 @@ import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
+import com.nx036.dropshipping.shipping.domain.enums.ShippingErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -121,9 +122,9 @@ class CarrierCoverageServiceTest {
     @Test
     void aCountryCodeThatIsNotIsoTwoIsNotAccepted() {
         assertThatThrownBy(() -> service.upsert(entrada("FOURPX", "KEN"))).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("ISO-2");
+                .hasFieldOrPropertyWithValue("text", ShippingErrorCode.COUNTRY_CODE_INVALID);
         assertThatThrownBy(() -> service.upsert(entrada("FOURPX", "K1"))).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("ISO-2");
+                .hasFieldOrPropertyWithValue("text", ShippingErrorCode.COUNTRY_CODE_INVALID);
     }
 
     /** Un plazo al revés prometería al comprador una fecha imposible y rompería el orden del checkout. */

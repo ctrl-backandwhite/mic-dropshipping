@@ -8,6 +8,7 @@ import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
 import com.nx036.dropshipping.application.service.CustomsValuationService.DeclaredValueRule;
 import com.nx036.dropshipping.application.service.FulfillmentProviderSelector;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.domain.enums.OverThresholdPolicy;
 import com.nx036.dropshipping.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.model.ShippingOption;
@@ -134,7 +135,7 @@ class CheckoutTotalsWithCapTest {
                         new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 28_000),
                         parcels -> new ShippingQuote(false, "ES", 0, null, null, 0, 0, "EU", List.of())))
                 .isInstanceOf(com.nx036.dropshipping.common.api.exception.BusinessException.class)
-                .hasMessageContaining("canal");
+                .hasFieldOrPropertyWithValue("text", ErrorCode.SHIPPING_NOT_AVAILABLE);
     }
 
     @Test

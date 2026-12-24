@@ -6,15 +6,18 @@ import com.nx036.dropshipping.application.notifications.NotificationsPublisher;
 import com.nx036.dropshipping.application.usecase.NotificationUseCase.NoticeText;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.domain.enums.Languages;
 import com.nx036.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nx036.dropshipping.domain.model.PlatformNotification;
 import com.nx036.dropshipping.domain.model.WalletTransaction;
 import com.nx036.dropshipping.domain.repository.NotificationRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.integration.search.AffiliateIndexer;
 import com.nx036.dropshipping.infrastructure.persistence.entity.*;
 import com.nx036.dropshipping.infrastructure.persistence.repository.*;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -268,11 +271,12 @@ public class AffiliateProgramService {
 
     /** Cuerpo sin anotar de {@link #getOrCreateForUser(UUID)}: es al que llaman los métodos de esta clase. */
     private AffiliateEntity getOrCreateAffiliate(UUID userId) {
-        UserEntity user = userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User not found"));
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
         // Data rule: admin/operator accounts cannot be affiliates.
         String role = user.getRole() != null ? user.getRole().name() : "";
         if ("ADMIN".equals(role) || "OPERATOR".equals(role)) {
-            throw new BusinessException("Las cuentas de administración no pueden ser afiliados");
+            throw new BusinessException(PartnerErrorCode.AFFILIATE_ADMIN_NOT_ALLOWED);
         }
         AffiliateEntity affiliate = affiliateRepo.findByUser_Id(userId).orElseGet(() -> {
             // Nace PENDING/inactivo: hasta que un admin lo apruebe no gana comisiones ni cuenta clics (la
@@ -319,7 +323,7 @@ public class AffiliateProgramService {
     @Transactional
     public AffiliateReferralCodeEntity addCode(UUID affiliateId, String label) {
         AffiliateEntity affiliate = affiliateRepo.findById(affiliateId)
-                .orElseThrow(() -> new NotFoundException(AFFILIATE_NOT_FOUND));
+                .orElseThrow(() -> new NotFoundException(PartnerErrorCode.AFFILIATE_NOT_FOUND));
         return codeRepo.save(
                 AffiliateReferralCodeEntity.builder().affiliate(affiliate).code(generateUniqueCode(affiliate.getUser()))
                         .label(label != null ? label : "Link").active(true).build());
@@ -336,11 +340,11 @@ public class AffiliateProgramService {
     @Transactional
     public AffiliateReferralCodeEntity setCodeActive(UUID userId, UUID codeId, boolean active) {
         AffiliateReferralCodeEntity c = codeRepo.findById(codeId)
-                .orElseThrow(() -> new NotFoundException("Code not found"));
+                .orElseThrow(() -> new NotFoundException(PartnerErrorCode.AFFILIATE_CODE_NOT_FOUND));
         UUID owner = c.getAffiliate() != null ? c.getAffiliate().getId() : null;
         UUID mine = affiliateRepo.findByUser_Id(userId).map(AffiliateEntity::getId).orElse(null);
         if (owner == null || !owner.equals(mine)) {
-            throw new NotFoundException("Code not found");
+            throw new NotFoundException(PartnerErrorCode.AFFILIATE_CODE_NOT_FOUND);
         }
         c.setActive(active);
         return codeRepo.save(c);
@@ -631,9 +635,9 @@ public class AffiliateProgramService {
     @Transactional
     public void resolveReview(UUID commissionId, boolean approve) {
         AffiliateCommissionEntity comm = commissionRepo.findById(commissionId)
-                .orElseThrow(() -> new NotFoundException("Commission not found"));
+                .orElseThrow(() -> new NotFoundException(PartnerErrorCode.COMMISSION_NOT_FOUND));
         if (!"REVIEW".equals(comm.getStatus())) {
-            throw new BusinessException("La comisión no está en revisión");
+            throw new BusinessException(PartnerErrorCode.COMMISSION_NOT_IN_REVIEW);
         }
         if (approve) {
             comm.setStatus(APPROVED);
@@ -671,26 +675,27 @@ public class AffiliateProgramService {
     private AffiliatePayoutEntity createPayoutRequest(UUID userId, String method) {
         String m = method == null ? WALLET : method.toUpperCase();
         if (!m.matches("WALLET|BANK|PAYPAL")) {
-            throw new BusinessException("INVALID_PAYOUT_METHOD", "Método de cobro no válido");
+            throw new BusinessException(ErrorCode.INVALID_PAYOUT_METHOD);
         }
         AffiliateEntity affiliate = affiliateRepo.findByUser_Id(userId)
-                .orElseThrow(() -> new NotFoundException(AFFILIATE_NOT_FOUND));
+                .orElseThrow(() -> new NotFoundException(PartnerErrorCode.AFFILIATE_NOT_FOUND));
         affiliateRepo.bloquea(affiliate.getId());
         if ("BANK".equals(m) && (affiliate.getBankIban() == null || affiliate.getBankHolder() == null)) {
-            throw new BusinessException("PAYOUT_DETAILS_MISSING", "Configura tus datos bancarios primero");
+            throw new BusinessException(ErrorCode.PAYOUT_DETAILS_MISSING)
+                    .because("Configura tus datos bancarios primero");
         }
         if ("PAYPAL".equals(m) && (affiliate.getPaypalEmail() == null || affiliate.getPaypalEmail().isBlank())) {
-            throw new BusinessException("PAYOUT_DETAILS_MISSING", "Configura tu PayPal primero");
+            throw new BusinessException(ErrorCode.PAYOUT_DETAILS_MISSING).because("Configura tu PayPal primero");
         }
         if (payoutRepo.existsByAffiliateIdAndStatus(affiliate.getId(), REQUESTED)) {
-            throw new BusinessException("Ya tienes una solicitud de pago pendiente");
+            throw new BusinessException(PartnerErrorCode.PAYOUT_ALREADY_PENDING);
         }
         List<AffiliateCommissionEntity> approved = commissionRepo
                 .findByAffiliateIdAndStatusAndPayoutIdIsNull(affiliate.getId(), APPROVED);
         long total = approved.stream().mapToLong(AffiliateCommissionEntity::getAmountCents).sum();
         AffiliateProgramConfigEntity cfg = currentConfig();
         if (total < cfg.getMinPayoutCents()) {
-            throw new BusinessException("Saldo aprobado por debajo del pago mínimo");
+            throw new BusinessException(PartnerErrorCode.PAYOUT_BELOW_MINIMUM);
         }
         AffiliatePayoutEntity payout = payoutRepo.save(AffiliatePayoutEntity.builder().affiliateId(affiliate.getId())
                 .amountCents(total).currency(currencyOf(approved, cfg)).status(REQUESTED).method(m)
@@ -753,15 +758,15 @@ public class AffiliateProgramService {
     private AffiliatePayoutEntity executePayout(UUID payoutId, UUID adminUserId, String reference) {
         // La fila bloqueada y releída: dos aprobaciones a la vez abonaban dos veces las mismas comisiones.
         AffiliatePayoutEntity payout = payoutRepo.bloquea(payoutId)
-                .orElseThrow(() -> new NotFoundException("Payout not found"));
+                .orElseThrow(() -> new NotFoundException(PartnerErrorCode.PAYOUT_NOT_FOUND));
         if ("PAID".equals(payout.getStatus())) {
             return payout; // idempotent — never pay twice
         }
         if (REJECTED.equals(payout.getStatus())) {
-            throw new BusinessException("El pago fue rechazado");
+            throw new BusinessException(PartnerErrorCode.PAYOUT_REJECTED);
         }
         AffiliateEntity affiliate = affiliateRepo.bloquea(payout.getAffiliateId())
-                .orElseThrow(() -> new NotFoundException(AFFILIATE_NOT_FOUND));
+                .orElseThrow(() -> new NotFoundException(PartnerErrorCode.AFFILIATE_NOT_FOUND));
         List<AffiliateCommissionEntity> approved = commissionRepo.findByPayoutIdAndStatus(payout.getId(), APPROVED);
         long total = approved.stream().mapToLong(AffiliateCommissionEntity::getAmountCents).sum();
         if (total <= 0) {
@@ -808,9 +813,9 @@ public class AffiliateProgramService {
     @Transactional
     public AffiliatePayoutEntity rejectPayout(UUID payoutId, String reason) {
         AffiliatePayoutEntity payout = payoutRepo.bloquea(payoutId)
-                .orElseThrow(() -> new NotFoundException("Payout not found"));
+                .orElseThrow(() -> new NotFoundException(PartnerErrorCode.PAYOUT_NOT_FOUND));
         if ("PAID".equals(payout.getStatus())) {
-            throw new BusinessException("El pago ya se ejecutó");
+            throw new BusinessException(PartnerErrorCode.PAYOUT_ALREADY_PAID);
         }
         payout.setStatus(REJECTED);
         payout.setProcessedAt(Instant.now());
@@ -828,7 +833,7 @@ public class AffiliateProgramService {
         // Guard de existencia: 404 antes de tocar comisiones. No se guarda la entidad porque quien
         // ejecuta el pago es approvePayout, que la relee por su cuenta.
         if (affiliateRepo.findById(affiliateId).isEmpty()) {
-            throw new NotFoundException(AFFILIATE_NOT_FOUND);
+            throw new NotFoundException(PartnerErrorCode.AFFILIATE_NOT_FOUND);
         }
         affiliateRepo.bloquea(affiliateId);
         List<AffiliateCommissionEntity> approvedOnes = commissionRepo
@@ -864,7 +869,7 @@ public class AffiliateProgramService {
     @Transactional(readOnly = true)
     public PayoutProfileView getPayoutProfile(UUID userId) {
         AffiliateEntity a = affiliateRepo.findByUser_Id(userId)
-                .orElseThrow(() -> new NotFoundException(AFFILIATE_NOT_FOUND));
+                .orElseThrow(() -> new NotFoundException(PartnerErrorCode.AFFILIATE_NOT_FOUND));
         return new PayoutProfileView(a.getPayoutMethod(), a.getBankHolder(), maskIban(a.getBankIban()), a.getBankBic(),
                 a.getPaypalEmail(), a.getBankHolder() != null && a.getBankIban() != null,
                 a.getPaypalEmail() != null && !a.getPaypalEmail().isBlank());
@@ -873,12 +878,13 @@ public class AffiliateProgramService {
     /** Updates the affiliate's payout profile; requires the caller's current password to confirm. */
     @Transactional
     public void updatePayoutProfile(UUID userId, PayoutProfileUpdateRequest req) {
-        UserEntity user = userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User not found"));
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
         if (req.password() == null || !passwordEncoder.matches(req.password(), user.getPasswordHash())) {
-            throw new BusinessException("INVALID_PASSWORD", "Contraseña incorrecta");
+            throw new BusinessException(ErrorCode.INVALID_PASSWORD);
         }
         AffiliateEntity a = affiliateRepo.findByUser_Id(userId)
-                .orElseThrow(() -> new NotFoundException(AFFILIATE_NOT_FOUND));
+                .orElseThrow(() -> new NotFoundException(PartnerErrorCode.AFFILIATE_NOT_FOUND));
         String iban = normalizedIban(req.iban());
         String email = normalizedPaypalEmail(req.paypalEmail());
         mergePayoutProfile(a, req, iban, email);
@@ -889,7 +895,7 @@ public class AffiliateProgramService {
     private static String normalizedIban(String raw) {
         String iban = raw == null ? null : raw.replaceAll("\\s", "").toUpperCase();
         if (hasText(iban) && !IbanValidator.isValid(iban)) {
-            throw new BusinessException("INVALID_IBAN", "IBAN no válido");
+            throw new BusinessException(ErrorCode.INVALID_IBAN);
         }
         return iban;
     }
@@ -898,7 +904,7 @@ public class AffiliateProgramService {
     private static String normalizedPaypalEmail(String raw) {
         String email = raw == null ? null : raw.trim();
         if (hasText(email) && !PAYOUT_EMAIL.matcher(email).matches()) {
-            throw new BusinessException("INVALID_EMAIL", "Email de PayPal no válido");
+            throw new BusinessException(ErrorCode.INVALID_EMAIL);
         }
         return email;
     }
@@ -960,10 +966,10 @@ public class AffiliateProgramService {
     public AffiliateEntity setAffiliateStatus(UUID affiliateId, String status) {
         String s = status == null ? "" : status.trim().toUpperCase();
         if (!s.equals(PENDING) && !s.equals(ACTIVE) && !s.equals("SUSPENDED")) {
-            throw new BusinessException("Estado de afiliado no válido");
+            throw new BusinessException(PartnerErrorCode.AFFILIATE_STATUS_INVALID);
         }
         AffiliateEntity a = affiliateRepo.findById(affiliateId)
-                .orElseThrow(() -> new NotFoundException(AFFILIATE_NOT_FOUND));
+                .orElseThrow(() -> new NotFoundException(PartnerErrorCode.AFFILIATE_NOT_FOUND));
         boolean wasPending = PENDING.equals(a.getStatus());
         a.setStatus(s);
         a.setActive(ACTIVE.equals(s));
@@ -998,10 +1004,10 @@ public class AffiliateProgramService {
     @Transactional
     public AffiliateEntity setCommissionPercent(UUID affiliateId, BigDecimal percent) {
         if (percent != null && (percent.signum() < 0 || percent.compareTo(HUNDRED) > 0)) {
-            throw new BusinessException("El porcentaje de comisión debe estar entre 0 y 100");
+            throw new BusinessException(PartnerErrorCode.COMMISSION_PERCENT_RANGE);
         }
         AffiliateEntity a = affiliateRepo.findById(affiliateId)
-                .orElseThrow(() -> new NotFoundException(AFFILIATE_NOT_FOUND));
+                .orElseThrow(() -> new NotFoundException(PartnerErrorCode.AFFILIATE_NOT_FOUND));
         BigDecimal anterior = a.getCommissionPercentOverride() != null
                 ? a.getCommissionPercentOverride()
                 : currentConfig().getDefaultPercent();

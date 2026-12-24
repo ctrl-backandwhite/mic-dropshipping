@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.domain.enums;
 
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
+import com.nx036.dropshipping.common.domain.enums.LocalizedText;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
@@ -16,6 +17,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,7 +34,7 @@ class EightLanguageTextsTest {
 
     private static final String[] LANGUAGES = {"es", "en", "pt", "zh", "fr", "de", "it", "nl"};
     private static final Pattern CJK = Pattern.compile("[\\u4e00-\\u9fff]");
-    private static final Pattern VARIABLE = Pattern.compile("\\{[a-zA-Z]+}|%[sd]");
+    private static final Pattern VARIABLE = Pattern.compile("\\{\\w+}|%[sd]");
     /** Signos ASCII pegados a un ideograma: en chino van de ancho completo. */
     private static final Pattern ASCII_NEXT_TO_CJK = Pattern
             .compile("[\\u4e00-\\u9fff][,;:!?()]|[,;:!?()][\\u4e00-\\u9fff]|\\([\\u4e00-\\u9fff]|[\\u4e00-\\u9fff]\\)");
@@ -76,6 +78,9 @@ class EightLanguageTextsTest {
     }
 
     private static List<String> tuple(Object v) throws Exception {
+        if (v instanceof LocalizedText text) {
+            return Stream.of(LANGUAGES).map(text::of).toList();
+        }
         if (v instanceof List<?> l && l.size() == 8 && l.get(0) instanceof String) {
             @SuppressWarnings("unchecked")
             List<String> r = (List<String>) l;
@@ -102,8 +107,9 @@ class EightLanguageTextsTest {
         for (Text t : all()) {
             enums.add(t.name().substring(0, t.name().indexOf('.')));
         }
-        assertThat(enums).contains("ErrorCode", "InvoiceLabel", "OrderEmailLabel", "AuthEmailLabel",
-                "ShipmentPhaseMessage", "AppUpdateLabel", "NewProductsEmailLabel", "ViewedProductsEmailLabel");
+        assertThat(enums).contains("ErrorCode", "OrderErrorCode", "CouponMessage", "ValidationMessage", "InvoiceLabel",
+                "OrderEmailLabel", "AuthEmailLabel", "ShipmentPhaseMessage", "AppUpdateLabel", "NewProductsEmailLabel",
+                "ViewedProductsEmailLabel");
     }
 
     @Test

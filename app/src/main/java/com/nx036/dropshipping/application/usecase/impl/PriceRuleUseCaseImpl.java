@@ -6,6 +6,7 @@ import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.PriceRule;
 import com.nx036.dropshipping.domain.repository.PriceRuleRepository;
 import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
+import com.nx036.dropshipping.pricing.domain.enums.PricingErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -61,7 +62,7 @@ public class PriceRuleUseCaseImpl implements PriceRuleUseCase {
     private PriceRule requireById(UUID id) {
         PriceRule model = priceRuleRepository.getById(id);
         if (Objects.isNull(model)) {
-            throw new NotFoundException("Price rule not found: " + id);
+            throw new NotFoundException(PricingErrorCode.PRICE_RULE_NOT_FOUND).because(String.valueOf(id));
         }
         return model;
     }

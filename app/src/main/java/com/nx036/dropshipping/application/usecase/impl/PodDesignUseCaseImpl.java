@@ -3,11 +3,13 @@ package com.nx036.dropshipping.application.usecase.impl;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PricingService.PricedAmount;
 import com.nx036.dropshipping.application.usecase.PodDesignUseCase;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.PodAiResult;
 import com.nx036.dropshipping.domain.model.PodBlankProduct;
 import com.nx036.dropshipping.domain.model.PodDesign;
 import com.nx036.dropshipping.domain.repository.PodDesignRepository;
+import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductImageEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
@@ -78,7 +80,7 @@ public class PodDesignUseCaseImpl implements PodDesignUseCase {
     @Transactional
     public PodDesign create(UUID userId, PodDesign model) {
         if (!productRepository.existsById(model.getProductId())) {
-            throw new NotFoundException("Product");
+            throw new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND);
         }
         model.setUserId(userId);
         if (model.getCanvasJson() == null) {
@@ -96,7 +98,7 @@ public class PodDesignUseCaseImpl implements PodDesignUseCase {
     public void deleteDesign(UUID userId, UUID id) {
         PodDesign design = podDesignRepository.getById(id);
         if (design == null || !userId.equals(design.getUserId())) {
-            throw new NotFoundException("Design");
+            throw new NotFoundException(ExtrasErrorCode.DESIGN_NOT_FOUND);
         }
         podDesignRepository.delete(id);
         log.info("::> [POD] Design deleted id={}", id);
@@ -107,7 +109,7 @@ public class PodDesignUseCaseImpl implements PodDesignUseCase {
     public PodDesign renameDesign(UUID userId, UUID id, String name) {
         PodDesign design = podDesignRepository.getById(id);
         if (design == null || !userId.equals(design.getUserId())) {
-            throw new NotFoundException("Design");
+            throw new NotFoundException(ExtrasErrorCode.DESIGN_NOT_FOUND);
         }
         design.setName(name);
         return podDesignRepository.update(design);

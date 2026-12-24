@@ -3,6 +3,7 @@ package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.domain.repository.UserRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.UserEntityMapper;
 import org.springframework.context.annotation.Lazy;
@@ -111,7 +112,8 @@ public class UserRepositoryImpl implements UserRepository {
 
     private UserEntity resolveEntity(User model) {
         if (model.getId() != null) {
-            return userJpaRepository.findById(model.getId()).orElseThrow(() -> new NotFoundException("User not found"));
+            return userJpaRepository.findById(model.getId())
+                    .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
         }
         return new UserEntity();
     }

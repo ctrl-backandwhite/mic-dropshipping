@@ -57,7 +57,7 @@ public class AdminComplianceController {
     public record ResponsiblePersonDtoIn(@NotNull Boolean enabled, @NotBlank @Size(max = 200) String name,
             @NotBlank @Size(max = 300) String addressLine, @Size(max = 20) String postalCode,
             @NotBlank @Size(max = 120) String city, @Size(max = 120) String region,
-            @NotBlank @Pattern(regexp = "^[A-Za-z]{2}$", message = "country must be an ISO 3166-1 alpha-2 code") String country,
+            @NotBlank @Pattern(regexp = "^[A-Za-z]{2}$", message = "COUNTRY_TWO_LETTERS") String country,
             @NotBlank @Email @Size(max = 200) String email, @Size(max = 40) String phone, @NotBlank String role) {
     }
 
@@ -124,7 +124,7 @@ public class AdminComplianceController {
 
     /** Alta o corrección de una advertencia de seguridad de una categoría (art. 19.d). */
     public record SafetyWarningDtoIn(
-            @NotBlank @Size(max = 60) @Pattern(regexp = "^[A-Za-z0-9_]+$", message = "code must be alphanumeric with underscores") String code,
+            @NotBlank @Size(max = 60) @Pattern(regexp = "^[A-Za-z0-9_]+$", message = "CODE_ALPHANUMERIC") String code,
             Integer position, Boolean active, @NotNull Map<String, String> texts) {
     }
 

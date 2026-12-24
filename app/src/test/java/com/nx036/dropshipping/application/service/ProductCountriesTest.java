@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import org.junit.jupiter.api.Test;
 
@@ -32,7 +33,7 @@ class ProductCountriesTest {
         // Si un «XX» entrase, el desplegable del escaparate ofrecería un país que no existe y el filtro
         // devolvería siempre cero resultados.
         assertThatThrownBy(() -> ProductCountries.normaliza(List.of("ES", "XX"))).isInstanceOf(ArgumentException.class)
-                .hasMessageContaining("XX").hasMessageContaining("ISO");
+                .hasMessageContaining("XX").hasFieldOrPropertyWithValue("text", CatalogErrorCode.STOCK_COUNTRY_INVALID);
     }
 
     @Test

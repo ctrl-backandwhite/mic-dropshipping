@@ -18,6 +18,7 @@ import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepo
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionRedemptionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionTargetRepository;
+import com.nx036.dropshipping.pricing.domain.enums.CouponMessage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -114,7 +115,7 @@ class PromotionByChannelTest {
         CouponCheck check = check("mobile", PromotionAudience.WEB);
 
         assertThat(check.valid()).isFalse();
-        assertThat(check.reason()).isEqualTo("Este cupón no es válido en la app");
+        assertThat(check.reason()).isEqualTo(CouponMessage.COUPON_NOT_FOR_APP.of("es"));
         assertThat(check(null, PromotionAudience.WEB).valid()).isTrue();
     }
 
@@ -124,7 +125,7 @@ class PromotionByChannelTest {
         CouponCheck check = check(null, PromotionAudience.APP);
 
         assertThat(check.valid()).isFalse();
-        assertThat(check.reason()).isEqualTo("Este cupón no es válido en la web");
+        assertThat(check.reason()).isEqualTo(CouponMessage.COUPON_NOT_FOR_WEB.of("es"));
         assertThat(check("mobile", PromotionAudience.APP).valid()).isTrue();
     }
 

@@ -4,6 +4,7 @@ import com.nx036.dropshipping.application.service.ExternalShopSheet;
 import com.nx036.dropshipping.application.service.PlanLimitService;
 import com.nx036.dropshipping.application.usecase.ShopConnectionUseCase;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.common.infrastructure.security.crypto.TokenCryptoService;
 import com.nx036.dropshipping.domain.model.ShopConnection;
 import com.nx036.dropshipping.domain.model.ShopInboundSecret;
@@ -11,10 +12,13 @@ import com.nx036.dropshipping.domain.model.ShopPlatform;
 import com.nx036.dropshipping.domain.model.ShopProductListing;
 import com.nx036.dropshipping.domain.repository.ShopConnectionRepository;
 import com.nx036.dropshipping.domain.repository.ShopProductListingRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.integration.shop.ShopConnector;
 import com.nx036.dropshipping.infrastructure.integration.shop.ShopConnectorRegistry;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
+import com.nx036.dropshipping.partners.domain.enums.PartnerMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -100,17 +104,16 @@ public class ShopConnectionUseCaseImpl implements ShopConnectionUseCase {
         String message;
         if (connector.isEmpty()) {
             status = ERROR;
-            message = "La integración con '" + s.getPlatform()
-                    + "' aún no está disponible (Próximamente). No se publicó ningún producto.";
+            message = PartnerMessage.SHOP_PLATFORM_COMING_SOON.of(LocaleHolder.get(), s.getPlatform());
         } else if (listings.isEmpty()) {
-            message = "0 productos para sincronizar — añade productos a la tienda antes de sincronizar.";
+            message = PartnerMessage.SHOP_NOTHING_TO_SYNC.of(LocaleHolder.get());
         } else {
             SyncOutcome outcome = pushAll(userId, s, listings, connector.get());
             // Solo se marca ERROR si NINGUNO salió: con publicaciones correctas la tienda sigue conectada
             // y el detalle de los fallos va en el mensaje.
             status = outcome.failed() > 0 && outcome.ok() == 0 ? ERROR : CONNECTED;
             error = outcome.firstError();
-            message = outcome.ok() + " publicados, " + outcome.failed() + " con error.";
+            message = PartnerMessage.SHOP_SYNC_RESULT.of(LocaleHolder.get(), outcome.ok(), outcome.failed());
             log.info("Shop {} sync: {} ok, {} failed", id, outcome.ok(), outcome.failed());
         }
         return saveSync(userId, id, status, error, message);
@@ -167,7 +170,8 @@ public class ShopConnectionUseCaseImpl implements ShopConnectionUseCase {
             return productIds.stream().map(p -> ShopConnector.PushResult.fail(currency.error())).toList();
         }
         List<ExternalShopSheet.ProductSheet> sheets = transactions.execute(tx -> {
-            UserEntity user = userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User"));
+            UserEntity user = userRepository.findById(userId)
+                    .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
             return productIds.stream()
                     .map(p -> shopSheet.prepare(p, user.getLanguage(), user.getCountry(), currency.code())).toList();
         });
@@ -226,8 +230,7 @@ public class ShopConnectionUseCaseImpl implements ShopConnectionUseCase {
         Optional<ShopConnector> connector = connectorRegistry.connectorFor(s.getPlatform());
         // DROP-701: honest failure instead of a fake "remote-xxxx" id.
         ShopConnector.PushResult result = connector.isEmpty()
-                ? ShopConnector.PushResult
-                        .fail("La integración con '" + s.getPlatform() + "' aún no está disponible (Próximamente).")
+                ? ShopConnector.PushResult.fail(PartnerMessage.SHOP_PLATFORM_COMING_SOON, s.getPlatform())
                 : publish(userId, s, connector.get(), List.of(productId)).getFirst();
         annotate(listing, result);
         return transactions.execute(tx -> listingRepository.save(listing));
@@ -264,10 +267,10 @@ public class ShopConnectionUseCaseImpl implements ShopConnectionUseCase {
     private ShopConnection require(UUID userId, UUID id) {
         ShopConnection s = shopRepository.getById(id);
         if (s == null) {
-            throw new NotFoundException("Shop");
+            throw new NotFoundException(PartnerErrorCode.SHOP_NOT_FOUND);
         }
         if (!s.getUserId().equals(userId)) {
-            throw new NotFoundException("Shop");
+            throw new NotFoundException(PartnerErrorCode.SHOP_NOT_FOUND);
         }
         return s;
     }

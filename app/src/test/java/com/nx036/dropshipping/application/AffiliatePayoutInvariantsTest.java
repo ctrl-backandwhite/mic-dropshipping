@@ -4,6 +4,7 @@ import com.nx036.dropshipping.application.notifications.NotificationsPublisher;
 import com.nx036.dropshipping.application.service.AffiliateProgramService;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.WalletTransaction;
 import com.nx036.dropshipping.domain.repository.NotificationRepository;
@@ -21,6 +22,7 @@ import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliatePay
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateProgramConfigRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateReferralCodeRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -177,7 +179,7 @@ class AffiliatePayoutInvariantsTest {
         payout("REJECTED", "WALLET");
 
         assertThatThrownBy(() -> subject.approvePayout(payoutId)).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("rechazado");
+                .hasFieldOrPropertyWithValue("text", PartnerErrorCode.PAYOUT_REJECTED);
 
         verify(walletUseCase, never()).adminTopup(any(), anyLong(), anyString(), anyString());
     }
@@ -187,7 +189,7 @@ class AffiliatePayoutInvariantsTest {
         payout("PAID", "WALLET");
 
         assertThatThrownBy(() -> subject.rejectPayout(payoutId, "me equivoqué")).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("ya se ejecutó");
+                .hasFieldOrPropertyWithValue("text", PartnerErrorCode.PAYOUT_ALREADY_PAID);
     }
 
     @Test
@@ -304,7 +306,7 @@ class AffiliatePayoutInvariantsTest {
     @ValueSource(strings = {"CRYPTO", "cheque", "efectivo"})
     void anUnknownPayoutMethodIsRejected(String method) {
         assertThatThrownBy(() -> subject.requestPayout(userId, method)).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("no válido");
+                .hasFieldOrPropertyWithValue("text", ErrorCode.INVALID_PAYOUT_METHOD);
     }
 
     @Test

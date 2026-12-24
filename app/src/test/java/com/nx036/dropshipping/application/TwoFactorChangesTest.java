@@ -3,6 +3,7 @@ package com.nx036.dropshipping.application;
 import com.nx036.dropshipping.application.service.Reauthentication;
 import com.nx036.dropshipping.application.service.TotpService;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.repository.TotpSecretRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,7 @@ class TwoFactorChangesTest {
 
     private final UUID userId = UUID.randomUUID();
     private final UUID device = UUID.randomUUID();
-    private final BusinessException no = new BusinessException("REAUTH_REQUIRED", "no");
+    private final BusinessException no = new BusinessException(ErrorCode.REAUTH_REQUIRED);
 
     @Test
     @DisplayName("empezar el alta")

@@ -4,6 +4,16 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.25] — 2026-12-24
+
+- **Ningún mensaje de error en duro.** Los textos salen de enums por módulo, en los 8 idiomas; ya no se puede crear una
+  excepción con un texto suelto. Donde antes salía el genérico («No se pudo completar la operación») o un texto en inglés,
+  ahora sale el motivo concreto en el idioma de quien lee. No cambian los códigos de error.
+- También salen en su idioma los motivos de un cupón rechazado, los avisos de las tiendas conectadas, el límite de
+  peticiones, las validaciones, los fallos de base de datos y los informes de cargas masivas.
+- Pedir un pedido de demostración donde están apagados responde 403; antes, 500.
+- Dos pruebas lo mantienen: `HardcodedMessageTest` y `EightLanguageTextsTest`.
+
 ## [0.1.0-alpha.24] — 2026-12-24
 
 - Las clases, métodos, variables y pruebas del backend pasan a llamarse en inglés (`docs/GLOSARIO.md`). No cambian la API, las

@@ -95,8 +95,8 @@ class Cov05ErrorCodeTest {
     @DisplayName("los códigos por defecto de las excepciones base están catalogados")
     void defaultExceptionCodesAreCataloged() {
         // BusinessException usa BR001 y NotFoundException ENF001: si faltaran, el 422/404 saldría sin texto.
-        assertThat(ErrorCode.localize(new BusinessException("x").getCode(), "en")).isNotBlank();
-        assertThat(ErrorCode.localize(new NotFoundException("x").getCode(), "en")).isNotBlank();
+        assertThat(ErrorCode.localize(new BusinessException(ErrorCode.BR001).getCode(), "en")).isNotBlank();
+        assertThat(ErrorCode.localize(new NotFoundException(ErrorCode.ENF001).getCode(), "en")).isNotBlank();
     }
 
     @Test

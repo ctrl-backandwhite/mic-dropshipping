@@ -36,6 +36,7 @@ import com.nx036.dropshipping.application.usecase.WarehouseUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.model.SupportTicketReply;
+import com.nx036.dropshipping.messaging.domain.enums.MessagingErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -244,7 +245,7 @@ public class PlatformExtrasController implements PlatformExtrasApi {
         try {
             s = NotificationUseCase.Status.valueOf(value == null ? "RECEIVED" : value.trim().toUpperCase());
         } catch (IllegalArgumentException e) {
-            throw new BusinessException("Estado de notificación no válido: " + value);
+            throw new BusinessException(MessagingErrorCode.NOTIFICATION_STATUS_INVALID, value);
         }
         notificationUseCase.setStatus(id, UUID.fromString(auth.getName()), s);
     }

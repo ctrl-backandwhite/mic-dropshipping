@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.application.service.MarginService;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
@@ -72,7 +73,7 @@ public class AdminProductGroupController {
         ProductGroupEntity e = new ProductGroupEntity();
         apply(e, body);
         if (e.getName() == null || e.getName().isBlank()) {
-            throw new BusinessException("El nombre del grupo es obligatorio.");
+            throw new BusinessException(CatalogErrorCode.PRODUCT_GROUP_NAME_REQUIRED);
         }
         marginService.invalidateCache();
         invalidation.invalidateEverywhereAfterCommit();
@@ -86,7 +87,8 @@ public class AdminProductGroupController {
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public ResponseEntity<Map<String, Object>> update(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
-        ProductGroupEntity e = groupRepository.findById(id).orElseThrow(() -> new NotFoundException("Product group"));
+        ProductGroupEntity e = groupRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_GROUP_NOT_FOUND));
         apply(e, body);
         marginService.invalidateCache();
         invalidation.invalidateEverywhereAfterCommit();
@@ -124,7 +126,7 @@ public class AdminProductGroupController {
     public ResponseEntity<Map<String, Object>> addMembers(@PathVariable UUID id,
             @RequestBody Map<String, Object> body) {
         if (groupRepository.findById(id).isEmpty()) {
-            throw new NotFoundException("Product group");
+            throw new NotFoundException(CatalogErrorCode.PRODUCT_GROUP_NOT_FOUND);
         }
         Object raw = body.get("productIds");
         int added = 0;
@@ -153,7 +155,7 @@ public class AdminProductGroupController {
         try {
             return UUID.fromString(String.valueOf(raw).trim());
         } catch (IllegalArgumentException e) {
-            throw new ArgumentException("Identificador de producto no válido: " + raw);
+            throw new ArgumentException(CatalogErrorCode.PRODUCT_ID_INVALID, raw);
         }
     }
 

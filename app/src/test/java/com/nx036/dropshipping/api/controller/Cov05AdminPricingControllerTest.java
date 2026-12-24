@@ -9,6 +9,7 @@ import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.PriceRule;
+import com.nx036.dropshipping.pricing.domain.enums.PricingErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -183,7 +184,7 @@ class Cov05AdminPricingControllerTest {
         UUID ok1 = UUID.randomUUID();
         UUID bad = UUID.randomUUID();
         UUID ok2 = UUID.randomUUID();
-        doThrow(new NotFoundException("Regla")).when(useCase).delete(bad);
+        doThrow(new NotFoundException(PricingErrorCode.PRICE_RULE_NOT_FOUND)).when(useCase).delete(bad);
 
         Map<String, Object> body = controller.bulkDelete(List.of(ok1, bad, ok2)).getBody();
 
@@ -201,14 +202,14 @@ class Cov05AdminPricingControllerTest {
     @DisplayName("el error de cada id sale humanizado, nunca como excepción cruda")
     void theErrorForEachIdIsHumanized() {
         UUID bad = UUID.randomUUID();
-        doThrow(new BusinessException("La regla está en uso")).when(useCase).delete(bad);
+        doThrow(new BusinessException(PricingErrorCode.SELECTION_REQUIRED)).when(useCase).delete(bad);
 
         Map<String, Object> body = controller.bulkDelete(List.of(bad)).getBody();
 
         assertThat(body).isNotNull();
         @SuppressWarnings("unchecked")
         List<String> errors = (List<String>) body.get("errors");
-        assertThat(errors.get(0)).contains("La regla está en uso");
+        assertThat(errors.get(0)).contains(PricingErrorCode.SELECTION_REQUIRED.of("es"));
     }
 
     @Test

@@ -3,11 +3,13 @@ package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 import com.nx036.dropshipping.application.notifications.NoticeCreated;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.PlatformNotification;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.NotificationEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.NotificationEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.NotificationJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.messaging.domain.enums.MessagingErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -99,7 +101,7 @@ class Cov05NotificationRepositoryImplTest {
         PlatformNotification model = PlatformNotification.builder().userId(USER_ID).title("x").build();
 
         assertThatThrownBy(() -> repository.save(model)).isInstanceOf(NotFoundException.class)
-                .hasMessageContaining("User");
+                .hasFieldOrPropertyWithValue("text", IdentityErrorCode.USER_NOT_FOUND);
         verify(notificationJpaRepositoryAdapter, never()).save(any());
     }
 
@@ -123,7 +125,7 @@ class Cov05NotificationRepositoryImplTest {
         PlatformNotification model = PlatformNotification.builder().id(NOTIFICATION_ID).userId(USER_ID).build();
 
         assertThatThrownBy(() -> repository.update(model)).isInstanceOf(NotFoundException.class)
-                .hasMessageContaining("Notification");
+                .hasFieldOrPropertyWithValue("text", MessagingErrorCode.NOTIFICATION_NOT_FOUND);
     }
 
     @Test

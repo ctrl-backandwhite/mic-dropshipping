@@ -1,21 +1,17 @@
 package com.nx036.dropshipping.common.api.exception;
 
-import java.util.List;
+import com.nx036.dropshipping.common.domain.enums.MessageCode;
 
-/** Domain invariant/state conflict. Mapped to HTTP 409 by {@link GlobalExceptionHandler}. */
+/** Choque con el estado actual. HTTP 409 en {@link GlobalExceptionHandler}. */
 public class DomainException extends BaseException {
 
-    private static final String DEFAULT_CODE = "DM001";
+    private static final String FAMILY = "DM001";
 
-    public DomainException(String message) {
-        super(DEFAULT_CODE, message);
+    public DomainException(MessageCode text, Object... params) {
+        super(FAMILY, text, params);
     }
 
-    public DomainException(String code, String message) {
-        super(code, message);
-    }
-
-    public DomainException(String code, List<String> detail) {
-        super(code, detail);
+    protected DomainException(String family, MessageCode text, Object... params) {
+        super(family, text, params);
     }
 }

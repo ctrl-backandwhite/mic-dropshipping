@@ -4,6 +4,7 @@ import com.nx036.dropshipping.application.usecase.OdmProjectUseCase;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.OdmProject;
 import com.nx036.dropshipping.domain.repository.OdmProjectRepository;
+import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -62,7 +63,7 @@ public class OdmProjectUseCaseImpl implements OdmProjectUseCase {
     public OdmProject setStatus(UUID id, String status) {
         OdmProject existing = odmProjectRepository.getById(id);
         if (Objects.isNull(existing)) {
-            throw new NotFoundException("ODM project");
+            throw new NotFoundException(ExtrasErrorCode.ODM_PROJECT_NOT_FOUND);
         }
         if (status != null) {
             existing.setStatus(status);
@@ -87,7 +88,7 @@ public class OdmProjectUseCaseImpl implements OdmProjectUseCase {
     private OdmProject requireOwned(UUID userId, UUID id) {
         OdmProject p = odmProjectRepository.getById(id);
         if (Objects.isNull(p) || !userId.equals(p.getUserId())) {
-            throw new NotFoundException("ODM project");
+            throw new NotFoundException(ExtrasErrorCode.ODM_PROJECT_NOT_FOUND);
         }
         return p;
     }

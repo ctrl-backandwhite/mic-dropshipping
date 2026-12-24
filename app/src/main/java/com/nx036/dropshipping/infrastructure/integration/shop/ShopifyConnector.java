@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.common.infrastructure.integration.http.BoundedBody;
 import com.nx036.dropshipping.domain.model.ShopConnection;
+import com.nx036.dropshipping.partners.domain.enums.PartnerMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -29,9 +30,8 @@ public class ShopifyConnector implements ShopConnector {
 
     private static final String API_VERSION = "2024-10";
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
-    private static final String NO_TOKEN = "Falta el token de acceso de Shopify (Admin API access token).";
-    private static final String HANDLE_INVALIDO = "Handle de tienda inválido: se esperaba algo como mi-tienda.myshopify.com";
-    private static final String NO_CONNECTION = "No se pudo conectar con Shopify.";
+    private static final String NAME = "Shopify";
+    private static final String ADDRESS_EXAMPLE = "mi-tienda.myshopify.com";
     private final ObjectMapper objectMapper;
     // Anti-SSRF: NUNCA seguir redirecciones automáticamente (solo se valida el host inicial; un 3xx a un
     // host interno se seguiría sin re-validar). La API de Shopify (*.myshopify.com) no redirige a red interna.
@@ -51,33 +51,33 @@ public class ShopifyConnector implements ShopConnector {
     @Override
     public CurrencyResult shopCurrency(ShopConnection shop, String decryptedToken) {
         if (decryptedToken == null || decryptedToken.isBlank()) {
-            return CurrencyResult.fail(NO_TOKEN);
+            return CurrencyResult.fail(PartnerMessage.SHOP_TOKEN_MISSING, NAME);
         }
         String host = normalizeHost(shop.getShopHandle());
         if (host == null) {
-            return CurrencyResult.fail(HANDLE_INVALIDO);
+            return CurrencyResult.fail(PartnerMessage.SHOP_ADDRESS_INVALID, ADDRESS_EXAMPLE);
         }
         try {
             HttpResponse<String> res = send(peticion(host, "/shop.json", decryptedToken).GET().build());
             if (res.statusCode() / 100 != 2) {
-                return CurrencyResult.fail("Shopify respondió " + res.statusCode());
+                return CurrencyResult.fail(PartnerMessage.SHOP_REJECTED, NAME, res.statusCode());
             }
             String code = objectMapper.readTree(res.body()).path("shop").path("currency").asText(null);
-            return code == null ? CurrencyResult.fail(NO_CONNECTION) : CurrencyResult.of(code);
+            return code == null ? CurrencyResult.fail(PartnerMessage.SHOP_UNREACHABLE, NAME) : CurrencyResult.of(code);
         } catch (Exception ex) {
             recordFailure(shop, ex);
-            return CurrencyResult.fail(NO_CONNECTION);
+            return CurrencyResult.fail(PartnerMessage.SHOP_UNREACHABLE, NAME);
         }
     }
 
     @Override
     public PushResult push(ShopConnection shop, String decryptedToken, ShopProductData product) {
         if (decryptedToken == null || decryptedToken.isBlank()) {
-            return PushResult.fail(NO_TOKEN);
+            return PushResult.fail(PartnerMessage.SHOP_TOKEN_MISSING, NAME);
         }
         String host = normalizeHost(shop.getShopHandle());
         if (host == null) {
-            return PushResult.fail(HANDLE_INVALIDO);
+            return PushResult.fail(PartnerMessage.SHOP_ADDRESS_INVALID, ADDRESS_EXAMPLE);
         }
         try {
             // Sin "vendor": la marca del catálogo es la fábrica.
@@ -95,10 +95,10 @@ public class ShopifyConnector implements ShopConnector {
             }
             // El cuerpo NO se devuelve ni se registra: el destino lo elige el usuario.
             log.warn("Shopify push failed for shop {}: {}", shop.getId(), res.statusCode());
-            return PushResult.fail("Shopify respondió " + res.statusCode());
+            return PushResult.fail(PartnerMessage.SHOP_REJECTED, NAME, res.statusCode());
         } catch (Exception ex) {
             recordFailure(shop, ex);
-            return PushResult.fail(NO_CONNECTION);
+            return PushResult.fail(PartnerMessage.SHOP_UNREACHABLE, NAME);
         }
     }
 

@@ -17,6 +17,7 @@ import com.nx036.dropshipping.domain.repository.SupportTicketRepository;
 import com.nx036.dropshipping.domain.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SupportTicketReplyEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SupportTicketReplyJpaRepository;
+import com.nx036.dropshipping.messaging.domain.enums.MessagingErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -76,7 +77,7 @@ public class SupportTicketUseCaseImpl implements SupportTicketUseCase {
     public SupportTicket resolve(UUID id, String resolution) {
         SupportTicket existing = supportTicketRepository.getById(id);
         if (Objects.isNull(existing)) {
-            throw new NotFoundException("Ticket");
+            throw new NotFoundException(MessagingErrorCode.TICKET_NOT_FOUND);
         }
         existing.setStatus("RESOLVED");
         existing.setResolution(resolution);
@@ -101,7 +102,7 @@ public class SupportTicketUseCaseImpl implements SupportTicketUseCase {
     public SupportTicketReply addReply(UUID ticketId, UUID authorId, boolean isAdmin, String body) {
         String text = body == null ? "" : body.trim();
         if (text.isBlank()) {
-            throw new BusinessException("El mensaje no puede estar vacío.");
+            throw new BusinessException(MessagingErrorCode.MESSAGE_EMPTY);
         }
         SupportTicket ticket = requireAccess(ticketId, authorId, isAdmin);
         boolean fromSupport = !authorId.equals(ticket.getUserId());
@@ -121,10 +122,10 @@ public class SupportTicketUseCaseImpl implements SupportTicketUseCase {
     private SupportTicket requireAccess(UUID ticketId, UUID requesterId, boolean isAdmin) {
         SupportTicket ticket = supportTicketRepository.getById(ticketId);
         if (Objects.isNull(ticket)) {
-            throw new NotFoundException("Ticket");
+            throw new NotFoundException(MessagingErrorCode.TICKET_NOT_FOUND);
         }
         if (!isAdmin && !ticket.getUserId().equals(requesterId)) {
-            throw new NotFoundException("Ticket");
+            throw new NotFoundException(MessagingErrorCode.TICKET_NOT_FOUND);
         }
         return ticket;
     }

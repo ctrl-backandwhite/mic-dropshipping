@@ -31,7 +31,7 @@ public class MeWalletRechargeDtoIn {
     @Schema(description = "Amount to recharge in USD cents (optional fallback; the backend derives it "
             + "from amountDisplay + currencyDisplay)")
     @Positive
-    @Max(value = 10_000_000L, message = "Importe de recarga fuera de rango") // tope defensivo: 100.000 USD
+    @Max(value = 10_000_000L, message = "RECHARGE_OUT_OF_RANGE") // tope defensivo: 100.000 USD
     private Long amountUsdCents;
 
     @Schema(description = "USDT chain: TRC20, ERC20 or BEP20 (USDT only)")
@@ -42,6 +42,6 @@ public class MeWalletRechargeDtoIn {
 
     @Schema(description = "Amount the user entered in the display currency (source of truth)")
     @Positive
-    @DecimalMax(value = "1000000", message = "Importe de recarga fuera de rango") // tope defensivo
+    @DecimalMax(value = "1000000", message = "RECHARGE_OUT_OF_RANGE") // tope defensivo
     private BigDecimal amountDisplay;
 }

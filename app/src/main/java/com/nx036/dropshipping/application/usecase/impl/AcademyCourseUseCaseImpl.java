@@ -4,6 +4,7 @@ import com.nx036.dropshipping.application.usecase.AcademyCourseUseCase;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.AcademyCourse;
 import com.nx036.dropshipping.domain.repository.AcademyCourseRepository;
+import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -35,6 +36,7 @@ public class AcademyCourseUseCaseImpl implements AcademyCourseUseCase {
     @Override
     @Transactional(readOnly = true)
     public AcademyCourse getBySlug(String slug) {
-        return academyCourseRepository.findBySlug(slug).orElseThrow(() -> new NotFoundException("Course"));
+        return academyCourseRepository.findBySlug(slug)
+                .orElseThrow(() -> new NotFoundException(ExtrasErrorCode.COURSE_NOT_FOUND));
     }
 }

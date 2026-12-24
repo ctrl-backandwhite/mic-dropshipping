@@ -3,6 +3,8 @@ package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.SourcingRequest;
 import com.nx036.dropshipping.domain.repository.SourcingRequestRepository;
+import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SourcingRequestEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.SourcingRequestEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SourcingRequestJpaRepositoryAdapter;
@@ -71,7 +73,7 @@ public class SourcingRequestRepositoryImpl implements SourcingRequestRepository 
     private SourcingRequestEntity resolveEntity(SourcingRequest model) {
         if (model.getId() != null) {
             return sourcingRequestJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("Sourcing request"));
+                    .orElseThrow(() -> new NotFoundException(ExtrasErrorCode.SOURCING_REQUEST_NOT_FOUND));
         }
         return new SourcingRequestEntity();
     }
@@ -80,7 +82,8 @@ public class SourcingRequestRepositoryImpl implements SourcingRequestRepository 
     private void applyModel(SourcingRequestEntity entity, SourcingRequest model) {
         // Relación gestionada resuelta vía lookup de repositorio.
         if (model.getUserId() != null) {
-            entity.setUser(userRepository.findById(model.getUserId()).orElseThrow(() -> new NotFoundException("User")));
+            entity.setUser(userRepository.findById(model.getUserId())
+                    .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND)));
         }
         // Campos escalares vía MapStruct.
         sourcingRequestEntityMapper.updateEntity(entity, model);

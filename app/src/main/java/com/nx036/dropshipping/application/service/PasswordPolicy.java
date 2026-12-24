@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import org.springframework.stereotype.Component;
 
 import java.util.Set;
@@ -32,25 +33,25 @@ public class PasswordPolicy {
 
     public void validate(String password) {
         if (password == null || password.length() < 8) {
-            throw new BusinessException("Password must be at least 8 characters long");
+            throw new BusinessException(IdentityErrorCode.PASSWORD_TOO_SHORT, 8);
         }
         if (password.length() > 128) {
-            throw new BusinessException("Password must be at most 128 characters long");
+            throw new BusinessException(IdentityErrorCode.PASSWORD_TOO_LONG, 128);
         }
         if (!UPPER.matcher(password).find()) {
-            throw new BusinessException("Password must contain at least one uppercase letter");
+            throw new BusinessException(IdentityErrorCode.PASSWORD_NEEDS_UPPERCASE);
         }
         if (!LOWER.matcher(password).find()) {
-            throw new BusinessException("Password must contain at least one lowercase letter");
+            throw new BusinessException(IdentityErrorCode.PASSWORD_NEEDS_LOWERCASE);
         }
         if (!DIGIT.matcher(password).find()) {
-            throw new BusinessException("Password must contain at least one digit");
+            throw new BusinessException(IdentityErrorCode.PASSWORD_NEEDS_DIGIT);
         }
         if (!SYMBOL.matcher(password).find()) {
-            throw new BusinessException("Password must contain at least one symbol");
+            throw new BusinessException(IdentityErrorCode.PASSWORD_NEEDS_SYMBOL);
         }
         if (COMMON.contains(password.toLowerCase())) {
-            throw new BusinessException("Password is too common");
+            throw new BusinessException(IdentityErrorCode.PASSWORD_TOO_COMMON);
         }
     }
 

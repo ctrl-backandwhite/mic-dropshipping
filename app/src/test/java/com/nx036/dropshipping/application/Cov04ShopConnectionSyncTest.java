@@ -16,6 +16,7 @@ import com.nx036.dropshipping.infrastructure.integration.shop.ShopConnectorRegis
 import com.nx036.dropshipping.infrastructure.integration.shop.ShopProductData;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.partners.domain.enums.PartnerMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -121,7 +122,7 @@ class Cov04ShopConnectionSyncTest {
         ShopConnection result = useCase.sync(userId, shopId);
 
         assertThat(result.getStatus()).isEqualTo("ERROR");
-        assertThat(result.getLastSyncMessage()).contains("Próximamente");
+        assertThat(result.getLastSyncMessage()).isEqualTo(PartnerMessage.SHOP_PLATFORM_COMING_SOON.of("es", "shopify"));
         assertThat(result.getLastSyncError()).isNull();
         assertThat(result.getLastSyncAt()).isNotNull();
     }
@@ -134,7 +135,7 @@ class Cov04ShopConnectionSyncTest {
         ShopConnection result = useCase.sync(userId, shopId);
 
         assertThat(result.getStatus()).isEqualTo("CONNECTED");
-        assertThat(result.getLastSyncMessage()).contains("0 productos");
+        assertThat(result.getLastSyncMessage()).isEqualTo(PartnerMessage.SHOP_NOTHING_TO_SYNC.of("es"));
         verify(connector, never()).push(any(), any(), any());
     }
 
@@ -286,7 +287,7 @@ class Cov04ShopConnectionSyncTest {
 
         assertThat(result.getStatus()).isEqualTo("ERROR");
         assertThat(result.getRemoteProductId()).isNull();
-        assertThat(result.getErrorMessage()).contains("Próximamente");
+        assertThat(result.getErrorMessage()).isEqualTo(PartnerMessage.SHOP_PLATFORM_COMING_SOON.of("es", "shopify"));
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.api.dto.CartItemDto;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
@@ -219,7 +220,7 @@ public class CartService {
      */
     private void save(UUID userId, CartItemDto dto, boolean addUp) {
         ProductEntity product = productRepository.findById(dto.productId())
-                .orElseThrow(() -> new NotFoundException("Product"));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND));
         // El pedido mínimo es del PRODUCTO, sumando sus variantes (19-dic-2026): 1 Dorado + 1 Negro cumplen un mínimo
         // de 2. Aquí cada línea solo tiene suelo de 1; el mínimo lo exige el alta del pedido y el checkout avisa.
         int moq = Math.max(1, product.getMoq());

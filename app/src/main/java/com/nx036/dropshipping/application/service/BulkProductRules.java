@@ -4,6 +4,7 @@ import com.nx036.dropshipping.api.dto.in.BulkProductDtoIn;
 import com.nx036.dropshipping.api.dto.in.BulkProductDtoIn.BulkAttr;
 import com.nx036.dropshipping.api.dto.in.BulkProductDtoIn.BulkTier;
 import com.nx036.dropshipping.api.dto.in.BulkProductDtoIn.BulkVariant;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryAttributeSchemaEntity;
 
@@ -77,8 +78,7 @@ public final class BulkProductRules {
         }
         for (String key : required) {
             if (!provided.contains(key.toLowerCase())) {
-                throw new BusinessException(
-                        "Falta el atributo obligatorio '" + key + "' para la categoría " + categorySlug);
+                throw new BusinessException(CatalogErrorCode.ATTRIBUTE_REQUIRED, key, categorySlug);
             }
         }
     }
@@ -86,7 +86,7 @@ public final class BulkProductRules {
     /** Un producto sin título en ningún idioma no se puede ni nombrar en el escaparate. */
     public static void assertTitle(String esTitle) {
         if (esTitle == null || esTitle.isBlank()) {
-            throw new BusinessException("Falta el título del producto en al menos un idioma (titleEs o translations).");
+            throw new BusinessException(CatalogErrorCode.TITLE_REQUIRED);
         }
     }
 
@@ -113,7 +113,7 @@ public final class BulkProductRules {
             }
         }
         if (price == null) {
-            throw new BusinessException("Falta el precio real del producto (price o tieredPricing): " + esTitle);
+            throw new BusinessException(CatalogErrorCode.SUPPLIER_PRICE_REQUIRED, esTitle);
         }
         return price;
     }
@@ -124,13 +124,13 @@ public final class BulkProductRules {
      */
     public static void assertShippingAndVat(BulkProductDtoIn r, String esTitle) {
         if (r.getShippingCny() == null) {
-            throw new BusinessException("Falta el envío (shippingCny) del producto: " + esTitle);
+            throw new BusinessException(CatalogErrorCode.SHIPPING_COST_REQUIRED, esTitle);
         }
         // Vale cualquiera de los dos: el porcentaje nuevo o el importe viejo, que el importador
         // convierte. Exigir solo el nuevo rechazaría las fichas que siguen en el bus y los JSON ya
         // guardados, que es justo lo que no puede pasar durante el cambio.
         if (r.getMargenInternoPct() == null && r.getIvaCny() == null) {
-            throw new BusinessException("Falta el margen interno (margenInternoPct) del producto: " + esTitle);
+            throw new BusinessException(CatalogErrorCode.INTERNAL_MARGIN_REQUIRED, esTitle);
         }
     }
 
@@ -182,9 +182,7 @@ public final class BulkProductRules {
         }
         if (urls.isEmpty()) {
             String who = r.getExternalId() != null && !r.getExternalId().isBlank() ? r.getExternalId() : esTitle;
-            throw new BusinessException("El producto '" + who
-                    + "' no tiene imágenes — indica al menos una en 'imageUrls' (también vale 'images' o el "
-                    + "atajo 'imageUrl', o una imagen de variante).");
+            throw new BusinessException(CatalogErrorCode.IMAGES_REQUIRED, who);
         }
         return List.copyOf(urls);
     }

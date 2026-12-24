@@ -4,6 +4,7 @@ import com.nx036.dropshipping.application.usecase.MentorProfileUseCase;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.MentorProfile;
 import com.nx036.dropshipping.domain.repository.MentorProfileRepository;
+import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -55,7 +56,7 @@ public class MentorProfileUseCaseImpl implements MentorProfileUseCase {
     public MentorProfile getById(UUID id) {
         MentorProfile model = mentorProfileRepository.getById(id);
         if (model == null) {
-            throw new NotFoundException("Mentor");
+            throw new NotFoundException(ExtrasErrorCode.MENTOR_NOT_FOUND);
         }
         return model;
     }

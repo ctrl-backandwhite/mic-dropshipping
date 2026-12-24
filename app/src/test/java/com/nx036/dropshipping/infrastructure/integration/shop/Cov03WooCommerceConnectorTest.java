@@ -3,6 +3,7 @@ package com.nx036.dropshipping.infrastructure.integration.shop;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.domain.model.ShopConnection;
 import com.nx036.dropshipping.infrastructure.integration.shop.ShopConnector.PushResult;
+import com.nx036.dropshipping.partners.domain.enums.PartnerMessage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -128,7 +129,8 @@ class Cov03WooCommerceConnectorTest {
 
     @Test
     void withoutShopUrlItWarnsItIsMissingAndCallsNobody() throws Exception {
-        assertThat(connector.push(shop(null), "ck:cs", producto()).error()).contains("URL de tienda inválida");
+        assertThat(connector.push(shop(null), "ck:cs", producto()).error())
+                .isEqualTo(PartnerMessage.SHOP_ADDRESS_INVALID.of("es", "https://mi-tienda.com"));
         assertThat(connector.push(shop("   "), "ck:cs", producto()).ok()).isFalse();
         verify(httpClient, never()).send(any(), any());
     }

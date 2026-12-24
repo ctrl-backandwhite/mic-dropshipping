@@ -2,6 +2,7 @@ package com.nx036.dropshipping.infrastructure.integration.shop;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.domain.model.ShopConnection;
+import com.nx036.dropshipping.partners.domain.enums.PartnerMessage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -84,7 +85,8 @@ class Cov07ShopifyConnectorTest {
     void anEmptyStoreHandleIsRejectedBeforeCalling() throws Exception {
         assertThat(connector.push(shop(null), "tok", data()).ok()).isFalse();
         assertThat(connector.push(shop("  "), "tok", data()).ok()).isFalse();
-        assertThat(connector.push(shop("https://"), "tok", data()).error()).contains("Handle de tienda inválido");
+        assertThat(connector.push(shop("https://"), "tok", data()).error())
+                .isEqualTo(PartnerMessage.SHOP_ADDRESS_INVALID.of("es", "mi-tienda.myshopify.com"));
         verify(httpClient, never()).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
     }
 

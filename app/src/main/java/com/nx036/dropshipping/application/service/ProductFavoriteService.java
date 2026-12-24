@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductFavoriteEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductFavoriteJpaRepository;
@@ -29,7 +30,7 @@ public class ProductFavoriteService {
     @Transactional
     public void add(UUID userId, UUID productId) {
         if (!productRepository.existsById(productId)) {
-            throw new NotFoundException("Product");
+            throw new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND);
         }
         if (favoriteRepo.existsByUserIdAndProductId(userId, productId)) {
             return; // ya es favorito: no duplicamos

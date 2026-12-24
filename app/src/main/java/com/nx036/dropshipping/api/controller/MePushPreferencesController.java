@@ -2,6 +2,7 @@ package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.api.dto.in.PushPreferencesDto;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
 import io.swagger.v3.oas.annotations.Operation;
@@ -52,7 +53,7 @@ public class MePushPreferencesController {
 
     private UserEntity user(Authentication auth) {
         return userRepository.findById(UUID.fromString(auth.getName()))
-                .orElseThrow(() -> new NotFoundException("User"));
+                .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
     }
 
     private static PushPreferencesDto vista(UserEntity u) {

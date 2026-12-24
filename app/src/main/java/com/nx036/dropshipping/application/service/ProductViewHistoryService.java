@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.application.service.PricingService.PricedAmount;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
@@ -72,7 +73,7 @@ public class ProductViewHistoryService {
     @Transactional
     public void record(UUID userId, UUID productId) {
         if (!productRepository.existsById(productId)) {
-            throw new NotFoundException("Product");
+            throw new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND);
         }
         // El precio se calcula AQUÍ, en el servidor, y con el contexto de quien mira: su país de registro
         // decide el margen y su moneda el importe. Es el mismo que acaba de ver en la ficha. No se acepta

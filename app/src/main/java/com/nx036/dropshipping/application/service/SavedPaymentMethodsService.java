@@ -2,9 +2,11 @@ package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.api.dto.out.PaymentMethodDtoOut;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.infrastructure.security.crypto.TokenCryptoService;
 import com.nx036.dropshipping.domain.enums.PaymentMethodEmailLabel;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.integration.stripe.StripeService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PayPalPaymentMethodEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserDefaultPaymentEntity;
@@ -12,6 +14,8 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PayPalPaymentMethodRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserDefaultPaymentRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.messaging.domain.enums.MessagingErrorCode;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentMethod;
 import lombok.RequiredArgsConstructor;
@@ -95,7 +99,7 @@ public class SavedPaymentMethodsService {
     public void addPayPal(UUID userId, String email) {
         loadUser(userId);
         if (email == null || email.isBlank()) {
-            throw new BusinessException("Email de PayPal requerido");
+            throw new BusinessException(MessagingErrorCode.EMAIL_REQUIRED);
         }
         // Unicidad por usuario: no se puede guardar la MISMA cuenta de PayPal dos veces (correo cifrado con
         // GCM no determinista → se compara descifrando los que ya tiene).
@@ -103,7 +107,7 @@ public class SavedPaymentMethodsService {
         boolean already = paypalRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
                 .anyMatch(pp -> normalized.equalsIgnoreCase(safeDecrypt(pp.getPaypalEmailEnc())));
         if (already) {
-            throw new BusinessException("PAYPAL_ALREADY_SAVED", "Esa cuenta de PayPal ya está guardada.");
+            throw new BusinessException(ErrorCode.PAYPAL_ALREADY_SAVED);
         }
         PayPalPaymentMethodEntity row = PayPalPaymentMethodEntity.builder().id(UUID.randomUUID()).userId(userId)
                 .paypalEmailEnc(crypto.encrypt(email.trim())).createdAt(Instant.now()).build();
@@ -180,7 +184,7 @@ public class SavedPaymentMethodsService {
                 user.setPmDeleteCodeAt(null);
                 userRepository.save(user);
             }
-            throw new BusinessException("PM_DELETE_CODE_INVALID", "El código no es válido o ha caducado.");
+            throw new BusinessException(ErrorCode.PM_DELETE_CODE_INVALID);
         }
         if (isPayPal(ref)) {
             paypalRepository.deleteById(paypalId(ref));
@@ -238,7 +242,7 @@ public class SavedPaymentMethodsService {
         if (isPayPal(ref)) {
             PayPalPaymentMethodEntity pp = paypalRepository.findById(paypalId(ref)).orElse(null);
             if (pp == null || !userId.equals(pp.getUserId())) {
-                throw new NotFoundException("Método de pago no encontrado");
+                throw new NotFoundException(OrderErrorCode.PAYMENT_METHOD_NOT_FOUND);
             }
             return;
         }
@@ -246,7 +250,7 @@ public class SavedPaymentMethodsService {
         boolean owned = customerId != null
                 && stripeService.listCards(customerId).stream().anyMatch(pm -> pm.getId().equals(ref));
         if (!owned) {
-            throw new NotFoundException("Método de pago no encontrado");
+            throw new NotFoundException(OrderErrorCode.PAYMENT_METHOD_NOT_FOUND);
         }
     }
 
@@ -290,6 +294,7 @@ public class SavedPaymentMethodsService {
     }
 
     private UserEntity loadUser(UUID userId) {
-        return userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User not found: " + userId));
+        return userRepository.findById(userId).orElseThrow(
+                () -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND).because(String.valueOf(userId)));
     }
 }

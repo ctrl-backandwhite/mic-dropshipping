@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.infrastructure.security.captcha;
 
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -27,8 +28,7 @@ public class CaptchaVerificationInterceptor implements HandlerInterceptor {
         }
         String solution = request.getHeader(HEADER);
         if (!captchaService.verify(solution)) {
-            throw new ArgumentException("CAPTCHA_FAILED",
-                    "Verificación anti-robot fallida o caducada. Vuelve a intentarlo.");
+            throw new ArgumentException(ErrorCode.CAPTCHA_FAILED);
         }
         return true;
     }

@@ -51,12 +51,15 @@ import com.nx036.dropshipping.application.service.TranslatedText;
 import com.nx036.dropshipping.application.service.VariantMeasures;
 import com.nx036.dropshipping.application.service.VariantSignature;
 import com.nx036.dropshipping.application.usecase.CatalogUseCase;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.ErrorMessages;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.Texts;
+import com.nx036.dropshipping.common.domain.enums.ReportMessage;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.common.infrastructure.messaging.NexaTopics;
 import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
 import com.nx036.dropshipping.domain.enums.BusAnnouncementStatus;
@@ -175,11 +178,6 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
 
     // Literales repetidos extraídos a constantes (java:S1192): una sola fuente por
     // valor.
-    private static final String CATEGORY_NOT_FOUND = "Category not found: ";
-    private static final String PRODUCT_NOT_FOUND = "Product not found: ";
-    private static final String PRODUCT_NOT_FOUND_2 = "Product not found";
-    private static final String VARIANT_NOT_FOUND = "Variant not found";
-    private static final String VARIANT_VALUE = "Variant value";
     private static final String GALLERY = "GALLERY";
     /** Fotos de la DESCRIPCIÓN: van aparte de la galería y el escaparate las pinta en su propia sección. */
     private static final String DETAIL = "DETAIL";
@@ -354,7 +352,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_CATEGORIES_FLAT, allEntries = true)})
     public CategoryEntity createCategoryRejectingDuplicateSlug(IngestCategoryRequest req) {
         if (categoryRepository.findBySlug(req.slug()).isPresent()) {
-            throw new BusinessException("Ya existe una categoría con slug \"" + req.slug() + "\"");
+            throw new BusinessException(CatalogErrorCode.CATEGORY_SLUG_TAKEN, req.slug());
         }
         return upsertCategoryInternal(req);
     }
@@ -384,7 +382,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             // categoría ya
             // tenía, y la rama entera saltaba a la raíz del árbol del escaparate.
             entity.setParent(categoryRepository.findById(req.parentId())
-                    .orElseThrow(() -> new NotFoundException("Parent category")));
+                    .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PARENT_CATEGORY_NOT_FOUND)));
         }
         entity = categoryRepository.save(entity);
         if (req.nameTranslations() != null) {
@@ -420,7 +418,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         entity.setActive(active);
         entity.setParent(parentId == null
                 ? null
-                : categoryRepository.findById(parentId).orElseThrow(() -> new NotFoundException("Parent category")));
+                : categoryRepository.findById(parentId)
+                        .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PARENT_CATEGORY_NOT_FOUND)));
         if (Texts.has(nameZh)) {
             entity.setNameZh(nameZh);
         }
@@ -882,7 +881,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     public Product getProductModelById(UUID id) {
         Product model = productRepository.getById(id);
         if (model == null) {
-            throw new NotFoundException(PRODUCT_NOT_FOUND + id);
+            throw new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND).because(String.valueOf(id));
         }
         return model;
     }
@@ -890,7 +889,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Override
     @Transactional(readOnly = true)
     public Product getProductModelBySlug(String slug) {
-        return productRepository.findBySlug(slug).orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND + slug));
+        return productRepository.findBySlug(slug).orElseThrow(
+                () -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND).because(String.valueOf(slug)));
     }
 
     @Override
@@ -918,8 +918,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Transactional(readOnly = true)
     @Cacheable(value = CACHE_PRODUCT_DETAIL, key = "#slug + ':' + #language + ':' + T(com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder).get() + ':' + T(com.nx036.dropshipping.common.application.service.PricingChannelHolder).get() + ':' + T(com.nx036.dropshipping.common.application.service.PricingCountryHolder).get() + ':' + T(com.nx036.dropshipping.common.application.service.RequestClient).clave() + ':' + T(com.nx036.dropshipping.common.infrastructure.security.SecurityUtils).isAdmin()")
     public ProductDetailView getProductBySlug(String slug, String language) {
-        ProductEntity p = productJpaRepository.findWithDetailsBySlug(slug)
-                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND + slug));
+        ProductEntity p = productJpaRepository.findWithDetailsBySlug(slug).orElseThrow(
+                () -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND).because(String.valueOf(slug)));
         // Un producto retirado no existe para el escaparate. El listado ya lo esconde
         // (exige ACTIVE) y el
         // cobro ya lo rechaza con PRODUCT_UNAVAILABLE, pero la ficha por slug —a la que
@@ -931,7 +931,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         // porque desde el panel se revisa y se reactiva justo lo que está pausado o
         // archivado.
         if (!SecurityUtils.isAdmin() && p.getStatus() != ProductStatus.ACTIVE) {
-            throw new NotFoundException(PRODUCT_NOT_FOUND + slug);
+            throw new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND).because(String.valueOf(slug));
         }
         forceLoadCollections(p);
         return productMapper.toDetail(p, language, priceTierRepository.findByProductIdOrderByMinQtyAsc(p.getId()));
@@ -953,8 +953,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * el método de entrada.
      */
     private ProductDetailView detailById(UUID id, String language) {
-        ProductEntity p = productJpaRepository.findWithDetailsById(id)
-                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND + id));
+        ProductEntity p = productJpaRepository.findWithDetailsById(id).orElseThrow(
+                () -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND).because(String.valueOf(id)));
         forceLoadCollections(p);
         return productMapper.toDetail(p, language, priceTierRepository.findByProductIdOrderByMinQtyAsc(p.getId()));
     }
@@ -963,7 +963,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Transactional(readOnly = true)
     public ProductDetailView getProductByExternal(String source, String externalId, String language) {
         ProductEntity p = productJpaRepository.findBySourceAndExternalId(source, externalId)
-                .orElseThrow(() -> new NotFoundException("Product"));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND));
         return detailById(p.getId(), language);
     }
 
@@ -1000,8 +1000,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         try {
             parsed = ProductStatus.valueOf(status == null ? "" : status.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new ArgumentException("Estado de producto no válido: " + status + ". Valores admitidos: "
-                    + Arrays.toString(ProductStatus.values()));
+            throw new ArgumentException(CatalogErrorCode.PRODUCT_STATUS_INVALID, status,
+                    Arrays.toString(ProductStatus.values()));
         }
         applyStatus(id, parsed);
     }
@@ -1021,8 +1021,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * métodos de entrada.
      */
     private void applyStatus(UUID id, ProductStatus status) {
-        ProductEntity p = productJpaRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND + id));
+        ProductEntity p = productJpaRepository.findById(id).orElseThrow(
+                () -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND).because(String.valueOf(id)));
         requireCustomsDataToPublish(p, status);
         p.setStatus(status);
         // PAUSED/ARCHIVED en origen es una RETIRADA en destino; ACTIVE, un alta. Sin este aviso el
@@ -1067,11 +1067,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             return;
         }
         String name = p.getSlug() != null && !p.getSlug().isBlank() ? p.getSlug() : p.getExternalId();
-        throw new BusinessException("INCOMPLETE_CUSTOMS_DATA",
-                "No se puede poner a la venta sin los datos obligatorios de aduana. "
-                        + CustomsDataCheck.describe(String.valueOf(name), missingOnes)
-                        + ". Complétalos y vuelve a publicarlo.")
-                .withParams(CustomsDataCheck.describe(String.valueOf(name), missingOnes));
+        throw new BusinessException(ErrorCode.INCOMPLETE_CUSTOMS_DATA,
+                CustomsDataCheck.describe(String.valueOf(name), missingOnes));
     }
 
     /**
@@ -1159,10 +1156,10 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Transactional
     public void deletePriceTier(UUID productId, int minQty) {
         if (!productJpaRepository.existsById(productId))
-            throw new NotFoundException(PRODUCT_NOT_FOUND + productId);
+            throw new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND).because(String.valueOf(productId));
         long removed = priceTierRepository.deleteByProductIdAndMinQty(productId, minQty);
         if (removed == 0)
-            throw new NotFoundException("Price tier not found: product " + productId + ", minQty " + minQty);
+            throw new NotFoundException(CatalogErrorCode.PRICE_TIER_NOT_FOUND, minQty).because("product " + productId);
         reindexAndAnnounce(productId);
         priceInvalidation.invalidateProductAfterCommit(productId);
     }
@@ -1171,11 +1168,12 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Transactional
     public ProductDetailView updatePriceTierSurcharge(UUID productId, int minQty, BigDecimal surchargePct,
             String lang) {
-        ProductEntity p = productJpaRepository.findById(productId)
-                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND + productId));
+        ProductEntity p = productJpaRepository.findById(productId).orElseThrow(
+                () -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND).because(String.valueOf(productId)));
         ProductPriceTierEntity tier = priceTierRepository.findByProductIdOrderByMinQtyAsc(productId).stream()
-                .filter(t -> t.getMinQty() == minQty).findFirst().orElseThrow(() -> new NotFoundException(
-                        "Price tier not found: product " + productId + ", minQty " + minQty));
+                .filter(t -> t.getMinQty() == minQty).findFirst()
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRICE_TIER_NOT_FOUND, minQty)
+                        .because("product " + productId));
         tier.setSurchargePct(surchargePct);
         priceTierRepository.save(tier);
         markProductForBus(productId);
@@ -1192,8 +1190,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
             @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true)})
     public ProductDetailView quickEdit(UUID id, AdminProductQuickEditDtoIn req, String lang) {
-        ProductEntity p = productJpaRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND + id));
+        ProductEntity p = productJpaRepository.findById(id).orElseThrow(
+                () -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND).because(String.valueOf(id)));
         boolean wasCertified = Boolean.TRUE.equals(p.getVerified());
         applyQuickEditScalars(p, req);
         applyQuickEditVideo(p, req);
@@ -1208,8 +1206,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Override
     @Transactional(readOnly = true)
     public PackageMeasuresView packageMeasures(UUID productId) {
-        ProductEntity p = productJpaRepository.findById(productId)
-                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND + productId));
+        ProductEntity p = productJpaRepository.findById(productId).orElseThrow(
+                () -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND).because(String.valueOf(productId)));
         return new PackageMeasuresView(p.getLengthMm(), p.getWidthMm(), p.getHeightMm());
     }
 
@@ -1219,8 +1217,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public ProductDetailView updateMeasures(UUID productId, AdminMedidasDtoIn req, String lang) {
-        ProductEntity p = productJpaRepository.findById(productId)
-                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND + productId));
+        ProductEntity p = productJpaRepository.findById(productId).orElseThrow(
+                () -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND).because(String.valueOf(productId)));
         VariantMeasures.aplica(p, req);
         productJpaRepository.save(p);
         productIndexer.indexProduct(productId);
@@ -1415,8 +1413,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public ProductDetailView updateSourceUrl(UUID id, String sourceUrl, String lang) {
-        ProductEntity p = productJpaRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND + id));
+        ProductEntity p = productJpaRepository.findById(id).orElseThrow(
+                () -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND).because(String.valueOf(id)));
         p.setSourceUrl(SupplierSourceUrl.requireValid(sourceUrl));
         productJpaRepository.save(p);
         reindexAndAnnounce(id);
@@ -1502,7 +1500,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         // y se valida que exista.
         if (req.getCategoryId() != null) {
             p.setCategory(categoryRepository.findById(req.getCategoryId())
-                    .orElseThrow(() -> new NotFoundException(CATEGORY_NOT_FOUND + req.getCategoryId())));
+                    .orElseThrow(() -> new NotFoundException(CatalogErrorCode.CATEGORY_NOT_FOUND)
+                            .because(String.valueOf(req.getCategoryId()))));
         }
     }
 
@@ -1578,8 +1577,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Override
     @Transactional
     public ProductDetailView duplicateProduct(UUID id, String lang) {
-        ProductEntity src = productJpaRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND + id));
+        ProductEntity src = productJpaRepository.findById(id).orElseThrow(
+                () -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND).because(String.valueOf(id)));
         // DROP-681: external_id es varchar(120). Con externalId largos (BULK-…),
         // "-COPY-…" lo
         // desbordaba y el insert fallaba (500). Se capa la base para que el resultado
@@ -1801,7 +1800,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public VariantView createVariant(UUID productId, AdminVariantUpsertDtoIn req) {
         ProductEntity product = productJpaRepository.findById(productId)
-                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND_2));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND));
         ProductVariantEntity v = new ProductVariantEntity();
         v.setProduct(product);
         applyVariant(v, req);
@@ -1820,7 +1819,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public VariantView updateVariant(UUID variantId, AdminVariantUpsertDtoIn req) {
         ProductVariantEntity v = variantRepository.findById(variantId)
-                .orElseThrow(() -> new NotFoundException(VARIANT_NOT_FOUND));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.VARIANT_NOT_FOUND));
         applyVariant(v, req);
         ProductVariantEntity saved = variantRepository.save(v);
         reindexAndAnnounce(v.getProduct().getId());
@@ -1835,10 +1834,10 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public VariantView updateVariantPrice(UUID variantId, BigDecimal price) {
         if (price == null || price.signum() < 0) {
-            throw new BusinessException("El precio de la variante debe ser ≥ 0");
+            throw new BusinessException(CatalogErrorCode.VARIANT_PRICE_NEGATIVE);
         }
         ProductVariantEntity v = variantRepository.findById(variantId)
-                .orElseThrow(() -> new NotFoundException(VARIANT_NOT_FOUND));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.VARIANT_NOT_FOUND));
         v.setPrice(price);
         ProductVariantEntity saved = variantRepository.save(v);
         reindexAndAnnounce(v.getProduct().getId());
@@ -1853,7 +1852,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public void renameVariantValue(UUID valueId, String label) {
         VariantValueEntity v = variantValueRepository.findById(valueId)
-                .orElseThrow(() -> new NotFoundException(VARIANT_VALUE));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.VARIANT_VALUE_NOT_FOUND));
         v.setValue(label != null && !label.isBlank() ? label.trim() : null);
         variantValueRepository.save(v);
         if (v.getOption() != null && v.getOption().getProduct() != null) {
@@ -1868,7 +1867,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public void deleteVariantValue(UUID valueId) {
         VariantValueEntity v = variantValueRepository.findById(valueId)
-                .orElseThrow(() -> new NotFoundException(VARIANT_VALUE));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.VARIANT_VALUE_NOT_FOUND));
         VariantOptionEntity opt = v.getOption();
         UUID productId = (opt != null && opt.getProduct() != null) ? opt.getProduct().getId() : null;
         if (productId != null) {
@@ -1914,13 +1913,12 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public void setVariantValueImage(UUID valueId, String imageUrl) {
         VariantValueEntity v = variantValueRepository.findById(valueId)
-                .orElseThrow(() -> new NotFoundException(VARIANT_VALUE));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.VARIANT_VALUE_NOT_FOUND));
         // DROP-674: imagen real por color. Una cadena vacía la elimina (volverá a usar
         // la principal).
         String url = imageUrl != null ? imageUrl.trim() : null;
         if (url != null && !url.isEmpty() && !objectStorage.isFromOurWarehouse(url)) {
-            throw new BusinessException(ErrorCode.VARIANT_IMAGE_NOT_OURS.name(),
-                    ErrorCode.VARIANT_IMAGE_NOT_OURS.of("es"));
+            throw new BusinessException(ErrorCode.VARIANT_IMAGE_NOT_OURS);
         }
         v.setImageSourceUrl(url != null && !url.isEmpty() ? url : null);
         v.setImageCdnUrl(url != null && !url.isEmpty() ? url : null);
@@ -1937,10 +1935,10 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public void setVariantValueTranslation(UUID valueId, String language, String value) {
         if (language == null || language.isBlank()) {
-            throw new BusinessException("language es obligatorio");
+            throw new BusinessException(CatalogErrorCode.FIELD_REQUIRED, "language");
         }
         VariantValueEntity v = variantValueRepository.findById(valueId)
-                .orElseThrow(() -> new NotFoundException(VARIANT_VALUE));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.VARIANT_VALUE_NOT_FOUND));
         String lang = language.trim().toLowerCase();
         String val = TranslatedText.normaliza(value, lang);
         v.getTranslations().removeIf(tt -> lang.equalsIgnoreCase(tt.getLanguage()));
@@ -1961,7 +1959,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public void deleteVariant(UUID variantId) {
         ProductVariantEntity v = variantRepository.findById(variantId)
-                .orElseThrow(() -> new NotFoundException(VARIANT_NOT_FOUND));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.VARIANT_NOT_FOUND));
         UUID productId = v.getProduct().getId();
         variantRepository.delete(v);
         reindexAndAnnounce(productId);
@@ -1978,10 +1976,10 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true)})
     public ProductImageView addProductImage(UUID productId, String url, String role) {
         if (url == null || url.isBlank()) {
-            throw new BusinessException("La URL de imagen es obligatoria");
+            throw new BusinessException(CatalogErrorCode.IMAGE_URL_REQUIRED);
         }
         ProductEntity product = productJpaRepository.findById(productId)
-                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND_2));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND));
         int nextPos = product.getImages().stream().mapToInt(ProductImageEntity::getPosition).max().orElse(-1) + 1;
         boolean asMain = product.getImages().isEmpty() || "MAIN".equalsIgnoreCase(role);
         if (asMain) {
@@ -2018,8 +2016,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public void deleteProductVideo(UUID id) {
-        ProductEntity product = productJpaRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND + id));
+        ProductEntity product = productJpaRepository.findById(id).orElseThrow(
+                () -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND).because(String.valueOf(id)));
         // cambiarVideoUrl y no setVideoUrl: desde que el vídeo se espeja, la ficha PREFIERE
         // videoCdnUrl sobre videoUrl. Limpiando solo la dirección del proveedor quedaba la copia en
         // nuestro almacenamiento y el reproductor la seguía sirviendo: el vídeo se borraba de la base
@@ -2039,7 +2037,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true)})
     public void deleteProductImage(UUID imageId) {
         ProductImageEntity img = imageRepository.findById(imageId)
-                .orElseThrow(() -> new NotFoundException("Image not found"));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.IMAGE_NOT_FOUND));
         ProductEntity product = img.getProduct();
         UUID productId = product != null ? product.getId() : null;
         // Product.images es @OneToMany(orphanRemoval=true): NO basta con
@@ -2069,7 +2067,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             return List.of();
         }
         ProductEntity product = productJpaRepository.findById(productId)
-                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND_2));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND));
         Set<UUID> pedidas = new HashSet<>(imageIds);
         // Se quitan de la COLECCIÓN del padre, no por el repositorio: `Product.images` es
         // @OneToMany(orphanRemoval=true), y borrando por repositorio el producto gestionado sigue
@@ -2095,7 +2093,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public void reorderProductImages(UUID productId, List<UUID> imageIds) {
         ProductEntity product = productJpaRepository.findById(productId)
-                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND_2));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND));
         if (imageIds == null || imageIds.isEmpty()) {
             return;
         }
@@ -2252,7 +2250,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                 created++;
             } catch (Exception e) {
                 failed++;
-                errors.add("Fila " + (i + 1) + ": " + ErrorMessages.humanize(e));
+                errors.add(ReportMessage.ROW_FAILED.of(LocaleHolder.get(), i + 1, ErrorMessages.humanize(e)));
             }
         }
         // Reindexar SOLO lo recién creado (no los ~1000 existentes) y espejar sus
@@ -2331,8 +2329,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         }
         if (!missingOnes.isEmpty()) {
             String detail = CustomsDataCheck.describe(externalId, missingOnes);
-            throw new BusinessException("INCOMPLETE_CUSTOMS_DATA",
-                    "No entra en el catálogo sin los datos obligatorios de aduana. " + detail).withParams(detail);
+            throw new BusinessException(ErrorCode.INCOMPLETE_CUSTOMS_DATA, detail);
         }
     }
 
@@ -2463,8 +2460,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Override
     @Transactional(readOnly = true)
     public BulkProductDtoIn exportProduct(UUID id) {
-        ProductEntity p = productJpaRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND + id));
+        ProductEntity p = productJpaRepository.findById(id).orElseThrow(
+                () -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND).because(String.valueOf(id)));
         return aBulk(List.of(p)).getFirst();
     }
 
@@ -2591,11 +2588,11 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true)})
     public void deleteProduct(UUID id) {
         ProductEntity p = productJpaRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND_2));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND));
         Long orders = jdbcTemplate.queryForObject("SELECT count(*) FROM order_item WHERE product_id = ?", Long.class,
                 id);
         if (orders != null && orders > 0) {
-            throw new BusinessException("No se puede eliminar: el producto tiene pedidos. Archívalo en su lugar.");
+            throw new BusinessException(CatalogErrorCode.PRODUCT_HAS_ORDERS);
         }
         // Flat children without JPA cascade are removed first; the mapped collections
         // (images/variants/translations/variantOptions) cascade on the entity delete.
@@ -3140,7 +3137,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                 created++;
             } catch (Exception e) {
                 failed++;
-                errors.add("Fila " + (i + 1) + ": " + ErrorMessages.humanize(e));
+                errors.add(ReportMessage.ROW_FAILED.of(LocaleHolder.get(), i + 1, ErrorMessages.humanize(e)));
             }
         }
         return new BulkResultDtoOut(created, failed, errors);
@@ -3156,7 +3153,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      */
     private void upsertBulkCategory(BulkCategoryDtoIn r) {
         if (!Texts.has(r.getNameEs())) {
-            throw new BusinessException("nameEs es obligatorio");
+            throw new BusinessException(CatalogErrorCode.FIELD_REQUIRED, "nameEs");
         }
         int position = r.getPosition() != null ? r.getPosition() : (int) (categoryRepository.count() + 1);
         String pt = Texts.firstNonBlankOr(r.getNameEs(), r.getNamePt());
@@ -3164,8 +3161,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         String zh = Texts.firstNonBlankOr(r.getNameEs(), r.getNameZh());
         UUID parentId = null;
         if (Texts.has(r.getParentSlug())) {
-            parentId = categoryRepository.findBySlug(r.getParentSlug()).map(CategoryEntity::getId)
-                    .orElseThrow(() -> new BusinessException("Categoría padre no encontrada: " + r.getParentSlug()));
+            parentId = categoryRepository.findBySlug(r.getParentSlug()).map(CategoryEntity::getId).orElseThrow(
+                    () -> new BusinessException(CatalogErrorCode.CATEGORY_SLUG_NOT_FOUND, r.getParentSlug()));
         }
         self.upsertCategory(new IngestCategoryRequest(r.getSlug(), parentId, "1688", null, zh, position,
                 r.getIcon() != null ? r.getIcon() : "tag", Map.of("es", r.getNameEs(), "en", en, "pt", pt)));
@@ -3182,7 +3179,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         if (r.getCategorySlug() != null && !r.getCategorySlug().isBlank()) {
             String slug = r.getCategorySlug().trim();
             return categoryRepository.findBySlug(slug)
-                    .orElseThrow(() -> new BusinessException("Categoría no encontrada: " + slug));
+                    .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_SLUG_NOT_FOUND, slug));
         }
         if (r.getCategory1688Id() != null && !r.getCategory1688Id().isBlank()) {
             Optional<Category1688MappingEntity> m = category1688MappingRepository
@@ -3198,18 +3195,17 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                 return m.get().getCategory();
             }
         }
-        throw new BusinessException(
-                "No se pudo resolver la categoría: indica categorySlug o un category1688Id/Name con mapeo definido");
+        throw new BusinessException(CatalogErrorCode.CATEGORY_NOT_RESOLVED);
     }
 
     @Override
     @Transactional
     public UUID upsertCategory1688Mapping(String external1688Id, String external1688Name, UUID categoryId) {
         if (external1688Id == null || external1688Id.isBlank()) {
-            throw new BusinessException("external1688Id es obligatorio");
+            throw new BusinessException(CatalogErrorCode.FIELD_REQUIRED, "external1688Id");
         }
-        CategoryEntity cat = categoryRepository.findById(categoryId)
-                .orElseThrow(() -> new NotFoundException(CATEGORY_NOT_FOUND + categoryId));
+        CategoryEntity cat = categoryRepository.findById(categoryId).orElseThrow(
+                () -> new NotFoundException(CatalogErrorCode.CATEGORY_NOT_FOUND).because(String.valueOf(categoryId)));
         Optional<Category1688MappingEntity> existing = category1688MappingRepository
                 .findByExternal1688Id(external1688Id.trim());
         Category1688MappingEntity m = existing.orElseGet(Category1688MappingEntity::new);
@@ -3251,10 +3247,10 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     public UUID upsertCategoryAttributeSchema(UUID categoryId, String attrKey, String label, boolean required,
             int position) {
         if (attrKey == null || attrKey.isBlank()) {
-            throw new BusinessException("attrKey es obligatorio");
+            throw new BusinessException(CatalogErrorCode.FIELD_REQUIRED, "attrKey");
         }
-        CategoryEntity cat = categoryRepository.findById(categoryId)
-                .orElseThrow(() -> new NotFoundException(CATEGORY_NOT_FOUND + categoryId));
+        CategoryEntity cat = categoryRepository.findById(categoryId).orElseThrow(
+                () -> new NotFoundException(CatalogErrorCode.CATEGORY_NOT_FOUND).because(String.valueOf(categoryId)));
         Optional<CategoryAttributeSchemaEntity> existing = categoryAttributeSchemaRepository
                 .findByCategory_IdAndAttrKey(categoryId, attrKey.trim());
         CategoryAttributeSchemaEntity s = existing.orElseGet(CategoryAttributeSchemaEntity::new);
@@ -3309,7 +3305,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             return supplierByName(supplierName.trim());
         }
         if (suppliers.isEmpty())
-            throw new BusinessException("No hay proveedores; crea uno antes de importar productos");
+            throw new BusinessException(CatalogErrorCode.NO_SUPPLIERS_YET);
         return suppliers.get(0).getId();
     }
 

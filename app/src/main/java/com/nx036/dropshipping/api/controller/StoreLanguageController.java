@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.api.dto.out.StoreLanguageDtoOut;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.infrastructure.persistence.entity.StoreLanguageEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.StoreLanguageRepository;
@@ -48,7 +49,7 @@ public class StoreLanguageController {
     public ResponseEntity<StoreLanguageDtoOut> upsert(@RequestBody Map<String, Object> body) {
         String code = body.get("code") != null ? body.get("code").toString().trim().toLowerCase() : null;
         if (code == null || code.isEmpty()) {
-            throw new BusinessException("code es obligatorio");
+            throw new BusinessException(CatalogErrorCode.FIELD_REQUIRED, "code");
         }
         StoreLanguageEntity e = repository.findByCodeIgnoreCase(code).orElseGet(StoreLanguageEntity::new);
         e.setCode(code);

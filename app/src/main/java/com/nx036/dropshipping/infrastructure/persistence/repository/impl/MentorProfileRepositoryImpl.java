@@ -3,6 +3,8 @@ package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.MentorProfile;
 import com.nx036.dropshipping.domain.repository.MentorProfileRepository;
+import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.MentorProfileEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.MentorProfileEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.MentorProfileJpaRepositoryAdapter;
@@ -66,7 +68,7 @@ public class MentorProfileRepositoryImpl implements MentorProfileRepository {
     private MentorProfileEntity resolveEntity(MentorProfile model) {
         if (model.getId() != null) {
             return mentorProfileJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("Mentor"));
+                    .orElseThrow(() -> new NotFoundException(ExtrasErrorCode.MENTOR_NOT_FOUND));
         }
         return new MentorProfileEntity();
     }
@@ -76,7 +78,8 @@ public class MentorProfileRepositoryImpl implements MentorProfileRepository {
         // Campos escalares vía MapStruct; la relación user se resuelve abajo (condicional, requiere lookup).
         mentorProfileEntityMapper.updateEntity(entity, model);
         if (model.getUserId() != null) {
-            entity.setUser(userRepository.findById(model.getUserId()).orElseThrow(() -> new NotFoundException("User")));
+            entity.setUser(userRepository.findById(model.getUserId())
+                    .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND)));
         }
     }
 }

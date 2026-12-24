@@ -7,6 +7,7 @@ import com.nx036.dropshipping.application.service.SubscriptionNotificationServic
 import com.nx036.dropshipping.application.usecase.CustomerSubscriptionUseCase;
 import com.nx036.dropshipping.application.usecase.SubscriptionPlanUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.domain.enums.InvoiceLabel;
@@ -16,12 +17,15 @@ import com.nx036.dropshipping.domain.model.CustomerSubscription;
 import com.nx036.dropshipping.domain.model.SubscribeResult;
 import com.nx036.dropshipping.domain.model.SubscriptionPlan;
 import com.nx036.dropshipping.domain.repository.CustomerSubscriptionRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.integration.stripe.StripeService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SubscriptionPlanEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SubscriptionPlanRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
 import com.stripe.exception.StripeException;
 import com.stripe.model.Customer;
 import com.stripe.model.PaymentMethod;
@@ -120,7 +124,7 @@ public class CustomerSubscriptionUseCaseImpl implements CustomerSubscriptionUseC
     private CustomerSubscription requireById(UUID id) {
         CustomerSubscription model = customerSubscriptionRepository.getById(id);
         if (Objects.isNull(model)) {
-            throw new NotFoundException("Subscription not found: " + id);
+            throw new NotFoundException(PartnerErrorCode.SUBSCRIPTION_NOT_FOUND).because(String.valueOf(id));
         }
         return model;
     }
@@ -243,8 +247,7 @@ public class CustomerSubscriptionUseCaseImpl implements CustomerSubscriptionUseC
         boolean hadFree = customerSubscriptionRepository.findByUserId(userId).stream()
                 .anyMatch(s -> "FREE".equalsIgnoreCase(s.getPlanCode()));
         if (user.isFreeTrialUsed() || hadFree) {
-            throw new BusinessException("FREE_TRIAL_ALREADY_USED",
-                    "Ya has utilizado tu prueba gratis de 15 días. Elige un plan de pago.");
+            throw new BusinessException(ErrorCode.FREE_TRIAL_ALREADY_USED);
         }
         Instant trialEnd = now.plus(FREE_TRIAL_DAYS, ChronoUnit.DAYS);
         CustomerSubscription model = CustomerSubscription.builder().userId(userId).planId(plan.getId())
@@ -368,7 +371,8 @@ public class CustomerSubscriptionUseCaseImpl implements CustomerSubscriptionUseC
 
     /** Resolves the managed plan entity by its unique code, failing if it does not exist. */
     private SubscriptionPlanEntity getPlanEntityByCode(String code) {
-        return planRepository.findByCode(code).orElseThrow(() -> new NotFoundException("Plan not found: " + code));
+        return planRepository.findByCode(code).orElseThrow(
+                () -> new NotFoundException(PartnerErrorCode.PLAN_NOT_FOUND).because(String.valueOf(code)));
     }
 
     // =============================================================================================
@@ -425,12 +429,13 @@ public class CustomerSubscriptionUseCaseImpl implements CustomerSubscriptionUseC
 
     private void requireStripe() {
         if (!stripeService.isEnabled()) {
-            throw new BusinessException("Los pagos con tarjeta no están activos en este entorno.");
+            throw new BusinessException(OrderErrorCode.CARD_PAYMENTS_DISABLED);
         }
     }
 
     private UserEntity loadUser(UUID userId) {
-        return userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User not found: " + userId));
+        return userRepository.findById(userId).orElseThrow(
+                () -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND).because(String.valueOf(userId)));
     }
 
     /** Devuelve el customerId de Stripe del usuario; lo crea y persiste de forma perezosa si no lo tiene. */
@@ -450,7 +455,7 @@ public class CustomerSubscriptionUseCaseImpl implements CustomerSubscriptionUseC
     private void assertCardBelongsToCustomer(String customerId, String paymentMethodId) throws StripeException {
         boolean owned = stripeService.listCards(customerId).stream().anyMatch(pm -> pm.getId().equals(paymentMethodId));
         if (!owned) {
-            throw new NotFoundException("Tarjeta no encontrada para el usuario");
+            throw new NotFoundException(OrderErrorCode.CARD_NOT_FOUND);
         }
     }
 
@@ -482,15 +487,13 @@ public class CustomerSubscriptionUseCaseImpl implements CustomerSubscriptionUseC
         // El país del perfil es obligatorio para contratar un plan de pago (se usa para el IVA de la factura).
         UserEntity user = loadUser(userId);
         if (user.getCountry() == null || user.getCountry().isBlank()) {
-            throw new BusinessException("PLAN_COUNTRY_REQUIRED",
-                    "Selecciona un país en tu perfil antes de contratar un plan.");
+            throw new BusinessException(ErrorCode.PLAN_COUNTRY_REQUIRED);
         }
 
         String customerId = resolveStripeCustomerId(userId);
         String defaultPm = stripeService.defaultOrFirstCardId(customerId);
         if (defaultPm == null || defaultPm.isBlank()) {
-            throw new BusinessException("PLAN_CARD_REQUIRED",
-                    "Añade una tarjeta en tu perfil antes de contratar un plan.");
+            throw new BusinessException(ErrorCode.PLAN_CARD_REQUIRED);
         }
         // Fija la tarjeta como predeterminada del customer (idempotente) para futuras renovaciones/UI.
         stripeService.setDefaultPaymentMethod(customerId, defaultPm);
@@ -763,7 +766,7 @@ public class CustomerSubscriptionUseCaseImpl implements CustomerSubscriptionUseC
     public void cancelMySubscription(UUID userId) throws StripeException {
         CustomerSubscription sub = latestNonCanceled(userId);
         if (sub == null) {
-            throw new NotFoundException("No tienes una suscripción activa");
+            throw new NotFoundException(PartnerErrorCode.SUBSCRIPTION_NOT_ACTIVE);
         }
         // La cancelación PREVALECE sobre una bajada de plan programada: si se cancela toda la suscripción,
         // ya no hay plan al que bajar. Se limpia el cambio pendiente para no mostrar "se cancela" + "bajarás
@@ -800,11 +803,12 @@ public class CustomerSubscriptionUseCaseImpl implements CustomerSubscriptionUseC
         requireStripe();
         String customerId = loadUser(userId).getStripeCustomerId();
         if (customerId == null || customerId.isBlank()) {
-            throw new NotFoundException("Invoice");
+            throw new NotFoundException(PartnerErrorCode.INVOICE_NOT_FOUND);
         }
         // Propiedad: solo facturas del propio Customer del usuario (se busca por número entre las suyas).
         StripeService.InvoiceInfo inv = stripeService.listInvoices(customerId, 50).stream()
-                .filter(i -> number.equals(i.number())).findFirst().orElseThrow(() -> new NotFoundException("Invoice"));
+                .filter(i -> number.equals(i.number())).findFirst()
+                .orElseThrow(() -> new NotFoundException(PartnerErrorCode.INVOICE_NOT_FOUND));
         boolean paid = "paid".equalsIgnoreCase(inv.status());
         String line = localizedPlanLine(userId, inv, locale);
         InvoiceService.PlanInvoiceData data = new InvoiceService.PlanInvoiceData(inv.number(), inv.currency(),

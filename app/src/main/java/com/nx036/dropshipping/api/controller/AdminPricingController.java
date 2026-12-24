@@ -8,6 +8,7 @@ import com.nx036.dropshipping.application.usecase.PriceRuleUseCase;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.ErrorMessages;
 import com.nx036.dropshipping.domain.model.PriceRule;
+import com.nx036.dropshipping.pricing.domain.enums.PricingErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -101,7 +102,7 @@ public class AdminPricingController implements AdminPricingApi {
      */
     private ResponseEntity<Map<String, Object>> bulkApply(List<UUID> ids, Consumer<UUID> action) {
         if (ids == null || ids.isEmpty()) {
-            throw new ArgumentException("Selecciona al menos un elemento.");
+            throw new ArgumentException(PricingErrorCode.SELECTION_REQUIRED);
         }
         int succeeded = 0;
         List<String> errors = new ArrayList<>();

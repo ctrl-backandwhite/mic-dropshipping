@@ -3,11 +3,13 @@ package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.SupportTicket;
 import com.nx036.dropshipping.domain.repository.SupportTicketRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SupportTicketEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.SupportTicketEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SupportTicketJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.messaging.domain.enums.MessagingErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
@@ -80,7 +82,7 @@ public class SupportTicketRepositoryImpl implements SupportTicketRepository {
     private SupportTicketEntity resolveEntity(SupportTicket model) {
         if (model.getId() != null) {
             return supportTicketJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("Ticket"));
+                    .orElseThrow(() -> new NotFoundException(MessagingErrorCode.TICKET_NOT_FOUND));
         }
         return new SupportTicketEntity();
     }
@@ -92,7 +94,8 @@ public class SupportTicketRepositoryImpl implements SupportTicketRepository {
         supportTicketEntityMapper.updateEntity(entity, model);
 
         if (entity.getUser() == null) {
-            entity.setUser(userRepository.findById(model.getUserId()).orElseThrow(() -> new NotFoundException("User")));
+            entity.setUser(userRepository.findById(model.getUserId())
+                    .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND)));
         }
         // Mirror the legacy "best-effort" order lookup: a missing order id silently clears it.
         entity.setOrder(model.getOrderId() == null ? null : orderRepository.findById(model.getOrderId()).orElse(null));

@@ -1,7 +1,13 @@
 package com.nx036.dropshipping.common.api.exception;
 
+import com.nx036.dropshipping.common.domain.enums.ConstraintMessage;
+import com.nx036.dropshipping.common.domain.enums.DatabaseMessage;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Convierte cualquier excepción en un mensaje claro y accionable para un usuario no técnico,
@@ -29,7 +35,7 @@ public final class ErrorMessages {
     }
 
     /**
-     * Mensaje humano para la excepción (o su causa raíz). Nunca devuelve SQL crudo.
+     * Mensaje humano para la excepción (o su causa raíz), en el idioma de la petición. Nunca devuelve SQL crudo.
      *
      * <p>El ORDEN de los pasos es la parte que importa: el mensaje de negocio gana siempre porque ya está
      * redactado para el usuario; después la constraint con nombre propio, que es la traducción más
@@ -37,87 +43,61 @@ public final class ErrorMessages {
      * neutro. Invertirlo daría el mensaje vago cuando existe el concreto.
      */
     public static String humanize(Throwable t) {
-        if (t == null) {
-            return "No se pudo completar la operación.";
-        }
-        String business = businessMessage(t);
-        if (business != null) {
-            return business;
-        }
-        String raw = rootMessage(t);
-        if (raw == null || raw.isBlank()) {
-            return "No se pudo completar la operación por un error inesperado.";
-        }
-        String mapped = mappedConstraintMessage(raw);
-        if (mapped != null) {
-            return mapped;
-        }
-        String pattern = postgresPatternMessage(raw);
-        if (pattern != null) {
-            return pattern;
-        }
-        return "No se pudo guardar por un conflicto de datos. Revisa los valores e inténtalo de nuevo.";
-    }
-
-    /** Primer mensaje de negocio de la cadena de causas (validaciones ya redactadas), o null si no hay. */
-    private static String businessMessage(Throwable t) {
+        String lang = LocaleHolder.get();
         for (Throwable c = t; c != null; c = c.getCause()) {
-            if (c instanceof BaseException be && be.getMessage() != null && !be.getMessage().isBlank()) {
-                return be.getMessage();
+            if (c instanceof BaseException business) {
+                return business.localizedText(lang);
             }
         }
-        return null;
+        return t == null ? DatabaseMessage.OPERATION_FAILED.of(lang) : databaseText(rootMessage(t), lang);
     }
 
-    /** Violación de unique/check cuyo nombre de constraint tenemos traducido, o null si no la reconocemos. */
-    private static String mappedConstraintMessage(String raw) {
+    private static String databaseText(String raw, String lang) {
+        if (raw == null || raw.isBlank()) {
+            return DatabaseMessage.UNEXPECTED_FAILURE.of(lang);
+        }
         String constraint = firstGroup(CONSTRAINT, raw);
-        return constraint != null ? ConstraintMessage.forConstraint(constraint) : null;
+        return Stream.of(ConstraintMessage.values()).filter(c -> c.constraint().equalsIgnoreCase(constraint))
+                .findFirst().map(c -> c.of(lang)).orElseGet(() -> postgresPatternMessage(raw, lang));
     }
 
-    /** Patrones genéricos de PostgreSQL traducidos a lenguaje llano. Null si ninguno encaja. */
-    private static String postgresPatternMessage(String raw) {
-        String low = raw.toLowerCase();
+    /** Patrones genéricos de PostgreSQL contados en lenguaje llano. */
+    private static String postgresPatternMessage(String raw, String lang) {
+        String low = raw.toLowerCase(Locale.ROOT);
         if (low.contains("duplicate key") || low.contains("ya existe") || low.contains("already exists")) {
-            return duplicateMessage(raw);
+            // Si PostgreSQL detalla la clave y el valor, se dicen: así se sabe cuál cambiar.
+            Matcher m = DUP_DETAIL.matcher(raw);
+            return m.find()
+                    ? DatabaseMessage.DUPLICATE_KEY.of(lang, m.group(1), m.group(2))
+                    : DatabaseMessage.DUPLICATE.of(lang);
         }
         if (low.contains("not-null") || low.contains("null value in column")) {
-            String col = firstGroup(COLUMN, raw);
-            return col != null
-                    ? "Falta un valor obligatorio en el campo '" + col + "'."
-                    : "Falta un valor obligatorio.";
+            return withData(firstGroup(COLUMN, raw), DatabaseMessage.REQUIRED_FIELD, DatabaseMessage.REQUIRED_VALUE,
+                    lang);
         }
         if (low.contains("value too long")) {
-            String len = firstGroup(VARCHAR_LEN, raw);
-            return len != null
-                    ? "Un texto supera el largo máximo permitido (" + len + " caracteres). Acórtalo."
-                    : "Un texto supera el largo máximo permitido. Acórtalo.";
+            return withData(firstGroup(VARCHAR_LEN, raw), DatabaseMessage.TEXT_TOO_LONG_LIMIT,
+                    DatabaseMessage.TEXT_TOO_LONG, lang);
         }
         if (low.contains("foreign key")) {
-            return "Se hace referencia a un registro que no existe (categoría, proveedor o relación inválida).";
+            return DatabaseMessage.MISSING_REFERENCE.of(lang);
         }
         if (low.contains("check constraint")) {
-            return "Un valor no cumple una regla de validación. Revisa los campos del registro.";
+            return DatabaseMessage.RULE_NOT_MET.of(lang);
         }
         if (low.contains("invalid input syntax") || low.contains("invalid input value")
                 || low.contains("could not parse") || low.contains("numberformat")) {
-            return "Un valor tiene un formato inválido (número, fecha o identificador mal formado).";
+            return DatabaseMessage.INVALID_FORMAT.of(lang);
         }
         if (low.contains("could not execute batch") || low.contains("batch entry")) {
-            // Lote masivo: el detalle real suele estar en una causa con la constraint, ya cubierta antes;
-            // si llegamos aquí sin constraint reconocida, mensaje neutro.
-            return "No se pudo guardar el registro por un conflicto de datos. Revisa los valores duplicados u obligatorios.";
+            // Lote masivo: el detalle real suele estar en una causa con la constraint, ya cubierta antes.
+            return DatabaseMessage.RECORD_CONFLICT.of(lang);
         }
-        return null;
+        return DatabaseMessage.DATA_CONFLICT.of(lang);
     }
 
-    /** Duplicado: si PostgreSQL detalla la clave y el valor, se los damos al usuario para que sepa cuál cambiar. */
-    private static String duplicateMessage(String raw) {
-        Matcher m = DUP_DETAIL.matcher(raw);
-        if (m.find()) {
-            return "Ya existe un registro con " + m.group(1) + " = " + m.group(2) + ". Ese valor debe ser único.";
-        }
-        return "Ya existe un registro con esos datos (valor duplicado). Revisa los campos que deben ser únicos.";
+    private static String withData(String data, DatabaseMessage detailed, DatabaseMessage plain, String lang) {
+        return data == null ? plain.of(lang) : detailed.of(lang, data);
     }
 
     /** Mensaje de la causa más profunda. */

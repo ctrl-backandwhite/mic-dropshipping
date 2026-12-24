@@ -2,6 +2,7 @@ package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
+import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AppReleaseEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AppReleaseRepository;
 import lombok.RequiredArgsConstructor;
@@ -35,7 +36,7 @@ public class AppVersionService {
     public AppVersion get(String platform) {
         String clave = normaliza(platform);
         return releases.findById(clave == null ? "" : clave).map(AppVersionService::vista)
-                .orElseThrow(() -> new NotFoundException("AppRelease"));
+                .orElseThrow(() -> new NotFoundException(ExtrasErrorCode.APP_RELEASE_NOT_FOUND));
     }
 
     /**
@@ -46,16 +47,16 @@ public class AppVersionService {
     public AppVersion update(String platform, Integer latest, Integer min, String storeUrl, String updatedBy) {
         String clave = normaliza(platform);
         if (clave == null || !PLATFORMS.contains(clave)) {
-            throw new ArgumentException("La plataforma debe ser android o ios");
+            throw new ArgumentException(ExtrasErrorCode.APP_PLATFORM_INVALID);
         }
         if (latest == null || min == null || latest < 0 || min < 0) {
-            throw new ArgumentException("Las versiones deben ser números enteros mayores o iguales a 0");
+            throw new ArgumentException(ExtrasErrorCode.APP_VERSION_NOT_INTEGER);
         }
         if (min > latest) {
-            throw new ArgumentException("La versión mínima no puede ser mayor que la última");
+            throw new ArgumentException(ExtrasErrorCode.APP_MINIMUM_ABOVE_LATEST);
         }
         if (!esHttps(storeUrl)) {
-            throw new ArgumentException("La URL de la tienda debe ser https");
+            throw new ArgumentException(ExtrasErrorCode.APP_STORE_URL_NOT_HTTPS);
         }
         AppReleaseEntity fila = releases.findById(clave)
                 .orElseGet(() -> AppReleaseEntity.builder().platform(clave).build());

@@ -2,6 +2,7 @@ package com.nx036.dropshipping.api.controller;
 
 import com.github.slugify.Slugify;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
+import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AcademyCourseEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AcademyCourseJpaRepositoryAdapter;
 import lombok.RequiredArgsConstructor;
@@ -60,7 +61,8 @@ public class AdminAcademyController {
     @PutMapping("/{id}")
     @Transactional
     public ResponseEntity<Map<String, Object>> update(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
-        AcademyCourseEntity e = repository.findById(id).orElseThrow(() -> new NotFoundException("Course not found"));
+        AcademyCourseEntity e = repository.findById(id)
+                .orElseThrow(() -> new NotFoundException(ExtrasErrorCode.COURSE_NOT_FOUND));
         apply(e, body, false);
         return ResponseEntity.ok(toMap(repository.save(e)));
     }

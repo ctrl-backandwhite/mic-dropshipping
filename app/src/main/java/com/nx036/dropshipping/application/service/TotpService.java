@@ -3,8 +3,10 @@ package com.nx036.dropshipping.application.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.infrastructure.security.crypto.TokenCryptoService;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.TotpSecretEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.TotpSecretRepository;
@@ -89,10 +91,11 @@ public class TotpService {
     @Transactional(noRollbackFor = BusinessException.class)
     public SetupResult setup(UUID userId, String password, UUID device) {
         reauthentication.requirePasswordOrRecentSession(userId, password, device);
-        UserEntity user = userRepo.findById(userId).orElseThrow(() -> new NotFoundException("User"));
+        UserEntity user = userRepo.findById(userId)
+                .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
         TotpSecretEntity existing = repo.findById(userId).orElse(null);
         if (existing != null && existing.isEnabled()) {
-            throw new BusinessException("2FA is already enabled. Disable it first to re-setup.");
+            throw new BusinessException(IdentityErrorCode.TWO_FACTOR_ALREADY_ENABLED);
         }
         byte[] raw = new byte[SECRET_BYTES];
         rng.nextBytes(raw);
@@ -115,12 +118,13 @@ public class TotpService {
     @Transactional(noRollbackFor = BusinessException.class)
     public EnableResult verifyAndEnable(UUID userId, String otp, String password, UUID device) {
         reauthentication.requirePasswordOrRecentSession(userId, password, device);
-        TotpSecretEntity rec = repo.findById(userId).orElseThrow(() -> new NotFoundException("2FA not initialized"));
+        TotpSecretEntity rec = repo.findById(userId)
+                .orElseThrow(() -> new NotFoundException(IdentityErrorCode.TWO_FACTOR_NOT_STARTED));
         if (rec.isEnabled())
-            throw new BusinessException("2FA already enabled");
+            throw new BusinessException(IdentityErrorCode.TWO_FACTOR_ALREADY_ENABLED);
         String secret = crypto.decrypt(rec.getSecretEnc());
         if (!verifyAtTime(secret, otp, System.currentTimeMillis() / 1000)) {
-            throw new BusinessException("Invalid OTP");
+            throw new BusinessException(ErrorCode.INVALID_OTP);
         }
         // Generar backup codes y guardar hashes
         List<String> codes = new ArrayList<>();
@@ -208,9 +212,10 @@ public class TotpService {
     public List<String> regenerateBackupCodes(UUID userId, String password, String otp) {
         // verifyOtp se llama dentro de esta misma transacción: también impide repetir el código.
         reauthentication.exigeContrasenaUOtp(userId, password, otp, () -> verifyOtp(userId, otp));
-        TotpSecretEntity rec = repo.findById(userId).orElseThrow(() -> new NotFoundException("2FA not enabled"));
+        TotpSecretEntity rec = repo.findById(userId)
+                .orElseThrow(() -> new NotFoundException(IdentityErrorCode.TWO_FACTOR_NOT_ENABLED));
         if (!rec.isEnabled())
-            throw new BusinessException("Enable 2FA first");
+            throw new BusinessException(IdentityErrorCode.TWO_FACTOR_NOT_ENABLED);
         List<String> codes = new ArrayList<>();
         List<String> hashes = new ArrayList<>();
         for (int i = 0; i < BACKUP_COUNT; i++) {

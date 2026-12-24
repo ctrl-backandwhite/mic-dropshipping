@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.usecase.impl.CurrencyRateUseCaseImpl;
+import com.nx036.dropshipping.currency.domain.enums.CurrencyMessage;
 import com.nx036.dropshipping.domain.model.CurrencyRate;
 import com.nx036.dropshipping.domain.model.CurrencySyncResult;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyLayerAdapter;
@@ -69,7 +70,7 @@ class CurrencyRateUseCaseImplTest {
         CurrencySyncResult result = useCase.sync();
 
         assertThat(result.getUpdated()).isZero();
-        assertThat(result.getMessage()).isEqualTo("No provider key set or provider returned empty payload.");
+        assertThat(result.getMessage()).isEqualTo(CurrencyMessage.RATES_NOT_RECEIVED.of("es"));
     }
 
     @Test
@@ -80,7 +81,7 @@ class CurrencyRateUseCaseImplTest {
         CurrencySyncResult result = useCase.sync();
 
         assertThat(result.getUpdated()).isEqualTo(2);
-        assertThat(result.getMessage()).isEqualTo("Rates updated from provider.");
+        assertThat(result.getMessage()).isEqualTo(CurrencyMessage.RATES_UPDATED.of("es"));
         verify(currencyRateService).applyBulkSync(rates);
     }
 }

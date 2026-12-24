@@ -3,6 +3,7 @@ package com.nx036.dropshipping.application.service;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.application.service.RequestClient;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.enums.PromotionScope;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
@@ -13,6 +14,7 @@ import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepo
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionRedemptionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionTargetRepository;
+import com.nx036.dropshipping.pricing.domain.enums.CouponMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -138,39 +140,42 @@ public class PromotionService {
     public CouponCheck checkCoupon(String code, UUID userId, int subtotalCents) {
         Optional<PromotionEntity> found = promotionRepository.findByCodeIgnoreCase(code == null ? "" : code.trim());
         if (found.isEmpty()) {
-            return new CouponCheck(false, "Ese código no existe", null);
+            return rejected(CouponMessage.COUPON_NOT_FOUND, null);
         }
         PromotionEntity p = found.get();
         Instant now = Instant.now();
         if (!p.isActive()) {
-            return new CouponCheck(false, "Ese cupón ya no está disponible", p);
+            return rejected(CouponMessage.COUPON_UNAVAILABLE, p);
         }
         if (p.getStartsAt() != null && now.isBefore(p.getStartsAt())) {
-            return new CouponCheck(false, "Ese cupón todavía no ha empezado", p);
+            return rejected(CouponMessage.COUPON_NOT_STARTED, p);
         }
         if (p.getEndsAt() != null && !now.isBefore(p.getEndsAt())) {
-            return new CouponCheck(false, "Ese cupón ha caducado", p);
+            return rejected(CouponMessage.COUPON_EXPIRED, p);
         }
         if (p.getMaxUses() != null && p.getUsedCount() >= p.getMaxUses()) {
-            return new CouponCheck(false, "Ese cupón se ha agotado", p);
+            return rejected(CouponMessage.COUPON_EXHAUSTED, p);
         }
         // Cupón nominativo: comprobarlo evita que se comparta y lo canjee cualquiera.
         if (!p.getAudience().alcanza(RequestClient.esApp())) {
-            return new CouponCheck(false,
-                    RequestClient.esApp() ? "Este cupón no es válido en la app" : "Este cupón no es válido en la web",
+            return rejected(RequestClient.esApp() ? CouponMessage.COUPON_NOT_FOR_APP : CouponMessage.COUPON_NOT_FOR_WEB,
                     p);
         }
         if (p.getUserId() != null && !p.getUserId().equals(userId)) {
-            return new CouponCheck(false, "Ese cupón no está disponible para tu cuenta", p);
+            return rejected(CouponMessage.COUPON_NOT_FOR_ACCOUNT, p);
         }
         if (exhaustedForUser(p, userId)) {
-            return new CouponCheck(false, "Ya has usado ese cupón", p);
+            return rejected(CouponMessage.COUPON_ALREADY_USED, p);
         }
         if (p.getMinOrderCents() != null && subtotalCents < p.getMinOrderCents()) {
             BigDecimal min = BigDecimal.valueOf(p.getMinOrderCents()).movePointLeft(2);
-            return new CouponCheck(false, "Ese cupón necesita un pedido mínimo de " + min, p);
+            return rejected(CouponMessage.COUPON_MINIMUM_ORDER, p, min);
         }
         return new CouponCheck(true, null, p);
+    }
+
+    private static CouponCheck rejected(CouponMessage reason, PromotionEntity promotion, Object... params) {
+        return new CouponCheck(false, reason.of(LocaleHolder.get(), params), promotion);
     }
 
     private boolean exhaustedForUser(PromotionEntity p, UUID userId) {
@@ -194,8 +199,8 @@ public class PromotionService {
             // leer el contador, sumar y guardar dejaba que varios pedidos a la vez gastaran un cupón de un solo
             // uso. Con la fila bloqueada, el recuento por persona ya ve los canjes de los demás.
             if (promotionRepository.reserveUse(promotionId, Instant.now()) == 0 || exhaustedForUser(p, userId)) {
-                throw new BusinessException(ErrorCode.COUPON_JUST_EXHAUSTED.name(),
-                        "Coupon " + promotionId + " exhausted");
+                throw new BusinessException(ErrorCode.COUPON_JUST_EXHAUSTED)
+                        .because("Coupon " + promotionId + " exhausted");
             }
             if (userId != null) {
                 redemptionRepository.save(PromotionRedemptionEntity.builder().promotionId(promotionId).userId(userId)

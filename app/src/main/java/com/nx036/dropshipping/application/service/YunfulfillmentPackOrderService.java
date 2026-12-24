@@ -12,6 +12,7 @@ import com.nx036.dropshipping.domain.enums.SupplierPurchaseStatus;
 import com.nx036.dropshipping.domain.enums.WarehouseStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
+import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentErrorCode;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentSyncScheduler;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseOrderStatus;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseUnreachableException;
@@ -399,18 +400,18 @@ public class YunfulfillmentPackOrderService {
         requireEnabled();
         List<PackOrderRegistrationEntity> groups = repository.findByOrderIdOrderByDispatchGroupAsc(orderId);
         PackOrderRegistrationEntity representative = representative(groups)
-                .orElseThrow(() -> new BusinessException(ErrorCode.PACK_ORDER_NOT_PENDING.name(),
-                        "El pedido no está pendiente de enviar"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.PACK_ORDER_NOT_PENDING)
+                        .because("El pedido no está pendiente de enviar"));
         List<PackOrderRegistrationEntity> toSend = groups.stream().filter(r -> SENDABLE.contains(r.getStatus()))
                 .toList();
         if (toSend.isEmpty()) {
             switch (representative.getStatus()) {
-                case DRAFT, REGISTERED -> throw new BusinessException(ErrorCode.PACK_ORDER_ALREADY_REGISTERED.name(),
-                        "El pedido ya tiene la orden " + representative.getOrderCode());
-                case SUBMITTING, UNCERTAIN -> throw new BusinessException(ErrorCode.PACK_ORDER_IN_PROGRESS.name(),
-                        "Hay una llamada al almacén en curso o por aclarar");
-                default -> throw new BusinessException(ErrorCode.PACK_ORDER_NOT_PENDING.name(),
-                        "El pedido está cancelado: bórralo para que se vuelva a detectar");
+                case DRAFT, REGISTERED -> throw new BusinessException(ErrorCode.PACK_ORDER_ALREADY_REGISTERED)
+                        .because("El pedido ya tiene la orden " + representative.getOrderCode());
+                case SUBMITTING, UNCERTAIN -> throw new BusinessException(ErrorCode.PACK_ORDER_IN_PROGRESS)
+                        .because("Hay una llamada al almacén en curso o por aclarar");
+                default -> throw new BusinessException(ErrorCode.PACK_ORDER_NOT_PENDING)
+                        .because("El pedido está cancelado: bórralo para que se vuelva a detectar");
             }
         }
         List<SupplierPurchaseEntity> purchases = purchaseService.forOrder(orderId);
@@ -420,7 +421,7 @@ public class YunfulfillmentPackOrderService {
             for (SupplierPurchaseEntity p : purchases) {
                 if (p.getStatus() != SupplierPurchaseStatus.CANCELLED && belongsToGroup(p, ofGroup)
                         && (p.getPackOrderNo() != null || p.getExportedAt() != null)) {
-                    throw new BusinessException(ErrorCode.PACK_ORDER_ALREADY_REGISTERED.name(),
+                    throw new BusinessException(ErrorCode.PACK_ORDER_ALREADY_REGISTERED).because(
                             "La compra " + p.getId() + " ya tiene orden de re-empaquetado o se volcó a un .xls");
                 }
             }
@@ -430,14 +431,13 @@ public class YunfulfillmentPackOrderService {
                 .forEach(o -> o.groups().forEach(g -> readyByGroup.put(g.group(), g)));
         for (PackOrderRegistrationEntity reg : toSend) {
             if (!readyByGroup.containsKey(reg.getDispatchGroup())) {
-                throw new BusinessException(ErrorCode.PACK_ORDER_NOT_READY.name(),
-                        "El pedido no está listo para el almacén", notReadyReasons(orderId));
+                throw new BusinessException(ErrorCode.PACK_ORDER_NOT_READY).withDetail(notReadyReasons(orderId));
             }
         }
         for (PackOrderRegistrationEntity reg : toSend) {
             if (repository.claim(reg.getId(), SENDABLE, Instant.now()) != 1) {
-                throw new BusinessException(ErrorCode.PACK_ORDER_IN_PROGRESS.name(),
-                        "Otra llamada se ha adelantado con este pedido");
+                throw new BusinessException(ErrorCode.PACK_ORDER_IN_PROGRESS)
+                        .because("Otra llamada se ha adelantado con este pedido");
             }
             submit(repository.findById(reg.getId()).orElseThrow(), readyByGroup.get(reg.getDispatchGroup()));
         }
@@ -452,25 +452,24 @@ public class YunfulfillmentPackOrderService {
     public PackOrderRegistrationEntity cancel(UUID orderId, String reason) {
         String clean = reason == null ? "" : reason.trim();
         if (clean.length() < REASON_MIN || clean.length() > REASON_MAX) {
-            throw new BusinessException(
-                    "El motivo debe tener entre " + REASON_MIN + " y " + REASON_MAX + " caracteres");
+            throw new BusinessException(FulfillmentErrorCode.CANCEL_REASON_LENGTH, REASON_MIN, REASON_MAX);
         }
         List<PackOrderRegistrationEntity> groups = repository.findByOrderIdOrderByDispatchGroupAsc(orderId);
         if (groups.isEmpty()) {
-            throw new NotFoundException("Este pedido no tiene registro en Yunfulfillment");
+            throw new NotFoundException(FulfillmentErrorCode.PACK_ORDER_NOT_FOUND);
         }
         // Antes de tocar nada: con una llamada en curso en cualquier grupo no se cancela ninguno.
         for (PackOrderRegistrationEntity reg : groups) {
             if (reg.getStatus() == PackOrderRegistrationStatus.SUBMITTING
                     || reg.getStatus() == PackOrderRegistrationStatus.UNCERTAIN) {
-                throw new BusinessException(ErrorCode.PACK_ORDER_IN_PROGRESS.name(),
-                        "Hay una llamada al almacén en curso o por aclarar");
+                throw new BusinessException(ErrorCode.PACK_ORDER_IN_PROGRESS)
+                        .because("Hay una llamada al almacén en curso o por aclarar");
             }
         }
         List<PackOrderRegistrationEntity> live = groups.stream()
                 .filter(r -> r.getStatus() != PackOrderRegistrationStatus.CANCELLED).toList();
         if (live.isEmpty()) {
-            throw new BusinessException(ErrorCode.PACK_ORDER_NOT_PENDING.name(), "El pedido ya está cancelado");
+            throw new BusinessException(ErrorCode.PACK_ORDER_NOT_PENDING).because("El pedido ya está cancelado");
         }
         for (PackOrderRegistrationEntity reg : live) {
             if (reg.getStatus() == PackOrderRegistrationStatus.DRAFT
@@ -493,10 +492,10 @@ public class YunfulfillmentPackOrderService {
         try {
             outcome = client.cancelConsolidationOrder(reg.getOrderCode(), reason);
         } catch (YunFulfillmentException e) {
-            throw new BusinessException(ErrorCode.PACK_ORDER_CANCEL_REJECTED.name(), e.getMessage());
+            throw new BusinessException(ErrorCode.PACK_ORDER_CANCEL_REJECTED).because(e.getMessage());
         }
         if (!outcome.success()) {
-            throw new BusinessException(ErrorCode.PACK_ORDER_CANCEL_REJECTED.name(), outcome.reason());
+            throw new BusinessException(ErrorCode.PACK_ORDER_CANCEL_REJECTED).because(outcome.reason());
         }
         if (reg.getStatus() == PackOrderRegistrationStatus.REGISTERED) {
             purchaseService.clearRegistrationByApi(reg.getOrderId(), domesticOf(reg));
@@ -510,13 +509,13 @@ public class YunfulfillmentPackOrderService {
     public void reset(UUID orderId) {
         List<PackOrderRegistrationEntity> groups = repository.findByOrderIdOrderByDispatchGroupAsc(orderId);
         if (groups.isEmpty()) {
-            throw new NotFoundException("Este pedido no tiene registro en Yunfulfillment");
+            throw new NotFoundException(FulfillmentErrorCode.PACK_ORDER_NOT_FOUND);
         }
         List<PackOrderRegistrationEntity> cancelados = groups.stream()
                 .filter(r -> r.getStatus() == PackOrderRegistrationStatus.CANCELLED).toList();
         if (cancelados.isEmpty()) {
-            throw new BusinessException(ErrorCode.PACK_ORDER_NOT_PENDING.name(),
-                    "Solo se puede borrar un registro cancelado");
+            throw new BusinessException(ErrorCode.PACK_ORDER_NOT_PENDING)
+                    .because("Solo se puede borrar un registro cancelado");
         }
         repository.deleteAll(cancelados);
         log.info("Yunfulfillment: borrado el registro cancelado del pedido {} ({} grupo(s))", orderId,
@@ -645,8 +644,8 @@ public class YunfulfillmentPackOrderService {
 
     private void requireEnabled() {
         if (!enabled) {
-            throw new BusinessException(ErrorCode.PACK_ORDER_API_DISABLED.name(),
-                    "nexadrop.yunfulfillment.enabled está en false");
+            throw new BusinessException(ErrorCode.PACK_ORDER_API_DISABLED)
+                    .because("nexadrop.yunfulfillment.enabled está en false");
         }
     }
 

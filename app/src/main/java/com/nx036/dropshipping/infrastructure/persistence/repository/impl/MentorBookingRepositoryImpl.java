@@ -3,6 +3,8 @@ package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.MentorBooking;
 import com.nx036.dropshipping.domain.repository.MentorBookingRepository;
+import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.MentorBookingEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.MentorBookingEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.MentorBookingJpaRepositoryAdapter;
@@ -69,7 +71,7 @@ public class MentorBookingRepositoryImpl implements MentorBookingRepository {
     private MentorBookingEntity resolveEntity(MentorBooking model) {
         if (model.getId() != null) {
             return mentorBookingJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("Booking"));
+                    .orElseThrow(() -> new NotFoundException(ExtrasErrorCode.MENTOR_BOOKING_NOT_FOUND));
         }
         return new MentorBookingEntity();
     }
@@ -81,11 +83,11 @@ public class MentorBookingRepositoryImpl implements MentorBookingRepository {
         mentorBookingEntityMapper.updateEntity(entity, model);
         if (model.getMentorId() != null) {
             entity.setMentor(mentorProfileJpaRepositoryAdapter.findById(model.getMentorId())
-                    .orElseThrow(() -> new NotFoundException("Mentor")));
+                    .orElseThrow(() -> new NotFoundException(ExtrasErrorCode.MENTOR_NOT_FOUND)));
         }
         if (model.getLearnerId() != null) {
-            entity.setLearner(
-                    userRepository.findById(model.getLearnerId()).orElseThrow(() -> new NotFoundException("User")));
+            entity.setLearner(userRepository.findById(model.getLearnerId())
+                    .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND)));
         }
     }
 }

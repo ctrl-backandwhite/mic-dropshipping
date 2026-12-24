@@ -1,8 +1,10 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.PodDesign;
 import com.nx036.dropshipping.domain.repository.PodDesignRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PodDesignEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.PodDesignEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PodDesignJpaRepositoryAdapter;
@@ -33,9 +35,10 @@ public class PodDesignRepositoryImpl implements PodDesignRepository {
     @Override
     public PodDesign save(PodDesign model) {
         PodDesignEntity entity = podDesignEntityMapper.toEntity(model);
-        entity.setUser(userRepository.findById(model.getUserId()).orElseThrow(() -> new NotFoundException("User")));
-        entity.setProduct(
-                productRepository.findById(model.getProductId()).orElseThrow(() -> new NotFoundException("Product")));
+        entity.setUser(userRepository.findById(model.getUserId())
+                .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND)));
+        entity.setProduct(productRepository.findById(model.getProductId())
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND)));
         PodDesignEntity saved = podDesignJpaRepositoryAdapter.save(entity);
         return podDesignEntityMapper.toDomain(saved);
     }

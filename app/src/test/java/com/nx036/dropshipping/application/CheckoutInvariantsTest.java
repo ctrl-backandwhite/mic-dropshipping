@@ -17,6 +17,7 @@ import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
@@ -39,6 +40,7 @@ import com.nx036.dropshipping.infrastructure.persistence.repository.ProductVaria
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserAddressRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.shipping.domain.enums.ShippingErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -251,7 +253,7 @@ class CheckoutInvariantsTest {
         req.setShippingAddressInline(address("XX"));
 
         assertThatThrownBy(() -> subject.checkout(userId, req, null)).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("No realizamos envíos");
+                .hasFieldOrPropertyWithValue("text", ShippingErrorCode.DESTINATION_NOT_SERVED);
 
         verify(walletUseCase, never()).charge(any(), anyLong(), any(), anyString(), anyString());
     }
@@ -262,7 +264,7 @@ class CheckoutInvariantsTest {
         req.setShippingAddressInline(null);
 
         assertThatThrownBy(() -> subject.checkout(userId, req, null)).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Shipping address");
+                .hasFieldOrPropertyWithValue("text", ErrorCode.SHIPPING_ADDRESS_REQUIRED);
     }
 
     @Test

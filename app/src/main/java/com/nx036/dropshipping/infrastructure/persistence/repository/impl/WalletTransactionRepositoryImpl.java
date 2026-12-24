@@ -8,6 +8,7 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.WalletTransactio
 import com.nx036.dropshipping.infrastructure.persistence.mapper.WalletTransactionEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.WalletJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.WalletTransactionJpaRepositoryAdapter;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
@@ -83,6 +84,6 @@ public class WalletTransactionRepositoryImpl implements WalletTransactionReposit
             return null;
         }
         return walletJpaRepositoryAdapter.findById(walletId)
-                .orElseThrow(() -> new NotFoundException("Wallet not found"));
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.WALLET_NOT_FOUND));
     }
 }

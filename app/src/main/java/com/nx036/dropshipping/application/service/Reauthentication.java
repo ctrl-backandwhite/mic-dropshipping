@@ -4,6 +4,7 @@ import com.nx036.dropshipping.application.usecase.UserUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -63,7 +64,8 @@ public class Reauthentication {
     }
 
     private UserEntity withoutLock(UUID userId) {
-        UserEntity user = users.findById(userId).orElseThrow(() -> new NotFoundException("User"));
+        UserEntity user = users.findById(userId)
+                .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
         if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(Instant.now())) {
             throw error(ErrorCode.ACCOUNT_LOCKED);
         }
@@ -76,6 +78,6 @@ public class Reauthentication {
     }
 
     private static BusinessException error(ErrorCode codigo) {
-        return new BusinessException(codigo.name(), codigo.name());
+        return new BusinessException(codigo);
     }
 }

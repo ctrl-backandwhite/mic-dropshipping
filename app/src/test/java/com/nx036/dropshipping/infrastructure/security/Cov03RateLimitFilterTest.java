@@ -135,7 +135,7 @@ class Cov03RateLimitFilterTest {
 
         assertThat(res.getStatus()).isEqualTo(429);
         assertThat(Integer.parseInt(res.getHeader("Retry-After"))).isPositive();
-        assertThat(res.getContentType()).isEqualTo("application/json");
+        assertThat(res.getContentType()).startsWith("application/json");
         assertThat(res.getContentAsString()).contains("\"code\":\"RATE_LIMITED\"").contains("auth.register");
         assertThat(res.getHeader("RateLimit-Remaining")).isEqualTo("0");
     }

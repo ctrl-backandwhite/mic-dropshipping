@@ -1,6 +1,8 @@
 package com.nx036.dropshipping.application.usecase.impl;
 
 import com.nx036.dropshipping.application.usecase.CurrencyRateUseCase;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.currency.domain.enums.CurrencyMessage;
 import com.nx036.dropshipping.domain.model.CurrencyRate;
 import com.nx036.dropshipping.domain.model.CurrencySyncResult;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyLayerAdapter;
@@ -101,10 +103,11 @@ public class CurrencyRateUseCaseImpl implements CurrencyRateUseCase {
         Map<String, BigDecimal> rates = currencyLayerAdapter.fetchLive();
         if (rates.isEmpty()) {
             return CurrencySyncResult.builder().updated(0)
-                    .message("No provider key set or provider returned empty payload.").build();
+                    .message(CurrencyMessage.RATES_NOT_RECEIVED.of(LocaleHolder.get())).build();
         }
         currencyRateService.applyBulkSync(rates);
-        return CurrencySyncResult.builder().updated(rates.size()).message("Rates updated from provider.").build();
+        return CurrencySyncResult.builder().updated(rates.size())
+                .message(CurrencyMessage.RATES_UPDATED.of(LocaleHolder.get())).build();
     }
 
     @Override

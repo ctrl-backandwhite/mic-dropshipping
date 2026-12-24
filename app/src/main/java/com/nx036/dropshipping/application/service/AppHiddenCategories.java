@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.RequestClient;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
@@ -80,7 +81,7 @@ public class AppHiddenCategories {
     /** 404 si la categoría está oculta para esta petición: no se confirma que existe. */
     public void exigeVisible(UUID categoryId) {
         if (hidden(categoryId)) {
-            throw new NotFoundException("Category");
+            throw new NotFoundException(CatalogErrorCode.CATEGORY_NOT_FOUND);
         }
     }
 

@@ -15,6 +15,7 @@ import com.nx036.dropshipping.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
@@ -292,13 +293,13 @@ class CartEmptiedWhenOrderPaidTest {
         Wallet wallet = new Wallet();
         wallet.setId(UUID.randomUUID());
         when(walletUseCase.getOrCreate(userId)).thenReturn(wallet);
-        doThrow(new BusinessException("Saldo insuficiente")).when(walletUseCase).charge(any(),
+        doThrow(new BusinessException(ErrorCode.WALLET_INSUFFICIENT_BALANCE)).when(walletUseCase).charge(any(),
                 org.mockito.ArgumentMatchers.anyLong(), any(), anyString(), anyString());
 
         try {
             subject.chargeWalletForOrder(orderId, userId, "idem-1");
         } catch (BusinessException expected) {
-            assertThat(expected).hasMessageContaining("Saldo insuficiente");
+            assertThat(expected).hasFieldOrPropertyWithValue("text", ErrorCode.WALLET_INSUFFICIENT_BALANCE);
         }
 
         assertThat(o.getStatus()).isEqualTo(OrderStatus.AWAITING_PAYMENT);

@@ -8,6 +8,7 @@ import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.domain.model.UserAddress;
 import com.nx036.dropshipping.domain.repository.UserAddressRepository;
 import com.nx036.dropshipping.domain.repository.UserRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -103,7 +104,7 @@ public class UserAddressUseCaseImpl implements UserAddressUseCase {
     private UserAddress require(UUID userId, UUID id) {
         UserAddress a = userAddressRepository.getById(id);
         if (Objects.isNull(a) || !a.getUserId().equals(userId)) {
-            throw new NotFoundException("Address not found");
+            throw new NotFoundException(IdentityErrorCode.ADDRESS_NOT_FOUND);
         }
         return a;
     }

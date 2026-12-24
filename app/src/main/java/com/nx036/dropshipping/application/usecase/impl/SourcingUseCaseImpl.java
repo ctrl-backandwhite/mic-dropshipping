@@ -11,6 +11,7 @@ import com.nx036.dropshipping.domain.model.SourcingRequest;
 import com.nx036.dropshipping.domain.repository.SourcingAgentRepository;
 import com.nx036.dropshipping.domain.repository.SourcingQuoteRepository;
 import com.nx036.dropshipping.domain.repository.SourcingRequestRepository;
+import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -70,13 +71,13 @@ public class SourcingUseCaseImpl implements SourcingUseCase {
             default -> 5;
         };
         if (used >= quota)
-            throw new BusinessException("Sourcing quota reached for plan " + plan + " (" + used + "/" + quota + ")");
+            throw new BusinessException(ExtrasErrorCode.SOURCING_QUOTA_REACHED, plan, used, quota);
 
         // DROP-662: validate the field is a real http(s) URL of a supported marketplace and
         // block the request otherwise (the form used to accept any free text).
         String low = url == null ? "" : url.trim().toLowerCase();
         if (!low.startsWith("http://") && !low.startsWith("https://")) {
-            throw new BusinessException("Introduce una URL http(s) válida.");
+            throw new BusinessException(ExtrasErrorCode.SOURCING_URL_INVALID);
         }
         // Detect source from URL.
         String src = null;
@@ -91,7 +92,7 @@ public class SourcingUseCaseImpl implements SourcingUseCase {
         else if (low.contains("amazon."))
             src = SRC_AMAZON;
         if (src == null) {
-            throw new BusinessException("Marketplace no soportado. Usa 1688, Taobao, AliExpress, eBay o Amazon.");
+            throw new BusinessException(ExtrasErrorCode.SOURCING_MARKETPLACE_UNSUPPORTED);
         }
 
         SourcingRequest model = SourcingRequest.builder().userId(userId).sourceUrl(url.trim()).source(src)
@@ -123,7 +124,7 @@ public class SourcingUseCaseImpl implements SourcingUseCase {
         boolean hasApproved = sourcingQuoteRepository.findByRequestIdOrderByPriceUsdCentsAsc(id).stream()
                 .anyMatch(q -> "ACCEPTED".equalsIgnoreCase(q.getStatus()));
         if (hasApproved) {
-            throw new BusinessException("Cannot delete: this sourcing request already has an accepted quote.");
+            throw new BusinessException(ExtrasErrorCode.SOURCING_HAS_ACCEPTED_QUOTE);
         }
         sourcingRequestRepository.delete(id);
     }
@@ -142,13 +143,13 @@ public class SourcingUseCaseImpl implements SourcingUseCase {
     public SourcingQuote submitQuote(UUID id, int priceUsdCents, int etaDays, Integer moq, String notes, UUID asAgent) {
         SourcingRequest r = sourcingRequestRepository.getById(id);
         if (Objects.isNull(r)) {
-            throw new NotFoundException("Sourcing request");
+            throw new NotFoundException(ExtrasErrorCode.SOURCING_REQUEST_NOT_FOUND);
         }
         SourcingAgent agent = null;
         if (asAgent != null) {
             agent = sourcingAgentRepository.getById(asAgent);
             if (Objects.isNull(agent)) {
-                throw new NotFoundException("Agent");
+                throw new NotFoundException(ExtrasErrorCode.SOURCING_AGENT_NOT_FOUND);
             }
         }
         SourcingQuote quote = SourcingQuote.builder().requestId(r.getId()).agent(agent).priceUsdCents(priceUsdCents)
@@ -167,10 +168,10 @@ public class SourcingUseCaseImpl implements SourcingUseCase {
         SourcingRequest r = require(userId, id);
         SourcingQuote q = sourcingQuoteRepository.getById(quoteId);
         if (Objects.isNull(q)) {
-            throw new NotFoundException("Quote");
+            throw new NotFoundException(ExtrasErrorCode.SOURCING_QUOTE_NOT_FOUND);
         }
         if (!q.getRequestId().equals(r.getId()))
-            throw new BusinessException("Quote does not belong to this request");
+            throw new BusinessException(ExtrasErrorCode.SOURCING_QUOTE_MISMATCH);
         q.setStatus("ACCEPTED");
         sourcingQuoteRepository.save(q);
         r.setStatus("APPROVED");
@@ -191,7 +192,7 @@ public class SourcingUseCaseImpl implements SourcingUseCase {
     public SourcingAgent agentDetail(UUID id) {
         SourcingAgent agent = sourcingAgentRepository.getById(id);
         if (Objects.isNull(agent)) {
-            throw new NotFoundException("Agent");
+            throw new NotFoundException(ExtrasErrorCode.SOURCING_AGENT_NOT_FOUND);
         }
         return agent;
     }
@@ -202,10 +203,10 @@ public class SourcingUseCaseImpl implements SourcingUseCase {
     private SourcingRequest require(UUID userId, UUID id) {
         SourcingRequest r = sourcingRequestRepository.getById(id);
         if (Objects.isNull(r)) {
-            throw new NotFoundException("Sourcing request");
+            throw new NotFoundException(ExtrasErrorCode.SOURCING_REQUEST_NOT_FOUND);
         }
         if (r.getUserId() == null || !userId.equals(r.getUserId()))
-            throw new NotFoundException("Sourcing request");
+            throw new NotFoundException(ExtrasErrorCode.SOURCING_REQUEST_NOT_FOUND);
         return r;
     }
 

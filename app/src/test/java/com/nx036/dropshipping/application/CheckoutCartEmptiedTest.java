@@ -22,6 +22,7 @@ import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.domain.model.Order;
@@ -256,8 +257,8 @@ class CheckoutCartEmptiedTest {
     @Test
     @DisplayName("si el saldo no llega, no hay pedido pagado ni cesta vaciada")
     void ifBalanceIsNotEnoughTheCartIsNotEmptied() {
-        doThrow(new BusinessException("Saldo insuficiente")).when(walletUseCase).charge(any(), anyLong(), any(),
-                anyString(), anyString());
+        doThrow(new BusinessException(ErrorCode.WALLET_INSUFFICIENT_BALANCE)).when(walletUseCase).charge(any(),
+                anyLong(), any(), anyString(), anyString());
         MeCheckoutDtoIn req = peticion("WALLET", productId);
 
         assertThatThrownBy(() -> subject.checkout(userId, req, "idem-3")).isInstanceOf(BusinessException.class);

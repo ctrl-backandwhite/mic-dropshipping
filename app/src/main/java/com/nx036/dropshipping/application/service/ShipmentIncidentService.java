@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
+import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentErrorCode;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingIncident;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
@@ -124,7 +125,7 @@ public class ShipmentIncidentService {
     @Transactional
     public IncidentView resolve(UUID id, String note, String resolvedBy) {
         ShipmentIncidentEntity incident = incidents.findById(id)
-                .orElseThrow(() -> new NotFoundException("ShipmentIncident"));
+                .orElseThrow(() -> new NotFoundException(FulfillmentErrorCode.INCIDENT_NOT_FOUND));
         if (incident.getStatus() != Status.RESOLVED) {
             incident.setStatus(Status.RESOLVED);
             incident.setResolvedAt(Instant.now());

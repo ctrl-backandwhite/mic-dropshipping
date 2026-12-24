@@ -95,8 +95,7 @@ public final class ShippingOptionResolver {
         boolean ofrecida = quote != null && quote.options() != null
                 && quote.options().stream().anyMatch(o -> o.isMixed() && o.code().equalsIgnoreCase(pedida));
         if (!ofrecida) {
-            throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE.name(),
-                    "Ningún canal de transporte admite este pedido para el destino indicado.");
+            throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE);
         }
     }
 }

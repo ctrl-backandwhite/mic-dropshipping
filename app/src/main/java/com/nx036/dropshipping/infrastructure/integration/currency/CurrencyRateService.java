@@ -2,6 +2,7 @@ package com.nx036.dropshipping.infrastructure.integration.currency;
 
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
+import com.nx036.dropshipping.currency.domain.enums.CurrencyErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CurrencyRateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CurrencyRateRepository;
 import jakarta.annotation.PostConstruct;
@@ -67,7 +68,7 @@ public class CurrencyRateService {
     }
 
     public CurrencyRateEntity require(String code) {
-        return find(code).orElseThrow(() -> new NotFoundException("Currency not found: " + code));
+        return find(code).orElseThrow(() -> new NotFoundException(CurrencyErrorCode.CURRENCY_NOT_FOUND, code));
     }
 
     /* ============ Conversion ============ */
@@ -206,7 +207,8 @@ public class CurrencyRateService {
 
     @Transactional
     public CurrencyRateEntity setActive(String code, boolean active) {
-        CurrencyRateEntity r = repository.findByCodeIgnoreCase(code).orElseThrow(() -> new NotFoundException(code));
+        CurrencyRateEntity r = repository.findByCodeIgnoreCase(code)
+                .orElseThrow(() -> new NotFoundException(CurrencyErrorCode.CURRENCY_NOT_FOUND, code));
         r.setActive(active);
         repository.save(r);
         refreshCache();
@@ -215,7 +217,8 @@ public class CurrencyRateService {
 
     @Transactional
     public CurrencyRateEntity overrideRate(String code, BigDecimal newRate) {
-        CurrencyRateEntity r = repository.findByCodeIgnoreCase(code).orElseThrow(() -> new NotFoundException(code));
+        CurrencyRateEntity r = repository.findByCodeIgnoreCase(code)
+                .orElseThrow(() -> new NotFoundException(CurrencyErrorCode.CURRENCY_NOT_FOUND, code));
         r.setRateVsUsd(newRate);
         r.setLastSyncedAt(Instant.now());
         repository.save(r);

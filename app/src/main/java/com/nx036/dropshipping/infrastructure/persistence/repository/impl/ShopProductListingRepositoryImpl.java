@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.ShopProductListing;
 import com.nx036.dropshipping.domain.repository.ShopProductListingRepository;
@@ -10,6 +11,7 @@ import com.nx036.dropshipping.infrastructure.persistence.mapper.ShopProductListi
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopProductListingJpaRepositoryAdapter;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
@@ -83,7 +85,7 @@ public class ShopProductListingRepositoryImpl implements ShopProductListingRepos
     private ShopProductListingEntity resolveEntity(ShopProductListing model) {
         if (model.getId() != null) {
             return shopProductListingJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("Listing"));
+                    .orElseThrow(() -> new NotFoundException(PartnerErrorCode.LISTING_NOT_FOUND));
         }
         return new ShopProductListingEntity();
     }
@@ -107,7 +109,7 @@ public class ShopProductListingRepositoryImpl implements ShopProductListingRepos
             return null;
         }
         return shopConnectionJpaRepositoryAdapter.findById(shopConnectionId)
-                .orElseThrow(() -> new NotFoundException("Shop"));
+                .orElseThrow(() -> new NotFoundException(PartnerErrorCode.SHOP_NOT_FOUND));
     }
 
     /** Resolves the listed product from its id, failing if it does not exist. */
@@ -115,6 +117,7 @@ public class ShopProductListingRepositoryImpl implements ShopProductListingRepos
         if (productId == null) {
             return null;
         }
-        return productRepository.findById(productId).orElseThrow(() -> new NotFoundException("Product"));
+        return productRepository.findById(productId)
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND));
     }
 }

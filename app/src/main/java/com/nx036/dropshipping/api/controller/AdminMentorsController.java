@@ -2,6 +2,8 @@ package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
+import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.MentorProfileEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.MentorProfileJpaRepositoryAdapter;
@@ -54,17 +56,17 @@ public class AdminMentorsController {
     public ResponseEntity<Map<String, Object>> create(@RequestBody Map<String, Object> body) {
         String email = body.get(USEREMAIL) != null ? body.get(USEREMAIL).toString().trim() : null;
         if (email == null || email.isEmpty()) {
-            throw new BusinessException("userEmail es obligatorio (el mentor se asocia a un usuario existente).");
+            throw new BusinessException(ExtrasErrorCode.MENTOR_EMAIL_REQUIRED);
         }
         UserEntity user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new BusinessException("No existe un usuario con email: " + email));
+                .orElseThrow(() -> new BusinessException(IdentityErrorCode.USER_EMAIL_NOT_FOUND, email));
         MentorProfileEntity e = new MentorProfileEntity();
         e.setUser(user);
         e.setExpertise(new ArrayList<>());
         e.setLanguages(new ArrayList<>());
         apply(e, body);
         if (e.getHeadline() == null || e.getHeadline().isBlank()) {
-            throw new BusinessException("headline es obligatorio.");
+            throw new BusinessException(ExtrasErrorCode.MENTOR_HEADLINE_REQUIRED);
         }
         return ResponseEntity.ok(toMap(repository.save(e)));
     }
@@ -72,7 +74,8 @@ public class AdminMentorsController {
     @PutMapping("/{id}")
     @Transactional
     public ResponseEntity<Map<String, Object>> update(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
-        MentorProfileEntity e = repository.findById(id).orElseThrow(() -> new NotFoundException("Mentor not found"));
+        MentorProfileEntity e = repository.findById(id)
+                .orElseThrow(() -> new NotFoundException(ExtrasErrorCode.MENTOR_NOT_FOUND));
         apply(e, body);
         return ResponseEntity.ok(toMap(repository.save(e)));
     }

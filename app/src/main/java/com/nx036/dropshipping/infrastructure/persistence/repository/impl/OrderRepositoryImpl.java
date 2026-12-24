@@ -1,5 +1,7 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
@@ -7,6 +9,7 @@ import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.domain.model.OrderShippingGroup;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AddressEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderItemEntity;
@@ -18,6 +21,7 @@ import com.nx036.dropshipping.infrastructure.persistence.repository.AddressRepos
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductVariantRepository;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -159,7 +163,7 @@ public class OrderRepositoryImpl implements OrderRepository {
     private CustomerOrderEntity resolveEntity(Order model) {
         if (model.getId() != null) {
             return orderJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("Order not found"));
+                    .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         }
         return new CustomerOrderEntity();
     }
@@ -202,7 +206,7 @@ public class OrderRepositoryImpl implements OrderRepository {
     private AddressEntity resolveShipping(Order model) {
         if (model.getShippingAddressId() != null) {
             return addressRepository.findById(model.getShippingAddressId())
-                    .orElseThrow(() -> new NotFoundException("Address not found"));
+                    .orElseThrow(() -> new NotFoundException(IdentityErrorCode.ADDRESS_NOT_FOUND));
         }
         return addressRepository.save(AddressEntity.builder().fullName(model.getShippingFullName())
                 .phone(model.getShippingPhone()).email(model.getShippingEmail()).line1(model.getShippingLine1())
@@ -215,7 +219,7 @@ public class OrderRepositoryImpl implements OrderRepository {
     private AddressEntity resolveBilling(Order model) {
         if (model.getBillingAddressId() != null) {
             return addressRepository.findById(model.getBillingAddressId())
-                    .orElseThrow(() -> new NotFoundException("Address not found"));
+                    .orElseThrow(() -> new NotFoundException(IdentityErrorCode.ADDRESS_NOT_FOUND));
         }
         if (model.getBillingLine1() == null && model.getBillingFullName() == null) {
             return null;
@@ -230,14 +234,15 @@ public class OrderRepositoryImpl implements OrderRepository {
     /** Builds a managed order line, resolving the product / variant relations from ids. */
     private OrderItemEntity buildItem(CustomerOrderEntity order, OrderItem itemModel) {
         ProductEntity product = productRepository.findById(itemModel.getProductId())
-                .orElseThrow(() -> new NotFoundException("Product not found: " + itemModel.getProductId()));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND)
+                        .because(String.valueOf(itemModel.getProductId())));
         ProductVariantEntity variant = itemModel.getVariantId() == null
                 ? null
                 // Carrito obsoleto (variante re-importada con otro ID): código específico + variantId en
                 // detail para que el checkout identifique y quite la línea rota, no un 404 genérico.
                 : variantRepository.findById(itemModel.getVariantId())
-                        .orElseThrow(() -> new NotFoundException("CART_ITEM_UNAVAILABLE",
-                                List.of(itemModel.getVariantId().toString())));
+                        .orElseThrow(() -> new NotFoundException(ErrorCode.CART_ITEM_UNAVAILABLE)
+                                .withDetail(List.of(itemModel.getVariantId().toString())));
         return OrderItemEntity.builder().order(order).product(product).variant(variant)
                 .titleSnapshot(itemModel.getTitleSnapshot()).imageUrlSnapshot(itemModel.getImageUrlSnapshot())
                 .skuSnapshot(itemModel.getSkuSnapshot()).unitPriceCents(itemModel.getUnitPriceCents())

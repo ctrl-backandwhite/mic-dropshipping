@@ -3,6 +3,8 @@ package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.IntelligenceAlert;
 import com.nx036.dropshipping.domain.repository.IntelligenceAlertRepository;
+import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.IntelligenceAlertEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
@@ -83,7 +85,7 @@ public class IntelligenceAlertRepositoryImpl implements IntelligenceAlertReposit
     private IntelligenceAlertEntity resolveEntity(IntelligenceAlert model) {
         if (model.getId() != null) {
             return intelligenceAlertJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("Intelligence alert"));
+                    .orElseThrow(() -> new NotFoundException(ExtrasErrorCode.INTELLIGENCE_ALERT_NOT_FOUND));
         }
         return new IntelligenceAlertEntity();
     }
@@ -102,7 +104,8 @@ public class IntelligenceAlertRepositoryImpl implements IntelligenceAlertReposit
         if (userId == null) {
             return null;
         }
-        return userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User"));
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
     }
 
     /** Resolves the optional category from its id; a missing category is left null. */

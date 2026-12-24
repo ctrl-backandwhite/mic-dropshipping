@@ -7,6 +7,7 @@ import com.nx036.dropshipping.domain.model.Warehouse;
 import com.nx036.dropshipping.domain.model.WarehouseStock;
 import com.nx036.dropshipping.domain.repository.ProductWarehouseStockRepository;
 import com.nx036.dropshipping.domain.repository.WarehouseRepository;
+import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -62,7 +63,7 @@ public class WarehouseUseCaseImpl implements WarehouseUseCase {
     private Warehouse requireWarehouse(UUID id) {
         Warehouse w = warehouseRepository.getById(id);
         if (w == null) {
-            throw new NotFoundException("Almacén no encontrado");
+            throw new NotFoundException(FulfillmentErrorCode.WAREHOUSE_NOT_FOUND);
         }
         return w;
     }
@@ -71,7 +72,7 @@ public class WarehouseUseCaseImpl implements WarehouseUseCase {
     @Transactional
     public Warehouse create(Warehouse model) {
         if (codeTaken(model.getCode(), null)) {
-            throw new ConflictException("Ya existe un almacén con código " + model.getCode());
+            throw new ConflictException(FulfillmentErrorCode.WAREHOUSE_CODE_TAKEN, model.getCode());
         }
         return warehouseRepository.save(model);
     }
@@ -81,7 +82,7 @@ public class WarehouseUseCaseImpl implements WarehouseUseCase {
     public Warehouse update(UUID id, Warehouse model) {
         Warehouse existing = requireWarehouse(id);
         if (model.getCode() != null && codeTaken(model.getCode(), id)) {
-            throw new ConflictException("Ya existe un almacén con código " + model.getCode());
+            throw new ConflictException(FulfillmentErrorCode.WAREHOUSE_CODE_TAKEN, model.getCode());
         }
         if (model.getCode() != null)
             existing.setCode(model.getCode());

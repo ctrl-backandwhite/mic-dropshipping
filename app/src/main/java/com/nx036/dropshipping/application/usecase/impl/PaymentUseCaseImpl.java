@@ -18,6 +18,7 @@ import com.nx036.dropshipping.application.usecase.RechargeOptions;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.DomainException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.ErrorMessages;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
@@ -32,6 +33,7 @@ import com.nx036.dropshipping.domain.model.Payment;
 import com.nx036.dropshipping.domain.model.Wallet;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
 import com.nx036.dropshipping.domain.repository.PaymentRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.integration.payment.PayPalGateway;
 import com.nx036.dropshipping.infrastructure.integration.payment.PaymentGateway;
@@ -42,6 +44,7 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.PaymentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import com.stripe.exception.StripeException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -89,7 +92,6 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     private static final String NO_MATCH = "no-match";
     private static final String PI_MOCK = "pi_mock_";
     private static final String CS_MOCK = "cs_mock_";
-    private static final String PAYMENT = "Payment";
     private static final String ORDERID = "orderId";
     private static final String METHOD = "method";
     private static final String STATUS = "status";
@@ -151,9 +153,9 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         assertPayPalAvailable(method);
         long usdCents = resolveRechargeUsdCents(amountUsdCents, currencyDisplay, amountDisplay);
         if (usdCents < 100)
-            throw new BusinessException("Minimum recharge is $1.00 USD");
+            throw new BusinessException(OrderErrorCode.RECHARGE_BELOW_MINIMUM, "1 USD");
         if (usdCents > 1_000_000_00L)
-            throw new BusinessException("Maximum recharge is $1,000,000 USD");
+            throw new BusinessException(OrderErrorCode.RECHARGE_ABOVE_MAXIMUM, "1.000.000 USD");
 
         // idempotency
         Optional<Payment> existing = existingByIdempotencyKey(idempotencyKey, userId);
@@ -163,7 +165,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         }
 
         if (userRepository.findById(userId).isEmpty())
-            throw new NotFoundException("User");
+            throw new NotFoundException(IdentityErrorCode.USER_NOT_FOUND);
         Wallet wallet = walletUseCase.getOrCreate(userId);
 
         // Moneda de cobro de la recarga: MISMA lógica que el checkout. Con Stripe (CARD) se cobra en EUR si
@@ -311,7 +313,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         if (amountUsdCents != null && amountUsdCents > 0) {
             return amountUsdCents;
         }
-        throw new BusinessException("Recharge amount is required");
+        throw new BusinessException(OrderErrorCode.RECHARGE_AMOUNT_REQUIRED);
     }
 
     @Override
@@ -360,7 +362,8 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     private Payment doConfirmSucceeded(UUID paymentId, Map<String, Object> providerPayload) {
         // Con cerrojo: webhook y vuelta del comprador confirman el mismo pago casi a la vez. La segunda espera
         // aquí hasta el commit de la primera y entra viendo SUCCEEDED, sin repetir el asiento (PRO, 18-dic).
-        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        Payment p = paymentRepository.findByIdForUpdate(paymentId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND));
         if (p.getStatus() == PaymentStatus.SUCCEEDED)
             return p;
         // Un pago devuelto no vuelve a cobrarse por una confirmación tardía: Stripe reenvía webhooks
@@ -533,7 +536,8 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     }
 
     private Payment doMarkFailed(UUID paymentId, String errorMessage, Map<String, Object> providerPayload) {
-        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        Payment p = paymentRepository.findByIdForUpdate(paymentId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND));
         // Un pago ya cobrado (o devuelto) no pasa a FALLIDO por un evento tardío o una vuelta que perdió la
         // carrera: el dinero está cobrado y el pedido pagado.
         if (p.getStatus() == PaymentStatus.SUCCEEDED || p.getStatus() == PaymentStatus.REFUNDED) {
@@ -564,21 +568,23 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     @Override
     @Transactional
     public Payment capturePayPal(UUID userId, UUID paymentId) {
-        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        Payment p = paymentRepository.findByIdForUpdate(paymentId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND));
         assertPaymentOwnedBy(p, userId); // IDOR: solo el dueño del pago puede capturarlo
         return doCapturePayPal(paymentId);
     }
 
     private Payment doCapturePayPal(UUID paymentId) {
-        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        Payment p = paymentRepository.findByIdForUpdate(paymentId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND));
         if (p.getMethod() != PaymentMethod.PAYPAL)
-            throw new BusinessException("Not a PayPal payment");
+            throw new BusinessException(OrderErrorCode.PAYPAL_PAYMENT_EXPECTED);
         if (p.getStatus() != PaymentStatus.SUCCEEDED) {
             assertOrderPayable(p); // no se captura el dinero de un pedido ya cerrado
         }
         PaymentGateway gw = resolveGateway(PaymentMethod.PAYPAL);
         if (!(gw instanceof PayPalGateway pp)) {
-            throw new BusinessException("PayPal gateway not configured");
+            throw new BusinessException(OrderErrorCode.PAYPAL_NOT_CONFIGURED);
         }
         Map<String, Object> resp = pp.capture(p.getProviderRef());
         rejectFabricatedReplyInRealEnvironment(resp);
@@ -623,7 +629,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
             assertOrderPayable(p); // un pedido cerrado no se confirma desde la vuelta: lo reembolsa el webhook
             PaymentGateway gw = resolveGateway(PaymentMethod.CARD);
             if (!(gw instanceof StripeGateway sg)) {
-                throw new BusinessException("Stripe gateway not configured");
+                throw new BusinessException(OrderErrorCode.CARD_PAYMENTS_DISABLED);
             }
             Map<String, Object> resp = sg.retrieveCheckoutSession(p.getProviderRef());
             rejectFabricatedReplyInRealEnvironment(resp);
@@ -633,7 +639,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
             }
             return doMarkFailed(p.getId(), "Stripe session status: " + status, resp);
         }
-        throw new BusinessException("Confirm not supported for method: " + p.getMethod());
+        throw new BusinessException(OrderErrorCode.PAYMENT_METHOD_UNSUPPORTED, p.getMethod());
     }
 
     /**
@@ -655,8 +661,8 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
      */
     private static void requirePayableOrder(Order order) {
         if (order.getStatus() != OrderStatus.PENDING && order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
-            throw new DomainException(ORDER_NOT_PAYABLE,
-                    "Order " + order.getId() + " is " + order.getStatus() + " and cannot be paid");
+            throw new DomainException(ErrorCode.ORDER_NOT_PAYABLE)
+                    .because("Order " + order.getId() + " is " + order.getStatus() + " and cannot be paid");
         }
     }
 
@@ -732,7 +738,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
 
     private Payment doRefundOrderPayment(Payment p, UUID orderId, long amountCents) {
         if (p.getStatus() != PaymentStatus.SUCCEEDED) {
-            throw new BusinessException("Only a succeeded payment can be refunded (status=" + p.getStatus() + ")");
+            throw new BusinessException(OrderErrorCode.PAYMENT_NOT_REFUNDABLE, p.getStatus());
         }
         Map<String, Object> pr = p.getProviderResponse() != null ? p.getProviderResponse() : Map.of();
         Map<String, Object> result;
@@ -742,7 +748,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         } else if (p.getMethod() == PaymentMethod.CARD) {
             result = refundWithStripe(p, pr, amountCents);
         } else {
-            throw new BusinessException("Refund not supported for method: " + p.getMethod());
+            throw new BusinessException(OrderErrorCode.PAYMENT_METHOD_UNSUPPORTED, p.getMethod());
         }
 
         p.setStatus(PaymentStatus.REFUNDED);
@@ -767,7 +773,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     private Map<String, Object> refundWithPayPal(Payment p, Map<String, Object> providerResponse, long amountCents) {
         PaymentGateway gw = resolveGateway(PaymentMethod.PAYPAL);
         if (!(gw instanceof PayPalGateway pp)) {
-            throw new BusinessException("PayPal gateway not configured");
+            throw new BusinessException(OrderErrorCode.PAYPAL_NOT_CONFIGURED);
         }
         String captureId = PayPalGateway.extractCaptureId(providerResponse);
         if (captureId == null) {
@@ -779,7 +785,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         boolean ok = "COMPLETED".equalsIgnoreCase(status) || "PENDING".equalsIgnoreCase(status)
                 || Boolean.TRUE.equals(result.get("mock"));
         if (!ok) {
-            throw new BusinessException("PayPal refund failed: " + status);
+            throw new BusinessException(OrderErrorCode.PAYPAL_REFUND_FAILED, status);
         }
         return result;
     }
@@ -792,7 +798,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     private Map<String, Object> refundWithStripe(Payment p, Map<String, Object> providerResponse, long amountCents) {
         PaymentGateway gw = resolveGateway(PaymentMethod.CARD);
         if (!(gw instanceof StripeGateway sg)) {
-            throw new BusinessException("Stripe gateway not configured");
+            throw new BusinessException(OrderErrorCode.CARD_PAYMENTS_DISABLED);
         }
         String paymentIntentId = resolveStripePaymentIntent(p, providerResponse, sg);
         Map<String, Object> result = sg.refund(paymentIntentId, amountCents);
@@ -812,9 +818,9 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
             // excepción: antes solo se escribía en el log del servidor y quien cancelaba veía un 422 mudo,
             // imposible de diagnosticar sin acceso a la infraestructura.
             Object reason = result.get(ERROR);
-            throw new BusinessException(REFUND_NOT_POSSIBLE,
-                    "Stripe refund failed: " + status + (reason != null ? " — " + reason : ""),
-                    reason != null ? List.of(String.valueOf(reason)) : null);
+            throw new BusinessException(ErrorCode.REFUND_NOT_POSSIBLE)
+                    .withDetail(reason != null ? List.of(String.valueOf(reason)) : null)
+                    .because("Stripe refund failed: " + status + (reason != null ? " — " + reason : ""));
         }
         return result;
     }
@@ -846,14 +852,15 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         }
         String sessionId = firstCheckoutSession(ref, providerResponse.get("id"));
         if (sessionId == null) {
-            throw new BusinessException(REFUND_NOT_POSSIBLE,
-                    "No hay ningún PaymentIntent asociado a este cobro: no se puede reembolsar en Stripe.");
+            throw new BusinessException(ErrorCode.REFUND_NOT_POSSIBLE)
+                    .because("No hay ningún PaymentIntent asociado a este cobro: no se puede reembolsar en Stripe.");
         }
         Map<String, Object> session = sg.retrieveCheckoutSession(sessionId);
         String recovered = asPaymentIntent(session.get(PAYMENT_INTENT));
         if (recovered == null) {
-            throw new BusinessException(REFUND_NOT_POSSIBLE, "Stripe no devuelve el PaymentIntent de la sesión "
-                    + sessionId + ": " + session.getOrDefault(ERROR, session.getOrDefault(STATUS, "sin detalle")));
+            throw new BusinessException(ErrorCode.REFUND_NOT_POSSIBLE)
+                    .because("Stripe no devuelve el PaymentIntent de la sesión " + sessionId + ": "
+                            + session.getOrDefault(ERROR, session.getOrDefault(STATUS, "sin detalle")));
         }
         Map<String, Object> healed = new HashMap<>(providerResponse);
         healed.put(PAYMENT_INTENT, recovered);
@@ -890,10 +897,11 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     @Transactional
     public Payment confirmMockRecharge(UUID userId, UUID paymentId) {
         assertMockAllowed();
-        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        Payment p = paymentRepository.findByIdForUpdate(paymentId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND));
         // Propietario: no permitir confirmar el pago de otro usuario (no filtramos pagos ajenos → 404).
         if (p.getUserId() == null || !p.getUserId().equals(userId)) {
-            throw new NotFoundException(PAYMENT);
+            throw new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND);
         }
         // SEGURIDAD: esta vía "mock" acredita el saldo SIN pasar por la pasarela real. Debe aceptar EXCLUSIVAMENTE
         // pagos sintéticos de mock-mode (providerRef con prefijo *_mock_). Un checkout REAL de Stripe/PayPal
@@ -903,8 +911,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         String ref = p.getProviderRef() != null ? p.getProviderRef() : "";
         boolean mock = ref.startsWith(CS_MOCK) || ref.startsWith(PAYPAL_MOCK) || ref.startsWith(PI_MOCK);
         if (!mock) {
-            throw new BusinessException("PAYMENT_REQUIRES_REAL_CONFIRMATION",
-                    "Esta recarga debe completarse en la pasarela de pago real");
+            throw new BusinessException(ErrorCode.PAYMENT_REQUIRES_REAL_CONFIRMATION);
         }
         return doConfirmSucceeded(p.getId(), Map.of(MOCK_CONFIRM, true));
     }
@@ -912,9 +919,10 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     @Override
     @Transactional
     public Payment confirmRecharge(UUID userId, UUID paymentId) {
-        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        Payment p = paymentRepository.findByIdForUpdate(paymentId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND));
         if (p.getUserId() == null || !p.getUserId().equals(userId)) {
-            throw new NotFoundException(PAYMENT); // no filtramos pagos ajenos
+            throw new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND); // no filtramos pagos ajenos
         }
         if (p.getStatus() == PaymentStatus.SUCCEEDED) {
             return p; // idempotente: el wallet ya se acreditó
@@ -935,7 +943,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         if (p.getMethod() == PaymentMethod.CARD) {
             PaymentGateway gw = resolveGateway(PaymentMethod.CARD);
             if (!(gw instanceof StripeGateway sg)) {
-                throw new BusinessException("Stripe gateway not configured");
+                throw new BusinessException(OrderErrorCode.CARD_PAYMENTS_DISABLED);
             }
             Map<String, Object> resp = sg.retrieveCheckoutSession(p.getProviderRef());
             rejectFabricatedReplyInRealEnvironment(resp);
@@ -943,15 +951,16 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
             if ("paid".equals(status) || Boolean.TRUE.equals(resp.get("mock"))) {
                 return doConfirmSucceeded(p.getId(), resp); // acredita el wallet (branch no-order)
             }
-            throw new BusinessException("Payment not completed (status " + status + ")");
+            throw new BusinessException(OrderErrorCode.PAYMENT_NOT_COMPLETED, status);
         }
-        throw new BusinessException("Unsupported method for recharge confirm");
+        throw new BusinessException(OrderErrorCode.PAYMENT_METHOD_UNSUPPORTED, p.getMethod());
     }
 
     @Override
     @Transactional(readOnly = true)
     public Payment find(UUID id) {
-        return paymentRepository.findById(id).orElseThrow(() -> new NotFoundException(PAYMENT));
+        return paymentRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND));
     }
 
     @Override
@@ -962,7 +971,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
 
     private PaymentGateway resolveGateway(PaymentMethod method) {
         return gateways.stream().filter(g -> g.supports(method)).findFirst()
-                .orElseThrow(() -> new BusinessException("No gateway for method: " + method));
+                .orElseThrow(() -> new BusinessException(OrderErrorCode.PAYMENT_METHOD_UNSUPPORTED, method));
     }
 
     /**
@@ -984,7 +993,8 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
 
     /** Fetches the managed entity for the gateway call (gateways read the persisted id + user). */
     private PaymentEntity managedEntity(UUID paymentId) {
-        return paymentJpaRepositoryAdapter.findById(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        return paymentJpaRepositoryAdapter.findById(paymentId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND));
     }
 
     /* ============================================================
@@ -999,26 +1009,27 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
 
     private Payment doInitiateOrderPayment(UUID orderId, UUID userId, PaymentMethod method, String idempotencyKey) {
         if (method == null)
-            throw new BusinessException("paymentMethod required");
+            throw new BusinessException(OrderErrorCode.PAYMENT_METHOD_REQUIRED);
         assertPayPalAvailable(method);
 
         Optional<Payment> existing = existingByIdempotencyKey(idempotencyKey, userId);
         if (existing.isPresent())
             return existing.get();
 
-        Order order = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException("Order"));
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         assertOrderOwnedBy(order, userId);
         requirePayableOrder(order);
 
         long amountUsdCents = order.getTotalCents();
         if (amountUsdCents < 100)
-            throw new BusinessException("Order total below $1.00 USD — refusing to charge");
+            throw new BusinessException(OrderErrorCode.ORDER_TOTAL_TOO_LOW, "1 USD");
 
         UUID payerUserId = order.getUserId() != null ? order.getUserId() : userId;
         if (payerUserId == null)
-            throw new BusinessException("Cannot resolve payer user for this order");
+            throw new BusinessException(OrderErrorCode.PAYER_NOT_RESOLVED);
         if (userRepository.findById(payerUserId).isEmpty())
-            throw new NotFoundException("User");
+            throw new NotFoundException(IdentityErrorCode.USER_NOT_FOUND);
         Wallet wallet = walletUseCase.getOrCreate(payerUserId);
 
         // Moneda de cobro: con Stripe (CARD) se cobra en EUR si el usuario navega en EUR; en cualquier
@@ -1084,12 +1095,13 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     public SavedCardPayResult payOrderWithSavedCard(UUID userId, UUID orderId, String paymentMethodId,
             String idempotencyKey) throws StripeException {
         if (!stripeService.isEnabled()) {
-            throw new BusinessException("Los pagos con tarjeta no están activos en este entorno.");
+            throw new BusinessException(OrderErrorCode.CARD_PAYMENTS_DISABLED);
         }
         // Con la fila del pedido bloqueada, y ANTES de buscar la clave: Stripe cobra en el acto, así que dos
         // peticiones a la vez (doble clic, reintento del móvil) cobraban dos veces. La segunda espera aquí y
         // encuentra el pago de la primera o el pedido ya PAGADO.
-        Order order = orderRepository.findByIdForUpdate(orderId).orElseThrow(() -> new NotFoundException("Order"));
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         assertOrderOwnedBy(order, userId);
         Optional<Payment> existing = existingByIdempotencyKey(idempotencyKey, userId);
         if (existing.isPresent()) {
@@ -1103,18 +1115,19 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         requirePayableOrder(order);
         long amountUsdCents = order.getTotalCents();
         if (amountUsdCents < 100) {
-            throw new BusinessException("Order total below $1.00 USD — refusing to charge");
+            throw new BusinessException(OrderErrorCode.ORDER_TOTAL_TOO_LOW, "1 USD");
         }
         UUID payerUserId = order.getUserId() != null ? order.getUserId() : userId;
-        UserEntity user = userRepository.findById(payerUserId).orElseThrow(() -> new NotFoundException("User"));
+        UserEntity user = userRepository.findById(payerUserId)
+                .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
         String customerId = user.getStripeCustomerId();
         if (customerId == null || customerId.isBlank()) {
-            throw new BusinessException("No hay ninguna tarjeta guardada para cobrar.");
+            throw new BusinessException(OrderErrorCode.SAVED_CARD_REQUIRED);
         }
         // IDOR: la tarjeta debe pertenecer al Customer de Stripe del usuario.
         boolean owned = stripeService.listCards(customerId).stream().anyMatch(pm -> pm.getId().equals(paymentMethodId));
         if (!owned) {
-            throw new NotFoundException("Tarjeta no encontrada para el usuario");
+            throw new NotFoundException(OrderErrorCode.CARD_NOT_FOUND);
         }
         Wallet wallet = walletUseCase.getOrCreate(payerUserId);
         String displayCcy = CurrencyHolder.get();
@@ -1147,9 +1160,10 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     @Override
     @Transactional(noRollbackFor = StripeException.class)
     public Payment confirmSavedCardPayment(UUID userId, UUID orderId, UUID paymentId) throws StripeException {
-        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        Payment p = paymentRepository.findByIdForUpdate(paymentId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND));
         if (p.getUserId() == null || !p.getUserId().equals(userId) || !orderId.equals(p.getOrderId())) {
-            throw new NotFoundException(PAYMENT); // no filtramos pagos ajenos
+            throw new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND); // no filtramos pagos ajenos
         }
         if (p.getStatus() == PaymentStatus.SUCCEEDED) {
             return p;
@@ -1159,7 +1173,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
             return doConfirmSucceeded(p.getId(),
                     Map.of("stripe_payment_intent", p.getProviderRef(), "confirmed_3ds", true));
         }
-        throw new BusinessException("El pago con tarjeta no se completó (estado " + status + ")");
+        throw new BusinessException(OrderErrorCode.PAYMENT_NOT_COMPLETED, status);
     }
 
     @Override
@@ -1175,20 +1189,22 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         // veces. Va antes del pedido por el orden de cerrojos (pago y luego pedido) y, si el cobro con saldo no
         // sale, el rollback las deja como estaban.
         if (cancelPaymentsInProgress(orderId)) {
-            throw new DomainException(ORDER_NOT_PAYABLE, "Order " + orderId + " already has a settled payment");
+            throw new DomainException(ErrorCode.ORDER_NOT_PAYABLE)
+                    .because("Order " + orderId + " already has a settled payment");
         }
         // Con la fila del pedido bloqueada: una cancelación sin cobro simultánea (sustitución o caducidad)
         // espera a este cobro y lo ve, o este cobro espera a ella y ve el pedido CANCELLED.
-        Order order = orderRepository.findByIdForUpdate(orderId).orElseThrow(() -> new NotFoundException("Order"));
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         assertOrderOwnedBy(order, userId);
         requirePayableOrder(order);
         UUID payerUserId = order.getUserId() != null ? order.getUserId() : userId;
         if (payerUserId == null)
-            throw new BusinessException("Cannot resolve payer user for this order");
+            throw new BusinessException(OrderErrorCode.PAYER_NOT_RESOLVED);
 
         long amountUsdCents = order.getTotalCents();
         if (userRepository.findById(payerUserId).isEmpty())
-            throw new NotFoundException("User");
+            throw new NotFoundException(IdentityErrorCode.USER_NOT_FOUND);
         Wallet wallet = walletUseCase.getOrCreate(payerUserId);
 
         // El WalletUseCase.charge ya valida saldo y maneja idempotencia. La clave del cargo va ACOTADA AL
@@ -1301,9 +1317,10 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
      */
     private void assertOrderOwnedByPartner(Jwt jwt, UUID orderId) {
         UUID partnerId = resolvePartnerUserId(jwt);
-        Order order = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException("Order"));
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         if (order.getPartnerAppId() == null || !order.getPartnerAppId().equals(partnerId)) {
-            throw new NotFoundException("Order");
+            throw new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND);
         }
     }
 
@@ -1315,14 +1332,14 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
      */
     private void assertOrderOwnedBy(Order order, UUID userId) {
         if (order.getUserId() != null && userId != null && !order.getUserId().equals(userId)) {
-            throw new NotFoundException("Order");
+            throw new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND);
         }
     }
 
     /** IDOR: el pago debe ser del usuario autenticado (mismo criterio que {@code confirmMockRecharge}). */
     private void assertPaymentOwnedBy(Payment p, UUID userId) {
         if (p.getUserId() == null || userId == null || !p.getUserId().equals(userId)) {
-            throw new NotFoundException(PAYMENT);
+            throw new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND);
         }
     }
 
@@ -1338,7 +1355,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
      */
     private void assertPayPalAvailable(PaymentMethod method) {
         if (method == PaymentMethod.PAYPAL && isProdLikeProfile() && !resolveGateway(method).isAvailable()) {
-            throw new BusinessException("PAYPAL_NOT_AVAILABLE", "PayPal is not available in this environment");
+            throw new BusinessException(ErrorCode.PAYPAL_NOT_AVAILABLE);
         }
     }
 
@@ -1349,8 +1366,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
      */
     private void assertMockAllowed() {
         if (isProdLikeProfile()) {
-            throw new BusinessException("MOCK_PAYMENT_DISABLED",
-                    "Los pagos simulados no están permitidos en este entorno");
+            throw new BusinessException(ErrorCode.MOCK_PAYMENT_DISABLED);
         }
     }
 
@@ -1380,9 +1396,10 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
 
     /** Pago de esa orden o 404. Sin anotar: lo usan confirmar y devolver, que ya abren su transacción. */
     private Payment requireOrderPayment(UUID orderId, UUID paymentId) {
-        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        Payment p = paymentRepository.findByIdForUpdate(paymentId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND));
         if (!orderId.equals(p.getOrderId())) {
-            throw new NotFoundException(PAYMENT);
+            throw new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND);
         }
         return p;
     }
@@ -1391,10 +1408,11 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     @Transactional
     public Payment confirmMockOrderPayment(UUID userId, UUID orderId, UUID paymentId) {
         assertMockAllowed();
-        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        Payment p = paymentRepository.findByIdForUpdate(paymentId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND));
         // El pago debe corresponder a la orden indicada (evita confirmar un pago de otra orden)...
         if (p.getOrderId() == null || !p.getOrderId().equals(orderId)) {
-            throw new NotFoundException(PAYMENT);
+            throw new NotFoundException(OrderErrorCode.PAYMENT_NOT_FOUND);
         }
         // ...y debe ser del usuario autenticado (IDOR: no confirmar/pagar el pedido de otro).
         assertPaymentOwnedBy(p, userId);
@@ -1405,8 +1423,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         String ref = p.getProviderRef() != null ? p.getProviderRef() : "";
         boolean mock = ref.startsWith(CS_MOCK) || ref.startsWith(PAYPAL_MOCK) || ref.startsWith(PI_MOCK);
         if (!mock) {
-            throw new BusinessException("PAYMENT_REQUIRES_REAL_CONFIRMATION",
-                    "Este pago debe completarse en la pasarela de pago real");
+            throw new BusinessException(ErrorCode.PAYMENT_REQUIRES_REAL_CONFIRMATION);
         }
         return doConfirmSucceeded(p.getId(), Map.of(MOCK_CONFIRM, true, ORDERID, orderId.toString()));
     }

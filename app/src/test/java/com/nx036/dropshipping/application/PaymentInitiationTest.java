@@ -35,6 +35,7 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.PaymentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -192,13 +193,15 @@ class PaymentInitiationTest {
         order(OrderStatus.AWAITING_PAYMENT, 99);
 
         assertThatThrownBy(() -> subject.initiateOrderPayment(orderId, userId, PaymentMethod.CARD, "k1"))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("below $1.00");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.ORDER_TOTAL_TOO_LOW);
     }
 
     @Test
     void withoutPaymentMethodTheOrderIsNotEvenQueried() {
         assertThatThrownBy(() -> subject.initiateOrderPayment(orderId, userId, null, "k1"))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("paymentMethod required");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.PAYMENT_METHOD_REQUIRED);
     }
 
     @Test

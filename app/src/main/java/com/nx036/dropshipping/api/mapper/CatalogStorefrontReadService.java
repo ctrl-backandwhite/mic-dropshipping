@@ -12,6 +12,7 @@ import com.nx036.dropshipping.application.service.PricingService.PricedAmount;
 import com.nx036.dropshipping.application.service.ProductCountries;
 import com.nx036.dropshipping.application.service.ProductViewHistoryService;
 import com.nx036.dropshipping.application.service.PromotionService;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.Texts;
@@ -207,7 +208,8 @@ public class CatalogStorefrontReadService {
 
     @Transactional(readOnly = true)
     public SupplierView supplierDetail(UUID id) {
-        return supplierView(supplierRepository.findById(id).orElseThrow(() -> new NotFoundException("Supplier")));
+        return supplierView(supplierRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.SUPPLIER_NOT_FOUND)));
     }
 
     // Mismo motivo que en productsByCategory: la clave la compone el generador canónico.
@@ -227,14 +229,15 @@ public class CatalogStorefrontReadService {
 
     @Transactional(readOnly = true)
     public VariantView variantById(UUID id) {
-        return variantView(variantRepository.findById(id).orElseThrow(() -> new NotFoundException("Variant")));
+        return variantView(variantRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.VARIANT_NOT_FOUND)));
     }
 
     @Transactional(readOnly = true)
     public VariantView variantBySku(UUID productId, String sku) {
         return variantRepository.findByProductId(productId).stream()
                 .filter(v -> sku.equalsIgnoreCase(v.getSku()) || sku.equalsIgnoreCase(v.getExternalId())).findFirst()
-                .map(this::variantView).orElseThrow(() -> new NotFoundException("Variant"));
+                .map(this::variantView).orElseThrow(() -> new NotFoundException(CatalogErrorCode.VARIANT_NOT_FOUND));
     }
 
     /* ============================ Países donde están los productos ============================ */
@@ -747,9 +750,11 @@ public class CatalogStorefrontReadService {
     public CategoryEntity resolveCategory(String idOrSlug) {
         try {
             UUID uuid = UUID.fromString(idOrSlug);
-            return categoryRepository.findById(uuid).orElseThrow(() -> new NotFoundException("Category"));
+            return categoryRepository.findById(uuid)
+                    .orElseThrow(() -> new NotFoundException(CatalogErrorCode.CATEGORY_NOT_FOUND));
         } catch (IllegalArgumentException notUuid) {
-            return categoryRepository.findBySlug(idOrSlug).orElseThrow(() -> new NotFoundException("Category"));
+            return categoryRepository.findBySlug(idOrSlug)
+                    .orElseThrow(() -> new NotFoundException(CatalogErrorCode.CATEGORY_NOT_FOUND));
         }
     }
 

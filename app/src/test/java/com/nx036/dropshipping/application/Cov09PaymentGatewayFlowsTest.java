@@ -33,6 +33,7 @@ import com.nx036.dropshipping.infrastructure.integration.payment.StripeGateway;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -172,7 +173,7 @@ class Cov09PaymentGatewayFlowsTest {
         payment(PaymentMethod.CARD, PaymentStatus.REQUIRES_ACTION, "cs_test_1", false);
 
         assertThatThrownBy(() -> subject.capturePayPal(userId, paymentId)).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Not a PayPal payment");
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.PAYPAL_PAYMENT_EXPECTED);
     }
 
     @Test
@@ -184,7 +185,7 @@ class Cov09PaymentGatewayFlowsTest {
         PaymentUseCaseImpl withoutPaypal = useCase(List.of(impostor));
 
         assertThatThrownBy(() -> withoutPaypal.capturePayPal(userId, paymentId)).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("PayPal gateway not configured");
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.PAYPAL_NOT_CONFIGURED);
     }
 
     @Test
@@ -265,7 +266,8 @@ class Cov09PaymentGatewayFlowsTest {
         payment(PaymentMethod.USDT, PaymentStatus.REQUIRES_ACTION, "usdt-tx", true);
 
         assertThatThrownBy(() -> subject.confirmOrderPayment(userId, orderId, paymentId))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("Confirm not supported");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.PAYMENT_METHOD_UNSUPPORTED);
     }
 
     // ---------------------------------------------------------------- confirmar una recarga real
@@ -287,7 +289,7 @@ class Cov09PaymentGatewayFlowsTest {
         when(stripe.retrieveCheckoutSession("cs_test_real")).thenReturn(Map.of("status", "open"));
 
         assertThatThrownBy(() -> subject.confirmRecharge(userId, paymentId)).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Payment not completed");
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.PAYMENT_NOT_COMPLETED);
 
         verify(walletUseCase, never()).deposit(any(), anyLong(), any(), anyString(), anyString());
     }
@@ -297,7 +299,7 @@ class Cov09PaymentGatewayFlowsTest {
         payment(PaymentMethod.USDT, PaymentStatus.REQUIRES_ACTION, "usdt-tx", false);
 
         assertThatThrownBy(() -> subject.confirmRecharge(userId, paymentId)).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Unsupported method for recharge confirm");
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.PAYMENT_METHOD_UNSUPPORTED);
     }
 
     // ---------------------------------------------------------------- devoluciones
@@ -335,7 +337,8 @@ class Cov09PaymentGatewayFlowsTest {
         when(paypal.refund(anyString(), anyLong())).thenReturn(Map.of("status", status));
 
         assertThatThrownBy(() -> subject.refundOrderPayment(orderId, paymentId, 500L))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("PayPal refund failed");
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.PAYPAL_REFUND_FAILED);
 
         assertThat(p.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
     }

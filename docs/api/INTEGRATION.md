@@ -66,7 +66,7 @@ Respuesta (201):
   "name":         "Mi backend de Shopify",
   "scopes":       ["catalog.read","orders.write","shop.sync"],
   "createdAt":    "2026-05-21T18:00:00Z",
-  "message":      "Store the clientSecret now — it will not be shown again."
+  "message":      "Guarda ahora el clientSecret: no se volverá a mostrar."
 }
 ```
 
@@ -1408,7 +1408,7 @@ X-RateLimit-Policy:   partner.catalog.read
 En `429`:
 ```http
 Retry-After: 22
-{"code":"RATE_LIMITED","message":"Too many requests","policy":"partner.catalog.read","retryAfterSeconds":22}
+{"code":"RATE_LIMITED","message":"Demasiadas solicitudes. Espera unos segundos e inténtalo de nuevo.","policy":"partner.catalog.read","retryAfterSeconds":22}
 ```
 
 ### A quién se le cuenta (22-dic-2026)

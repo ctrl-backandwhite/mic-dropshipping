@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.enums.MirrorStatus;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
@@ -152,7 +153,7 @@ public class ProductRepositoryImpl implements ProductRepository {
     private ProductEntity resolveEntity(Product model) {
         if (model.getId() != null) {
             return productJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("Product"));
+                    .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND));
         }
         return new ProductEntity();
     }
@@ -169,11 +170,11 @@ public class ProductRepositoryImpl implements ProductRepository {
         entity.setSupplier(model.getSupplierId() == null
                 ? null
                 : supplierJpaRepositoryAdapter.findById(model.getSupplierId())
-                        .orElseThrow(() -> new NotFoundException("Supplier")));
+                        .orElseThrow(() -> new NotFoundException(CatalogErrorCode.SUPPLIER_NOT_FOUND)));
         entity.setCategory(model.getCategoryId() == null
                 ? null
                 : categoryJpaRepositoryAdapter.findById(model.getCategoryId())
-                        .orElseThrow(() -> new NotFoundException("Category")));
+                        .orElseThrow(() -> new NotFoundException(CatalogErrorCode.CATEGORY_NOT_FOUND)));
         rebuildImages(entity, model);
         rebuildVariantOptions(entity, model);
         rebuildVariants(entity, model);

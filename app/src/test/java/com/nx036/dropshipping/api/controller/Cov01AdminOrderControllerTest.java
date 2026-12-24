@@ -17,6 +17,7 @@ import com.nx036.dropshipping.common.application.service.PageSizeLimit;
 import com.nx036.dropshipping.domain.enums.InadmissibleChannelReason;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.infrastructure.integration.search.OrderIndexer;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -300,7 +301,7 @@ class Cov01AdminOrderControllerTest {
         when(orderUseCase.createManualOrder(eq("ok1@test.com"), any()))
                 .thenReturn(Order.builder().orderNumber("NX-1").build());
         when(orderUseCase.createManualOrder(eq("malo@test.com"), any()))
-                .thenThrow(new BusinessException("El producto no existe"));
+                .thenThrow(new BusinessException(OrderErrorCode.DEMO_PRODUCT_MISSING));
         when(orderUseCase.createManualOrder(eq("ok2@test.com"), any()))
                 .thenReturn(Order.builder().orderNumber("NX-2").build());
 
@@ -312,7 +313,7 @@ class Cov01AdminOrderControllerTest {
         assertThat(body.imported()).isEqualTo(2);
         assertThat(body.failed()).isEqualTo(1);
         assertThat(body.created()).containsExactly("NX-1", "NX-2");
-        assertThat(body.errors()).containsExactly("Fila 2: El producto no existe");
+        assertThat(body.errors()).containsExactly("Fila 2: " + OrderErrorCode.DEMO_PRODUCT_MISSING.of("es"));
     }
 
     @Test
@@ -334,12 +335,12 @@ class Cov01AdminOrderControllerTest {
         // El admin selecciona varias filas de la tabla; alguna puede estar en un estado que no admite la
         // transición. Cortar el lote dejaría el resultado a medias y sin saber por dónde iba.
         when(orderUseCase.shipOrder(ID_OK)).thenReturn(Order.builder().build());
-        when(orderUseCase.shipOrder(ID_KO)).thenThrow(new BusinessException("El pedido no está pagado"));
+        when(orderUseCase.shipOrder(ID_KO)).thenThrow(new BusinessException(OrderErrorCode.ORDER_SHIP_NOT_ALLOWED));
 
         ResponseEntity<Map<String, Object>> resp = controller.bulkShip(List.of(ID_KO, ID_OK));
 
         assertThat(resp.getBody()).containsEntry("succeeded", 1).containsEntry("failed", 1);
-        assertThat(errorsOf(resp)).containsExactly(ID_KO + ": El pedido no está pagado");
+        assertThat(errorsOf(resp)).containsExactly(ID_KO + ": " + OrderErrorCode.ORDER_SHIP_NOT_ALLOWED.of("es"));
     }
 
     @Test
@@ -371,12 +372,12 @@ class Cov01AdminOrderControllerTest {
 
     @Test
     void aMissingOrderInABatchIsReportedAsErrorForThatIdWithoutFailingTheCall() {
-        when(orderUseCase.deliverOrder(ID_KO)).thenThrow(new NotFoundException("Pedido no encontrado"));
+        when(orderUseCase.deliverOrder(ID_KO)).thenThrow(new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
 
         ResponseEntity<Map<String, Object>> resp = controller.bulkDeliver(List.of(ID_KO));
 
         assertThat(resp.getBody()).containsEntry("succeeded", 0).containsEntry("failed", 1);
-        assertThat(errorsOf(resp)).containsExactly(ID_KO + ": Pedido no encontrado");
+        assertThat(errorsOf(resp)).containsExactly(ID_KO + ": " + OrderErrorCode.ORDER_NOT_FOUND.of("es"));
     }
 
     @SuppressWarnings("unchecked")

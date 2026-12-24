@@ -3,6 +3,8 @@ package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.OdmProject;
 import com.nx036.dropshipping.domain.repository.OdmProjectRepository;
+import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OdmProjectEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.OdmProjectEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OdmProjectJpaRepositoryAdapter;
@@ -77,7 +79,7 @@ public class OdmProjectRepositoryImpl implements OdmProjectRepository {
     private OdmProjectEntity resolveEntity(OdmProject model) {
         if (model.getId() != null) {
             return odmProjectJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("ODM project"));
+                    .orElseThrow(() -> new NotFoundException(ExtrasErrorCode.ODM_PROJECT_NOT_FOUND));
         }
         return new OdmProjectEntity();
     }
@@ -89,7 +91,8 @@ public class OdmProjectRepositoryImpl implements OdmProjectRepository {
         odmProjectEntityMapper.updateEntity(entity, model);
 
         if (entity.getUser() == null) {
-            entity.setUser(userRepository.findById(model.getUserId()).orElseThrow(() -> new NotFoundException("User")));
+            entity.setUser(userRepository.findById(model.getUserId())
+                    .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND)));
         }
         if (model.getStatus() != null) {
             entity.setStatus(model.getStatus());

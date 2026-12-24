@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.common.api.exception;
 
-import java.util.List;
+import com.nx036.dropshipping.common.domain.enums.MessageCode;
 
 /**
  * Unique/state conflict. Specialization of {@link DomainException} (HTTP 409).
@@ -13,13 +13,9 @@ import java.util.List;
 @SuppressWarnings("java:S110")
 public class ConflictException extends DomainException {
 
-    private static final String DEFAULT_CODE = "CF001";
+    private static final String FAMILY = "CF001";
 
-    public ConflictException(String message) {
-        super(DEFAULT_CODE, message);
-    }
-
-    public ConflictException(String code, List<String> detail) {
-        super(code, detail);
+    public ConflictException(MessageCode text, Object... params) {
+        super(FAMILY, text, params);
     }
 }

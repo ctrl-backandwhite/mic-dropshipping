@@ -3,10 +3,12 @@ package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.Affiliate;
 import com.nx036.dropshipping.domain.repository.AffiliateRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.AffiliateEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
@@ -69,7 +71,7 @@ public class AffiliateRepositoryImpl implements AffiliateRepository {
     private AffiliateEntity resolveEntity(Affiliate model) {
         if (model.getId() != null) {
             return affiliateJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("Affiliate"));
+                    .orElseThrow(() -> new NotFoundException(PartnerErrorCode.AFFILIATE_NOT_FOUND));
         }
         return new AffiliateEntity();
     }
@@ -81,7 +83,8 @@ public class AffiliateRepositoryImpl implements AffiliateRepository {
         affiliateEntityMapper.updateEntity(entity, model);
 
         if (model.getUserId() != null) {
-            entity.setUser(userRepository.findById(model.getUserId()).orElseThrow(() -> new NotFoundException("User")));
+            entity.setUser(userRepository.findById(model.getUserId())
+                    .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND)));
         }
     }
 }

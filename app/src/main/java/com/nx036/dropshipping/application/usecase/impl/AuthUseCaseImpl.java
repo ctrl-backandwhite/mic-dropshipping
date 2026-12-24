@@ -30,8 +30,11 @@ import com.nx036.dropshipping.application.usecase.UserUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.domain.enums.EuropeanUnion;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
 import com.nx036.dropshipping.domain.model.User;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
+import com.nx036.dropshipping.identity.domain.enums.IdentityMessage;
 import com.nx036.dropshipping.infrastructure.integration.payment.PaymentClientFilter;
 import com.nx036.dropshipping.infrastructure.security.jwt.UserTokenService;
 import com.nx036.dropshipping.infrastructure.security.oauth.GoogleIdTokenVerifier;
@@ -106,8 +109,8 @@ public class AuthUseCaseImpl implements AuthUseCase {
             model.setMarketingOptInAt(now);
         }
         User user = userUseCase.register(model, req.getPassword());
-        return RegisterDtoOut.builder().userId(user.getId()).message("Account created. Check your email to activate.")
-                .build();
+        return RegisterDtoOut.builder().userId(user.getId())
+                .message(IdentityMessage.ACCOUNT_CREATED.of(LocaleHolder.get())).build();
     }
 
     @Override
@@ -353,7 +356,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
     @Transactional(noRollbackFor = BusinessException.class)
     public void changePassword(Authentication authentication, ChangePasswordDtoIn req) {
         if (authentication == null) {
-            throw new BusinessException("Not authenticated");
+            throw new BusinessException(IdentityErrorCode.NOT_AUTHENTICATED);
         }
         UUID id = UUID.fromString(authentication.getName());
         reauthentication.exigeContrasena(id, req.getCurrentPassword());
@@ -391,8 +394,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
             // Candado anti-trampa: un usuario con país UE NO puede cambiar su país (evitar saltar a un país
             // con margen más favorable). Puede fijarlo si aún no tiene, o cambiarlo si su país actual no es UE.
             if (current != null && EuropeanUnion.contains(current) && !newCountry.equals(current)) {
-                throw new BusinessException("EU_COUNTRY_LOCKED",
-                        "Los usuarios registrados en la UE no pueden cambiar su país");
+                throw new BusinessException(ErrorCode.EU_COUNTRY_LOCKED);
             }
             user.setCountry(newCountry);
         }
@@ -406,7 +408,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
     @Transactional
     public void requestAccountDeletion(Authentication authentication) {
         if (authentication == null) {
-            throw new BusinessException("Not authenticated");
+            throw new BusinessException(IdentityErrorCode.NOT_AUTHENTICATED);
         }
         userUseCase.requestAccountDeletion(UUID.fromString(authentication.getName()));
     }
@@ -415,7 +417,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
     @Transactional
     public void confirmAccountDeletion(Authentication authentication, DeleteAccountConfirmDtoIn req) {
         if (authentication == null) {
-            throw new BusinessException("Not authenticated");
+            throw new BusinessException(IdentityErrorCode.NOT_AUTHENTICATED);
         }
         userUseCase.confirmAccountDeletion(UUID.fromString(authentication.getName()), req.getCode());
     }

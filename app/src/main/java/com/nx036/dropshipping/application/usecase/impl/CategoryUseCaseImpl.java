@@ -2,6 +2,7 @@ package com.nx036.dropshipping.application.usecase.impl;
 
 import com.nx036.dropshipping.application.mapper.CategoryUpdateMapper;
 import com.nx036.dropshipping.application.usecase.CategoryUseCase;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.Category;
@@ -191,7 +192,7 @@ public class CategoryUseCaseImpl implements CategoryUseCase {
         if (!existing.getSlug().equals(model.getSlug())) {
             categoryRepository.findBySlug(model.getSlug()).ifPresent(other -> {
                 if (!other.getId().equals(id)) {
-                    throw new BusinessException("Slug already taken");
+                    throw new BusinessException(CatalogErrorCode.CATEGORY_SLUG_TAKEN, model.getSlug());
                 }
             });
             existing.setSlug(model.getSlug());
@@ -199,10 +200,10 @@ public class CategoryUseCaseImpl implements CategoryUseCase {
         categoryUpdateMapper.updateFromModel(model, existing);
         if (model.getParentId() != null) {
             if (model.getParentId().equals(id)) {
-                throw new BusinessException("A category cannot be its own parent");
+                throw new BusinessException(CatalogErrorCode.CATEGORY_OWN_PARENT);
             }
             if (!categoryRepository.existsById(model.getParentId())) {
-                throw new NotFoundException("Parent category");
+                throw new NotFoundException(CatalogErrorCode.PARENT_CATEGORY_NOT_FOUND);
             }
             existing.setParentId(model.getParentId());
         } else {
@@ -223,12 +224,12 @@ public class CategoryUseCaseImpl implements CategoryUseCase {
         requireById(id);
         long products = productCount(id);
         if (products > 0) {
-            throw new BusinessException("Cannot delete: " + products + " products still reference this category");
+            throw new BusinessException(CatalogErrorCode.CATEGORY_HAS_PRODUCTS, products);
         }
         long children = em.createQuery("SELECT COUNT(c) FROM CategoryEntity c WHERE c.parent.id = :id", Long.class)
                 .setParameter("id", id).getSingleResult();
         if (children > 0) {
-            throw new BusinessException("Cannot delete: " + children + " sub-categories still depend on this category");
+            throw new BusinessException(CatalogErrorCode.CATEGORY_HAS_CHILDREN, children);
         }
         categoryRepository.delete(id);
         categoryIndexer.deleteFromIndex(id);
@@ -245,7 +246,7 @@ public class CategoryUseCaseImpl implements CategoryUseCase {
     private Category requireById(UUID id) {
         Category model = categoryRepository.getById(id);
         if (Objects.isNull(model)) {
-            throw new NotFoundException("Category");
+            throw new NotFoundException(CatalogErrorCode.CATEGORY_NOT_FOUND);
         }
         return model;
     }

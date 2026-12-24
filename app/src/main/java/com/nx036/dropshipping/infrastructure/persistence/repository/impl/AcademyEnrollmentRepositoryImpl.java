@@ -3,6 +3,8 @@ package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.AcademyEnrollment;
 import com.nx036.dropshipping.domain.repository.AcademyEnrollmentRepository;
+import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AcademyEnrollmentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.AcademyEnrollmentEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AcademyCourseJpaRepositoryAdapter;
@@ -75,7 +77,7 @@ public class AcademyEnrollmentRepositoryImpl implements AcademyEnrollmentReposit
     private AcademyEnrollmentEntity resolveEntity(AcademyEnrollment model) {
         if (model.getId() != null) {
             return academyEnrollmentJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("Enrollment"));
+                    .orElseThrow(() -> new NotFoundException(ExtrasErrorCode.ENROLLMENT_NOT_FOUND));
         }
         return new AcademyEnrollmentEntity();
     }
@@ -87,11 +89,12 @@ public class AcademyEnrollmentRepositoryImpl implements AcademyEnrollmentReposit
         academyEnrollmentEntityMapper.updateEntity(entity, model);
 
         if (model.getUserId() != null) {
-            entity.setUser(userRepository.findById(model.getUserId()).orElseThrow(() -> new NotFoundException("User")));
+            entity.setUser(userRepository.findById(model.getUserId())
+                    .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND)));
         }
         if (model.getCourseId() != null) {
             entity.setCourse(academyCourseJpaRepositoryAdapter.findById(model.getCourseId())
-                    .orElseThrow(() -> new NotFoundException("Course")));
+                    .orElseThrow(() -> new NotFoundException(ExtrasErrorCode.COURSE_NOT_FOUND)));
         }
     }
 }

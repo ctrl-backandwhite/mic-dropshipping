@@ -5,6 +5,7 @@ import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.MentorBooking;
 import com.nx036.dropshipping.domain.repository.MentorBookingRepository;
 import com.nx036.dropshipping.domain.repository.MentorProfileRepository;
+import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -32,7 +33,7 @@ public class MentorBookingUseCaseImpl implements MentorBookingUseCase {
     @Transactional
     public MentorBooking book(UUID learnerId, MentorBooking model) {
         if (!mentorProfileRepository.existsById(model.getMentorId())) {
-            throw new NotFoundException("Mentor");
+            throw new NotFoundException(ExtrasErrorCode.MENTOR_NOT_FOUND);
         }
         MentorBooking toSave = model.withLearnerId(learnerId).withStatus("REQUESTED");
         return mentorBookingRepository.save(toSave);

@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 
 import java.util.Collection;
@@ -57,10 +58,8 @@ public final class ProductCountries {
     private static String validado(String codigo) {
         String mayusculas = codigo.trim().toUpperCase(Locale.ROOT);
         if (!ISO.contains(mayusculas)) {
-            String message = "Código de país no válido: '" + codigo.trim()
-                    + "'. Debe ser un código ISO-3166 alfa-2 de dos letras (por ejemplo ES, CN).";
-            // El mensaje genérico de AE001 oculta el dato: el cliente solo lo ve en `details`.
-            throw new ArgumentException("AE001", message, List.of("stockCountries: " + message));
+            throw new ArgumentException(CatalogErrorCode.STOCK_COUNTRY_INVALID, codigo.trim())
+                    .withDetail(List.of("stockCountries"));
         }
         return mayusculas;
     }

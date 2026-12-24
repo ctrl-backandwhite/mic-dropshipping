@@ -3,6 +3,7 @@ package com.nx036.dropshipping.infrastructure.persistence.repository;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AddressEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderItemEntity;
@@ -10,6 +11,7 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.OrderEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.impl.OrderRepositoryImpl;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -126,7 +128,7 @@ class Cov01OrderRepositoryImplTest {
         Order order = Order.builder().shippingAddressId(ADDRESS_ID).build();
 
         assertThatThrownBy(() -> repository.save(order)).isInstanceOf(NotFoundException.class)
-                .hasMessage("Address not found");
+                .hasFieldOrPropertyWithValue("text", IdentityErrorCode.ADDRESS_NOT_FOUND);
     }
 
     @Test
@@ -135,7 +137,7 @@ class Cov01OrderRepositoryImplTest {
         Order order = newOrderWithShipping().billingAddressId(ADDRESS_ID).build();
 
         assertThatThrownBy(() -> repository.save(order)).isInstanceOf(NotFoundException.class)
-                .hasMessage("Address not found");
+                .hasFieldOrPropertyWithValue("text", IdentityErrorCode.ADDRESS_NOT_FOUND);
     }
 
     @Test
@@ -230,7 +232,7 @@ class Cov01OrderRepositoryImplTest {
         Order order = Order.builder().id(ORDER_ID).build();
 
         assertThatThrownBy(() -> repository.save(order)).isInstanceOf(NotFoundException.class)
-                .hasMessage("Order not found");
+                .hasFieldOrPropertyWithValue("text", OrderErrorCode.ORDER_NOT_FOUND);
     }
 
     @Test

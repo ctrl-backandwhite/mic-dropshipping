@@ -4,6 +4,7 @@ import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.enums.SubscriptionStatus;
 import com.nx036.dropshipping.domain.model.CustomerSubscription;
 import com.nx036.dropshipping.domain.repository.CustomerSubscriptionRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerSubscriptionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SubscriptionPlanEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
@@ -11,6 +12,7 @@ import com.nx036.dropshipping.infrastructure.persistence.mapper.CustomerSubscrip
 import com.nx036.dropshipping.infrastructure.persistence.repository.CustomerSubscriptionJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SubscriptionPlanRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -93,7 +95,7 @@ public class CustomerSubscriptionRepositoryImpl implements CustomerSubscriptionR
     private CustomerSubscriptionEntity resolveEntity(CustomerSubscription model) {
         if (model.getId() != null) {
             return customerSubscriptionJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("Subscription"));
+                    .orElseThrow(() -> new NotFoundException(PartnerErrorCode.SUBSCRIPTION_NOT_FOUND));
         }
         return new CustomerSubscriptionEntity();
     }
@@ -112,7 +114,8 @@ public class CustomerSubscriptionRepositoryImpl implements CustomerSubscriptionR
         if (userId == null) {
             return null;
         }
-        return userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User not found"));
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
     }
 
     /** Resolves the related plan from its id, failing if it does not exist. */
@@ -120,6 +123,7 @@ public class CustomerSubscriptionRepositoryImpl implements CustomerSubscriptionR
         if (planId == null) {
             return null;
         }
-        return subscriptionPlanRepository.findById(planId).orElseThrow(() -> new NotFoundException("Plan not found"));
+        return subscriptionPlanRepository.findById(planId)
+                .orElseThrow(() -> new NotFoundException(PartnerErrorCode.PLAN_NOT_FOUND));
     }
 }

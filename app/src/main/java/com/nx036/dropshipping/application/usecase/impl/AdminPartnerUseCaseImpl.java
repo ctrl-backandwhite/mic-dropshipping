@@ -8,6 +8,7 @@ import com.nx036.dropshipping.domain.model.AdminOAuthClientCreated;
 import com.nx036.dropshipping.domain.model.AdminPartnerApp;
 import com.nx036.dropshipping.domain.model.AdminPartnerWebhook;
 import com.nx036.dropshipping.domain.model.AdminShopConnection;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -54,7 +55,7 @@ public class AdminPartnerUseCaseImpl implements AdminPartnerUseCase {
     @Transactional
     public AdminOAuthClientCreated createOAuthClient(String name, List<String> scopes, UUID ownerUserId) {
         if (name == null || name.isBlank()) {
-            throw new BusinessException("El nombre del cliente es obligatorio");
+            throw new BusinessException(PartnerErrorCode.OAUTH_CLIENT_NAME_REQUIRED);
         }
         // Scopes con PUNTO (catalog.read, orders.write, shop.sync) — así los exige el ResourceServer del
         // partner API y así los documentan los docs. Normalizamos ':' → '.' por si llegan con el separador
@@ -93,7 +94,7 @@ public class AdminPartnerUseCaseImpl implements AdminPartnerUseCase {
     public AdminOAuthClientCreated rotateSecret(String clientId) {
         RegisteredClient existing = registeredClientRepository.findByClientId(clientId);
         if (existing == null) {
-            throw new NotFoundException("Cliente OAuth no encontrado");
+            throw new NotFoundException(PartnerErrorCode.OAUTH_CLIENT_NOT_FOUND);
         }
         String clientSecret = "sk_" + token(24);
         RegisteredClient rotated = RegisteredClient.from(existing).clientSecret(passwordEncoder.encode(clientSecret))
@@ -109,7 +110,7 @@ public class AdminPartnerUseCaseImpl implements AdminPartnerUseCase {
     public void deleteOAuthClient(String id) {
         int rows = jdbc.update("DELETE FROM oauth2_registered_client WHERE id = ? OR client_id = ?", id, id);
         if (rows == 0) {
-            throw new NotFoundException("Cliente OAuth no encontrado");
+            throw new NotFoundException(PartnerErrorCode.OAUTH_CLIENT_NOT_FOUND);
         }
         log.info("::> [PARTNER] OAuth client deleted id={}", id);
     }

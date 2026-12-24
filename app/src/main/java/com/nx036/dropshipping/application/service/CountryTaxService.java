@@ -3,6 +3,7 @@ package com.nx036.dropshipping.application.service;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.infrastructure.persistence.entity.CountryRegionEntity;
 import com.nx036.dropshipping.common.infrastructure.persistence.repository.CountryRegionRepository;
+import com.nx036.dropshipping.customs.domain.enums.CustomsErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CountryTaxRateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CountryTaxRateRepository;
 import lombok.RequiredArgsConstructor;
@@ -119,7 +120,7 @@ public class CountryTaxService {
     @Transactional
     public void delete(String country) {
         CountryTaxRateEntity e = repository.findByCountryCodeIgnoreCase(country.trim())
-                .orElseThrow(() -> new NotFoundException("Tax rate for " + country));
+                .orElseThrow(() -> new NotFoundException(CustomsErrorCode.TAX_RATE_NOT_FOUND, country));
         repository.delete(e);
     }
 
@@ -157,7 +158,7 @@ public class CountryTaxService {
     public void regionDelete(String country, String code) {
         CountryRegionEntity e = regionRepository
                 .findByCountryCodeIgnoreCaseAndRegionCodeIgnoreCase(country.trim(), code.trim())
-                .orElseThrow(() -> new NotFoundException("Region " + country + "/" + code));
+                .orElseThrow(() -> new NotFoundException(CustomsErrorCode.TAX_REGION_NOT_FOUND, country, code));
         regionRepository.delete(e);
     }
 }

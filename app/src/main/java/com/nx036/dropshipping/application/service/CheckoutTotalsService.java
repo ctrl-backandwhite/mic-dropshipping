@@ -497,8 +497,7 @@ public class CheckoutTotalsService {
                         // FALLA CERRADO (revisión de seguridad, 19-dic-2026). El reparto cambió y la opción elegida
                         // ya no se cotiza para él: seguir con su importe cobraría el porte de MENOS bultos y el resto
                         // lo pondría el comercio. Se pide elegir otra opción, como cuando ningún canal la admite.
-                        throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE.name(),
-                                "Ningún canal de transporte admite este pedido para el destino indicado.");
+                        throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE);
                     }
                     newQuote = newOne;
                     opcion = other;
@@ -525,8 +524,7 @@ public class CheckoutTotalsService {
                 // que se guarda), o la emisión repartiría distinto de lo que se cobró.
                 log.warn("Reparto por tope de valor declarado sin converger en {} vueltas ({}): se rechaza",
                         MAX_CAP_ROUNDS, country);
-                throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE.name(),
-                        "Ningún canal de transporte admite este pedido para el destino indicado.");
+                throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE);
             }
         }
         return new WithLimit(totals, opcion, newQuote, splitParcels);
@@ -546,12 +544,8 @@ public class CheckoutTotalsService {
      */
     private static RuntimeException oscillatesAroundAllowance(String country, CheckoutTotals totals) {
         String limite = totals == null ? "" : totals.customs().deMinimisLabel();
-        return new BusinessException("CUSTOMS_THRESHOLD_EXCEEDED",
-                "El valor de los productos supera el límite de importación de " + country
-                        + (limite == null || limite.isBlank() ? "" : " (" + limite + ")")
-                        + ", por encima del cual se aplican aranceles de aduana. Reduce el carrito por debajo de ese importe"
-                        + " para completar la compra.")
-                .withParams(country, limite == null || limite.isBlank() ? "" : " (" + limite + ")");
+        return new BusinessException(ErrorCode.CUSTOMS_THRESHOLD_EXCEEDED, country,
+                limite == null || limite.isBlank() ? "" : " (" + limite + ")");
     }
 
     /** La misma opción (por código y transportista) en la cotización repetida, o nula si ya no se ofrece. */

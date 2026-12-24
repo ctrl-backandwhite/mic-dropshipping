@@ -1,11 +1,13 @@
 package com.nx036.dropshipping.common.api.exception;
 
-/** Rate-limit quota exceeded. Mapped to HTTP 429 by {@link GlobalExceptionHandler}. */
+import com.nx036.dropshipping.common.domain.enums.MessageCode;
+
+/** Cuota de peticiones superada. HTTP 429 en {@link GlobalExceptionHandler}. */
 public class RateLimitExceededException extends BaseException {
 
-    private static final String DEFAULT_CODE = "RL001";
+    private static final String FAMILY = "RL001";
 
-    public RateLimitExceededException(String message) {
-        super(DEFAULT_CODE, message);
+    public RateLimitExceededException(MessageCode text, Object... params) {
+        super(FAMILY, text, params);
     }
 }

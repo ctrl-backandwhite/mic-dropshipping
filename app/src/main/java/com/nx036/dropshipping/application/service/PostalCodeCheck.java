@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.domain.enums.PostalCodeFormat;
 
 /**
@@ -26,11 +27,9 @@ public final class PostalCodeCheck {
         }
         String example = PostalCodeFormat.exampleFor(countryCode);
         String pais = countryCode.trim().toUpperCase(java.util.Locale.ROOT);
-        String text = "El código postal no es válido para " + pais
-                + (example.isEmpty() ? "." : ". Ejemplo: " + example);
         if (example.isEmpty()) {
-            throw new BusinessException("INVALID_POSTAL_CODE_NO_EXAMPLE", text).withParams(pais);
+            throw new BusinessException(ErrorCode.INVALID_POSTAL_CODE_NO_EXAMPLE, pais);
         }
-        throw new BusinessException("INVALID_POSTAL_CODE", text).withParams(pais, example);
+        throw new BusinessException(ErrorCode.INVALID_POSTAL_CODE, pais, example);
     }
 }

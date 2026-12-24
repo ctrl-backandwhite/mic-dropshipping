@@ -1,5 +1,7 @@
 package com.nx036.dropshipping.infrastructure.integration.payment;
 
+import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PaymentEntity;
 import lombok.extern.slf4j.Slf4j;
@@ -57,8 +59,7 @@ public class UsdtGateway implements PaymentGateway {
         // FAIL-CLOSED: sin dirección de depósito configurada (ni Coinbase), NO se puede iniciar un pago USDT.
         // Evita dirigir los fondos del cliente a una dirección por defecto/incrustada.
         if (coinbaseKey.isBlank() && (manualAddress == null || manualAddress.isBlank())) {
-            throw new com.nx036.dropshipping.common.api.exception.BusinessException("USDT_NOT_CONFIGURED",
-                    "El pago con USDT no está disponible en este momento.");
+            throw new BusinessException(ErrorCode.USDT_NOT_CONFIGURED);
         }
         String address = manualAddress;
         String chain = defaultChain;

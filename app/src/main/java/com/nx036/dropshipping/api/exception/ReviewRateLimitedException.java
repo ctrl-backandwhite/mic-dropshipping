@@ -15,7 +15,8 @@ public class ReviewRateLimitedException extends BaseException {
     }
 
     public ReviewRateLimitedException(ErrorCode code, String policy, long retryAfterSeconds) {
-        super(code.name(), "Límite superado: " + policy);
+        super(code.name(), code);
+        because(policy);
         this.retryAfterSeconds = retryAfterSeconds;
     }
 }

@@ -4,6 +4,7 @@ import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
+import com.nx036.dropshipping.shipping.domain.enums.ShippingErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -68,8 +69,8 @@ public class CarrierCoverageService {
         String carrier = requireCarrier(input.getCarrier());
         String pais = exigePais(input.getCountryCode());
         if (input.getEtaMinDays() > input.getEtaMaxDays() && input.getEtaMaxDays() > 0) {
-            throw new BusinessException("El plazo mínimo (" + input.getEtaMinDays() + ") no puede ser mayor que el"
-                    + " máximo (" + input.getEtaMaxDays() + ")");
+            throw new BusinessException(ShippingErrorCode.DELIVERY_DAYS_INVALID, input.getEtaMinDays(),
+                    input.getEtaMaxDays());
         }
         CarrierShippingZoneEntity fila = repository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(carrier, pais)
                 .orElseGet(CarrierShippingZoneEntity::new);
@@ -119,8 +120,7 @@ public class CarrierCoverageService {
         String name = normaliza(carrier);
         List<String> validOnes = availableCarriers();
         if (!validOnes.contains(name)) {
-            throw new BusinessException(
-                    "El transportista '" + carrier + "' no existe. Los que hay: " + String.join(", ", validOnes));
+            throw new BusinessException(ShippingErrorCode.CARRIER_NOT_FOUND, carrier, String.join(", ", validOnes));
         }
         return name;
     }
@@ -135,10 +135,10 @@ public class CarrierCoverageService {
     private String exigePais(String countryCode) {
         String pais = normaliza(countryCode);
         if (PAIS_COMODIN.equals(pais)) {
-            throw new BusinessException("La cobertura se declara país a país: el comodín '*' no vale aquí");
+            throw new BusinessException(ShippingErrorCode.COVERAGE_WILDCARD_NOT_ALLOWED);
         }
         if (pais.length() != 2 || !pais.chars().allMatch(Character::isLetter)) {
-            throw new BusinessException("'" + countryCode + "' no es un código de país ISO-2");
+            throw new BusinessException(ShippingErrorCode.COUNTRY_CODE_INVALID, countryCode);
         }
         return pais;
     }

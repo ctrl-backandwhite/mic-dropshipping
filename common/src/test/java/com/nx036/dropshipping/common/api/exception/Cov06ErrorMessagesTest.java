@@ -1,9 +1,10 @@
 package com.nx036.dropshipping.common.api.exception;
 
+import com.nx036.dropshipping.common.domain.enums.DatabaseMessage;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import org.junit.jupiter.api.Test;
 
 import java.sql.SQLException;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,31 +26,31 @@ class Cov06ErrorMessagesTest {
      */
     @Test
     void theBusinessMessageBeatsTheDatabaseError() {
-        BusinessException business = new BusinessException("El nombre del grupo es obligatorio.");
+        BusinessException business = new BusinessException(ErrorCode.CART_EMPTY);
         business.initCause(new SQLException("duplicate key value violates unique constraint \"users_email_key\""));
 
-        assertThat(ErrorMessages.humanize(business)).isEqualTo("El nombre del grupo es obligatorio.");
+        assertThat(ErrorMessages.humanize(business)).isEqualTo(ErrorCode.CART_EMPTY.of("es"));
     }
 
     /** El de negocio se busca en TODA la cadena de causas, no solo en la excepción de arriba. */
     @Test
     void findsTheBusinessMessageEvenIfWrapped() {
         RuntimeException wrapper = new RuntimeException("org.hibernate.exception.ConstraintViolationException",
-                new BusinessException("No hay saldo suficiente."));
+                new BusinessException(ErrorCode.CART_EMPTY));
 
-        assertThat(ErrorMessages.humanize(wrapper)).isEqualTo("No hay saldo suficiente.");
+        assertThat(ErrorMessages.humanize(wrapper)).isEqualTo(ErrorCode.CART_EMPTY.of("es"));
     }
 
-    /**
-     * Una excepción de negocio construida solo con código y detalle no tiene mensaje: no puede
-     * "ganar" con un texto vacío, hay que seguir buscando una explicación de verdad.
-     */
+    /** El fallo de una fila de una carga masiva también sale en el idioma de quien la lanza. */
     @Test
-    void aBusinessExceptionWithoutMessageIsNotUsedAsText() {
-        NotFoundException withoutMessage = new NotFoundException("CART_ITEM_UNAVAILABLE", List.of("abc"));
-
-        assertThat(ErrorMessages.humanize(withoutMessage))
-                .isEqualTo("No se pudo completar la operación por un error inesperado.");
+    void theTextComesInTheRequestLanguage() {
+        LocaleHolder.set("de");
+        try {
+            assertThat(ErrorMessages.humanize(new SQLException("violates foreign key constraint")))
+                    .isEqualTo(DatabaseMessage.MISSING_REFERENCE.of("de"));
+        } finally {
+            LocaleHolder.clear();
+        }
     }
 
     /** Constraint con nombre conocido: se traduce a su mensaje propio, que es el más preciso. */
@@ -57,7 +58,7 @@ class Cov06ErrorMessagesTest {
     void translatesTheConstraintWithAKnownName() {
         SQLException e = new SQLException("ERROR: duplicate key value violates unique constraint \"users_email_key\"");
 
-        assertThat(ErrorMessages.humanize(e)).isEqualTo("Ya existe un usuario con ese email.");
+        assertThat(ErrorMessages.humanize(e)).isEqualTo("Ya existe un usuario con ese correo.");
     }
 
     /** Duplicado sin constraint mapeada: se le dice al usuario QUÉ campo y con qué valor choca. */
@@ -74,15 +75,14 @@ class Cov06ErrorMessagesTest {
     void aDuplicateWithoutDetailFallsBackToTheGenericMessage() {
         SQLException e = new SQLException("ERROR: duplicate key value violates unique index");
 
-        assertThat(ErrorMessages.humanize(e)).isEqualTo(
-                "Ya existe un registro con esos datos (valor duplicado). Revisa los campos que deben ser únicos.");
+        assertThat(ErrorMessages.humanize(e)).isEqualTo(DatabaseMessage.DUPLICATE.of("es"));
     }
 
     @Test
     void aMissingRequiredValueNamesTheColumn() {
         SQLException e = new SQLException("ERROR: null value in column \"base_price\" violates not-null");
 
-        assertThat(ErrorMessages.humanize(e)).isEqualTo("Falta un valor obligatorio en el campo 'base_price'.");
+        assertThat(ErrorMessages.humanize(e)).isEqualTo(DatabaseMessage.REQUIRED_FIELD.of("es", "base_price"));
     }
 
     @Test
@@ -96,8 +96,7 @@ class Cov06ErrorMessagesTest {
     void textTooLongStatesTheAllowedMaximum() {
         SQLException e = new SQLException("ERROR: value too long for type character varying(200)");
 
-        assertThat(ErrorMessages.humanize(e))
-                .isEqualTo("Un texto supera el largo máximo permitido (200 caracteres). Acórtalo.");
+        assertThat(ErrorMessages.humanize(e)).isEqualTo(DatabaseMessage.TEXT_TOO_LONG_LIMIT.of("es", "200"));
     }
 
     @Test
@@ -111,8 +110,7 @@ class Cov06ErrorMessagesTest {
     void aForeignKeyIsExplainedAsMissingReference() {
         SQLException e = new SQLException("ERROR: insert violates foreign key restriction");
 
-        assertThat(ErrorMessages.humanize(e)).isEqualTo(
-                "Se hace referencia a un registro que no existe (categoría, proveedor o relación inválida).");
+        assertThat(ErrorMessages.humanize(e)).isEqualTo(DatabaseMessage.MISSING_REFERENCE.of("es"));
     }
 
     /** Un check con nombre NO mapeado no puede quedarse sin mensaje: cae al genérico de validación. */
@@ -128,8 +126,7 @@ class Cov06ErrorMessagesTest {
     void anInvalidFormatIsExplainedAsMalformedValue() {
         SQLException e = new SQLException("ERROR: invalid input syntax for type uuid: \"xxx\"");
 
-        assertThat(ErrorMessages.humanize(e))
-                .isEqualTo("Un valor tiene un formato inválido (número, fecha o identificador mal formado).");
+        assertThat(ErrorMessages.humanize(e)).isEqualTo(DatabaseMessage.INVALID_FORMAT.of("es"));
     }
 
     @Test

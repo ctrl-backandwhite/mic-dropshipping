@@ -56,8 +56,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -996,7 +996,7 @@ class Cov06OrderUseCaseImplTest {
     /** Los pedidos de demostración están prohibidos salvo que el entorno los habilite expresamente. */
     @Test
     void demoOrdersAreForbiddenByDefault() {
-        assertThatThrownBy(() -> useCase.createDemoOrder()).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> useCase.createDemoOrder()).isInstanceOf(AccessDeniedException.class);
         verify(productRepository, never()).findAll();
     }
 

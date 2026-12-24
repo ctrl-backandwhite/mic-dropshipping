@@ -131,8 +131,12 @@ que no existe en el código, y cualquiera que integrara siguiéndolo no encontra
   sin error.
 - **Tipos explícitos, nada de `var`.**
 - **Constantes en `enum`, no en `Map`.**
-- **Los mensajes de error se traducen a los 8 idiomas** desde `ErrorCode`, que es la única fuente de
-  verdad. Añadir un error es añadir una constante con sus 8 traducciones.
+- **Ningún mensaje en duro.** Todo texto que lea una persona vive en un enum que implementa `MessageCode`, con sus 8
+  traducciones: `ErrorCode` si el código se publica con nombre propio en la API, y si no, el del módulo
+  (`OrderErrorCode`, `CouponMessage`…), que conserva el código de su familia (BR001, ENF001…). Añadir un mensaje es añadir una
+  constante; los datos van como `{0}`, `{1}`: `new BusinessException(OrderErrorCode.X, dato)`. Lo que solo ayuda a diagnosticar
+  va en `.because("…")`: al registro, nunca a la respuesta. En una validación, `message = "NOMBRE_DE_ValidationMessage"`.
+  Lo vigilan `HardcodedMessageTest` y `EightLanguageTextsTest`. En una prueba se comprueba el código, no el texto.
 - **Los secretos van con el prefijo `nexadrop`**; un `@Value` sin él aborta el arranque a propósito.
 
 **Lo que NO hay que hacer: compartir un solo Postgres entre contextos.** Se probó el 19-ago-2026 y

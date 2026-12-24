@@ -1,20 +1,17 @@
 package com.nx036.dropshipping.common.api.exception;
 
-import java.util.List;
-import java.util.Locale;
+import com.nx036.dropshipping.common.domain.enums.LocalizedText;
+import com.nx036.dropshipping.common.domain.enums.MessageCode;
+
+import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
- * Mensajes de error localizados a los 8 idiomas soportados, resueltos por el CÓDIGO estable que lleva
- * cada excepción. Es la ÚNICA fuente de verdad de los textos de error: el {@link GlobalExceptionHandler}
- * traduce el mensaje según el idioma de la petición ({@code LocaleHolder}). Escalable: para localizar un
- * error basta con lanzarlo con un código que exista aquí; añadir un error = una constante con sus 8
- * traducciones, en un solo sitio. Mismo patrón que {@code InvoiceLabel}/{@code OrderEmailLabel}.
- *
- * <p>Los códigos por defecto de cada tipo de excepción (BR001, ENF001, AE001, DM001, CF001, RL001,
- * IS001) tienen un mensaje GENÉRICO localizado, para que TODO error salga en el idioma del usuario aunque
- * no tenga un código específico.
+ * Los errores PUBLICADOS con código propio: la web, la app y los socios los reconocen por su nombre, así que aquí no se
+ * renombra ninguno. Los demás textos viven en el enum de cada módulo y conservan el código de su familia; las familias (BR001,
+ * ENF001, AE001, DM001, CF001, RL001, IS001) tienen además un texto genérico.
  */
-public enum ErrorCode {
+public enum ErrorCode implements MessageCode {
 
     // ---------- genéricos por tipo de excepción ----------
     BR001("No se pudo completar la operación. Revisa los datos e inténtalo de nuevo.",
@@ -620,76 +617,74 @@ public enum ErrorCode {
             "有规格已不属于该商品。请刷新页面后重试。", "Une des variantes n'appartient plus à ce produit. Rechargez la page et réessayez.",
             "Eine der Varianten gehört nicht mehr zu diesem Produkt. Lade die Seite neu und versuche es erneut.",
             "Una delle varianti non appartiene più a questo prodotto. Ricarica la pagina e riprova.",
-            "Een van de varianten hoort niet meer bij dit product. Laad de pagina opnieuw en probeer het nogmaals.");
+            "Een van de varianten hoort niet meer bij dit product. Laad de pagina opnieuw en probeer het nogmaals."),
 
-    /**
-     * Orden EXACTO en el que cada constante declara sus textos. Añadir un idioma es añadirlo aquí y en
-     * todas las constantes.
-     */
-    private enum Lang {
-        ES,
-        EN,
-        PT,
-        ZH,
-        FR,
-        DE,
-        IT,
-        NL;
+    USDT_NOT_CONFIGURED("El pago con USDT no está disponible en este momento.",
+            "USDT payments are not available right now.", "O pagamento com USDT não está disponível neste momento.",
+            "USDT 付款目前不可用。", "Le paiement en USDT n'est pas disponible pour le moment.",
+            "Die Zahlung mit USDT ist gerade nicht verfügbar.",
+            "Il pagamento con USDT non è disponibile in questo momento.",
+            "Betalen met USDT is op dit moment niet beschikbaar."),
 
-        /** Idioma del código ISO recibido, con el castellano como respaldo. */
-        static Lang of(String code) {
-            for (Lang candidate : values()) {
-                if (candidate.name().equalsIgnoreCase(code)) {
-                    return candidate;
-                }
-            }
-            return ES;
-        }
+    // ---------- peticiones mal formadas ----------
+    VE001("Revisa estos datos: {0}", "Check this information: {0}", "Verifique estes dados: {0}", "请检查以下信息：{0}",
+            "Vérifiez ces informations : {0}", "Prüfe diese Angaben: {0}", "Controlla questi dati: {0}",
+            "Controleer deze gegevens: {0}"),
+    VE002("Falta el parámetro obligatorio {0}.", "The required parameter {0} is missing.",
+            "Falta o parâmetro obrigatório {0}.", "缺少必填参数 {0}。", "Le paramètre obligatoire {0} est manquant.",
+            "Der Pflichtparameter {0} fehlt.", "Manca il parametro obbligatorio {0}.",
+            "De verplichte parameter {0} ontbreekt."),
+    VE003("El valor del parámetro {0} no es válido.", "The value of the parameter {0} is not valid.",
+            "O valor do parâmetro {0} não é válido.", "参数 {0} 的值无效。", "La valeur du paramètre {0} n'est pas valide.",
+            "Der Wert des Parameters {0} ist ungültig.", "Il valore del parametro {0} non è valido.",
+            "De waarde van de parameter {0} is ongeldig."),
+    VE004("El contenido enviado no es un JSON válido. Revisa el formato.",
+            "The content sent is not valid JSON. Check the format.",
+            "O conteúdo enviado não é um JSON válido. Verifique o formato.", "发送的内容不是有效的 JSON，请检查格式。",
+            "Le contenu envoyé n'est pas un JSON valide. Vérifiez le format.",
+            "Der gesendete Inhalt ist kein gültiges JSON. Prüfe das Format.",
+            "Il contenuto inviato non è un JSON valido. Controlla il formato.",
+            "De verzonden inhoud is geen geldige JSON. Controleer het formaat."),
+    VE005("Los parámetros de la petición no son válidos.", "The request parameters are not valid.",
+            "Os parâmetros do pedido não são válidos.", "请求参数无效。", "Les paramètres de la requête ne sont pas valides.",
+            "Die Parameter der Anfrage sind ungültig.", "I parametri della richiesta non sono validi.",
+            "De parameters van het verzoek zijn ongeldig."),
+    VE006("El tipo de contenido enviado no se admite.", "The content type sent is not supported.",
+            "O tipo de conteúdo enviado não é suportado.", "不支持所发送的内容类型。",
+            "Le type de contenu envoyé n'est pas pris en charge.", "Der gesendete Inhaltstyp wird nicht unterstützt.",
+            "Il tipo di contenuto inviato non è supportato.", "Het verzonden inhoudstype wordt niet ondersteund."),
+    ENF002("No existe la ruta {0}.", "The route {0} does not exist.", "A rota {0} não existe.", "路径 {0} 不存在。",
+            "La route {0} n'existe pas.", "Den Pfad {0} gibt es nicht.", "Il percorso {0} non esiste.",
+            "De route {0} bestaat niet."),
+    ME001("Esta ruta no admite el método {0}.", "This route does not support the method {0}.",
+            "Esta rota não aceita o método {0}.", "此路径不支持 {0} 方法。", "Cette route n'accepte pas la méthode {0}.",
+            "Dieser Pfad unterstützt die Methode {0} nicht.", "Questo percorso non accetta il metodo {0}.",
+            "Deze route ondersteunt de methode {0} niet.");
+
+    private final LocalizedText text;
+
+    ErrorCode(String... translations) {
+        this.text = new LocalizedText(translations);
     }
 
-    private final List<String> messages;
-
-    /**
-     * Los textos llegan como lista variable en el orden de {@link Lang}: ocho parámetros {@code String}
-     * seguidos son justo el caso en el que intercambiar dos al declarar una constante compila igual y el
-     * error sale en el idioma equivocado. Si a una constante le faltara un idioma, la clase falla al
-     * cargarse en vez de devolver un mensaje vacío al usuario.
-     */
-    ErrorCode(String... messages) {
-        if (messages.length != Lang.values().length) {
-            throw new IllegalArgumentException(
-                    "Cada ErrorCode debe declarar " + Lang.values().length + " traducciones");
-        }
-        this.messages = List.of(messages);
-    }
-
+    @Override
     public String of(String lang) {
-        String code = lang == null ? "es" : lang.trim().toLowerCase(Locale.ROOT).split("[-_]")[0];
-        return messages.get(Lang.of(code).ordinal());
+        return text.of(lang);
     }
 
-    /** Mensaje localizado para el {@code code} indicado, o {@code null} si el código no está catalogado. */
-    public static String localize(String code, String lang) {
-        return localize(code, lang, List.of());
+    /** Estos códigos están publicados con su nombre: los usan la web, la app y los socios. */
+    @Override
+    public String code(String family) {
+        return name();
     }
 
-    /**
-     * Igual que {@link #localize(String, String)}, sustituyendo {@code {0}}, {@code {1}}… por los datos de la
-     * excepción (código postal, límite de aduana, nombre del producto…). Sustitución literal, no
-     * {@code MessageFormat}: los apóstrofos del francés y del italiano rompen su sintaxis.
-     */
-    public static String localize(String code, String lang, List<String> params) {
-        if (code == null || code.isBlank()) {
-            return null;
-        }
-        try {
-            String text = valueOf(code.trim()).of(lang);
-            for (int i = 0; params != null && i < params.size(); i++) {
-                text = text.replace("{" + i + "}", String.valueOf(params.get(i)));
-            }
-            return text;
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
+    /** El código publicado con ese nombre, si existe. */
+    public static Optional<ErrorCode> find(String code) {
+        return Stream.of(values()).filter(c -> code != null && c.name().equals(code.trim())).findFirst();
+    }
+
+    /** Mensaje localizado para ese {@code code} con sus datos, o {@code null} si no está publicado. */
+    public static String localize(String code, String lang, Object... params) {
+        return find(code).map(c -> c.of(lang, params)).orElse(null);
     }
 }

@@ -9,6 +9,7 @@ import com.nx036.dropshipping.api.mapper.UserDtoMapper;
 import com.nx036.dropshipping.application.usecase.UserUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.domain.model.User;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -142,12 +143,14 @@ class Cov01AdminUsersListControllerTest {
     @Test
     void aFailingUserInABatchDoesNotStopProcessingTheRest() {
         when(useCase.forceActivate(ID_OK)).thenReturn(User.builder().build());
-        when(useCase.forceActivate(ID_KO)).thenThrow(new BusinessException("La cuenta está eliminada"));
+        when(useCase.forceActivate(ID_KO))
+                .thenThrow(new BusinessException(IdentityErrorCode.ADMIN_ACCOUNT_NOT_DELETABLE));
 
         ResponseEntity<Map<String, Object>> resp = controller.bulkActivate(List.of(ID_KO, ID_OK));
 
         assertThat(resp.getBody()).containsEntry("succeeded", 1).containsEntry("failed", 1);
-        assertThat(errorsOf(resp)).containsExactly(ID_KO + ": La cuenta está eliminada");
+        assertThat(errorsOf(resp))
+                .containsExactly(ID_KO + ": " + IdentityErrorCode.ADMIN_ACCOUNT_NOT_DELETABLE.of("es"));
     }
 
     @Test
@@ -195,7 +198,7 @@ class Cov01AdminUsersListControllerTest {
 
     @Test
     void ifAllIdsFailBatchReportsZeroSuccessesAndNoMessageIsLost() {
-        doThrow(new BusinessException("Tiene pedidos asociados")).when(useCase).deleteUser(any());
+        doThrow(new BusinessException(IdentityErrorCode.ADMIN_ACCOUNT_NOT_DELETABLE)).when(useCase).deleteUser(any());
 
         ResponseEntity<Map<String, Object>> resp = controller.bulkDelete(List.of(ID_OK, ID_KO));
 

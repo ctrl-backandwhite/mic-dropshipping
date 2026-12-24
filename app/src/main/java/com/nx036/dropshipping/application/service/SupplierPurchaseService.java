@@ -8,6 +8,7 @@ import com.nx036.dropshipping.domain.enums.SupplierPurchaseStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
+import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SupplierPurchaseItemEntity;
@@ -16,6 +17,7 @@ import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierPurc
 import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository.OrderBuyer;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository.QueueRow;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -198,7 +200,8 @@ public class SupplierPurchaseService {
     @Transactional
     public SupplierPurchaseEntity requestReexport(UUID purchaseId) {
         SupplierPurchaseEntity p = purchaseRepository.findById(purchaseId)
-                .orElseThrow(() -> new NotFoundException("No existe la compra " + purchaseId));
+                .orElseThrow(() -> new NotFoundException(FulfillmentErrorCode.PURCHASE_NOT_FOUND)
+                        .because(String.valueOf(purchaseId)));
         p.setExportedAt(null);
         p.setUpdatedAt(Instant.now());
         return purchaseRepository.save(p);
@@ -260,8 +263,8 @@ public class SupplierPurchaseService {
      */
     @Transactional
     public List<PurchaseView> planForExistingOrder(UUID orderId) {
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new NotFoundException("No existe el pedido " + orderId));
+        Order order = orderRepository.findById(orderId).orElseThrow(
+                () -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND).because(String.valueOf(orderId)));
         planPurchases(order);
         return toViews(purchaseRepository.findByOrderId(orderId));
     }
@@ -383,8 +386,7 @@ public class SupplierPurchaseService {
         if (p.getExportedAt() == null) {
             // Con código catalogado, no con mensaje suelto: el manejador traduce por el código y un
             // texto libre acabaría sustituido por el genérico «no se pudo completar la operación».
-            throw new BusinessException(ErrorCode.PURCHASE_NOT_EXPORTED.name(),
-                    "Descarga antes el fichero de re-empaquetado y súbelo a Yunfulfillment.");
+            throw new BusinessException(ErrorCode.PURCHASE_NOT_EXPORTED);
         }
         p.setPackOrderNo(packOrderNo);
         p.setPackServiceType(serviceType);
@@ -478,13 +480,11 @@ public class SupplierPurchaseService {
     public SupplierPurchaseEntity reopen(UUID id) {
         SupplierPurchaseEntity p = require(id);
         if (p.getStatus() != SupplierPurchaseStatus.CANCELLED) {
-            throw new BusinessException(ErrorCode.PURCHASE_NOT_CANCELLED.name(),
-                    "Solo se puede reabrir una compra cancelada.");
+            throw new BusinessException(ErrorCode.PURCHASE_NOT_CANCELLED);
         }
         Optional<Order> order = orderRepository.findById(p.getOrderId());
         if (order.isPresent() && order.get().getStatus() != null && order.get().getStatus().progress() < 0) {
-            throw new BusinessException(ErrorCode.PURCHASE_ORDER_CLOSED.name(),
-                    "El pedido de esta compra está cancelado o reembolsado: no se puede volver a comprar.");
+            throw new BusinessException(ErrorCode.PURCHASE_ORDER_CLOSED);
         }
         p.setStatus(SupplierPurchaseStatus.PENDING);
         p.setNotes(null);
@@ -640,7 +640,6 @@ public class SupplierPurchaseService {
      */
     private SupplierPurchaseEntity require(UUID id) {
         Optional<SupplierPurchaseEntity> found = purchaseRepository.findById(id);
-        return found.orElseThrow(() -> new NotFoundException(
-                "La compra ya no existe. Puede que la hayan cancelado desde otra pantalla; recarga la página."));
+        return found.orElseThrow(() -> new NotFoundException(FulfillmentErrorCode.PURCHASE_NOT_FOUND));
     }
 }

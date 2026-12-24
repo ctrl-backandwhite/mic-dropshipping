@@ -34,7 +34,7 @@ public class MeCheckoutDtoIn {
     // @Valid CASCADA a cada Item: sin él, las constraints de Item (@Positive, @NotNull) NO se aplicaban
     // y llegaban cantidades negativas/enormes a la lógica de negocio. @Size acota el nº de líneas.
     @NotEmpty
-    @Size(max = 100, message = "Demasiadas líneas en el pedido")
+    @Size(max = 100, message = "TOO_MANY_ORDER_LINES")
     private List<@Valid Item> items;
 
     private String notes;
@@ -73,7 +73,7 @@ public class MeCheckoutDtoIn {
         private UUID productId;
         private UUID variantId;
         @Positive
-        @Max(value = 100_000, message = "Cantidad por línea demasiado alta")
+        @Max(value = 100_000, message = "LINE_QUANTITY_TOO_HIGH")
         private int quantity;
     }
 }

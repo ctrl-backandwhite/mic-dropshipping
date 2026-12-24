@@ -3,6 +3,7 @@ package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.SourcingQuote;
 import com.nx036.dropshipping.domain.repository.SourcingQuoteRepository;
+import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SourcingQuoteEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.SourcingQuoteEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SourcingAgentJpaRepositoryAdapter;
@@ -68,7 +69,7 @@ public class SourcingQuoteRepositoryImpl implements SourcingQuoteRepository {
     private SourcingQuoteEntity resolveEntity(SourcingQuote model) {
         if (model.getId() != null) {
             return sourcingQuoteJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("Quote"));
+                    .orElseThrow(() -> new NotFoundException(ExtrasErrorCode.SOURCING_QUOTE_NOT_FOUND));
         }
         return new SourcingQuoteEntity();
     }
@@ -81,11 +82,11 @@ public class SourcingQuoteRepositoryImpl implements SourcingQuoteRepository {
 
         if (model.getRequestId() != null) {
             entity.setRequest(sourcingRequestJpaRepositoryAdapter.findById(model.getRequestId())
-                    .orElseThrow(() -> new NotFoundException("Sourcing request")));
+                    .orElseThrow(() -> new NotFoundException(ExtrasErrorCode.SOURCING_REQUEST_NOT_FOUND)));
         }
         if (model.getAgent() != null && model.getAgent().getId() != null) {
             entity.setAgent(sourcingAgentJpaRepositoryAdapter.findById(model.getAgent().getId())
-                    .orElseThrow(() -> new NotFoundException("Agent")));
+                    .orElseThrow(() -> new NotFoundException(ExtrasErrorCode.SOURCING_AGENT_NOT_FOUND)));
         } else {
             entity.setAgent(null);
         }

@@ -5,10 +5,12 @@ import com.nx036.dropshipping.application.notifications.NoticeTarget;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.PlatformNotification;
 import com.nx036.dropshipping.domain.repository.NotificationRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.NotificationEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.NotificationEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.NotificationJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.messaging.domain.enums.MessagingErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Repository;
@@ -93,7 +95,7 @@ public class NotificationRepositoryImpl implements NotificationRepository {
     private NotificationEntity resolveEntity(PlatformNotification model) {
         if (model.getId() != null) {
             return notificationJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("Notification"));
+                    .orElseThrow(() -> new NotFoundException(MessagingErrorCode.NOTIFICATION_NOT_FOUND));
         }
         return new NotificationEntity();
     }
@@ -105,7 +107,8 @@ public class NotificationRepositoryImpl implements NotificationRepository {
         notificationEntityMapper.updateEntity(entity, model);
 
         if (entity.getUser() == null) {
-            entity.setUser(userRepository.findById(model.getUserId()).orElseThrow(() -> new NotFoundException("User")));
+            entity.setUser(userRepository.findById(model.getUserId())
+                    .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND)));
         }
         if (model.getChannel() != null) {
             entity.setChannel(model.getChannel());

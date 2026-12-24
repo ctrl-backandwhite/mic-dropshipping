@@ -3,11 +3,13 @@ package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.ShopConnection;
 import com.nx036.dropshipping.domain.repository.ShopConnectionRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ShopConnectionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.ShopConnectionEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
@@ -67,7 +69,7 @@ public class ShopConnectionRepositoryImpl implements ShopConnectionRepository {
     private ShopConnectionEntity resolveEntity(ShopConnection model) {
         if (model.getId() != null) {
             return shopConnectionJpaRepositoryAdapter.findById(model.getId())
-                    .orElseThrow(() -> new NotFoundException("Shop"));
+                    .orElseThrow(() -> new NotFoundException(PartnerErrorCode.SHOP_NOT_FOUND));
         }
         return new ShopConnectionEntity();
     }
@@ -87,6 +89,7 @@ public class ShopConnectionRepositoryImpl implements ShopConnectionRepository {
         if (userId == null) {
             return null;
         }
-        return userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User"));
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
     }
 }

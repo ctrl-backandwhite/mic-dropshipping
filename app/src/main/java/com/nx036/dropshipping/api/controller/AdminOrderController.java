@@ -16,6 +16,8 @@ import com.nx036.dropshipping.application.usecase.OrderUseCase;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.api.exception.ErrorMessages;
 import com.nx036.dropshipping.common.application.service.PageSizeLimit;
+import com.nx036.dropshipping.common.domain.enums.ReportMessage;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.infrastructure.integration.search.OrderIndexer;
 import lombok.RequiredArgsConstructor;
@@ -169,7 +171,7 @@ public class AdminOrderController implements AdminOrderApi {
             } catch (RuntimeException ex) {
                 // Per-row isolation: a bad row must not abort the batch (DROP-690).
                 log.warn("Order import: row {} failed: {}", idx, ex.getMessage());
-                errors.add("Fila " + idx + ": " + ErrorMessages.humanize(ex));
+                errors.add(ReportMessage.ROW_FAILED.of(LocaleHolder.get(), idx, ErrorMessages.humanize(ex)));
             }
         }
         return ResponseEntity.ok(new AdminImportResultDtoOut(created.size(), errors.size(), created, errors));

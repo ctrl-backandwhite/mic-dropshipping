@@ -1,5 +1,7 @@
 package com.nx036.dropshipping.infrastructure.integration.shop;
 
+import com.nx036.dropshipping.common.domain.enums.MessageCode;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.model.ShopConnection;
 
 /**
@@ -43,6 +45,10 @@ public interface ShopConnector {
         public static CurrencyResult fail(String error) {
             return new CurrencyResult(null, error);
         }
+
+        public static CurrencyResult fail(MessageCode reason, Object... params) {
+            return fail(reason.of(LocaleHolder.get(), params));
+        }
     }
 
     /** Outcome of a push: ok + remoteProductId, or a failure with an error message. */
@@ -53,6 +59,10 @@ public interface ShopConnector {
 
         public static PushResult fail(String error) {
             return new PushResult(false, null, error);
+        }
+
+        public static PushResult fail(MessageCode reason, Object... params) {
+            return fail(reason.of(LocaleHolder.get(), params));
         }
     }
 }

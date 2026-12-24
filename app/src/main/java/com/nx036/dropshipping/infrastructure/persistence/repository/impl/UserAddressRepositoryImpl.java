@@ -3,6 +3,7 @@ package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.UserAddress;
 import com.nx036.dropshipping.domain.repository.UserAddressRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserAddressEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.UserAddressEntityMapper;
@@ -31,7 +32,8 @@ public class UserAddressRepositoryImpl implements UserAddressRepository {
     @Override
     public UserAddress save(UserAddress model) {
         UserAddressEntity entity = userAddressEntityMapper.toEntity(model);
-        UserEntity user = userRepository.findById(model.getUserId()).orElseThrow(() -> new NotFoundException("User"));
+        UserEntity user = userRepository.findById(model.getUserId())
+                .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
         entity.setUser(user);
         return userAddressEntityMapper.toDomain(userAddressJpaRepositoryAdapter.save(entity));
     }

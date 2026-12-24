@@ -16,8 +16,9 @@ public class ReviewImageException extends BaseException {
     private final transient HttpStatus status;
 
     private ReviewImageException(ErrorCode code, HttpStatus status, String technical) {
-        super(code.name(), technical);
+        super(code.name(), code);
         this.status = status;
+        because(technical);
     }
 
     public static ReviewImageException tooMany(int received) {

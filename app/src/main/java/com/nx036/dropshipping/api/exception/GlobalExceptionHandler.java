@@ -10,8 +10,8 @@ import com.nx036.dropshipping.common.api.exception.ErrorMessages;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.api.exception.RateLimitExceededException;
 import com.nx036.dropshipping.common.api.exception.SessionRequiredException;
+import com.nx036.dropshipping.common.domain.enums.ValidationMessage;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
-import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -37,6 +37,8 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * Global exception handler. Mirrors the core's contract: each exception type
@@ -48,18 +50,16 @@ import java.util.List;
 public class GlobalExceptionHandler {
 
     private static ApiResponseDtoOut<?> body(BaseException ex) {
-        return body(ex.getCode(), ex.getMessage(), ex.getDetail(), ex.getParams());
+        return response(ex.getCode(), ex.localizedText(LocaleHolder.get()), ex.getDetail());
     }
 
-    private static ApiResponseDtoOut<?> body(String code, String message, List<String> details) {
-        return body(code, message, details, List.of());
+    /** Los fallos que no lanza nuestro código (los de Spring, la base de datos…): su código publicado y sus datos. */
+    private static ApiResponseDtoOut<?> body(ErrorCode code, List<String> details, Object... params) {
+        return response(code.name(), code.of(LocaleHolder.get(), params), details);
     }
 
-    private static ApiResponseDtoOut<?> body(String code, String message, List<String> details, List<String> params) {
-        // Fuente ÚNICA de i18n de errores: si el código está catalogado en ErrorCode, devolvemos el
-        // mensaje en el idioma de la petición (LocaleHolder); si no, el mensaje original de la excepción.
-        String localized = ErrorCode.localize(code, LocaleHolder.get(), params);
-        return ApiResponseDtoOut.builder().code(code).message(localized != null ? localized : message).details(details)
+    private static ApiResponseDtoOut<?> response(String code, String message, List<String> details) {
+        return ApiResponseDtoOut.builder().code(code).message(message).details(details)
                 .timestamp(ZonedDateTime.now(ZoneOffset.UTC)).build();
     }
 
@@ -102,7 +102,7 @@ public class GlobalExceptionHandler {
         log.warn("Review rate limit: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .header("Retry-After", String.valueOf(ex.getRetryAfterSeconds()))
-                .body(body(ex.getCode(), ex.getMessage(), List.of()));
+                .body(response(ex.getCode(), ex.localizedText(LocaleHolder.get()), List.of()));
     }
 
     /** Fotos de reseña rechazadas: el estado (422, 413 o 503) lo lleva la propia excepción. */
@@ -119,17 +119,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleUploadTooLarge(MaxUploadSizeExceededException ex) {
         log.warn("Subida por encima del límite multipart: {}", ex.getMessage());
-        return new ResponseEntity<>(
-                body(ErrorCode.REVIEW_IMAGE_TOO_LARGE.name(), "La subida supera el tamaño máximo", List.of()),
-                HttpStatus.PAYLOAD_TOO_LARGE);
+        return new ResponseEntity<>(body(ErrorCode.REVIEW_IMAGE_TOO_LARGE, List.of()), HttpStatus.PAYLOAD_TOO_LARGE);
     }
 
     /** Multipart mal formado o parte obligatoria ausente (p. ej. falta la parte {@code review}): 400, no 500. */
     @ExceptionHandler({MultipartException.class, MissingServletRequestPartException.class})
     public ResponseEntity<ApiResponseDtoOut<?>> handleMultipart(Exception ex) {
         log.warn("Petición multipart inválida: {}", ex.getMessage());
-        return new ResponseEntity<>(
-                body(ErrorCode.VE007.name(), "Petición multipart inválida", List.of(String.valueOf(ex.getMessage()))),
+        return new ResponseEntity<>(body(ErrorCode.VE007, List.of(String.valueOf(ex.getMessage()))),
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -146,30 +143,38 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponseDtoOut<?>> handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {
         // DROP-682: el mensaje indica el/los campo(s) que fallan, no un genérico "Validation error".
         List<String> details = ex.getBindingResult().getFieldErrors().stream()
-                .map(fe -> fe.getField() + ": " + fe.getDefaultMessage()).toList();
-        String msg = details.isEmpty() ? "Datos inválidos" : "Datos inválidos — " + String.join("; ", details);
+                .map(fe -> fe.getField() + ": " + validationText(fe.getDefaultMessage())).toList();
         // Una restricción cuyo mensaje es un código de ErrorCode responde con él, ya traducido.
-        String code = ex.getBindingResult().getFieldErrors().stream().map(FieldError::getDefaultMessage)
-                .filter(m -> ErrorCode.localize(m, LocaleHolder.get()) != null).findFirst().orElse("VE001");
-        return new ResponseEntity<>(body(code, msg, details), HttpStatus.BAD_REQUEST);
+        ErrorCode code = ex.getBindingResult().getFieldErrors().stream().map(FieldError::getDefaultMessage)
+                .map(ErrorCode::find).flatMap(Optional::stream).findFirst().orElse(ErrorCode.VE001);
+        if (details.isEmpty()) {
+            return new ResponseEntity<>(response(code.name(), ErrorCode.BR001.of(LocaleHolder.get()), details),
+                    HttpStatus.BAD_REQUEST);
+        }
+        return new ResponseEntity<>(body(code, details, String.join("; ", details)), HttpStatus.BAD_REQUEST);
+    }
+
+    /** El mensaje de una restricción nuestra es el nombre de un {@link ValidationMessage}; los de Jakarta ya vienen traducidos. */
+    private static String validationText(String message) {
+        return Stream.of(ValidationMessage.values()).filter(v -> v.name().equals(message)).findFirst()
+                .map(v -> v.of(LocaleHolder.get())).orElse(message);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleConstraintViolation(ConstraintViolationException ex) {
-        List<String> details = ex.getConstraintViolations().stream().map(ConstraintViolation::getMessage).toList();
-        String msg = details.isEmpty() ? "Datos inválidos" : "Datos inválidos — " + String.join("; ", details);
-        return new ResponseEntity<>(body("VE001", msg, details), HttpStatus.BAD_REQUEST);
+        List<String> details = ex.getConstraintViolations().stream().map(v -> validationText(v.getMessage())).toList();
+        return new ResponseEntity<>(body(ErrorCode.VE001, details, String.join("; ", details)), HttpStatus.BAD_REQUEST);
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleMissingParam(MissingServletRequestParameterException ex) {
-        return new ResponseEntity<>(body("VE002", "Missing required parameter", List.of(ex.getMessage())),
+        return new ResponseEntity<>(body(ErrorCode.VE002, List.of(ex.getMessage()), ex.getParameterName()),
                 HttpStatus.BAD_REQUEST);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
-        return new ResponseEntity<>(body("VE003", "Invalid parameter type", List.of(ex.getMessage())),
+        return new ResponseEntity<>(body(ErrorCode.VE003, List.of(ex.getMessage()), ex.getName()),
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -177,8 +182,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(org.springframework.web.bind.MissingRequestHeaderException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleMissingHeader(
             org.springframework.web.bind.MissingRequestHeaderException ex) {
-        return new ResponseEntity<>(
-                body("VE001", "Cabecera requerida ausente: " + ex.getHeaderName(), List.of(ex.getHeaderName())),
+        return new ResponseEntity<>(body(ErrorCode.VE001, List.of(ex.getHeaderName()), ex.getHeaderName()),
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -186,8 +190,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleMediaType(
             org.springframework.web.HttpMediaTypeNotSupportedException ex) {
-        return new ResponseEntity<>(body("VE006", "Content-Type no soportado", List.of(ex.getMessage())),
-                HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        return new ResponseEntity<>(body(ErrorCode.VE006, List.of(ex.getMessage())), HttpStatus.UNSUPPORTED_MEDIA_TYPE);
     }
 
     // Se pide un formato que la ruta no da (JSON en una página de baja). Sin cuerpo: tampoco se podría escribir en él.
@@ -201,9 +204,7 @@ public class GlobalExceptionHandler {
         // El cliente solo recibe "JSON inválido" (no se le filtra el detalle interno), pero sin dejar
         // rastro en el log un cuerpo que Jackson no sabe leer es indiagnosticable desde fuera.
         log.warn("::> [API] Cuerpo de petición ilegible: {}", ex.getMostSpecificCause().getMessage());
-        return new ResponseEntity<>(
-                body("VE004", "El contenido enviado no es un JSON válido. Revisa el formato.", List.of()),
-                HttpStatus.BAD_REQUEST);
+        return new ResponseEntity<>(body(ErrorCode.VE004, List.of()), HttpStatus.BAD_REQUEST);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
@@ -211,12 +212,12 @@ public class GlobalExceptionHandler {
         // Nunca exponer el SQL crudo: se traduce a un mensaje claro y accionable para el usuario.
         String human = ErrorMessages.humanize(ex);
         log.warn("Data integrity violation ({}): {}", human, ex.getMostSpecificCause().getMessage());
-        return new ResponseEntity<>(body("DB001", human, List.of(human)), HttpStatus.CONFLICT);
+        return new ResponseEntity<>(response("DB001", human, List.of(human)), HttpStatus.CONFLICT);
     }
 
     @ExceptionHandler({AccessDeniedException.class, AuthorizationDeniedException.class})
     public ResponseEntity<ApiResponseDtoOut<?>> handleForbidden(RuntimeException ex) {
-        return new ResponseEntity<>(body("SE001", "Access denied", List.of(ex.getMessage())), HttpStatus.FORBIDDEN);
+        return new ResponseEntity<>(body(ErrorCode.SE001, List.of(ex.getMessage())), HttpStatus.FORBIDDEN);
     }
 
     /**
@@ -226,17 +227,13 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(TwoFactorRequiredException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleTwoFactorRequired(TwoFactorRequiredException ex) {
-        return new ResponseEntity<>(
-                body("MFA_REQUIRED", "Two-factor authentication code required", List.of(ex.getMessage())),
-                HttpStatus.UNAUTHORIZED);
+        return new ResponseEntity<>(body(ErrorCode.MFA_REQUIRED, List.of(ex.getMessage())), HttpStatus.UNAUTHORIZED);
     }
 
     /** 2FA: contraseña correcta pero el código TOTP / de recuperación es inválido. */
     @ExceptionHandler(TwoFactorInvalidException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleTwoFactorInvalid(TwoFactorInvalidException ex) {
-        return new ResponseEntity<>(
-                body("MFA_INVALID", "Invalid two-factor authentication code", List.of(ex.getMessage())),
-                HttpStatus.UNAUTHORIZED);
+        return new ResponseEntity<>(body(ErrorCode.MFA_INVALID, List.of(ex.getMessage())), HttpStatus.UNAUTHORIZED);
     }
 
     /**
@@ -247,17 +244,16 @@ public class GlobalExceptionHandler {
     /** Contraseña buena, cuenta sin activar: 403 con su código para que la web y la app pidan el de 6 cifras. */
     @ExceptionHandler(AccountNotActivatedException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleAccountNotActivated(AccountNotActivatedException ex) {
-        String code = ErrorCode.ACCOUNT_NOT_ACTIVATED.name();
-        return new ResponseEntity<>(body(code, code, List.of()), HttpStatus.FORBIDDEN);
+        return new ResponseEntity<>(body(ErrorCode.ACCOUNT_NOT_ACTIVATED, List.of()), HttpStatus.FORBIDDEN);
     }
 
     @ExceptionHandler(GoogleSignInRejectedException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleGoogleSignInRejected(GoogleSignInRejectedException ex) {
-        String code = ex.getCodigo().name();
+        ErrorCode code = ex.getCodigo();
         // Se registra (sin el token): un fallo de configuración en Google o un ataque solo se ven aquí, porque la
         // app enseña el aviso al usuario y nadie más se entera.
         log.info("::> [GOOGLE] Acceso con Google desde la app rechazado: {}", code);
-        return new ResponseEntity<>(body(code, code, List.of()), HttpStatus.UNAUTHORIZED);
+        return new ResponseEntity<>(body(code, List.of()), HttpStatus.UNAUTHORIZED);
     }
 
     /** Un invitado ha pedido más allá de la primera página del catálogo. */
@@ -272,19 +268,17 @@ public class GlobalExceptionHandler {
         // activada, bloqueada, usuario inexistente, token caído…) para no permitir enumeración
         // de cuentas ni dar pistas a un atacante. El detalle se queda en logs, no en la respuesta.
         log.debug("Authentication failed: {}", ex.getMessage());
-        return new ResponseEntity<>(body("SE002", "Unauthorized", List.of("Invalid credentials")),
-                HttpStatus.UNAUTHORIZED);
+        return new ResponseEntity<>(body(ErrorCode.SE002, List.of("Invalid credentials")), HttpStatus.UNAUTHORIZED);
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleNoRoute(NoResourceFoundException ex) {
-        return new ResponseEntity<>(body("ENF002", "Route not found: " + ex.getResourcePath(), List.of()),
-                HttpStatus.NOT_FOUND);
+        return new ResponseEntity<>(body(ErrorCode.ENF002, List.of(), ex.getResourcePath()), HttpStatus.NOT_FOUND);
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleMethodNotAllowed(HttpRequestMethodNotSupportedException ex) {
-        return new ResponseEntity<>(body("ME001", ex.getMessage(), List.of()), HttpStatus.METHOD_NOT_ALLOWED);
+        return new ResponseEntity<>(body(ErrorCode.ME001, List.of(), ex.getMethod()), HttpStatus.METHOD_NOT_ALLOWED);
     }
 
     /**
@@ -295,15 +289,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleIllegalArgument(IllegalArgumentException ex) {
         log.warn("::> [API] Parámetro inválido: {}", ex.getMessage());
-        return new ResponseEntity<>(body("VE005", "Parámetros de la petición inválidos.",
-                List.of(ex.getMessage() == null ? "" : ex.getMessage())), HttpStatus.BAD_REQUEST);
+        return new ResponseEntity<>(body(ErrorCode.VE005, List.of(ex.getMessage() == null ? "" : ex.getMessage())),
+                HttpStatus.BAD_REQUEST);
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleGlobal(Exception ex) {
         log.error("Unhandled exception: {}", ex.getMessage(), ex);
-        return new ResponseEntity<>(
-                body("IS001", "Ocurrió un error inesperado. Inténtalo de nuevo en unos minutos.", List.of()),
-                HttpStatus.INTERNAL_SERVER_ERROR);
+        return new ResponseEntity<>(body(ErrorCode.IS001, List.of()), HttpStatus.INTERNAL_SERVER_ERROR);
     }
 }

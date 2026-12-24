@@ -2,6 +2,7 @@ package com.nx036.dropshipping.application.usecase.impl;
 
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
@@ -12,6 +13,7 @@ import com.nx036.dropshipping.domain.repository.WalletTransactionRepository;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.integration.search.WalletIndexer;
 import com.nx036.dropshipping.infrastructure.integration.search.WalletSearchService;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -158,7 +160,7 @@ public class WalletUseCaseImpl implements WalletUseCase {
             throw new IllegalArgumentException("description is required for manual adjustments");
         }
         if (amountCents == 0) {
-            throw new BusinessException("Adjustment amount cannot be zero");
+            throw new BusinessException(OrderErrorCode.WALLET_ADJUSTMENT_ZERO);
         }
         // A manual adjustment can credit (+) or debit (-); recordTransaction() applies the signed amount
         // and rejects it if it would overdraw the wallet. (DROP-603: negative adjustments used to fail.)
@@ -238,7 +240,7 @@ public class WalletUseCaseImpl implements WalletUseCase {
     private WalletTransaction credit(UUID userId, long amountUsdCents, UUID paymentId, String idempotencyKey,
             String description) {
         if (amountUsdCents <= 0)
-            throw new BusinessException("Deposit amount must be positive");
+            throw new BusinessException(OrderErrorCode.WALLET_AMOUNT_NOT_POSITIVE);
         return recordTransaction(
                 new LedgerEntry(userId, "DEPOSIT", amountUsdCents, paymentId, null, idempotencyKey, description), null);
     }
@@ -248,10 +250,10 @@ public class WalletUseCaseImpl implements WalletUseCase {
     public WalletTransaction charge(UUID userId, long amountUsdCents, UUID orderId, String idempotencyKey,
             String description) {
         if (amountUsdCents <= 0)
-            throw new BusinessException("Charge amount must be positive");
+            throw new BusinessException(OrderErrorCode.WALLET_AMOUNT_NOT_POSITIVE);
         Wallet w = require(userId);
         if (available(w) < amountUsdCents) {
-            throw new BusinessException("WALLET_INSUFFICIENT_BALANCE", "Insufficient wallet balance");
+            throw new BusinessException(ErrorCode.WALLET_INSUFFICIENT_BALANCE);
         }
         return recordTransaction(
                 new LedgerEntry(userId, "PAYMENT", -amountUsdCents, null, orderId, idempotencyKey, description), null);
@@ -270,7 +272,7 @@ public class WalletUseCaseImpl implements WalletUseCase {
     public WalletTransaction hold(UUID userId, long amountUsdCents, UUID orderId, String idempotencyKey) {
         Wallet w = require(userId);
         if (available(w) < amountUsdCents)
-            throw new BusinessException("WALLET_INSUFFICIENT_BALANCE", "Insufficient balance to hold");
+            throw new BusinessException(ErrorCode.WALLET_INSUFFICIENT_BALANCE);
         w.setHoldUsdCents(w.getHoldUsdCents() + amountUsdCents);
         w = walletRepository.save(w);
         return recordTransaction(
@@ -294,13 +296,14 @@ public class WalletUseCaseImpl implements WalletUseCase {
     }
 
     private Wallet require(UUID userId) {
-        return walletRepository.findByUserId(userId).orElseThrow(() -> new NotFoundException("Wallet not found"));
+        return walletRepository.findByUserId(userId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.WALLET_NOT_FOUND));
     }
 
     /** Carga la wallet con bloqueo de fila (FOR UPDATE) para los movimientos que tocan el saldo. */
     private Wallet requireForUpdate(UUID userId) {
         return walletRepository.findByUserIdForUpdate(userId)
-                .orElseThrow(() -> new NotFoundException("Wallet not found"));
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.WALLET_NOT_FOUND));
     }
 
     /**
@@ -341,7 +344,7 @@ public class WalletUseCaseImpl implements WalletUseCase {
             // quedaban PAID con un único débito (pentest del 14-ago-2026). Comprobado también que el
             // bloqueo pesimista de la lectura no bastaba para impedirlo.
             if (!walletRepository.applyBalanceDelta(entry.userId(), entry.signedAmount())) {
-                throw new BusinessException("Wallet balance would go negative");
+                throw new BusinessException(OrderErrorCode.WALLET_WOULD_GO_NEGATIVE);
             }
             newBalance = walletRepository.currentBalanceCents(entry.userId());
             w.setBalanceUsdCents(newBalance);

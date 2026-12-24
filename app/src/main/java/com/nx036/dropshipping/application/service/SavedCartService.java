@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.api.dto.SavedCartItemDto;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SavedCartItemEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
@@ -70,7 +71,7 @@ public class SavedCartService {
 
     private void save(UUID userId, SavedCartItemDto dto) {
         if (!productRepository.existsById(dto.productId())) {
-            throw new NotFoundException("Product");
+            throw new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND);
         }
         int qty = Math.max(1, dto.quantity());
         SavedCartItemEntity entity = repo.findByUserIdAndProductIdAndVariantId(userId, dto.productId(), dto.variantId())

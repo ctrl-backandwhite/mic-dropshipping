@@ -1,7 +1,9 @@
 package com.nx036.dropshipping.application.usecase.impl;
 
 import com.nx036.dropshipping.application.usecase.ProductReviewUseCase;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.ConflictException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.enums.ReviewSource;
 import com.nx036.dropshipping.domain.model.ProductReview;
@@ -9,6 +11,7 @@ import com.nx036.dropshipping.domain.model.ProductReviewPage;
 import com.nx036.dropshipping.domain.model.StoredReviewImage;
 import com.nx036.dropshipping.domain.port.ReviewImageStore;
 import com.nx036.dropshipping.domain.repository.ProductReviewRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductReviewEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductReviewImageEntity;
@@ -17,6 +20,7 @@ import com.nx036.dropshipping.infrastructure.persistence.mapper.ProductReviewEnt
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductReviewJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.storefront.domain.enums.StorefrontErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -55,7 +59,7 @@ public class ProductReviewUseCaseImpl implements ProductReviewUseCase {
     @Transactional(readOnly = true)
     public ProductReviewPage list(UUID productId, int page, int size, Short minRating) {
         if (!productRepo.existsById(productId))
-            throw new NotFoundException("Product");
+            throw new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND);
         PageRequest pr = PageRequest.of(page, Math.min(size, 50));
         Page<ProductReview> result = minRating != null && minRating > 0
                 ? productReviewRepository.findApprovedByProductAndMinRating(productId, minRating, pr)
@@ -85,7 +89,7 @@ public class ProductReviewUseCaseImpl implements ProductReviewUseCase {
     @Override
     public ProductReview create(UUID productId, ProductReview review, UUID userId, List<byte[]> photos) {
         if (!productRepo.existsById(productId)) {
-            throw new NotFoundException("Product");
+            throw new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND);
         }
         // Comprobación barata ANTES de tocar las fotos: un duplicado no cuesta CPU ni disco. La definitiva,
         // la que cubre la carrera de dos POST a la vez, se repite dentro de la transacción y bajo cerrojo.
@@ -106,11 +110,13 @@ public class ProductReviewUseCaseImpl implements ProductReviewUseCase {
         if (productReviewRepository.existsCustomerReview(productId, userId)) {
             throw alreadyExists();
         }
-        ProductEntity product = productRepo.findById(productId).orElseThrow(() -> new NotFoundException("Product"));
+        ProductEntity product = productRepo.findById(productId)
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND));
         // La reseña se ATA al usuario autenticado y el nombre/país los pone el SERVIDOR desde su perfil,
         // ignorando lo que venga en el cuerpo: si no, cualquiera podía firmar como "NexaPlatform Oficial"
         // (suplantación) y quedaban autopublicadas sin dueño.
-        UserEntity author = userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User"));
+        UserEntity author = userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
         String authorName = author.getDisplayName() != null && !author.getDisplayName().isBlank()
                 ? author.getDisplayName()
                 : (author.getFirstName() != null && !author.getFirstName().isBlank()
@@ -137,7 +143,8 @@ public class ProductReviewUseCaseImpl implements ProductReviewUseCase {
     @Override
     @Transactional
     public ProductReview setApproved(UUID reviewId, boolean approved) {
-        ProductReviewEntity entity = reviewJpa.findById(reviewId).orElseThrow(() -> new NotFoundException("Review"));
+        ProductReviewEntity entity = reviewJpa.findById(reviewId)
+                .orElseThrow(() -> new NotFoundException(StorefrontErrorCode.REVIEW_NOT_FOUND));
         entity.setApproved(approved);
         ProductReviewEntity saved = reviewJpa.save(entity);
         recalcularValoracion(entity.getProduct());
@@ -147,9 +154,10 @@ public class ProductReviewUseCaseImpl implements ProductReviewUseCase {
     @Override
     @Transactional
     public void hideImage(UUID reviewId, UUID imageId) {
-        ProductReviewEntity entity = reviewJpa.findById(reviewId).orElseThrow(() -> new NotFoundException("Review"));
+        ProductReviewEntity entity = reviewJpa.findById(reviewId)
+                .orElseThrow(() -> new NotFoundException(StorefrontErrorCode.REVIEW_NOT_FOUND));
         ProductReviewImageEntity photo = entity.getImages().stream().filter(i -> imageId.equals(i.getId())).findFirst()
-                .orElseThrow(() -> new NotFoundException("Review image"));
+                .orElseThrow(() -> new NotFoundException(StorefrontErrorCode.REVIEW_IMAGE_NOT_FOUND));
         // Solo se marca: la fila queda y el objeto NO se borra del almacén. Lo nombra el hash del contenido y
         // puede compartirlo otra fila; borrarlo dejaría a esa otra apuntando a un objeto que no existe.
         photo.setHidden(true);
@@ -169,6 +177,6 @@ public class ProductReviewUseCaseImpl implements ProductReviewUseCase {
     }
 
     private static ConflictException alreadyExists() {
-        return new ConflictException("REVIEW_ALREADY_EXISTS", List.of("El usuario ya reseñó este producto"));
+        return new ConflictException(ErrorCode.REVIEW_ALREADY_EXISTS);
     }
 }

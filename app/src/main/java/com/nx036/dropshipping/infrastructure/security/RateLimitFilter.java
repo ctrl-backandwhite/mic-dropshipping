@@ -195,7 +195,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (probe.isConsumed()) {
             chain.doFilter(req, res);
         } else {
-            rechaza(res, rule, probe);
+            reject(req, res, rule, probe);
         }
     }
 
@@ -206,17 +206,19 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return true;
         }
         res.setHeader("X-RateLimit-Policy", rule.name);
-        rechaza(res, rule, probe);
+        reject(req, res, rule, probe);
         return false;
     }
 
-    private static void rechaza(HttpServletResponse res, RateRule rule, ConsumptionProbe probe) throws IOException {
+    private static void reject(HttpServletRequest req, HttpServletResponse res, RateRule rule, ConsumptionProbe probe)
+            throws IOException {
         long retryAfter = Math.max(1, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
         res.setStatus(429);
         res.setHeader("Retry-After", String.valueOf(retryAfter));
         res.setContentType("application/json");
-        res.getWriter().write("{\"code\":\"RATE_LIMITED\",\"message\":\"Too many requests\",\"policy\":\"" + rule.name
-                + "\",\"retryAfterSeconds\":" + retryAfter + "}");
+        res.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        res.getWriter().write("{\"code\":\"RATE_LIMITED\",\"message\":\"" + ErrorCode.RL001.of(RequestLanguage.de(req))
+                + "\",\"policy\":\"" + rule.name + "\",\"retryAfterSeconds\":" + retryAfter + "}");
     }
 
     /**

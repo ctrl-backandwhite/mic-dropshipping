@@ -62,7 +62,7 @@ public class RegisterDtoIn {
     @Schema(description = "Country")
     private String country;
 
-    @Pattern(regexp = "^(es|en|pt|zh|fr|de|it|nl)$", message = "language must be one of es|en|pt|zh|fr|de|it|nl")
+    @Pattern(regexp = "^(es|en|pt|zh|fr|de|it|nl)$", message = "LANGUAGE_UNSUPPORTED")
     @Schema(description = "Preferred language", example = "es")
     private String language;
 
@@ -80,8 +80,8 @@ public class RegisterDtoIn {
      * deserialización entera —ya pasó con el login y dejó a todo el mundo fuera—. Con envoltorio, el campo
      * ausente llega como {@code null} y lo rechaza {@link AssertTrue} con un error legible.
      */
-    @NotNull(message = "acceptedTerms is required")
-    @AssertTrue(message = "You must accept the terms and the privacy policy to create an account")
+    @NotNull(message = "TERMS_NOT_ACCEPTED")
+    @AssertTrue(message = "TERMS_NOT_ACCEPTED")
     @Schema(description = "Explicit acceptance of terms and privacy policy (required)")
     private Boolean acceptedTerms;
 
@@ -91,7 +91,7 @@ public class RegisterDtoIn {
      * <p>Obligatoria por el mismo motivo: «aceptó los términos» sin decir cuáles no prueba nada el día que
      * el texto cambie. La versión es la fecha de la última actualización de los textos legales.
      */
-    @NotBlank(message = "acceptedTermsVersion is required")
+    @NotBlank(message = "TERMS_VERSION_REQUIRED")
     @Size(max = 20)
     @Schema(description = "Version (date) of the legal texts accepted", example = "2026-07-31")
     private String acceptedTermsVersion;

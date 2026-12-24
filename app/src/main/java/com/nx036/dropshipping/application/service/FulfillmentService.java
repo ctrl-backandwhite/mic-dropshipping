@@ -18,6 +18,7 @@ import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
 import com.nx036.dropshipping.domain.repository.UserRepository;
+import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentErrorCode;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentFailure;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.FulfillmentResult;
@@ -32,6 +33,8 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.OrderTrackingEve
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentItemRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderTrackingEventRepository;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
+import com.nx036.dropshipping.shipping.domain.enums.ShippingErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -67,7 +70,6 @@ import java.util.stream.Collectors;
 public class FulfillmentService {
 
     // Literales repetidos extraídos a constantes (java:S1192): una sola fuente por valor.
-    private static final String ORDER = "Order";
 
     /**
      * Origen que se graba cuando NO se sabe de qué transportista vino el hito.
@@ -418,7 +420,8 @@ public class FulfillmentService {
      */
     @Transactional
     public void retryFulfillment(UUID orderId) {
-        Order o = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException(ORDER));
+        Order o = orderRepository.findById(orderId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         o.setFulfillmentFailedAt(null);
         o.setFulfillmentNextAttemptAt(null);
         o.setFulfillmentAttempts(0);
@@ -752,9 +755,10 @@ public class FulfillmentService {
     /** Vista de tracking del pedido del usuario (valida propiedad). */
     @Transactional(readOnly = true)
     public TrackingView myTrackingView(UUID userId, UUID orderId) {
-        Order o = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException(ORDER));
+        Order o = orderRepository.findById(orderId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         if (o.getUserId() == null || !o.getUserId().equals(userId)) {
-            throw new NotFoundException(ORDER);
+            throw new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND);
         }
         return view(o, false);
     }
@@ -762,7 +766,8 @@ public class FulfillmentService {
     /** Vista de tracking para el admin: la única que incluye la declaración enviada al transportista. */
     @Transactional(readOnly = true)
     public TrackingView adminTrackingView(UUID orderId) {
-        Order o = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException(ORDER));
+        Order o = orderRepository.findById(orderId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         return view(o, true);
     }
 
@@ -914,12 +919,13 @@ public class FulfillmentService {
      */
     @Transactional
     public String shipmentLabel(UUID orderId, int sequenceNo) {
-        Order o = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException(ORDER));
+        Order o = orderRepository.findById(orderId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         OrderShipmentEntity shipment = shipmentOf(orderId, sequenceNo);
         FulfillmentProvider carrier = carriers.forTarget(o)
-                .orElseThrow(() -> new BusinessException("El transportista de este pedido no está disponible"));
-        String url = carrier.shippingLabel(parcelRefNo(o, shipment)).orElseThrow(() -> new BusinessException(
-                "El transportista " + carrier.name() + " no devuelve etiqueta para este bulto"));
+                .orElseThrow(() -> new BusinessException(ShippingErrorCode.CARRIER_UNAVAILABLE));
+        String url = carrier.shippingLabel(parcelRefNo(o, shipment))
+                .orElseThrow(() -> new BusinessException(ShippingErrorCode.LABEL_UNAVAILABLE, carrier.name()));
         shipment.setLabelUrl(url);
         shipment.setUpdatedAt(Instant.now());
         shipmentRepository.save(shipment);
@@ -933,13 +939,13 @@ public class FulfillmentService {
      */
     @Transactional
     public void cancelShipmentGuide(UUID orderId, int sequenceNo) {
-        Order o = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException(ORDER));
+        Order o = orderRepository.findById(orderId)
+                .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         OrderShipmentEntity shipment = shipmentOf(orderId, sequenceNo);
         FulfillmentProvider carrier = carriers.forTarget(o)
-                .orElseThrow(() -> new BusinessException("El transportista de este pedido no está disponible"));
+                .orElseThrow(() -> new BusinessException(ShippingErrorCode.CARRIER_UNAVAILABLE));
         if (!carrier.anulaElEnvio(parcelRefNo(o, shipment), VOID_REASON)) {
-            throw new ConflictException("El transportista no ha podido anular la guía del bulto " + sequenceNo
-                    + ": probablemente el paquete ya salió de su almacén");
+            throw new ConflictException(ShippingErrorCode.LABEL_NOT_CANCELLED, sequenceNo);
         }
         shipment.setLabelUrl(null);
         shipment.setUpdatedAt(Instant.now());
@@ -950,7 +956,7 @@ public class FulfillmentService {
     private OrderShipmentEntity shipmentOf(UUID orderId, int sequenceNo) {
         return shipmentRepository.findByOrderIdOrderBySequenceNoAsc(orderId).stream()
                 .filter(sh -> sh.getSequenceNo() == sequenceNo).findFirst()
-                .orElseThrow(() -> new NotFoundException("OrderShipment"));
+                .orElseThrow(() -> new NotFoundException(FulfillmentErrorCode.SHIPMENT_NOT_FOUND));
     }
 
     /** La referencia con la que se dio de alta el bulto: número de pedido y posición. */

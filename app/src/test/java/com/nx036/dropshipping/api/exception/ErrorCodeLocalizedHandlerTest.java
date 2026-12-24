@@ -28,7 +28,7 @@ class ErrorCodeLocalizedHandlerTest {
     void captchaFailedAnswersInGerman() {
         LocaleHolder.set("de");
         ResponseEntity<ApiResponseDtoOut<?>> r = handler
-                .handleArgument(new ArgumentException("CAPTCHA_FAILED", "Verificación anti-robot fallida"));
+                .handleArgument(new ArgumentException(ErrorCode.CAPTCHA_FAILED));
         assertThat(r.getBody().getCode()).isEqualTo("CAPTCHA_FAILED");
         assertThat(r.getBody().getMessage()).isEqualTo(ErrorCode.CAPTCHA_FAILED.of("de")).contains("Anti-Roboter")
                 .doesNotContain("Verificación");
@@ -37,8 +37,7 @@ class ErrorCodeLocalizedHandlerTest {
     @Test
     void parametersReachTheUserInHisLanguage() {
         LocaleHolder.set("fr");
-        BusinessException ex = (BusinessException) new BusinessException("UNSERVICEABLE_POSTAL_CODE",
-                "texto en español").withParams("28001");
+        BusinessException ex = new BusinessException(ErrorCode.UNSERVICEABLE_POSTAL_CODE, "28001");
         String fr = handler.handleBusiness(ex).getBody().getMessage();
         assertThat(fr)
                 .isEqualTo("Le transporteur ne livre pas au code postal 28001. Veuillez essayer une autre adresse.");
@@ -48,17 +47,16 @@ class ErrorCodeLocalizedHandlerTest {
 
     @Test
     void severalParametersAreSubstituted() {
-        assertThat(ErrorCode.localize("CUSTOMS_THRESHOLD_EXCEEDED", "en", List.of("US", " (USD 800)")))
+        assertThat(ErrorCode.localize("CUSTOMS_THRESHOLD_EXCEEDED", "en", "US", " (USD 800)"))
                 .contains("limit for US (USD 800),");
-        assertThat(ErrorCode.localize("PRODUCT_UNAVAILABLE", "it", List.of("Orologio")))
-                .startsWith("«Orologio» non è più");
+        assertThat(ErrorCode.localize("PRODUCT_UNAVAILABLE", "it", "Orologio")).startsWith("«Orologio» non è più");
     }
 
     @Test
     void everyPlaceholderIsFilledWhenAllParametersAreGiven() {
         for (ErrorCode code : ErrorCode.values()) {
             for (String lang : List.of("es", "en", "pt", "zh", "fr", "de", "it", "nl")) {
-                String text = ErrorCode.localize(code.name(), lang, List.of("a", "b", "c"));
+                String text = ErrorCode.localize(code.name(), lang, "a", "b", "c");
                 assertThat(text).as(code + "/" + lang).isNotBlank().doesNotContain("{0}").doesNotContain("{1}");
             }
         }
@@ -69,8 +67,7 @@ class ErrorCodeLocalizedHandlerTest {
         // Pagar un pedido cancelado o sustituido es un conflicto de estado, no un fallo de negocio (422): el
         // front distingue el 409 para mandar al comprador de vuelta a su carrito en vez de reintentar el pago.
         LocaleHolder.set("fr");
-        ResponseEntity<ApiResponseDtoOut<?>> r = handler
-                .handleDomain(new DomainException("ORDER_NOT_PAYABLE", "Order CANCELLED cannot be paid"));
+        ResponseEntity<ApiResponseDtoOut<?>> r = handler.handleDomain(new DomainException(ErrorCode.ORDER_NOT_PAYABLE));
 
         assertThat(r.getStatusCode().value()).isEqualTo(409);
         assertThat(r.getBody().getCode()).isEqualTo("ORDER_NOT_PAYABLE");

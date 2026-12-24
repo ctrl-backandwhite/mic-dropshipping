@@ -77,7 +77,6 @@ public final class SupplierSourceUrl {
      * acabaría sustituido por el genérico «no se pudo completar la operación».
      */
     private static BusinessException invalid() {
-        return new BusinessException(ErrorCode.PRODUCT_SOURCE_URL_INVALID.name(),
-                "El enlace de origen debe ser una dirección http(s) de 1688 o Alibaba.");
+        return new BusinessException(ErrorCode.PRODUCT_SOURCE_URL_INVALID);
     }
 }

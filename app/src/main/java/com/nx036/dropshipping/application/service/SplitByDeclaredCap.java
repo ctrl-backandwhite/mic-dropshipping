@@ -91,8 +91,7 @@ public final class SplitByDeclaredCap {
                 discountCents, chargedFreightCents, chargedDutyCents) >= 0) {
             // FALLA CERRADO: al tope de bultos y todavía hay uno que el transportista rechazaría. No se devuelve un
             // reparto que incumple el tope; se rechaza como cualquier pedido que ningún canal admite.
-            throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE.name(),
-                    "Ningún canal de transporte admite este pedido para el destino indicado.");
+            throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE);
         }
         if (!split) {
             return byWeight;

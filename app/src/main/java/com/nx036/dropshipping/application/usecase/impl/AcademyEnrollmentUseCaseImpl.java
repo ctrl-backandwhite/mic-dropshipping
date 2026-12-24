@@ -5,6 +5,7 @@ import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.AcademyEnrollment;
 import com.nx036.dropshipping.domain.repository.AcademyCourseRepository;
 import com.nx036.dropshipping.domain.repository.AcademyEnrollmentRepository;
+import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -38,7 +39,7 @@ public class AcademyEnrollmentUseCaseImpl implements AcademyEnrollmentUseCase {
     @Transactional
     public AcademyEnrollment enroll(UUID userId, UUID courseId) {
         if (!academyCourseRepository.existsById(courseId)) {
-            throw new NotFoundException("Course");
+            throw new NotFoundException(ExtrasErrorCode.COURSE_NOT_FOUND);
         }
         return academyEnrollmentRepository.findByUserIdAndCourseId(userId, courseId)
                 .orElseGet(() -> academyEnrollmentRepository.save(AcademyEnrollment.builder().userId(userId)
@@ -58,7 +59,7 @@ public class AcademyEnrollmentUseCaseImpl implements AcademyEnrollmentUseCase {
         // IDOR: la matrícula debe ser del usuario autenticado. Si no existe o es de otro, 404 (no filtramos
         // la existencia de matrículas ajenas ni permitimos modificar su progreso).
         if (Objects.isNull(existing) || !userId.equals(existing.getUserId())) {
-            throw new NotFoundException("Enrollment");
+            throw new NotFoundException(ExtrasErrorCode.ENROLLMENT_NOT_FOUND);
         }
         Number pct = body.get("progressPct");
         if (pct != null) {

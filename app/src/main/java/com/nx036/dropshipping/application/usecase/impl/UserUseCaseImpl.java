@@ -6,6 +6,7 @@ import com.nx036.dropshipping.application.usecase.GoogleLoginOutcome;
 import com.nx036.dropshipping.application.usecase.UserUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ConflictException;
+import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
@@ -16,6 +17,7 @@ import com.nx036.dropshipping.domain.enums.OrderEmailLabel;
 import com.nx036.dropshipping.domain.enums.UserRole;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.domain.repository.UserRepository;
+import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PasswordResetTokenEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
@@ -80,7 +82,6 @@ public class UserUseCaseImpl implements UserUseCase {
     public static final int ACTIVATION_MAX_ATTEMPTS_PER_DAY = 10;
 
     private static final String ACTIVATION_CODE_INVALID = "ACTIVATION_CODE_INVALID";
-    private static final String INVALID_ACTIVATION = "El código de activación no es válido o ha caducado.";
     public static final int RESET_TTL_MINUTES = 30;
     /** El código de 6 cifras caduca antes que el enlace: se teclea, no se pulsa, y solo tiene un millón de valores. */
     public static final int RESET_CODE_TTL_MINUTES = 15;
@@ -91,7 +92,6 @@ public class UserUseCaseImpl implements UserUseCase {
      * devolvía 5 intentos nuevos y desde IP distintas se probaba sin fin un espacio de 1e6.
      */
     public static final int RESET_CODE_MAX_FAILURES_PER_DAY = 10;
-    private static final String INVALID_RESET = "Invalid or expired token";
     private static final Pattern SIX_DIGITS = Pattern.compile("\\d{6}");
     public static final int DELETION_CODE_TTL_MINUTES = 30;
     private static final int DELETION_CODE_MAX_ATTEMPTS = 5;
@@ -271,7 +271,7 @@ public class UserUseCaseImpl implements UserUseCase {
     }
 
     private static BusinessException invalidActivationCode() {
-        return new BusinessException(ACTIVATION_CODE_INVALID, INVALID_ACTIVATION);
+        return new BusinessException(ErrorCode.ACTIVATION_CODE_INVALID);
     }
 
     /**
@@ -381,7 +381,7 @@ public class UserUseCaseImpl implements UserUseCase {
             // su hash.
             String code = String.format("%06d", RNG.nextInt(1_000_000));
             UserEntity managed = userJpaRepository.findById(user.getId())
-                    .orElseThrow(() -> new NotFoundException("User not found"));
+                    .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
             // Al emitir un token nuevo, invalidamos los anteriores del usuario: no deben quedar varios
             // enlaces de reset válidos a la vez (reduce la ventana de un enlace filtrado).
             resetTokenRepository.consumeAllActiveForUser(managed.getId(), Instant.now());
@@ -410,9 +410,9 @@ public class UserUseCaseImpl implements UserUseCase {
         passwordPolicy.validate(newPassword);
         String hash = sha256(token);
         PasswordResetTokenEntity prt = resetTokenRepository.findByTokenHash(hash)
-                .orElseThrow(() -> new BusinessException(INVALID_RESET));
+                .orElseThrow(() -> new BusinessException(IdentityErrorCode.RESET_CODE_INVALID));
         if (prt.getConsumedAt() != null || prt.getExpiresAt().isBefore(Instant.now())) {
-            throw new BusinessException(INVALID_RESET);
+            throw new BusinessException(IdentityErrorCode.RESET_CODE_INVALID);
         }
         completeReset(prt, newPassword);
     }
@@ -431,19 +431,20 @@ public class UserUseCaseImpl implements UserUseCase {
         // Todo fallo es el MISMO error (email inexistente, formato, sin solicitud, caducada, código malo): quien
         // sondea no distingue una cuenta que existe de una que no.
         if (normalized == null || !SIX_DIGITS.matcher(provided).matches()) {
-            throw new BusinessException(INVALID_RESET);
+            throw new BusinessException(IdentityErrorCode.RESET_CODE_INVALID);
         }
-        User user = userRepository.findByEmail(normalized).orElseThrow(() -> new BusinessException(INVALID_RESET));
+        User user = userRepository.findByEmail(normalized)
+                .orElseThrow(() -> new BusinessException(IdentityErrorCode.RESET_CODE_INVALID));
         PasswordResetTokenEntity prt = resetTokenRepository
                 .findFirstByUser_IdAndConsumedAtIsNullAndCodeHashIsNotNullOrderByCreatedAtDesc(user.getId())
-                .orElseThrow(() -> new BusinessException(INVALID_RESET));
+                .orElseThrow(() -> new BusinessException(IdentityErrorCode.RESET_CODE_INVALID));
         // Con la fila ya bloqueada: las confirmaciones simultáneas de la misma cuenta esperan aquí y ven el
         // contador que dejó la anterior, así que ni el tope por solicitud ni el diario se pueden adelantar.
         Instant haceUnDia = Instant.now().minus(1, ChronoUnit.DAYS);
         if (resetTokenRepository.sumCodeAttemptsSince(user.getId(), haceUnDia) >= RESET_CODE_MAX_FAILURES_PER_DAY) {
             // Ni el código bueno: el enlace del correo (48 bytes, no adivinable) sigue sirviendo a quien es el dueño.
             auditLogger.log("auth.password_reset.code_blocked", normalized, Map.of(USERID, user.getId()));
-            throw new BusinessException(INVALID_RESET);
+            throw new BusinessException(IdentityErrorCode.RESET_CODE_INVALID);
         }
         Instant created = prt.getCreatedAt() != null
                 ? prt.getCreatedAt()
@@ -451,7 +452,7 @@ public class UserUseCaseImpl implements UserUseCase {
         Instant now = Instant.now();
         if (prt.getExpiresAt().isBefore(now)
                 || created.plus(RESET_CODE_TTL_MINUTES, ChronoUnit.MINUTES).isBefore(now)) {
-            throw new BusinessException(INVALID_RESET);
+            throw new BusinessException(IdentityErrorCode.RESET_CODE_INVALID);
         }
         boolean ok = MessageDigest.isEqual(codeHash(prt.getTokenHash(), provided).getBytes(StandardCharsets.UTF_8),
                 prt.getCodeHash().getBytes(StandardCharsets.UTF_8));
@@ -462,7 +463,7 @@ public class UserUseCaseImpl implements UserUseCase {
             }
             resetTokenRepository.save(prt);
             auditLogger.log("auth.password_reset.code_failed", normalized, Map.of(USERID, user.getId()));
-            throw new BusinessException(INVALID_RESET);
+            throw new BusinessException(IdentityErrorCode.RESET_CODE_INVALID);
         }
         completeReset(prt, newPassword);
     }
@@ -471,7 +472,7 @@ public class UserUseCaseImpl implements UserUseCase {
     private void completeReset(PasswordResetTokenEntity prt, String newPassword) {
         User user = userRepository.getById(prt.getUser().getId());
         if (Objects.isNull(user)) {
-            throw new BusinessException(INVALID_RESET);
+            throw new BusinessException(IdentityErrorCode.RESET_CODE_INVALID);
         }
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setFailedLoginCount(0);
@@ -541,8 +542,7 @@ public class UserUseCaseImpl implements UserUseCase {
                         DELETION_MAX_ATTEMPTS_PER_DAY)
                 || !MessageDigest.isEqual(hashOfUnsubscribeCode(userId, provided).getBytes(StandardCharsets.UTF_8),
                         user.getDeletionCode().getBytes(StandardCharsets.UTF_8))) {
-            throw new BusinessException("DELETION_CODE_INVALID",
-                    "El código de eliminación no es válido o ha expirado.");
+            throw new BusinessException(ErrorCode.DELETION_CODE_INVALID);
         }
         String emailOriginal = user.getEmail();
         // A efectos del usuario es una ELIMINACIÓN (no puede acceder ni verla), pero por dentro solo se
@@ -608,7 +608,7 @@ public class UserUseCaseImpl implements UserUseCase {
     @Transactional(readOnly = true)
     public User findByEmail(String email) {
         return userRepository.findByEmail(normalizeEmail(email))
-                .orElseThrow(() -> new NotFoundException("User not found"));
+                .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND));
     }
 
     @Override
@@ -625,7 +625,7 @@ public class UserUseCaseImpl implements UserUseCase {
     private User loadUser(UUID id) {
         User user = userRepository.getById(id);
         if (Objects.isNull(user)) {
-            throw new NotFoundException("User not found");
+            throw new NotFoundException(IdentityErrorCode.USER_NOT_FOUND);
         }
         return user;
     }
@@ -643,7 +643,7 @@ public class UserUseCaseImpl implements UserUseCase {
     public User createAdminUser(User user, String rawPassword, String role) {
         String email = normalizeEmail(user.getEmail());
         if (userRepository.existsByEmail(email)) {
-            throw new ConflictException("Email already registered");
+            throw new ConflictException(IdentityErrorCode.EMAIL_ALREADY_REGISTERED);
         }
         passwordPolicy.validate(rawPassword);
         user.setEmail(email);
@@ -676,7 +676,7 @@ public class UserUseCaseImpl implements UserUseCase {
     @Transactional
     public User changeRole(UUID id, String role) {
         if (role == null) {
-            throw new BusinessException("role required");
+            throw new BusinessException(IdentityErrorCode.ROLE_REQUIRED);
         }
         // NADIE SE CAMBIA EL ROL A SÍ MISMO. Tres líneas más abajo se revocan TODOS los tokens del
         // usuario —hace falta, o el rol viejo seguiría vivo en su token hasta una hora—, así que un
@@ -688,8 +688,7 @@ public class UserUseCaseImpl implements UserUseCase {
         // puerta, que lleva al mismo sitio y encima no tiene vuelta atrás desde la aplicación.
         String enSesion = SecurityUtils.currentSubject();
         if (enSesion != null && enSesion.equals(id.toString())) {
-            throw new BusinessException("No puedes cambiar tu propio rol: perderías el acceso al panel "
-                    + "en el acto y no podrías deshacerlo. Pídeselo a otro administrador.");
+            throw new BusinessException(IdentityErrorCode.OWN_ROLE_CHANGE_NOT_ALLOWED);
         }
         User u = loadUser(id);
         u.setRole(UserRole.valueOf(role.toUpperCase()));
@@ -808,7 +807,7 @@ public class UserUseCaseImpl implements UserUseCase {
             // GoogleOAuth2SuccessHandler ya rechaza el login cuando el proveedor no devuelve correo, pero
             // este método no lo comprobaba y más abajo hace normalized.split("@") para el nombre visible:
             // llegar aquí sin correo creaba una cuenta sin identidad o reventaba con NullPointerException.
-            throw new BusinessException("El proveedor no ha devuelto un correo con el que identificar la cuenta");
+            throw new BusinessException(IdentityErrorCode.SOCIAL_EMAIL_MISSING);
         }
         Optional<User> existing = userRepository.findByEmail(normalized);
         if (existing.isPresent()) {
@@ -883,7 +882,7 @@ public class UserUseCaseImpl implements UserUseCase {
     public void deleteUser(UUID id) {
         User user = loadUser(id);
         if (user.getRole() == UserRole.ADMIN) {
-            throw new BusinessException("No se puede eliminar una cuenta de administrador");
+            throw new BusinessException(IdentityErrorCode.ADMIN_ACCOUNT_NOT_DELETABLE);
         }
         // Borrado SUAVE, igual que la auto-baja (confirmAccountDeletion). Un DELETE físico fallaba con una
         // violación de FK —"se hace referencia a un registro que no existe"— porque pedidos, facturas, el
@@ -903,13 +902,13 @@ public class UserUseCaseImpl implements UserUseCase {
     public User inviteUser(String email, String role) {
         String normalized = normalizeEmail(email);
         if (userRepository.existsByEmail(normalized)) {
-            throw new ConflictException("Ya existe un usuario con ese correo");
+            throw new ConflictException(IdentityErrorCode.EMAIL_ALREADY_REGISTERED);
         }
         UserRole r;
         try {
             r = role != null && !role.isBlank() ? UserRole.valueOf(role.trim().toUpperCase()) : UserRole.USER;
         } catch (IllegalArgumentException e) {
-            throw new BusinessException("Rol invalido: " + role);
+            throw new BusinessException(IdentityErrorCode.ROLE_INVALID, role);
         }
         User user = User.builder().email(normalized).passwordHash(passwordEncoder.encode(UUID.randomUUID().toString()))
                 .role(r).active(false).language("es").build();

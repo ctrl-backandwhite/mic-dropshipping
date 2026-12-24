@@ -50,6 +50,7 @@ import com.nx036.dropshipping.application.service.ProductDetailQueryService;
 import com.nx036.dropshipping.application.service.PromotionShowcaseService;
 import com.nx036.dropshipping.application.service.WelcomeExamplesService;
 import com.nx036.dropshipping.application.usecase.CatalogUseCase;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
@@ -65,6 +66,8 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEn
 import com.nx036.dropshipping.infrastructure.persistence.entity.ShippingRateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.ProductMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.*;
+import com.nx036.dropshipping.storefront.domain.enums.StorefrontErrorCode;
+import com.nx036.dropshipping.storefront.domain.enums.StorefrontMessage;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.Cacheable;
@@ -380,7 +383,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     /** No existe para quien no administra: un 403 confirmaría que el proveedor está. */
     private static void exigeAdmin() {
         if (!SecurityUtils.isAdmin()) {
-            throw new NotFoundException("Supplier");
+            throw new NotFoundException(CatalogErrorCode.SUPPLIER_NOT_FOUND);
         }
     }
 
@@ -580,10 +583,10 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     @Transactional(readOnly = true)
     public List<ShippingQuoteItem> shippingQuote(ShippingQuoteRequest req) {
         ProductEntity p = productRepository.findById(req.productId())
-                .orElseThrow(() -> new NotFoundException("Product"));
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND));
         SupplierEntity s = p.getSupplier();
         if (s == null)
-            throw new NotFoundException("Supplier");
+            throw new NotFoundException(CatalogErrorCode.SUPPLIER_NOT_FOUND);
         int unitGrams = effectiveWeight(p);
         int totalGrams = unitGrams * Math.max(1, req.quantity());
 
@@ -621,7 +624,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
         // que una lista enorme en un solo cuerpo es un vector de DoS barato. Se corta antes de empezar.
         // El cuerpo HTTP lo acota nginx; esto acota el TRABAJO, que es lo que de verdad duele.
         if (items != null && items.size() > MAX_ARTICULOS_COTIZACION) {
-            throw new ArgumentException("La cesta tiene demasiados artículos para cotizar.");
+            throw new ArgumentException(StorefrontErrorCode.QUOTE_TOO_MANY_ITEMS);
         }
         String displayCode = pricingService.displayCurrencyCode();
         List<CartQuoteLineOut> lines = new ArrayList<>();
@@ -898,18 +901,17 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     @Transactional(readOnly = true)
     public ImportUrlResponse importByUrl(ImportUrlRequest req, String lang) {
         if (req == null || req.url() == null)
-            throw new BusinessException("url is required");
+            throw new BusinessException(StorefrontErrorCode.URL_REQUIRED);
         String[] parsed = parseExternalUrl(req.url());
         String source = parsed[0];
         String externalId = parsed[1];
         if (source == null || externalId == null) {
-            return new ImportUrlResponse(false, null, null, null,
-                    "Pegar una URL de 1688, taobao, aliexpress o ebay (ej. https://detail.1688.com/offer/<id>.html)");
+            return new ImportUrlResponse(false, null, null, null, StorefrontMessage.IMPORT_URL_UNSUPPORTED.of(lang));
         }
         return productRepository.findBySourceAndExternalId(source, externalId)
                 .map(p -> new ImportUrlResponse(true, source, externalId, productMapper.toSummary(p, lang), null))
-                .orElse(new ImportUrlResponse(false, source, externalId, null, "Detectada URL de " + source
-                        + " — esa oferta aún no está en el catálogo (puedes solicitar el sourcing en /sourcing)."));
+                .orElse(new ImportUrlResponse(false, source, externalId, null,
+                        StorefrontMessage.IMPORT_URL_NOT_IN_CATALOG.of(lang, source)));
     }
 
     /** Returns {source, externalId} or {null, null} when nothing matches. */
@@ -992,7 +994,8 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     @Override
     @Transactional(readOnly = true)
     public MarginEstimate marginEstimate(UUID id, String country, int quantity, UUID variantId) {
-        ProductEntity p = productRepository.findById(id).orElseThrow(() -> new NotFoundException("Product"));
+        ProductEntity p = productRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND));
         int qty = Math.max(1, quantity);
         RoundingMode halfUp = RoundingMode.HALF_UP;
         // DROP-675: si se indica una variante, el envío usa su peso/dimensiones reales (no el del producto).

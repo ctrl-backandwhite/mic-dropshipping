@@ -16,6 +16,7 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliatePayoutEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateProgramConfigEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateReferralCodeEntity;
+import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -330,7 +331,8 @@ class Cov02MeAffiliateControllerTest {
         // El sujeto sale del token y el servicio comprueba propiedad: sin eso bastaba conocer un
         // identificador de código para apagar el enlace de otro y cortarle las comisiones futuras.
         UUID foreignCode = UUID.randomUUID();
-        when(service.setCodeActive(USER_ID, foreignCode, false)).thenThrow(new NotFoundException("Code not found"));
+        when(service.setCodeActive(USER_ID, foreignCode, false))
+                .thenThrow(new NotFoundException(PartnerErrorCode.AFFILIATE_CODE_NOT_FOUND));
 
         assertThatThrownBy(() -> controller.toggle(auth, foreignCode, false)).isInstanceOf(NotFoundException.class);
     }
