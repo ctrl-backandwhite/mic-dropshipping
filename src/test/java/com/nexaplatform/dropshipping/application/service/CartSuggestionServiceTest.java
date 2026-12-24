@@ -484,6 +484,23 @@ class CartSuggestionServiceTest {
                 Mockito.any());
     }
 
+    /** En PRO, con el cambio del 24-dic, 5 EUR de arancel y 5 de subvención no casaban por un céntimo. */
+    @Test
+    @DisplayName("Un céntimo de redondeo no es arancel: ni se anuncia ni hace seguir buscando")
+    void unCentimoNoEsArancel() {
+        producto(enCarrito, 70, 0);
+        for (int i = 0; i < 6; i++) {
+            arancelNeto.put(producto(10 + i, 0), 1);
+        }
+
+        Sugerencias salida = consulta();
+
+        assertEquals(3, salida.items().size());
+        salida.items().forEach(s -> assertNull(s.arancelExtraFormatted()));
+        Mockito.verify(checkoutPreview, Mockito.times(4)).compute(Mockito.any(), Mockito.any(), Mockito.any(),
+                Mockito.any());
+    }
+
     @Test
     @DisplayName("Si todos suman arancel busca algo mejor, pero nunca con más de seis comprobaciones")
     void nuncaMasDeSeis() {

@@ -117,6 +117,11 @@ public class CartSuggestionService {
      * arancel completo sobre todo lo que lleva. Un euro de más ahí cuesta muchísimo más de un euro.
      */
     private static final int COLCHON_MINIMIS_CENTS = 500;
+    /**
+     * Lo que puede bailar el arancel sin que nadie lo cobre: el pago convierte la subvención producto a producto y el
+     * arancel de una vez, y según el cambio del día no casan por un céntimo. Anunciarlo como «+0,01 € de arancel» asusta.
+     */
+    private static final int REDONDEO_DEL_ARANCEL_CENTS = 1;
 
     /** Tres. Más no caben en un globo ni se leen antes de seguir comprando. */
     private static final int MAX_SUGERENCIAS = 3;
@@ -451,8 +456,8 @@ public class CartSuggestionService {
         if (umbral > 0 && con.valorNeto() > umbral - COLCHON_MINIMIS_CENTS) {
             return null;
         }
-        return new Comprobado(c, vista, con,
-                Math.max(0, con.totales().customsNetCents() - base.totales().customsNetCents()),
+        int subeArancel = con.totales().customsNetCents() - base.totales().customsNetCents();
+        return new Comprobado(c, vista, con, subeArancel <= REDONDEO_DEL_ARANCEL_CENTS ? 0 : subeArancel,
                 con.totales().shippingNetCents() - base.totales().shippingNetCents());
     }
 
@@ -477,7 +482,7 @@ public class CartSuggestionService {
                 formateado(Math.max(0, c.con().totales().shippingBaseCents() - base.totales().shippingBaseCents())),
                 suelto, porArancel ? POR_ARANCEL : POR_ENVIO, c.candidato().gramos(), c.candidato().conVariantes(),
                 efecto(base, c.con(), diferencia), diferencia.signum() == 0 ? null : escrito(diferencia.abs()),
-                arancel.signum() > 0 ? escrito(arancel) : null);
+                c.subeArancel() > 0 && arancel.signum() > 0 ? escrito(arancel) : null);
     }
 
     private static EfectoEnElEnvio efecto(Medida base, Medida con, BigDecimal diferencia) {

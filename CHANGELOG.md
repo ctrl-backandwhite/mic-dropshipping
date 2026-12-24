@@ -4,6 +4,11 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.22] — 2026-12-24
+
+- Las sugerencias del carrito ya no anuncian «+0,01 € de arancel»: era el redondeo de convertir por separado el arancel y su
+  subvención. También responden antes, porque ese céntimo hacía seguir comprobando productos. No cambia ningún cobro.
+
 ## [0.1.0-alpha.21] — 2026-12-24
 
 - **Peso y medidas editables por producto** (rol admin): `GET` y `PUT /api/admin/catalog/products/{id}/medidas` leen y guardan las
