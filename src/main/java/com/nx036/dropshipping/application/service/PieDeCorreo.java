@@ -1,0 +1,29 @@
+package com.nx036.dropshipping.application.service;
+
+import com.nx036.dropshipping.domain.enums.Idiomas;
+import com.nx036.dropshipping.domain.enums.OrderEmailLabel;
+
+import java.util.Map;
+
+/**
+ * Pie e idioma del documento de un correo de {@code emails/notification} en el idioma del
+ * DESTINATARIO.
+ *
+ * <p>Por qué existe: la plantilla trae como respaldo «Este es un mensaje automático…»
+ * en español. Los correos que no ponían {@code footerNote} (plan contratado, cobro fallido,
+ * código para borrar un método de pago, avisos de afiliado…) los enseñaban en español aunque el cuerpo
+ * estuviera en el idioma del usuario. Solo rellena lo que el emisor no haya puesto ya.
+ */
+public final class PieDeCorreo {
+
+    private PieDeCorreo() {
+    }
+
+    /** Pone {@code footerNote} y {@code lang} si faltan; devuelve el mismo mapa. */
+    public static Map<String, Object> enIdioma(Map<String, Object> vars, String lang) {
+        String idioma = Idiomas.corto(lang);
+        vars.putIfAbsent("footerNote", OrderEmailLabel.AUTO_NOTE.of(idioma));
+        vars.putIfAbsent("lang", idioma);
+        return vars;
+    }
+}

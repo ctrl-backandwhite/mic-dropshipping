@@ -892,9 +892,9 @@ nexadrop:
 logging:
   level:
     root: INFO
-    com.nexaplatform.dropshipping: DEBUG
+    com.nx036.dropshipping: DEBUG
     org.springframework.security: INFO
     org.hibernate.SQL: WARN
     # Desglose de bultos y líneas de declaración: la cuenta que acaba en la factura del cliente.
     # En DEBUG solo cuando se está investigando un importe concreto; en producción va apagado.
-    com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService: ${LOG_ADUANA:INFO}
+    com.nx036.dropshipping.application.service.CustomsDutyLinesService: ${LOG_ADUANA:INFO}

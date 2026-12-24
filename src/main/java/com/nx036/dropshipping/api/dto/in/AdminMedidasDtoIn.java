@@ -1,0 +1,26 @@
+package com.nx036.dropshipping.api.dto.in;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * La báscula de un producto tal como la deja el editor de la ficha: solo las filas cambiadas, con sus valores
+ * FINALES. Las sumas y restas se hacen en pantalla, así que reintentar la petición no suma dos veces.
+ *
+ * @param paquete   medidas del paquete, que son las que cotizan el envío; nulo = no se tocan
+ * @param variantes filas cambiadas; nulo o vacío = ninguna
+ */
+public record AdminMedidasDtoIn(@Schema(description = "Package dimensions; absent = unchanged") Paquete paquete,
+        @Schema(description = "Changed variants, with their final values") @Size(max = 2000) List<@NotNull Variante> variantes) {
+
+    public record Paquete(Integer lengthMm, Integer widthMm, Integer heightMm) {
+    }
+
+    /** El peso es obligatorio; una medida nula queda vacía. */
+    public record Variante(UUID id, Integer weightGrams, Integer lengthMm, Integer widthMm, Integer heightMm) {
+    }
+}

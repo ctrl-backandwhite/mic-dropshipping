@@ -66,7 +66,7 @@ r.case("SEC-EXPO-03", "los pedidos de otro usuario no aparecen en los propios",
 res = h.call("GET", "/api/me/orders/no-es-uuid", token=U1["token"])
 cuerpo = (res.body or "").lower()
 r.case("SEC-EXPO-04", "los errores no devuelven traza ni SQL",
-       not any(t in cuerpo for t in ("exception", "at com.nexaplatform", "select ", "org.hibernate",
+       not any(t in cuerpo for t in ("exception", "at com.nx036", "select ", "org.hibernate",
                                      "org.postgresql", "stacktrace")),
        f"status={res.status} body={(res.body or '')[:120]}")
 

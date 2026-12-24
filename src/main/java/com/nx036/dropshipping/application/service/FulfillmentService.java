@@ -1,0 +1,1173 @@
+package com.nx036.dropshipping.application.service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nx036.dropshipping.api.exception.BusinessException;
+import com.nx036.dropshipping.api.exception.ConflictException;
+import com.nx036.dropshipping.api.exception.NotFoundException;
+import com.nx036.dropshipping.api.mapper.TrackingViewMapper;
+import com.nx036.dropshipping.domain.enums.OrderStatus;
+import com.nx036.dropshipping.domain.enums.ShipmentPhase;
+import com.nx036.dropshipping.domain.enums.ShipmentPhaseLabel;
+import com.nx036.dropshipping.domain.enums.TaxMode;
+import com.nx036.dropshipping.domain.model.Order;
+import com.nx036.dropshipping.domain.model.OrderItem;
+import com.nx036.dropshipping.domain.model.User;
+import com.nx036.dropshipping.domain.repository.OrderRepository;
+import com.nx036.dropshipping.domain.repository.UserRepository;
+import com.nx036.dropshipping.infrastructure.integration.fulfillment.EnvioParcialException;
+import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentFailure;
+import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
+import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.FulfillmentResult;
+import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingSnapshot;
+import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingStep;
+import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunExpressEventCipher;
+import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService;
+import com.nx036.dropshipping.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
+import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentItemEntity;
+import com.nx036.dropshipping.infrastructure.persistence.entity.OrderTrackingEventEntity;
+import com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentItemRepository;
+import com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentRepository;
+import com.nx036.dropshipping.infrastructure.persistence.repository.OrderTrackingEventRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+/**
+ * Orquesta el fulfillment con el proveedor activo (YunExpress) sobre el modelo de pedido: crea el envío
+ * al despachar, mantiene el timeline de eventos de seguimiento y deriva el estado del envío. NO cambia el {@code OrderStatus} en el
+ * sondeo (eso lo hace el scheduler vía las transiciones del use case, para mantener emails/webhooks);
+ * aquí solo se persisten los eventos y se calcula el estado objetivo.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class FulfillmentService {
+
+    // Literales repetidos extraídos a constantes (java:S1192): una sola fuente por valor.
+    private static final String ORDER = "Order";
+
+    /**
+     * Origen que se graba cuando NO se sabe de qué transportista vino el hito.
+     *
+     * <p>Antes aquí había la constante {@code "YUNEXPRESS"} y se grababa en TODOS los hitos del sondeo,
+     * de cualquier transportista. Con uno solo era redundante; con dos es una mentira sobre el origen del
+     * dato, y deja imposible averiguar después por qué un pedido avanzó cuando avanzó. Lo normal es que
+     * el origen sea el {@code nombre()} del transportista que lleva el pedido —ver
+     * {@link #origenDelHito(Order)}—; este valor es solo para cuando ni el pedido lo dice ni el
+     * transportista está disponible, y es neutro a propósito: antes de inventarse un nombre, mejor no
+     * decir ninguno.
+     */
+    private static final String ORIGEN_DESCONOCIDO = "CARRIER";
+
+    /**
+     * Origen de los hitos que llegan por el PUSH de YunExpress.
+     *
+     * <p>Aquí sí es constante y sí es correcto: lo escribe el manejador de su webhook, así que por
+     * definición el hito viene de YunExpress. 4PX no tiene webhook —lo que lo parece, su
+     * {@code ds.xms.g2g.push.track}, va en el otro sentido—, así que no hay equivalente.
+     */
+    private static final String ORIGEN_PUSH_YUNEXPRESS = "YUNEXPRESS";
+
+    /**
+     * Intentos de creación del envío antes de dejarlo en manos del admin. Tres intentos separados por
+     * {@link #RETRY_DELAY_MINUTES} cubren media hora de indisponibilidad del transportista; más allá de
+     * eso ya no es un bache pasajero y hace falta que alguien lo mire.
+     */
+    private static final int MAX_FULFILLMENT_ATTEMPTS = 3;
+    /** Espera fija entre intentos. */
+    private static final long RETRY_DELAY_MINUTES = 10L;
+
+    private final OrderRepository orderRepository;
+    private final OrderTrackingEventRepository trackingRepository;
+    /**
+     * A quién se le pide la guía y el seguimiento de cada pedido.
+     *
+     * <p>Antes aquí había un {@code FulfillmentProvider} suelto, y con varios transportistas eso
+     * significaba usar siempre el primario: un pedido cobrado por uno se despachaba por otro y se seguía
+     * preguntándole al equivocado por una guía que no era suya.
+     */
+    private final FulfillmentProviderSelector transportistas;
+    private final UserRepository userRepository;
+    private final OrderEmailService orderEmailService;
+    private final ObjectMapper objectMapper;
+    /** Verificación de firma y descifrado de los pushes de YunExpress (事件管理). */
+    private final YunExpressEventCipher eventCipher;
+    /** Avisos por correo cuando el transportista deja de aceptar envíos. */
+    private final OpsAlertService opsAlertService;
+    /** Bandeja de entrada del panel, para que la incidencia no dependa de que alguien lea el correo. */
+    /** Bultos del pedido: un pedido puede viajar en varias guías. */
+    private final OrderShipmentRepository shipmentRepository;
+    private final OrderShipmentItemRepository shipmentItemRepository;
+    /** Proyección de entidades de seguimiento a las vistas de la API (MapStruct). */
+    private final TrackingViewMapper trackingViewMapper;
+    /** Compras al proveedor: sin mercancía comprada y en camino no se emite guía internacional. */
+    private final SupplierPurchaseService supplierPurchaseService;
+    /** Aviso al comprador por fase del bulto (correo + buzón + push), uno por (bulto, fase). */
+    private final ShipmentPhaseNotifier phaseNotifier;
+    /** Incidencias que descubre el seguimiento, para la bandeja del panel. */
+    private final ShipmentIncidentService incidentService;
+
+    /** Estado actual del pedido + estado objetivo del envío tras sondear el tracking. */
+    public record TrackingProgress(OrderStatus current, OrderStatus target, List<AvisoPendiente> avisos) {
+
+        public TrackingProgress(OrderStatus current, OrderStatus target) {
+            this(current, target, List.of());
+        }
+    }
+
+    /**
+     * Un aviso al comprador que el sondeo ha decidido y todavía no ha mandado: la fase nueva de un bulto, o
+     * ({@code bultoEntregado}) que uno de varios paquetes ya está en casa.
+     *
+     * <p>Existe por el ORDEN: con el pedido aún sin salir, el «va en camino» lo manda {@code shipOrder} DESPUÉS del
+     * sondeo, y un primer sondeo que ya trae la aduana contaba «está en la aduana» antes que «ha salido».
+     */
+    public record AvisoPendiente(UUID shipmentId, ShipmentPhase fase, int totalBultos, boolean ddu,
+            boolean bultoEntregado) {
+    }
+
+    /** Ids de pedidos con envío activo (FORWARDED/SHIPPED) — leído en transacción para no perder la sesión. */
+    @Transactional(readOnly = true)
+    public List<UUID> activeOrderIds() {
+        return orderRepository.findIdsByStatusIn(List.of(OrderStatus.FORWARDED, OrderStatus.SHIPPED));
+    }
+
+    /**
+     * Los pedidos anteriores a la direccion con email llevan el destinatario sin correo. Se rellena EN MEMORIA con
+     * el de la cuenta del comprador antes de pedir la guia; no se persiste.
+     */
+    private void completarEmailDelDestinatario(Order o) {
+        if (o.getShippingEmail() != null && !o.getShippingEmail().isBlank()) {
+            return;
+        }
+        if (o.getUserId() == null) {
+            return;
+        }
+        User cuenta = userRepository.getById(o.getUserId());
+        if (cuenta != null && cuenta.getEmail() != null && !cuenta.getEmail().isBlank()) {
+            o.setShippingEmail(cuenta.getEmail());
+        }
+    }
+
+    /**
+     * Al despachar el pedido: crea el envío en el carrier y registra el primer evento del timeline.
+     *
+     * <p>Si el transportista falla, el pedido NO se queda reintentando en silencio: el motivo se guarda
+     * en el propio pedido y el siguiente intento se espacia. Un fallo permanente —el bulto no cabe en el
+     * canal, la declaración es inválida— se abandona al primer intento, porque reintentarlo cada minuto
+     * no lo arregla y solo retrasa que alguien lo mire.
+     */
+    @Transactional
+    public void createShipment(UUID orderId) {
+        Order o = orderRepository.findById(orderId).orElse(null);
+        if (o == null || o.getTrackingNumber() != null || o.getStatus() != OrderStatus.FORWARDED) {
+            return; // sin pedido, ya tiene envío, o aún no despachado
+        }
+        // La guía se paga y arranca el reloj del seguimiento del cliente. Hasta aquí bastaba con que
+        // alguien pulsara «despachar» para emitirla, y con bulk-forward se podían emitir decenas de
+        // golpe: guías reales para mercancía que todavía no se había comprado en 1688. Ahora se exige
+        // que TODOS los bultos del pedido vayan camino del almacén chino.
+        if (!supplierPurchaseService.readyForInternationalShipment(orderId)) {
+            log.debug("Fulfillment: pedido {} aún sin mercancía en camino; no se crea la guía", o.getOrderNumber());
+            return;
+        }
+        if (!readyForAttempt(o)) {
+            return; // rendido, o aún dentro de la espera del backoff
+        }
+        // La guía se le pide a quien cobró el porte. Si ese transportista no está —apagado, o un valor
+        // que ya no existe—, NO se despacha por el otro: sería pagar un porte distinto del cobrado y
+        // enviar por quien el cliente no eligió. Se deja en la bandeja para que alguien lo mire.
+        FulfillmentProvider transportista = transportistas.para(o).orElse(null);
+        if (transportista == null) {
+            boolean sinAnotar = o.getShippingCarrier() == null || o.getShippingCarrier().isBlank();
+            // Sin transportista no se emite NADA, ni siquiera por el primario con el canal de
+            // configuración: ninguno de los dos mira qué lleva el pedido.
+            recordFailure(o,
+                    FulfillmentFailure.canalNoAdmisible(o.getOrderNumber(), sinAnotar
+                            ? "El pedido no anota qué transportista lo lleva: no se puede saber a quién pedirle la guía"
+                            : "Se cobró por el transportista " + o.getShippingCarrier()
+                                    + ", que ahora mismo no está disponible. No se despacha por otro:"
+                                    + " habría que cobrar de nuevo. Actívalo o corrige el pedido"));
+            return;
+        }
+        // Lo que solo el transportista sabe: no puede emitir la guía mientras no tenga la mercancía
+        // dada de alta en su inventario. Es «todavía no», no un fallo, así que se espera al siguiente
+        // intento sin ensuciar la bandeja de incidencias. Va detrás del backoff a propósito: la API
+        // admite una petición por segundo y así el ritmo lo marca la espera que ya existe.
+        if (!transportista.readyToShip(o)) {
+            log.debug("Fulfillment: {} aún no puede emitir la guía del pedido {}; se reintentará",
+                    transportista.nombre(), o.getOrderNumber());
+            return;
+        }
+        completarEmailDelDestinatario(o);
+        // Los bultos que YA tienen guía (de un intento anterior que falló a mitad) no se vuelven a pedir:
+        // esas guías están emitidas y pagadas, y pedirlas otra vez las duplicaría (13-dic-2026).
+        List<OrderShipmentEntity> previos = shipmentRepository.findByOrderIdOrderBySequenceNoAsc(o.getId()).stream()
+                .filter(s -> s.getWaybillNumber() != null || s.getTrackingNumber() != null).toList();
+        java.util.Set<Integer> yaEmitidos = previos.stream().map(OrderShipmentEntity::getSequenceNo)
+                .collect(java.util.stream.Collectors.toSet());
+        List<FulfillmentResult> results;
+        try {
+            results = yaEmitidos.isEmpty()
+                    ? transportista.createShipments(o)
+                    : transportista.createShipments(o, yaEmitidos);
+        } catch (EnvioParcialException e) {
+            // Falló a mitad: se guardan las guías que SÍ se emitieron antes de anotar el fallo. El pedido
+            // no queda despachado —le falta un bulto— pero las etiquetas ya pagadas quedan a la vista de
+            // quien tenga que anularlas.
+            persistShipments(o, e.yaCreados());
+            recordFailure(o, FulfillmentFailure.of((RuntimeException) e.getCause()));
+            return;
+        } catch (RuntimeException e) {
+            recordFailure(o, FulfillmentFailure.of(e));
+            return;
+        }
+        if (results.isEmpty() && previos.isEmpty()) {
+            recordFailure(o, new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT,
+                    "El transportista no devolvió ningún envío para el pedido " + o.getOrderNumber()));
+            return;
+        }
+        persistShipments(o, results);
+        // El pedido conserva los datos del PRIMER bulto por compatibilidad (listados, correos, factura);
+        // el detalle paquete a paquete vive en order_shipment. Si el primero ya existía, manda ese.
+        FulfillmentResult r = results.isEmpty() ? null : results.get(0);
+        OrderShipmentEntity primeroPrevio = previos.isEmpty() ? null : previos.get(0);
+        boolean mandaElPrevio = primeroPrevio != null && (r == null || primeroPrevio.getSequenceNo() < r.sequenceNo());
+        o.setCarrier(mandaElPrevio ? primeroPrevio.getCarrier() : r.carrier());
+        o.setTrackingNumber(mandaElPrevio ? primeroPrevio.getTrackingNumber() : r.trackingNumber());
+        o.setFulfillmentRef(mandaElPrevio ? primeroPrevio.getWaybillNumber() : r.fulfillmentRef());
+        // El plazo del pedido es el del bulto MÁS LENTO: en un pedido dividido cada clase viaja por una línea con su
+        // plazo, y prometer el del primero sería prometer menos de lo que tarda el último.
+        int etaMax = results.isEmpty() ? 20 : results.stream().mapToInt(FulfillmentResult::etaMaxDays).max().orElse(20);
+        o.setTrackingStatus(OrderStatus.FORWARDED.name());
+        o.setEstimatedDeliveryAt(Instant.now().plus(Duration.ofDays(etaMax)));
+        o.setLastTrackedAt(Instant.now());
+        // La guía existe: se borra el rastro de los intentos fallidos para no dejar un error caducado
+        // a la vista del admin.
+        o.setFulfillmentAttempts(0);
+        o.setFulfillmentError(null);
+        o.setFulfillmentFailedAt(null);
+        o.setFulfillmentNextAttemptAt(null);
+        orderRepository.save(o);
+        // El origen es el almacén donde se reempaqueta, no la sede del transportista: Yunfulfillment
+        // opera en Dongguan (CNCHASHAN). Decía Shenzhen desde antes de que existiera el almacén, cuando
+        // el punto de salida era una suposición.
+        appendEvent(o.getId(), OrderStatus.FORWARDED.name(), "Envío registrado para entrega", "Dongguan, CN", "SYSTEM",
+                o.getForwardedAt() != null ? o.getForwardedAt() : Instant.now(), ShipmentPhase.EN_ALMACEN);
+        log.info("Fulfillment: envío {} creado para pedido {}", o.getTrackingNumber(), o.getOrderNumber());
+    }
+
+    /**
+     * Guarda qué líneas del pedido —y cuántas unidades— van dentro del bulto.
+     *
+     * <p>El transportista devuelve el reparto por índice de línea, que es como lo calculó el repartidor;
+     * aquí se traduce al identificador real de la línea para que el seguimiento pueda pintar su foto.
+     *
+     * <p>Un índice fuera de rango se descarta en lugar de reventar: dejar el bulto sin detalle es un
+     * seguimiento menos rico, pero perder la guía por eso sería perder el envío entero.
+     */
+    private void persistShipmentContents(Order o, OrderShipmentEntity shipment, FulfillmentResult r) {
+        List<OrderItem> items = o.getItems();
+        if (items == null || r.contents() == null) {
+            return;
+        }
+        for (FulfillmentProvider.ParcelContent content : r.contents()) {
+            if (content.lineIndex() < 0 || content.lineIndex() >= items.size()) {
+                log.warn("Fulfillment: el bulto {} referencia una línea inexistente ({}) del pedido {}",
+                        shipment.getSequenceNo(), content.lineIndex(), o.getOrderNumber());
+                continue;
+            }
+            shipmentItemRepository.save(OrderShipmentItemEntity.builder().shipmentId(shipment.getId())
+                    .orderItemId(items.get(content.lineIndex()).getId()).quantity(content.quantity()).build());
+        }
+    }
+
+    /** Da de alta en {@code order_shipment} cada bulto creado en el transportista, con su contenido. */
+    private void persistShipments(Order o, List<FulfillmentResult> results) {
+        for (FulfillmentResult r : results) {
+            OrderShipmentEntity shipment = shipmentRepository.save(OrderShipmentEntity.builder().orderId(o.getId())
+                    .sequenceNo(r.sequenceNo()).carrier(r.carrier()).productCode(r.productCode())
+                    .waybillNumber(r.fulfillmentRef()).trackingNumber(r.trackingNumber())
+                    .status(OrderStatus.FORWARDED.name()).weightGrams(r.weightGrams())
+                    .declaredValueCents(r.declaredValueCents()).declaration(declarationJson(r))
+                    .estimatedDeliveryAt(Instant.now().plus(Duration.ofDays(r.etaMaxDays()))).createdAt(Instant.now())
+                    .build());
+            persistShipmentContents(o, shipment, r);
+        }
+        if (results.size() > 1) {
+            log.info("::> [FULFILLMENT] Pedido {} despachado en {} bultos", o.getOrderNumber(), results.size());
+        }
+    }
+
+    /**
+     * La declaración transmitida al transportista, lista para archivarse como jsonb.
+     *
+     * <p>Es lo único que deja constancia de QUÉ se declaró: destinatario y líneas con su partida
+     * arancelaria. Si aduana rechaza el envío, sin esto habría que ir al panel del transportista.
+     *
+     * <p>Un fallo al convertirla NO tumba el despacho: la guía ya existe en el transportista y perder el
+     * envío por no poder archivar una copia sería mucho peor que quedarse sin la copia.
+     */
+    private Map<String, Object> declarationJson(FulfillmentResult r) {
+        if (r.declaration() == null) {
+            return null;
+        }
+        try {
+            return objectMapper.convertValue(r.declaration(), new TypeReference<Map<String, Object>>() {
+            });
+        } catch (IllegalArgumentException e) {
+            log.warn("Fulfillment: no se pudo archivar la declaración del bulto {}: {}", r.sequenceNo(),
+                    e.getMessage());
+            return null;
+        }
+    }
+
+    /** Bultos del pedido, en orden. */
+    @Transactional(readOnly = true)
+    public List<OrderShipmentEntity> shipmentsOf(UUID orderId) {
+        return shipmentRepository.findByOrderIdOrderBySequenceNoAsc(orderId);
+    }
+
+    /** ¿Toca intentarlo? No si ya se dio por perdido ni si aún no ha vencido la espera del backoff. */
+    private boolean readyForAttempt(Order o) {
+        if (o.getFulfillmentFailedAt() != null) {
+            return false;
+        }
+        return o.getFulfillmentNextAttemptAt() == null || !Instant.now().isBefore(o.getFulfillmentNextAttemptAt());
+    }
+
+    /**
+     * Anota el fallo en el pedido y decide si habrá otro intento. La espera crece exponencialmente
+     * ({@code 2^intentos} minutos, con techo) para no martillear al transportista cuando está caído, y
+     * tras {@link #MAX_FULFILLMENT_ATTEMPTS} intentos se abandona: a esas alturas ya no es un problema
+     * pasajero y hace falta que alguien intervenga.
+     */
+    private void recordFailure(Order o, FulfillmentFailure failure) {
+        int attempts = o.getFulfillmentAttempts() + 1;
+        o.setFulfillmentAttempts(attempts);
+        o.setFulfillmentError(failure.getMessage());
+        boolean giveUp = failure.isPermanent() || attempts >= MAX_FULFILLMENT_ATTEMPTS;
+        if (giveUp) {
+            o.setFulfillmentFailedAt(Instant.now());
+            o.setFulfillmentNextAttemptAt(null);
+            log.error("::> [FULFILLMENT] Envío abandonado pedido={} intentos={} motivo={} causa={}", o.getOrderNumber(),
+                    attempts, failure.kind(), failure.getMessage());
+            alertFulfillmentGiveUp(o, attempts, failure);
+        } else {
+            o.setFulfillmentNextAttemptAt(Instant.now().plus(Duration.ofMinutes(RETRY_DELAY_MINUTES)));
+            log.warn("::> [FULFILLMENT] Envío falló pedido={} intento={}/{} reintento en {} min causa={}",
+                    o.getOrderNumber(), attempts, MAX_FULFILLMENT_ATTEMPTS, RETRY_DELAY_MINUTES, failure.getMessage());
+        }
+        orderRepository.save(o);
+    }
+
+    /**
+     * Avisa al responsable de que el envío se ha dado por perdido, por correo al equipo.
+     *
+     * <p>Antes también dejaba un aviso en el buzón con {@code sendAdminNotification(null, …)}, y un destino
+     * nulo significa «a todos»: el «Envío no creado: pedido X» le llegaba a CADA usuario de la tienda.
+     * El pedido ya queda en la bandeja de envíos fallidos del panel, que es donde se atiende.
+     * Nunca deja que un problema al notificar tumbe el flujo — el fallo del envío ya está persistido.
+     */
+    private void alertFulfillmentGiveUp(Order o, int attempts, FulfillmentFailure failure) {
+        try {
+            opsAlertService.fulfillmentFailed(o.getOrderNumber(), o.getShippingCountry(), attempts,
+                    failure.getMessage());
+        } catch (RuntimeException e) {
+            log.error("::> [FULFILLMENT] No se pudo avisar del envío abandonado pedido={} causa={}", o.getOrderNumber(),
+                    e.getMessage());
+        }
+    }
+
+    /**
+     * Página de la bandeja de incidencias de envío (envío abandonado y aún sin guía), el más reciente
+     * primero. Pagina EN SERVIDOR: antes traía la tabla ENTERA de pedidos y la filtraba en memoria, que a
+     * volumen cargaba todos los pedidos para quedarse con un puñado.
+     */
+    @Transactional(readOnly = true)
+    public Page<Order> failedFulfillments(int page, int size) {
+        int safeSize = size < 1 ? 25 : Math.min(size, 200);
+        return orderRepository.findFailedFulfillments(PageRequest.of(Math.max(page, 0), safeSize));
+    }
+
+    /**
+     * Rehabilita el envío de un pedido abandonado para que el scheduler vuelva a intentarlo. Se usa desde
+     * el admin después de corregir lo que lo bloqueaba (canal, peso, declaración).
+     */
+    @Transactional
+    public void retryFulfillment(UUID orderId) {
+        Order o = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException(ORDER));
+        o.setFulfillmentFailedAt(null);
+        o.setFulfillmentNextAttemptAt(null);
+        o.setFulfillmentAttempts(0);
+        orderRepository.save(o);
+        log.info("::> [FULFILLMENT] Reintento manual habilitado pedido={}", o.getOrderNumber());
+    }
+
+    /**
+     * Sondea el tracking en el carrier, añade los eventos nuevos al timeline, actualiza el último estado y
+     * devuelve el estado actual + objetivo del envío (FORWARDED/SHIPPED/DELIVERED). No cambia
+     * {@code OrderStatus} (lo hace el scheduler vía las transiciones del use case).
+     */
+    @Transactional
+    public TrackingProgress pollEvents(UUID orderId) {
+        return pollEvents(orderId, false);
+    }
+
+    /**
+     * Como {@link #pollEvents(UUID)}; con {@code sinFreno} un administrador salta el freno de ritmo del
+     * transportista (el botón «sincronizar» no puede contestar «sin novedad» por una consulta de hace dos
+     * minutos).
+     *
+     * <p><b>Si el transportista no contesta nada útil no se toca nada</b>: ni el bulto, ni el pedido, ni la
+     * fecha de última consulta. Antes un freno de ritmo devolvía FORWARDED, se escribía en el bulto y este
+     * retrocedía.
+     */
+    @Transactional
+    public TrackingProgress pollEvents(UUID orderId, boolean sinFreno) {
+        Order o = orderRepository.findById(orderId).orElse(null);
+        if (o == null) {
+            return new TrackingProgress(null, null);
+        }
+        if (o.getTrackingNumber() == null) {
+            return new TrackingProgress(o.getStatus(), o.getStatus());
+        }
+        List<OrderShipmentEntity> shipments = shipmentRepository.findByOrderIdOrderBySequenceNoAsc(o.getId());
+        List<AvisoPendiente> avisos = new ArrayList<>();
+        TrackingSnapshot snap = pollShipments(o, shipments, sinFreno, avisos);
+        // Pedido que aún no ha salido: sus avisos esperan al «va en camino» (los manda el programador tras
+        // shipOrder). Si ya había salido, se mandan ya.
+        List<AvisoPendiente> pendientes = List.of();
+        if (o.getStatus() == OrderStatus.FORWARDED) {
+            pendientes = List.copyOf(avisos);
+        } else {
+            manda(o, shipments, avisos);
+        }
+        if (snap.sinDatos()) {
+            return new TrackingProgress(o.getStatus(), o.getStatus(), pendientes);
+        }
+        // Con bultos, los eventos ya se guardaron etiquetados por guía en pollShipments. Sin bultos
+        // (pedidos anteriores al reparto) hay que guardarlos aquí.
+        if (shipments.isEmpty()) {
+            saveOrderEvents(o, snap);
+        }
+        o.setLastTrackedAt(Instant.now());
+        advanceTrackingStatus(o, snap.currentStatus());
+        OrderStatus current = o.getStatus();
+        orderRepository.save(o);
+        return new TrackingProgress(current, snap.currentStatus(), pendientes);
+    }
+
+    /**
+     * Manda los avisos que un sondeo dejó pendientes (ver {@link AvisoPendiente}). Lo llama el programador
+     * después de {@code shipOrder}; la reserva de cada aviso en la base impide que salga dos veces.
+     */
+    @Transactional
+    public void avisaPendientes(UUID orderId, List<AvisoPendiente> avisos) {
+        if (avisos == null || avisos.isEmpty()) {
+            return;
+        }
+        orderRepository.findById(orderId)
+                .ifPresent(o -> manda(o, shipmentRepository.findByOrderIdOrderBySequenceNoAsc(o.getId()), avisos));
+    }
+
+    private void manda(Order o, List<OrderShipmentEntity> shipments, List<AvisoPendiente> avisos) {
+        for (AvisoPendiente aviso : avisos) {
+            OrderShipmentEntity shipment = shipments.stream().filter(s -> aviso.shipmentId().equals(s.getId()))
+                    .findFirst().orElse(null);
+            if (shipment == null) {
+                continue;
+            }
+            if (aviso.bultoEntregado()) {
+                phaseNotifier.avisaBultoEntregado(o, shipment, aviso.totalBultos());
+            } else {
+                phaseNotifier.avisa(o, shipment, aviso.fase(), aviso.totalBultos(), aviso.ddu());
+            }
+        }
+    }
+
+    /** Guarda los pasos nuevos de un pedido sin bultos. Ya no avisa por cada uno: avisa la fase del bulto. */
+    private void saveOrderEvents(Order o, TrackingSnapshot snap) {
+        Set<String> seen = new HashSet<>();
+        for (OrderTrackingEventEntity e : trackingRepository.findByOrderIdOrderByOccurredAtAsc(o.getId())) {
+            seen.add(e.getStatus() + "|" + e.getDescription());
+        }
+        for (TrackingStep step : snap.steps()) {
+            if (seen.add(step.status().name() + "|" + step.description())) {
+                appendEvent(o.getId(), step.status().name(), step.description(), step.location(), origenDelHito(o),
+                        step.occurredAt(), step.phase());
+            }
+        }
+    }
+
+    /**
+     * Sondea la trazabilidad de cada bulto y devuelve el estado AGREGADO del pedido.
+     *
+     * <p>El pedido solo está entregado cuando lo están todos sus bultos: si uno sigue en tránsito, el
+     * cliente aún espera algo. Los eventos de cada guía se etiquetan con su bulto para poder enseñarlos
+     * por separado.
+     */
+    private TrackingSnapshot pollShipments(Order o, List<OrderShipmentEntity> shipments, boolean sinFreno,
+            List<AvisoPendiente> avisos) {
+        // Al transportista del pedido, no al primario: preguntarle a YunExpress por una guía de otro no da
+        // error, devuelve «no sé nada» —y el cliente se queda mirando un seguimiento que nunca avanza—.
+        FulfillmentProvider transportista = transportistas.para(o).orElse(null);
+        if (transportista == null) {
+            // Sin transportista no se inventa nada: un hito falso en el timeline es peor que ninguno.
+            log.warn("Seguimiento: el pedido {} se cobró por {}, que no está disponible; no se sondea",
+                    o.getOrderNumber(), o.getShippingCarrier());
+            return TrackingSnapshot.sinRespuesta();
+        }
+        if (shipments.isEmpty()) {
+            // Pedido anterior al reparto en guías: se sondea con el número del pedido, como siempre.
+            return consulta(transportista, o.getTrackingNumber(), o, sinFreno);
+        }
+        List<TrackingStep> all = new ArrayList<>();
+        OrderStatus aggregated = OrderStatus.DELIVERED;
+        boolean conDatos = false;
+        boolean ddu = transportista.taxModeFor(o.getShippingCountry()) == TaxMode.DDU;
+        List<OrderShipmentEntity> recienEntregados = new ArrayList<>();
+        for (OrderShipmentEntity shipment : shipments) {
+            String reference = shipment.getWaybillNumber() != null
+                    ? shipment.getWaybillNumber()
+                    : shipment.getTrackingNumber();
+            if (reference == null) {
+                continue;
+            }
+            completaElNumeroDeSeguimiento(o, shipment, transportista, shipments.size(), sinFreno);
+            TrackingSnapshot own = consulta(transportista, reference, o, sinFreno);
+            OrderStatus anterior = parseTrackingStatus(shipment.getStatus());
+            OrderStatus efectivo = anterior != null ? anterior : OrderStatus.FORWARDED;
+            if (!own.sinDatos()) {
+                conDatos = true;
+                efectivo = aplicaAlBulto(o, shipment, own, anterior, shipments.size(), ddu, avisos);
+                all.addAll(own.steps());
+                if (efectivo == OrderStatus.DELIVERED && anterior != OrderStatus.DELIVERED) {
+                    recienEntregados.add(shipment);
+                }
+            }
+            // El pedido va tan atrasado como su bulto más atrasado. Se compara por progress() y no por
+            // ordinal(): CANCELLED y REFUNDED están declarados DETRÁS de DELIVERED, así que por posición
+            // un bulto devuelto contaba como el más avanzado y dejaba el pedido entero como entregado.
+            if (efectivo.progress() < aggregated.progress()) {
+                aggregated = efectivo;
+            }
+        }
+        // «Paquete 2 de 3 entregado» solo mientras quede alguno en camino: con el último sale el «entregado» del
+        // pedido, y este aviso diría que el resto aún viaja.
+        if (shipments.size() > 1 && aggregated != OrderStatus.DELIVERED) {
+            for (OrderShipmentEntity shipment : recienEntregados) {
+                avisos.add(new AvisoPendiente(shipment.getId(), ShipmentPhase.ENTREGADO, shipments.size(), ddu, true));
+            }
+        }
+        return conDatos ? new TrackingSnapshot(aggregated, all) : TrackingSnapshot.sinRespuesta();
+    }
+
+    private TrackingSnapshot consulta(FulfillmentProvider transportista, String reference, Order o, boolean sinFreno) {
+        return sinFreno
+                ? transportista.trackSinFreno(reference, o.getForwardedAt(), o.getShippingCountry())
+                : transportista.track(reference, o.getForwardedAt(), o.getShippingCountry());
+    }
+
+    /**
+     * Aplica al bulto lo que dice el transportista y devuelve su estado resultante. <b>Solo avanza</b>: el
+     * estado y la fase del bulto no retroceden por un sondeo con datos rezagados. Guarda los hitos con su
+     * fase, abre las incidencias nuevas y avisa al comprador de la fase a la que acaba de llegar.
+     *
+     * <p>Un bulto anterior a las fases (sin fase pero con hitos guardados) adopta la suya SIN avisar: de
+     * esos ya salió, hito a hito, el correo antiguo, y avisar ahora sería repetirse al desplegar.
+     */
+    private OrderStatus aplicaAlBulto(Order o, OrderShipmentEntity shipment, TrackingSnapshot own, OrderStatus anterior,
+            int totalBultos, boolean ddu, List<AvisoPendiente> avisos) {
+        OrderStatus nuevo = avanzaEstado(anterior, own.currentStatus());
+        ShipmentPhase faseAnterior = ShipmentPhase.deNombre(shipment.getPhase());
+        ShipmentPhase faseNueva = ShipmentPhase.avanza(faseAnterior, own.phase());
+        List<OrderTrackingEventEntity> existentes = trackingRepository
+                .findByShipmentIdOrderByOccurredAtAsc(shipment.getId());
+        boolean anteriorALasFases = faseAnterior == null && existentes.stream().anyMatch(e -> e.getPhase() == null);
+        shipment.setStatus(nuevo.name());
+        shipment.setPhase(faseNueva != null ? faseNueva.name() : null);
+        shipment.setLastTrackedAt(Instant.now());
+        shipment.setUpdatedAt(Instant.now());
+        shipmentRepository.save(shipment);
+        appendShipmentEvents(o, shipment, own, existentes);
+        if (!own.incidents().isEmpty()) {
+            incidentService.registra(o.getOrderNumber(), shipment, origenDelHito(o), own.incidents());
+        }
+        if (faseNueva != null && faseNueva != faseAnterior && !anteriorALasFases) {
+            avisos.add(new AvisoPendiente(shipment.getId(), faseNueva, totalBultos, ddu, false));
+        }
+        return nuevo;
+    }
+
+    /** El estado solo avanza (por {@code progress()}); los que están fuera de la escala sí se aplican siempre. */
+    private static OrderStatus avanzaEstado(OrderStatus actual, OrderStatus candidato) {
+        if (actual == null || candidato.progress() < 0 || candidato.progress() > actual.progress()) {
+            return candidato;
+        }
+        return actual;
+    }
+
+    /**
+     * Completa el número de seguimiento del bulto cuando el transportista lo asigna después de crear la guía
+     * (4PX toma el de última milla de forma asíncrona y al principio solo hay el suyo). Solo mientras el bulto
+     * sigue en el almacén de origen, que es cuando falta.
+     */
+    private void completaElNumeroDeSeguimiento(Order o, OrderShipmentEntity shipment, FulfillmentProvider carrier,
+            int totalBultos, boolean sinFreno) {
+        ShipmentPhase fase = ShipmentPhase.deNombre(shipment.getPhase());
+        if (!sinFreno && fase != null && fase != ShipmentPhase.EN_ALMACEN) {
+            return;
+        }
+        carrier.numeroDeSeguimientoDefinitivo(refNoDelBulto(o, shipment), sinFreno)
+                .filter(n -> !n.equals(shipment.getTrackingNumber())).ifPresent(numero -> {
+                    String viejo = shipment.getTrackingNumber();
+                    shipment.setTrackingNumber(numero);
+                    shipmentRepository.save(shipment);
+                    if (Objects.equals(o.getTrackingNumber(), viejo)) {
+                        o.setTrackingNumber(numero);
+                    }
+                    log.info("Seguimiento: el bulto {} del pedido {} ya tiene su número definitivo", totalBultos,
+                            o.getOrderNumber());
+                });
+    }
+
+    /**
+     * De quién es el hito que se está guardando: el {@code nombre()} del transportista que lleva el
+     * pedido.
+     *
+     * <p>Se pregunta al selector y no al pedido porque el selector es quien sabe si ese transportista
+     * sigue disponible. Si no lo está, se usa lo que el propio pedido dice —que es un dato, aunque sea
+     * de un transportista apagado— y solo si tampoco hay nada se cae a un valor neutro.
+     */
+    private String origenDelHito(Order o) {
+        return transportistas.para(o).map(FulfillmentProvider::nombre).filter(n -> !n.isBlank())
+                .orElseGet(() -> o.getShippingCarrier() != null && !o.getShippingCarrier().isBlank()
+                        ? o.getShippingCarrier().trim().toUpperCase(Locale.ROOT)
+                        : ORIGEN_DESCONOCIDO);
+    }
+
+    /** Guarda los eventos NUEVOS de un bulto, etiquetados con su guía y con la fase que declara cada hito. */
+    private void appendShipmentEvents(Order o, OrderShipmentEntity shipment, TrackingSnapshot snap,
+            List<OrderTrackingEventEntity> own) {
+        Set<String> seen = new HashSet<>();
+        for (OrderTrackingEventEntity e : own) {
+            seen.add(e.getStatus() + "|" + e.getDescription());
+        }
+        for (TrackingStep step : snap.steps()) {
+            if (seen.add(step.status().name() + "|" + step.description())) {
+                trackingRepository
+                        .save(OrderTrackingEventEntity.builder().orderId(o.getId()).shipmentId(shipment.getId())
+                                .status(step.status().name()).description(step.description()).location(step.location())
+                                .source(origenDelHito(o)).phase(step.phase() != null ? step.phase().name() : null)
+                                .occurredAt(step.occurredAt() != null ? step.occurredAt() : Instant.now())
+                                .createdAt(Instant.now()).build());
+            }
+        }
+    }
+
+    /** Timeline de eventos de un pedido (orden cronológico). */
+    @Transactional(readOnly = true)
+    public List<OrderTrackingEventEntity> timeline(UUID orderId) {
+        return trackingRepository.findByOrderIdOrderByOccurredAtAsc(orderId);
+    }
+
+    /** Vista de seguimiento (resumen del envío + timeline). Solo lee columnas simples, nunca items. */
+    public record TrackingEventView(String status, String description, String location, String source,
+            Instant occurredAt, String phase) {
+    }
+
+    /**
+     * Un bulto del pedido con su propia trazabilidad: "Paquete i de N", su guía y sus eventos.
+     *
+     * <p>Los bultos de un mismo pedido avanzan a ritmos distintos —uno puede estar en aduana y otro ya
+     * en reparto—, así que el seguimiento se enseña por paquete y no todo mezclado en una sola lista.
+     *
+     * <p>{@code phase} y {@code trackingUrl} son de todos; {@code lastTrackedAt}, {@code labelUrl} y
+     * {@code openIncidents} solo van en la vista del admin (nulos para el comprador). Todos son opcionales
+     * para quien consume.
+     */
+    public record ShipmentTrackingView(int sequenceNo, String carrier, String trackingNumber, String status,
+            int weightGrams, Instant estimatedDeliveryAt, List<TrackingEventView> events, List<ParcelItemView> items,
+            String phase, String trackingUrl, Instant lastTrackedAt, String labelUrl, Integer openIncidents) {
+    }
+
+    /**
+     * Un artículo dentro de un bulto: lo justo para reconocerlo de un vistazo.
+     *
+     * <p>Sin esto el seguimiento decía «Paquete 1/2» y nada más, y quien recibía uno no sabía a qué le
+     * estaba siguiendo la pista.
+     */
+    public record ParcelItemView(String title, String imageUrl, String variantName, int quantity) {
+    }
+
+    /**
+     * Lo que se le declaró al transportista para UN bulto, con la guía a la que corresponde.
+     *
+     * <p>Solo se devuelve en la vista del admin: lleva partidas arancelarias, valores declarados y la
+     * referencia del proveedor, que no son datos del comprador.
+     */
+    public record ShipmentDeclarationView(int sequenceNo, String trackingNumber, String waybillNumber,
+            FulfillmentProvider.ShipmentDeclaration declaration) {
+    }
+
+    /**
+     * Seguimiento del pedido. {@code events} mantiene la lista completa —lo que ya consumía la interfaz—
+     * y {@code shipments} añade el desglose por bulto para los pedidos repartidos en varias guías.
+     *
+     * <p>{@code declarations} es lo que se transmitió al transportista por cada bulto y va SIEMPRE vacío
+     * fuera del panel de administración.
+     *
+     * <p>{@code phase} es la del bulto MENOS avanzado ({@link ShipmentPhase#delPedido}); {@code trackingUrl}
+     * el enlace público del transportista; {@code taxesOnDelivery} que el envío va DDU y el impuesto se paga
+     * al recibir.
+     */
+    public record TrackingView(String status, String carrier, String trackingNumber, Instant estimatedDeliveryAt,
+            Instant lastTrackedAt, List<TrackingEventView> events, List<ShipmentTrackingView> shipments,
+            List<ShipmentDeclarationView> declarations, String phase, String trackingUrl, boolean taxesOnDelivery) {
+    }
+
+    /** Vista de tracking del pedido del usuario (valida propiedad). */
+    @Transactional(readOnly = true)
+    public TrackingView myTrackingView(UUID userId, UUID orderId) {
+        Order o = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException(ORDER));
+        if (o.getUserId() == null || !o.getUserId().equals(userId)) {
+            throw new NotFoundException(ORDER);
+        }
+        return view(o, false);
+    }
+
+    /** Vista de tracking para el admin: la única que incluye la declaración enviada al transportista. */
+    @Transactional(readOnly = true)
+    public TrackingView adminTrackingView(UUID orderId) {
+        Order o = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException(ORDER));
+        return view(o, true);
+    }
+
+    private TrackingView view(Order o, boolean forAdmin) {
+        List<OrderTrackingEventEntity> all = trackingRepository.findByOrderIdOrderByOccurredAtAsc(o.getId());
+        // Los bultos se leen una sola vez y se reparten entre el desglose y las declaraciones: son la
+        // misma pantalla, y pedirlos dos veces sería una consulta de más por cada visita a la ficha.
+        List<OrderShipmentEntity> shipments = shipmentRepository.findByOrderIdOrderBySequenceNoAsc(o.getId());
+        FulfillmentProvider transportista = transportistas.para(o).orElse(null);
+        ShipmentPhase phase = ShipmentPhase
+                .delPedido(shipments.stream().map(sh -> ShipmentPhase.deNombre(sh.getPhase())).toList());
+        // Con dos paquetes, que uno haya llegado no es «entregado» para el pedido: ese paso se ve en su paquete.
+        List<TrackingEventView> events = pasos(all, forAdmin).stream().filter(e -> forAdmin || phase == null
+                || phase == ShipmentPhase.ENTREGADO || !ShipmentPhase.ENTREGADO.name().equals(e.phase())).toList();
+        boolean ddu = transportista != null && transportista.taxModeFor(o.getShippingCountry()) == TaxMode.DDU;
+        return new TrackingView(o.getStatus() != null ? o.getStatus().name() : null, o.getCarrier(),
+                o.getTrackingNumber(), o.getEstimatedDeliveryAt(), o.getLastTrackedAt(), events,
+                shipmentViews(o, all, shipments, transportista, forAdmin),
+                forAdmin ? declarationViews(shipments) : List.of(), phase != null ? phase.name() : null,
+                urlDe(transportista, o.getTrackingNumber()), ddu);
+    }
+
+    /**
+     * Los pasos del viaje. El panel los ve todos, como los manda el transportista; el comprador, uno por fase —cuándo
+     * empezó— con el nombre de la fase en su idioma y sin el texto ni la ubicación del transportista, que llegan en
+     * inglés o en chino y cuentan movimientos internos. El nombre va en {@code description} porque la app y la web
+     * juntan en uno los pasos del mismo estado que llegan sin ella.
+     */
+    private List<TrackingEventView> pasos(List<OrderTrackingEventEntity> hitos, boolean forAdmin) {
+        if (forAdmin) {
+            return trackingViewMapper.toEventViews(hitos);
+        }
+        String lang = LocaleHolder.get();
+        Map<ShipmentPhase, TrackingEventView> porFase = new EnumMap<>(ShipmentPhase.class);
+        for (OrderTrackingEventEntity hito : hitos) {
+            ShipmentPhase fase = ShipmentPhase.deNombre(hito.getPhase());
+            if (fase != null && fase != ShipmentPhase.EN_ALMACEN) {
+                porFase.putIfAbsent(fase, new TrackingEventView(hito.getStatus(), ShipmentPhaseLabel.de(fase, lang),
+                        null, null, hito.getOccurredAt(), fase.name()));
+            }
+        }
+        return porFase.values().stream().sorted(
+                Comparator.comparing(TrackingEventView::occurredAt, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .toList();
+    }
+
+    private static String urlDe(FulfillmentProvider transportista, String trackingNumber) {
+        return transportista != null ? transportista.trackingUrl(trackingNumber) : null;
+    }
+
+    /**
+     * Lo declarado al transportista, bulto a bulto, para que el admin pueda comprobar desde la ficha del
+     * pedido que la guía salió completa y a la dirección correcta.
+     *
+     * <p>Los envíos anteriores a que esto se archivara no aportan entrada: la ficha no pinta el bloque y
+     * ya está, igual que hace el contenido del bulto.
+     */
+    private List<ShipmentDeclarationView> declarationViews(List<OrderShipmentEntity> shipments) {
+        List<ShipmentDeclarationView> out = new ArrayList<>();
+        for (OrderShipmentEntity shipment : shipments) {
+            FulfillmentProvider.ShipmentDeclaration declared = readDeclaration(shipment);
+            if (declared != null) {
+                out.add(new ShipmentDeclarationView(shipment.getSequenceNo(), shipment.getTrackingNumber(),
+                        shipment.getWaybillNumber(), declared));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Relee la declaración archivada. Un json que ya no encaje con el modelo se ignora en lugar de tumbar
+     * la ficha del pedido: el admin necesita poder abrirla sobre todo cuando algo ha ido mal.
+     */
+    private FulfillmentProvider.ShipmentDeclaration readDeclaration(OrderShipmentEntity shipment) {
+        Map<String, Object> stored = shipment.getDeclaration();
+        if (stored == null || stored.isEmpty()) {
+            return null;
+        }
+        try {
+            return objectMapper.convertValue(stored, FulfillmentProvider.ShipmentDeclaration.class);
+        } catch (IllegalArgumentException e) {
+            log.warn("Fulfillment: declaración archivada ilegible en el bulto {}: {}", shipment.getSequenceNo(),
+                    e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Desglose por bulto. Al comprador se le devuelve vacío cuando el pedido viaja en un solo paquete: en ese
+     * caso la lista global y los campos de la raíz ya lo dicen todo y añadir un "Paquete 1 de 1" solo sería
+     * ruido. El admin lo recibe SIEMPRE: es donde están la etiqueta, la anulación y las incidencias de cada
+     * guía, también cuando solo hay una.
+     */
+    private List<ShipmentTrackingView> shipmentViews(Order o, List<OrderTrackingEventEntity> allEvents,
+            List<OrderShipmentEntity> shipments, FulfillmentProvider transportista, boolean forAdmin) {
+        if (shipments.isEmpty() || (shipments.size() <= 1 && !forAdmin)) {
+            return List.of();
+        }
+        // Contenido de todos los bultos de una vez: pedirlo dentro del bucle sería una consulta por
+        // paquete para pintar una sola pantalla.
+        Map<UUID, List<OrderShipmentItemEntity>> contenidos = shipmentItemRepository
+                .findByShipmentIdIn(shipments.stream().map(OrderShipmentEntity::getId).toList()).stream()
+                .collect(Collectors.groupingBy(OrderShipmentItemEntity::getShipmentId));
+        Map<UUID, Integer> abiertas = forAdmin
+                ? incidentService.abiertasPorBulto(shipments.stream().map(OrderShipmentEntity::getId).toList())
+                : Map.of();
+        Map<UUID, OrderItem> lineas = new HashMap<>();
+        if (o.getItems() != null) {
+            o.getItems().forEach(i -> lineas.put(i.getId(), i));
+        }
+        List<ShipmentTrackingView> views = new ArrayList<>();
+        for (OrderShipmentEntity shipment : shipments) {
+            List<TrackingEventView> own = pasos(
+                    allEvents.stream().filter(e -> shipment.getId().equals(e.getShipmentId())).toList(), forAdmin);
+            views.add(trackingViewMapper.toShipmentView(shipment, own,
+                    parcelItems(contenidos.getOrDefault(shipment.getId(), List.of()), lineas),
+                    urlDe(transportista, shipment.getTrackingNumber()), forAdmin ? shipment.getLastTrackedAt() : null,
+                    forAdmin ? shipment.getLabelUrl() : null,
+                    forAdmin ? Integer.valueOf(abiertas.getOrDefault(shipment.getId(), 0)) : null));
+        }
+        return views;
+    }
+
+    /**
+     * Traduce el contenido guardado del bulto a lo que se pinta.
+     *
+     * <p>Los envíos creados antes de que esto existiera no tienen contenido registrado: devuelven lista
+     * vacía y el seguimiento se pinta como siempre, sin fotos, en vez de fallar.
+     */
+    private List<ParcelItemView> parcelItems(List<OrderShipmentItemEntity> contenido, Map<UUID, OrderItem> lineas) {
+        List<ParcelItemView> out = new ArrayList<>();
+        for (OrderShipmentItemEntity item : contenido) {
+            OrderItem linea = lineas.get(item.getOrderItemId());
+            if (linea == null) {
+                continue;
+            }
+            out.add(new ParcelItemView(linea.getTitleSnapshot(), linea.getImageUrlSnapshot(), linea.getVariantName(),
+                    item.getQuantity()));
+        }
+        return out;
+    }
+
+    /** Motivo que se le manda al transportista al anular una guía desde el panel (4PX lo exige). */
+    private static final String MOTIVO_ANULACION = "Cancelado por el administrador";
+
+    /**
+     * La etiqueta del bulto, pedida al transportista y guardada en {@code label_url}. Sirve para reimprimir
+     * una guía ya emitida; si el transportista del pedido no ofrece etiqueta por API, es un 422 y no un
+     * silencio.
+     */
+    @Transactional
+    public String shipmentLabel(UUID orderId, int sequenceNo) {
+        Order o = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException(ORDER));
+        OrderShipmentEntity shipment = shipmentOf(orderId, sequenceNo);
+        FulfillmentProvider transportista = transportistas.para(o)
+                .orElseThrow(() -> new BusinessException("El transportista de este pedido no está disponible"));
+        String url = transportista.etiquetaDelEnvio(refNoDelBulto(o, shipment)).orElseThrow(() -> new BusinessException(
+                "El transportista " + transportista.nombre() + " no devuelve etiqueta para este bulto"));
+        shipment.setLabelUrl(url);
+        shipment.setUpdatedAt(Instant.now());
+        shipmentRepository.save(shipment);
+        return url;
+    }
+
+    /**
+     * Anula la guía de un bulto. Solo se puede mientras el paquete no ha salido del almacén del
+     * transportista; después responde que no y hay que gestionarlo como devolución. Una anulación fallida
+     * es un 409 y no toca nada: el bulto sigue como estaba.
+     */
+    @Transactional
+    public void cancelShipmentGuide(UUID orderId, int sequenceNo) {
+        Order o = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException(ORDER));
+        OrderShipmentEntity shipment = shipmentOf(orderId, sequenceNo);
+        FulfillmentProvider transportista = transportistas.para(o)
+                .orElseThrow(() -> new BusinessException("El transportista de este pedido no está disponible"));
+        if (!transportista.anulaElEnvio(refNoDelBulto(o, shipment), MOTIVO_ANULACION)) {
+            throw new ConflictException("El transportista no ha podido anular la guía del bulto " + sequenceNo
+                    + ": probablemente el paquete ya salió de su almacén");
+        }
+        shipment.setLabelUrl(null);
+        shipment.setUpdatedAt(Instant.now());
+        shipmentRepository.save(shipment);
+        log.info("::> [FULFILLMENT] Guía anulada pedido={} bulto={}", o.getOrderNumber(), sequenceNo);
+    }
+
+    private OrderShipmentEntity shipmentOf(UUID orderId, int sequenceNo) {
+        return shipmentRepository.findByOrderIdOrderBySequenceNoAsc(orderId).stream()
+                .filter(sh -> sh.getSequenceNo() == sequenceNo).findFirst()
+                .orElseThrow(() -> new NotFoundException("OrderShipment"));
+    }
+
+    /** La referencia con la que se dio de alta el bulto: número de pedido y posición. */
+    private static String refNoDelBulto(Order o, OrderShipmentEntity shipment) {
+        return o.getOrderNumber() + "-" + shipment.getSequenceNo();
+    }
+
+    /** Registra un evento del timeline a mano (p.ej. desde el admin). */
+    // Sin @Transactional propia: sólo se llama desde métodos de esta clase que ya la abren, y por
+    // autoinvocación la anotación no llegaba a aplicarse. Participa en la transacción del llamador.
+    public void appendEvent(UUID orderId, String status, String description, String location, String source,
+            Instant occurredAt, ShipmentPhase phase) {
+        trackingRepository.save(OrderTrackingEventEntity.builder().orderId(orderId).status(status)
+                .description(description).location(location).source(source).phase(phase != null ? phase.name() : null)
+                .occurredAt(occurredAt != null ? occurredAt : Instant.now()).createdAt(Instant.now()).build());
+    }
+
+    // ─────────────────────── Push entrante de YunExpress (事件管理) ───────────────────────
+
+    /**
+     * Aplica un push de YunExpress al timeline del pedido. El controller ya verificó la firma; aquí se
+     * descifra el contenido (si viene cifrado), se resuelve el pedido por guía / número de cliente y se
+     * añaden los eventos NUEVOS con el mismo dedup que el sondeo.
+     *
+     * <p>El sobre del push trae el contenido en {@code encrypt} (AES) o directamente en claro según la
+     * política de cifrado de la aplicación; se admiten ambos para no depender de esa configuración.
+     */
+    @Transactional
+    public void applyYunExpressPush(String rawBody) {
+        JsonNode payload = parseYunExpressPayload(rawBody);
+        if (payload == null) {
+            return;
+        }
+        Order o = resolveYunExpressOrder(payload);
+        if (o == null) {
+            log.warn("YunExpress push: pedido no encontrado para el evento recibido");
+            return;
+        }
+        JsonNode nested = payload.path("track_Info").path("track_events");
+        JsonNode events = nested.isArray() && !nested.isEmpty() ? nested : payload.path("track_events");
+        YunExpressFulfillmentService provider = yunExpressProvider().orElse(null);
+        if (provider == null) {
+            log.warn("YunExpress push: el proveedor activo no es YunExpress — evento ignorado");
+            return;
+        }
+        TrackingSnapshot snap = provider.toSnapshot(events, o.getShippingCountry());
+        // El timeline se lee UNA vez para todo el push. Antes se releía entero por cada paso —N consultas
+        // por notificación— y, peor, los pasos añadidos en este mismo push no se veían entre sí salvo que
+        // la sesión hiciera flush, así que un push con el mismo evento repetido lo insertaba dos veces.
+        Set<String> known = new HashSet<>();
+        for (OrderTrackingEventEntity e : trackingRepository.findByOrderIdOrderByOccurredAtAsc(o.getId())) {
+            known.add(e.getStatus() + "|" + e.getDescription());
+        }
+        boolean changed = false;
+        // Ya no se avisa por cada paso: el aviso es por FASE del bulto y lo da el sondeo (uno por bulto y
+        // fase). El push solo completa el timeline y adelanta el estado.
+        for (TrackingStep step : snap.steps()) {
+            changed |= appendIfNew(o, known, step, ORIGEN_PUSH_YUNEXPRESS);
+        }
+        if (changed) {
+            o.setLastTrackedAt(Instant.now());
+            orderRepository.save(o);
+            log.info("YunExpress push: timeline actualizado para pedido {}", o.getOrderNumber());
+        } else if (!snap.steps().isEmpty()) {
+            // Todos los pasos venían repetidos: normal, el transportista reenvía.
+            log.debug("YunExpress push: pedido {} sin novedades ({} pasos ya conocidos)", o.getOrderNumber(),
+                    snap.steps().size());
+        } else if (events.isArray() && !events.isEmpty()) {
+            // Esto NO es normal: el push trae eventos y no hemos sacado ni un paso de ellos. Pasa cuando
+            // el transportista cambia el nombre de un campo o manda códigos que no reconocemos. Sin este
+            // aviso el push se acepta con un 200, no se guarda nada y nadie se entera de que el
+            // seguimiento se quedó congelado.
+            log.warn("YunExpress push: pedido {} traía {} eventos y ninguno se ha podido interpretar"
+                    + " — ¿ha cambiado el formato del proveedor?", o.getOrderNumber(), events.size());
+        } else {
+            log.warn("YunExpress push: pedido {} recibido sin eventos", o.getOrderNumber());
+        }
+    }
+
+    /** Desenvuelve el push: descifra {@code encrypt} si viene cifrado, o usa el cuerpo tal cual. */
+    private JsonNode parseYunExpressPayload(String rawBody) {
+        try {
+            JsonNode envelope = objectMapper.readTree(rawBody);
+            String encrypted = envelope.path("encrypt").asText(null);
+            if (encrypted == null || encrypted.isBlank()) {
+                return envelope;
+            }
+            return objectMapper.readTree(eventCipher.decrypt(encrypted));
+        } catch (JsonProcessingException e) {
+            log.warn("YunExpress push: JSON inválido");
+            return null;
+        }
+    }
+
+    /** Resuelve el pedido del push por guía, tracking o nuestro número de pedido. */
+    private Order resolveYunExpressOrder(JsonNode payload) {
+        JsonNode info = payload.path("track_Info");
+        for (String key : new String[]{"waybill_number", "order_number", "shipment_number", "tracking_number"}) {
+            String value = firstNodeText(payload, key);
+            if (value == null) {
+                value = firstNodeText(info, key);
+            }
+            if (value != null) {
+                // Copia final: la lambda de abajo no puede capturar la variable reasignada del bucle.
+                final String guia = value;
+                Order found = orderRepository.findByTrackingNumber(guia).orElse(null);
+                if (found == null) {
+                    // La guía de un bulto que no es el primero: el pedido solo guarda la del bulto 1.
+                    found = shipmentRepository.findByWaybillNumber(guia)
+                            .or(() -> shipmentRepository.findByTrackingNumber(guia))
+                            .flatMap(s -> orderRepository.findById(s.getOrderId())).orElse(null);
+                }
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        String customerOrder = firstNodeText(payload, "customer_order_number");
+        if (customerOrder == null) {
+            customerOrder = firstNodeText(info, "customer_order_number");
+        }
+        if (customerOrder == null) {
+            return null;
+        }
+        Order exacto = orderRepository.findByOrderNumber(customerOrder).orElse(null);
+        if (exacto != null) {
+            return exacto;
+        }
+        // Cada bulto lleva «NX-…-n» (n = número de bulto). El número de pedido ya acaba en guion y cifras,
+        // así que solo se quita el último tramo cuando el número exacto no existe.
+        int guion = customerOrder.lastIndexOf('-');
+        return guion > 0 && customerOrder.substring(guion + 1).matches("\\d{1,3}")
+                ? orderRepository.findByOrderNumber(customerOrder.substring(0, guion)).orElse(null)
+                : null;
+    }
+
+    /**
+     * Añade el evento si no estaba ya (dedup por estado|descripción) y deja constancia de quién lo trajo.
+     * Devuelve true si lo añadió, para saber si hay que tocar el pedido.
+     */
+    private boolean appendIfNew(Order o, Set<String> known, TrackingStep step, String source) {
+        OrderStatus status = step.status();
+        String desc = step.description();
+        if (desc == null || desc.isBlank()) {
+            return false;
+        }
+        // `known` se actualiza aquí mismo: así el dedup vale también entre los pasos de un mismo push,
+        // sin depender de cuándo decida la sesión de JPA volcar los INSERT a la base de datos.
+        if (!known.add(status.name() + "|" + desc)) {
+            return false;
+        }
+        appendEvent(o.getId(), status.name(), desc, step.location(), source, step.occurredAt(), step.phase());
+        advanceTrackingStatus(o, status);
+        return true;
+    }
+
+    /**
+     * Mueve el estado de seguimiento SOLO hacia adelante.
+     *
+     * <p>Sin esto el estado retrocedía por dos caminos distintos, y los dos se han visto de verdad. El
+     * sondeo periódico escribía lo que dijera el carrier en ese momento, así que un pedido ya marcado
+     * ENTREGADO por un push volvía a "en tránsito" en cuanto el proveedor tardaba en consolidar el
+     * último evento en su API. Y en un push con varios eventos el estado quedaba en el ÚLTIMO del
+     * array, que no tiene por qué ser el más avanzado: basta con que YunExpress los mande desordenados
+     * —cosa que hace, porque los agrupa por nodo y no por hora— para que un pedido entregado se quede
+     * anunciando la salida del almacén.
+     *
+     * <p>Ver a un pedido desandar el camino es de las cosas que más desconfianza generan en el
+     * comprador, y además dispara avisos que ya se habían mandado.
+     *
+     * <p>Los estados fuera de la escala de avance ({@code progress() < 0}: cancelado, reembolsado) sí se
+     * aplican siempre. No son un paso atrás sino un desenlace distinto, y perder esa información sería
+     * peor que perder el orden.
+     */
+    private void advanceTrackingStatus(Order o, OrderStatus candidate) {
+        if (candidate == null) {
+            return;
+        }
+        OrderStatus actual = parseTrackingStatus(o.getTrackingStatus());
+        if (actual == null || candidate.progress() < 0 || candidate.progress() > actual.progress()) {
+            o.setTrackingStatus(candidate.name());
+        }
+    }
+
+    /** El estado guardado, o null si está vacío o es un valor que ya no existe en el enum. */
+    private static OrderStatus parseTrackingStatus(String stored) {
+        if (stored == null || stored.isBlank()) {
+            return null;
+        }
+        try {
+            return OrderStatus.valueOf(stored);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /**
+     * YunExpress, cuando hace falta su implementación concreta.
+     *
+     * <p>Lo piden sus propios mensajes —el webhook llega con su formato y su cifrado—, que no traen
+     * pedido con el que decidir. Se le pregunta al selector por su nombre en vez de mirar «el» proveedor
+     * inyectado: desde que hay dos, ese ya no es necesariamente él.
+     */
+    private Optional<YunExpressFulfillmentService> yunExpressProvider() {
+        return transportistas.deTipo(YunExpressFulfillmentService.class);
+    }
+
+    private static String firstNodeText(JsonNode node, String... keys) {
+        for (String k : keys) {
+            String v = node.path(k).asText(null);
+            if (v != null && !v.isBlank()) {
+                return v;
+            }
+        }
+        return null;
+    }
+
+}

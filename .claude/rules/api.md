@@ -1,6 +1,6 @@
 ---
 description: Qué cambia de verdad cuando se toca la API — contrato, documentación e idiomas
-globs: ["src/main/java/com/nexaplatform/dropshipping/api/**"]
+globs: ["src/main/java/com/nx036/dropshipping/api/**"]
 ---
 
 # API

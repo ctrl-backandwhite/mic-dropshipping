@@ -1,0 +1,82 @@
+package com.nx036.dropshipping.domain.model;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.With;
+
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Pure domain model for an order line (nested sub-entity of {@link Order}).
+ * Carries flattened product/variant ids resolved to managed relations by the
+ * repository adapter, plus the snapshot fields persisted at checkout time.
+ */
+@Data
+@With
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class OrderItem {
+
+    private UUID id;
+    private UUID productId;
+    private UUID variantId;
+    private String titleSnapshot;
+    private String imageUrlSnapshot;
+    private String skuSnapshot;
+    private int unitPriceCents;
+    private int costCents;
+    /** Coste unitario en YUAN (CNY) céntimos, congelado al crear la orden (base de la comisión del operador). */
+    private long costCnyCents;
+    private int quantity;
+    private int lineTotalCents;
+
+    // Read-only resolved fields (filled by the repository adapter from the managed
+    // product/variant relations) so the api mappers can build line details without
+    // touching the entity.
+    private String productTitleZh;
+    private String variantName;
+
+    /**
+     * La variante con el texto del PROVEEDOR, sin traducir (p. ej. «A56银刚绿面【仿机械】»). Es como aparece la
+     * fila en la ficha de 1688; con la traducción sola había que adivinar cuál comprar.
+     */
+    private String variantNameZh;
+
+    /** Identificador de la variante en 1688 ({@code product_variant.supplier_sku_id}). */
+    private String supplierSkuId;
+    private String supplierName;
+
+    // Live catalog image (cdnUrl preferred over sourceUrl), resolved by the adapter.
+    private String productImageUrl;
+
+    // Imagen de la VARIANTE seleccionada (color concreto); tiene prioridad para que la miniatura
+    // coincida con la variante pedida, no con la imagen genérica del producto.
+    private String variantImageUrl;
+
+    // URL de la ficha original del producto (proveedor), para que el operador abra el detalle al procesar.
+    private String productSourceUrl;
+
+    // Language -> product translation title, resolved by the adapter; the use case
+    // picks the request-language title with the legacy fallback chain.
+    private Map<String, String> productTitles;
+
+    /**
+     * Con qué descripción se declaró esta línea en la aduana. Ver {@code OrderItemEntity}.
+     *
+     * <p>A diferencia de {@link #productTitles}, que se resuelve del producto ACTUAL, este se persiste:
+     * un pedido cuenta por lo que se declaró, no por cómo se agrupe hoy.
+     */
+    private String declaredDescription;
+
+    /**
+     * Con qué texto en chino se declaró esta línea ({@code CName}). Ver {@code OrderItemEntity}.
+     *
+     * <p>Nulo cuando la línea no se declaró con la descripción de un grupo: entonces el chino se resuelve
+     * del producto, como siempre.
+     */
+    private String declaredDescriptionZh;
+}

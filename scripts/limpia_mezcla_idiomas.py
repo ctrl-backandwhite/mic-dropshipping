@@ -138,7 +138,7 @@ def _ejesDelEnum():
     el barrido. Medido el 11-oct-2026: 22 fichas con «Medidas» y 20 con «Tamaño», para el mismo
     término chino. Leyéndolo de un solo sitio no pueden volver a separarse.
     """
-    java = (Path(__file__).resolve().parents[1] / 'src' / 'main' / 'java' / 'com' / 'nexaplatform'
+    java = (Path(__file__).resolve().parents[1] / 'src' / 'main' / 'java' / 'com' / 'nx036'
             / 'dropshipping' / 'domain' / 'enums' / 'EjeDeVariante.java').read_text(encoding='utf-8')
     mapa, leidas = {}, 0
     # Sobre el texto entero y no línea a línea: el formateador junta varias constantes por línea, y

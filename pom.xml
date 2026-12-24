@@ -11,7 +11,7 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.nexaplatform.dropshipping</groupId>
+    <groupId>com.nx036.dropshipping</groupId>
     <artifactId>dropshipping-backend</artifactId>
     <version>0.1.0-alpha.22</version>
     <name>NexaDrop Backend</name>
