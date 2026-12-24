@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.service.FulfillmentService;
 import com.nx036.dropshipping.config.BaseIntegration;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService;
+import com.nx036.dropshipping.fulfillment.application.service.FulfillmentService;
+import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.YunExpressFulfillmentService;
 import com.nx036.dropshipping.pricing.application.service.MarginService;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;

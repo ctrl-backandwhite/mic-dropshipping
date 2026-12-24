@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.infrastructure.security.oauth;
 
-import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerSubscriptionEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.SubscriptionPlanEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CustomerSubscriptionRepository;
+import com.nx036.dropshipping.partners.infrastructure.persistence.entity.CustomerSubscriptionEntity;
+import com.nx036.dropshipping.partners.infrastructure.persistence.entity.SubscriptionPlanEntity;
+import com.nx036.dropshipping.partners.infrastructure.persistence.repository.CustomerSubscriptionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

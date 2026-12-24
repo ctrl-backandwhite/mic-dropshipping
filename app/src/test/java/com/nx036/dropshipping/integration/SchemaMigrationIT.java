@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.integration;
 
 import com.nx036.dropshipping.config.PersistenceITBase;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerSubscriptionEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CustomerSubscriptionJpaRepositoryAdapter;
-import com.nx036.dropshipping.infrastructure.persistence.repository.SubscriptionPlanJpaRepositoryAdapter;
+import com.nx036.dropshipping.partners.infrastructure.persistence.entity.CustomerSubscriptionEntity;
+import com.nx036.dropshipping.partners.infrastructure.persistence.repository.CustomerSubscriptionJpaRepositoryAdapter;
+import com.nx036.dropshipping.partners.infrastructure.persistence.repository.SubscriptionPlanJpaRepositoryAdapter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 

@@ -1,12 +1,12 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.service.OrderDeclaration;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.config.BaseIntegration;
-import com.nx036.dropshipping.domain.repository.OrderRepository;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService.ParcelDeclaration;
+import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.FulfillmentProvider;
+import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.YunExpressFulfillmentService;
+import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.YunExpressFulfillmentService.ParcelDeclaration;
+import com.nx036.dropshipping.orders.application.service.OrderDeclaration;
+import com.nx036.dropshipping.orders.domain.repository.OrderRepository;
 import com.nx036.dropshipping.pricing.application.service.MarginService;
 import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.shipping.domain.model.ShippingOption;

@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.infrastructure.security.oauth;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerSubscriptionEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CustomerSubscriptionRepository;
+import com.nx036.dropshipping.partners.infrastructure.persistence.entity.CustomerSubscriptionEntity;
+import com.nx036.dropshipping.partners.infrastructure.persistence.repository.CustomerSubscriptionRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Bean;

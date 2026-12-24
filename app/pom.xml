@@ -18,7 +18,7 @@
     <dependencies>
         <dependency>
             <groupId>com.nx036.dropshipping</groupId>
-            <artifactId>dropshipping-storefront</artifactId>
+            <artifactId>dropshipping-extras</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>

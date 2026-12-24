@@ -1,8 +1,5 @@
 package com.nx036.dropshipping.infrastructure.email;
 
-import com.nx036.dropshipping.application.service.InvoiceService;
-import com.nx036.dropshipping.application.service.OrderAmounts;
-import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.catalog.application.service.EuComplianceService;
 import com.nx036.dropshipping.catalog.application.service.VariantLabel;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
@@ -10,12 +7,15 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.Prod
 import com.nx036.dropshipping.common.infrastructure.integration.storage.ObjectStorageService;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.customs.application.service.CountryTaxService;
-import com.nx036.dropshipping.domain.enums.OrderStatus;
-import com.nx036.dropshipping.domain.model.Order;
-import com.nx036.dropshipping.domain.model.OrderItem;
-import com.nx036.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import com.nx036.dropshipping.messaging.infrastructure.email.EmailColor;
 import com.nx036.dropshipping.messaging.infrastructure.email.EmailTemplate;
+import com.nx036.dropshipping.orders.application.service.InvoiceService;
+import com.nx036.dropshipping.orders.application.service.OrderAmounts;
+import com.nx036.dropshipping.orders.application.service.OrderChargeService;
+import com.nx036.dropshipping.orders.domain.enums.OrderStatus;
+import com.nx036.dropshipping.orders.domain.model.Order;
+import com.nx036.dropshipping.orders.domain.model.OrderItem;
+import com.nx036.dropshipping.orders.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;

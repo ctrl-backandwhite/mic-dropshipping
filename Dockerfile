@@ -12,6 +12,10 @@ COPY customs/pom.xml customs/
 COPY pricing/pom.xml pricing/
 COPY shipping/pom.xml shipping/
 COPY storefront/pom.xml storefront/
+COPY orders/pom.xml orders/
+COPY fulfillment/pom.xml fulfillment/
+COPY partners/pom.xml partners/
+COPY extras/pom.xml extras/
 COPY app/pom.xml app/
 COPY test-support/pom.xml test-support/
 # Las dependencias, en su propia capa: así se reutiliza entre construcciones
@@ -35,6 +39,10 @@ COPY customs/src customs/src
 COPY pricing/src pricing/src
 COPY shipping/src shipping/src
 COPY storefront/src storefront/src
+COPY orders/src orders/src
+COPY fulfillment/src fulfillment/src
+COPY partners/src partners/src
+COPY extras/src extras/src
 COPY app/src app/src
 # El empaquetado, con el mismo repositorio montado.
 #

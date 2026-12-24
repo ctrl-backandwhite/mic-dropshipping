@@ -1,7 +1,8 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository;
 
 import com.nx036.dropshipping.config.PersistenceITBase;
-import com.nx036.dropshipping.infrastructure.persistence.entity.OperatorOrderActionEntity;
+import com.nx036.dropshipping.orders.infrastructure.persistence.entity.OperatorOrderActionEntity;
+import com.nx036.dropshipping.orders.infrastructure.persistence.repository.OperatorOrderActionRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;

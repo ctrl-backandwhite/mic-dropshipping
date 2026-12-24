@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.service.SupplierPurchaseService;
-import com.nx036.dropshipping.application.service.SupplierPurchaseService.PurchaseView;
 import com.nx036.dropshipping.config.BaseIntegration;
-import com.nx036.dropshipping.domain.enums.SupplierPurchaseStatus;
+import com.nx036.dropshipping.fulfillment.application.service.SupplierPurchaseService;
+import com.nx036.dropshipping.fulfillment.application.service.SupplierPurchaseService.PurchaseView;
+import com.nx036.dropshipping.fulfillment.domain.enums.SupplierPurchaseStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

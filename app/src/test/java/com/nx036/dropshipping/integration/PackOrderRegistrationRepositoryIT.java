@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.integration;
 
 import com.nx036.dropshipping.config.BaseIntegration;
-import com.nx036.dropshipping.domain.enums.PackOrderRegistrationStatus;
-import com.nx036.dropshipping.infrastructure.persistence.entity.PackOrderRegistrationEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.PackOrderRegistrationRepository;
+import com.nx036.dropshipping.fulfillment.domain.enums.PackOrderRegistrationStatus;
+import com.nx036.dropshipping.fulfillment.infrastructure.persistence.entity.PackOrderRegistrationEntity;
+import com.nx036.dropshipping.fulfillment.infrastructure.persistence.repository.PackOrderRegistrationRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

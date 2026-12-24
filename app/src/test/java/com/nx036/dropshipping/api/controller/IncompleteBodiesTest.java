@@ -5,6 +5,7 @@ import com.nx036.dropshipping.catalog.api.controller.AdminCatalogController;
 import com.nx036.dropshipping.catalog.api.controller.AdminSupplierController;
 import com.nx036.dropshipping.customs.api.controller.AdminCountryRegionController;
 import com.nx036.dropshipping.customs.api.controller.AdminCountryTaxController;
+import com.nx036.dropshipping.extras.api.controller.AcademyController;
 import com.nx036.dropshipping.identity.api.controller.AdminUsersListController;
 import com.nx036.dropshipping.messaging.api.controller.AdminLegalController;
 import com.nx036.dropshipping.messaging.api.controller.CampaignUnsubscribeController;

@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.service.OrderEmailService;
-import com.nx036.dropshipping.application.usecase.PaymentUseCase;
-import com.nx036.dropshipping.domain.enums.PaymentMethod;
+import com.nx036.dropshipping.orders.application.service.OrderEmailService;
+import com.nx036.dropshipping.orders.application.usecase.PaymentUseCase;
+import com.nx036.dropshipping.orders.domain.enums.PaymentMethod;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

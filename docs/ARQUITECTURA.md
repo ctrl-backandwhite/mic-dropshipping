@@ -1,12 +1,11 @@
 # Arquitectura del backend
 
 Una **sola aplicación** de Spring Boot, por módulos —no microservicios, aunque el repositorio se llame
-`mic-dropshipping`— con unos 1.150 ficheros Java repartidos en cuatro capas.
+`mic-dropshipping`— con unos 1.350 ficheros Java repartidos en cuatro capas.
 
 ## Módulos
 
-Un repositorio Maven con varios módulos y **un solo jar**, el de `app`. En curso desde el 24-dic-2026: hoy existen los de la
-tabla y el resto de dominios sale de `app` en las siguientes entregas.
+Un repositorio Maven con un módulo por dominio y **un solo jar**, el de `app`.
 
 | Módulo | Qué contiene |
 |---|---|
@@ -20,7 +19,11 @@ tabla y el resto de dominios sale de `app` en las siguientes entregas.
 | `pricing` | Margen, reglas, promociones, cupones, subsidios |
 | `shipping` | Cobertura, tarifas y cotización de los transportistas, bultos |
 | `storefront` | Ficha y listado públicos, buscador, reseñas, favoritos, campañas |
-| `app` | Arranque, configuración, migraciones y, de momento, lo demás. Produce el jar |
+| `orders` | Carrito, cobro, pedido, factura, reembolso, monedero |
+| `fulfillment` | Compra al proveedor, almacén, guías, seguimiento, panel de pedidos |
+| `partners` | API de socios, planes, tiendas conectadas, afiliados |
+| `extras` | Academia, mentores, diseño a medida, búsqueda de proveedor, métricas |
+| `app` | Arranque, configuración, migraciones, manejo de errores y pruebas de recorrido. Produce el jar |
 
 - **Cada módulo solo usa los que tiene encima.** Un ciclo no compila.
 - El paquete lleva el módulo delante: `com.nx036.dropshipping.common.domain…`. Dentro se mantienen las capas de abajo.

@@ -71,7 +71,7 @@ public class CustomsDutyLinesService {
      * De dónde sale el peso máximo por bulto: del canal y del país, no de un escalar.
      *
      * <p>Puede llegar nulo en pruebas unitarias que no tocan la tabla —igual que {@code Environment} en
-     * {@link com.nx036.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService}—,
+     * {@link com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.YunExpressFulfillmentService}—,
      * y entonces se usa la configuración global. Es el mismo último recurso que aplica el resolutor, así
      * que el resultado no cambia por prescindir de él.
      */

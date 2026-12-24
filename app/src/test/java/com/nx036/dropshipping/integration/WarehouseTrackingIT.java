@@ -1,14 +1,14 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.service.YunfulfillmentPackOrderService;
 import com.nx036.dropshipping.catalog.domain.enums.WarehouseStatus;
 import com.nx036.dropshipping.config.BaseIntegration;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentSyncScheduler;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseOrderStatus;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseUnreachableException;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient;
-import com.nx036.dropshipping.infrastructure.persistence.entity.PackOrderRegistrationEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.PackOrderRegistrationRepository;
+import com.nx036.dropshipping.fulfillment.application.service.YunfulfillmentPackOrderService;
+import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.FulfillmentSyncScheduler;
+import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.WarehouseOrderStatus;
+import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.WarehouseUnreachableException;
+import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.YunFulfillmentClient;
+import com.nx036.dropshipping.fulfillment.infrastructure.persistence.entity.PackOrderRegistrationEntity;
+import com.nx036.dropshipping.fulfillment.infrastructure.persistence.repository.PackOrderRegistrationRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

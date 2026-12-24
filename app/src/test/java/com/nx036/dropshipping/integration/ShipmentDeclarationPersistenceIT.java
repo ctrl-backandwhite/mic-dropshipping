@@ -1,11 +1,11 @@
 package com.nx036.dropshipping.integration;
 
 import com.nx036.dropshipping.config.PersistenceITBase;
-import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.identity.infrastructure.persistence.entity.AddressEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentRepository;
+import com.nx036.dropshipping.orders.domain.enums.OrderStatus;
+import com.nx036.dropshipping.orders.infrastructure.persistence.entity.CustomerOrderEntity;
+import com.nx036.dropshipping.orders.infrastructure.persistence.entity.OrderShipmentEntity;
+import com.nx036.dropshipping.orders.infrastructure.persistence.repository.OrderShipmentRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;

@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.config.BaseIntegration;
 import com.nx036.dropshipping.identity.infrastructure.security.RateLimitFilter;
+import com.nx036.dropshipping.partners.application.service.WebhookDispatcherService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

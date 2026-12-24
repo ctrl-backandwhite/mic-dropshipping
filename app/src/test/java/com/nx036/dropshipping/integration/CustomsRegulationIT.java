@@ -1,12 +1,12 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.service.CheckoutTotalsService;
-import com.nx036.dropshipping.application.service.CheckoutTotalsService.CheckoutTotals;
 import com.nx036.dropshipping.config.BaseIntegration;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService.CustomsValuation;
 import com.nx036.dropshipping.customs.application.service.DutyParcel;
+import com.nx036.dropshipping.orders.application.service.CheckoutTotalsService;
+import com.nx036.dropshipping.orders.application.service.CheckoutTotalsService.CheckoutTotals;
 import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService.Line;
 import org.junit.jupiter.api.BeforeEach;

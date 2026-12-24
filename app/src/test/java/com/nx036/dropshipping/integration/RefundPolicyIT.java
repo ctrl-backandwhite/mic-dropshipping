@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.service.RefundPolicy;
-import com.nx036.dropshipping.domain.model.Order;
-import com.nx036.dropshipping.domain.repository.OrderRepository;
+import com.nx036.dropshipping.orders.application.service.RefundPolicy;
+import com.nx036.dropshipping.orders.domain.model.Order;
+import com.nx036.dropshipping.orders.domain.repository.OrderRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

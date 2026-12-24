@@ -1,13 +1,13 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.application.usecase.OrderUseCase;
-import com.nx036.dropshipping.domain.model.Order;
-import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.identity.application.port.PersonalDataExport;
 import com.nx036.dropshipping.identity.domain.model.User;
 import com.nx036.dropshipping.identity.domain.repository.UserRepository;
 import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserAddressEntity;
 import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserAddressRepository;
+import com.nx036.dropshipping.orders.application.usecase.OrderUseCase;
+import com.nx036.dropshipping.orders.domain.model.Order;
+import com.nx036.dropshipping.orders.domain.model.OrderItem;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
