@@ -1,6 +1,6 @@
 ---
 description: Convenciones y trampas del catálogo — alta masiva, imágenes, traducciones y stock
-globs: ["src/main/java/**/usecase/impl/*Catalog*", "src/main/java/**/*Product*", "src/main/java/**/*Image*", "src/main/java/**/*Translation*", "src/main/java/**/*Review*", "scripts/**"]
+globs: ["**/src/main/java/**/usecase/impl/*Catalog*", "**/src/main/java/**/*Product*", "**/src/main/java/**/*Image*", "**/src/main/java/**/*Translation*", "**/src/main/java/**/*Review*", "scripts/**"]
 ---
 
 # Catálogo

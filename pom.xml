@@ -12,10 +12,18 @@
     </parent>
 
     <groupId>com.nx036.dropshipping</groupId>
-    <artifactId>dropshipping-backend</artifactId>
-    <version>0.1.0-alpha.22</version>
+    <artifactId>dropshipping-parent</artifactId>
+    <version>0.1.0-alpha.23</version>
+    <packaging>pom</packaging>
     <name>NexaDrop Backend</name>
     <description>Dropshipping platform backend (1688 + multi-supplier)</description>
+
+    <!-- Cada módulo solo puede usar los que tiene encima. El mapa, en docs/ARQUITECTURA.md. -->
+    <modules>
+        <module>test-support</module>
+        <module>common</module>
+        <module>app</module>
+    </modules>
 
     <properties>
         <shedlock.version>7.10.1</shedlock.version>
@@ -24,6 +32,7 @@
              SONAR_TOKEN (en CI viene del secret del repositorio). -->
         <sonar.projectKey>ctrl-backandwhite_mic-dropshipping</sonar.projectKey>
         <sonar.host.url>https://sonarcloud.io</sonar.host.url>
+        <sonar.coverage.jacoco.xmlReportPaths>${maven.multiModuleProjectDirectory}/app/target/site/jacoco-aggregate/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
         <!-- Fuera de la medición de cobertura: código que NO se ejecuta en producción. Los seeds de
              demostración están desactivados por defecto y su única función es poblar entornos de prueba;
              cubrirlos con tests no aporta garantía, solo maquilla el porcentaje. -->
@@ -575,27 +584,6 @@
     <build>
         <plugins>
             <plugin>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-maven-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <!-- Genera META-INF/build-info.properties: /actuator/info devuelve build.version. -->
-                        <id>build-info</id>
-                        <goals>
-                            <goal>build-info</goal>
-                        </goals>
-                    </execution>
-                </executions>
-                <configuration>
-                    <excludes>
-                        <exclude>
-                            <groupId>org.projectlombok</groupId>
-                            <artifactId>lombok</artifactId>
-                        </exclude>
-                    </excludes>
-                </configuration>
-            </plugin>
-            <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
@@ -627,7 +615,7 @@
                 <artifactId>formatter-maven-plugin</artifactId>
                 <version>2.29.0</version>
                 <configuration>
-                    <configFile>${project.basedir}/eclipse-java-formatter.xml</configFile>
+                    <configFile>${maven.multiModuleProjectDirectory}/eclipse-java-formatter.xml</configFile>
                     <lineEnding>LF</lineEnding>
                     <encoding>UTF-8</encoding>
                 </configuration>
@@ -757,7 +745,7 @@
                                  en cada compilación, así que no hay razón para conformarse con menos. -->
                             <effort>Max</effort>
                             <threshold>Low</threshold>
-                            <includeFilterFile>spotbugs-security.xml</includeFilterFile>
+                            <includeFilterFile>${maven.multiModuleProjectDirectory}/spotbugs-security.xml</includeFilterFile>
                             <xmlOutput>true</xmlOutput>
                             <htmlOutput>true</htmlOutput>
                             <failOnError>false</failOnError>
@@ -788,7 +776,7 @@
                             <failBuildOnCVSS>7</failBuildOnCVSS>
                             <nvdApiKey>${env.NVD_API_KEY}</nvdApiKey>
                             <suppressionFiles>
-                                <suppressionFile>dependency-check-suppressions.xml</suppressionFile>
+                                <suppressionFile>${maven.multiModuleProjectDirectory}/dependency-check-suppressions.xml</suppressionFile>
                             </suppressionFiles>
                             <formats>
                                 <format>HTML</format>

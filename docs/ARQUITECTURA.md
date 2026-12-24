@@ -1,7 +1,26 @@
 # Arquitectura del backend
 
-Un **solo módulo** de Spring Boot —no microservicios, aunque el repositorio se llame
+Una **sola aplicación** de Spring Boot, por módulos —no microservicios, aunque el repositorio se llame
 `mic-dropshipping`— con unos 1.150 ficheros Java repartidos en cuatro capas.
+
+## Módulos
+
+Un repositorio Maven con varios módulos y **un solo jar**, el de `app`. En curso desde el 24-dic-2026: hoy existen los de la
+tabla y el resto de dominios sale de `app` en las siguientes entregas.
+
+| Módulo | Qué contiene |
+|---|---|
+| `test-support` | Solo para pruebas: Postgres de Testcontainers y `SourceTree`. No viaja en el jar |
+| `common` | Lo que usan todos: errores, idiomas, entidades base, bandeja de eventos, cifrado |
+| `app` | Arranque, configuración, migraciones y, de momento, todo lo demás. Produce el jar |
+
+- **Cada módulo solo usa los que tiene encima.** Un ciclo no compila.
+- El paquete lleva el módulo delante: `com.nx036.dropshipping.common.domain…`. Dentro se mantienen las capas de abajo.
+- Las bibliotecas y sus versiones se declaran en el `pom.xml` de la raíz, y los módulos las heredan.
+- Las migraciones de Liquibase se quedan en `app` y **no cambian de ruta**: forma parte de su identidad y se volverían a
+  ejecutar.
+- Módulo nuevo: carpeta con su `pom.xml`, su línea en `<modules>`, la dependencia en quien lo use y su `COPY` en el
+  `Dockerfile`, que falla si falta en el jar.
 
 ## Las cuatro capas, y hacia dónde apuntan
 

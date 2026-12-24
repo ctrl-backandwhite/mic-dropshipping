@@ -25,7 +25,16 @@ configuración que alteren comportamiento.
 ```bash
 mvn test                 # batería unitaria (surefire)
 mvn verify               # incluye los *IT con Testcontainers (failsafe) y genera JaCoCo
+mvn test -pl common -am  # solo un módulo y los que necesita
 ```
+
+Se lanzan desde la raíz. El proyecto va por módulos: el mapa y las reglas, en
+[`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md#módulos).
+
+- **Una prueba que recorra el código usa `SourceTree.mainJava()`**, nunca `Path.of("src/main/java")`: eso solo ve su propio
+  módulo y seguiría en verde sin mirar los demás.
+- **Un nombre de clase dentro de un texto** (`T(com.nx036…)` en `@Cacheable`) va entero en una línea. El compilador no lo
+  comprueba; lo hace `ClassNamesInExpressionsTest`.
 
 ### Formateo
 

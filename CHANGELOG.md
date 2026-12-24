@@ -4,6 +4,12 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.23] — 2026-12-24
+
+- El backend pasa a ser un proyecto por módulos: `common` (lo que usan todos), `app` (arranque, configuración y, de momento,
+  el resto) y `test-support` (solo pruebas). Se sigue desplegando un único jar. No cambia la API, ni la base, ni los precios.
+- El paquete `com.nexaplatform` pasa a llamarse `com.nx036`.
+
 ## [0.1.0-alpha.22] — 2026-12-24
 
 - Las sugerencias del carrito ya no anuncian «+0,01 € de arancel»: era el redondeo de convertir por separado el arancel y su

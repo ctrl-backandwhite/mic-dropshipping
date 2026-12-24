@@ -1,6 +1,6 @@
 # Iconos de los correos
 
-Genera los PNG de `src/main/resources/email-icons/` (logo con aro y iconos de estado) a partir de los
+Genera los PNG de `app/src/main/resources/email-icons/` (logo con aro y iconos de estado) a partir de los
 glifos oficiales de FontAwesome Free 7.3.1 (CC BY 4.0) guardados en `glifos.tsv`.
 
 ```bash

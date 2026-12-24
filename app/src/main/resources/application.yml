@@ -1,0 +1,902 @@
+spring:
+  application:
+    name: nexadrop-backend
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  threads:
+    virtual:
+      enabled: true
+
+  task:
+    scheduling:
+      # El planificador ejecuta las 18 tareas @Scheduled con MUY poca concurrencia, y cualquiera de
+      # ellas puede parar a las demás con solo tardar. No es teórico: los días 2 y 3-sep-2026, en
+      # preproducción, el espejado de vídeo se quedó esperando descargas y con él se pararon durante
+      # HORAS el despachador del outbox —los productos certificados dejaron de llegar a producción—,
+      # el barrido de imágenes y los reintentos. Sin un solo error en el registro: las tareas no
+      # fallaban, es que no llegaban a ejecutarse.
+      #
+      # ⚠️ OJO CON ESTAS DOS CLAVES: con `spring.threads.virtual.enabled: true` —que está activado
+      # arriba— Spring NO usa el pool clásico, así que `pool.size` se IGNORA. Se comprobó en el
+      # entorno: con size 8 configurado, en el registro seguía apareciendo un único hilo,
+      # `[scheduling-2]`, en 552 líneas y ningún `scheduling-3`. La que manda con hilos virtuales es
+      # `simple.concurrency-limit`. Se dejan las dos: la primera para el día que se apaguen los hilos
+      # virtuales, la segunda para hoy.
+      #
+      # Y ninguna de las dos es EL arreglo: lo que de verdad lo resuelve es que las tareas largas
+      # encarguen el trabajo a su propio hilo y vuelvan enseguida, que es lo que hacen ahora los dos
+      # servicios de espejado. Esto es la red por debajo.
+      pool:
+        size: ${SCHEDULING_POOL_SIZE:8}
+      simple:
+        concurrency-limit: ${SCHEDULING_CONCURRENCY_LIMIT:8}
+  mvc:
+    async:
+      # No timeout for async/streaming responses (StreamingResponseBody). The NDJSON export streams the
+      # whole catalogue in batches and can take much longer than the default 30s; without this the async
+      # request is aborted mid-stream and the download is truncated.
+      request-timeout: -1
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5532}/${DB_NAME:nexadrop}
+    username: ${DB_USER:nexadrop}
+    password: ${DB_PASSWORD:nexadrop}
+    hikari:
+      # Plan 300k req/min: con virtual threads y 4 instancias necesitamos pool
+      # generoso. PgBouncer en transaction mode delante absorberá los picos.
+      maximum-pool-size: ${DB_POOL_MAX:50}
+      minimum-idle: ${DB_POOL_MIN:10}
+      connection-timeout: 5000
+      idle-timeout: 60000
+      max-lifetime: 1800000
+      leak-detection-threshold: 30000
+      data-source-properties:
+        cachePrepStmts: true
+        prepStmtCacheSize: 500
+        prepStmtCacheSqlLimit: 2048
+        useServerPrepStmts: true
+        reWriteBatchedInserts: true
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        jdbc:
+          batch_size: 50
+          time_zone: UTC
+        order_inserts: true
+        order_updates: true
+        # L2 cache via JCache (Caffeine provider) — habilitable por env.
+        cache:
+          use_second_level_cache: ${HIBERNATE_L2:false}
+          use_query_cache: false
+    open-in-view: false
+
+  liquibase:
+    enabled: true
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+
+  session:
+    # Las sesiones viven en Redis, compartidas por todas las réplicas.
+    store-type: ${SESSION_STORE:redis}
+    timeout: ${SESSION_TIMEOUT:30m}
+    # El prefijo correcto en Spring Boot 4 es `spring.session.data.redis`. Con el anterior
+    # (`spring.session.redis`) estas propiedades no las leía nadie: las claves habrían ido
+    # al espacio por defecto, «spring:session», y el resto de ajustes se perdían.
+    data:
+      redis:
+        # Si cambia una clase que se guarda en la sesión, cambia también este nombre: la versión nueva no lee las
+        # sesiones antiguas (caducan solas) en vez de responder 500. La sesión de la web y la app no va aquí.
+        namespace: nx036:session
+        # on-save y no immediate: una escritura por petición en lugar de una por
+        # cada cambio de atributo. Con miles de peticiones por segundo, la
+        # diferencia se nota en Redis.
+        flush-mode: on_save
+        # 'default' y no 'indexed': indexed permite buscar las sesiones de un
+        # usuario, pero cuesta escrituras extra en cada petición. Si algún día hace
+        # falta cerrar todas las sesiones de alguien desde el panel, se cambia aquí.
+        repository-type: default
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6479}
+      # Un Redis gestionado exige auth. Vacío en local (sin password). SSL solo si el proveedor lo pide.
+      username: ${REDIS_USERNAME:}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL:false}
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:19192}
+    consumer:
+      group-id: nexadrop-backend
+      auto-offset-reset: latest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        spring.json.trusted.packages: "*"
+        spring.json.use.type.headers: false
+        spring.json.value.default.type: java.util.HashMap
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: all
+      retries: 3
+      properties:
+        spring.json.add.type.headers: true
+
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1125}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${SMTP_AUTH:false}
+          starttls:
+            enable: ${SMTP_TLS:false}
+
+  jackson:
+    deserialization:
+      # Spring Boot 4 trae este flag ACTIVADO: un campo primitivo que no venga en el JSON llega como null
+      # al constructor (Lombok @AllArgsConstructor + parameter-names) y la petición entera se rechaza con
+      # "JSON inválido". Rompía el login si el cliente omitía `linkSocial`, y afectaba igual al checkout y
+      # a otros DTOs con primitivos. Un campo opcional ausente debe valer su default, no tumbar la llamada.
+      fail-on-null-for-primitives: false
+
+  messages:
+    basename: i18n/messages
+    encoding: UTF-8
+    # Un idioma que no es de los ocho cae en messages.properties (español), no en el del servidor.
+    fallback-to-system-locale: false
+
+  thymeleaf:
+    prefix: classpath:/templates/
+    suffix: .html
+    cache: false
+
+  # Plan 300k: graceful shutdown — el LB necesita 30s para drenar in-flight.
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 10MB
+      # NO activar resolve-lazily: probado 20-nov-2026, rompe el 413 humanizado (sale 400 al desenvolver la
+      # excepción de tamaño). El límite de reseñas corta igualmente antes de leer/decodificar las fotos.
+
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID:changeme-google-client-id}
+            client-secret: ${GOOGLE_CLIENT_SECRET:changeme-google-client-secret}
+            scope: openid,email,profile
+            redirect-uri: "${GOOGLE_REDIRECT_URI:http://localhost:3003/login/oauth2/code/google}"
+          github:
+            # GitHub es un proveedor común de Spring (no requiere bloque provider). Pedimos
+            # user:email porque el correo puede ser privado: el primario verificado se resuelve
+            # vía /user/emails en GithubOAuth2UserService.
+            client-id: ${GITHUB_CLIENT_ID:changeme-github-client-id}
+            client-secret: ${GITHUB_CLIENT_SECRET:changeme-github-client-secret}
+            scope: read:user,user:email
+            redirect-uri: "${GITHUB_REDIRECT_URI:http://localhost:3003/login/oauth2/code/github}"
+
+server:
+  # Algunas plataformas inyectan PORT en runtime; si no, usamos SERVER_PORT y por último 18082 (local).
+  port: ${PORT:${SERVER_PORT:18082}}
+  forward-headers-strategy: framework
+  max-http-request-header-size: 16KB
+  # Plan 300k: graceful shutdown para que el LB drene tráfico antes del kill.
+  shutdown: graceful
+  tomcat:
+    # Con virtual threads habilitados, el thread pool clásico es menos crítico
+    # pero seguimos subiendo el techo para los IO blocking calls que aún quedan.
+    threads:
+      max: ${TOMCAT_THREADS_MAX:800}
+      min-spare: ${TOMCAT_THREADS_MIN:50}
+    accept-count: 200
+    max-connections: 16384
+    connection-timeout: 5s
+    keep-alive-timeout: 30s
+    max-keep-alive-requests: 200
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/html,text/css,text/plain
+    min-response-size: 1024
+  http2:
+    enabled: true
+  error:
+    # No filtrar mensajes internos ni errores de binding al cliente por el error controller por defecto
+    # (fuera del DispatcherServlet). El GlobalExceptionHandler ya devuelve mensajes controlados (IS001).
+    include-message: never
+    include-binding-errors: never
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        secure: false  # set true behind HTTPS
+        same-site: lax
+
+management:
+  # EL PUERTO DE GESTIÓN NO SE DECLARA AQUÍ, a propósito.
+  #
+  # `management.server.port` lo pone el entorno con la variable MANAGEMENT_SERVER_PORT, que Spring
+  # Boot mapea por enlace relajado sin necesidad de una entrada en este fichero. Declararla con un
+  # valor vacío por defecto —`${MANAGEMENT_PORT:}`— es lo que había y se quitó: a partir de ese
+  # commit, tres pruebas de integración del catálogo empezaron a fallar SOLO en el circuito, y en
+  # local pasaban las 51. No llegué a reproducirlo, así que no puedo afirmar que fuera la causa;
+  # lo que sí sé es que una propiedad de puerto con cadena vacía es una rareza que no hace falta.
+  #
+  # Para qué sirve, cuando el entorno la pone: el Ingress del backend enruta `/` ENTERO, así que
+  # todo lo que viva en el puerto público es alcanzable desde internet —comprobado, hoy
+  # `https://api-pre.nx036.com/actuator/health` responde 200 desde cualquier sitio—. Las métricas
+  # de Prometheus no pueden ir ahí.
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+      # Plan 300k: separar readiness (BD/Redis/Kafka) de liveness (proceso vivo)
+      # para que el LB pueda drenar tráfico sin matar la JVM.
+      probes:
+        enabled: true
+      # `validate-group-membership: false` permite que los contributors opcionales
+      # (opensearch, redis) se omitan en dev cuando el servicio no está corriendo.
+      validate-group-membership: false
+      group:
+        # `readiness` dice «puedo atender tráfico», y de ahí sale a quién manda peticiones el
+        # Service. Solo entra lo que de verdad impide atender: la base de datos.
+        #
+        # QUÉ PASABA CON `redis` Y `opensearch` DENTRO. Los dos son opcionales por diseño —la
+        # búsqueda degrada a SQL y la caché a Caffeine— pero la sonda no lo sabía: si cualquiera de
+        # los dos se caía, TODAS las réplicas salían del Service a la vez y la tienda devolvía 503
+        # con la JVM y Postgres perfectamente sanos. La sonda mataba el servicio antes de que el
+        # código pudiera degradar, que es justo lo contrario de lo que debe hacer.
+        #
+        # Siguen vigilados: aparecen en /actuator/health y en sus métricas, así que una caída se ve.
+        # Lo que ya no hacen es sacar la réplica de rotación.
+        #
+        # `calentamientoDeArranque` (18-dic-2026): un pod recién arrancado no entra hasta tener calientes
+        # sus precios, que viven en la memoria de cada JVM. Sin esto entraba a los ~80 s con la caché
+        # vacía y, al terminar de cambiar las réplicas, todo el tráfico caía en pods fríos (3-26 s por
+        # petición). Nunca deja el pod fuera para siempre: con fallo o pasado el tope, acepta igual.
+        readiness:
+          include: db,calentamientoDeArranque
+        liveness:
+          include: livenessState
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+
+# ============ NexaDrop-specific config ============
+nexadrop:
+  # Reparto de cada pedido en bultos (13-dic-2026, decisión del titular): 2 kg como máximo por bulto y una guía
+  # por bulto. Propiedad propia del reparto (cotización y cobro) para que no la pise el tope del transportista
+  # YUNEXPRESS_MAX_PARCEL_WEIGHT_GRAMS, que los secretos de PRE y PRO fijan a 30.000.
+  envio:
+    max-peso-por-bulto-gramos: ${ENVIO_MAX_PESO_POR_BULTO_GRAMOS:2000}
+    # Divisor del peso volumétrico con que la COTIZACIÓN reparte en bultos (19-dic-2026): mm³ por gramo, 8000 = el
+    # más restrictivo de las líneas contratadas. El bulto apilado de dos bolsos y un reloj mide 280x200x300 mm =
+    # 2.100 g facturables aunque pese 760 g, y la tarifa guardada llega a 2.000 g. 0 = solo el peso real, como antes.
+    # La aduana y la emisión usan el divisor de cada canal (carrier_channel_limit), no este.
+    divisor-volumetrico-por-bulto: ${ENVIO_DIVISOR_VOLUMETRICO_POR_BULTO:8000}
+  # Pedidos sin pagar (18-dic-2026): se cancelan pasado este plazo (ISO-8601, 24 h por defecto) y el cron que los
+  # barre corre cada 15 min. Sin pagar = PENDING o AWAITING_PAYMENT; los que esperan un depósito USDT no caducan.
+  orders:
+    unpaid-expiry: ${ORDERS_UNPAID_EXPIRY:PT24H}
+    unpaid-expiry-cron: ${ORDERS_UNPAID_EXPIRY_CRON:0 */15 * * * *}
+  chat:
+    # Asistente conversacional del escaparate (DeepSeek). Apagado por defecto: sin clave el proveedor
+    # real ni siquiera se crea y el caso de uso responde «no disponible», que es lo honesto.
+    enabled: ${CHAT_ENABLED:false}
+    api-key: ${NEXADROP_CHAT_API_KEY:}
+    base-url: ${CHAT_BASE_URL:https://api.deepseek.com}
+    # deepseek-v4-flash es el barato; deepseek-v4-pro está disponible en la misma cuenta y se cambia
+    # aquí, sin tocar código.
+    model: ${CHAT_MODEL:deepseek-v4-flash}
+    max-tokens: ${CHAT_MAX_TOKENS:800}
+    timeout-seconds: ${CHAT_TIMEOUT_SECONDS:30}
+    # Vueltas de herramientas antes de exigir una respuesta: acota el gasto y evita bucles.
+    max-tool-rounds: ${CHAT_MAX_TOOL_ROUNDS:3}
+    history-ttl-minutes: ${CHAT_HISTORY_TTL_MINUTES:60}
+    # Cupos diarios: el freno por minuto del filtro de peticiones acota el pico, estos acotan la
+    # factura. El global es el interruptor de emergencia si el abuso se reparte entre muchas cuentas.
+    daily-limit-per-user: ${CHAT_DAILY_LIMIT_USER:100}
+    daily-limit-global: ${CHAT_DAILY_LIMIT_GLOBAL:5000}
+  search:
+    # Reindexar el catálogo al arrancar SI el índice acaba de crearse (versión de esquema nueva). Sin esto
+    # la búsqueda quedaría degradada al fallback SQL hasta que alguien pulsara "Sincronizar" en el admin.
+    auto-reindex: ${SEARCH_AUTO_REINDEX:true}
+  # Plan 300k: toggles para activar/desactivar lo nuevo en cada entorno.
+  cache:
+    distributed: ${CACHE_DISTRIBUTED:false}     # Redis CacheManager en prod
+  db:
+    replica-enabled: ${DB_REPLICA_ENABLED:false} # routing primary/replica
+  ratelimit:
+    enabled: ${RATELIMIT_ENABLED:true}
+    redis-enabled: ${RATELIMIT_REDIS_ENABLED:false} # Bucket4j sobre Redis
+    # Testigo con el que la COMPILACIÓN del front se identifica para no chocar con el límite del
+    # escaparate. Vacío = apagado, que es lo que debe estar en cualquier entorno donde no se compile.
+    # Ver RateLimitFilter: solo levanta el cupo, nunca el límite, y solo para GET del catálogo público.
+    build-token: ${RATELIMIT_BUILD_TOKEN:}
+    # Cupo de esa compilación, por minuto. 1.200 dan de sobra para las ~300 fichas que se prerenderizan
+    # (unas cuatro peticiones cada una) sin dejar la puerta abierta de par en par si el testigo se filtra.
+    build-capacity: ${RATELIMIT_BUILD_CAPACITY:1200}
+  outbox:
+    poll-ms: ${OUTBOX_POLL_MS:500}              # dispatcher polling interval
+  storefront:
+    base-url: ${STOREFRONT_BASE_URL:http://localhost:3003}  # for email CTA / unsubscribe links
+  mobile:
+    # Enlace profundo con el que la app recupera el control tras el login social. Es un esquema propio
+    # porque el sistema operativo solo sabe devolver el foco a la aplicación por él. Debe coincidir con
+    # el `scheme` de app.config.ts en el repositorio de la app.
+    oauth-callback-url: ${MOBILE_OAUTH_CALLBACK_URL:nx036://auth/callback}
+    # Vuelta del pago a la app. La pasarela solo admite http(s), así que el puente
+    # /api/payments/app-return redirige a este esquema; debe coincidir con el de la app.
+    payment-return-url: ${MOBILE_PAYMENT_RETURN_URL:nx036://pago}
+    # Base pública de ESTE backend: Stripe solo admite http(s) de vuelta, así que el puente
+    # /api/payments/app-return recibe la vuelta y redirige al esquema de la app.
+    payment-bridge-base-url: ${MOBILE_PAYMENT_BRIDGE_BASE_URL:http://10.0.2.2:18082}
+  trend:
+    # Puntuación de «Tendencia ahora», recalculada desde las ventas REALES de la tienda. Antes no la
+    # escribía nadie —solo el sembrador de demo, apagado— y 5.220 de 5.524 productos estaban a cero: la
+    # sección mostraba siempre los mismos 81, los únicos con dato.
+    recompute-enabled: ${TREND_RECOMPUTE_ENABLED:true}
+    recompute-cron: ${TREND_RECOMPUTE_CRON:0 20 3 * * *}
+    # El índice guarda su propia copia de la puntuación y desempata con ella: sin reindexar,
+    # base e índice divergen desde la primera pasada.
+    reindex-after-recompute: ${TREND_REINDEX_AFTER:true}
+  legal:
+    # Versión vigente de los términos y la política de privacidad, en formato fecha. Se guarda junto a la
+    # aceptación de cada usuario para poder acreditar QUÉ texto aceptó, no solo que aceptó algo.
+    # Al publicar una redacción nueva hay que subir este valor Y el LEGAL_UPDATED del escaparate a la vez:
+    # si se separan, unos usuarios quedan registrados contra una versión que nunca vieron.
+    version: ${LEGAL_VERSION:2026-08-15}
+    # Al desplegar una versión nueva se avisa por correo a TODAS las cuentas activas (no es publicidad: es
+    # un cambio en las condiciones, así que alcanza también a quien rechazó las campañas). Se envía UNA vez
+    # por versión — lo garantiza la tabla legal_version_notice, no esta bandera.
+    notify-on-change: ${LEGAL_NOTIFY_ON_CHANGE:true}
+  captcha:
+    # CAPTCHA proof-of-work (ALTCHA) en formularios públicos: registro, contacto, reset y newsletter.
+    enabled: ${CAPTCHA_ENABLED:true}
+    # Clave HMAC que firma los retos. En PROD fíjala por entorno (si se deja vacía se genera una
+    # aleatoria por arranque: vale para local/PRE de un solo nodo, pero un reinicio invalida retos en vuelo).
+    hmac-key: ${CAPTCHA_HMAC_KEY:}
+    max-number: ${CAPTCHA_MAX_NUMBER:100000}   # coste del proof-of-work (a mayor, más caro para el bot)
+    expiry-seconds: ${CAPTCHA_EXPIRY_SECONDS:300}
+  invoice:
+    # URL pública que codifica el QR de verificación de la factura.
+    verify-base-url: ${INVOICE_VERIFY_BASE_URL:${nexadrop.storefront.base-url:http://localhost:3003}}
+    # Datos fiscales del EMISOR para que la factura sea un documento legal. Rellénalos por
+    # entorno. Si legal-name queda vacío, el bloque del emisor NO se pinta.
+    issuer:
+      # Titular: NX036 LLC, sociedad de Wyoming (EE. UU.) de un solo miembro. Los mismos datos que
+      # figuran en el aviso legal y en los términos — «NX036» es el nombre comercial; quien contrata y
+      # responde es la sociedad. Si cambian, se tocan AQUÍ y en legalPages.ts, y nada más.
+      #
+      # Estaban vacíos, y con legal-name vacío la plantilla NO pinta el bloque del emisor: se emitían
+      # facturas sin identificar a quien las emite, que es el requisito más básico del reglamento de
+      # facturación (RD 1619/2012, art. 6).
+      #
+      # EIN 61-2397623, asignado por el IRS el 15-10-2026. Antes aquí había un marcador.
+      legal-name: ${INVOICE_ISSUER_LEGAL_NAME:NX036 LLC}
+      tax-id: ${INVOICE_ISSUER_TAX_ID:61-2397623}
+      address: ${INVOICE_ISSUER_ADDRESS:30 N Gould St, Ste R}
+      city-line: ${INVOICE_ISSUER_CITY_LINE:Sheridan, WY 82801}
+      country: ${INVOICE_ISSUER_COUNTRY:Estados Unidos}
+      email: ${INVOICE_ISSUER_EMAIL:support@nx036.com}
+      registry: ${INVOICE_ISSUER_REGISTRY:2026-002057456}  # Filing ID del Secretary of State de Wyoming
+    legal-note: ${INVOICE_LEGAL_NOTE:}              # Nota legal al pie (opcional)
+  email:
+    from: ${EMAIL_FROM:noreply@nexadrop.local}          # Remitente por defecto (transaccional/auth): no-reply@
+    from-name: ${EMAIL_FROM_NAME:NX036}
+    from-billing: ${EMAIL_FROM_BILLING:${EMAIL_FROM:noreply@nexadrop.local}}  # Facturas/recibos: billing@
+    from-support: ${EMAIL_FROM_SUPPORT:${EMAIL_FROM:noreply@nexadrop.local}}  # Acuse de contacto: support@
+    unsubscribe-secret: ${EMAIL_UNSUBSCRIBE_SECRET:dev-unsubscribe-secret-change-me}  # firma HMAC del enlace de baja (sin login)
+  oauth:
+    # Identidad del authorization server y emisor de los JWT de usuario (login por token).
+    issuer: ${OAUTH_ISSUER:http://localhost:18082}
+    partner-api:
+      default-secret: ${PARTNER_DEFAULT_SECRET:dev-partner-secret-change-me}
+      # Secreto PROPIO del cliente demo-partner-paid; vacío = ese cliente no existe.
+      paid-secret: ${PARTNER_PAID_SECRET:}
+
+  # Seguridad: nº de proxies de confianza por delante (para resolver la IP real en el rate limit).
+  security:
+    trusted-proxy-count: ${TRUSTED_PROXY_COUNT:1}
+    # Secreto que el CDN inyecta en cada petición (regla de transformación en Cloudflare) para demostrar
+    # que la petición ha pasado por él. Sin esto, la geolocalización por IP —CF-IPCountry y equivalentes—
+    # es una cabecera cualquiera: el origen responde 200 llamándolo directo con --resolve, así que
+    # cualquiera podía declararse de otro país y llevarse su precio.
+    #
+    # Se valida por SECRETO y no por rango de IP a propósito: Traefik ya ha traducido a la IP real del
+    # comprador antes de llegar aquí, así que una lista blanca de rangos de Cloudflare da 403 a todo el
+    # mundo (probado el 27-ago). Los pull certificados (mTLS) también se descartaron: Cloudflare devolvía 520.
+    #
+    # VACÍO = comportamiento anterior (se confía en la cabecera). Es lo que hace falta en local y en
+    # cualquier despliegue sin CDN delante; en pre y producción TIENE que estar puesto.
+    cdn-shared-secret: ${CDN_SHARED_SECRET:}
+
+  # AES-256-GCM key encryption for at-rest secrets (shop access tokens, webhook secrets).
+  # Comma-separated list of Base64-encoded 32-byte keys. First entry is the active KEK.
+  # Older entries still decrypt previously-encrypted records, enabling rotation.
+  # Generate with: openssl rand -base64 32
+  # If empty in dev, an ephemeral key is generated at startup (NOT for production).
+  crypto:
+    token-keks: ${NX_TOKEN_KEKS:}
+    # Sin clave maestra el servicio arranca con una efímera: vale en local, pero en un entorno con datos
+    # todo lo cifrado (IBAN, 2FA, claves de firma) quedaría ilegible en el siguiente reinicio. PRE y PRO
+    # lo ponen a true y entonces el arranque falla si falta NX_TOKEN_KEKS.
+    require-keks: false
+
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:3003}
+
+  opensearch:
+    uris: ${OPENSEARCH_URIS:http://localhost:9400}
+    # Auth básica del plugin de seguridad (vacío en local sin auth; en remoto seguro = admin + clave).
+    username: ${OPENSEARCH_USERNAME:}
+    password: ${OPENSEARCH_PASSWORD:}
+    # TLS relajado SOLO para el cert autofirmado del OpenSearch interno (red privada). Estricto por defecto.
+    tls-insecure: ${OPENSEARCH_TLS_INSECURE:false}
+    # Nombre LÓGICO. El índice real lleva la versión del esquema (products-v2): el mapping de un índice no
+    # se puede cambiar en caliente, así que cambiar analizadores = índice nuevo. Ver ProductIndexSchema.
+    products-index: products
+    categories-index: categories
+    suppliers-index: suppliers
+    orders-index: orders
+    wallets-index: wallets
+    affiliates-index: affiliates
+    operator-actions-index: operator-actions
+
+  crawler:
+    base-url: ${CRAWLER_URL:http://localhost:8001}
+    timeout-seconds: 60
+
+  translation:
+    enabled: ${TRANSLATION_ENABLED:false}
+    # Quién traduce: deepseek (por defecto) o google. DeepSeek reutiliza la cuenta, la clave y el
+    # modelo del asistente —nexadrop.chat.*—; una sola factura y un solo sitio donde cambiar de
+    # modelo. Un modelo de lenguaje entiende el contexto de una ficha de ropa; el traductor
+    # automático de Google, no.
+    provider: ${TRANSLATION_PROVIDER:deepseek}
+    timeout-seconds: ${TRANSLATION_TIMEOUT_SECONDS:60}
+    project-id: ${GOOGLE_PROJECT_ID:}
+    default-source: zh
+    target-languages: es,en,pt
+
+  stripe:
+    enabled: ${STRIPE_ENABLED:false}
+    secret-key: ${STRIPE_SECRET_KEY:}
+    # Clave PÚBLICA (pk_test/pk_live): se expone al frontend para Stripe Elements (guardar tarjeta).
+    # Acepta STRIPE_PUBLISHABLE_KEY o, por compatibilidad con el .env actual, STRIPE_PUBLIC_KEY.
+    publishable-key: ${STRIPE_PUBLISHABLE_KEY:${STRIPE_PUBLIC_KEY:}}
+    webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+    # Identificadores que se inyectan como metadata en cada PaymentIntent.
+    # Útil cuando varias plataformas comparten la misma cuenta Stripe — filtras en el dashboard
+    # por metadata['platform'] = "nx036-dropshipping" para aislar lo de esta plataforma.
+    platform-id: ${STRIPE_PLATFORM_ID:nx036-dropshipping}
+    platform-env: ${STRIPE_PLATFORM_ENV:dev}
+
+
+  currency:
+    access-key: ${NEXADROP_CURRENCY_ACCESS_KEY:}
+    api-url: ${NEXADROP_CURRENCY_API_URL:https://api.currencylayer.com/live}
+    # Una vez al día (04:30). Una sola llamada trae TODAS las divisas, así que son ~31 requests al mes:
+    # cabe de sobra en el plan gratuito. La cadencia se cambia por entorno, sin tocar código ni
+    # recompilar, cuando el plan lo permita:
+    #
+    #   0 */5 * * * *   cada 5 min → 288/día · 8.928/mes  (necesita plan de 10.000; ~11% de margen)
+    #   0 0 * * * *     cada hora  →  24/día ·   744/mes  (opción intermedia, muy holgada)
+    #   0 30 4 * * *    diaria     →   1/día ·    31/mes  (actual)
+    #
+    # Ojo al elegir: los reintentos tras un fallo, los reinicios y las sincronizaciones manuales del
+    # admin también consumen cuota, así que conviene no apurar el límite del plan.
+    sync-cron: ${NEXADROP_CURRENCY_SYNC_CRON:0 30 4 * * *}
+
+  # Avisos del sistema operativo en la aplicación móvil. Se reparten DIRECTAMENTE por Firebase Cloud
+  # Messaging (HTTP v1) con la cuenta de servicio de Firebase; FcmPushSender documenta la forma del mensaje.
+  #
+  # Apagado por defecto: sin dispositivos registrados no hay nada que mandar. Aunque esté encendido, sin la
+  # credencial (NEXADROP_FCM_CREDENTIALS, el JSON de la cuenta de servicio, que va en un secreto de
+  # Kubernetes) el envío queda desactivado con un aviso en el registro; NO impide el arranque.
+  push:
+    enabled: ${NEXADROP_PUSH_ENABLED:false}
+    fcm:
+      project-id: ${NEXADROP_FCM_PROJECT_ID:nx036-fc8b0}
+      credentials: ${NEXADROP_FCM_CREDENTIALS:}
+      base-url: ${NEXADROP_FCM_BASE_URL:https://fcm.googleapis.com}
+
+  paypal:
+    platform-id: ${PAYPAL_PLATFORM_ID:nx036-dropshipping}
+    platform-env: ${PAYPAL_PLATFORM_ENV:dev}
+    enabled: ${PAYPAL_ENABLED:false}
+    client-id: ${PAYPAL_CLIENT_ID:}
+    client-secret: ${PAYPAL_CLIENT_SECRET:}
+    # Identificador del webhook en el panel de PayPal. Sin él sus avisos se rechazan: no hay con qué comprobarlos.
+    webhook-id: ${PAYPAL_WEBHOOK_ID:}
+    base-url: ${PAYPAL_BASE_URL:https://api-m.sandbox.paypal.com}
+    return-url: ${PAYPAL_RETURN_URL:http://localhost:3003/wallet/paypal-return}
+    cancel-url: ${PAYPAL_CANCEL_URL:http://localhost:3003/wallet/recharge?cancelled=1}
+    # Vuelta para la aplicación móvil. Tiene que ser el ESQUEMA de la app y no una dirección web: la
+    # app abre la aprobación en la vista de navegador del sistema, y esa vista solo se cierra sola
+    # cuando la navegación llega a su propio esquema. Con una dirección web se queda abierta, la
+    # persona la cierra a mano y la app entiende «cancelado» habiendo pagado.
+    #
+    # Las dos comparten el prefijo `nx036://pago` a propósito: la app le pasa ese prefijo al
+    # navegador para que cierre en los dos casos, y distingue aprobado de cancelado por la ruta.
+    mobile-return-url: ${PAYPAL_MOBILE_RETURN_URL:nx036://pago/retorno}
+    mobile-cancel-url: ${PAYPAL_MOBILE_CANCEL_URL:nx036://pago/cancelado}
+
+  coinbase:
+    api-key: ${COINBASE_API_KEY:}
+    webhook-secret: ${COINBASE_WEBHOOK_SECRET:}
+
+  # Sondeo del seguimiento del envío. Neutro: vale para cualquier transportista.
+  #
+  # Hoy el transportista activo es YunExpress y se está integrando 4PX (递四方, el del canal 联邮通),
+  # que conviven: el router pregunta a los dos y el comprador elige. Ver `fourpx` más abajo.
+  #
+  # OJO con la tabla `cainiao_shipping_zone`: es la cobertura de países (base, por-kg y plazo) y hoy la
+  # usa YunExpress. Lleva ese nombre de un intento de integración con Cainiao que se retiró en su día,
+  # NO del 4PX que se está integrando ahora. Y es GLOBAL —una fila por país, `country_code` UNIQUE—,
+  # así que mientras no se desdoble por transportista los dos comparten cobertura.
+  fulfillment:
+    # Dos interruptores, no uno (10-dic-2026). `sync-enabled` decide si el programador CREA solo las guías de
+    # los pedidos despachados (cada guía es real y se cobra); `track-enabled` si SIGUE las que ya existen
+    # (solo lee del transportista y avanza el pedido). PRE tiene el primero apagado para no emitir guías
+    # reales solas, y hasta este cambio eso apagaba también el seguimiento sin decir nada.
+    sync-enabled: ${FULFILLMENT_SYNC_ENABLED:true}
+    track-enabled: ${FULFILLMENT_TRACK_ENABLED:true}
+    sync-interval-ms: ${FULFILLMENT_SYNC_INTERVAL_MS:60000}
+    # Cuántas formas de envío se le ofrecen al cliente, de la más barata a la más cara.
+    #
+    # Un transportista puede devolver muchas opciones para un destino y otro añadir las suyas: esa
+    # lista deja de ser elección y pasa a ser un catálogo en mitad del pago. El recorte se aplica
+    # DESPUÉS de ordenar por precio, así que lo que sobrevive son siempre las más baratas. Cero o menos
+    # = sin recorte, para depurar una cotización completa sin tocar el código.
+    max-shipping-options: ${FULFILLMENT_MAX_SHIPPING_OPTIONS:5}
+    # Refresco de la tarifa guardada, para TODOS los transportistas que sepan medirse.
+    #
+    # Claves neutras: antes esto vivía bajo `yunexpress`, y era mentira desde que hay más de un
+    # transportista —el cron mide a todos—. Las viejas (`nexadrop.yunexpress.rate-sync-*`,
+    # YUNEXPRESS_RATE_SYNC_ENABLED / _CRON) siguen funcionando como respaldo para no romper los
+    # despliegues que ya las tienen puestas.
+    #
+    # El interruptor gobierna el CRON, no la capacidad de medir: el botón del panel mide aunque esté
+    # apagado, porque quien lo pulsa quiere medir ahora.
+    rate-sync-enabled: ${FULFILLMENT_RATE_SYNC_ENABLED:${YUNEXPRESS_RATE_SYNC_ENABLED:false}}
+    rate-sync-cron: ${FULFILLMENT_RATE_SYNC_CRON:${YUNEXPRESS_RATE_SYNC_CRON:0 10 */3 * * *}}
+    # Almacén chino de Yunfulfillment donde el proveedor de 1688 entrega la mercancía.
+    #
+    # CNCHASHAN (Dongguan, Guangdong) es el almacén DEFINITIVO del negocio, decidido el 8-ago-2026.
+    # La alternativa era CNJIASHAN (Jiashan, Zhejiang). No es un valor por defecto provisional: cambiarlo
+    # parte el catálogo en dos, porque no se pueden consolidar en un mismo envío bultos que están en
+    # almacenes distintos, y todo pedido multiproveedor dejaría de poder agruparse bajo un único YT.
+    #
+    # TESTSTORE aparece en los desplegables pero NO admite importación (ver PackWarehouse).
+    warehouse-code: ${FULFILLMENT_WAREHOUSE_CODE:CNCHASHAN}
+    # Código de cliente en Yunfulfillment. Va en el destinatario Y pegado al final de la dirección:
+    # sin él el almacén recibe un bulto que no sabe de quién es («地址选择错误，仓库无法查询操作»).
+    customer-code: ${FULFILLMENT_CUSTOMER_CODE:CNHC459832}
+  customs:
+    # ¿Los productos de la misma terna (partida + material + uso) se declaran en UNA sola línea?
+    #
+    # El derecho de 3 EUR de la Unión se cobra por línea de declaración, así que agrupar convierte un
+    # carrito de dos productos de 5,99 EUR de arancel en 3,00 EUR. Solo agrupan los grupos APROBADOS a
+    # mano en /admin/declaration-groups: aprobar es firmar lo que se declara ante 27 aduanas.
+    #
+    # Este es el interruptor GENERAL, para apagarlo en caliente si alguna aduana contase distinto. Hay
+    # otros dos más finos: `country_customs_rule.group_declaration_lines` saca un país concreto, y poner
+    # `per_article_fee_amount` a cero lo apaga solo — que es lo que hará falta cuando el régimen caduque
+    # el 1-jul-2028 (Reglamento (UE) 2026/382).
+    group-declaration-lines: ${CUSTOMS_GROUP_DECLARATION_LINES:true}
+  # Registro, por la API SOAP del OMS de Yunfulfillment (el almacén de Dongguan), del pedido de
+  # consolidación/reempaquetado de cada pedido de cliente. Sustituye a subir a mano el .xls de
+  # /api/admin/purchases/pack-sheet, que queda como respaldo. Un bulto sin orden registrada se destruye a los
+  # 30 días sin compensación.
+  #
+  # APAGADO por defecto: sin `enabled` no hay ninguna llamada al almacén. Las credenciales (appToken y
+  # appKey, de 个人中心 del portal) van SOLO por variable de entorno; nunca en el repositorio.
+  yunfulfillment:
+    enabled: ${YUNFULFILLMENT_ENABLED:false}
+    # Producción: https://yfoms01.yunexpress.com (el servicio cuelga de /default/svc/web-service).
+    base-url: ${YUNFULFILLMENT_BASE_URL:}
+    app-token: ${YUNFULFILLMENT_APP_TOKEN:}
+    app-key: ${YUNFULFILLMENT_APP_KEY:}
+    # verify=1 manda la orden a revisión del almacén (y ya no se puede editar); false la deja en BORRADOR.
+    # Para certificar se usa false: crea la orden sin que el almacén la procese.
+    verify: ${YUNFULFILLMENT_VERIFY:true}
+    # Cada cuánto el cron DETECTA pedidos listos (los deja PENDIENTES; nunca envía) y aclara los dudosos (5 min).
+    sync-interval-ms: ${YUNFULFILLMENT_SYNC_INTERVAL_MS:300000}
+    sync-initial-delay-ms: ${YUNFULFILLMENT_SYNC_INITIAL_DELAY_MS:60000}
+    # Aviso diario por correo a los ADMIN (09:00 Madrid) y días pendiente a partir de los que se marca en rojo.
+    alert-cron: ${YUNFULFILLMENT_ALERT_CRON:0 0 9 * * *}
+    pending-alert-days: ${YUNFULFILLMENT_PENDING_ALERT_DAYS:3}
+    # Seguimiento automático: cada 20 min pregunta al almacén (no hay webhook) por las órdenes registradas que no han salido.
+    track-cron: ${YUNFULFILLMENT_TRACK_CRON:0 */20 * * * *}
+  yunexpress:
+    mock-stage-minutes: ${YUNEXPRESS_MOCK_STAGE_MINUTES:2}
+    enabled: ${YUNEXPRESS_ENABLED:false}
+    # 应用ID / 应用秘钥(AK) de 开发配置 → 沙盒应用, y sourcekey de 用户中心 → 用户信息.
+    app-id: ${YUNEXPRESS_APP_ID:}
+    app-secret: ${YUNEXPRESS_APP_SECRET:}
+    source-key: ${YUNEXPRESS_SOURCE_KEY:}
+    # Sandbox por defecto. Para producción basta cambiar esta URL a https://openapi.yunexpress.cn
+    # y poner las credenciales de la aplicación formal: el contrato de la API es idéntico.
+    base-url: ${YUNEXPRESS_BASE_URL:https://openapi-sbx.yunexpress.cn}
+    # Clave de cifrado del webhook (开发配置 → 事件管理 → 加密策略). Vacía = el webhook rechaza todo.
+    encrypt-key: ${YUNEXPRESS_ENCRYPT_KEY:}
+    # Canal fijo (product_code de /v1/basic-data/products/getlist). Vacío = el más barato que cotice.
+    product-code: ${YUNEXPRESS_PRODUCT_CODE:}
+    # Grupo al que se restringe la simulación de tarifa (DH快递, EM经济, MA挂号, SP专线...). Vacío = todos.
+    product-group-code: ${YUNEXPRESS_PRODUCT_GROUP:}
+    # Canales que el CONTRATO permite usar, separados por comas. El transportista cotiza más líneas de las
+    # que se pueden usar y cada una admite una mercancía distinta: FZZXR es la de ropa (solo textil en
+    # bolsa) y THPHR la económica de carga general. Ofrecer una que no acepta lo que va dentro es cobrar un
+    # envío que el almacén no puede despachar. Vacío = sin filtro: lo necesita el sandbox, cuyo canal BPA no
+    # existe en producción. En PRE/PRO: YUNEXPRESS_ALLOWED_PRODUCT_CODES=FZZXR,THPHR
+    allowed-product-codes: ${YUNEXPRESS_ALLOWED_PRODUCT_CODES:}
+    # Refresco de la tarifa guardada (tabla carrier_rate). Apagado por defecto: en local y en pruebas no
+    # hay por qué llamar al transportista, y sin tarifa medida la cotización sigue yendo en vivo como
+    # siempre. En PRE/PRO: YUNEXPRESS_RATE_SYNC_ENABLED=true
+    rate-sync-enabled: ${YUNEXPRESS_RATE_SYNC_ENABLED:false}
+    # Cada tres horas, al minuto 10. Son ~156 llamadas por pasada (tres por destino, y cada una ya
+    # devuelve todos los canales), y acota a tres horas lo que puede desfasarse un cambio de tarifas.
+    # El contenedor va en UTC, sin TZ: estas son horas UTC.
+    rate-sync-cron: ${YUNEXPRESS_RATE_SYNC_CRON:0 10 */3 * * *}
+    # Formato de etiqueta pedido al crear el envío: PDF, ZPL o PNG.
+    label-type: ${YUNEXPRESS_LABEL_TYPE:PDF}
+    # Suscribir cada guía al push de trazabilidad al crearla (requiere el webhook registrado en 事件管理).
+    tracking-subscription-enabled: ${YUNEXPRESS_TRACK_SUBSCRIBE:true}
+    # A = trazabilidad completa, F = solo tramo de origen, L = solo reparto final, N = oculta.
+    tracking-subscribe-type: ${YUNEXPRESS_TRACK_SUBSCRIBE_TYPE:A}
+    # Espera máxima de la simulación de tarifa. Corto a propósito: está en el camino del checkout y hay
+    # fallback inmediato por la tabla de zonas, así que no se hace esperar al cliente.
+    quote-timeout-seconds: ${YUNEXPRESS_QUOTE_TIMEOUT:5}
+    # Límites del canal contratado para repartir el pedido en bultos. 0 = no se reparte (todo en uno).
+    # El reparto es SOLO por límites físicos: el umbral fiscal se evalúa sobre el pedido completo.
+    # OJO: el PESO máximo ya no sale de aquí salvo como último recurso. Lo fija la tabla
+    # `carrier_channel_limit` por (canal, país) —la línea de ropa admite 30 kg a España y 15 kg a
+    # Dinamarca—, y este escalar solo se usa cuando el canal no está sembrado, que hoy es el caso del
+    # canal BPA del sandbox. Se mantiene por eso: sin él, el entorno de pruebas dejaría de partir.
+    max-parcel-weight-grams: ${YUNEXPRESS_MAX_PARCEL_WEIGHT_GRAMS:2000}
+    max-parcel-value-cents: ${YUNEXPRESS_MAX_PARCEL_VALUE_CENTS:0}
+    max-parcel-units: ${YUNEXPRESS_MAX_PARCEL_UNITS:0}
+    # Modo de despacho fiscal por defecto del canal: DDP (impuestos incluidos, los paga el comercio) o
+    # DDU (los paga el destinatario). Se puede sobreescribir por país en yunexpress_channel (futuro).
+    default-tax-mode: ${YUNEXPRESS_TAX_MODE:DDP}
+    # Número IOSS del comercio para despacho de IVA en la UE (pedidos <=150 EUR). Vacío = sin IOSS.
+    # Se deja vacío A PROPÓSITO: no tenemos IOSS propio, el IVA lo liquida YunExpress con el suyo.
+    ioss-number: ${YUNEXPRESS_IOSS:}
+    # Servicio adicional con el que se le pide a YunExpress que prepague el IVA con SU IOSS: V1 = 云途预缴.
+    # La tienda vende DDP —cobra el impuesto en el checkout— y esa promesa solo se cumple si el envío lleva
+    # este extra; sin él el paquete se despacha como si nadie hubiera pagado y se lo reclaman al cliente.
+    # VACIARLO lo desactiva: si la cuenta del transportista no tuviera el servicio de alta, mandarlo hace
+    # fallar la creación del envío, y eso debe poder apagarse sin desplegar.
+    prepaid-vat-service-code: ${YUNEXPRESS_PREPAID_VAT_CODE:V1}
+    # Remitente que se declara en el alta de cada guia: la sociedad que vende (NX036 LLC, Wyoming). Con
+    # `sender` presente la API exige nombre, pais, provincia, ciudad, direccion, codigo postal y TELEFONO.
+    # El telefono no lleva valor por defecto (es un dato personal): va en el secreto de cada entorno, y sin
+    # el no se emite ninguna guia.
+    sender:
+      first-name: ${YUNEXPRESS_SENDER_FIRST_NAME:NX036 LLC}
+      last-name: ${YUNEXPRESS_SENDER_LAST_NAME:}
+      company: ${YUNEXPRESS_SENDER_COMPANY:NX036 LLC}
+      country-code: ${YUNEXPRESS_SENDER_COUNTRY:US}
+      province: ${YUNEXPRESS_SENDER_PROVINCE:WY}
+      city: ${YUNEXPRESS_SENDER_CITY:Sheridan}
+      address: ${YUNEXPRESS_SENDER_ADDRESS:30 N Gould St, Ste R}
+      postal-code: ${YUNEXPRESS_SENDER_POSTAL_CODE:82801}
+      phone: ${YUNEXPRESS_SENDER_PHONE:}
+      email: ${YUNEXPRESS_SENDER_EMAIL:support@nx036.com}
+    # Plataforma de venta que se declara (platform): la web y el correo de soporte.
+    platform:
+      url: ${YUNEXPRESS_PLATFORM_URL:https://nx036.com}
+      email: ${YUNEXPRESS_PLATFORM_EMAIL:support@nx036.com}
+    # Peso VOLUMÉTRICO: el transportista factura el mayor entre peso real y L×W×H(cm)/divisor, y solo
+    # aplica el volumétrico a partir de cierto volumen (los bultos pequeños en bolsa van por peso real).
+    # El DIVISOR tampoco sale ya de aquí salvo como último recurso: está en `carrier_channel_limit` por
+    # canal, porque no todas las líneas lo aplican —la de ropa factura el peso real en todos los países—
+    # y las que lo aplican no dividen por lo mismo (la de carga general, entre 8000).
+    volumetric-divisor: ${YUNEXPRESS_VOLUMETRIC_DIVISOR:6000}
+    volumetric-min-cm3: ${YUNEXPRESS_VOLUMETRIC_MIN_CM3:6000}
+
+  # 4PX (递四方, open.4px.com): SEGUNDO transportista, el del canal 联邮通. Conviven con YunExpress.
+  #
+  # Contrato, firma y trampas medidas: `docs/cainiao/API-4PX.md`. Tres cosas de las que no hay que
+  # fiarse de su documentación y que ya están resueltas en `FourPxClient`:
+  #   · la cadena que se firma NO está documentada (sale de su SDK, confirmada contra su servidor);
+  #   · `secret_key` figura como parámetro común obligatorio y NO se manda: iría en la URL;
+  #   · el código HTTP es siempre 200, incluso con la firma mal. El estado real va en `result`.
+  fourpx:
+    # Apagado por defecto en los CUATRO entornos. Sin esto encendido —y sin credenciales— el
+    # transportista no se ofrece en el checkout, así que el código se puede desplegar antes de activarlo.
+    enabled: ${FOURPX_ENABLED:false}
+    # Entorno de PRUEBAS por defecto. Para producción basta cambiar el host a https://open.4px.com:
+    # la ruta del router es la misma y el contrato es idéntico.
+    #
+    # OJO: tres interfaces de 4PX SOLO funcionan en producción —运费试算 (cotización), 物流轨迹查询
+    # (seguimiento) y 更新预报重—. Contra open-test NO se puede certificar el precio del checkout.
+    base-url: ${FOURPX_BASE_URL:https://open-test.4px.com}
+    # AppKey y App Secret de la aplicación. El secreto solo se usa para firmar: nunca viaja.
+    app-key: ${FOURPX_APP_KEY:}
+    app-secret: ${FOURPX_APP_SECRET:}
+    # Idioma de los mensajes de 4PX: cn o en. Traduce el `msg` de éxito pero NO los errores del
+    # gateway, que llegan en chino de todas formas; por eso los rechazos se explican en
+    # `FourPxErrorCode` y no se reenvía su texto.
+    language: ${FOURPX_LANGUAGE:en}
+    # Canal (logistics_product_code) por el que se emite la guía. Vacío = manda el que eligió el
+    # cliente. NO se adivina: su formato de dos caracteres coincide con los códigos reales, pero el
+    # canal de la oferta no aparece en su catálogo público. Sale de ds.xms.logistics_product.getlist.
+    product-code: ${FOURPX_PRODUCT_CODE:}
+    # Canales contratados, separados por comas. Vacío = sin restricción.
+    allowed-product-codes: ${FOURPX_ALLOWED_PRODUCT_CODES:}
+    # Destinos donde 4PX tiene habilitado duty_type=F (DDP_Platform: recaudan y liquidan ellos el IVA).
+    #
+    # VACÍO A PROPÓSITO. Mientras 4PX no confirme por escrito que ese modo está habilitado para la
+    # cuenta y en qué países, todo sale DDU —el impuesto lo paga el destinatario—, que es lo que de
+    # verdad pasaría. Poner un país aquí sin tenerlo confirmado cobra el IVA en el checkout y deja que
+    # se lo reclamen otra vez al comprador en su puerta.
+    ddp-countries: ${FOURPX_DDP_COUNTRIES:}
+    # Número IOSS propio. Hoy no hay: es justo la negociación que sigue abierta.
+    ioss-number: ${FOURPX_IOSS_NUMBER:}
+    # Espera de la cotización en vivo. Corta a propósito: el checkout no puede quedarse colgado, y
+    # además esta interfaz NO existe en el entorno de pruebas, así que allí siempre agota o falla.
+    quote-timeout-seconds: ${FOURPX_QUOTE_TIMEOUT_SECONDS:6}
+    # Topes del reparto en bultos. El peso lo fija el canal en carrier_channel_limit; estos son el
+    # respaldo y los que el transportista no publica por país. 0 = sin tope.
+    max-parcel-value-cents: ${FOURPX_MAX_PARCEL_VALUE_CENTS:0}
+    max-parcel-units: ${FOURPX_MAX_PARCEL_UNITS:0}
+    max-parcel-weight-grams: ${FOURPX_MAX_PARCEL_WEIGHT_GRAMS:2000}
+    # Freno de ritmo del seguimiento: cada cuánto, como mínimo, se vuelve a preguntar por la MISMA guía.
+    # 4PX responde DS000006 (操作太频繁) si se le llama demasiado seguido y no hay webhook que evite el
+    # sondeo. El planificador recorre los pedidos activos cada minuto; una trayectoria no cambia cada
+    # minuto. 0 desactiva el freno.
+    track-min-interval-minutes: ${FOURPX_TRACK_MIN_INTERVAL_MINUTES:30}
+
+  # Fotos que el comprador adjunta a su reseña. El tope de píxeles se lee de la cabecera ANTES de decodificar
+  # (abrir una foto cuesta ancho x alto x 4 bytes): 26 MP son ~100 MB y cubren los 24 MP de un móvil actual.
+  reviews:
+    imagen-max-pixeles: ${REVIEWS_IMAGEN_MAX_PIXELES:26000000}
+
+  # Almacenamiento de objetos (MinIO/S3) para el mirror de imágenes de producto. El backend descarga
+  # la imagen de origen (1688/alicdn, sin Referer) y la sube al bucket; el `public-url` es la base con
+  # la que se sirve al navegador. Así dejamos de depender del hotlink de alicdn.
+  storage:
+    # Espejado: cadencia del barrido y política de reintento de las fallidas.
+    mirror-interval-ms: ${STORAGE_MIRROR_INTERVAL_MS:8000}
+    # Cada cuánto se mira si alguna imagen cambió de dirección, para que la tienda tire las fichas que tenga
+    # en caché. Como mucho se avisa cada 15 s.
+    aviso-cambios-interval-ms: ${STORAGE_AVISO_CAMBIOS_INTERVAL_MS:5000}
+    mirror-retry-interval-ms: ${STORAGE_MIRROR_RETRY_INTERVAL_MS:300000}
+    mirror-retry-base-minutes: ${STORAGE_MIRROR_RETRY_BASE_MINUTES:5}
+    mirror-retry-max-attempts: ${STORAGE_MIRROR_RETRY_MAX_ATTEMPTS:6}
+    mirror-retry-batch: ${STORAGE_MIRROR_RETRY_BATCH:100}
+    enabled: ${STORAGE_ENABLED:true}
+    endpoint: ${STORAGE_ENDPOINT:http://minio:9000}              # interno backend → MinIO/S3
+    public-url: ${STORAGE_PUBLIC_URL:http://localhost:9100/product-images}  # base navegable (browser)
+    bucket: ${STORAGE_BUCKET:product-images}
+    access-key: ${STORAGE_ACCESS_KEY:nexadrop}
+    secret-key: ${STORAGE_SECRET_KEY:}
+    region: ${STORAGE_REGION:us-east-1}
+    # Cadencia/tamaño del job que espeja imágenes PENDING (importación + backfill).
+    mirror-enabled: ${STORAGE_MIRROR_ENABLED:true}
+    mirror-batch: ${STORAGE_MIRROR_BATCH:25}
+    # Hilos que descargan Y COMPRIMEN. Faltaba esta línea, y sin ella la variable de entorno no llegaba
+    # a la aplicación: el @Value de ImageMirrorService caía siempre en su valor por defecto de 4. Los
+    # tres entornos llevaban meses declarando STORAGE_MIRROR_CONCURRENCY sin ningún efecto, y cuando el
+    # 5-sep-2026 se bajó a 1 para frenar las caídas de PRE, no frenó nada: los registros seguían
+    # enseñando cuatro hilos (pool-8-thread-1..4) comprimiendo a la vez.
+    mirror-concurrency: ${STORAGE_MIRROR_CONCURRENCY:4}
+
+    # Compresión de las fotos de producto. Tampoco estaban declaradas: se leían con @Value y por tanto
+    # NO se podían ajustar por entorno — la calidad de imagen, que es lo que más cuida el catálogo,
+    # quedaba clavada en el valor del código sin que nadie pudiera cambiarla sin desplegar.
+    imagen-lado-maximo: ${STORAGE_IMAGEN_LADO_MAXIMO:1600}
+    imagen-calidad: ${STORAGE_IMAGEN_CALIDAD:0.82}
+    imagen-minimo-bytes: ${STORAGE_IMAGEN_MINIMO_BYTES:120000}
+
+    # Descargas simultáneas POR PROVEEDOR. El límite real del espejado no es nuestra máquina —se midió
+    # el nodo al 16% de CPU mientras avanzaba a 4.200 imágenes/hora—, es 1688: responde 403 a quien
+    # enlaza sus imágenes desde otra web y corta a quien insiste. Ojo al alcance: esto limita por
+    # PROCESO, así que lo que ve el proveedor es réplicas x este número, sumando los tres entornos.
+    descargas-por-origen: ${STORAGE_DESCARGAS_POR_ORIGEN:6}
+    # Cuánto espera una descarga a que le toque turno. Con tope para que un proveedor que deja de
+    # responder no acabe con todos los hilos parados en su puerta: si no hay turno, la imagen vuelve a
+    # la cola y las de otros proveedores siguen avanzando.
+    espera-maxima-permiso-segundos: ${STORAGE_ESPERA_MAXIMA_PERMISO_SEGUNDOS:120}
+
+    # SEGUNDA PASADA: comprimir lo ya espejado. Va aparte porque espejar es urgente —hasta que no está,
+    # la ficha enseña un hueco— y comprimir no: la foto ya se ve y solo está en juego cuánto ocupa.
+    # Lote pequeño a propósito: comprimir es lo que consume CPU y memoria, y esta cola no corre prisa.
+    compresion-batch: ${STORAGE_COMPRESION_BATCH:10}
+    compresion-interval-ms: ${STORAGE_COMPRESION_INTERVAL_MS:30000}
+
+    # Lo mismo para el vídeo de la ficha (v164). Va aparte y más despacio porque un vídeo pesa cien
+    # veces lo que una foto: medido sobre el catálogo, 5,4 MB de media y 26,6 MB el mayor, unos 19 GB
+    # entre los 3.674 que hay. Con lotes y concurrencia de imágenes, eso son cientos de megas en vuelo
+    # a la vez contra el mismo origen, que es justo lo que en agosto tumbó el espejado de fotos.
+    video-mirror-enabled: ${STORAGE_VIDEO_MIRROR_ENABLED:true}
+    video-mirror-batch: ${STORAGE_VIDEO_MIRROR_BATCH:10}
+    video-mirror-concurrency: ${STORAGE_VIDEO_MIRROR_CONCURRENCY:2}
+    video-mirror-interval-ms: ${STORAGE_VIDEO_MIRROR_INTERVAL_MS:30000}
+    # 50 MB. El vídeo más grande del catálogo son 26,6 MB, así que deja el doble de margen; lo que pase
+    # de aquí no es el vídeo de un producto y no se trae.
+    video-mirror-max-bytes: ${STORAGE_VIDEO_MIRROR_MAX_BYTES:52428800}
+    # 20 MB por foto descargada; el tope se aplica mientras llega.
+    image-mirror-max-bytes: ${STORAGE_IMAGE_MIRROR_MAX_BYTES:20971520}
+    video-mirror-retry-base-minutes: ${STORAGE_VIDEO_MIRROR_RETRY_BASE_MINUTES:15}
+    video-mirror-retry-max-attempts: ${STORAGE_VIDEO_MIRROR_RETRY_MAX_ATTEMPTS:5}
+    video-mirror-retry-batch: ${STORAGE_VIDEO_MIRROR_RETRY_BATCH:50}
+    video-mirror-retry-interval-ms: ${STORAGE_VIDEO_MIRROR_RETRY_INTERVAL_MS:600000}
+
+  usdt:
+    enabled: ${USDT_ENABLED:true}
+    manual-address: ${USDT_MANUAL_ADDRESS:}  # sin default: si no se define, el pago USDT manual no opera
+    chain: ${USDT_DEFAULT_CHAIN:TRC20}
+    expiry-minutes: 30
+
+
+  # URL pública del backend (la que se publica en la documentación OpenAPI).
+  public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
+
+  # Comisión de la plataforma que se descuenta al estimar el margen del socio.
+  platform:
+    commission-pct: ${PLATFORM_COMMISSION_PCT:0}
+
+  # Precalentado del catálogo: qué combinaciones de idioma, divisa y PAÍS se dejan calientes.
+  # El país es obligatorio para el precalentado del precio: la clave de su caché lo lleva, y sin él
+  # se calientan entradas que no lee nadie. Este valor manda sobre el que trae el `@Value`: el
+  # 22-oct-2026 se cambió solo allí y el precalentado siguió descartando las cuatro combinaciones.
+  catalogo:
+    precalentar: ${CATALOGO_PRECALENTAR:true}
+    # es:COP:CO (18-dic-2026): Colombia es donde vive el titular y la primera prueba en América.
+    precalentar-combinaciones: ${CATALOGO_PRECALENTAR_COMBINACIONES:es:EUR:ES,en:USD:US,es:USD:US,en:EUR:ES,es:COP:CO}
+    precalentar-secciones: ${CATALOGO_PRECALENTAR_SECCIONES:6}
+
+  # Calentamiento de ARRANQUE (CalentamientoDeArranque): el pod no acepta tráfico hasta tener calientes sus
+  # precios, con un tope para no bloquear nunca un despliegue. Se apaga en `backend-espejado`, que no atiende
+  # al escaparate, y en local/pruebas si molesta.
+  arranque:
+    calentar: ${ARRANQUE_CALENTAR:true}
+    calentar-max-segundos: ${ARRANQUE_CALENTAR_MAX_SEGUNDOS:120}
+
+  # Bus de integración del catálogo: el anuncio de los productos certificados.
+  bus:
+    anuncio-enabled: ${BUS_ANUNCIO_ENABLED:true}
+    anuncio-max-intentos: ${BUS_ANUNCIO_MAX_INTENTOS:5}
+    anuncio-interval-ms: ${BUS_ANUNCIO_INTERVAL_MS:5000}
+
+  # Avisos al responsable cuando un servicio del que depende el negocio deja de funcionar (transportista
+  # que no acepta envíos, pasarela que no cobra). Se agrupan por causa y se silencian durante el cooldown
+  # para que una caída no llene el buzón justo cuando hay que leerlo.
+  #
+  # Colgaba de `logging:` y el código las lee de `nexadrop.alerts.*`: las tres variables no hacían nada,
+  # los avisos iban siempre al buzón por defecto y ALERTS_ENABLED=false no los apagaba.
+  alerts:
+    enabled: ${ALERTS_ENABLED:true}
+    email: ${ALERTS_EMAIL:support@nx036.com}   # Buzón de la empresa, NUNCA un correo personal
+    cooldown-minutes: ${ALERTS_COOLDOWN_MINUTES:30}
+logging:
+  level:
+    root: INFO
+    com.nx036.dropshipping: DEBUG
+    org.springframework.security: INFO
+    org.hibernate.SQL: WARN
+    # Desglose de bultos y líneas de declaración: la cuenta que acaba en la factura del cliente.
+    # En DEBUG solo cuando se está investigando un importe concreto; en producción va apagado.
+    com.nx036.dropshipping.application.service.CustomsDutyLinesService: ${LOG_ADUANA:INFO}

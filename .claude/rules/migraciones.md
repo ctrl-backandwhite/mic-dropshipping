@@ -1,6 +1,6 @@
 ---
 description: Trampas de las migraciones de Liquibase, que se pagan en producción y no en la prueba
-globs: ["src/main/resources/db/**"]
+globs: ["**/src/main/resources/db/**"]
 ---
 
 # Migraciones

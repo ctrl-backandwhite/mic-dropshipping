@@ -93,7 +93,7 @@ ignore:
 # cada aviso una a una (ver más abajo).
 exclude:
   code:
-    - src/test
+    - "**/src/test"
     # Scripts de certificación/pentest en Python (sec_remoto.py, cert_*.py): NO viajan al artefacto,
     # son herramienta nuestra de verificación. Los "Path Traversal" que marca Snyk son abrir ficheros
     # de rutas que fijamos nosotros, no entradas de atacante.

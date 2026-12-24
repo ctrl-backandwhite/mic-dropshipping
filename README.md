@@ -25,7 +25,7 @@ La API queda en **`localhost:18082`**. Liquibase aplica las migraciones al arran
 
 ```bash
 mvn package -DskipTests
-cp target/dropshipping-backend-*.jar ../infra/docker/jar/app.jar
+cp app/target/dropshipping-backend-*.jar ../infra/docker/jar/app.jar
 docker restart nexadrop-backend
 ```
 

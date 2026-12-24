@@ -1,6 +1,6 @@
 ---
 description: Cómo se forma un precio en NX036 — el modelo de negocio, que no se deduce del código y cambió varias veces
-globs: ["src/main/java/**/service/*Pricing*", "src/main/java/**/service/*Margin*", "src/main/java/**/service/*Customs*", "src/main/java/**/service/*Discount*", "src/main/java/**/money/**", "src/main/java/**/usecase/impl/*Order*", "src/main/java/**/usecase/impl/*Cart*"]
+globs: ["**/src/main/java/**/service/*Pricing*", "**/src/main/java/**/service/*Margin*", "**/src/main/java/**/service/*Customs*", "**/src/main/java/**/service/*Discount*", "**/src/main/java/**/money/**", "**/src/main/java/**/usecase/impl/*Order*", "**/src/main/java/**/usecase/impl/*Cart*"]
 ---
 
 # Precio y margen

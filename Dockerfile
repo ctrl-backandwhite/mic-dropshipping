@@ -3,6 +3,9 @@
 FROM maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS build
 WORKDIR /app
 COPY pom.xml .
+COPY common/pom.xml common/
+COPY app/pom.xml app/
+COPY test-support/pom.xml test-support/
 # Las dependencias, en su propia capa: así se reutiliza entre construcciones
 # mientras el pom.xml no cambie, que es lo que hace que esto tarde 10 minutos en
 # vez de 20. Al cambiar el pom, la capa se invalida y se vuelven a resolver.
@@ -12,12 +15,15 @@ COPY pom.xml .
 # resultado. La verificación de más abajo cierra ese hueco, así que se puede
 # conservar la velocidad sin volver a publicar imágenes incompletas.
 RUN --mount=type=cache,target=/root/.m2/repository \
-    mvn -B dependency:go-offline
-COPY src ./src
+    mvn -B -N dependency:go-offline
+# -N: solo el padre, que es quien declara las bibliotecas de todos los módulos. Sin él, Maven buscaría
+# en internet los módulos propios, que todavía no están construidos.
+COPY common/src common/src
+COPY app/src app/src
 # El empaquetado, con el mismo repositorio montado.
 #
 RUN --mount=type=cache,target=/root/.m2/repository \
-    mvn -B -DskipTests package
+    mvn -B -Dmaven.test.skip=true -pl app -am package
 
 # Comprobación de que lo declarado en el pom ha llegado de verdad al jar.
 #
@@ -30,9 +36,17 @@ RUN --mount=type=cache,target=/root/.m2/repository \
 RUN for LIB in spring-session-core spring-session-data-redis spring-boot-session \
                spring-data-redis \
                lettuce-core spring-security-oauth2-client postgresql; do \
-      jar tf target/*.jar | grep -q "$LIB" \
+      jar tf app/target/dropshipping-backend-*.jar | grep -q "$LIB" \
         || { echo "FALTA EN EL JAR: $LIB"; exit 1; }; \
-    done && echo "Bibliotecas críticas presentes en el jar"    
+    done && echo "Bibliotecas críticas presentes en el jar"
+
+# Y que viajan todos los módulos del padre, menos el propio app y el de apoyo a las pruebas, que no debe ir.
+RUN jar tf app/target/dropshipping-backend-*.jar > /tmp/contenido; \
+    for M in $(sed -n 's#.*<module>\(.*\)</module>.*#\1#p' pom.xml | grep -vxE 'app|test-support'); do \
+      grep -q "BOOT-INF/lib/dropshipping-$M-" /tmp/contenido || { echo "FALTA EL MÓDULO: $M"; exit 1; }; \
+    done; \
+    ! grep -q "dropshipping-test-support" /tmp/contenido || { echo "SOBRA test-support EN EL JAR"; exit 1; }; \
+    echo "Todos los módulos presentes en el jar"
 
 # El JRE corregido de Adoptium, en su propia etapa: la imagen de ejecución no trae ni wget ni curl,
 # y así la descarga la hace BuildKit verificando la suma, sin dejar el fichero en ninguna capa final.
@@ -69,7 +83,7 @@ RUN --mount=type=bind,from=jre-corregido,source=/jre.tgz,target=/tmp/jre.tgz \
     echo "JRE en la imagen: $(actual)"
 
 WORKDIR /app
-COPY --from=build /app/target/*.jar app.jar
+COPY --from=build /app/app/target/dropshipping-backend-*.jar app.jar
 
 # Usuario sin privilegios. El despliegue exige runAsNonRoot, así que una imagen
 # que arranque como root no llega ni a levantar el contenedor: Kubernetes se
