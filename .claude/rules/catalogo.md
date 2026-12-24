@@ -18,6 +18,10 @@ opciones, atributos, fichas técnicas y tramos, y **los escalares que no mandes 
 - **Por el bus NO es tan destructivo** (v4, 19-nov-2026): solo se reconstruye lo que viaja en el mensaje.
   Reseñas de compradores, listados de tienda, stock y señales de PRO se conservan, y las variantes casan
   por SKU o por firma de opciones conservando su id. La carga manual sigue igual.
+- **Sin partida o sin peso no entra** (24-dic-2026, orden del titular): `exigirAduanaEnLaCarga` rechaza la fila antes de
+  escribir. Nunca se arregla con un perfil genérico para la familia: una partida equivocada es peor que un rechazo, y
+  `dep-acu-*` lleva bañadores y también aletas. Control: `scripts/revisa_aduana.sql`, todo a 0 en PRE y PRO. Los juegos de
+  regalo se clasifican por su contenido con `scripts/completa_aduana.py`; con perfume o mechero, se pausan.
 - **NORMA: el export/import masivo y su JSON de ejemplo tienen que funcionar y estar al día
   siempre.** Es la vía por la que entra el catálogo; si se rompe, no entra nada.
 

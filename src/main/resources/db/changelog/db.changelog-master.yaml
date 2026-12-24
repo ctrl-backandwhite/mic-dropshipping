@@ -445,3 +445,5 @@ databaseChangeLog:
       file: db/changelog/schema-v218-comisiones-de-la-solicitud.sql
   - include:
       file: db/changelog/schema-v219-avisos-esenciales.sql
+  - include:
+      file: db/changelog/schema-v220-perfil-aduanero-de-banadores.sql

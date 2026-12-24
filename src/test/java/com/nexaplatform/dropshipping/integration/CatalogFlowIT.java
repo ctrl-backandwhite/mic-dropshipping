@@ -651,7 +651,7 @@ class CatalogFlowIT extends BaseIntegration {
     void bulkFilaSinImagenes() {
         String fila = """
                 {"categorySlug":"ropa","externalId":"BULK-SIN-IMG","titleEs":"Producto sin foto",
-                 "price":10,"shippingCny":5,"ivaCny":1}
+                 "price":10,"shippingCny":5,"ivaCny":1,"hsCode":"610910","weightGrams":200}
                 """;
 
         JsonNode res = bulk("[" + fila + "]");
@@ -705,7 +705,7 @@ class CatalogFlowIT extends BaseIntegration {
     void bulkCategoriaInexistente() {
         String fila = """
                 {"categorySlug":"no-existe","externalId":"BULK-CAT","titleEs":"Producto",
-                 "price":10,"shippingCny":5,"ivaCny":1,"imageUrls":["https://cdn.nx036.test/img/x.jpg"]}
+                 "price":10,"shippingCny":5,"ivaCny":1,"hsCode":"610910","weightGrams":200,"imageUrls":["https://cdn.nx036.test/img/x.jpg"]}
                 """;
 
         JsonNode res = bulk("[" + fila + "]");
@@ -842,8 +842,9 @@ class CatalogFlowIT extends BaseIntegration {
     private static String filaValida(String externalId, String titulo, String precio) {
         return """
                 {"categorySlug":"ropa","externalId":"%s","titleEs":"%s","price":%s,
-                 "shippingCny":5,"ivaCny":1,"imageUrls":["https://cdn.nx036.test/img/%s.jpg"]}
-                """.formatted(externalId, titulo, precio, externalId);
+                 "shippingCny":5,"ivaCny":1,"hsCode":"610910","weightGrams":200,"imageUrls":["https://cdn.nx036.test/img/%s.jpg"]}
+                """
+                .formatted(externalId, titulo, precio, externalId);
     }
 
     /* ============================================================================================

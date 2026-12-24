@@ -1778,6 +1778,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         ProductVariantEntity v = new ProductVariantEntity();
         v.setProduct(product);
         applyVariant(v, req);
+        v.setWeightGrams(BulkProductFields.pesoDeReferencia(product));
         v.setExternalId(req.getSku());
         ProductVariantEntity saved = variantRepository.save(v);
         reindexarYAnunciar(productId);
@@ -2282,6 +2283,29 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         }
     }
 
+    /**
+     * La misma puerta para la carga manual: sin partida o sin peso no entra, y se dice qué falta (24-dic-2026).
+     *
+     * <p>Hasta entonces una categoría sin perfil aduanero solo dejaba un aviso en el registro, y el producto quedaba a la
+     * venta sin poder enviarse. La partida vale si la trae la ficha, la da el perfil o el producto ya la tenía, porque
+     * aquí lo ausente se conserva. El peso tiene que venir: la carga reconstruye las variantes.
+     */
+    private void exigirAduanaEnLaCarga(BulkProductDtoIn ficha, String externalId, String categorySlug) {
+        List<CustomsDataCheck.CustomsField> faltantes = new ArrayList<>(CustomsDataCheck.faltantesDeFicha(ficha));
+        faltantes.remove(CustomsDataCheck.CustomsField.ORIGIN_COUNTRY); // ausente es China: lo pone la carga
+        if (faltantes.contains(CustomsDataCheck.CustomsField.HS_CODE) && (customsProfileService.resolve(categorySlug)
+                .filter(perfil -> Texts.has(perfil.getHsCode())).isPresent()
+                || productJpaRepository.findFirstByExternalId(externalId).filter(p -> Texts.has(p.getHsCode()))
+                        .isPresent())) {
+            faltantes.remove(CustomsDataCheck.CustomsField.HS_CODE);
+        }
+        if (!faltantes.isEmpty()) {
+            String detalle = CustomsDataCheck.describe(externalId, faltantes);
+            throw new BusinessException("INCOMPLETE_CUSTOMS_DATA",
+                    "No entra en el catálogo sin los datos obligatorios de aduana. " + detalle).withParams(detalle);
+        }
+    }
+
     @Override
     @Transactional(readOnly = true)
     public List<BulkProductDtoIn> exportProducts(int from, int to, ExportFilter filtro) {
@@ -2612,6 +2636,9 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         // external_id es varchar(120): con títulos largos el slug autogenerado lo
         // desbordaba.
         String externalId = BulkProductRules.externalIdOf(r, esTitle, SLUG::slugify, System.nanoTime());
+        if (!origen.esBus()) {
+            exigirAduanaEnLaCarga(r, externalId, cat.getSlug());
+        }
         deleteRebuiltChildRows(r, externalId, origen);
         List<IngestImage> images = ingestImagesOf(r, esTitle);
         // Ejes de variación (Color/Talla), variantes comprables y tramos de precio: se
@@ -2930,6 +2957,9 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         // SKU sobre las
         // variantes ya creadas por upsertProduct.
         BulkProductFields.applyVariantLogistics(p, r, origen);
+        if (!origen.loRecibidoManda()) {
+            BulkProductFields.completaPesos(p);
+        }
         BulkProductFields.applyVariantValueTranslations(p, r);
         replaceProductAttributes(p, r);
         replaceProductSpecifications(p, r);

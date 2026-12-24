@@ -64,7 +64,7 @@ class AtributoLargoEntraIT extends BaseIntegration {
 
         JsonNode res = bulk("""
                 [{"categorySlug":"ropa","externalId":"BULK-ATTR-LARGO","titleEs":"Camisa de hombre",
-                  "price":12.50,"shippingCny":5,"ivaCny":1,
+                  "price":12.50,"shippingCny":5,"ivaCny":1,"hsCode":"610910","weightGrams":200,
                   "imageUrls":["https://cdn.nx036.test/img/attr.jpg"],
                   "attributes":[{"key":"Color","value":"%s"}]}]
                 """.formatted(LISTA_DE_COLORES));
@@ -77,7 +77,7 @@ class AtributoLargoEntraIT extends BaseIntegration {
     void elValorSeGuardaCompleto() {
         bulk("""
                 [{"categorySlug":"ropa","externalId":"BULK-ATTR-INTEGRO","titleEs":"Camisa de hombre",
-                  "price":12.50,"shippingCny":5,"ivaCny":1,
+                  "price":12.50,"shippingCny":5,"ivaCny":1,"hsCode":"610910","weightGrams":200,
                   "imageUrls":["https://cdn.nx036.test/img/attr2.jpg"],
                   "attributes":[{"key":"Color","value":"%s"}]}]
                 """.formatted(LISTA_DE_COLORES));

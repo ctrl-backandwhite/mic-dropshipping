@@ -444,6 +444,11 @@ el bulto salió por un canal distinto del cobrado). También lleva **`invoiceAva
   `cambiadosDesdeElAnuncio` re-anuncia los verificados con `updated_at > bus_anunciado_at`.
 - `POST /api/admin/catalog/bus/anuncios-fallidos/reintentar` también reencola los `RECHAZADO_EN_DESTINO`.
 - Carga masiva (`/products/bulk`, NDJSON): cada variante admite `active` (opcional; ausente = no se toca).
+- **Partida y peso obligatorios** (24-dic-2026) en la carga masiva y en el alta manual. Una fila sin `hsCode` se rechaza,
+  salvo que la partida la dé el perfil de su categoría o el producto ya la tuviera; sin peso (`weightGrams` o
+  `packageWeightGrams` del producto, o el de TODAS sus variantes) se rechaza siempre. No se escribe nada de esa fila; en el
+  lote aparece en `errors` (`Fila 2: … falta partida arancelaria (HSCode), peso unitario (UnitWeight)`) y en el alta manual
+  responde el error `INCOMPLETE_CUSTOMS_DATA`. `countryOfOrigin` ausente es `CN`.
 
 ---
 

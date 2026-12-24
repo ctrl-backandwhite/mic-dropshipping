@@ -4,6 +4,18 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.19] — 2026-12-24
+
+- **Ningún producto entra sin partida arancelaria o sin peso.** La carga masiva y el alta manual rechazan esa ficha antes de
+  escribir nada y dicen qué le falta; las demás filas del lote entran. Hasta ahora, si la categoría no tenía perfil aduanero, el
+  producto quedaba a la venta y el pedido se cobraba sin poder enviarse: 28 juegos de regalo en PRE.
+- El producto o la variante que llegan sin peso toman el de sus hermanos, también la variante que se crea en el panel, y sin
+  país de origen se pone China.
+- Los bañadores ya tienen perfil aduanero: material, uso y caja.
+- Guiones: `completa_aduana.py` rellena lo que falte en una base y `revisa_aduana.sql` comprueba que no falte nada.
+- **Pesos realistas** (23-dic, solo guiones): `pesos_realistas.py` baja los exagerados a lo que declara el proveedor, y
+  `subsidio_de_envio.py` admite `--solo-bajar` y `--productos`.
+
 ## [0.1.0-alpha.18] — 2026-12-23
 
 - **Filtrar por precio ya no tarda un minuto con el catálogo grande** (54-68 s en PRE, con 11.934 productos). Tres causas:

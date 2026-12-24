@@ -267,7 +267,7 @@ class PaisesDondeEstaElProductoIT extends BaseIntegration {
     void exportarEImportarConservaLosPaises() {
         String fila = """
                 {"categorySlug":"ropa","externalId":"BUS-1","titleEs":"Mochila de viaje","price":12.5,
-                 "shippingCny":5,"ivaCny":1,"imageUrls":["https://cdn.nx036.test/img/BUS-1.jpg"],
+                 "shippingCny":5,"ivaCny":1,"hsCode":"610910","weightGrams":200,"imageUrls":["https://cdn.nx036.test/img/BUS-1.jpg"],
                  "stockCountries":["cn","es"]}
                 """;
         bulk("[" + fila + "]");

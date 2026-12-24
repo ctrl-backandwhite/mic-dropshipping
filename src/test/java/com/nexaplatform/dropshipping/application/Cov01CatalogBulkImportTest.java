@@ -8,6 +8,7 @@ import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestSupplierRequest;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestVariant;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestVariantOption;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestVariantValue;
+import com.nexaplatform.dropshipping.api.dto.in.AdminVariantUpsertDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.BulkCategoryDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.BulkProductDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.BulkResultDtoOut;
@@ -29,6 +30,7 @@ import com.nexaplatform.dropshipping.infrastructure.integration.storage.ImageMir
 import com.nexaplatform.dropshipping.infrastructure.integration.storage.ObjectStorageService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.Category1688MappingEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CategoryAttributeSchemaEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CategoryCustomsProfileEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CategoryEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CategoryTranslationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductAttributeEntity;
@@ -37,6 +39,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductIm
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductReviewEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductSpecificationEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.mapper.ProductMapper;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Category1688MappingRepository;
@@ -70,6 +73,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -228,6 +232,8 @@ class Cov01CatalogBulkImportTest {
         r.setSurchargePct(new BigDecimal("3"));
         r.setImageUrls(List.of("https://cbu01.alicdn.com/a.jpg"));
         r.setExternalId("OFFER-1");
+        r.setHsCode("610910");
+        r.setWeightGrams(200);
         return r;
     }
 
@@ -512,6 +518,94 @@ class Cov01CatalogBulkImportTest {
         assertThat(result.getFailed()).isEqualTo(2);
         assertThat(result.getErrors().get(0)).contains("envío");
         assertThat(result.getErrors().get(1)).contains("margen interno");
+    }
+
+    /**
+     * Los 28 juegos de regalo entraron así el 11-oct-2026: categoría sin perfil, partida vacía y ACTIVE. Se vendían a
+     * 3,67 EUR sin ningún envío posible.
+     */
+    @Test
+    void sinPartidaYSinPerfilQueLaDeNoEntraNiSeTocaLoQueHabia() {
+        BulkProductDtoIn sinPartida = validRow();
+        sinPartida.setHsCode(" ");
+
+        BulkResultDtoOut result = useCase.bulkCreateProducts(List.of(sinPartida, validRow()));
+
+        assertThat(result.getCreated()).isEqualTo(1);
+        assertThat(result.getErrors()).singleElement().asString().startsWith("Fila 1: ").contains("HSCode")
+                .contains("OFFER-1");
+        verify(catalogFillWriter, times(1)).write(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void sinPartidaEntraSiLaDaElPerfilDeLaCategoria() {
+        when(customsProfileService.resolve(CATEGORY_SLUG)).thenReturn(Optional
+                .of(CategoryCustomsProfileEntity.builder().categorySlug(CATEGORY_SLUG).hsCode("611241").build()));
+        BulkProductDtoIn sinPartida = validRow();
+        sinPartida.setHsCode(null);
+
+        assertThat(useCase.bulkCreateProducts(List.of(sinPartida)).getCreated()).isEqualTo(1);
+    }
+
+    @Test
+    void reimportarSinPartidaValeSiElProductoYaLaTiene() {
+        // En la carga manual lo ausente se conserva: rechazarla impediría reimportar un producto completo.
+        managed.setHsCode("910211");
+        when(productJpaRepository.findFirstByExternalId("OFFER-1")).thenReturn(Optional.of(managed));
+        BulkProductDtoIn sinPartida = validRow();
+        sinPartida.setHsCode(null);
+
+        assertThat(useCase.bulkCreateProducts(List.of(sinPartida)).getCreated()).isEqualTo(1);
+    }
+
+    @Test
+    void sinPesoEnElProductoNiEnTodasSusVariantesNoEntra() {
+        BulkProductDtoIn sinPeso = validRow();
+        sinPeso.setWeightGrams(0);
+
+        assertThat(useCase.bulkCreateProducts(List.of(sinPeso)).getErrors()).singleElement().asString()
+                .contains("UnitWeight");
+        assertThatThrownBy(() -> useCase.createProductManual(sinPeso)).isInstanceOf(BusinessException.class)
+                .hasMessageContaining("UnitWeight");
+    }
+
+    @Test
+    void losHuecosDePesoSeCompletanConElDelPropioProducto() {
+        ProductVariantEntity ligera = ProductVariantEntity.builder().sku("A").weightGrams(180).build();
+        ProductVariantEntity pesada = ProductVariantEntity.builder().sku("B").weightGrams(250).build();
+        ProductVariantEntity sinPeso = ProductVariantEntity.builder().sku("C").build();
+        managed.setVariants(new ArrayList<>(List.of(ligera, pesada, sinPeso)));
+        managed.setWeightGrams(null);
+
+        useCase.createProductManual(validRow());
+
+        assertThat(managed.getWeightGrams()).isEqualTo(180);
+        assertThat(sinPeso.getWeightGrams()).isEqualTo(250);
+        assertThat(pesada.getWeightGrams()).isEqualTo(250);
+    }
+
+    @Test
+    void elPaisDeOrigenAusenteEsChina() {
+        useCase.createProductManual(validRow());
+
+        assertThat(managed.getCountryOfOrigin()).isEqualTo("CN");
+    }
+
+    @Test
+    void unaVarianteCreadaEnElPanelHeredaElPesoDeSusHermanas() {
+        // El formulario del panel no pide el peso: sin esto la variante nacía sin él y no se podía declarar.
+        managed.setWeightGrams(180);
+        managed.setVariants(new ArrayList<>(List.of(ProductVariantEntity.builder().weightGrams(250).build())));
+        when(variantRepository.save(any(ProductVariantEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        AdminVariantUpsertDtoIn req = new AdminVariantUpsertDtoIn();
+        req.setSku("NUEVA");
+        req.setPrice(new BigDecimal("9"));
+
+        useCase.createVariant(PRODUCT_ID, req);
+
+        ArgumentCaptor<ProductVariantEntity> guardada = ArgumentCaptor.forClass(ProductVariantEntity.class);
+        verify(variantRepository).save(guardada.capture());
+        assertThat(guardada.getValue().getWeightGrams()).isEqualTo(250);
     }
 
     @Test

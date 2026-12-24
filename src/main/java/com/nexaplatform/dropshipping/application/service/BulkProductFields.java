@@ -29,6 +29,9 @@ import java.util.regex.Pattern;
  */
 public final class BulkProductFields {
 
+    /** El país de origen es obligatorio y siempre China: sin él, el producto abre su propia línea de aduana. */
+    private static final String ORIGEN_POR_DEFECTO = "CN";
+
     /** Lo que admite la columna de descripción corta. */
     public static final int MAX_SHORT_DESCRIPTION = 2000;
 
@@ -128,6 +131,8 @@ public final class BulkProductFields {
         }
         if (has(r.getCountryOfOrigin())) {
             p.setCountryOfOrigin(r.getCountryOfOrigin());
+        } else if (!has(p.getCountryOfOrigin())) {
+            p.setCountryOfOrigin(ORIGEN_POR_DEFECTO);
         }
         if (has(r.getHsCode())) {
             p.setHsCode(r.getHsCode());
@@ -283,6 +288,35 @@ public final class BulkProductFields {
                 }
             }
         }
+    }
+
+    /**
+     * Ningún producto ni variante se queda sin peso si la ficha lo trae en algún sitio (24-dic-2026).
+     *
+     * <p>El producto toma el de su variante más ligera, que es el «desde» de la ficha; la variante, el de la
+     * más pesada, para no cobrar de menos el envío. Un peso que ya está no se toca.
+     */
+    public static void completaPesos(ProductEntity p) {
+        for (ProductVariantEntity v : p.getVariants()) {
+            if (!esPositivo(v.getWeightGrams())) {
+                v.setWeightGrams(pesoDeReferencia(p));
+            }
+        }
+        if (!esPositivo(p.getWeightGrams())) {
+            p.setWeightGrams(p.getVariants().stream().map(ProductVariantEntity::getWeightGrams)
+                    .filter(BulkProductFields::esPositivo).min(Integer::compareTo).orElse(p.getPackageWeightGrams()));
+        }
+    }
+
+    /** El peso de la variante más pesada y, si ninguna lo tiene, el del producto; nulo si no hay ninguno. */
+    public static Integer pesoDeReferencia(ProductEntity p) {
+        return p.getVariants().stream().map(ProductVariantEntity::getWeightGrams).filter(BulkProductFields::esPositivo)
+                .max(Integer::compareTo)
+                .orElse(esPositivo(p.getWeightGrams()) ? p.getWeightGrams() : p.getPackageWeightGrams());
+    }
+
+    private static boolean esPositivo(Integer valor) {
+        return valor != null && valor > 0;
     }
 
     /**
