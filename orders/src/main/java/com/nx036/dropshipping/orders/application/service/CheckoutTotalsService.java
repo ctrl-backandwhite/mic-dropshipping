@@ -502,10 +502,6 @@ public class CheckoutTotalsService {
             ShippingOption chosen, int shippingBaseCents, List<ParcelSpec> quoted,
             List<CustomsDutyLinesService.Line> lines, Subsidy subsidy, ShippingCharge shipment,
             Function<List<ParcelSpec>, ShippingQuote> requote) {
-        if (!CustomsDutyLinesService.allUnitsAreSplit(lines)) {
-            // FALLA CERRADO: se recotizaría sin las unidades que no se reparten, y su porte lo pondría el comercio.
-            throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE);
-        }
         int cap = declaredCapOf(country);
         String carrier = chosen != null ? chosen.carrier() : null;
         // Con plan dividido el pedido lleva DOS canales: el reparto en bultos los pide por clase, no por uno solo.
@@ -539,7 +535,14 @@ public class CheckoutTotalsService {
                     split -> captured.register(split, SplitByDeclaredCap.applies(split, startingLimit, cap, 0, 0)));
             if (captured.allocation != null) {
                 maxValue = captured.allocation.maxValueCents();
-                List<ParcelSpec> specifications = captured.specs();
+                boolean allUnits = CustomsDutyLinesService.allUnitsAreSplit(lines);
+                if (!allUnits && maxValue > 0) {
+                    // FALLA CERRADO: los bultos no llevan todas las unidades y el porte de las que faltan lo pondría el
+                    // comercio.
+                    throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE);
+                }
+                // Sin dividir por valor, la primera cotización ya cuenta todas las unidades: se conserva.
+                List<ParcelSpec> specifications = allUnits ? captured.specs() : alreadyQuoted;
                 if (option != null && requote != null && !specifications.equals(alreadyQuoted)) {
                     ShippingQuote newOne = requote.apply(specifications);
                     ShippingOption other = optionOf(newOne, option, country, shipment, lines, discountCents);

@@ -267,13 +267,27 @@ class CheckoutTotalsWithCapTest {
     @Test
     void anOrderWithMoreUnitsThanCanBeSplitIsRejectedInsteadOfChargingLessFreight() {
         List<CustomsDutyLinesService.Line> lines = List.of(new CustomsDutyLinesService.Line(UUID.randomUUID(), "610910",
-                "Sticker", "CN", 10_001, 1, 5, 0, 0, 0, false, null));
+                "Sticker", "CN", 10_001, 100, 5, 0, 0, 0, false, null));
 
         org.assertj.core.api.Assertions
-                .assertThatThrownBy(() -> service.computeWithCap("ES", null, 10_001, 0, option(FREIGHT_PER_PARCEL),
+                .assertThatThrownBy(() -> service.computeWithCap("ES", null, 1_000_100, 0, option(FREIGHT_PER_PARCEL),
                         FREIGHT_PER_PARCEL, List.of(new ParcelSpec(1999, 0, 0, 0, false)), lines,
                         CheckoutTotalsService.Subsidy.NONE, null, parcels -> null))
                 .hasFieldOrPropertyWithValue("text", ErrorCode.SHIPPING_NOT_AVAILABLE);
+    }
+
+    @Test
+    void manyCheapUnitsKeepTheFirstQuoteThatAlreadyCountsAllOfThem() {
+        List<CustomsDutyLinesService.Line> lines = List.of(new CustomsDutyLinesService.Line(UUID.randomUUID(), "610910",
+                "Sticker", "CN", 10_001, 0, 1, 0, 0, 0, false, null));
+
+        CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 0, 0, option(FREIGHT_PER_PARCEL),
+                FREIGHT_PER_PARCEL, List.of(new ParcelSpec(1999, 0, 0, 0, false)), lines,
+                CheckoutTotalsService.Subsidy.NONE, null, parcels -> {
+                    throw new AssertionError("recotizar dejaría fuera las unidades que no se reparten");
+                });
+
+        assertThat(r.option().amountUsdCents()).isEqualTo(FREIGHT_PER_PARCEL);
     }
 
     @Test
