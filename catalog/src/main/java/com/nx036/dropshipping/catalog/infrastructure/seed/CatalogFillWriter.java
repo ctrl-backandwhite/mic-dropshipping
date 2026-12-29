@@ -118,7 +118,7 @@ public class CatalogFillWriter {
             enrich.accept(managed);
         }
 
-        // upsertProduct construye el slug con el título ZH, y de un título chino no salen letras latinas: aquí
+        // upsertProduct construye el slug con el título ZH, que en chino da siempre uno provisional: aquí
         // sí tenemos el título ES. Solo se rehace el provisional, nunca un slug ya válido (así la reimportación
         // de un producto existente no le cambia la URL).
         if (ProductSlug.esProvisional(managed.getSlug())) {

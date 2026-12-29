@@ -4,6 +4,11 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.33] — 2026-12-29
+
+- **La dirección de un producto nuevo sale siempre de su título en español.** Si el título chino llevaba cifras o letras latinas («2026», «V», «temu»),
+  la dirección se quedaba con ellas (`/catalog/2026-8ad05bc7`). Las direcciones que ya existen no cambian.
+
 ## [0.1.0-alpha.32] — 2026-12-29
 
 - **El arancel de la UE se enseña a su importe oficial, 5,00 € por partida**, en el checkout, el pedido, la factura y los avisos del
