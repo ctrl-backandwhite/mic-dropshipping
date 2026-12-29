@@ -133,6 +133,9 @@
         <!-- Va POR DELANTE del parent (4.1.4 trae 4.2.2, con 2 altas en la autenticación del cliente, 22-dic-2026).
              Retirar en cuanto el parent traiga esta o posterior. -->
         <kafka.version>4.4.0</kafka.version>
+        <!-- Dos fallos críticos de validación de certificados en 5.6.5 (SNYK 24872700 y 24872755). Quitar cuando
+             Spring Boot traiga 5.6.6 o posterior. -->
+        <httpclient5.version>5.6.6</httpclient5.version>
 
         <!-- Análisis de seguridad (perfil `security`, al final del fichero). -->
         <spotbugs.plugin.version>4.10.3.0</spotbugs.plugin.version>

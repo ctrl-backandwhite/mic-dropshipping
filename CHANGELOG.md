@@ -12,6 +12,7 @@ git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 - **El comprador paga lo mismo.** El arancel se cobra por partida y bulto y ese IVA va en cada unidad, así que el de los aranceles que no se
   cobran vuelve en el «descuento por tu compra».
 - Migración v222: `order_item.uncovered_duty_cents`. Los pedidos anteriores se siguen viendo como se cobraron.
+- `httpclient5` 5.6.6: corrige dos fallos críticos de validación de certificados publicados el 29-dic.
 
 ## [0.1.0-alpha.31] — 2026-12-28
 
