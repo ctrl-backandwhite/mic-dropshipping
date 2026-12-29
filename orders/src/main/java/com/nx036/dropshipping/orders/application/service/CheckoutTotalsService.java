@@ -502,6 +502,10 @@ public class CheckoutTotalsService {
             ShippingOption chosen, int shippingBaseCents, List<ParcelSpec> quoted,
             List<CustomsDutyLinesService.Line> lines, Subsidy subsidy, ShippingCharge shipment,
             Function<List<ParcelSpec>, ShippingQuote> requote) {
+        if (!CustomsDutyLinesService.allUnitsAreSplit(lines)) {
+            // FALLA CERRADO: se recotizaría sin las unidades que no se reparten, y su porte lo pondría el comercio.
+            throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE);
+        }
         int cap = declaredCapOf(country);
         String carrier = chosen != null ? chosen.carrier() : null;
         // Con plan dividido el pedido lleva DOS canales: el reparto en bultos los pide por clase, no por uno solo.

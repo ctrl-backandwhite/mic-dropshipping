@@ -6,11 +6,13 @@ import com.nx036.dropshipping.identity.domain.model.User;
 import com.nx036.dropshipping.identity.domain.repository.UserRepository;
 import com.nx036.dropshipping.messaging.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.messaging.domain.enums.ShipmentPhaseMessage;
+import com.nx036.dropshipping.orders.application.port.OrderCompanions;
 import com.nx036.dropshipping.orders.application.service.OrderEmailService;
 import com.nx036.dropshipping.orders.domain.model.Order;
 import com.nx036.dropshipping.orders.infrastructure.persistence.entity.OrderShipmentEntity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,12 +40,21 @@ public class ShipmentPhaseNotifier {
     private final OrderEmailService orderEmailService;
     private final NotificationUseCase notificationUseCase;
 
+    /** Con qué pedidos viaja uno. Sin ese servicio, cada pedido viaja solo. */
+    private OrderCompanions companions = OrderCompanions.NONE;
+
+    @Autowired(required = false)
+    void setCompanions(OrderCompanions companions) {
+        this.companions = companions;
+    }
+
     /**
      * @return {@code true} si este bulto acaba de reservar el aviso de esa fase y se ha intentado enviarlo
      */
     @Transactional
-    public boolean notifyBuyer(Order order, OrderShipmentEntity shipment, ShipmentPhase phase, int totalParcels,
+    public boolean notifyBuyer(Order requested, OrderShipmentEntity shipment, ShipmentPhase phase, int totalParcels,
             boolean taxesOnDelivery) {
+        Order order = named(requested);
         if (phase == null || !phase.notifiesBuyer() || order.getUserId() == null) {
             return false;
         }
@@ -90,7 +101,8 @@ public class ShipmentPhaseNotifier {
      * @return {@code true} si se acaba de reservar el aviso y se ha intentado enviarlo
      */
     @Transactional
-    public boolean notifyParcelDelivered(Order order, OrderShipmentEntity shipment, int totalParcels) {
+    public boolean notifyParcelDelivered(Order requested, OrderShipmentEntity shipment, int totalParcels) {
+        Order order = named(requested);
         if (totalParcels <= 1 || order.getUserId() == null) {
             return false;
         }
@@ -118,6 +130,12 @@ public class ShipmentPhaseNotifier {
                     order.getOrderNumber(), e.getMessage());
         }
         return true;
+    }
+
+    /** El pedido con el nombre del paquete: si lo comparte, un solo aviso nombra a todos. */
+    private Order named(Order order) {
+        OrderCompanions.Companions with = companions.of(order.getId());
+        return with.orderNumbers().isEmpty() ? order : order.withOrderNumber(with.nameWith(order.getOrderNumber()));
     }
 
     private static String shortLang(String locale) {

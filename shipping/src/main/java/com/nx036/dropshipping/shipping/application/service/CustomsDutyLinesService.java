@@ -67,6 +67,11 @@ public class CustomsDutyLinesService {
      */
     private static final int MAX_UNITS = 10_000;
 
+    /** ¿Caben todas las unidades en el reparto? Las que pasan del tope se cuentan aparte y no salen en sus bultos. */
+    public static boolean allUnitsAreSplit(List<Line> lines) {
+        return lines == null || lines.stream().mapToLong(l -> Math.max(1, l.quantity())).sum() <= MAX_UNITS;
+    }
+
     /**
      * De dónde sale el peso máximo por bulto: del canal y del país, no de un escalar.
      *

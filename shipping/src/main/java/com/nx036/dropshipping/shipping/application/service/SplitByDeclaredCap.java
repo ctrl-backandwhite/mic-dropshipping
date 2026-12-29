@@ -50,12 +50,19 @@ public final class SplitByDeclaredCap {
         if (capCents <= 0 || bins.size() > FulfillmentRouter.MAX_PARCELS_PER_ORDER) {
             return new Allocation(bins, limit);
         }
+        long goods = bins.stream().mapToLong(Bin::valueCents).sum();
+        long units = bins.stream().mapToLong(b -> b.units().size()).sum();
+        int rounds = 0;
         int fits = largestGoodsThatFit(bins, capCents, chargedFreightCents, chargedDutyCents);
         while (fits != NOTHING_TO_SPLIT) {
             // Primero el tope mismo: el porte y el arancel de un solo bulto grande se reparten entre los que salgan, y
             // reservarlos enteros para cada uno sacaba un bulto de más. Con un céntimo de límite cada artículo viaja solo:
             // es el reparto más fino y el bucle acaba ahí como mucho.
             limit = limit == 0 && largestGoods(bins) >= capCents ? capCents - 1 : Math.max(1, fits);
+            // Se comprueba ANTES de repartir: miles de unidades en miles de bultos solo gastarían tiempo.
+            if (Math.min(units, goods / limit) > FulfillmentRouter.MAX_PARCELS_PER_ORDER || ++rounds > MAX_ROUNDS) {
+                throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE);
+            }
             bins = split.withMaxValue(limit);
             if (bins.size() > FulfillmentRouter.MAX_PARCELS_PER_ORDER) {
                 // FALLA CERRADO: no se devuelve un reparto que el transportista rechazaría.
@@ -77,6 +84,8 @@ public final class SplitByDeclaredCap {
     }
 
     private static final int NOTHING_TO_SPLIT = -1;
+    /** Vueltas de sobra: 30.000 carritos simulados no pasaron de una decena. */
+    private static final int MAX_ROUNDS = 50;
 
     /**
      * Cuánta mercancía cabe en los bultos que llegan al tope, descontado lo que se les añade. Es siempre menos de la que

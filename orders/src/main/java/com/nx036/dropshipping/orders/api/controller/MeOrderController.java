@@ -7,6 +7,7 @@ import com.nx036.dropshipping.orders.api.dto.out.MeOrderPageDtoOut;
 import com.nx036.dropshipping.orders.api.dto.out.MeOrderRowDtoOut;
 import com.nx036.dropshipping.orders.api.mapper.AdminOrderMapper;
 import com.nx036.dropshipping.orders.api.mapper.MeOrderDtoMapper;
+import com.nx036.dropshipping.orders.application.port.OrderCompanions;
 import com.nx036.dropshipping.orders.application.port.SupplierPurchases;
 import com.nx036.dropshipping.orders.application.service.OrderChargeService;
 import com.nx036.dropshipping.orders.application.usecase.OrderUseCase;
@@ -17,6 +18,7 @@ import com.nx036.dropshipping.orders.domain.model.Order;
 import com.nx036.dropshipping.orders.infrastructure.persistence.entity.PaymentEntity;
 import com.nx036.dropshipping.orders.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -51,6 +53,13 @@ public class MeOrderController implements MeOrderApi {
     private final PaymentJpaRepositoryAdapter paymentRepository;
     private final SupplierPurchases supplierPurchases;
     private final OrderChargeService orderChargeService;
+    /** Con qué pedidos viaja uno. Sin ese servicio, cada pedido viaja solo. */
+    private OrderCompanions companions = OrderCompanions.NONE;
+
+    @Autowired(required = false)
+    void setCompanions(OrderCompanions companions) {
+        this.companions = companions;
+    }
 
     @Override
     public ResponseEntity<MeOrderDetailDtoOut> checkout(Authentication auth, MeCheckoutDtoIn req, String idem) {
@@ -164,7 +173,8 @@ public class MeOrderController implements MeOrderApi {
         return dto.toBuilder()
                 .paymentMethod(resolvePaymentMethod(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)))
                 .cancellable(cancelable).invoiceAvailable(invoiceAvailable)
-                .sourcingStage(supplierPurchases.buyerStageOf(orderId).orElse(null)).build();
+                .sourcingStage(supplierPurchases.buyerStageOf(orderId).orElse(null))
+                .travelsWith(companions.of(orderId).orderNumbers()).build();
     }
 
     /**

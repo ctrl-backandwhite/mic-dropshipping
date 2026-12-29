@@ -14,8 +14,11 @@ import com.nx036.dropshipping.customs.application.service.CustomsValuationServic
 import com.nx036.dropshipping.customs.application.service.DeclarationLine;
 import com.nx036.dropshipping.customs.application.service.DutyParcel;
 import com.nx036.dropshipping.customs.domain.enums.TaxMode;
+import com.nx036.dropshipping.fulfillment.application.port.ParcelPlanner;
 import com.nx036.dropshipping.fulfillment.application.service.ShipmentChannel;
 import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentMessage;
+import com.nx036.dropshipping.fulfillment.domain.enums.PackServiceType;
+import com.nx036.dropshipping.fulfillment.domain.enums.SplitReason;
 import com.nx036.dropshipping.identity.domain.model.StreetAddress;
 import com.nx036.dropshipping.orders.application.service.OrderDeclaration;
 import com.nx036.dropshipping.orders.domain.enums.OrderMessage;
@@ -107,7 +110,7 @@ import java.util.stream.Collectors;
 // decide de verdad qué transportista lleva cada pedido es FulfillmentRouter, que los recibe en lista.
 @Primary
 @RequiredArgsConstructor
-public class YunExpressFulfillmentService implements FulfillmentProvider {
+public class YunExpressFulfillmentService implements FulfillmentProvider, ParcelPlanner {
 
     /**
      * Cómo se llama este transportista dentro de la plataforma. Es lo que se guarda en el pedido al cobrar
@@ -923,6 +926,70 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         if (!missing.isEmpty()) {
             log.error("YunExpress: NO se podrá emitir ninguna guía porque falta {}", String.join(", ", missing));
         }
+    }
+
+    /**
+     * El plan de envío del pedido, o vacío si hoy NO podría salir: falta un dato de aduana, el canal no admite la
+     * mercancía o no hay tarifa guardada. Usa el mismo reparto, la misma revalidación y la misma declaración que
+     * {@link #createShipments(Order)}: lo que aquí cabe en un bulto se emite en un bulto.
+     */
+    @Override
+    public Optional<ParcelPlan> planOf(Order order) {
+        try {
+            shipmentChannel.requireChannel(order, NAME);
+            requireCompleteCustoms(order);
+            List<ParcelSplitter.Bin> bins = splitOrder(order);
+            List<OrderDeclaredValue.Parcel> values = declaration.declaredValue(order, bins, parcelRates(order, bins),
+                    declaredValueRule(order).chargesOnDeclared());
+            int weight = 0;
+            int billable = 0;
+            int largestValue = 0;
+            int cost = customsValuation.perLineDutyUsdCents(order.getShippingCountry(), dutyParcelsOf(order));
+            for (int i = 0; i < bins.size(); i++) {
+                ParcelSplitter.Bin bin = bins.get(i);
+                String channel = channelFor(order, bin);
+                shipmentChannel.require(order, NAME, bin, channel);
+                Optional<Integer> rate = storedRateOptions(order.getShippingCountry(), bin.spec()).stream()
+                        .filter(o -> o.code().equalsIgnoreCase(channel)).map(ShippingOption::amountUsdCents)
+                        .findFirst();
+                if (rate.isEmpty()) {
+                    return Optional.empty();
+                }
+                cost = Math.addExact(cost, rate.get());
+                weight += bin.spec().weightGrams();
+                billable += chargeableWeightGrams(bin.spec(), channel, order.getShippingCountry());
+                largestValue = Math.max(largestValue, Math.toIntExact(values.get(i).valueCents()));
+            }
+            return Optional.of(new ParcelPlan(bins.size(), weight, billable, largestValue, cost));
+        } catch (FulfillmentFailure e) {
+            log.debug("YunExpress: el pedido {} no se puede planificar: {}", order.getOrderNumber(), e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public int warehouseCents(int incomingParcels) {
+        BigDecimal cny = BigDecimal.valueOf(PackServiceType.forIncomingParcels(incomingParcels).priceCnyCents(), 2);
+        return currencyRateService.toUsd(cny, "CNY").movePointRight(2).setScale(0, RoundingMode.HALF_UP)
+                .intValueExact();
+    }
+
+    @Override
+    public Optional<SplitReason> splitReasonOf(Order order) {
+        if (ShippingPlan.de(order.getShippingGroups()) != null) {
+            return Optional.of(SplitReason.BUYER_CHOICE);
+        }
+        List<ParcelSplitter.Unit> units = declaration.unitsOf(order);
+        if (units.isEmpty() || splitOrder(order).size() <= 1) {
+            return Optional.empty();
+        }
+        ParcelSplitter.Limits limits = splitLimits(limitChannelOf(order), order.getShippingCountry());
+        if (limits.maxWeightGrams() > 0 && ParcelSplitter.billableWeight(units, List.of(),
+                limits.volumetricDivisor()) > limits.maxWeightGrams()) {
+            return Optional.of(SplitReason.WEIGHT);
+        }
+        boolean tooManyUnits = limits.maxUnitsPerParcel() > 0 && units.size() > limits.maxUnitsPerParcel();
+        return Optional.of(tooManyUnits ? SplitReason.UNITS : SplitReason.VALUE);
     }
 
     /** Reparte el pedido en bultos según los límites configurados del canal. */

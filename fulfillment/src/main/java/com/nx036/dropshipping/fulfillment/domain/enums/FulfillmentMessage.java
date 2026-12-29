@@ -522,7 +522,32 @@ public enum FulfillmentMessage implements MessageCode {
             "Internationaal sorteercentrum"),
     SIMULATED_LOCAL_HUB("Centro de distribución local", "Local distribution centre", "Centro de distribuição local",
             "当地配送中心", "Centre de distribution local", "Örtliches Verteilzentrum", "Centro di distribuzione locale",
-            "Lokaal distributiecentrum");
+            "Lokaal distributiecentrum"),
+    JOINT_DISSOLVED_TITLE("Unos pedidos juntados saldrán por separado", "Combined orders will ship separately",
+            "Encomendas juntas vão sair em separado", "已合并的订单将分开发货", "Des commandes regroupées partiront séparément",
+            "Zusammengelegte Bestellungen gehen getrennt raus", "Alcuni ordini uniti partiranno separati",
+            "Samengevoegde bestellingen worden apart verzonden"),
+    JOINT_ORDER_GONE("{0}: uno se ha cancelado o ya tiene guía. Los demás salen por su cuenta.",
+            "{0}: one has been cancelled or already has a waybill. The others ship on their own.",
+            "{0}: uma foi cancelada ou já tem guia. As outras saem por conta própria.", "{0}：其中一个订单已取消或已有运单，其余订单单独发货。",
+            "{0} : l'une a été annulée ou a déjà un bordereau. Les autres partent seules.",
+            "{0}: Eine wurde storniert oder hat schon einen Frachtbrief. Die übrigen gehen einzeln raus.",
+            "{0}: uno è stato annullato o ha già una lettera di vettura. Gli altri partono da soli.",
+            "{0}: er is er een geannuleerd of die heeft al een vrachtbrief. De andere gaan apart op weg."),
+    JOINT_DEADLINE("{0}: ha pasado el plazo de espera y falta mercancía por salir hacia el almacén.",
+            "{0}: the waiting time is over and some goods have not left for the warehouse yet.",
+            "{0}: o prazo de espera terminou e falta mercadoria por sair para o armazém.", "{0}：等待期限已过，仍有货物未发往仓库。",
+            "{0} : le délai d'attente est écoulé et de la marchandise n'est pas encore partie vers l'entrepôt.",
+            "{0}: Die Wartezeit ist um, und ein Teil der Ware ist noch nicht zum Lager unterwegs.",
+            "{0}: il tempo di attesa è scaduto e parte della merce non è ancora partita per il magazzino.",
+            "{0}: de wachttijd is voorbij en een deel van de goederen is nog niet onderweg naar het magazijn."),
+    JOINT_DOES_NOT_FIT("{0}: al ir a emitir la guía ya no cabían en un solo paquete admisible.",
+            "{0}: when the waybill was about to be issued they no longer fitted in one acceptable parcel.",
+            "{0}: ao emitir a guia já não cabiam num só pacote admissível.", "{0}：开具运单时已无法装入一个符合要求的包裹。",
+            "{0} : au moment d'émettre le bordereau, elles ne tenaient plus dans un seul colis accepté.",
+            "{0}: Beim Ausstellen des Frachtbriefs passten sie nicht mehr in ein zulässiges Paket.",
+            "{0}: al momento di emettere la lettera di vettura non stavano più in un solo pacco ammesso.",
+            "{0}: bij het uitgeven van de vrachtbrief pasten ze niet meer in één toegestaan pakket.");
 
     private final LocalizedText text;
 

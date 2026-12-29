@@ -82,4 +82,6 @@ public class MeOrderDetailDtoOut {
      * {@code TO_WAREHOUSE}, {@code AT_WAREHOUSE}. Es la compra MÁS atrasada del pedido.
      */
     String sourcingStage;
+    /** Números de los otros pedidos que viajan en el mismo paquete; vacío si va solo. */
+    List<String> travelsWith;
 }

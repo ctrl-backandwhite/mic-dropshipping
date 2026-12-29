@@ -5,6 +5,7 @@ import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.fulfillment.application.port.JointShipments;
 import com.nx036.dropshipping.fulfillment.application.service.PackOrderExportService.PackOrderRow;
 import com.nx036.dropshipping.fulfillment.application.service.PackOrderExportService.ReadyGroup;
 import com.nx036.dropshipping.fulfillment.application.service.PackOrderExportService.ReadyOrder;
@@ -28,6 +29,7 @@ import com.nx036.dropshipping.orders.domain.model.Order;
 import com.nx036.dropshipping.orders.domain.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -46,6 +48,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -115,6 +118,25 @@ public class YunfulfillmentPackOrderService {
     /** Días pendiente a partir de los cuales el panel lo marca y el correo diario lo menciona. */
     @Value("${nexadrop.yunfulfillment.pending-alert-days:3}")
     private int pendingAlertDays;
+
+    /** Los pedidos que comparten paquete. Sin ese servicio, cada pedido viaja solo. */
+    private JointShipments jointShipments = JointShipments.NONE;
+
+    @Autowired(required = false)
+    void setJointShipments(JointShipments jointShipments) {
+        this.jointShipments = jointShipments;
+    }
+
+    /** El pedido a cuyo nombre está el registro: el principal del paquete, o él mismo. */
+    private UUID ownerOf(UUID orderId) {
+        return jointShipments.hostOf(orderId).orElse(orderId);
+    }
+
+    /** Las compras de todo lo que sale en ese paquete. */
+    private List<SupplierPurchaseEntity> purchasesOf(UUID orderId) {
+        return jointShipments.sharingParcelWith(orderId).stream().flatMap(id -> purchaseService.forOrder(id).stream())
+                .toList();
+    }
 
     public boolean isEnabled() {
         return enabled;
@@ -204,7 +226,8 @@ public class YunfulfillmentPackOrderService {
         // La guía del transportista se fuerza cuando salió el ÚLTIMO grupo: con uno solo fuera, el pedido
         // aún tiene bultos en el almacén y marcarlo en camino sería avisar de una salida que no ha ocurrido.
         if (departed && allGroupsDispatched(reg)) {
-            forceOrderWaybill(reg.getOrderId());
+            // El principal primero: es quien pregunta al transportista, y los demás copian lo que él sabe.
+            jointShipments.sharingParcelWith(reg.getOrderId()).forEach(this::forceOrderWaybill);
         }
     }
 
@@ -222,7 +245,7 @@ public class YunfulfillmentPackOrderService {
 
     /** Las compras del pedido cuyo seguimiento nacional el almacén ya recibió pasan a «en el almacén». */
     private void markArrivals(UUID orderId, Map<String, Instant> arrivals) {
-        for (SupplierPurchaseEntity p : purchaseService.forOrder(orderId)) {
+        for (SupplierPurchaseEntity p : purchasesOf(orderId)) {
             String domestic = p.getDomesticTracking() == null ? null : p.getDomesticTracking().trim();
             if (domestic != null && arrivals.get(domestic) != null && onTheWay(p)) {
                 purchaseService.markReceived(p.getId());
@@ -236,7 +259,7 @@ public class YunfulfillmentPackOrderService {
      */
     private void markRepacked(PackOrderRegistrationEntity reg, WarehouseOrderStatus status) {
         Set<String> ofGroup = domesticOf(reg);
-        for (SupplierPurchaseEntity p : purchaseService.forOrder(reg.getOrderId())) {
+        for (SupplierPurchaseEntity p : purchasesOf(reg.getOrderId())) {
             if (p.getStatus() == SupplierPurchaseStatus.CANCELLED || p.getStatus() == SupplierPurchaseStatus.PACKED) {
                 continue;
             }
@@ -399,8 +422,9 @@ public class YunfulfillmentPackOrderService {
      *
      * @return el registro más urgente del pedido tras el envío (el de un grupo con fallo antes que uno bueno)
      */
-    public PackOrderRegistrationEntity send(UUID orderId) {
+    public PackOrderRegistrationEntity send(UUID requestedOrderId) {
         requireEnabled();
+        UUID orderId = ownerOf(requestedOrderId);
         List<PackOrderRegistrationEntity> groups = repository.findByOrderIdOrderByDispatchGroupAsc(orderId);
         PackOrderRegistrationEntity representative = representative(groups)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PACK_ORDER_NOT_PENDING)
@@ -417,7 +441,7 @@ public class YunfulfillmentPackOrderService {
                         .because("El pedido está cancelado: bórralo para que se vuelva a detectar");
             }
         }
-        List<SupplierPurchaseEntity> purchases = purchaseService.forOrder(orderId);
+        List<SupplierPurchaseEntity> purchases = purchasesOf(orderId);
         for (PackOrderRegistrationEntity reg : toSend) {
             // Subido a mano por .xls (o con orden ya anotada): enviarlo registraría el mismo YT dos veces.
             Set<String> ofGroup = domesticOf(reg);
@@ -452,7 +476,8 @@ public class YunfulfillmentPackOrderService {
      * PENDING o FAILED se descartan solo aquí; DRAFT o REGISTERED se anulan también en el almacén y, si este
      * lo rechaza, ese grupo no cambia (y los siguientes tampoco se tocan). Un grupo ya cancelado se salta.
      */
-    public PackOrderRegistrationEntity cancel(UUID orderId, String reason) {
+    public PackOrderRegistrationEntity cancel(UUID requestedOrderId, String reason) {
+        UUID orderId = ownerOf(requestedOrderId);
         String clean = reason == null ? "" : reason.trim();
         if (clean.length() < REASON_MIN || clean.length() > REASON_MAX) {
             throw new BusinessException(FulfillmentErrorCode.CANCEL_REASON_LENGTH, REASON_MIN, REASON_MAX);
@@ -501,7 +526,8 @@ public class YunfulfillmentPackOrderService {
             throw new BusinessException(ErrorCode.PACK_ORDER_CANCEL_REJECTED).because(outcome.reason());
         }
         if (reg.getStatus() == PackOrderRegistrationStatus.REGISTERED) {
-            purchaseService.clearRegistrationByApi(reg.getOrderId(), domesticOf(reg));
+            jointShipments.sharingParcelWith(reg.getOrderId())
+                    .forEach(id -> purchaseService.clearRegistrationByApi(id, domesticOf(reg)));
         }
     }
 
@@ -509,7 +535,8 @@ public class YunfulfillmentPackOrderService {
      * Borra los registros CANCELADOS de un pedido para que el cron vuelva a detectar sus grupos como
      * pendientes. Los grupos que no están cancelados no se tocan.
      */
-    public void reset(UUID orderId) {
+    public void reset(UUID requestedOrderId) {
+        UUID orderId = ownerOf(requestedOrderId);
         List<PackOrderRegistrationEntity> groups = repository.findByOrderIdOrderByDispatchGroupAsc(orderId);
         if (groups.isEmpty()) {
             throw new NotFoundException(FulfillmentErrorCode.PACK_ORDER_NOT_FOUND);
@@ -527,7 +554,7 @@ public class YunfulfillmentPackOrderService {
 
     /** El registro más urgente del pedido (el de un grupo con fallo antes que el de uno ya enviado). */
     public Optional<PackOrderRegistrationEntity> find(UUID orderId) {
-        return representative(repository.findByOrderIdOrderByDispatchGroupAsc(orderId));
+        return representative(repository.findByOrderIdOrderByDispatchGroupAsc(ownerOf(orderId)));
     }
 
     /** Los registros de varios pedidos de una vez, para pintar una página sin una consulta por fila. */
@@ -537,10 +564,13 @@ public class YunfulfillmentPackOrderService {
             return out;
         }
         Map<UUID, List<PackOrderRegistrationEntity>> byOrder = new LinkedHashMap<>();
-        for (PackOrderRegistrationEntity r : repository.findByOrderIdIn(orderIds)) {
+        Map<UUID, UUID> owners = new LinkedHashMap<>();
+        orderIds.forEach(id -> owners.put(id, ownerOf(id)));
+        for (PackOrderRegistrationEntity r : repository.findByOrderIdIn(new LinkedHashSet<>(owners.values()))) {
             byOrder.computeIfAbsent(r.getOrderId(), k -> new ArrayList<>()).add(r);
         }
-        byOrder.forEach((id, groups) -> representative(groups).ifPresent(r -> out.put(id, r)));
+        owners.forEach(
+                (id, owner) -> representative(byOrder.getOrDefault(owner, List.of())).ifPresent(r -> out.put(id, r)));
         return out;
     }
 
@@ -710,8 +740,8 @@ public class YunfulfillmentPackOrderService {
         PackOrderRegistrationEntity saved = repository.save(reg);
         if (!saved.isDraft()) {
             // Solo lo enviado a revisión cuenta como orden dada de alta; un borrador sigue pendiente.
-            purchaseService.markRegisteredByApi(saved.getOrderId(), domesticOf(saved), orderCode,
-                    saved.getServiceType());
+            jointShipments.sharingParcelWith(saved.getOrderId()).forEach(id -> purchaseService.markRegisteredByApi(id,
+                    domesticOf(saved), orderCode, saved.getServiceType()));
         }
         log.info("Yunfulfillment: pedido {} registrado como {} ({}{})", saved.getOrderId(), orderCode,
                 saved.getServiceType(), saved.isDraft() ? ", borrador" : "");
@@ -790,7 +820,7 @@ public class YunfulfillmentPackOrderService {
         if (!reasons.isEmpty()) {
             return reasons;
         }
-        List<SupplierPurchaseEntity> purchases = purchaseService.forOrder(orderId);
+        List<SupplierPurchaseEntity> purchases = purchasesOf(orderId);
         return List.of(purchases.isEmpty()
                 ? FulfillmentMessage.ORDER_WITHOUT_PURCHASES.of(LocaleHolder.get())
                 : FulfillmentMessage.NOTHING_LEFT_TO_REGISTER.of(LocaleHolder.get()));

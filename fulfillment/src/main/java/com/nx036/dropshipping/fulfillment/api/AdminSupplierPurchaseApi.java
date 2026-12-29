@@ -1,10 +1,12 @@
 package com.nx036.dropshipping.fulfillment.api;
 
 import com.nx036.dropshipping.common.api.dto.PageResponse;
+import com.nx036.dropshipping.fulfillment.api.dto.in.AdminJointShipmentDtoIn;
 import com.nx036.dropshipping.fulfillment.api.dto.in.AdminPackOrderCancelDtoIn;
 import com.nx036.dropshipping.fulfillment.api.dto.in.AdminPurchaseBoughtDtoIn;
 import com.nx036.dropshipping.fulfillment.api.dto.in.AdminPurchasePackedDtoIn;
 import com.nx036.dropshipping.fulfillment.api.dto.in.AdminPurchaseShippedDtoIn;
+import com.nx036.dropshipping.fulfillment.api.dto.out.AdminJointShipmentsDtoOut;
 import com.nx036.dropshipping.fulfillment.api.dto.out.AdminSupplierPurchaseDtoOut;
 import com.nx036.dropshipping.fulfillment.api.dto.out.PackOrderRegistrationDtoOut;
 import io.swagger.v3.oas.annotations.Operation;
@@ -140,4 +142,22 @@ public interface AdminSupplierPurchaseApi {
     @ApiResponse(responseCode = "204", description = "Registro borrado")
     @DeleteMapping("/order/{orderId}/pack-order")
     ResponseEntity<Void> resetPackOrder(@PathVariable UUID orderId);
+
+    @Operation(summary = "Paquetes compartidos y partidos de los compradores de esos pedidos: qué se puede juntar y "
+            + "cuánto se ahorra, qué está ya junto y qué pedido saldrá en más de un paquete, con el motivo")
+    @ApiResponse(responseCode = "200", description = "Propuestas, uniones y pedidos partidos")
+    @GetMapping("/joint-shipments")
+    ResponseEntity<AdminJointShipmentsDtoOut> jointShipments(@RequestParam List<UUID> orderIds);
+
+    @Operation(summary = "Juntar esos pedidos en un solo paquete")
+    @ApiResponse(responseCode = "200", description = "Pedidos juntados")
+    @ApiResponse(responseCode = "409", description = "JOINT_NOT_POSSIBLE: alguno cambió o ya no caben juntos")
+    @PostMapping("/joint-shipments/join")
+    ResponseEntity<AdminJointShipmentsDtoOut.Group> joinShipments(@Valid @RequestBody AdminJointShipmentDtoIn body);
+
+    @Operation(summary = "Enviar esos pedidos por separado (deshace la unión si la había) y no volver a proponerlos")
+    @ApiResponse(responseCode = "204", description = "Irán por separado")
+    @ApiResponse(responseCode = "409", description = "JOINT_ALREADY_ISSUED: la guía común ya existe")
+    @PostMapping("/joint-shipments/separate")
+    ResponseEntity<Void> separateShipments(@Valid @RequestBody AdminJointShipmentDtoIn body);
 }

@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.fulfillment.application.service;
 
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.fulfillment.application.port.JointShipments;
 import com.nx036.dropshipping.fulfillment.application.service.DispatchGroups.Group;
 import com.nx036.dropshipping.fulfillment.application.service.DispatchGroups.Parcel;
 import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentMessage;
@@ -27,6 +28,7 @@ import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -96,6 +98,14 @@ public class PackOrderExportService {
     private final PackOrderRegistrationRepository registrationRepository;
     private final OrderShipmentRepository shipmentRepository;
     private final OrderShipmentItemRepository shipmentItemRepository;
+
+    /** Los pedidos que comparten paquete. Sin ese servicio, cada pedido viaja solo. */
+    private JointShipments jointShipments = JointShipments.NONE;
+
+    @Autowired(required = false)
+    void setJointShipments(JointShipments jointShipments) {
+        this.jointShipments = jointShipments;
+    }
 
     /** Una fila del fichero: exactamente lo que el OMS espera en cada columna. */
     public record PackOrderRow(PackServiceType service, String warehouse, List<String> domesticNumbers,
@@ -188,8 +198,12 @@ public class PackOrderExportService {
 
     private Readiness evaluate(boolean skipBlockedByRegistration) {
         Map<UUID, List<SupplierPurchaseEntity>> byOrder = new LinkedHashMap<>();
+        Map<UUID, UUID> owners = new HashMap<>();
         for (SupplierPurchaseEntity p : supplierPurchaseService.exportQueue()) {
-            byOrder.computeIfAbsent(p.getOrderId(), k -> new ArrayList<>()).add(p);
+            // Los pedidos que comparten paquete son UN pedido de almacén, a nombre del principal: todos sus paquetes
+            // de entrada salen en la misma guía.
+            UUID owner = owners.computeIfAbsent(p.getOrderId(), id -> jointShipments.hostOf(id).orElse(id));
+            byOrder.computeIfAbsent(owner, k -> new ArrayList<>()).add(p);
         }
         Map<GroupKey, PackOrderRegistrationEntity> registrations = new HashMap<>();
         for (PackOrderRegistrationEntity r : registrationRepository.findByOrderIdIn(byOrder.keySet())) {

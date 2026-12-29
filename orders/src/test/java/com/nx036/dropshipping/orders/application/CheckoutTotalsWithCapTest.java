@@ -265,6 +265,18 @@ class CheckoutTotalsWithCapTest {
     }
 
     @Test
+    void anOrderWithMoreUnitsThanCanBeSplitIsRejectedInsteadOfChargingLessFreight() {
+        List<CustomsDutyLinesService.Line> lines = List.of(new CustomsDutyLinesService.Line(UUID.randomUUID(), "610910",
+                "Sticker", "CN", 10_001, 1, 5, 0, 0, 0, false, null));
+
+        org.assertj.core.api.Assertions
+                .assertThatThrownBy(() -> service.computeWithCap("ES", null, 10_001, 0, option(FREIGHT_PER_PARCEL),
+                        FREIGHT_PER_PARCEL, List.of(new ParcelSpec(1999, 0, 0, 0, false)), lines,
+                        CheckoutTotalsService.Subsidy.NONE, null, parcels -> null))
+                .hasFieldOrPropertyWithValue("text", ErrorCode.SHIPPING_NOT_AVAILABLE);
+    }
+
+    @Test
     void oneArticleThatReachesTheCapWithItsFreightIsNotSoldWhereTheOrderIsSplit() {
         List<CustomsDutyLinesService.Line> lines = List.of(line("610910", "Coat", 14_500));
         when(customs.splitsOverThreshold("ES")).thenReturn(true);

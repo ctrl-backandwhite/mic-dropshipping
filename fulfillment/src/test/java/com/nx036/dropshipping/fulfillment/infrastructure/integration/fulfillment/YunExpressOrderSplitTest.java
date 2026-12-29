@@ -3,10 +3,13 @@ package com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillmen
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.fulfillment.domain.enums.SplitReason;
 import com.nx036.dropshipping.orders.application.service.OrderDeclaration;
 import com.nx036.dropshipping.orders.domain.model.Order;
 import com.nx036.dropshipping.orders.domain.model.OrderItem;
 import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
+import com.nx036.dropshipping.shipping.domain.enums.ParcelClass;
+import com.nx036.dropshipping.shipping.domain.model.OrderShippingGroup;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -181,5 +184,37 @@ class YunExpressOrderSplitTest {
         UUID light = productWeighing(100);
 
         assertThat(bins(service(2000, 100_000, 100), order(line(heavy, 1, 100), line(light, 1, 100)))).hasSize(2);
+    }
+
+    // ---------------------------------------------------------------- un pedido, un paquete
+
+    /** Vaquero, zapatos y anillo de tres proveedores: lo que se pide junto llega junto (titular, 29-dic-2026). */
+    @Test
+    void jeansShoesAndARingFromThreeSuppliersTravelInOneParcel() {
+        UUID jeans = productWeighing(560);
+        UUID shoes = productWeighing(720);
+        UUID ring = productWeighing(15);
+        Order o = order(line(jeans, 1, 2500), line(shoes, 1, 3000), line(ring, 1, 400));
+        YunExpressFulfillmentService s = service(2000, 15_000, 100);
+
+        assertThat(s.splitOrderBins(o).bins()).singleElement()
+                .satisfies(bin -> assertThat(bin.spec().weightGrams()).isEqualTo(1295));
+        assertThat(s.splitReasonOf(o)).isEmpty();
+    }
+
+    @Test
+    void theReasonForSplittingAnOrderIsGiven() {
+        Order heavy = order(line(productWeighing(800), 3, 100));
+        Order expensive = order(line(productWeighing(10), 3, 1000));
+        Order many = order(line(productWeighing(10), 5, 10));
+        Order chosen = order(line(productWeighing(10), 1, 10));
+        chosen.setShippingGroups(
+                List.of(new OrderShippingGroup(ParcelClass.GENERAL, "YUNEXPRESS", "FZZXR", "Ropa", 500),
+                        new OrderShippingGroup(ParcelClass.BATERIA, "YUNEXPRESS", "THPHR", "Bateria", 700)));
+
+        assertThat(service(2000, 100_000, 100).splitReasonOf(heavy)).contains(SplitReason.WEIGHT);
+        assertThat(service(100_000, 2400, 100).splitReasonOf(expensive)).contains(SplitReason.VALUE);
+        assertThat(service(100_000, 100_000, 2).splitReasonOf(many)).contains(SplitReason.UNITS);
+        assertThat(service(100_000, 100_000, 100).splitReasonOf(chosen)).contains(SplitReason.BUYER_CHOICE);
     }
 }

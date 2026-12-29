@@ -1,14 +1,21 @@
 package com.nx036.dropshipping.fulfillment.api.controller;
 
 import com.nx036.dropshipping.common.api.dto.PageResponse;
+import com.nx036.dropshipping.common.api.exception.BaseException;
+import com.nx036.dropshipping.common.api.exception.BusinessException;
+import com.nx036.dropshipping.common.api.exception.ConflictException;
+import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.fulfillment.api.AdminSupplierPurchaseApi;
+import com.nx036.dropshipping.fulfillment.api.dto.in.AdminJointShipmentDtoIn;
 import com.nx036.dropshipping.fulfillment.api.dto.in.AdminPackOrderCancelDtoIn;
 import com.nx036.dropshipping.fulfillment.api.dto.in.AdminPurchaseBoughtDtoIn;
 import com.nx036.dropshipping.fulfillment.api.dto.in.AdminPurchasePackedDtoIn;
 import com.nx036.dropshipping.fulfillment.api.dto.in.AdminPurchaseShippedDtoIn;
+import com.nx036.dropshipping.fulfillment.api.dto.out.AdminJointShipmentsDtoOut;
 import com.nx036.dropshipping.fulfillment.api.dto.out.AdminSupplierPurchaseDtoOut;
 import com.nx036.dropshipping.fulfillment.api.dto.out.PackOrderRegistrationDtoOut;
+import com.nx036.dropshipping.fulfillment.application.service.JointShipmentService;
 import com.nx036.dropshipping.fulfillment.application.service.PackOrderExportService;
 import com.nx036.dropshipping.fulfillment.application.service.PackOrderExportService.PackOrderPlan;
 import com.nx036.dropshipping.fulfillment.application.service.PurchaseEconomics;
@@ -16,17 +23,22 @@ import com.nx036.dropshipping.fulfillment.application.service.SupplierPurchaseSe
 import com.nx036.dropshipping.fulfillment.application.service.SupplierPurchaseService.Buyer;
 import com.nx036.dropshipping.fulfillment.application.service.SupplierPurchaseService.PurchaseView;
 import com.nx036.dropshipping.fulfillment.application.service.YunfulfillmentPackOrderService;
+import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentErrorCode;
 import com.nx036.dropshipping.fulfillment.domain.enums.PackOrderRegistrationStatus;
 import com.nx036.dropshipping.fulfillment.domain.enums.PackServiceType;
 import com.nx036.dropshipping.fulfillment.domain.enums.PackWarehouse;
 import com.nx036.dropshipping.fulfillment.domain.enums.SupplierPurchaseStatus;
+import com.nx036.dropshipping.fulfillment.domain.model.JointShipment;
+import com.nx036.dropshipping.fulfillment.domain.model.JointShipmentRefused;
 import com.nx036.dropshipping.fulfillment.infrastructure.persistence.entity.PackOrderRegistrationEntity;
 import com.nx036.dropshipping.fulfillment.infrastructure.persistence.entity.SupplierPurchaseEntity;
 import com.nx036.dropshipping.orders.application.usecase.OrderUseCase;
+import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import com.nx036.dropshipping.orders.domain.model.Order;
 import com.nx036.dropshipping.orders.domain.model.OrderItem;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpHeaders;
@@ -63,12 +75,21 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
 
     /** Los importes se compran y se pagan en yuanes; la comparación se enseña en su moneda. */
     private static final String CNY = "CNY";
+    private static final String EUR = "EUR";
+    /** Como mucho, los pedidos de una página del tablero. */
+    private static final int MAX_ORDERS = 200;
 
     private final SupplierPurchaseService purchaseService;
     private final PackOrderExportService packOrderExportService;
     private final CurrencyRateService currencyRateService;
     private final OrderUseCase orderUseCase;
     private final YunfulfillmentPackOrderService packOrderRegistrationService;
+    private JointShipmentService jointShipmentService;
+
+    @Autowired
+    void setJointShipmentService(JointShipmentService jointShipmentService) {
+        this.jointShipmentService = jointShipmentService;
+    }
 
     /** Código de cliente en Yunfulfillment: va en el destinatario y pegado al final de la dirección. */
     @Value("${nexadrop.fulfillment.customer-code:CNHC459832}")
@@ -287,6 +308,76 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
     public ResponseEntity<Void> resetPackOrder(UUID orderId) {
         packOrderRegistrationService.reset(orderId);
         return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<AdminJointShipmentsDtoOut> jointShipments(List<UUID> orderIds) {
+        JointShipmentService.Overview o = jointShipmentService.overviewOf(orderIds.stream().limit(MAX_ORDERS).toList());
+        return ResponseEntity.ok(AdminJointShipmentsDtoOut.builder().enabled(jointShipmentService.isEnabled())
+                .proposals(o.proposals().stream().map(this::toGroup).toList())
+                .joined(o.joined().stream().map(this::toGroup).toList())
+                .splits(o.splits().stream()
+                        .map(s -> AdminJointShipmentsDtoOut.Split.builder().orderId(s.order().getId())
+                                .orderNumber(s.order().getOrderNumber()).reason(s.reason().name()).build())
+                        .toList())
+                .build());
+    }
+
+    @Override
+    public ResponseEntity<AdminJointShipmentsDtoOut.Group> joinShipments(AdminJointShipmentDtoIn body) {
+        try {
+            return ResponseEntity.ok(toGroup(jointShipmentService.join(body.getOrderIds())));
+        } catch (JointShipmentRefused refused) {
+            throw toApi(refused);
+        }
+    }
+
+    @Override
+    public ResponseEntity<Void> separateShipments(AdminJointShipmentDtoIn body) {
+        try {
+            jointShipmentService.separate(body.getOrderIds());
+        } catch (JointShipmentRefused refused) {
+            throw toApi(refused);
+        }
+        return ResponseEntity.noContent().build();
+    }
+
+    private static BaseException toApi(JointShipmentRefused refused) {
+        return switch (refused.getReason()) {
+            case DISABLED -> new BusinessException(FulfillmentErrorCode.JOINT_DISABLED);
+            case NOT_POSSIBLE -> new ConflictException(FulfillmentErrorCode.JOINT_NOT_POSSIBLE);
+            case ALREADY_ISSUED -> new ConflictException(FulfillmentErrorCode.JOINT_ALREADY_ISSUED);
+            case ORDER_NOT_FOUND -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND);
+        };
+    }
+
+    private AdminJointShipmentsDtoOut.Group toGroup(JointShipmentService.Proposal p) {
+        return group(p.orders(), "PROPOSED", p.channelCode(), p.plan().billableGrams(), p.plan().largestValueCents(),
+                p.separateCostCents(), p.jointCostCents(), p.deadline());
+    }
+
+    private AdminJointShipmentsDtoOut.Group toGroup(JointShipmentService.Joined j) {
+        JointShipment joint = j.joint();
+        return group(j.orders(), joint.status().name(), joint.channelCode(), joint.weightGrams(),
+                joint.declaredValueCents(), joint.separateCostCents(), joint.jointCostCents(), joint.deadlineAt());
+    }
+
+    private AdminJointShipmentsDtoOut.Group group(List<Order> orders, String status, String channel, int weightGrams,
+            int declaredCents, int separateCents, int jointCents, Instant deadline) {
+        return AdminJointShipmentsDtoOut.Group.builder()
+                .orders(orders.stream()
+                        .map(o -> AdminJointShipmentsDtoOut.Member.builder().orderId(o.getId())
+                                .orderNumber(o.getOrderNumber()).build())
+                        .toList())
+                .status(status).channelCode(channel).weightGrams(weightGrams).declaredValueFormatted(eur(declaredCents))
+                .separateCostFormatted(eur(separateCents)).jointCostFormatted(eur(jointCents))
+                .savingsFormatted(eur(separateCents - jointCents)).deadlineAt(deadline).build();
+    }
+
+    /** Los costes se calculan en dólares; el panel los enseña en euros, como el resto de sus cuentas de envío. */
+    private String eur(int usdCents) {
+        return currencyRateService.formatDisplay(
+                currencyRateService.usdTo(BigDecimal.valueOf(usdCents, 2), EUR).setScale(2, RoundingMode.HALF_UP), EUR);
     }
 
     private PackOrderRegistrationDtoOut toRegistrationDto(PackOrderRegistrationEntity r, String orderNumber) {

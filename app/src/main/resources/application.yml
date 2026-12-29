@@ -592,6 +592,11 @@ nexadrop:
     # Código de cliente en Yunfulfillment. Va en el destinatario Y pegado al final de la dirección:
     # sin él el almacén recibe un bulto que no sabe de quién es («地址选择错误，仓库无法查询操作»).
     customer-code: ${FULFILLMENT_CUSTOMER_CODE:CNHC459832}
+    # Varios pedidos del mismo comprador y dirección en un solo paquete (29-dic-2026). Lo confirma un administrador en
+    # la cola de compras. Encendido, un pedido listo que podría ir con otro ESPERA hasta `wait` antes de pedir su guía.
+    joint-shipment:
+      enabled: ${JOINT_SHIPMENT_ENABLED:false}
+      wait: ${JOINT_SHIPMENT_WAIT:PT48H}
   customs:
     # ¿Los productos de la misma terna (partida + material + uso) se declaran en UNA sola línea?
     #

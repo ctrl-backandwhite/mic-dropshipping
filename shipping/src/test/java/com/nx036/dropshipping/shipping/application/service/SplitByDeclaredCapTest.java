@@ -92,6 +92,15 @@ class SplitByDeclaredCapTest {
     }
 
     @Test
+    void thousandsOfParcelsAreRejectedBeforePackingThem() {
+        ValueLimitedSplit huge = split(times(10_000, 1, 8_000, "S", "A"));
+
+        org.junit.jupiter.api.Assertions.assertTimeout(java.time.Duration.ofSeconds(3),
+                () -> assertThatThrownBy(() -> SplitByDeclaredCap.applies(huge, 0, CAP, 0, 0))
+                        .isInstanceOf(BusinessException.class));
+    }
+
+    @Test
     void whatIsWorthNothingDoesNotKeepSplitting() {
         // 154,00 $ de mercancía y dos regalos: con un céntimo de porte por artículo sigue por debajo, y con más se para.
         List<Unit> units = List.of(unit(100, 15400, "A"), unit(100, 0, "A"), unit(100, 0, "A"));
