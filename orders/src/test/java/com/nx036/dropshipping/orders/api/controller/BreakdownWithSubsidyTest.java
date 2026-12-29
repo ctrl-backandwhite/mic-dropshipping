@@ -97,7 +97,8 @@ class BreakdownWithSubsidyTest {
 
         assertThat(r).isNotNull();
         assertThat(r.customsHandlingUsdCents()).isEqualTo(DUTY);
-        assertThat(r.customsHandlingFormatted()).isEqualTo("7.26");
+        // A su importe oficial, sin el IVA: el suyo va en el precio del producto (29-dic-2026).
+        assertThat(r.customsHandlingFormatted()).isEqualTo("6.00");
     }
 
     private static ShippingQuoteController.QuoteRequest request() {
@@ -116,6 +117,7 @@ class BreakdownWithSubsidyTest {
         return new CheckoutPreviewService.Preview(quote, SUBTOTAL, 0, charged, IVA, 2100,
                 BigDecimal.valueOf(SUBTOTAL, 2), BigDecimal.ZERO, BigDecimal.valueOf(charged, 2),
                 BigDecimal.valueOf(IVA, 2), BigDecimal.valueOf(SUBTOTAL + charged + IVA, 2), totals, null, null, null,
-                List.of(), null, 0);
+                List.of(), null, 0, BigDecimal.ZERO, BigDecimal.ZERO, SUBTOTAL + charged + IVA,
+                BigDecimal.valueOf(totals.customsNetCents(), 2), 0);
     }
 }

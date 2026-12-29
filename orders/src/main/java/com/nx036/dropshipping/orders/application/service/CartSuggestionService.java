@@ -235,7 +235,7 @@ public class CartSuggestionService {
         PackageBox packageBox = packageOf(base, country);
         int chargePerTariffLine = customsValuation.perArticleFeeUsdCents(country);
         Integer freeFromGlobal = chargePerTariffLine > 0 ? packageBox.freeGrams() : null;
-        String extraParcel = chargePerTariffLine > 0 ? formatted(chargePerTariffLine, base.totals().saleTax()) : null;
+        String extraParcel = chargePerTariffLine > 0 ? formatted(chargePerTariffLine, SaleTax.NONE) : null;
 
         List<UUID> inCart = cart.stream().map(Line::productId).filter(Objects::nonNull).distinct().toList();
         List<Checked> chosenOnes = best(candidates(inCart, base, packageBox, lang, chargePerTariffLine > 0), cart, base,
@@ -488,8 +488,9 @@ public class CartSuggestionService {
         // La diferencia se saca de los dos importes YA redondeados: es la que verá quien compare antes y después.
         BigDecimal difference = enDisplay(c.withIt().totals().shippingNetCents(), saleTax)
                 .subtract(enDisplay(base.totals().shippingNetCents(), saleTax));
-        BigDecimal duty = enDisplay(c.withIt().totals().customsNetCents(), saleTax)
-                .subtract(enDisplay(base.totals().customsNetCents(), saleTax));
+        // El arancel, a su importe oficial: su IVA va en el precio del producto.
+        BigDecimal duty = enDisplay(c.withIt().totals().customsNetCents(), SaleTax.NONE)
+                .subtract(enDisplay(base.totals().customsNetCents(), SaleTax.NONE));
         return new Suggestion(p.id(), p.slug(), p.title(), p.mainImage(), byDuty ? formatted(0, saleTax) : null,
                 formatted(Math.max(0, c.withIt().totals().shippingBaseCents() - base.totals().shippingBaseCents()),
                         saleTax),

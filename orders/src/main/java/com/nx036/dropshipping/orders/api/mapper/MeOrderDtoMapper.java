@@ -83,7 +83,7 @@ public class MeOrderDtoMapper {
         // línea es exactamente el subtotal de arriba.
         List<MeOrderItemDetailDtoOut> items = new ArrayList<>();
         for (OrderItem item : model.getItems() == null ? List.<OrderItem>of() : model.getItems()) {
-            items.add(toItemDetail(item, orderAmounts.shown(item.getUnitPriceCents(), amounts.saleTax(), ccy),
+            items.add(toItemDetail(item, orderAmounts.unitPrice(item, amounts.saleTax(), ccy),
                     orderAmounts.lineSubtotal(item, amounts.saleTax(), ccy), ccy));
         }
         // Pedido ya pagado: mostramos EXACTAMENTE lo cobrado (settlement), no la re-conversión a la tasa

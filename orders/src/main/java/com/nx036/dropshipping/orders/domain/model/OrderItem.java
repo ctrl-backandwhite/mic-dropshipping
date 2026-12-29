@@ -30,6 +30,11 @@ public class OrderItem {
     private String imageUrlSnapshot;
     private String skuSnapshot;
     private int unitPriceCents;
+    /**
+     * El arancel de cada unidad que su precio no cubría, en céntimos de dólar y sin IVA. La línea lleva el IVA de él, y el
+     * arancel se enseña a 5,00 EUR. Cero en los pedidos anteriores al 29-dic-2026, que lo llevan en el propio arancel.
+     */
+    private int uncoveredDutyCents;
     private int costCents;
     /** Coste unitario en YUAN (CNY) céntimos, congelado al crear la orden (base de la comisión del operador). */
     private long costCnyCents;

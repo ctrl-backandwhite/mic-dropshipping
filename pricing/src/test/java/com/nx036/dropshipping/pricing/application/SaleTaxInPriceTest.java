@@ -78,10 +78,15 @@ class SaleTaxInPriceTest {
     }
 
     private PricedAmount priceWith(SaleTax saleTax) {
+        return priceWith(saleTax, null);
+    }
+
+    private PricedAmount priceWith(SaleTax saleTax, String dutySubsidy) {
         PricingService service = new PricingService(currency, promotions, margins, customs,
                 mock(WarehouseServiceSettingService.class), SaleTaxes.always(saleTax));
         ProductEntity product = ProductEntity.builder().source("1688").externalId("IVA")
-                .basePrice(new BigDecimal("20.00")).currency("CNY").build();
+                .basePrice(new BigDecimal("20.00")).currency("CNY")
+                .dutyUserEur(dutySubsidy == null ? null : new BigDecimal(dutySubsidy)).build();
         product.setVariants(List.of(ProductVariantEntity.builder().product(product).sku("SKU-1")
                 .price(new BigDecimal("20.00")).stock(5).options(Map.of()).active(true).build()));
         return service.priceFor(product);
@@ -136,5 +141,50 @@ class SaleTaxInPriceTest {
 
         assertThat(price.displayAmount()).isEqualByComparingTo("30.00");
         assertThat(price.saleTax()).isEqualTo(SaleTax.NONE);
+    }
+
+    @Test
+    @DisplayName("El arancel que se cobrará aparte deja aquí su IVA: 36,30 + 1,05, y el arancel saldrá a 5,00")
+    void uncoveredDutyLeavesItsTaxInThePrice() {
+        when(customs.perArticleFeeUsdCents(any())).thenReturn(500);
+
+        PricedAmount price = priceWith(SPAIN);
+
+        assertThat(price.displayAmount()).isEqualByComparingTo("37.35");
+        assertThat(price.saleTaxFormatted()).isEqualTo("7.35");
+        assertThat(price.retailUsd()).isEqualByComparingTo("30.00");
+        assertThat(price.uncoveredDutyCents()).isEqualTo(500);
+    }
+
+    @Test
+    @DisplayName("Con el arancel cubierto a medias solo se añade el IVA de lo que falta, y cubierto entero, nada")
+    void onlyTheUncoveredPartAddsTax() {
+        when(customs.perArticleFeeUsdCents(any())).thenReturn(500);
+
+        // (30,00 + 2,00) × 1,21 = 38,72, más el 21 % de los 3,00 que faltan.
+        assertThat(priceWith(SPAIN, "2.00").displayAmount()).isEqualByComparingTo("39.35");
+        PricedAmount covered = priceWith(SPAIN, "5.00");
+        assertThat(covered.displayAmount()).isEqualByComparingTo("42.35");
+        assertThat(covered.uncoveredDutyCents()).isZero();
+    }
+
+    @Test
+    @DisplayName("Con rebaja, el IVA del arancel va igual en el precio y en el tachado")
+    void discountLeavesTheDutyTaxAlone() {
+        when(customs.perArticleFeeUsdCents(any())).thenReturn(500);
+        discountTo("27.00");
+
+        PricedAmount price = priceWith(SPAIN);
+
+        assertThat(price.displayAmount()).isEqualByComparingTo("33.72");
+        assertThat(price.originalFormatted()).isEqualTo("37.35");
+    }
+
+    @Test
+    @DisplayName("Si el IVA se paga al recibir, el arancel no añade nada al precio")
+    void onDeliveryAddsNoDutyTax() {
+        when(customs.perArticleFeeUsdCents(any())).thenReturn(500);
+
+        assertThat(priceWith(SaleTax.onDeliveryAt(1900)).displayAmount()).isEqualByComparingTo("30.00");
     }
 }

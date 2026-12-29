@@ -114,11 +114,17 @@ class PurchaseEndToEndIT extends BaseIntegration {
     private static final int IVA_CENTS = 1092;
     /** Lo que se cobra por envío = tarifa del canal elegido + arancel: 900 + 300. */
     private static final int SHIPPING_CHARGED_CENTS = 1200;
-    /** Lo que ve el comprador, con su 21 % dentro: 4.000 → 4.840, 900 → 1.089 y 300 → 363. */
-    private static final int SHOWN_SUBTOTAL_CENTS = 4840;
+    /**
+     * Lo que ve el comprador. El arancel se enseña sin impuesto (300) y su 21 % (63) va en el precio de cada
+     * unidad: 4.000 → 4.840 + 2 × 63 = 4.966. El porte sí lleva el suyo dentro: 900 → 1.089.
+     */
+    private static final int SHOWN_SUBTOTAL_CENTS = 4966;
     private static final int SHOWN_FREIGHT_CENTS = 1089;
-    private static final int SHOWN_DUTY_CENTS = 363;
-    /** La suma de lo que se ve, que es también 4.000 + 1.200 + 1.092. */
+    private static final int SHOWN_DUTY_CENTS = 300;
+    /**
+     * 4.966 + 1.089 + 300 − 63 (el arancel se cobra una vez y la segunda unidad devuelve su impuesto en el
+     * descuento por la compra), que es también 4.000 + 1.200 + 1.092.
+     */
     private static final int TOTAL_CENTS = 6292;
 
     private static final long INITIAL_BALANCE_CENTS = 100_000L;
@@ -248,6 +254,9 @@ class PurchaseEndToEndIT extends BaseIntegration {
         assertThat(cents(order, "total")).isEqualTo(TOTAL_CENTS);
         assertThat(intOf("SELECT customs_duty_cents FROM customer_order WHERE id = ?", orderId))
                 .as("el arancel se guarda aparte para que la factura pueda desglosar lo que se cobró")
+                .isEqualTo(DUTY_CENTS);
+        assertThat(intOf("SELECT uncovered_duty_cents FROM order_item WHERE order_id = ?", orderId))
+                .as("la línea guarda su arancel sin cubrir: de ahí sale el precio que enseña la factura")
                 .isEqualTo(DUTY_CENTS);
         assertThat(savedChannel(orderId))
                 .as("sin la columna, la guía saldría por un canal distinto del cotizado y del cobrado")

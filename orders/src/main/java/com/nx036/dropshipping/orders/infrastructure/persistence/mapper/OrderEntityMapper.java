@@ -144,6 +144,7 @@ public interface OrderEntityMapper {
     @Mapping(target = "imageUrlSnapshot", source = "imageUrlSnapshot")
     @Mapping(target = "skuSnapshot", source = "skuSnapshot")
     @Mapping(target = "unitPriceCents", source = "unitPriceCents")
+    @Mapping(target = "uncoveredDutyCents", source = "uncoveredDutyCents")
     @Mapping(target = "costCents", source = "costCents")
     @Mapping(target = "costCnyCents", source = "costCnyCents")
     @Mapping(target = "quantity", source = "quantity")

@@ -198,6 +198,21 @@ class ProductSubsidyServiceTest {
         assertThat(withTheYuanAtAnother.dutyCents()).isEqualTo(550);
     }
 
+    @Test
+    void uncovered_duty_is_what_the_subsidy_in_the_price_does_not_reach() {
+        when(customs.perArticleFeeUsdCents("ES")).thenReturn(550);
+        when(customs.perArticleFeeUsdCents("CO")).thenReturn(0);
+        ProductEntity half = product(BigDecimal.ZERO, new BigDecimal("2.00"));
+
+        assertThat(service.uncoveredDutyCents(half, "ES", "ES")).isEqualTo(330);
+        assertThat(service.uncoveredDutyCents(product(BigDecimal.ZERO, new BigDecimal("5.00")), "ES", "ES")).isZero();
+        assertThat(service.uncoveredDutyCents(product(BigDecimal.ZERO, null), "ES", "ES")).isEqualTo(550);
+        // Quien compra desde fuera de la UE no llevaba el subsidio en su precio: le falta el arancel entero.
+        assertThat(service.uncoveredDutyCents(half, "ES", "CO")).isEqualTo(550);
+        assertThat(service.uncoveredDutyCents(half, "CO", "ES")).isZero();
+        assertThat(service.uncoveredDutyCents(null, "ES", "ES")).isZero();
+    }
+
     private static ProductSubsidyService.Units units(ProductEntity p, int quantity) {
         return new ProductSubsidyService.Units(p, quantity);
     }

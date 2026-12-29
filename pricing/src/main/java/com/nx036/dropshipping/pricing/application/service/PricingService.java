@@ -370,7 +370,8 @@ public class PricingService implements ProductPricing {
         // en euros, y en yuanes lo que cubría cambiaba con el tipo de cambio.
         // LA MISMA condición con la que ProductSubsidyService cuenta la bolsa del arancel: si no coincidieran, el
         // comprador pagaría en el precio una bolsa que el checkout no descuenta, o al revés.
-        boolean destinationChargesDuty = customsValuation.perArticleFeeUsdCents(PricingCountryHolder.get()) > 0;
+        int dutyFeeCents = customsValuation.perArticleFeeUsdCents(PricingCountryHolder.get());
+        boolean destinationChargesDuty = dutyFeeCents > 0;
         BigDecimal dutyUserUsd = destinationChargesDuty && product.getDutyUserEur() != null
                 && product.getDutyUserEur().signum() > 0
                         ? currencyService.toUsd(product.getDutyUserEur(), ProductSubsidyService.DUTY_CURRENCY)
@@ -557,14 +558,19 @@ public class PricingService implements ProductPricing {
         SaleTax saleTax = PricingChannelHolder.get() == PriceRuleChannel.STOREFRONT
                 ? saleTaxes.forBuyer(PricingCountryHolder.get())
                 : SaleTax.NONE;
+        // El arancel que el subsidio no cubre se cobra aparte y a su importe oficial, 5 EUR; su IVA va aquí, como en los
+        // productos que lo llevan cubierto (29-dic-2026, decisión del titular). Si al pagar se cobran menos aranceles que
+        // unidades, el IVA que sobra vuelve en el «descuento por tu compra» ({@code OrderAmounts}).
+        int uncoveredDutyCents = ProductSubsidyService.uncovered(dutyFeeCents, dutyUserUsd);
+        BigDecimal dutyTaxUsd = BigDecimal.valueOf(saleTax.taxCents(uncoveredDutyCents), 2);
         String saleTaxFormatted = null;
         if (saleTax.included() && retailUsd != null) {
-            displayTotal = currencyService.usdToDisplay(saleTax.gross(retailUsd));
+            displayTotal = currencyService.usdToDisplay(saleTax.gross(retailUsd).add(dutyTaxUsd));
             saleTaxFormatted = currencyService.formatDisplay(round(displayTotal).subtract(round(netDisplay)),
                     displayCode);
             if (originalFormatted != null) {
-                originalFormatted = currencyService
-                        .formatDisplay(currencyService.usdToDisplay(saleTax.gross(originalRetailUsd)), displayCode);
+                originalFormatted = currencyService.formatDisplay(
+                        currencyService.usdToDisplay(saleTax.gross(originalRetailUsd).add(dutyTaxUsd)), displayCode);
             }
         }
         // El string formateado lo produce el BACKEND (locale de la moneda en BD); el frontend solo pinta.
@@ -604,7 +610,7 @@ public class PricingService implements ProductPricing {
                 internalMarginFormatted, shippingFormatted, surchargeUsd, surchargeFormatted, shippingUserFormatted,
                 dutyUserFormatted, originalFormatted, discountPercent, promotionName, originalRetailUsd,
                 supplierShippingUsd, profitFormatted, profitMarginFormatted, profitMarginUsd, basePriceFormatted,
-                labelingFormatted, repackagingFormatted, saleTax, saleTaxFormatted);
+                labelingFormatted, repackagingFormatted, saleTax, saleTaxFormatted, uncoveredDutyCents);
     }
 
     /** Un servicio de almacén (siempre en CNY) a USD; cero no se convierte, como las bolsas de subvención. */

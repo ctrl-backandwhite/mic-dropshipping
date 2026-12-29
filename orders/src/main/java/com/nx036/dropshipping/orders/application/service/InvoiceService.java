@@ -310,7 +310,7 @@ public class InvoiceService {
         List<BigDecimal> unitAmounts = new ArrayList<>();
         List<BigDecimal> amounts = new ArrayList<>();
         for (OrderItem it : lines) {
-            unitAmounts.add(orderAmounts.shown(it.getUnitPriceCents(), saleTax, cur));
+            unitAmounts.add(orderAmounts.unitPrice(it, saleTax, cur));
             amounts.add(orderAmounts.lineSubtotal(it, saleTax, cur));
         }
 

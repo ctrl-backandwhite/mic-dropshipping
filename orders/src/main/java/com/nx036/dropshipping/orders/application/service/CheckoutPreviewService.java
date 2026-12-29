@@ -7,6 +7,7 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductP
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductPriceTierRepository;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
@@ -107,7 +108,11 @@ public class CheckoutPreviewService {
             /** Lo que se calcula que pagará de IVA al recibir. Fuera del total; cero si va dentro de los precios. */
             BigDecimal estimatedTaxDisplay,
             /** Lo que se cobraría, en céntimos de dólar: el mismo total que tendrá el pedido. */
-            int totalUsdCents) {
+            int totalUsdCents,
+            /** El arancel que paga el comprador, a su importe oficial: su IVA va en las líneas. */
+            BigDecimal customsDutyDisplay,
+            /** Lo mismo que {@code purchaseDiscountDisplay}, en céntimos de dólar. */
+            int purchaseDiscountUsdCents) {
 
         /** Sin descuento por la compra. */
         public Preview(ShippingQuote quote, int subtotalUsdCents, int discountUsdCents, int shippingUsdCents,
@@ -118,7 +123,8 @@ public class CheckoutPreviewService {
             this(quote, subtotalUsdCents, discountUsdCents, shippingUsdCents, taxUsdCents, taxRateBps, subtotalDisplay,
                     discountDisplay, shippingDisplay, taxDisplay, totalDisplay, totals, couponCode, couponError,
                     couponId, lines, shippingOption, shippingBagUsdCents, BigDecimal.ZERO, BigDecimal.ZERO,
-                    Math.addExact(Math.addExact(subtotalUsdCents - discountUsdCents, shippingUsdCents), taxUsdCents));
+                    Math.addExact(Math.addExact(subtotalUsdCents - discountUsdCents, shippingUsdCents), taxUsdCents),
+                    BigDecimal.ZERO, 0);
         }
 
         /** Sin cupón: el resto del sistema no tiene por qué pasar tres nulos. */
@@ -262,7 +268,7 @@ public class CheckoutPreviewService {
             // unitario que ve, no le da el subtotal. Por eso el importe de línea deja de ser un cálculo
             // implícito y se PUBLICA junto al unitario (PreviewLine): el resumen enseña «0,14 € /ud ·
             // 13,80 €» y sumando lo que se ve se llega exactamente al total que se cobra.
-            charged.add(new Charged(it, unitCents, qty));
+            charged.add(new Charged(it, unitCents, qty, uncoveredDutyCents(it, country)));
         }
 
         // Descuento de referido del COMPRADOR (10% del subtotal de producto) si tiene atribución de
@@ -277,7 +283,7 @@ public class CheckoutPreviewService {
         if (couponCode != null && !couponCode.isBlank()) {
             SaleTax destinationTax = checkoutTotalsService.saleTaxFor(country, region);
             PromotionService.CouponCheck check = promotionService.checkCoupon(couponCode, userId,
-                    Math.toIntExact(destinationTax.grossCents(subtotalUsdCents)));
+                    OrderAmounts.shownGoodsCents(chargedLines(charged), destinationTax));
             if (!check.valid()) {
                 couponError = check.reason();
             } else {
@@ -369,11 +375,9 @@ public class CheckoutPreviewService {
         // Los importes que se enseñan los hace OrderAmounts, la misma cuenta con la que se cobrará el pedido: cada uno
         // lleva el IVA dentro si le toca, y el total es la suma de lo que se ve.
         SaleTax saleTax = totals.saleTax();
-        OrderAmounts.Charge charge = new OrderAmounts.Charge(
-                charged.stream().map(c -> new OrderAmounts.ChargedLine(c.unitCents(), c.quantity())).toList(),
-                subtotalUsdCents, Math.addExact(discountUsdCents, totals.purchaseDiscountCents()),
-                totals.purchaseDiscountCents(), totals.shippingCents(), totals.customsNetCents(), totals.taxCents(),
-                saleTax);
+        OrderAmounts.Charge charge = new OrderAmounts.Charge(chargedLines(charged), subtotalUsdCents,
+                Math.addExact(discountUsdCents, totals.purchaseDiscountCents()), totals.purchaseDiscountCents(),
+                totals.shippingCents(), totals.customsNetCents(), totals.taxCents(), saleTax);
         OrderAmounts.Breakdown amounts = orderAmounts.of(charge, displayCode);
         List<PreviewLine> previewLines = charged.stream()
                 .map(c -> previewLine(c, saleTax, displayCode, unitsPerProduct, ladders)).toList();
@@ -383,11 +387,26 @@ public class CheckoutPreviewService {
                 amounts.shipping().add(amounts.customsDuty()), amounts.tax(), amounts.total(), totals,
                 couponId != null ? couponCode.trim().toUpperCase(Locale.ROOT) : null, couponError, couponId,
                 previewLines, shippingOption, Math.max(0, bags.shippingCents()), amounts.purchaseDiscount(),
-                amounts.estimatedTax(), charge.totalCents());
+                amounts.estimatedTax(), charge.totalCents(), amounts.customsDuty(),
+                charge.shownPurchaseDiscountCents());
+    }
+
+    private static List<OrderAmounts.ChargedLine> chargedLines(List<Charged> charged) {
+        return charged.stream().map(Charged::line).toList();
+    }
+
+    /** El arancel de cada unidad que su precio no cubre, con el país de ENTREGA: el mismo que guardará el pedido. */
+    private int uncoveredDutyCents(Line it, String country) {
+        ProductEntity p = productRepository.findById(it.productId()).orElse(null);
+        return productSubsidyService.uncoveredDutyCents(p, country, PricingCountryHolder.get());
     }
 
     /** Una línea ya tarificada: lo pedido, su precio en céntimos de dólar sin IVA y las unidades que se cobran. */
-    private record Charged(Line line, int unitCents, int quantity) {
+    private record Charged(Line requested, int unitCents, int quantity, int uncoveredDutyCents) {
+
+        OrderAmounts.ChargedLine line() {
+            return new OrderAmounts.ChargedLine(unitCents, quantity, uncoveredDutyCents);
+        }
     }
 
     /**
@@ -397,8 +416,8 @@ public class CheckoutPreviewService {
     private PreviewLine previewLine(Charged c, SaleTax saleTax, String currency, Map<UUID, Integer> unitsPerProduct,
             Map<UUID, List<ProductPriceTierEntity>> ladders) {
         BigDecimal unit = unitPriceDisplay(c, saleTax, currency, unitsPerProduct, ladders);
-        BigDecimal subtotal = orderAmounts.lineSubtotal((long) c.unitCents(), c.quantity(), saleTax, currency);
-        return new PreviewLine(c.line().productId(), c.line().variantId(), c.quantity(), unit,
+        BigDecimal subtotal = orderAmounts.lineSubtotal(c.line(), saleTax, currency);
+        return new PreviewLine(c.requested().productId(), c.requested().variantId(), c.quantity(), unit,
                 currencyService.formatDisplay(unit, currency), subtotal,
                 currencyService.formatDisplay(subtotal, currency));
     }
@@ -514,14 +533,16 @@ public class CheckoutPreviewService {
      */
     private BigDecimal unitPriceDisplay(Charged c, SaleTax saleTax, String currency, Map<UUID, Integer> unitsPerProduct,
             Map<UUID, List<ProductPriceTierEntity>> ladders) {
-        Line it = c.line();
+        Line it = c.requested();
         ProductEntity p = productRepository.findById(it.productId()).orElseThrow();
         ProductVariantEntity v = it.variantId() == null
                 ? null
                 : p.getVariants().stream().filter(x -> it.variantId().equals(x.getId())).findFirst().orElse(null);
         PricedAmount priced = withTier(p, v, it, unitsPerProduct, ladders);
         boolean sameAsSheet = !saleTax.included() && !priced.saleTax().included();
-        return sameAsSheet ? priced.displayAmount() : orderAmounts.shown(c.unitCents(), saleTax, currency);
+        return sameAsSheet
+                ? priced.displayAmount()
+                : orderAmounts.unitPrice(c.unitCents(), c.uncoveredDutyCents(), saleTax, currency);
     }
 
     /**

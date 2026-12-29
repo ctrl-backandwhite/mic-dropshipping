@@ -718,7 +718,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
         // —0,14 € × 100 = 14,00 € donde 100 unidades de 0,15 $ valen 13,80 €— y esa cifra es la que
         // acababa en la pasarela. El unitario se sigue enseñando redondeado porque es el precio que el
         // cliente eligió, pero ya no es la base de la cuenta.
-        BigDecimal lineTotal = cartMath.lineSubtotal(priced.retailUsd(), it.quantity(), priced.saleTax(), displayCode);
+        BigDecimal lineTotal = cartMath.lineSubtotal(priced, it.quantity(), displayCode);
         return new CartQuoteLineOut(p.getId(), v != null ? v.getId() : null, unit, lineTotal,
                 currencyService.formatDisplay(unit, displayCode), currencyService.formatDisplay(lineTotal, displayCode),
                 netWeightOf(p, v));
@@ -813,7 +813,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
         }
         SaleTax saleTax = saleTaxes.forBuyer(country);
         int dutyUsdCents = customsValuation.perArticleFeeUsdCents(country);
-        String entitlement = dutyUsdCents <= 0 ? "" : inCurrency(dutyUsdCents, saleTax, currency);
+        String entitlement = dutyUsdCents <= 0 ? "" : dutyInCurrency(dutyUsdCents, currency);
         int capUsdCents = customsValuation.deMinimisUsdCentsFor(country);
         return new StorefrontViews.WelcomeExamplesResponse(examples, entitlement, SaleTaxView.of(saleTax, null),
                 customsValuation.valuate(country, 0, 0, List.of()).deMinimisLabel(),
@@ -854,12 +854,12 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
                 .map(pr -> ProductWeight.unitGrams(pr, null) * i.quantity()).orElse(0)).sum();
         return new StorefrontViews.WelcomeSimulationResponse(
                 currencyService.formatDisplay(t.subtotalDisplay(), currency),
-                inCurrency(t.customsHandlingCents(), t.saleTax(), currency), tariffLinesOf(t, country),
+                dutyInCurrency(t.customsHandlingCents(), currency), tariffLinesOf(t, country),
                 inCurrency(t.shippingBaseCents(), t.saleTax(), currency),
                 t.shippingSubsidyCents() > 0 ? inCurrency(t.shippingSubsidyCents(), t.saleTax(), currency) : "",
                 inCurrency(t.shippingNetCents(), t.saleTax(), currency),
-                t.customsSubsidyCents() > 0 ? inCurrency(t.customsSubsidyCents(), t.saleTax(), currency) : "",
-                inCurrency(t.customsNetCents(), t.saleTax(), currency),
+                t.customsSubsidyCents() > 0 ? dutyInCurrency(t.customsSubsidyCents(), currency) : "",
+                dutyInCurrency(t.customsNetCents(), currency),
                 SaleTaxView.of(t.saleTax(),
                         t.saleTax().onDelivery()
                                 ? currencyService.formatDisplay(t.estimatedTaxDisplay(), currency)
@@ -891,6 +891,11 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
         return currencyService.formatDisplay(
                 currencyService.usdToDisplay(BigDecimal.valueOf(saleTax.grossCents(Math.max(0, usdCents)), 2)),
                 currency);
+    }
+
+    /** El arancel se enseña a su importe oficial: su IVA va en el precio de los productos. */
+    private String dutyInCurrency(int usdCents, String currency) {
+        return inCurrency(usdCents, SaleTax.NONE, currency);
     }
 
     /** Aplana el árbol de categorías (raíces + todas sus descendientes) en una lista plana. */

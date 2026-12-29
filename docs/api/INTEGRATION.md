@@ -398,6 +398,10 @@ siguen siendo el precio íntegro, y los campos `shippingSubsidy*`/`customsSubsid
 checkout web ya no los pinta: enseña un solo importe por concepto (`shippingNetFormatted`,
 `customsNetFormatted`).
 
+**El arancel, sin su IVA (29-dic-2026).** Los campos `customs*Formatted` van a su importe oficial (5,00 EUR por partida) y no llevan IVA:
+el suyo va dentro del precio de los productos que no tienen el arancel cubierto. La suma sigue cuadrando: subtotal − descuentos + envío +
+arancel = total. `purchaseDiscountUsdCents` y `purchaseDiscountFormatted` incluyen el IVA de los aranceles que no se cobran.
+
 **IVA dentro de los importes (28-dic-2026).** `saleTax` dice qué pasa con el impuesto, en la cotización, en el detalle del
 producto (`GET /api/catalog/products/{slug}`) y en el pedido (`GET /api/me/orders/{id}`):
 

@@ -304,17 +304,18 @@ public class ShippingQuoteController {
         // envío mostrado pasó a llevar la subvención descontada: el 21-ago-2026 el resumen enseñó un
         // «Envío −2,28 €» (9,87 + 6,00 − 12,15 − 6,00) y el descuento contado dos veces. El total era
         // correcto, así que solo se vio en pantalla. El porte sale ahora de su propio dato.
-        // Todo lo que se enseña lleva el IVA dentro si le toca; los campos en céntimos de dólar van siempre sin él.
+        // Todo lo que se enseña lleva el IVA dentro si le toca, menos el arancel: va a su importe oficial y su IVA, en las
+        // líneas. Los campos en céntimos de dólar van siempre sin él.
         SaleTax saleTax = preview.totals().saleTax();
         int customsCents = preview.totals().customsHandlingCents();
-        String customsFmt = subsidizedAmount(customsCents, saleTax, code);
+        String customsFmt = subsidizedAmount(customsCents, SaleTax.NONE, code);
         String shippingBaseFmt = exactAmount(preview.totals().shippingBaseCents(), saleTax, code);
         // Las dos subvenciones van por separado porque son dos importes que el admin asigna aparte: una cubre el porte
         // y la otra el arancel. Vacías si no hay, para que el front no pinte la línea.
         String subsidyFmt = subsidizedAmount(preview.totals().shippingSubsidyCents(), saleTax, code);
-        String customsSubsidyFmt = subsidizedAmount(preview.totals().customsSubsidyCents(), saleTax, code);
+        String customsSubsidyFmt = subsidizedAmount(preview.totals().customsSubsidyCents(), SaleTax.NONE, code);
         // El porte se saca de la resta: así porte y arancel suman exactamente el envío que entra en el total.
-        BigDecimal customsNet = displayed(preview.totals().customsNetCents(), saleTax);
+        BigDecimal customsNet = preview.customsDutyDisplay();
         String customsNetFmt = currencyService.formatDisplay(customsNet, code);
         String shippingNetFmt = currencyService.formatDisplay(preview.shippingDisplay().subtract(customsNet), code);
 
@@ -342,8 +343,8 @@ public class ShippingQuoteController {
                 preview.totals().customsSubsidyPercent(), shippingNetFmt, customsNetFmt,
                 preview.totals().freeShipping(), preview.totalUsdCents(),
                 preview.shippingOption() != null ? preview.shippingOption().carrier() : null, q.blockedReason(),
-                preview.totals().purchaseDiscountCents(),
-                preview.totals().purchaseDiscountCents() > 0
+                preview.purchaseDiscountUsdCents(),
+                preview.purchaseDiscountUsdCents() > 0
                         ? currencyService.formatDisplay(preview.purchaseDiscountDisplay(), code)
                         : "",
                 SaleTaxView.of(saleTax,

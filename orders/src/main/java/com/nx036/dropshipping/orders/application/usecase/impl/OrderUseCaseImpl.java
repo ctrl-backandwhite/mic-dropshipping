@@ -18,6 +18,7 @@ import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.ErrorMessages;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.PricingChannelHolder;
+import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.common.application.service.Texts;
 import com.nx036.dropshipping.common.domain.enums.Languages;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
@@ -469,6 +470,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
         return OrderItem.builder().productId(product.getId()).variantId(variant != null ? variant.getId() : null)
                 .titleSnapshot(orderTitle(product, orderLang)).imageUrlSnapshot(snapshotImage(product, variant))
                 .skuSnapshot(variant != null ? variant.getSku() : null).unitPriceCents(unitCents).costCents(costCents)
+                .uncoveredDutyCents(
+                        productSubsidyService.uncoveredDutyCents(product, shippingCountry, PricingCountryHolder.get()))
                 .costCnyCents(costCnyCents).quantity(itemReq.quantity()).lineTotalCents(lineTotal)
                 // Se congela AQUÍ la descripción con la que se va a declarar, con el mismo país del
                 // arancel que usa checkoutTotalsService. Si el grupo se aprueba después de cobrar, este
@@ -595,7 +598,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
             SaleTax destinationTax = checkoutTotalsService.saleTaxFor(order.getShippingCountry(),
                     order.getShippingState());
             PromotionService.CouponCheck check = promotionService.checkCoupon(couponCode, userId,
-                    Math.toIntExact(destinationTax.grossCents(subtotal)));
+                    OrderAmounts.shownGoodsCents(OrderAmounts.Charge.of(order).lines(), destinationTax));
             if (check.valid()) {
                 // Lo que la rebaja automática YA descontó de las líneas. El cupón se mide sobre el precio
                 // de tarifa y solo se cobra la DIFERENCIA, igual que en la vista previa del checkout: si
@@ -1001,7 +1004,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
         }
         LinkedHashMap<String, OrderItem> merged = new LinkedHashMap<>();
         for (OrderItem it : o.getItems()) {
-            String key = (it.getProductId() != null ? it.getProductId() : it.getId()) + "|" + it.getUnitPriceCents();
+            String key = (it.getProductId() != null ? it.getProductId() : it.getId()) + "|" + it.getUnitPriceCents()
+                    + "|" + it.getUncoveredDutyCents();
             OrderItem prev = merged.get(key);
             if (prev == null) {
                 merged.put(key, it);

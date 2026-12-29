@@ -246,8 +246,9 @@ public class OrderRepositoryImpl implements OrderRepository {
         return OrderItemEntity.builder().order(order).product(product).variant(variant)
                 .titleSnapshot(itemModel.getTitleSnapshot()).imageUrlSnapshot(itemModel.getImageUrlSnapshot())
                 .skuSnapshot(itemModel.getSkuSnapshot()).unitPriceCents(itemModel.getUnitPriceCents())
-                .costCents(itemModel.getCostCents()).costCnyCents(itemModel.getCostCnyCents())
-                .quantity(itemModel.getQuantity()).lineTotalCents(itemModel.getLineTotalCents())
+                .uncoveredDutyCents(itemModel.getUncoveredDutyCents()).costCents(itemModel.getCostCents())
+                .costCnyCents(itemModel.getCostCnyCents()).quantity(itemModel.getQuantity())
+                .lineTotalCents(itemModel.getLineTotalCents())
                 // Snapshot de la descripción declarada: si el grupo se aprueba DESPUÉS de cobrar, este
                 // pedido tiene que seguir contando por lo que se declaró, no por cómo se agrupe hoy.
                 .declaredDescription(itemModel.getDeclaredDescription())

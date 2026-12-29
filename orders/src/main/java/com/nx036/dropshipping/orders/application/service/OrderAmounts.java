@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.orders.application.service;
 
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.orders.domain.model.Order;
@@ -33,6 +34,10 @@ import java.util.List;
  * <p>Desde el 28-dic-2026 el IVA va DENTRO de cada componente donde lo liquidamos nosotros: se pone aquí, en dólares y
  * antes de convertir, y no se suma otra vez en ningún sitio. El pedido guarda los importes sin IVA.
  *
+ * <p>El arancel es la excepción (29-dic-2026, decisión del titular): se enseña a su importe oficial, 5 EUR, y su IVA va en
+ * el precio de los productos que no lo llevan cubierto. Como va en CADA unidad y el arancel se cobra por partida y bulto,
+ * el IVA de los que al final no se cobran vuelve dentro del «descuento por tu compra». El total no cambia.
+ *
  * <p>El punto 1 decía lo contrario hasta el 14-ago-2026: se convertía el unitario, se redondeaba y se
  * multiplicaba después. Parecía lo más honesto —el cliente lee el precio de la unidad y lo multiplica—
  * pero el redondeo se multiplicaba con él. Un artículo de 0,15 $ con el euro a 0,92 sale a 0,138 €, que
@@ -53,8 +58,39 @@ public class OrderAmounts {
 
     private final CurrencyRateService currencyRateService;
 
-    /** Una línea que se cobra: su precio unitario en céntimos de dólar, sin IVA, y las unidades. */
-    public record ChargedLine(long unitPriceCents, int quantity) {
+    /**
+     * Una línea que se cobra: su precio unitario en céntimos de dólar, sin IVA, y las unidades.
+     *
+     * @param uncoveredDutyCents el arancel de cada unidad que su precio no cubre, sin IVA: la línea lleva el IVA de él
+     */
+    public record ChargedLine(long unitPriceCents, int quantity, int uncoveredDutyCents) {
+
+        /** Con el arancel cubierto, o sin arancel. */
+        public ChargedLine(long unitPriceCents, int quantity) {
+            this(unitPriceCents, quantity, 0);
+        }
+
+        private int units() {
+            return Math.max(1, quantity);
+        }
+
+        private long netCents() {
+            return Math.multiplyExact(unitPriceCents, units());
+        }
+
+        private long dutyTaxCents(SaleTax saleTax) {
+            return saleTax.taxCents((long) uncoveredDutyCents * units());
+        }
+
+        /** Lo que se enseña y se cobra por la línea. */
+        private long shownCents(SaleTax saleTax) {
+            return saleTax.grossCents(netCents()) + dutyTaxCents(saleTax);
+        }
+    }
+
+    /** Lo que ve el comprador como subtotal, en céntimos de dólar. Contra eso se mide el mínimo de un cupón. */
+    public static int shownGoodsCents(List<ChargedLine> lines, SaleTax saleTax) {
+        return Math.toIntExact(lines.stream().mapToLong(l -> l.shownCents(saleTax)).sum());
     }
 
     /**
@@ -73,9 +109,8 @@ public class OrderAmounts {
             List<OrderItem> items = order.getItems() == null ? List.of() : order.getItems();
             int purchase = order.getPurchaseDiscountCents() == null ? 0 : order.getPurchaseDiscountCents();
             return new Charge(
-                    items.stream()
-                            .flatMap(i -> i.quantityParts().stream()
-                                    .map(quantity -> new ChargedLine(i.getUnitPriceCents(), quantity)))
+                    items.stream().flatMap(i -> i.quantityParts().stream().map(
+                            quantity -> new ChargedLine(i.getUnitPriceCents(), quantity, i.getUncoveredDutyCents())))
                             .toList(),
                     order.getSubtotalCents(), order.getDiscountCents(), Math.min(purchase, order.getDiscountCents()),
                     order.getShippingCents(), OrderAmounts.chargedDutyCents(order), order.getTaxCents(),
@@ -84,11 +119,38 @@ public class OrderAmounts {
 
         /** Lo que se cobra en total, en céntimos de dólar. Es la suma de lo que se enseña, IVA incluido. */
         public int totalCents() {
-            long goods = lines.isEmpty()
-                    ? saleTax.grossCents(subtotalCents)
-                    : lines.stream().mapToLong(l -> saleTax.grossCents(netCents(l))).sum();
+            long goods = lines.isEmpty() ? saleTax.grossCents(subtotalCents) : shownGoodsCents(lines, saleTax);
             return Math.toIntExact(
-                    goods - saleTax.grossCents(discountCents) + saleTax.grossCents(shippingCents) + separateTaxCents());
+                    goods - shownDiscountCents() + shownShippingCents() + shownDutyCents() + separateTaxCents());
+        }
+
+        /** El «descuento por tu compra» que se enseña, con el IVA de los aranceles que no se han llegado a cobrar. */
+        public int shownPurchaseDiscountCents() {
+            return Math.toIntExact(saleTax.grossCents(purchaseDiscountCents) + Math.max(0, dutyTaxLeftCents()));
+        }
+
+        private long shownDiscountCents() {
+            return saleTax.grossCents(discountCents) + Math.max(0, dutyTaxLeftCents());
+        }
+
+        /** Solo el porte. */
+        private long shownShippingCents() {
+            return saleTax.grossCents(shippingCents) - saleTax.grossCents(dutyCents);
+        }
+
+        /** El arancel sin su IVA, que va en las líneas. Si no lo llevan (pedidos anteriores), se queda aquí. */
+        private long shownDutyCents() {
+            return dutyCents + Math.max(0, -dutyTaxLeftCents());
+        }
+
+        /**
+         * El IVA de arancel que llevan las líneas menos el del arancel que se cobra. Un céntimo por línea es redondeo, no una
+         * diferencia: sin eso saldría un descuento de 0,01.
+         */
+        private long dutyTaxLeftCents() {
+            long inLines = lines.stream().mapToLong(l -> l.dutyTaxCents(saleTax)).sum();
+            long left = inLines - saleTax.taxCents(dutyCents);
+            return inLines > 0 && Math.abs(left) <= lines.size() ? 0 : left;
         }
 
         /** Cuánto de lo cobrado es IVA: lo que va dentro de los precios o, en los pedidos antiguos, lo sumado aparte. */
@@ -101,12 +163,8 @@ public class OrderAmounts {
         }
 
         private int baseCents() {
-            long goods = lines.isEmpty() ? subtotalCents : lines.stream().mapToLong(Charge::netCents).sum();
+            long goods = lines.isEmpty() ? subtotalCents : lines.stream().mapToLong(ChargedLine::netCents).sum();
             return Math.toIntExact(goods - discountCents + shippingCents);
-        }
-
-        private static long netCents(ChargedLine line) {
-            return Math.multiplyExact(line.unitPriceCents(), Math.max(1, line.quantity()));
         }
     }
 
@@ -142,10 +200,10 @@ public class OrderAmounts {
     public Breakdown of(Charge charge, String currency) {
         SaleTax saleTax = charge.saleTax();
         BigDecimal subtotal = subtotalOf(charge, currency);
-        BigDecimal discount = shown(charge.discountCents(), saleTax, currency);
-        BigDecimal purchaseDiscount = shown(charge.purchaseDiscountCents(), saleTax, currency);
-        BigDecimal shippingWithDuty = shown(charge.shippingCents(), saleTax, currency);
-        BigDecimal customsDuty = shown(charge.dutyCents(), saleTax, currency);
+        BigDecimal discount = convert(charge.shownDiscountCents(), currency);
+        BigDecimal purchaseDiscount = convert(charge.shownPurchaseDiscountCents(), currency);
+        BigDecimal shippingWithDuty = convert(charge.shownShippingCents() + charge.shownDutyCents(), currency);
+        BigDecimal customsDuty = convert(charge.shownDutyCents(), currency);
         BigDecimal tax = convert(charge.separateTaxCents(), currency);
         BigDecimal total = subtotal.subtract(discount).add(shippingWithDuty).add(tax);
         return new Breakdown(subtotal, discount, shippingWithDuty.subtract(customsDuty), customsDuty, tax, total,
@@ -175,7 +233,7 @@ public class OrderAmounts {
         }
         BigDecimal sum = BigDecimal.ZERO;
         for (ChargedLine line : charge.lines()) {
-            sum = sum.add(lineSubtotal(line.unitPriceCents(), line.quantity(), charge.saleTax(), currency));
+            sum = sum.add(lineSubtotal(line, charge.saleTax(), currency));
         }
         return round(sum, currency);
     }
@@ -184,9 +242,20 @@ public class OrderAmounts {
     public BigDecimal lineSubtotal(OrderItem item, SaleTax saleTax, String currency) {
         BigDecimal sum = BigDecimal.ZERO;
         for (int quantity : item.quantityParts()) {
-            sum = sum.add(lineSubtotal(item.getUnitPriceCents(), quantity, saleTax, currency));
+            sum = sum
+                    .add(lineSubtotal(new ChargedLine(item.getUnitPriceCents(), quantity, item.getUncoveredDutyCents()),
+                            saleTax, currency));
         }
         return round(sum, currency);
+    }
+
+    /** El precio de UNA unidad del pedido tal como lo ve el comprador: el mismo que en la ficha. */
+    public BigDecimal unitPrice(OrderItem item, SaleTax saleTax, String currency) {
+        return unitPrice(item.getUnitPriceCents(), item.getUncoveredDutyCents(), saleTax, currency);
+    }
+
+    public BigDecimal unitPrice(long unitPriceUsdCents, int uncoveredDutyCents, SaleTax saleTax, String currency) {
+        return lineSubtotal(new ChargedLine(unitPriceUsdCents, 1, uncoveredDutyCents), saleTax, currency);
     }
 
     /**
@@ -201,8 +270,8 @@ public class OrderAmounts {
      * <p>La cantidad se toma como mínimo 1: una línea del carrito con cantidad 0 o negativa es un dato
      * corrupto, y devolver un importe negativo la convertiría en dinero a favor del cliente.
      */
-    public BigDecimal lineSubtotal(long unitPriceUsdCents, int quantity, SaleTax saleTax, String currency) {
-        return shown(Math.multiplyExact(unitPriceUsdCents, Math.max(1, quantity)), saleTax, currency);
+    public BigDecimal lineSubtotal(ChargedLine line, SaleTax saleTax, String currency) {
+        return convert(line.shownCents(saleTax), currency);
     }
 
     /**
@@ -210,12 +279,13 @@ public class OrderAmounts {
      * tarifica como {@code BigDecimal}). Se pasa a céntimos con el MISMO redondeo que usa el pedido al
      * congelar la línea, de modo que cotizar y cobrar parten del mismo número.
      */
-    public BigDecimal lineSubtotal(BigDecimal unitPriceUsd, int quantity, SaleTax saleTax, String currency) {
-        if (unitPriceUsd == null) {
+    public BigDecimal lineSubtotal(PricedAmount priced, int quantity, String currency) {
+        if (priced.retailUsd() == null) {
             return null;
         }
-        return lineSubtotal(unitPriceUsd.setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact(), quantity,
-                saleTax, currency);
+        long unitCents = priced.retailUsd().setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact();
+        return lineSubtotal(new ChargedLine(unitCents, quantity, priced.uncoveredDutyCents()), priced.saleTax(),
+                currency);
     }
 
     /**

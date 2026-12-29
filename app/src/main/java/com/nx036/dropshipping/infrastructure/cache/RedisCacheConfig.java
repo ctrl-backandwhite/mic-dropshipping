@@ -252,9 +252,9 @@ public class RedisCacheConfig {
 
     /**
      * Se sube el número cuando cambia lo que significa un valor guardado: al desplegar conviven réplicas viejas y nuevas.
-     * La v2 es la de los precios con el IVA dentro (28-dic-2026).
+     * La v2 es la de los precios con el IVA dentro (28-dic-2026); la v3, la que añade el del arancel (29-dic-2026).
      */
-    private static final String PREFIX = "nx036:cache:v2:";
+    private static final String PREFIX = "nx036:cache:v3:";
 
     private static final TypeFactory TYPES = TypeFactory.createDefaultInstance();
 

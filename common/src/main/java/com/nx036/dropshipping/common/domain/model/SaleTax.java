@@ -40,6 +40,11 @@ public record SaleTax(SaleTaxMode mode, int rateBps) {
         return included() ? scaled(netCents, FULL_BPS + rateBps, FULL_BPS) : netCents;
     }
 
+    /** Solo el IVA de un importe que se enseña sin él, como el arancel. Cero si no va dentro de los precios. */
+    public long taxCents(long netCents) {
+        return grossCents(netCents) - netCents;
+    }
+
     /** Lo mismo para un precio en dólares, con dos decimales. Un precio que falta sigue faltando. */
     public BigDecimal gross(BigDecimal netUsd) {
         if (netUsd == null || !included()) {

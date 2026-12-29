@@ -47,6 +47,10 @@ El porcentaje del tramo se escribe en `surcharge_pct`, que es el que manda.
   solo se aplica con dirección.
 - Total = suma de lo que se ve (`OrderAmounts`); `tax_cents` = total − neto. `customer_order.prices_include_tax` distingue los pedidos
   anteriores, que conservan su línea de impuestos.
+- **El arancel es la excepción** (29-dic-2026, titular): se enseña a 5,00 €, sin IVA. El suyo va en el precio de cada unidad cuyo
+  subsidio no lo cubre entero (`PricedAmount.uncoveredDutyCents`, `order_item.uncovered_duty_cents`), con el país de ENTREGA en el
+  checkout. Como el arancel se cobra por partida y bulto, `OrderAmounts` devuelve el IVA que sobra dentro del «descuento por tu
+  compra». El total es el mismo que con el IVA en el arancel. Para enseñar un arancel, `SaleTax.NONE`.
 - **Solo el escaparate** (`STOREFRONT`): las tiendas conectadas reciben el precio sin IVA y ponen el suyo.
 - El comprador no ve importe ni porcentaje, solo «IVA incluido»; el panel de administración, sí.
 

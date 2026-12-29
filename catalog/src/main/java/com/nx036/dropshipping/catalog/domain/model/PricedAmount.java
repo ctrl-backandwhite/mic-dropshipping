@@ -100,7 +100,13 @@ public record PricedAmount(BigDecimal costUsd, BigDecimal retailUsd, BigDecimal 
         SaleTax saleTax,
 
         /** Cuánto de lo que se enseña es IVA. Nulo si no va dentro. SOLO ADMIN. */
-        String saleTaxFormatted) {
+        String saleTaxFormatted,
+
+        /**
+         * El arancel de esta unidad que el subsidio no cubre, en céntimos de dólar y sin IVA. Se cobra aparte; su IVA ya va
+         * en {@code displayAmount}.
+         */
+        int uncoveredDutyCents) {
 
     /** Sin IVA dentro: el canal de integración y los usos que no lo calculan. */
     public PricedAmount(BigDecimal costUsd, BigDecimal retailUsd, BigDecimal displayAmount, String displayCurrency,
@@ -116,7 +122,7 @@ public record PricedAmount(BigDecimal costUsd, BigDecimal retailUsd, BigDecimal 
                 internalMarginFormatted, shippingFormatted, surchargeUsd, surchargeFormatted, shippingUserFormatted,
                 dutyUserFormatted, originalFormatted, discountPercent, promotionName, originalRetailUsd,
                 supplierShippingUsd, profitFormatted, profitMarginFormatted, profitMarginUsd, basePriceFormatted,
-                labelingFormatted, repackagingFormatted, SaleTax.NONE, null);
+                labelingFormatted, repackagingFormatted, SaleTax.NONE, null, 0);
     }
 
     /**

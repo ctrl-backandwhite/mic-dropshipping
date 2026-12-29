@@ -4,6 +4,15 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.32] — 2026-12-29
+
+- **El arancel de la UE se enseña a su importe oficial, 5,00 € por partida**, en el checkout, el pedido, la factura y los avisos del
+  catálogo. Salía a 6,05 € porque llevaba dentro su IVA. Ahora ese IVA va en el precio del producto, como en los que tienen el arancel
+  subsidiado: si el subsidio no lo cubre entero, el precio sube el IVA de lo que falta (1,05 € como mucho en España).
+- **El comprador paga lo mismo.** El arancel se cobra por partida y bulto y ese IVA va en cada unidad, así que el de los aranceles que no se
+  cobran vuelve en el «descuento por tu compra».
+- Migración v222: `order_item.uncovered_duty_cents`. Los pedidos anteriores se siguen viendo como se cobraron.
+
 ## [0.1.0-alpha.31] — 2026-12-28
 
 - **El precio lleva dentro el IVA del país** donde lo pagamos nosotros (UE, Canadá, México, Emiratos y Arabia Saudí): catálogo, ficha,

@@ -20,6 +20,14 @@ class SaleTaxTest {
         assertThat(SaleTax.includedAt(rate).grossCents(net)).isEqualTo(gross);
     }
 
+    @ParameterizedTest(name = "{0} al {1} pb lleva {2} de IVA")
+    @DisplayName("El IVA suelto de un importe es lo que le falta para llevarlo dentro")
+    @CsvSource({"500,2100,105", "500,2700,135", "0,2100,0"})
+    void taxAloneIsTheDifference(long net, int rate, long tax) {
+        assertThat(SaleTax.includedAt(rate).taxCents(net)).isEqualTo(tax);
+        assertThat(SaleTax.onDeliveryAt(rate).taxCents(net)).isZero();
+    }
+
     @Test
     @DisplayName("El precio en dólares sale con dos decimales y un precio que falta sigue faltando")
     void grossPriceKeepsTwoDecimals() {

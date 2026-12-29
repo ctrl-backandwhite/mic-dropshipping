@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.storefront.application.port;
 
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.domain.model.SaleTax;
 
 import java.math.BigDecimal;
@@ -10,7 +11,7 @@ import java.util.UUID;
 public interface CartMath {
 
     /** El importe de una línea en la divisa que se enseña, con el IVA dentro si le toca y un solo redondeo. */
-    BigDecimal lineSubtotal(BigDecimal unitUsd, int quantity, SaleTax saleTax, String currency);
+    BigDecimal lineSubtotal(PricedAmount priced, int quantity, String currency);
 
     /** Lo que costaría ese carrito enviado a ese país. */
     Simulation simulate(String country, List<Line> lines);

@@ -187,9 +187,9 @@ class OrderAmountsIsTheSingleSourceTest {
         OrderAmounts.Breakdown b = amounts.of(order, "EUR");
 
         assertThat(b.subtotal()).isEqualByComparingTo("64.69");
-        assertThat(amounts.lineSubtotal(15, 100, SaleTax.NONE, "EUR")
-                .add(amounts.lineSubtotal(199, 3, SaleTax.NONE, "EUR"))
-                .add(amounts.lineSubtotal(705, 7, SaleTax.NONE, "EUR")))
+        assertThat(amounts.lineSubtotal(new OrderAmounts.ChargedLine(15, 100), SaleTax.NONE, "EUR")
+                .add(amounts.lineSubtotal(new OrderAmounts.ChargedLine(199, 3), SaleTax.NONE, "EUR"))
+                .add(amounts.lineSubtotal(new OrderAmounts.ChargedLine(705, 7), SaleTax.NONE, "EUR")))
                 .as("el subtotal es EXACTAMENTE la suma de los importes de línea que se enseñan")
                 .isEqualByComparingTo(b.subtotal());
         // Y no es lo que daba antes: 0,14 × 100 + 1,83 × 3 + 6,49 × 7 = 14,00 + 5,49 + 45,43 = 64,92 €.
@@ -202,8 +202,10 @@ class OrderAmountsIsTheSingleSourceTest {
         // convertiría en dinero a favor del cliente dentro del subtotal.
         euroA("0.92");
 
-        assertThat(amounts.lineSubtotal(15, 0, SaleTax.NONE, "EUR")).isEqualByComparingTo("0.14");
-        assertThat(amounts.lineSubtotal(15, -5, SaleTax.NONE, "EUR")).isEqualByComparingTo("0.14");
+        assertThat(amounts.lineSubtotal(new OrderAmounts.ChargedLine(15, 0), SaleTax.NONE, "EUR"))
+                .isEqualByComparingTo("0.14");
+        assertThat(amounts.lineSubtotal(new OrderAmounts.ChargedLine(15, -5), SaleTax.NONE, "EUR"))
+                .isEqualByComparingTo("0.14");
     }
 
     @Test

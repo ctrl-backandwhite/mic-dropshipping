@@ -8,7 +8,6 @@ import com.nx036.dropshipping.currency.infrastructure.integration.currency.Curre
 import com.nx036.dropshipping.customs.application.service.CustomsDeclarationGroupService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
 import com.nx036.dropshipping.customs.application.service.DutyParcel;
-import com.nx036.dropshipping.customs.application.service.SaleTaxService;
 import com.nx036.dropshipping.customs.infrastructure.persistence.entity.CustomsDeclarationGroupEntity;
 import com.nx036.dropshipping.customs.infrastructure.persistence.repository.CustomsDeclarationGroupRepository;
 import com.nx036.dropshipping.pricing.application.service.ProductSubsidyService;
@@ -91,7 +90,6 @@ public class CatalogDutyBadgeService {
     private final CustomsDeclarationGroupService declarationGroups;
     private final CurrencyRateService currencyService;
     private final ProductSubsidyService subsidies;
-    private final SaleTaxService saleTaxes;
 
     /**
      * El distintivo de cada producto de la página.
@@ -130,8 +128,8 @@ public class CatalogDutyBadgeService {
             List<Line> withProduct = new ArrayList<>(base);
             withProduct.add(lineOf(p, countryCode));
             int extra = Math.max(0, dutyOf(withProduct, countryCode) - baseDuty);
-            badges.put(p.getId(), new DutyBadge(extra, formatted(extra, countryCode), groups.get(p.getId()),
-                    covered(p, countryCode)));
+            badges.put(p.getId(),
+                    new DutyBadge(extra, formatted(extra), groups.get(p.getId()), covered(p, countryCode)));
         }
         return badges;
     }
@@ -269,10 +267,9 @@ public class CatalogDutyBadgeService {
         return digits.length() < 6 ? null : digits.substring(0, 6);
     }
 
-    /** El importe ya escrito en la moneda del comprador: el front no calcula ni formatea importes. */
-    private String formatted(int usdCents, String countryCode) {
-        long shown = saleTaxes.forBuyer(countryCode).grossCents(usdCents);
-        BigDecimal display = currencyService.usdToDisplay(BigDecimal.valueOf(shown, 2)).setScale(2,
+    /** El arancel ya escrito en la moneda del comprador, a su importe oficial: su IVA va en el precio del producto. */
+    private String formatted(int usdCents) {
+        BigDecimal display = currencyService.usdToDisplay(BigDecimal.valueOf(usdCents, 2)).setScale(2,
                 RoundingMode.HALF_UP);
         return currencyService.formatDisplay(display, CurrencyHolder.get());
     }

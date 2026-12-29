@@ -59,6 +59,10 @@ public class OrderItemEntity {
     @Column(name = "unit_price_cents", nullable = false)
     private int unitPriceCents;
 
+    /** El arancel de cada unidad que su precio no cubría, sin IVA. Ver {@code OrderItem}. */
+    @Column(name = "uncovered_duty_cents", nullable = false)
+    private int uncoveredDutyCents;
+
     @Column(name = "cost_cents", nullable = false)
     private int costCents;
 

@@ -109,6 +109,27 @@ public class ProductSubsidyService {
     }
 
     /**
+     * El arancel de UNA unidad que el subsidio de su precio no cubre, en céntimos de dólar. Se cobra aparte y sin IVA; el
+     * suyo va en el precio del producto ({@link PricingService}, 29-dic-2026, decisión del titular).
+     *
+     * @param destination  a dónde se envía: decide si hay arancel
+     * @param priceCountry el país con el que se puso el precio: decide si el subsidio va dentro
+     */
+    public int uncoveredDutyCents(ProductEntity product, String destination, String priceCountry) {
+        if (product == null) {
+            return 0;
+        }
+        int fee = customsValuation.perArticleFeeUsdCents(destination);
+        boolean subsidyInPrice = customsValuation.perArticleFeeUsdCents(priceCountry) > 0;
+        return uncovered(fee, subsidyInPrice ? aUsd(product.getDutyUserEur(), DUTY_CURRENCY) : BigDecimal.ZERO);
+    }
+
+    /** Lo que falta para el arancel de una unidad, con el subsidio redondeado como en el precio. */
+    static int uncovered(int feeCents, BigDecimal subsidyUsd) {
+        return Math.max(0, feeCents - cents(subsidyUsd));
+    }
+
+    /**
      * Un importe en la moneda del producto, a dólares.
      *
      * <p>Nulo, cero o negativo cuentan como cero: un importe negativo no es una subvención al revés
