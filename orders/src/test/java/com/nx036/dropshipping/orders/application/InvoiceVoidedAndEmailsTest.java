@@ -209,6 +209,15 @@ class InvoiceVoidedAndEmailsTest {
         assertThat(text(pdf)).containsIgnoringCase("Cancelada").contains("Reembolsado el 19/11/2026");
     }
 
+    /** La letra del PDF no tiene el signo menos tipográfico (U+2212): el descuento salía como «#10,66». */
+    @Test
+    void theDiscountKeepsItsMinusSignInThePdf() throws IOException {
+        Order order = placeOrder(OrderStatus.PAID);
+        order.setDiscountCents(1066);
+
+        assertThat(text(invoices.renderPdf(order, "es", "EUR"))).contains("-10.66").doesNotContain("#");
+    }
+
     private OrderEmailService emailService(EmailQueueService queue) {
         OrderEmailService service = new OrderEmailService(queue, invoices, mock(OrderWaybills.class));
         ReflectionTestUtils.setField(service, "baseUrl", "https://pre.nx036.com");

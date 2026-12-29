@@ -15,6 +15,7 @@ git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
   anteriores conservan su desglose y su factura.
 - No cambian el valor declarado, el límite de 150 €, los precios que van a tiendas conectadas ni la comisión de los afiliados.
 - Cambiar desde el panel el IVA de un país, o la cobertura de un transportista, avisa a todas las réplicas.
+- Factura en PDF: el descuento salía como «#10,66 €» porque la letra no tiene el signo menos tipográfico. Ahora «-10,66 €».
 
 ## [0.1.0-alpha.30] — 2026-12-24
 

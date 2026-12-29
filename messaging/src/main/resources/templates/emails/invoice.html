@@ -118,11 +118,11 @@
           </tr>
           <tr th:if="${hasDiscount}">
             <td align="left"  th:style="|padding:5px 0;color:${tema['descuento']};|" th:text="${labelDiscount}">Descuento</td>
-            <td align="right" th:style="|padding:5px 0;color:${tema['descuento']};font-variant-numeric:tabular-nums;white-space:nowrap;|">−<span th:text="${discount}">$0.00</span></td>
+            <td align="right" th:style="|padding:5px 0;color:${tema['descuento']};font-variant-numeric:tabular-nums;white-space:nowrap;|">-<span th:text="${discount}">$0.00</span></td>
           </tr>
           <tr th:if="${hasPurchaseDiscount}">
             <td align="left"  th:style="|padding:5px 0;color:${tema['descuento']};|" th:text="${labelPurchaseDiscount}">Descuento por tu compra</td>
-            <td align="right" th:style="|padding:5px 0;color:${tema['descuento']};font-variant-numeric:tabular-nums;white-space:nowrap;|">−<span th:text="${purchaseDiscount}">$0.00</span></td>
+            <td align="right" th:style="|padding:5px 0;color:${tema['descuento']};font-variant-numeric:tabular-nums;white-space:nowrap;|">-<span th:text="${purchaseDiscount}">$0.00</span></td>
           </tr>
           <tr>
             <td align="left"  th:style="|padding:5px 0;color:${tema['texto_secundario']};|" th:text="${labelShipping}">Envío</td>
@@ -151,7 +151,7 @@
             <td align="right" th:style="|padding:8px 0 0;font-size:12px;color:${tema['texto_secundario']};font-variant-numeric:tabular-nums;white-space:nowrap;|" th:text="${taxOnDelivery}">$0.00</td>
           </tr>
           <tr th:if="${taxOnDelivery != null}">
-            <td colspan="2" align="right" th:style="|padding:2px 0 0;font-size:11px;color:${tema['texto_secundario']};|" th:text="${taxOnDeliveryNote}">Se paga al recibir</td>
+            <td colspan="2" align="right" th:style="|padding:2px 0 14px;font-size:11px;color:${tema['texto_secundario']};|" th:text="${taxOnDeliveryNote}">Se paga al recibir</td>
           </tr>
           <tr th:if="${refundLine != null}">
             <td colspan="2" align="right" th:style="|padding:8px 0 0;font-size:12px;font-weight:700;color:${tema['anulada_texto']};|" th:text="${refundLine}">Reembolsado el 19/11/2026 · 10,00 € · Tarjeta</td>
