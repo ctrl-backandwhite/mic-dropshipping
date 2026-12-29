@@ -37,7 +37,7 @@ class YunExpressGroupedDeclarationTest {
     private final ProductRepository products = mock(ProductRepository.class);
 
     /** Solo se ejercita la declaración: el resto de colaboradores no participan en este cálculo. */
-    private final OrderDeclaration declaration = new OrderDeclaration(products, new CustomsDutyLinesService(null));
+    private final OrderDeclaration declaration = new OrderDeclaration(products);
     private final YunExpressFulfillmentService service = new YunExpressFulfillmentService(null, null, null, null,
             products, null, null, null, null, declaration, null);
 

@@ -180,20 +180,63 @@ class SaleTaxInOrderAmountsTest {
     }
 
     @Test
-    @DisplayName("Tres unidades iguales pagan un solo arancel: el IVA de los otros dos vuelve como descuento")
-    void taxOfDutiesNotChargedComesBack() {
+    @DisplayName("Tres unidades iguales pagan un solo arancel: el IVA de los otros dos cubre parte de él")
+    void taxOfDutiesNotChargedPaysPartOfTheDuty() {
         Charge charge = charge(0, 500, 500, SPAIN, new ChargedLine(1062, 3, 500));
 
         Breakdown b = amounts.of(charge, "USD");
 
-        // 38,55 + 3,15 de IVA de tres aranceles; se cobra uno, 1,05.
+        // 38,55 + 3,15 de IVA de tres aranceles; se cobra uno, 1,05. Los 2,10 que sobran pagan parte de los 5,00.
         assertThat(b.subtotal()).isEqualByComparingTo("41.70");
-        assertThat(b.customsDuty()).isEqualByComparingTo("5.00");
-        assertThat(b.purchaseDiscount()).isEqualByComparingTo("2.10");
-        assertThat(b.discount()).isEqualByComparingTo("2.10");
+        assertThat(b.customsDuty()).isEqualByComparingTo("2.90");
+        assertThat(b.purchaseDiscount()).isZero();
+        assertThat(b.discount()).isZero();
         assertThat(b.total()).isEqualByComparingTo("44.60");
-        assertThat(charge.shownPurchaseDiscountCents()).isEqualTo(210);
+        assertThat(charge.shownPurchaseDiscountCents()).isZero();
         addsUp(b);
+    }
+
+    @Test
+    @DisplayName("El caso del titular: 8,40 de descuento pagan los 5,00 de arancel y se ven 3,40; el total, 140,00")
+    void theDiscountPaysTheWholeDutyFirst() {
+        // Nueve prendas y ocho aranceles que no se cobran: 8 × 1,05 = 8,40.
+        Charge charge = charge(0, 500, 500, SPAIN, new ChargedLine(1212, 9, 500));
+
+        Breakdown b = amounts.of(charge, "USD");
+
+        assertThat(b.discount()).isEqualByComparingTo("3.40");
+        assertThat(b.purchaseDiscount()).isEqualByComparingTo("3.40");
+        assertThat(b.customsDuty()).isZero();
+        assertThat(b.shipping()).isZero();
+        assertThat(charge.shownPurchaseDiscountCents()).isEqualTo(340);
+        assertThat(b.total()).isEqualByComparingTo(new BigDecimal(charge.totalCents()).movePointLeft(2));
+        addsUp(b);
+    }
+
+    @Test
+    @DisplayName("El cupón no paga el arancel: solo lo hace el descuento por la compra")
+    void aCouponDoesNotPayTheDuty() {
+        Breakdown b = amounts.of(charge(1000, 500, 500, SPAIN, new ChargedLine(5000, 1, 500)), "USD");
+
+        assertThat(b.discount()).isEqualByComparingTo("12.10");
+        assertThat(b.customsDuty()).isEqualByComparingTo("5.00");
+        addsUp(b);
+    }
+
+    @Test
+    @DisplayName("Compensar no mueve el total ni un céntimo en ninguna moneda")
+    void payingTheDutyNeverMovesTheTotal() {
+        for (int units = 1; units <= 40; units++) {
+            Charge charge = charge(0, 1086 + units, 1086, SPAIN, new ChargedLine(1317, units, 543));
+            Breakdown b = amounts.of(charge, "EUR");
+            BigDecimal goods = amounts.lineSubtotal(new ChargedLine(1317, units, 543), SPAIN, "EUR");
+
+            assertThat(b.customsDuty().min(b.purchaseDiscount())).isZero();
+            assertThat(b.customsDuty()).isNotNegative();
+            assertThat(b.subtotal()).isEqualByComparingTo(goods);
+            assertThat(b.total().doubleValue()).isCloseTo(charge.totalCents() * 0.92 / 100, within(0.02));
+            addsUp(b);
+        }
     }
 
     @Test
@@ -218,7 +261,8 @@ class SaleTaxInOrderAmountsTest {
             Charge before = charge(300, 1786, 1086, tax, new ChargedLine(1062, 2), new ChargedLine(777, 1));
 
             assertThat(now.totalCents()).isCloseTo(before.totalCents(), within(2));
-            assertThat(amounts.of(now, "EUR").customsDuty()).isEqualByComparingTo("9.99");
+            Breakdown shown = amounts.of(now, "EUR");
+            assertThat(shown.customsDuty().signum() == 0 || shown.purchaseDiscount().signum() == 0).isTrue();
             addsUp(amounts.of(now, "EUR"));
         }
     }

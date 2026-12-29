@@ -34,7 +34,7 @@ import com.nx036.dropshipping.shipping.application.service.ParcelAggregator;
 import com.nx036.dropshipping.shipping.application.service.ParcelSplitter;
 import com.nx036.dropshipping.shipping.application.service.ShippingPlan;
 import com.nx036.dropshipping.shipping.application.service.SplitByClass;
-import com.nx036.dropshipping.shipping.application.service.SplitByDeclaredCap;
+import com.nx036.dropshipping.shipping.application.service.ValueLimitedSplit;
 import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.shipping.infrastructure.integration.fulfillment.FulfillmentFailure;
@@ -943,24 +943,12 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         // reparte con los límites de SU canal (peso máximo y divisor volumétrico) y sin mezclar clases: es el
         // mismo reparto, función pura, con el que la cotización y la aduana contaron los bultos.
         ShippingPlan plan = ShippingPlan.de(order.getShippingGroups());
-        List<ParcelSplitter.Bin> byWeight = plan == null
-                ? ParcelSplitter.split(declaration.unitsOf(order),
-                        splitLimits(limitChannelOf(order), order.getShippingCountry()))
-                : SplitByClass.allocate(declaration.unitsOf(order),
-                        splitLimits(plan.generalChannel(), order.getShippingCountry()),
+        List<ParcelSplitter.Unit> units = declaration.unitsOf(order);
+        ValueLimitedSplit split = plan == null
+                ? ValueLimitedSplit.of(units, splitLimits(limitChannelOf(order), order.getShippingCountry()))
+                : ValueLimitedSplit.byClass(units, splitLimits(plan.generalChannel(), order.getShippingCountry()),
                         splitLimits(plan.batteryChannel(), order.getShippingCountry()));
-        // El bulto que con el porte y los derechos cobrados llegaría al tope del transportista se parte. Es
-        // la MISMA función, con los mismos totales guardados en el pedido, que usó el checkout para cobrar
-        // el porte y los 5 EUR del bulto extra: lo cobrado y lo emitido no pueden contar bultos distintos.
-        CustomsValuationService.DeclaredValueRule rule = declaredValueRule(order);
-        if (!rule.chargesOnDeclared() || rule.capCents() <= 0) {
-            return byWeight;
-        }
-        OrderDeclaredValue.ChargedAmounts chargedOnes = OrderDeclaredValue.charged(order.getChargedFreightCents(),
-                order.getChargedDutyCents(), order.getShippingCents(), order.getCustomsDutyCents());
-        // Descuento 0: los bultos salen de unitsOf(), con las unidades ya netas del descuento del pedido.
-        return SplitByDeclaredCap.applies(byWeight, rule.capCents(), 0, chargedOnes.shippingCents(),
-                chargedOnes.dutyCents());
+        return OrderDeclaration.chargedParcels(order, split, declaredValueRule(order));
     }
 
     /**
@@ -1883,7 +1871,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * sobre otro número de bultos, lo cobrado al cliente y lo liquidado en aduana dejarían de coincidir.
      */
     private List<DutyParcel> dutyParcelsOf(Order order) {
-        return declaration.dutiableParcels(order, NAME, limitChannelOf(order));
+        return OrderDeclaration.dutiableParcels(splitOrder(order));
     }
 
 }

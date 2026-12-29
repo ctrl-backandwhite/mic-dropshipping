@@ -14,7 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.UnaryOperator;
+import java.util.function.Function;
 
 /**
  * Cuenta las <b>partidas arancelarias</b> de cada bulto — la base sobre la que se cobra el derecho
@@ -138,19 +138,19 @@ public class CustomsDutyLinesService {
      * @param countryCode país de destino (ISO-2)
      */
     public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, String countryCode) {
-        return parcelsOf(lines, carrier, channelCode, countryCode, UnaryOperator.identity());
+        return parcelsOf(lines, carrier, channelCode, countryCode, ValueLimitedSplit::byWeight);
     }
 
     /**
-     * Igual, aplicando {@code ajusteDeBultos} al reparto por límites físicos antes de contar las partidas.
+     * Igual, eligiendo con {@code allocation} los bultos sobre los que se cuentan las partidas.
      *
      * <p>Es el gancho del tope de valor declarado ({@link SplitByDeclaredCap}): el bulto que con el
      * porte y los derechos añadidos llegaría al tope del transportista se parte, y los derechos por partida
      * se cuentan sobre ESE reparto, que es el que emitirá la guía.
      */
     public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, String countryCode,
-            UnaryOperator<List<ParcelSplitter.Bin>> parcelAdjustment) {
-        return parcelsOf(lines, carrier, channelCode, null, countryCode, parcelAdjustment);
+            Function<ValueLimitedSplit, List<ParcelSplitter.Bin>> allocation) {
+        return parcelsOf(lines, carrier, channelCode, null, countryCode, allocation);
     }
 
     /**
@@ -159,8 +159,8 @@ public class CustomsDutyLinesService {
      * mismo reparto que la emisión de guías; con plan nulo, el de siempre por {@code channelCode}.
      */
     public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, ShippingPlan plan,
-            String countryCode, UnaryOperator<List<ParcelSplitter.Bin>> parcelAdjustment) {
-        return parcelsOf(lines, carrier, channelCode, plan, countryCode, 0, parcelAdjustment);
+            String countryCode, Function<ValueLimitedSplit, List<ParcelSplitter.Bin>> allocation) {
+        return parcelsOf(lines, carrier, channelCode, plan, countryCode, 0, allocation);
     }
 
     /**
@@ -169,7 +169,7 @@ public class CustomsDutyLinesService {
      */
     public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, String countryCode,
             int discountCents) {
-        return parcelsOf(lines, carrier, channelCode, null, countryCode, discountCents, UnaryOperator.identity());
+        return parcelsOf(lines, carrier, channelCode, null, countryCode, discountCents, ValueLimitedSplit::byWeight);
     }
 
     /**
@@ -185,7 +185,7 @@ public class CustomsDutyLinesService {
      * @param descuentoCents descuento total a prorratear; 0 = precios de lista
      */
     public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, ShippingPlan plan,
-            String countryCode, int discountCents, UnaryOperator<List<ParcelSplitter.Bin>> parcelAdjustment) {
+            String countryCode, int discountCents, Function<ValueLimitedSplit, List<ParcelSplitter.Bin>> allocation) {
         if (lines == null || lines.isEmpty()) {
             return List.of();
         }
@@ -221,9 +221,9 @@ public class CustomsDutyLinesService {
         ParcelSplitter.Limits limits = limitsOf(carrier, plan != null ? plan.generalChannel() : channelCode,
                 countryCode);
         int maxWeight = limits.maxWeightGrams();
-        List<ParcelSplitter.Bin> bins = parcelAdjustment.apply(plan == null
-                ? ParcelSplitter.split(units, limits)
-                : SplitByClass.allocate(units, limits, limitsOf(carrier, plan.batteryChannel(), countryCode)));
+        List<ParcelSplitter.Bin> bins = allocation.apply(plan == null
+                ? ValueLimitedSplit.of(units, limits)
+                : ValueLimitedSplit.byClass(units, limits, limitsOf(carrier, plan.batteryChannel(), countryCode)));
 
         List<DutyParcel> parcels = new ArrayList<>(bins.size());
         for (ParcelSplitter.Bin bin : bins) {

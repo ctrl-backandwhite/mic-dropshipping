@@ -207,7 +207,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
                 + " de_minimis_currency, over_threshold_policy, per_article_fee_amount, per_article_fee_currency,"
                 + " carrier_max_amount, carrier_max_currency, carrier_max_alt_amount, carrier_max_alt_currency,"
                 + " carrier_prepays_vat, vat_prepay_service_code, group_declaration_lines, de_minimis_applies, active,"
-                + " created_at, updated_at) VALUES (gen_random_uuid(), 'ES', 'DDP', 150, 'EUR', 'BLOCK', 5.00, 'EUR',"
+                + " created_at, updated_at) VALUES (gen_random_uuid(), 'ES', 'DDP', 150, 'EUR', 'SPLIT', 5.00, 'EUR',"
                 + " 150, 'EUR', 155, 'USD', true, 'V1', true, true, true, now(), now())");
         jdbcTemplate.update("INSERT INTO country_customs_rule (id, country_code, tax_mode, de_minimis_amount,"
                 + " de_minimis_currency, over_threshold_policy, per_article_fee_amount, per_article_fee_currency,"
@@ -224,7 +224,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
      * ================================================================================== */
 
     @Test
-    @DisplayName("España, bruto 169,85 $ y neto 148,49 $ por la subvención: UNA guía por el canal elegido y lo declarado es lo pagado sin IVA")
+    @DisplayName("España, bruto 169,85 $ y neto 148,50 $ por la subvención: UNA guía por el canal elegido y lo declarado es lo pagado sin IVA")
     void subsidyBringingItUnder150GoesOutAsASingleWaybill() {
         // El caso de PRE: 5 unidades de 33,97 $ (28,63 de proveedor + 5 EUR = 5,34 $ de subvención del arancel).
         setsPricingCountry("ES");
@@ -234,10 +234,9 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
         Order p = purchase("ES", address, "THPHR", item(tShirt, 5));
 
         assertThat(p.subtotal).as("bruto: 5 x 33,97 $").isEqualTo(16_985);
-        assertThat(p.purchaseDiscount).as("sobrante de la bolsa de 26,70 $ tras pagar el arancel de 5,34 $")
-                .isEqualTo(2_136);
-        assertThat(p.discount).as("el descuento por la compra va sumado al del pedido").isEqualTo(2_136);
-        assertThat(p.actualDuty).as("la aduana cobra la partida (neto 148,49 $ = 139 EUR, bajo 150 EUR)")
+        assertThat(p.purchaseDiscount).as("sobran 20 EUR de los 25 de la bolsa, convertidos una vez").isEqualTo(2_135);
+        assertThat(p.discount).as("el descuento por la compra va sumado al del pedido").isEqualTo(2_135);
+        assertThat(p.actualDuty).as("la aduana cobra la partida (neto 148,50 $ = 139 EUR, bajo 150 EUR)")
                 .isEqualTo(534);
         assertThat(p.chargedDuty).as("y la cubre la bolsa: no se cobra aparte").isZero();
         assertThat(p.chargedFreight).isEqualTo(THPHR_CENTS);
@@ -245,11 +244,11 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
 
         List<Waybill> waybills = issue(p);
 
-        assertThat(waybills).as("neto 148,49 + porte 6,00 = 154,49 < 155 $: no se parte").hasSize(1);
+        assertThat(waybills).as("neto 148,50 + porte 6,00 = 154,50 < 155 $: no se parte").hasSize(1);
         Waybill g = waybills.getFirst();
         assertThat(g.productCode).isEqualTo("THPHR");
-        assertThat(g.declaredCents()).as("mercancía neta 14.849 + porte 600").isBetween(15_449, 15_449 + 5);
-        assertThat(p.netOf(g)).isEqualTo(14_849);
+        assertThat(g.declaredCents()).as("mercancía neta 14.850 + porte 600").isBetween(15_450, 15_450 + 5);
+        assertThat(p.netOf(g)).isEqualTo(14_850);
         certifiesTheCommonParts(p, waybills, Map.of("6109100000", 5), "ES");
         assertThat(g.extraServices).as("V1: YunExpress liquida el IVA de la UE con su IOSS").containsExactly("V1");
     }
@@ -288,7 +287,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
     @DisplayName("España, 2 x 76 $: neto 152 $ (bajo la franquicia) pero con porte y derechos pasa de 155 $; el cobro parte por VALOR y salen DOS guías bajo el tope")
     void perParcelValueCapSplitByValueGoesOutAsTwoWaybills() {
         setsPricingCountry("ES");
-        UUID clock = product("910211", "NONE", 100, 76.00, 0, "Quartz watch"); // ligero: el peso no parte, el valor sí. La franquicia (150 EUR) se mide sobre el pedido ENTERO y bloquea por encima: el reparto por valor solo se ve en la franja 155 $ < neto + porte + derechos, neto < 150 EUR
+        UUID clock = product("910211", "NONE", 100, 76.00, 0, "Quartz watch"); // ligero: el peso no parte, el valor sí.
         UUID address = address("ES", "Madrid", "28013", "M");
 
         Order p = purchase("ES", address, "THPHR", item(clock, 2));
@@ -305,6 +304,25 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
                     .isLessThan(15_500);
         }
         certifiesTheCommonParts(p, waybills, Map.of("910211", 2), "ES");
+    }
+
+    @Test
+    @DisplayName("España, 5 x 76 $ (más de 150 EUR): se vende, y se emiten los mismos cinco paquetes que se cobraron")
+    void anOrderOver150EurosIsSplitAndIssuesTheParcelsItCharged() {
+        setsPricingCountry("ES");
+        UUID clock = product("910211", "NONE", 100, 76.00, 0, "Quartz watch");
+        UUID address = address("ES", "Madrid", "28013", "M");
+
+        Order p = purchase("ES", address, "THPHR", item(clock, 5));
+
+        assertThat(p.chargedParcels(THPHR_CENTS)).as("dos relojes con porte y derechos pasan de 155 $").isEqualTo(5);
+        assertThat(jdbcTemplate.queryForObject("SELECT max_parcel_value_cents FROM customer_order WHERE id = ?",
+                Integer.class, p.id)).as("el límite con el que se cobró queda en el pedido").isBetween(7_600, 15_199);
+
+        List<Waybill> waybills = issue(p);
+
+        assertThat(waybills).hasSize(5).allSatisfy(g -> assertThat(g.declaredCents()).isLessThan(15_500));
+        certifiesTheCommonParts(p, waybills, Map.of("910211", 5), "ES");
     }
 
     /* ==================================================================================

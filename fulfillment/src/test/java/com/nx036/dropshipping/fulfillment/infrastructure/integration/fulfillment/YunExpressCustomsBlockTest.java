@@ -46,7 +46,7 @@ class YunExpressCustomsBlockTest {
 
     private YunExpressFulfillmentService service() {
         return new YunExpressFulfillmentService(null, null, null, new CustomsDutyLinesService(null), productRepository,
-                null, null, null, null, new OrderDeclaration(productRepository, new CustomsDutyLinesService(null)),
+                null, null, null, null, new OrderDeclaration(productRepository),
                 org.mockito.Mockito.mock(com.nx036.dropshipping.fulfillment.application.service.ShipmentChannel.class));
     }
 

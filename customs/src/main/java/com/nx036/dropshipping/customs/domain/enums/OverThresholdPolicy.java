@@ -9,13 +9,17 @@ package com.nx036.dropshipping.customs.domain.enums;
  *       fija), de modo que el precio que paga el cliente cubre el sobrecoste real. Es el defecto.</li>
  *   <li>{@link #ALLOW} — se vende sin recargo: el comercio absorbe el sobrecoste.</li>
  *   <li>{@link #BLOCK} — no se permite el pedido a ese destino por encima del umbral.</li>
+ *   <li>{@link #SPLIT} — se reparte en paquetes por debajo del umbral, cada uno con su guía. Solo se rechaza si un artículo,
+ *       él solo, lo supera. Decisión del titular para la UE (29-dic-2026), sabiendo que la aduana puede tratar como uno solo
+ *       los envíos divididos a propósito.</li>
  * </ul>
  */
 public enum OverThresholdPolicy {
 
     SURCHARGE,
     ALLOW,
-    BLOCK;
+    BLOCK,
+    SPLIT;
 
     /** Convierte el texto persistido; cualquier valor desconocido o nulo cae a {@link #SURCHARGE}. */
     public static OverThresholdPolicy from(String value) {

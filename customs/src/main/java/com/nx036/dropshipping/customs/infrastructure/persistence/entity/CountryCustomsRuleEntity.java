@@ -68,7 +68,7 @@ public class CountryCustomsRuleEntity extends BaseEntity {
     @Builder.Default
     private boolean deMinimisApplies = true;
 
-    /** Qué hacer al superar el umbral: {@code SURCHARGE}, {@code ALLOW} o {@code BLOCK}. */
+    /** Qué hacer al superar el umbral: {@code SURCHARGE}, {@code ALLOW}, {@code BLOCK} o {@code SPLIT}. */
     @Column(name = "over_threshold_policy", nullable = false, length = 10)
     private String overThresholdPolicy;
 

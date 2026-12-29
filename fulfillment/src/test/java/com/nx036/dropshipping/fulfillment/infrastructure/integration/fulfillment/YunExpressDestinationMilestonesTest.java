@@ -42,7 +42,7 @@ class YunExpressDestinationMilestonesTest {
         when(customs.taxModeFor("ES")).thenReturn(TaxMode.DDP);
         when(customs.taxModeFor("CO")).thenReturn(TaxMode.DDU);
         service = new YunExpressFulfillmentService(null, null, customs, new CustomsDutyLinesService(null), null, null,
-                null, null, null, new OrderDeclaration(null, new CustomsDutyLinesService(null)), null);
+                null, null, null, new OrderDeclaration(null), null);
     }
 
     private TrackingSnapshot snapshot(String eventsJson, String country) throws IOException {

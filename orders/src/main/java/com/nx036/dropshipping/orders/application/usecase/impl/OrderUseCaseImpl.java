@@ -662,7 +662,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         boolean splitShipping = chosen != null && chosen.isMixed();
         CheckoutTotalsService.WithLimit withCap = checkoutTotalsService.computeWithCap(shippingCountry,
                 order.getShippingState(), discountedSubtotal, discount, chosen, shippingCents, planParcels,
-                customsLinesOf(order), new CheckoutTotalsService.Subsidy(bags.shippingCents(), bags.dutyCents()),
+                customsLinesOf(order), CheckoutTotalsService.Subsidy.of(bags),
                 // La MISMA opción que la vista previa: si aquí se leyera el régimen del país, el comprador
                 // aceptaría un total sin impuesto y se le cobraría otro con él.
                 chosen == null ? null : CheckoutTotalsService.ShippingCharge.de(chosen, discountedOrderValue),
@@ -694,6 +694,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         int purchaseDiscount = totals.purchaseDiscountCents();
         order.setDiscountCents(Math.addExact(discount, purchaseDiscount));
         order.setPurchaseDiscountCents(purchaseDiscount);
+        order.setMaxParcelValueCents(withCap.maxParcelValueCents());
         order.setShippingCents(totals.shippingCents());
         // El arancel viaja dentro del envío para el cobro, pero se guarda aparte: la factura lo desglosa y
         // tiene que reflejar lo que se cobró ENTONCES, no lo que la tarifa diga al reimprimirla.

@@ -158,7 +158,7 @@ class OrderUseCaseImplTest {
                 .when(checkoutTotalsService.computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(),
                         anyList(), any(), any(), any()))
                 .thenAnswer(inv -> new CheckoutTotalsService.WithLimit(noCustomsTotals(inv.getArgument(5)),
-                        inv.getArgument(4), null, 1));
+                        inv.getArgument(4), null, List.of(), 0));
     }
 
     /**
@@ -219,7 +219,8 @@ class OrderUseCaseImplTest {
         when(checkoutTotalsService.computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
                 any(), any(), any()))
                 .thenAnswer(inv -> new CheckoutTotalsService.WithLimit(
-                        new CheckoutTotalsService.CheckoutTotals(0, 0, 0, 0, 0, blocked), inv.getArgument(4), null, 1));
+                        new CheckoutTotalsService.CheckoutTotals(0, 0, 0, 0, 0, blocked), inv.getArgument(4), null,
+                        List.of(), 0));
 
         var req = new CreateOrderRequest("EXT-002",
                 new AddressInput("John Doe", "555", "j@x.com", "Line 1", null, "CDMX", null, "01000", "MX"), null,

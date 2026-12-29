@@ -19,6 +19,7 @@ import com.nx036.dropshipping.pricing.application.service.PricingService;
 import com.nx036.dropshipping.pricing.application.service.ProductSubsidyService;
 import com.nx036.dropshipping.pricing.application.service.PromotionService;
 import com.nx036.dropshipping.pricing.domain.enums.CouponMessage;
+import com.nx036.dropshipping.shipping.application.port.ShippingCarrier.ParcelSpec;
 import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.shipping.application.service.ParcelAggregator;
 import com.nx036.dropshipping.shipping.application.service.ShippingOptionResolver;
@@ -112,7 +113,9 @@ public class CheckoutPreviewService {
             /** El arancel que paga el comprador, a su importe oficial: su IVA va en las líneas. */
             BigDecimal customsDutyDisplay,
             /** Lo mismo que {@code purchaseDiscountDisplay}, en céntimos de dólar. */
-            int purchaseDiscountUsdCents) {
+            int purchaseDiscountUsdCents,
+            /** Los paquetes en los que viaja, los mismos que se emitirán. Vacío si no se puede enviar. */
+            List<ParcelSpec> parcels) {
 
         /** Sin descuento por la compra. */
         public Preview(ShippingQuote quote, int subtotalUsdCents, int discountUsdCents, int shippingUsdCents,
@@ -124,7 +127,7 @@ public class CheckoutPreviewService {
                     discountDisplay, shippingDisplay, taxDisplay, totalDisplay, totals, couponCode, couponError,
                     couponId, lines, shippingOption, shippingBagUsdCents, BigDecimal.ZERO, BigDecimal.ZERO,
                     Math.addExact(Math.addExact(subtotalUsdCents - discountUsdCents, shippingUsdCents), taxUsdCents),
-                    BigDecimal.ZERO, 0);
+                    BigDecimal.ZERO, 0, List.of());
         }
 
         /** Sin cupón: el resto del sistema no tiene por qué pasar tres nulos. */
@@ -355,7 +358,7 @@ public class CheckoutPreviewService {
         CheckoutTotalsService.WithLimit withCap = checkoutTotalsService.computeWithCap(country, region,
                 discountedSubtotalUsdCents, discountUsdCents, shippingOption, shippingBaseUsdCents,
                 shippingQuoteService.parcelsOf(shippingLines, splitShipping), customsLines,
-                new CheckoutTotalsService.Subsidy(bags.shippingCents(), bags.dutyCents()),
+                CheckoutTotalsService.Subsidy.of(bags),
                 // La opción cotizada: su transportista decide si el impuesto se cobra aquí, y su contrato
                 // si acepta este valor declarado.
                 shippingOption == null
@@ -388,7 +391,7 @@ public class CheckoutPreviewService {
                 couponId != null ? couponCode.trim().toUpperCase(Locale.ROOT) : null, couponError, couponId,
                 previewLines, shippingOption, Math.max(0, bags.shippingCents()), amounts.purchaseDiscount(),
                 amounts.estimatedTax(), charge.totalCents(), amounts.customsDuty(),
-                charge.shownPurchaseDiscountCents());
+                amounts.purchaseDiscount().signum() == 0 ? 0 : charge.shownPurchaseDiscountCents(), withCap.parcels());
     }
 
     private static List<OrderAmounts.ChargedLine> chargedLines(List<Charged> charged) {

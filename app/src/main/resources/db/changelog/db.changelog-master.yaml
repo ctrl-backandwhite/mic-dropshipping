@@ -451,3 +451,5 @@ databaseChangeLog:
       file: db/changelog/schema-v221-iva-incluido-en-el-precio.sql
   - include:
       file: db/changelog/schema-v222-arancel-sin-cubrir-por-linea.sql
+  - include:
+      file: db/changelog/schema-v224-division-por-valor-en-la-ue.sql

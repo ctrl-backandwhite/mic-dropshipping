@@ -91,7 +91,7 @@ class CheckoutPreviewShippingOptionTest {
                         any(), any()))
                 .thenAnswer(inv -> new CheckoutTotalsService.WithLimit(
                         mock(CheckoutTotalsService.CheckoutTotals.class, RETURNS_DEEP_STUBS), inv.getArgument(4), null,
-                        1));
+                        List.of(), 0));
         lenient().when(affiliate.referralDiscountCents(any(), anyLong())).thenReturn(0L);
         lenient().when(shipping.quote(anyString(), any())).thenReturn(
                 new ShippingQuote(true, "ES", 785, "Standard Shipping", "Standard Shipping", 5, 8, "EU", OPTIONS));

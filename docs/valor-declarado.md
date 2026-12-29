@@ -117,6 +117,23 @@ del pedido (cupón o referido + descuento por la compra, que ya va sumado en `di
 - **Distintivo del catálogo.** Sus líneas llevan valor 0 a propósito (no hay carrito con precios), así que la franquicia no
   interviene y no cambia.
 
+## División por valor (29-dic-2026, 0.1.0-alpha.35)
+
+Sustituye a lo dicho arriba sobre cómo se parte y cuándo se bloquea.
+
+- **Más de 150 EUR a la UE se divide** (`OverThresholdPolicy.SPLIT`). La franquicia se mide en el paquete que más vale, no en el pedido.
+  Lo decidió el titular sabiendo que la norma mide por envío y que la aduana puede sumar los paquetes de un mismo pedido. Para
+  deshacerlo basta devolver `over_threshold_policy` a `BLOCK`.
+- **Solo se bloquea** el pedido con un artículo que él solo llega al tope con su porte y su arancel (`customsBlockedByItem`).
+- **Cómo se reparte:** `SplitByDeclaredCap` vuelve a repartir TODO el pedido con un límite de mercancía por bulto y lo baja hasta que
+  ninguno llega al tope declarado. Respeta proveedor, clase y peso.
+- **Convergencia:** en el checkout ese límite solo baja, nunca sube, y si los estados se repiten se aprieta 1/50. Se guarda en
+  `customer_order.max_parcel_value_cents` (0 = sin límite; nulo = pedido anterior a la v224, que se deduce como antes).
+- **Emisión:** YunExpress y 4PX piden los bultos a `OrderDeclaration.chargedParcels`, que reparte con el límite guardado.
+- **Comprobado** con 30.000 carritos simulados: ninguna unidad perdida, ningún bulto al tope ni con más de 2 kg, y lo declarado suma
+  lo cobrado.
+- **El descuento por la compra paga primero el arancel**, pero solo al enseñarlo (`OrderAmounts`): lo guardado y lo declarado no cambian.
+
 ## Certificación de las guías desde el checkout (20-dic-2026)
 
 `WaybillsFromCheckoutIT` recorre checkout real → pedido PAGADO → `forward` admin → `FulfillmentService.createShipment` con

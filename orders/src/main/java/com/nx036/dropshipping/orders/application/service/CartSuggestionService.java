@@ -291,10 +291,7 @@ public class CartSuggestionService {
             if (quote == null || !quote.supported() || preview.shippingOption() == null || preview.totals().blocked()) {
                 return null;
             }
-            List<ParcelSpec> parcels = shippingQuotes.parcelsOf(cart.stream()
-                    .map(l -> new ShippingQuoteService.Line(l.productId(), l.variantId(), l.quantity())).toList(),
-                    preview.shippingOption().isMixed());
-            return new Measure(preview, parcels);
+            return new Measure(preview, preview.parcels());
         });
     }
 

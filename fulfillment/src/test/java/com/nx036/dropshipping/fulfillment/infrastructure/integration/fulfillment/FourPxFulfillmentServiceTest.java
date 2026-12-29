@@ -21,7 +21,6 @@ import com.nx036.dropshipping.shipping.application.port.ShippingCarrier.ParcelSp
 import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService;
 import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.ChannelLimit;
 import com.nx036.dropshipping.shipping.application.service.CarrierRateService;
-import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.shipping.application.service.ParcelSplitter;
 import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.shipping.infrastructure.integration.fulfillment.FourPxClient;
@@ -108,9 +107,8 @@ class FourPxFulfillmentServiceTest {
 
     @BeforeEach
     void prepare() {
-        service = new FourPxFulfillmentService(zones, client, customsValuation,
-                new OrderDeclaration(products, new CustomsDutyLinesService(null)), currencies, limits, rates, purchases,
-                shipmentChannel);
+        service = new FourPxFulfillmentService(zones, client, customsValuation, new OrderDeclaration(products),
+                currencies, limits, rates, purchases, shipmentChannel);
         turnOn();
         // Sin volumétrico y sin mínimo facturable, que es lo que publica la línea 联邮通 (A6 declara
         // billing_volume_weight = N): así el peso facturable es el real y las cifras se leen.

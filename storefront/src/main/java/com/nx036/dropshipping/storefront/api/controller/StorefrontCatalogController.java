@@ -859,7 +859,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
                 t.shippingSubsidyCents() > 0 ? inCurrency(t.shippingSubsidyCents(), t.saleTax(), currency) : "",
                 inCurrency(t.shippingNetCents(), t.saleTax(), currency),
                 t.customsSubsidyCents() > 0 ? dutyInCurrency(t.customsSubsidyCents(), currency) : "",
-                dutyInCurrency(t.customsNetCents(), currency),
+                currencyService.formatDisplay(t.customsDutyDisplay(), currency),
                 SaleTaxView.of(t.saleTax(),
                         t.saleTax().onDelivery()
                                 ? currencyService.formatDisplay(t.estimatedTaxDisplay(), currency)

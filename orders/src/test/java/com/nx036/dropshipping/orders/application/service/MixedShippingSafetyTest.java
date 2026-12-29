@@ -80,9 +80,9 @@ class MixedShippingSafetyTest {
                 new CustomsDutyLinesService.Line(UUID.randomUUID(), "910211", "Watch", "CN", 2, 1500, 60, 120, 100, 80,
                         true, null));
 
-        service.parcelsOf(lines, "YUNEXPRESS", "THZXR", "ES", bins -> {
-            captured.addAll(bins);
-            return bins;
+        service.parcelsOf(lines, "YUNEXPRESS", "THZXR", "ES", split -> {
+            captured.addAll(split.byWeight());
+            return split.byWeight();
         });
 
         assertThat(captured).hasSizeGreaterThanOrEqualTo(2);

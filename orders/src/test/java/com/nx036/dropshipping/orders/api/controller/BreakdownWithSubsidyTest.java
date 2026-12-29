@@ -118,6 +118,6 @@ class BreakdownWithSubsidyTest {
                 BigDecimal.valueOf(SUBTOTAL, 2), BigDecimal.ZERO, BigDecimal.valueOf(charged, 2),
                 BigDecimal.valueOf(IVA, 2), BigDecimal.valueOf(SUBTOTAL + charged + IVA, 2), totals, null, null, null,
                 List.of(), null, 0, BigDecimal.ZERO, BigDecimal.ZERO, SUBTOTAL + charged + IVA,
-                BigDecimal.valueOf(totals.customsNetCents(), 2), 0);
+                BigDecimal.valueOf(totals.customsNetCents(), 2), 0, List.of());
     }
 }

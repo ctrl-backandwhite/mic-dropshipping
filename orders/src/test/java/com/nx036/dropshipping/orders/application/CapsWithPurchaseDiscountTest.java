@@ -83,7 +83,7 @@ class CapsWithPurchaseDiscountTest {
         // Bruto 155,00 (> 150) pero neto 110,00: la partida SÍ se cuenta.
         CheckoutTotalsService.WithLimit r = compute(10, 1_550, 0, 10 * TARIFF_LINE);
 
-        assertThat(r.parcels()).isEqualTo(1);
+        assertThat(r.parcels()).hasSize(1);
         assertThat(r.totals().customsHandlingCents()).as("la aduana cobra los 5").isEqualTo(TARIFF_LINE);
         assertThat(r.totals().purchaseDiscountCents()).as("sobran 45 de la bolsa de 50").isEqualTo(4_500);
         assertThat(r.totals().customs().deMinimisExceeded()).isFalse();
@@ -148,7 +148,7 @@ class CapsWithPurchaseDiscountTest {
                 List.of(heavy(3_000), heavy(500)), CheckoutTotalsService.Subsidy.NONE,
                 new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 3_500), parcels -> null);
 
-        assertThat(r.parcels()).isEqualTo(2);
+        assertThat(r.parcels()).hasSize(2);
         assertThat(r.totals().blocked()).as("el bulto de 5,00 incumple el mínimo del contrato").isTrue();
     }
 

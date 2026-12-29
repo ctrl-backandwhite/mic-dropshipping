@@ -246,8 +246,8 @@ class PurchaseEndToEndIT extends BaseIntegration {
                 .as("en el PEDIDO el envío es solo el porte: el arancel va en su propia línea, no dentro")
                 .isEqualTo(SHOWN_FREIGHT_CENTS);
         assertThat(cents(order, "customsDuty"))
-                .as("y el arancel se devuelve aparte, para que el desglose no tenga que deducirlo")
-                .isEqualTo(SHOWN_DUTY_CENTS);
+                .as("aparte, y ya pagado en parte con el IVA del arancel que iba en la segunda unidad y no se cobra")
+                .isEqualTo(SHOWN_DUTY_CENTS - DUTY_CENTS * IVA_BPS / 10_000);
         assertThat(cents(order, "tax")).as("el IVA va dentro: no hay línea que sumar").isZero();
         assertThat(intOf("SELECT tax_cents FROM customer_order WHERE id = ?", orderId))
                 .as("pero el pedido guarda cuánto es").isEqualTo(IVA_CENTS);

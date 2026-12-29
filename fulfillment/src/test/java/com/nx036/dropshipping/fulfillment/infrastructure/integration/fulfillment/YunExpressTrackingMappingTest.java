@@ -27,7 +27,7 @@ class YunExpressTrackingMappingTest {
     @BeforeEach
     void setUp() {
         service = new YunExpressFulfillmentService(null, null, null, new CustomsDutyLinesService(null), null, null,
-                null, null, null, new OrderDeclaration(null, new CustomsDutyLinesService(null)), null);
+                null, null, null, new OrderDeclaration(null), null);
         mapper = new ObjectMapper();
     }
 

@@ -5,6 +5,7 @@ import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.customs.application.service.CountryTaxService;
+import com.nx036.dropshipping.customs.domain.enums.OverThresholdPolicy;
 import com.nx036.dropshipping.identity.domain.enums.PostalCodeFormat;
 import com.nx036.dropshipping.orders.application.service.CheckoutPreviewService;
 import com.nx036.dropshipping.orders.domain.enums.OrderMessage;
@@ -95,7 +96,8 @@ public class ShippingQuoteController {
      * <p>{@code customsThresholdExceeded} avisa de que el valor de los bienes supera el umbral de
      * importación del país (150 EUR en la UE, 135 GBP en UK...): el envío deja de acogerse al régimen
      * simplificado y lleva despacho formal. {@code customsBlocked} indica que ese destino no admite el
-     * pedido por encima del umbral, para que el checkout lo impida antes de intentar cobrar.
+     * pedido por encima del umbral, para que el checkout lo impida antes de intentar cobrar. En la UE el pedido que lo
+     * supera se divide en paquetes, y solo se bloquea si un artículo no cabe él solo en ninguno.
      */
     public record QuoteResponse(boolean supported, String countryCode, int amountUsdCents, String carrier,
             String serviceName, int etaMinDays, int etaMaxDays, String zone, int taxRateBps, String shippingFormatted,
@@ -203,7 +205,11 @@ public class ShippingQuoteController {
             /** El mismo importe en la divisa del comprador; "" si no hay. */
             String purchaseDiscountFormatted,
             /** Qué pasa con el IVA: dentro de los precios, o al recibir con su importe estimado, que no está en el total. */
-            SaleTaxView saleTax) {
+            SaleTaxView saleTax,
+            /** En cuántos paquetes viaja el pedido; 0 si no se puede enviar. */
+            int parcelCount,
+            /** Se bloquea por UN artículo que él solo llega al límite de un paquete: dividir el pedido no lo arregla. */
+            boolean customsBlockedByItem) {
     }
 
     /**
@@ -350,7 +356,9 @@ public class ShippingQuoteController {
                 SaleTaxView.of(saleTax,
                         saleTax.onDelivery()
                                 ? currencyService.formatDisplay(preview.estimatedTaxDisplay(), code)
-                                : null));
+                                : null),
+                preview.parcels().size(),
+                preview.totals().blocked() && preview.totals().customs().policy() == OverThresholdPolicy.SPLIT);
         return ResponseEntity.ok(body);
     }
 

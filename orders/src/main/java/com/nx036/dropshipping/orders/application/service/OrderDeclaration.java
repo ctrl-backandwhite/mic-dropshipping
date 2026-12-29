@@ -12,6 +12,7 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.VariantV
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.VariantValueTranslationEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService.DeclaredValueRule;
 import com.nx036.dropshipping.customs.application.service.DeclarationLine;
 import com.nx036.dropshipping.customs.application.service.DeclaredBrand;
 import com.nx036.dropshipping.customs.application.service.DutyParcel;
@@ -21,7 +22,8 @@ import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesServi
 import com.nx036.dropshipping.shipping.application.service.OrderDeclaredValue;
 import com.nx036.dropshipping.shipping.application.service.ParcelAggregator;
 import com.nx036.dropshipping.shipping.application.service.ParcelSplitter;
-import com.nx036.dropshipping.shipping.application.service.ShippingPlan;
+import com.nx036.dropshipping.shipping.application.service.SplitByDeclaredCap;
+import com.nx036.dropshipping.shipping.application.service.ValueLimitedSplit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -71,7 +73,6 @@ public class OrderDeclaration {
     private static final Pattern HAN = Pattern.compile("\\p{IsHan}");
 
     private final ProductRepository productRepository;
-    private final CustomsDutyLinesService customsDutyLines;
 
     /** Base de la tienda: la {@code sales_url} declarada es la ficha en ella, nunca la del proveedor. */
     @Value("${nexadrop.storefront.base-url:http://localhost:3003}")
@@ -343,30 +344,30 @@ public class OrderDeclaration {
     }
 
     /**
-     * Los bultos del pedido con sus partidas arancelarias, para valorar el derecho fijo.
+     * Los bultos con los que se cobró el pedido: los que tiene que emitir CUALQUIER transportista.
      *
-     * <p>Se cuenta con el MISMO transportista y canal que usa el reparto real: si el derecho se contase
-     * sobre otro número de bultos, lo cobrado al cliente y lo liquidado en aduana dejarían de coincidir.
+     * @param split cómo se reparten sus unidades por los canales con los que sale
+     * @param rule  el tope de valor declarado del destino
      */
-    public List<DutyParcel> dutiableParcels(Order order, String carrier, String channel) {
-        List<CustomsDutyLinesService.Line> lines = new ArrayList<>();
-        for (OrderItem item : order.getItems()) {
-            ProductEntity product = productOf(item);
-            if (product == null) {
-                continue;
-            }
-            ProductVariantEntity variant = variantOf(product, item);
-            lines.add(new CustomsDutyLinesService.Line(product.getId(), product.getHsCode(),
-                    DeclarationLine.descriptionOf(product), product.getCountryOfOrigin(),
-                    Math.max(1, item.getQuantity()), item.getUnitPriceCents(),
-                    ProductWeight.unitGrams(product, variant), measure(product, variant, Measure.LARGO),
-                    measure(product, variant, Measure.WIDTH), measure(product, variant, Measure.ALTO),
-                    ParcelAggregator.hasBattery(product), CustomsDutyLinesService.groupOf(product)));
+    public static List<ParcelSplitter.Bin> chargedParcels(Order order, ValueLimitedSplit split,
+            DeclaredValueRule rule) {
+        if (order.getMaxParcelValueCents() != null) {
+            return split.withMaxValue(order.getMaxParcelValueCents());
         }
-        ShippingPlan plan = ShippingPlan.de(order.getShippingGroups());
-        // Con el descuento TOTAL del pedido, como el cobro: la franquicia por bulto se mide en neto.
-        return customsDutyLines.parcelsOf(lines, carrier, channel, plan, order.getShippingCountry(),
-                Math.max(0, order.getDiscountCents()), java.util.function.UnaryOperator.identity());
+        // Pedidos anteriores a la v224, que no guardaban el límite: se deduce de lo que se les cobró.
+        OrderDeclaredValue.ChargedAmounts charged = OrderDeclaredValue.charged(order.getChargedFreightCents(),
+                order.getChargedDutyCents(), order.getShippingCents(), order.getCustomsDutyCents());
+        return SplitByDeclaredCap.applies(split, 0, rule.chargesOnDeclared() ? rule.capCents() : 0,
+                charged.shippingCents(), charged.dutyCents()).bins();
+    }
+
+    /**
+     * Los bultos que se van a emitir, con su valor y sus partidas arancelarias, para valorarlos en aduana. Son los mismos que
+     * se cobraron: con otros, un pedido dividido por valor parecería pasar de la franquicia y saldría sin el prepago del IVA.
+     */
+    public static List<DutyParcel> dutiableParcels(List<ParcelSplitter.Bin> parcels) {
+        return parcels.stream().filter(p -> !p.units().isEmpty()).map(p -> new DutyParcel(p.valueCents(),
+                (int) p.units().stream().map(ParcelSplitter.Unit::key).distinct().count())).toList();
     }
 
     // ── Resolución de cada dato declarado ────────────────────────────────────────────────────────

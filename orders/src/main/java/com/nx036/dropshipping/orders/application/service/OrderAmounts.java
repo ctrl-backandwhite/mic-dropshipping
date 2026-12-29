@@ -38,6 +38,9 @@ import java.util.List;
  * el precio de los productos que no lo llevan cubierto. Como va en CADA unidad y el arancel se cobra por partida y bulto,
  * el IVA de los que al final no se cobran vuelve dentro del «descuento por tu compra». El total no cambia.
  *
+ * <p>Y ese descuento paga primero el arancel, entero o en parte (29-dic-2026, decisión del titular): no se enseña a la vez un
+ * descuento y un arancel por pagar. Es solo cómo se ve; lo guardado y lo declarado no cambian.
+ *
  * <p>El punto 1 decía lo contrario hasta el 14-ago-2026: se convertía el unitario, se redondeaba y se
  * multiplicaba después. Parecía lo más honesto —el cliente lee el precio de la unidad y lo multiplica—
  * pero el redondeo se multiplicaba con él. Un artículo de 0,15 $ con el euro a 0,92 sale a 0,138 €, que
@@ -124,9 +127,14 @@ public class OrderAmounts {
                     goods - shownDiscountCents() + shownShippingCents() + shownDutyCents() + separateTaxCents());
         }
 
-        /** El «descuento por tu compra» que se enseña, con el IVA de los aranceles que no se han llegado a cobrar. */
+        /** El «descuento por tu compra» que se enseña: con el IVA de los aranceles que no se han cobrado y ya pagado el arancel. */
         public int shownPurchaseDiscountCents() {
-            return Math.toIntExact(saleTax.grossCents(purchaseDiscountCents) + Math.max(0, dutyTaxLeftCents()));
+            long discount = purchaseDiscountWithTaxCents();
+            return Math.toIntExact(saleTax.included() ? Math.max(0, discount - shownDutyCents()) : discount);
+        }
+
+        private long purchaseDiscountWithTaxCents() {
+            return saleTax.grossCents(purchaseDiscountCents) + Math.max(0, dutyTaxLeftCents());
         }
 
         private long shownDiscountCents() {
@@ -201,13 +209,17 @@ public class OrderAmounts {
         SaleTax saleTax = charge.saleTax();
         BigDecimal subtotal = subtotalOf(charge, currency);
         BigDecimal discount = convert(charge.shownDiscountCents(), currency);
-        BigDecimal purchaseDiscount = convert(charge.shownPurchaseDiscountCents(), currency);
+        BigDecimal purchaseDiscount = convert(charge.purchaseDiscountWithTaxCents(), currency);
         BigDecimal shippingWithDuty = convert(charge.shownShippingCents() + charge.shownDutyCents(), currency);
         BigDecimal customsDuty = convert(charge.shownDutyCents(), currency);
+        BigDecimal shipping = shippingWithDuty.subtract(customsDuty);
         BigDecimal tax = convert(charge.separateTaxCents(), currency);
         BigDecimal total = subtotal.subtract(discount).add(shippingWithDuty).add(tax);
-        return new Breakdown(subtotal, discount, shippingWithDuty.subtract(customsDuty), customsDuty, tax, total,
-                currency, purchaseDiscount, saleTax, convert(saleTax.estimatedCents(charge.baseCents()), currency));
+        // Se resta ya convertido y a las dos líneas a la vez: el total no se mueve ni un céntimo.
+        BigDecimal dutyPaid = saleTax.included() ? purchaseDiscount.min(customsDuty) : BigDecimal.ZERO;
+        return new Breakdown(subtotal, discount.subtract(dutyPaid), shipping, customsDuty.subtract(dutyPaid), tax,
+                total, currency, purchaseDiscount.subtract(dutyPaid), saleTax,
+                convert(saleTax.estimatedCents(charge.baseCents()), currency));
     }
 
     /** Un importe suelto tal como lo ve el comprador: con el IVA dentro si le toca, y en su moneda. */

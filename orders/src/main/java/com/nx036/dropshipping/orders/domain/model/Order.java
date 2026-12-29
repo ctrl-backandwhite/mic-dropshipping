@@ -83,6 +83,11 @@ public class Order {
      * {@code null} en pedidos anteriores.
      */
     private Integer purchaseDiscountCents;
+    /**
+     * Mercancía máxima por bulto con la que se cobró el envío (v224); 0 = se repartió solo por peso. La emisión de guías
+     * reparte con ella para sacar los mismos bultos. {@code null} en pedidos anteriores.
+     */
+    private Integer maxParcelValueCents;
     private int totalCents;
     /** ¿Se le enseñaron los precios con el IVA dentro? Nulo en los pedidos anteriores a la v221. */
     private Boolean pricesIncludeTax;

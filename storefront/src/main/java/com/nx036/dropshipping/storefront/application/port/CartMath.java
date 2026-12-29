@@ -22,6 +22,6 @@ public interface CartMath {
     /** Importes en céntimos de dólar y sin IVA, salvo los que acaban en {@code Display}, que van en la divisa que se enseña. */
     record Simulation(BigDecimal subtotalDisplay, SaleTax saleTax, BigDecimal estimatedTaxDisplay,
             BigDecimal totalDisplay, int customsHandlingCents, int shippingBaseCents, int shippingSubsidyCents,
-            int shippingNetCents, int customsSubsidyCents, int customsNetCents, boolean customsLimitReached) {
+            int shippingNetCents, int customsSubsidyCents, BigDecimal customsDutyDisplay, boolean customsLimitReached) {
     }
 }

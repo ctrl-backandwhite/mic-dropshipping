@@ -176,7 +176,7 @@ class Cov06OrderUseCaseImplTest {
         when(checkoutTotalsService.computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
                 any(), any(), any()))
                 .thenAnswer(inv -> new CheckoutTotalsService.WithLimit(neutralTotals(inv.getArgument(5)),
-                        inv.getArgument(4), null, 1));
+                        inv.getArgument(4), null, List.of(), 0));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> {
             Order o = inv.getArgument(0);
             if (o.getId() == null) {

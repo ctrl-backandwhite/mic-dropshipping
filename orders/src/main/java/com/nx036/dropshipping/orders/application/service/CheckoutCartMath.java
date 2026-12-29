@@ -27,10 +27,11 @@ public class CheckoutCartMath implements CartMath {
                 lines.stream().map(l -> new CheckoutPreviewService.Line(l.productId(), null, l.quantity())).toList(),
                 null);
         CheckoutTotalsService.CheckoutTotals t = p.totals();
-        // La guía no enseña descuentos: el subtotal va ya sin el «descuento por tu compra» para que lo que se ve sume.
+        // La guía no enseña descuentos: el subtotal va ya sin el «descuento por tu compra», y el arancel es el que queda
+        // tras cubrirlo con ese descuento, para que lo que se ve sume el total.
         return new Simulation(p.subtotalDisplay().subtract(p.purchaseDiscountDisplay()), t.saleTax(),
                 p.estimatedTaxDisplay(), p.totalDisplay(), t.customsHandlingCents(), t.shippingBaseCents(),
-                t.shippingSubsidyCents(), t.shippingNetCents(), t.customsSubsidyCents(), t.customsNetCents(),
+                t.shippingSubsidyCents(), t.shippingNetCents(), t.customsSubsidyCents(), p.customsDutyDisplay(),
                 t.customs().blocked() || t.customs().deMinimisExceeded());
     }
 }

@@ -8,7 +8,6 @@ import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment
 import com.nx036.dropshipping.orders.application.service.OrderDeclaration;
 import com.nx036.dropshipping.orders.domain.repository.OrderRepository;
 import com.nx036.dropshipping.pricing.application.service.MarginService;
-import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import org.junit.jupiter.api.BeforeEach;
@@ -255,7 +254,7 @@ class GroupedDeclarationIT extends BaseIntegration {
      */
     private List<ParcelDeclaration> declarationOf(UUID orderId) {
         YunExpressFulfillmentService clearance = new YunExpressFulfillmentService(null, null, null, null, products,
-                null, null, null, null, new OrderDeclaration(products, new CustomsDutyLinesService(null)), null);
+                null, null, null, null, new OrderDeclaration(products), null);
         return new TransactionTemplate(transactions)
                 .execute(status -> clearance.declaredParcels(orders.findById(orderId).orElseThrow()));
     }

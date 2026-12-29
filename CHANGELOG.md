@@ -4,6 +4,19 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.35] — 2026-12-29
+
+- **Los pedidos de más de 150 € a la UE se dividen en paquetes**, cada uno con su guía, su envío y sus 5 € por partida, en vez de
+  bloquearse. Solo se bloquea si un artículo, él solo, llega al límite de un paquete contando su envío y su arancel. Política nueva `SPLIT`
+  en `country_customs_rule`; volver a `BLOCK` la deshace. Fuera de la UE no cambia nada.
+- **Menos paquetes al dividir por valor.** Lo que sobraba salía en un paquete por artículo, cada uno con su envío y su arancel; ahora se
+  reparte el pedido entero. El pedido guarda el límite con el que se cobró y las guías, de YunExpress y de 4PX, salen con ese reparto.
+- **El «descuento por tu compra» paga primero el arancel.** Solo se ve como descuento lo que sobra, y el arancel cubierto se enseña a
+  0,00 €. El total es el mismo.
+- **Arancel sin céntimos sueltos:** lo que los precios ya llevan se resta en euros y se convierte una vez. Salía 5,01 €, 3,99 € o 0,01 €.
+- La cotización trae `parcelCount` y `customsBlockedByItem`. Migración v224: `customer_order.max_parcel_value_cents` y la política de los
+  27 países de la UE.
+
 ## [0.1.0-alpha.33] — 2026-12-29
 
 - **La dirección de un producto nuevo sale siempre de su título en español.** Si el título chino llevaba cifras o letras latinas («2026», «V», «temu»),

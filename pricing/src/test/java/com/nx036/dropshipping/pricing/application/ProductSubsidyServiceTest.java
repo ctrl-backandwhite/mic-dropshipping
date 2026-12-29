@@ -78,13 +78,15 @@ class ProductSubsidyServiceTest {
     }
 
     @Test
-    void duty_subsidy_is_rounded_per_unit_as_in_the_price() {
-        // El precio suma el subsidio de cada unidad redondeado al céntimo. 1,005 EUR × 1,10 = 1,1055 $ →
-        // 1,11 $ por unidad, 11,10 $ las diez. Redondeando solo al final salían 11,06 $: el comprador
-        // pagaba 4 céntimos que la bolsa no contaba.
+    void duty_subsidy_is_added_in_euros_and_converted_once() {
+        // El arancel son 5 EUR fijos por partida y se convierte una vez. Convertir el subsidio unidad a unidad dejaba el
+        // arancel en 5,01, 3,99 o 0,01 EUR.
         ProductEntity p = product(BigDecimal.ZERO, new BigDecimal("1.005"));
 
-        assertThat(service.bagsFor(List.of(units(p, 10))).dutyCents()).isEqualTo(1110);
+        ProductSubsidyService.Bags bags = service.bagsFor(List.of(units(p, 10)));
+
+        assertThat(bags.dutyEur()).isEqualByComparingTo("10.05");
+        assertThat(bags.dutyCents()).isEqualTo(1106);
     }
 
     @Test

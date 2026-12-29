@@ -108,7 +108,7 @@ class CheckoutTotalsSplitPlanTest {
                     throw new AssertionError("los bultos cotizados son los del reparto: no hay que recotizar");
                 });
 
-        assertThat(r.parcels()).isEqualTo(2);
+        assertThat(r.parcels()).hasSize(2);
         // Dos bultos de una partida cada uno: dos derechos, igual que declarará la emisión.
         assertThat(r.totals().customsHandlingCents()).isEqualTo(2 * DUTY_PER_TARIFF_LINE);
         assertThat(r.totals().shippingBaseCents()).isEqualTo(1_590);
@@ -126,7 +126,7 @@ class CheckoutTotalsSplitPlanTest {
                     throw new AssertionError("no hay que recotizar");
                 });
 
-        assertThat(r.parcels()).isEqualTo(1);
+        assertThat(r.parcels()).hasSize(1);
         assertThat(r.totals().customsHandlingCents()).isEqualTo(2 * DUTY_PER_TARIFF_LINE);
     }
 
@@ -146,7 +146,7 @@ class CheckoutTotalsSplitPlanTest {
         // El límite de la línea de batería llega al valorador de aduana, que bloquea la venta si lo supera.
         verify(customs, org.mockito.Mockito.atLeastOnce()).valuate(any(), anyInt(), anyInt(), anyList(), any(),
                 eq("40 EUR"));
-        assertThat(r.parcels()).isEqualTo(2);
+        assertThat(r.parcels()).hasSize(2);
     }
 
     @Test
@@ -171,7 +171,7 @@ class CheckoutTotalsSplitPlanTest {
                 });
 
         assertThat(requotes.get()).isEqualTo(1);
-        assertThat(r.parcels()).isEqualTo(3);
+        assertThat(r.parcels()).hasSize(3);
         assertThat(r.option().code()).isEqualTo("THPHR+THZXR");
         assertThat(r.totals().shippingBaseCents()).isEqualTo(600 + 1_980);
     }

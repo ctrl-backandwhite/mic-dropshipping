@@ -55,7 +55,7 @@ public class AdminCountryCustomsController {
     /**
      * Alta/edición de la regla. {@code deMinimisAmount} va en su divisa legal ({@code deMinimisCurrency});
      * 0 = umbral no configurado, no se evalúa. {@code taxMode} DDP|DDU;
-     * {@code overThresholdPolicy} SURCHARGE|ALLOW|BLOCK. Los campos de comisión de prepago
+     * {@code overThresholdPolicy} SURCHARGE|ALLOW|BLOCK|SPLIT. Los campos de comisión de prepago
      * ({@code vatPrepayPercentBps}), arancel por artículo ({@code perArticleFee*}) y existencia de
      * franquicia ({@code deMinimisApplies}) son OPCIONALES: si no se envían, se conserva el valor actual
      * (no se pisan los sembrados para la UE).

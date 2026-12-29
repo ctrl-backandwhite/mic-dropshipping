@@ -21,6 +21,7 @@ import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitSe
 import com.nx036.dropshipping.shipping.application.service.CarrierRateService;
 import com.nx036.dropshipping.shipping.application.service.OrderDeclaredValue;
 import com.nx036.dropshipping.shipping.application.service.ParcelSplitter;
+import com.nx036.dropshipping.shipping.application.service.ValueLimitedSplit;
 import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.shipping.infrastructure.integration.fulfillment.FourPxClient;
@@ -645,9 +646,11 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
 
     private List<ParcelSplitter.Bin> splitOrder(Order order) {
         ChannelLimit limit = limitsFor(channelOf(order), order.getShippingCountry());
-        return ParcelSplitter.split(declaration.unitsOf(order),
-                new ParcelSplitter.Limits(limit.maxWeightGrams(), maxParcelValueCents, maxParcelUnits)
-                        .withDivisor(limit.splitDivisor()));
+        ParcelSplitter.Limits limits = new ParcelSplitter.Limits(limit.maxWeightGrams(), maxParcelValueCents,
+                maxParcelUnits).withDivisor(limit.splitDivisor());
+        CustomsValuationService.DeclaredValueRule rule = customsValuation.declaredValueRule(order.getShippingCountry());
+        return OrderDeclaration.chargedParcels(order, ValueLimitedSplit.of(declaration.unitsOf(order), limits),
+                rule != null ? rule : CustomsValuationService.DeclaredValueRule.GOODS_ONLY);
     }
 
     /**
@@ -763,7 +766,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         String currency = declaredCurrency(destination);
         CustomsValuation valuation = customsValuation.valuate(destination,
                 Math.max(0, order.getSubtotalCents() - order.getDiscountCents()), order.getTaxCents(),
-                declaration.dutiableParcels(order, NAME, channel));
+                OrderDeclaration.dutiableParcels(splitOrder(order)));
         List<FourPxRequests.DeclareProduct> declaredOnes = declaredLines(order, parcel, currency, value);
         FourPxRequests.Parcel packageBox = new FourPxRequests.Parcel(Math.max(1, parcel.spec().weightGrams()),
                 parcel.spec().hasDimensions() ? cm(parcel.spec().lengthMm()) : null,

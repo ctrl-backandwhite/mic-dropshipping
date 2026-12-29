@@ -46,7 +46,7 @@ class SharedDeclarationTest {
     ProductRepository products;
 
     private OrderDeclaration shared() {
-        return new OrderDeclaration(products, new CustomsDutyLinesService(null));
+        return new OrderDeclaration(products);
     }
 
     private YunExpressFulfillmentService yunExpress() {

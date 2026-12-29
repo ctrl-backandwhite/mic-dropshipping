@@ -186,7 +186,7 @@ class OrderLineSnapshotTest {
         when(totals.saleTax()).thenReturn(SaleTax.NONE);
         when(checkoutTotalsService.computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
                 any(), any(), any()))
-                .thenAnswer(inv -> new CheckoutTotalsService.WithLimit(totals, inv.getArgument(4), null, 1));
+                .thenAnswer(inv -> new CheckoutTotalsService.WithLimit(totals, inv.getArgument(4), null, List.of(), 0));
         when(orderRepository.save(any())).thenAnswer(i -> {
             Order o = i.getArgument(0);
             o.setId(UUID.randomUUID());

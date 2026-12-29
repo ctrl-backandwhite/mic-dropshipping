@@ -2,6 +2,7 @@ package com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillmen
 
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
 import com.nx036.dropshipping.orders.application.service.OrderDeclaration;
 import com.nx036.dropshipping.orders.domain.model.Order;
 import com.nx036.dropshipping.orders.domain.model.OrderItem;
@@ -35,8 +36,8 @@ class FourPxSplitMatchesTheChargeTest {
         when(limits.resolve(anyString(), anyString(), anyString())).thenReturn(new ChannelLimit("S5058", "ES", 2000,
                 8000, 0, 0, 0, 0, false, CarrierChannelLimitService.LimitSource.EXACT));
         CustomsDutyLinesService customs = new CustomsDutyLinesService(limits);
-        FourPxFulfillmentService service = new FourPxFulfillmentService(null, null, null,
-                new OrderDeclaration(products, customs), null, limits, null, null, null);
+        FourPxFulfillmentService service = new FourPxFulfillmentService(null, null, mock(CustomsValuationService.class),
+                new OrderDeclaration(products), null, limits, null, null, null);
         UUID id = UUID.randomUUID();
         ProductEntity bag = ProductEntity.builder().hsCode("420222").batteryType("NONE").packageWeightGrams(350)
                 .lengthMm(280).widthMm(200).heightMm(110).build();

@@ -111,9 +111,6 @@ class CartSuggestionServiceTest {
         Mockito.when(eligibility.acceptsChannel(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.anyBoolean()))
                 .thenReturn(true);
         Mockito.when(shippingQuotes.caps()).thenReturn(new ParcelAggregator.Limits(CAP, 0, 8000));
-        Mockito.when(shippingQuotes.parcelsOf(Mockito.any(), Mockito.anyBoolean()))
-                .thenAnswer(i -> parcels(i.<List<ShippingQuoteService.Line>>getArgument(0).stream()
-                        .mapToInt(l -> weight(l.productId(), l.variantId()) * l.quantity()).sum()));
         Mockito.when(shippingQuotes.quote(Mockito.any(), Mockito.any())).thenAnswer(i -> {
             int grams = i.<List<ShippingQuoteService.Line>>getArgument(1).stream()
                     .mapToInt(l -> weight(l.productId(), l.variantId()) * l.quantity()).sum();
@@ -174,6 +171,9 @@ class CartSuggestionServiceTest {
         return ProductWeight.unitGrams(p, v);
     }
 
+    /** Los bultos que dice el pago cuando no salen solo del peso. */
+    private List<ParcelSpec> bulkyParcels;
+
     /** El pago simulado: registro por bulto + 1 céntimo por gramo, menos las bolsas. */
     private CheckoutPreviewService.Preview charges(List<CheckoutPreviewService.Line> lines) {
         if (lines.stream().anyMatch(l -> thePaymentRejectsIt.contains(l.productId()))) {
@@ -191,7 +191,8 @@ class CartSuggestionServiceTest {
         ShippingOption option = new ShippingOption("FZZXR", "Ropa", rate, 5, 9, "YUNEXPRESS");
         return new CheckoutPreviewService.Preview(
                 new ShippingQuote(true, "ES", rate, "YUNEXPRESS", "Ropa", 5, 9, "EU", List.of(option)), subtotal, 0, 0,
-                0, 0, null, null, null, null, null, totals, null, null, null, List.of(), option, bag);
+                0, 0, null, null, null, null, null, totals, null, null, null, List.of(), option, bag, BigDecimal.ZERO,
+                BigDecimal.ZERO, 0, BigDecimal.ZERO, 0, bulkyParcels != null ? bulkyParcels : parcels(grams));
     }
 
     private UUID product(UUID id, int grams, int bag) {
@@ -364,8 +365,7 @@ class CartSuggestionServiceTest {
     @DisplayName("El hueco cuenta el volumen: un bulto grande y ligero no está medio vacío")
     void volumeTakesUpSpace() {
         product(inCart, 500, 0);
-        Mockito.doReturn(List.of(new ParcelSpec(500, 280, 200, 200, false))).when(shippingQuotes)
-                .parcelsOf(Mockito.any(), Mockito.anyBoolean());
+        bulkyParcels = List.of(new ParcelSpec(500, 280, 200, 200, false));
 
         // 280 x 200 x 200 / 8000 = 1.400 g ocupados, aunque pese 500.
         assertEquals(600, query().packageBox().freeGrams());
@@ -377,8 +377,7 @@ class CartSuggestionServiceTest {
     @DisplayName("Lo que no cabe por volumen no gasta comprobaciones: se llega a lo que sí cabe")
     void bulkyItemsDoNotWasteChecks() {
         product(inCart, 500, 0);
-        Mockito.doReturn(List.of(new ParcelSpec(500, 280, 200, 200, false))).when(shippingQuotes)
-                .parcelsOf(Mockito.any(), Mockito.anyBoolean());
+        bulkyParcels = List.of(new ParcelSpec(500, 280, 200, 200, false));
         for (int i = 0; i < 8; i++) {
             ProductEntity bulksUp = catalog.get(product(300 - i, 0));
             bulksUp.setLengthMm(300);

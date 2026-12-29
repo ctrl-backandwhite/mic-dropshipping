@@ -18,10 +18,10 @@ import java.util.Map;
  * cuántos bultos hacen falta y qué unidades van en cada uno; después, cada bulto se da de alta como una
  * guía independiente.
  *
- * <p><b>El reparto es SOLO por límites físicos del canal.</b> Nunca se parte para que cada envío quede
- * por debajo del umbral de minimis del destino: eso es fraccionamiento artificial, está prohibido en la
- * UE —que agrega los envíos del mismo pedido al mismo destinatario— y expondría al comercio a sanción.
- * El umbral se sigue evaluando sobre el valor del pedido completo.
+ * <p>Aquí solo cuentan los límites que se le pasan. Partir además por VALOR lo decide quien llama: el tope declarado del
+ * transportista ({@link SplitByDeclaredCap}) y, en los destinos con {@code OverThresholdPolicy.SPLIT}, la franquicia. Lo
+ * segundo lo decidió el titular para la UE el 29-dic-2026, informado de que la aduana puede sumar los envíos divididos a
+ * propósito; volver a {@code BLOCK} en {@code country_customs_rule} lo deshace.
  *
  * <p>El algoritmo es un empaquetado <i>first-fit</i> sobre las unidades ordenadas de más pesada a menos:
  * es el que menos bultos genera de los simples, y menos bultos es menos coste de envío. Una unidad que
@@ -87,6 +87,14 @@ public final class ParcelSplitter {
         /** Los mismos límites contando el peso volumétrico con ese divisor (0 = sin volumétrico). */
         public Limits withDivisor(int divisor) {
             return new Limits(maxWeightGrams, maxValueCents, maxUnitsPerParcel, respectsGroup, Math.max(0, divisor));
+        }
+
+        /** Los mismos límites con ese valor por bulto, si es más estricto que el que ya hay; {@code <= 0} = sin cambios. */
+        public Limits withMaxValue(int cents) {
+            if (cents <= 0 || maxValueCents > 0 && maxValueCents <= cents) {
+                return this;
+            }
+            return new Limits(maxWeightGrams, cents, maxUnitsPerParcel, respectsGroup, volumetricDivisor);
         }
 
         public boolean unlimited() {
@@ -167,13 +175,11 @@ public final class ParcelSplitter {
             if (target == null) {
                 target = new ArrayList<>();
                 bins.add(target);
-                if (exceedsAlone(unit, limits)) {
+                if (tooHeavyAlone(unit, limits)) {
                     // No se puede partir un artículo: viaja solo aunque no cumpla. Que quede constancia,
                     // porque significa que ese producto no encaja en el canal contratado.
-                    log.warn(
-                            "::> [FULFILLMENT] Unidad de la línea {} excede por sí sola los límites del canal "
-                                    + "(peso={} g, valor={} céntimos)",
-                            unit.lineIndex(), unit.weightGrams(), unit.valueCents());
+                    log.warn("::> [FULFILLMENT] Unidad de la línea {} excede por sí sola el peso del canal (peso={} g)",
+                            unit.lineIndex(), unit.weightGrams());
                 }
             }
             target.add(unit);
@@ -295,11 +301,10 @@ public final class ParcelSplitter {
         return (int) Math.min(Integer.MAX_VALUE, Math.max(real, volumetric));
     }
 
-    /** ¿La unidad se pasa de los límites ella sola? Entonces ningún reparto la va a acomodar. */
-    private static boolean exceedsAlone(Unit unit, Limits limits) {
-        return (limits.maxWeightGrams() > 0
-                && billableWeight(List.of(), List.of(unit), limits.volumetricDivisor()) > limits.maxWeightGrams())
-                || (limits.maxValueCents() > 0 && unit.valueCents() > limits.maxValueCents());
+    /** ¿La unidad se pasa del peso ella sola? Entonces ningún reparto la va a acomodar. */
+    private static boolean tooHeavyAlone(Unit unit, Limits limits) {
+        return limits.maxWeightGrams() > 0
+                && billableWeight(List.of(), List.of(unit), limits.volumetricDivisor()) > limits.maxWeightGrams();
     }
 
     private static int sum(List<Unit> bin, java.util.function.ToIntFunction<Unit> field) {

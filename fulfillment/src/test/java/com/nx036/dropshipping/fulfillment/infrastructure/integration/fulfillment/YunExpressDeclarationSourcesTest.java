@@ -46,7 +46,7 @@ class YunExpressDeclarationSourcesTest {
     ProductRepository productRepository;
 
     private OrderDeclaration declaration() {
-        OrderDeclaration d = new OrderDeclaration(productRepository, new CustomsDutyLinesService(null));
+        OrderDeclaration d = new OrderDeclaration(productRepository);
         ReflectionTestUtils.setField(d, "storefrontBaseUrl", "https://nx036.test/");
         return d;
     }

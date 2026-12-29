@@ -110,7 +110,7 @@ class CheckoutTotalsWithCapTest {
                     return quoteOf(parcels);
                 });
 
-        assertThat(r.parcels()).isEqualTo(2);
+        assertThat(r.parcels()).hasSize(2);
         assertThat(requotes.get()).isEqualTo(1);
         assertThat(r.totals().shippingBaseCents()).isEqualTo(2 * FREIGHT_PER_PARCEL);
         assertThat(r.totals().customsHandlingCents()).isEqualTo(2 * DUTY_PER_TARIFF_LINE);
@@ -153,7 +153,7 @@ class CheckoutTotalsWithCapTest {
                     return quoteOf(parcels);
                 });
 
-        assertThat(r.parcels()).isEqualTo(1);
+        assertThat(r.parcels()).hasSize(1);
         assertThat(requotes.get()).isZero();
         // Un bulto con dos partidas: dos derechos.
         assertThat(r.totals().customsHandlingCents()).isEqualTo(2 * DUTY_PER_TARIFF_LINE);
@@ -177,7 +177,7 @@ class CheckoutTotalsWithCapTest {
                 FREIGHT_PER_PARCEL, quoted, lines, new CheckoutTotalsService.Subsidy(0, 2 * DUTY_PER_TARIFF_LINE),
                 new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 14_200), parcels -> quoteOf(parcels));
 
-        assertThat(r.parcels()).isEqualTo(1);
+        assertThat(r.parcels()).hasSize(1);
         assertThat(r.totals().customsHandlingCents()).isEqualTo(DUTY_PER_TARIFF_LINE);
         assertThat(r.totals().purchaseDiscountCents()).isEqualTo(DUTY_PER_TARIFF_LINE);
         // IVA sobre lo que se paga: 142 − 5 (descuento) + 15,99 (porte) + 0 (arancel cubierto).
@@ -206,7 +206,7 @@ class CheckoutTotalsWithCapTest {
                     return quoteOf(parcels);
                 });
 
-        assertThat(r.parcels()).isEqualTo(1);
+        assertThat(r.parcels()).hasSize(1);
         assertThat(requotes.get()).isZero();
         assertThat(r.totals().purchaseDiscountCents()).isEqualTo(2 * 1_150 - DUTY_PER_TARIFF_LINE);
     }
@@ -222,7 +222,7 @@ class CheckoutTotalsWithCapTest {
                 CheckoutTotalsService.Subsidy.NONE,
                 new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 28_000), parcels -> quoteOf(parcels));
 
-        assertThat(r.parcels()).isEqualTo(1);
+        assertThat(r.parcels()).hasSize(1);
     }
 
     /**
@@ -241,8 +241,39 @@ class CheckoutTotalsWithCapTest {
                 FREIGHT_PER_PARCEL, quoted, lines, CheckoutTotalsService.Subsidy.NONE,
                 new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 14_000), parcels -> quoteOf(parcels));
 
-        assertThat(r.parcels()).isEqualTo(2);
+        assertThat(r.parcels()).hasSize(2);
         assertThat(r.totals().shippingBaseCents()).as("dos portes").isEqualTo(2 * FREIGHT_PER_PARCEL);
         assertThat(r.totals().customsHandlingCents()).isEqualTo(2 * DUTY_PER_TARIFF_LINE);
+    }
+
+    @Test
+    void moreThan150IsSplitInParcelsThatAreEachPaidAndTheLimitIsKept() {
+        // Veinte camisetas de 20 $ (400 $) en tres bultos: tres portes, tres partidas.
+        List<CustomsDutyLinesService.Line> lines = List.of(new CustomsDutyLinesService.Line(UUID.randomUUID(), "610910",
+                "Cotton shirt", "CN", 20, 2_000, 50, 0, 0, 0, false, null));
+
+        CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 40_000, 0, option(FREIGHT_PER_PARCEL),
+                FREIGHT_PER_PARCEL, List.of(new ParcelSpec(1000, 0, 0, 0, false)), lines,
+                CheckoutTotalsService.Subsidy.NONE,
+                new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 40_000), parcels -> quoteOf(parcels));
+
+        // 400 + 3 × (15,99 + 5) = 462,97 → tres bultos rozarían los 155; salen cuatro.
+        assertThat(r.parcels()).hasSize(4);
+        assertThat(r.maxParcelValueCents()).isPositive();
+        assertThat(r.totals().shippingBaseCents()).isEqualTo(r.parcels().size() * FREIGHT_PER_PARCEL);
+        assertThat(r.totals().customsHandlingCents()).isEqualTo(r.parcels().size() * DUTY_PER_TARIFF_LINE);
+    }
+
+    @Test
+    void oneArticleThatReachesTheCapWithItsFreightIsNotSoldWhereTheOrderIsSplit() {
+        List<CustomsDutyLinesService.Line> lines = List.of(line("610910", "Coat", 14_500));
+        when(customs.splitsOverThreshold("ES")).thenReturn(true);
+
+        CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 14_500, 0, option(FREIGHT_PER_PARCEL),
+                FREIGHT_PER_PARCEL, List.of(new ParcelSpec(900, 0, 0, 0, false)), lines,
+                CheckoutTotalsService.Subsidy.NONE,
+                new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 14_500), parcels -> quoteOf(parcels));
+
+        assertThat(r.totals().blocked()).isTrue();
     }
 }

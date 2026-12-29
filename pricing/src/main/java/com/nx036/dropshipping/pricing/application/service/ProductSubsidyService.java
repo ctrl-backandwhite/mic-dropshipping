@@ -33,11 +33,9 @@ import java.util.List;
  *
  * <p><b>La bolsa del arancel es lo que de verdad va en los precios</b> (19-dic-2026). {@link PricingService}
  * solo mete ese subsidio en el precio si el país del COMPRADOR cobra el cargo por partida
- * ({@code CustomsValuationService.perArticleFeeUsdCents(país) > 0}, cacheada), y cada unidad lo lleva
- * redondeado al céntimo.
- * La bolsa se cuenta con la misma condición y el mismo redondeo: si no, a un comprador de fuera de la UE
- * que envía a la UE se le descontaba un arancel que no había pagado, y con muchas unidades se perdían
- * céntimos.
+ * ({@code CustomsValuationService.perArticleFeeUsdCents(país) > 0}, cacheada).
+ * La bolsa se cuenta con la misma condición: si no, a un comprador de fuera de la UE que envía a la UE se le
+ * descontaba un arancel que no había pagado. Se suma en euros, que es como se fija el arancel (29-dic-2026).
  *
  * <p><b>Las dos bolsas son estancas.</b> Lo que sobre de la del porte no cubre arancel, ni al revés.
  * El reparto en cascada tenía sentido cuando la bolsa era una sola y la calculaba el sistema; con dos
@@ -54,8 +52,17 @@ public class ProductSubsidyService {
     private final CurrencyRateService currencyService;
     private final CustomsValuationService customsValuation;
 
-    /** Las dos bolsas, en céntimos de dólar. Nunca negativas. */
-    public record Bags(int shippingCents, int dutyCents) {
+    /**
+     * Las dos bolsas, en céntimos de dólar. Nunca negativas.
+     *
+     * @param dutyEur la del arancel en euros, exacta: con ella se resta el arancel, que también es un importe fijo en euros.
+     *                {@code null} si no se conoce
+     */
+    public record Bags(int shippingCents, int dutyCents, BigDecimal dutyEur) {
+
+        public Bags(int shippingCents, int dutyCents) {
+            this(shippingCents, dutyCents, null);
+        }
 
         /** Sin subvención: el atajo de los llamantes y las pruebas que no la usan. */
         public static final Bags NONE = new Bags(0, 0);
@@ -91,7 +98,7 @@ public class ProductSubsidyService {
         // por el proxy de la caché); un booleano en esa caché no se puede leer de vuelta de Redis.
         boolean dutyInPrice = customsValuation.perArticleFeeUsdCents(priceCountry) > 0;
         BigDecimal shippingUsd = BigDecimal.ZERO;
-        long dutyCents = 0;
+        BigDecimal dutyEur = BigDecimal.ZERO;
         for (Units line : lines) {
             ProductEntity p = line != null ? line.product() : null;
             if (p == null || line.quantity() <= 0) {
@@ -101,11 +108,11 @@ public class ProductSubsidyService {
             String sourceCurrency = p.getCurrency() != null ? p.getCurrency() : "CNY";
             shippingUsd = shippingUsd.add(aUsd(p.getShippingUserCny(), sourceCurrency).multiply(quantity));
             if (dutyInPrice) {
-                // Redondeado POR UNIDAD, como lo suma PricingService al precio de cada una.
-                dutyCents += (long) cents(aUsd(p.getDutyUserEur(), DUTY_CURRENCY)) * line.quantity();
+                // En euros y convertido UNA vez, como el arancel: redondear por unidad dejaba el arancel en 5,01 o 0,01.
+                dutyEur = dutyEur.add(positive(p.getDutyUserEur()).multiply(quantity));
             }
         }
-        return new Bags(cents(shippingUsd), Math.toIntExact(dutyCents));
+        return new Bags(cents(shippingUsd), cents(aUsd(dutyEur, DUTY_CURRENCY)), dutyEur);
     }
 
     /**
@@ -136,11 +143,15 @@ public class ProductSubsidyService {
      * —que le cobraría al cliente MÁS envío del cotizado—, es un dato mal metido.
      */
     private BigDecimal aUsd(BigDecimal value, String sourceCurrency) {
-        if (value == null || value.signum() <= 0) {
+        if (positive(value).signum() == 0) {
             return BigDecimal.ZERO;
         }
         BigDecimal usd = currencyService.toUsd(value, sourceCurrency);
         return usd != null ? usd : BigDecimal.ZERO;
+    }
+
+    private static BigDecimal positive(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value.max(BigDecimal.ZERO);
     }
 
     /** Un importe en dólares a céntimos, con el redondeo de siempre. */

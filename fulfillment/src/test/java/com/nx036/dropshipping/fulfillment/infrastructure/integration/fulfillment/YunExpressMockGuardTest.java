@@ -59,8 +59,7 @@ class YunExpressMockGuardTest {
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles(activeProfiles);
         YunExpressFulfillmentService service = new YunExpressFulfillmentService(zones, client, customs,
-                new CustomsDutyLinesService(null), null, null, environment, null, null,
-                new OrderDeclaration(null, new CustomsDutyLinesService(null)),
+                new CustomsDutyLinesService(null), null, null, environment, null, null, new OrderDeclaration(null),
                 mock(com.nx036.dropshipping.fulfillment.application.service.ShipmentChannel.class));
         ReflectionTestUtils.setField(service, "enabled", false);
         ReflectionTestUtils.setField(service, "mockStageMinutes", 2L);

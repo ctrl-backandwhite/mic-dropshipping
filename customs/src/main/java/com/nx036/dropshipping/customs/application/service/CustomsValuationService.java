@@ -130,6 +130,12 @@ public class CustomsValuationService {
                     deMinimisLabel, carrierPrepaysVat, null);
         }
 
+        /** La misma valoración, sin dejar comprar. */
+        public CustomsValuation asBlocked() {
+            return new CustomsValuation(countryCode, taxMode, intrinsicValueCents, deMinimisExceeded, policy,
+                    handlingFeeCents, true, deMinimisLabel, carrierPrepaysVat, vatPrepayServiceCode);
+        }
+
         /** Valor a declarar en aduana (céntimos USD). Hoy coincide con el valor intrínseco de los bienes. */
         public int declaredValueCents() {
             return intrinsicValueCents;
@@ -248,26 +254,19 @@ public class CustomsValuationService {
         CountryCustomsRuleEntity r = found.get();
         TaxMode mode = effectiveRegime != null ? effectiveRegime : TaxMode.from(r.getTaxMode());
         OverThresholdPolicy policy = OverThresholdPolicy.from(r.getOverThresholdPolicy());
-        // La franquicia se mide sobre el VALOR INTRÍNSECO DEL PEDIDO COMPLETO, nunca bulto a bulto.
+        // La franquicia se mide sobre el valor intrínseco del PEDIDO COMPLETO, nunca bulto a bulto: un pedido repartido por
+        // peso no deja de superarla. La excepción es SPLIT, que divide a propósito y despacha cada paquete por su cuenta:
+        // ahí se mide cada uno, y solo falla el que lleva un artículo que él solo la pasa.
         //
-        // Se comprobaba por bulto, y eso abría dos agujeros. El fiscal: la UE AGREGA los envíos del mismo
-        // pedido al mismo destinatario, así que un pedido de 400 EUR repartido en cuatro bultos de 100 no
-        // deja de superar los 150 — declararlo como cuatro envíos de bajo valor es infradeclaración, y la
-        // deuda es del declarante. Es exactamente lo que advierte el javadoc de ParcelSplitter, que
-        // afirmaba que el umbral se evaluaba sobre el pedido entero mientras aquí se hacía lo contrario.
-        // Y el de negocio: los 52 países con umbral están en BLOCK, de modo que evaluar por bulto dejaba
-        // PASAR Y COBRAR pedidos que la política manda rechazar, con solo superar el tope de peso o de
-        // valor del canal para que se partieran.
-        //
-        // El reparto en bultos sigue importando para el DERECHO por partida (más abajo), que sí se cuenta
-        // por declaración. Son dos cosas distintas: la franquicia mira el envío; el derecho, cada bulto.
-        boolean exceeded = exceedsDeMinimis(r, intrinsic);
+        // El DERECHO por partida (más abajo) sí se cuenta siempre por bulto: es por declaración.
+        int measured = policy == OverThresholdPolicy.SPLIT ? largestParcel(splitParcels, intrinsic) : intrinsic;
+        boolean exceeded = exceedsDeMinimis(r, measured);
         // Dos motivos independientes para no dejar comprar: que la política del país lo prohíba por
         // encima de la franquicia, o que el TRANSPORTISTA no acepte ese valor. El segundo es más
         // estricto —rechaza «igual o mayor», no «mayor»—, así que un pedido en el borde exacto de la
         // franquicia está dentro del régimen fiscal y fuera de lo que el carrier transporta.
-        boolean blocked = (exceeded && policy == OverThresholdPolicy.BLOCK) || carrierRejects(r, intrinsic)
-                || carrierRejectsIt;
+        boolean forbidden = policy == OverThresholdPolicy.BLOCK || policy == OverThresholdPolicy.SPLIT;
+        boolean blocked = (exceeded && forbidden) || carrierRejects(r, measured) || carrierRejectsIt;
 
         // El recargo solo existe en DDP: en DDU el impuesto y su gestión los asume el destinatario.
         int handling = 0;
@@ -292,8 +291,41 @@ public class CustomsValuationService {
         return new CustomsValuation(countryCode, mode, intrinsic, exceeded, policy, Math.max(0, handling), blocked,
                 // Si quien rechaza es el transportista de ESTA opción, el límite que hay que enseñar es
                 // el suyo: es el más bajo de los que están en juego y el único que el comprador puede cumplir.
-                carrierRejectsIt ? carrierCap : blockingLimitLabel(r, intrinsic), r.isCarrierPrepaysVat(),
+                carrierRejectsIt ? carrierCap : blockingLimitLabel(r, measured), r.isCarrierPrepaysVat(),
                 r.getVatPrepayServiceCode());
+    }
+
+    /** El valor del bulto que más vale; sin bultos, el del pedido. */
+    private static int largestParcel(List<DutyParcel> parcels, int orderCents) {
+        return parcels.stream().mapToInt(DutyParcel::valueCents).max().orElse(orderCents);
+    }
+
+    /** ¿Se divide en paquetes el pedido que supera el umbral de ese destino? */
+    @Transactional(readOnly = true)
+    public boolean splitsOverThreshold(String countryCode) {
+        return activeRule(countryCode).map(r -> OverThresholdPolicy.from(r.getOverThresholdPolicy()))
+                .filter(OverThresholdPolicy.SPLIT::equals).isPresent();
+    }
+
+    /** El reparto del derecho entre lo que ya va en los precios y lo que falta o sobra, en céntimos USD. */
+    public record DutyCoverage(int chargedCents, int leftoverCents) {
+    }
+
+    /**
+     * Cuánto del derecho queda por cobrar y cuánto sobra, restando en la moneda del derecho y convirtiendo UNA vez. Restar
+     * dos importes ya convertidos dejaba el arancel en 5,01 o 3,99 EUR.
+     *
+     * @param dutyCents derecho del pedido
+     * @param covered   lo que los precios ya llevan para él, en {@code currency}
+     */
+    public DutyCoverage coverage(int dutyCents, BigDecimal covered, String currency) {
+        BigDecimal duty = currencyService.usdTo(BigDecimal.valueOf(Math.max(0, dutyCents), 2), currency).setScale(2,
+                RoundingMode.HALF_UP);
+        BigDecimal missing = duty.subtract(covered);
+        int cents = toUsdCents(missing.abs(), currency);
+        // Sin nada cubierto se cobra el derecho tal cual, sin ida y vuelta por la otra moneda.
+        int charged = covered.signum() <= 0 ? Math.max(0, dutyCents) : missing.signum() > 0 ? cents : 0;
+        return new DutyCoverage(Math.min(charged, Math.max(0, dutyCents)), missing.signum() < 0 ? cents : 0);
     }
 
     /**

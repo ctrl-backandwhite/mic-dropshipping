@@ -117,6 +117,10 @@ public class CustomerOrderEntity extends BaseEntity {
     @Column(name = "descuento_compra_cents")
     private Integer purchaseDiscountCents;
 
+    /** Mercancía máxima por bulto con la que se cobró el envío (v224); 0 = sin límite. Nulo en pedidos anteriores. */
+    @Column(name = "max_parcel_value_cents")
+    private Integer maxParcelValueCents;
+
     @Column(name = "total_cents", nullable = false)
     private int totalCents;
 

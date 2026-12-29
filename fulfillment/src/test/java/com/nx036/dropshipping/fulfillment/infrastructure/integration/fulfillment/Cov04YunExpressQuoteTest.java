@@ -78,7 +78,7 @@ class Cov04YunExpressQuoteTest {
     void setUp() {
         service = new YunExpressFulfillmentService(zoneRepository, client, customsValuation,
                 new CustomsDutyLinesService(null), null, currencyRateService, new MockEnvironment(), null, null,
-                new OrderDeclaration(null, new CustomsDutyLinesService(null)), null);
+                new OrderDeclaration(null), null);
         ReflectionTestUtils.setField(service, "enabled", false);
         ReflectionTestUtils.setField(service, "quoteTimeoutSeconds", 5L);
         ReflectionTestUtils.setField(service, "volumetricDivisor", 6000.0);
@@ -253,7 +253,7 @@ class Cov04YunExpressQuoteTest {
         when(rates.freightRmb(YUN_NAME, "FZZXR", "ES", 250)).thenReturn(Optional.of(new BigDecimal("35.25")));
         YunExpressFulfillmentService withTable = new YunExpressFulfillmentService(zoneRepository, client,
                 customsValuation, new CustomsDutyLinesService(null), null, currencyRateService, new MockEnvironment(),
-                null, rates, new OrderDeclaration(null, new CustomsDutyLinesService(null)), null);
+                null, rates, new OrderDeclaration(null), null);
         ReflectionTestUtils.setField(withTable, "enabled", true);
         when(client.hasCredentials()).thenReturn(true);
         ReflectionTestUtils.setField(withTable, "volumetricDivisor", 6000.0);

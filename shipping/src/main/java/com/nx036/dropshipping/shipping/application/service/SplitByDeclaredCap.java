@@ -4,37 +4,21 @@ import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.shipping.application.service.OrderDeclaredValue.Entry;
 import com.nx036.dropshipping.shipping.application.service.ParcelSplitter.Bin;
-import com.nx036.dropshipping.shipping.application.service.ParcelSplitter.Unit;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 
 /**
- * Parte los bultos que, con lo que se les añade al declarar, llegarían al tope del transportista
- * (19-dic-2026).
+ * Reparte el pedido para que ningún bulto llegue, con lo que se le añade al declarar, al tope del transportista.
  *
- * <p>El transportista rechaza un paquete cuyo valor DECLARADO alcanza su tope (UE: el menor de 150 EUR y
- * 155 USD; México: 300 USD). Desde que el valor declarado incluye el porte y los derechos cobrados
- * ({@link OrderDeclaredValue}), un bulto con 140 $ de mercancía ya no cabe aunque la mercancía sí. Aquí
- * se PARTE: se pasan unidades a un bulto nuevo hasta que el valor declarado de cada uno queda por debajo. Nunca se
- * bloquea la compra. El bulto extra paga su porte y sus derechos, y el checkout los cobra porque cuenta con
- * este MISMO reparto que la emisión de guías.
+ * <p>El transportista rechaza un paquete cuyo valor DECLARADO alcanza su tope (UE: el menor de 150 EUR y 155 USD; México:
+ * 300 USD), y ese valor incluye el porte y los derechos cobrados ({@link OrderDeclaredValue}). Si algún bulto llega, se
+ * vuelve a repartir TODO el pedido con un límite de mercancía por bulto, y se baja ese límite hasta que caben (29-dic-2026).
+ * Antes se sacaba cada unidad sobrante a un bulto propio, y salían hasta siete de más, cada uno con su porte y su arancel.
  *
- * <p><b>La circularidad.</b> El valor declarado de un bulto depende del porte y de los derechos, y estos
- * dependen de cuántos bultos haya. Se resuelve así:
- * <ul>
- *   <li>Esta función es pura y recibe el porte y el arancel TOTALES ya cobrados. El porte se atribuye a cada
- *       bulto por su peso (la tarifa por bulto solo se conoce al cotizar) y los derechos por partidas.</li>
- *   <li>Parte SIEMPRE del reparto por peso, nunca de un reparto ya partido: así el resultado depende solo
- *       de (reparto por peso, totales) y es idéntico en el checkout y en la emisión.</li>
- *   <li>El checkout itera: reparte con los totales conocidos, vuelve a cotizar los bultos resultantes, y
- *       repite hasta que el número de bultos deja de crecer ({@link CheckoutTotalsService}). Como más
- *       bultos solo suben los totales y estos solo pueden partir más, la iteración es monótona y acaba. Los
- *       totales que se guardan en el pedido son los de la última vuelta, y con ellos la emisión reproduce
- *       exactamente el mismo reparto.</li>
- * </ul>
+ * <p>El porte y el arancel dependen de cuántos bultos salen, y los bultos, de cuánto porte y arancel llevan. El checkout itera
+ * bajando el límite, que nunca vuelve a subir ({@code CheckoutTotalsService}), y guarda en el pedido el límite con el que
+ * cobró: la emisión de guías reparte con ESE límite y obtiene exactamente los mismos bultos.
  */
 @Slf4j
 public final class SplitByDeclaredCap {
@@ -43,78 +27,89 @@ public final class SplitByDeclaredCap {
     }
 
     /**
-     * @param porPeso            el reparto por límites físicos del canal
-     * @param capCents          el tope por bulto en céntimos USD (se rechaza a partir de él); {@code <= 0} = sin tope
-     * @param descuentoCents     descuento del pedido
-     * @param porteCobradoCents  porte total cobrado
-     * @param arancelCobradoCents arancel total cobrado
-     * @return los mismos bultos si ninguno llega al tope, o el reparto partido
+     * Los bultos y el límite de mercancía por bulto con el que salen; {@code maxValueCents} 0 = ningún límite, basta con el
+     * reparto por peso.
      */
-    public static List<Bin> applies(List<Bin> byWeight, int capCents, int discountCents, int chargedFreightCents,
-            int chargedDutyCents) {
-        if (capCents <= 0 || byWeight == null || byWeight.isEmpty()) {
-            return byWeight;
-        }
-        List<List<Unit>> parcels = new ArrayList<>();
-        for (Bin bin : byWeight) {
-            parcels.add(new ArrayList<>(bin.units()));
-        }
-        boolean split = false;
-        // Cada vuelta pasa UNA unidad a un bulto nuevo y recalcula el valor declarado de todo el pedido. Sin
-        // tope, miles de unidades caras volvían el checkout cuadrático (revisión de seguridad, 19-dic-2026): se
-        // para al llegar al tope de bultos de la cotización, que por encima rechaza el pedido de todos modos.
-        int rounds = Math.min(parcels.stream().mapToInt(List::size).sum(), FulfillmentRouter.MAX_PARCELS_PER_ORDER);
-        for (int v = 0; v < rounds && parcels.size() < FulfillmentRouter.MAX_PARCELS_PER_ORDER; v++) {
-            int excess = parcelReachingTheCap(parcels, capCents, discountCents, chargedFreightCents, chargedDutyCents);
-            if (excess < 0) {
-                break;
-            }
-            List<Unit> source = parcels.get(excess);
-            // Se mueve la de MAYOR valor neto; a igual valor exacto, la de menor lineIndex y luego la de menor clave, para
-            // que no decida el orden en que lleguen. El céntimo del prorrateo sí puede romper un empate entre unidades de
-            // igual precio, y no importa: cobro y emisión reparten las MISMAS unidades netas.
-            Unit mover = source
-                    .stream().max(
-                            Comparator.comparingInt(Unit::valueCents)
-                                    .thenComparing(
-                                            Comparator.comparingInt(Unit::lineIndex).reversed())
-                                    .thenComparing(Comparator
-                                            .comparing(Unit::key,
-                                                    Comparator.nullsFirst(Comparator.<String>naturalOrder()))
-                                            .reversed()))
-                    .orElseThrow();
-            source.remove(mover);
-            parcels.add(new ArrayList<>(List.of(mover)));
-            split = true;
-        }
-        if (parcels.size() >= FulfillmentRouter.MAX_PARCELS_PER_ORDER
-                && parcelReachingTheCap(parcels, capCents, discountCents, chargedFreightCents, chargedDutyCents) >= 0) {
-            // FALLA CERRADO: al tope de bultos y todavía hay uno que el transportista rechazaría. No se devuelve un
-            // reparto que incumple el tope; se rechaza como cualquier pedido que ningún canal admite.
-            throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE);
-        }
-        if (!split) {
-            return byWeight;
-        }
-        log.debug("Reparto por tope de valor declarado: {} bulto(s) por peso pasan a {}", byWeight.size(),
-                parcels.size());
-        return parcels.stream().map(ParcelSplitter::binOf).toList();
+    public record Allocation(List<Bin> bins, int maxValueCents) {
     }
 
-    /** El primer bulto con varias unidades cuyo valor declarado alcanza el tope; -1 si ninguno. */
-    private static int parcelReachingTheCap(List<List<Unit>> parcels, int cap, int discount, int shipping, int duty) {
-        List<List<OrderDeclaredValue.Unit>> input = new ArrayList<>();
-        for (List<Unit> parcel : parcels) {
-            input.add(parcel.stream().map(u -> new OrderDeclaredValue.Unit(u.weightGrams(), u.valueCents(), u.key()))
-                    .toList());
+    /**
+     * @param split               cómo se reparten las unidades, ya netas de descuento
+     * @param maxValueCents       límite del que se parte: el que ya hizo falta antes, o 0
+     * @param capCents            tope por bulto en céntimos USD (se rechaza a partir de él); {@code <= 0} = sin tope
+     * @param chargedFreightCents porte total cobrado
+     * @param chargedDutyCents    arancel total cobrado
+     * @return el reparto con ese límite o con uno menor. Un artículo que él solo llega al tope sale en su propio bulto: no se
+     *         puede partir y lo tiene que rechazar quien cobra ({@link #reaches})
+     */
+    public static Allocation applies(ValueLimitedSplit split, int maxValueCents, int capCents, int chargedFreightCents,
+            int chargedDutyCents) {
+        List<Bin> bins = split.withMaxValue(maxValueCents);
+        int limit = maxValueCents;
+        // Por encima del máximo de bultos el pedido ya se rechaza al cotizar: repartirlo otra vez solo gastaría tiempo.
+        if (capCents <= 0 || bins.size() > FulfillmentRouter.MAX_PARCELS_PER_ORDER) {
+            return new Allocation(bins, limit);
         }
-        List<OrderDeclaredValue.Parcel> splitPlan = OrderDeclaredValue
-                .allocate(new Entry(input, null, discount, shipping, duty, true));
-        for (int b = 0; b < parcels.size(); b++) {
-            if (parcels.get(b).size() > 1 && splitPlan.get(b).valueCents() >= cap) {
-                return b;
+        int fits = largestGoodsThatFit(bins, capCents, chargedFreightCents, chargedDutyCents);
+        while (fits != NOTHING_TO_SPLIT) {
+            // Primero el tope mismo: el porte y el arancel de un solo bulto grande se reparten entre los que salgan, y
+            // reservarlos enteros para cada uno sacaba un bulto de más. Con un céntimo de límite cada artículo viaja solo:
+            // es el reparto más fino y el bucle acaba ahí como mucho.
+            limit = limit == 0 && largestGoods(bins) >= capCents ? capCents - 1 : Math.max(1, fits);
+            bins = split.withMaxValue(limit);
+            if (bins.size() > FulfillmentRouter.MAX_PARCELS_PER_ORDER) {
+                // FALLA CERRADO: no se devuelve un reparto que el transportista rechazaría.
+                throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE);
+            }
+            fits = largestGoodsThatFit(bins, capCents, chargedFreightCents, chargedDutyCents);
+        }
+        if (limit != maxValueCents) {
+            log.debug("Reparto por valor declarado: {} bulto(s) con {} céntimos de mercancía como mucho", bins.size(),
+                    limit);
+        }
+        return new Allocation(bins, limit);
+    }
+
+    /** ¿Algún bulto, aunque lleve un solo artículo, llega declarado al tope? */
+    public static boolean reaches(List<Bin> bins, int capCents, int chargedFreightCents, int chargedDutyCents) {
+        return capCents > 0 && declared(bins, chargedFreightCents, chargedDutyCents).stream()
+                .anyMatch(p -> p.valueCents() >= capCents);
+    }
+
+    private static final int NOTHING_TO_SPLIT = -1;
+
+    /**
+     * Cuánta mercancía cabe en los bultos que llegan al tope, descontado lo que se les añade. Es siempre menos de la que
+     * llevan, así que cada vuelta baja el límite. {@link #NOTHING_TO_SPLIT} si ninguno con varios artículos llega.
+     */
+    private static int largestGoodsThatFit(List<Bin> bins, int cap, int freight, int duty) {
+        List<OrderDeclaredValue.Parcel> declared = declared(bins, freight, duty);
+        int fits = NOTHING_TO_SPLIT;
+        for (int b = 0; b < bins.size(); b++) {
+            Bin bin = bins.get(b);
+            long value = declared.get(b).valueCents();
+            if (hasSeveralPaidUnits(bin) && value >= cap) {
+                long added = value - bin.valueCents();
+                fits = Math.max(fits, (int) Math.max(0, cap - 1 - added));
             }
         }
-        return -1;
+        return fits;
+    }
+
+    private static int largestGoods(List<Bin> bins) {
+        return bins.stream().mapToInt(Bin::valueCents).max().orElse(0);
+    }
+
+    /** Separar lo que no vale nada (un regalo) no baja el valor del bulto. */
+    private static boolean hasSeveralPaidUnits(Bin bin) {
+        return bin.units().stream().filter(u -> u.valueCents() > 0).limit(2).count() > 1;
+    }
+
+    private static List<OrderDeclaredValue.Parcel> declared(List<Bin> bins, int freight, int duty) {
+        List<List<OrderDeclaredValue.Unit>> units = bins.stream()
+                .map(bin -> bin.units().stream()
+                        .map(u -> new OrderDeclaredValue.Unit(u.weightGrams(), u.valueCents(), u.key())).toList())
+                .toList();
+        return OrderDeclaredValue.allocate(new Entry(units, null, 0, freight, duty, true));
     }
 }

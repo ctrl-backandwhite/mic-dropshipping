@@ -90,8 +90,7 @@ class YunExpressSplitOrderTest {
     void setUp() {
         service = new YunExpressFulfillmentService(zoneRepository, client, customsValuation,
                 new CustomsDutyLinesService(null), productRepository, currencyRateService, new MockEnvironment(),
-                channelLimits, null, new OrderDeclaration(productRepository, new CustomsDutyLinesService(null)),
-                shipmentChannel);
+                channelLimits, null, new OrderDeclaration(productRepository), shipmentChannel);
         ReflectionTestUtils.setField(service, "enabled", true);
         ReflectionTestUtils.setField(service, "productCode", "BPA");
         ReflectionTestUtils.setField(service, "productGroupCode", "");
