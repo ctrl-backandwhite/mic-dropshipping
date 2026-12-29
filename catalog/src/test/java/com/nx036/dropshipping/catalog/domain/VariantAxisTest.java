@@ -45,6 +45,7 @@ class VariantAxisTest {
         assertThat(VariantAxis.canonicalOf("尺寸规格")).contains("Medidas");
         assertThat(VariantAxis.canonicalOf("款式")).contains("Modelo");
         // El único que quedaba sin vocabulario en PRE el 22-dic-2026: papel higiénico, «一提20卷».
+        assertThat(VariantAxis.canonicalOf("裤尺寸")).contains("Talla");
         assertThat(VariantAxis.canonicalOf("产品规格")).contains("Formato del producto");
     }
 

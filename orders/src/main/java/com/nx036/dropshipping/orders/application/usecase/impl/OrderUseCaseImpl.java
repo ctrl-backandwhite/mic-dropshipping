@@ -41,6 +41,7 @@ import com.nx036.dropshipping.orders.api.dto.OrderDtos.OrderItemInput;
 import com.nx036.dropshipping.orders.api.dto.in.MeCheckoutDtoIn;
 import com.nx036.dropshipping.orders.application.port.BuyerShops;
 import com.nx036.dropshipping.orders.application.port.OrderCarriers;
+import com.nx036.dropshipping.orders.application.port.OrderCompanions;
 import com.nx036.dropshipping.orders.application.port.OrderWebhooks;
 import com.nx036.dropshipping.orders.application.port.ReferralProgram;
 import com.nx036.dropshipping.orders.application.port.SupplierPurchases;
@@ -88,6 +89,7 @@ import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -203,6 +205,14 @@ public class OrderUseCaseImpl implements OrderUseCase {
     private final OrderSearchService orderSearchService;
     /** La cesta sincronizada: lo comprado sale de ella en cuanto el pedido queda PAGADO. */
     private final CartService cartService;
+
+    /** Con qué pedidos viaja uno. Sin ese servicio, cada pedido viaja solo. */
+    private OrderCompanions companions = OrderCompanions.NONE;
+
+    @Autowired(required = false)
+    void setCompanions(OrderCompanions companions) {
+        this.companions = companions;
+    }
 
     @Value("${nexadrop.demo.orders-enabled:false}")
     private boolean demoOrdersEnabled;
@@ -1131,8 +1141,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // estado dejaba la barra en «Entregado» y el detalle parado en «Envío registrado», que es
         // justo cuando alguien escribe preguntando dónde está su pedido.
         appendManualStep(o, OrderStatus.SHIPPED, OrderMessage.PICKED_UP);
-        sendOrderEmail(o, "shipped");
-        notifyProgress(o, "SHIPPED");
+        notifyParcelMilestone(o, "shipped", "SHIPPED");
         return publishAndEnrich(o, "order.shipped");
     }
 
@@ -1150,8 +1159,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         appendManualStep(o, OrderStatus.DELIVERED, OrderMessage.DELIVERED);
         // Acredita al operador que entrega la comisión del 15% (CNY) y registra la operación (histórico).
         operatorCommissionService.recordDelivery(o);
-        sendOrderEmail(o, "delivered");
-        notifyProgress(o, "DELIVERED");
+        notifyParcelMilestone(o, "delivered", "DELIVERED");
         return publishAndEnrich(o, "order.delivered");
     }
 
@@ -1735,6 +1743,20 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // Auto-sync del índice OpenSearch en cada transición de estado (forward/ship/deliver/cancel/refund).
         orderIndexer.indexOrder(o.getId());
         return enriched;
+    }
+
+    /**
+     * «Va en camino» y «entregado» son del PAQUETE: si lo comparten varios pedidos sale un solo aviso, el del
+     * principal, que los nombra a todos.
+     */
+    private void notifyParcelMilestone(Order o, String emailKind, String status) {
+        OrderCompanions.Companions with = companions.of(o.getId());
+        if (with.silent()) {
+            return;
+        }
+        Order named = with.orderNumbers().isEmpty() ? o : o.withOrderNumber(with.nameWith(o.getOrderNumber()));
+        sendOrderEmail(named, emailKind);
+        notifyProgress(named, status);
     }
 
     /** Resuelve email/idioma del comprador y dispara el email transaccional del pedido. */

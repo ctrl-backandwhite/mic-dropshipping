@@ -37,7 +37,29 @@ public enum FulfillmentErrorCode implements MessageCode {
     WAREHOUSE_CODE_TAKEN("Ya existe un almacén con el código {0}.", "A warehouse with the code {0} already exists.",
             "Já existe um armazém com o código {0}.", "代码为 {0} 的仓库已存在。", "Un entrepôt avec le code {0} existe déjà.",
             "Es gibt bereits ein Lager mit dem Code {0}.", "Esiste già un magazzino con il codice {0}.",
-            "Er bestaat al een magazijn met de code {0}.");
+            "Er bestaat al een magazijn met de code {0}."),
+    JOINT_DISABLED("Juntar pedidos en un solo paquete está desactivado.",
+            "Combining orders into one parcel is switched off.", "Juntar encomendas num só pacote está desativado.",
+            "合并订单为一个包裹的功能已关闭。", "Le regroupement de commandes en un seul colis est désactivé.",
+            "Das Zusammenlegen von Bestellungen in ein Paket ist deaktiviert.",
+            "L'unione degli ordini in un solo pacco è disattivata.",
+            "Bestellingen samenvoegen in één pakket is uitgeschakeld."),
+    JOINT_NOT_POSSIBLE(
+            "Estos pedidos ya no se pueden juntar: alguno ha cambiado, ya tiene guía o no caben en un solo paquete. Recarga la página.",
+            "These orders can no longer be combined: one has changed, already has a waybill or they do not fit in one parcel. Reload the page.",
+            "Estas encomendas já não se podem juntar: alguma mudou, já tem guia ou não cabem num só pacote. Recarregue a página.",
+            "这些订单已无法合并：其中有订单已变更、已有运单，或无法装入一个包裹。请刷新页面。",
+            "Ces commandes ne peuvent plus être regroupées : l'une a changé, a déjà un bordereau ou elles ne tiennent pas dans un seul colis. Rechargez la page.",
+            "Diese Bestellungen lassen sich nicht mehr zusammenlegen: Eine hat sich geändert, hat schon einen Frachtbrief oder sie passen nicht in ein Paket. Lade die Seite neu.",
+            "Questi ordini non si possono più unire: uno è cambiato, ha già una lettera di vettura o non stanno in un solo pacco. Ricarica la pagina.",
+            "Deze bestellingen kunnen niet meer worden samengevoegd: er is er een gewijzigd, heeft al een vrachtbrief of ze passen niet in één pakket. Laad de pagina opnieuw."),
+    JOINT_ALREADY_ISSUED("La guía común ya está emitida: estos pedidos ya no se pueden separar.",
+            "The shared waybill has already been issued: these orders can no longer be separated.",
+            "A guia comum já foi emitida: estas encomendas já não se podem separar.", "共用运单已开出，这些订单无法再拆分。",
+            "Le bordereau commun est déjà émis : ces commandes ne peuvent plus être séparées.",
+            "Der gemeinsame Frachtbrief ist bereits ausgestellt: Diese Bestellungen lassen sich nicht mehr trennen.",
+            "La lettera di vettura comune è già stata emessa: questi ordini non si possono più separare.",
+            "De gezamenlijke vrachtbrief is al uitgegeven: deze bestellingen kunnen niet meer worden gescheiden.");
 
     private final LocalizedText text;
 

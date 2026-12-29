@@ -64,6 +64,12 @@ public class FulfillmentSyncScheduler {
         if (!createWaybills && !trackWaybills) {
             return;
         }
+        try {
+            fulfillmentService.reviewJointShipments();
+        } catch (RuntimeException e) {
+            // Una unión que no se puede revisar no puede dejar sin guía ni seguimiento a los demás pedidos.
+            log.warn("No se pudieron revisar los pedidos juntados: {}", e.getMessage());
+        }
         for (UUID id : fulfillmentService.activeOrderIds()) {
             try {
                 if (createWaybills) {

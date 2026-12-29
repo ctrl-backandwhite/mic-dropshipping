@@ -25,7 +25,7 @@ import java.util.Optional;
 public enum VariantAxis {
 
     COLOR("Color", "颜色", "颜色分类"),
-    TALLA("Talla", "尺码", "鞋码"),
+    TALLA("Talla", "尺码", "鞋码", "裤尺寸"),
     TAMANO("Tamaño", "尺寸"),
     LONGITUD("Longitud (cm)", "长度(CM)", "长度（CM）", "长度"),
     ALTURA_RECOMENDADA("Altura recomendada", "适合身高", "建议身高"),

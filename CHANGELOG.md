@@ -4,6 +4,18 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.34] — 2026-12-29
+
+- **Pedidos del mismo comprador en un solo paquete** (`JOINT_SHIPMENT_ENABLED`, apagado por defecto). Si dos o más pedidos pagados van a la
+  misma dirección, caben en una guía y sale más barato, el panel lo propone; lo confirma un administrador. Mientras decide, el envío espera
+  48 horas como mucho desde que la mercancía del primero sale hacia el almacén (`JOINT_SHIPMENT_WAIT`). Solo con YunExpress.
+- Los pedidos juntados comparten guía, registro de almacén, seguimiento y un solo correo por hito que los nombra a todos. No cambian cobros,
+  facturas ni importes.
+- **Aviso cuando un pedido vaya a salir en más de un paquete**, con el motivo: peso, valor, unidades o envío dividido elegido por el comprador.
+- El detalle del pedido dice con qué otros viaja (`travelsWith`).
+- El selector «裤尺寸» (talla de pantalón) de 1688 se llama «Talla»: salía en chino en los ocho idiomas.
+- Migración v223: `joint_shipment` y `joint_shipment_order`. Detalle en `docs/envio-conjunto.md`.
+
 ## [0.1.0-alpha.33] — 2026-12-29
 
 - **La dirección de un producto nuevo sale siempre de su título en español.** Si el título chino llevaba cifras o letras latinas («2026», «V», «temu»),
