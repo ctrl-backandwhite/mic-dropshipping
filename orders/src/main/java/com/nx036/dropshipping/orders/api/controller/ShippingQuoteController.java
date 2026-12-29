@@ -1,5 +1,7 @@
 package com.nx036.dropshipping.orders.api.controller;
 
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.SaleTaxView;
+import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.customs.application.service.CountryTaxService;
@@ -199,7 +201,9 @@ public class ShippingQuoteController {
              */
             int purchaseDiscountUsdCents,
             /** El mismo importe en la divisa del comprador; "" si no hay. */
-            String purchaseDiscountFormatted) {
+            String purchaseDiscountFormatted,
+            /** Qué pasa con el IVA: dentro de los precios, o al recibir con su importe estimado, que no está en el total. */
+            SaleTaxView saleTax) {
     }
 
     /**
@@ -300,36 +304,33 @@ public class ShippingQuoteController {
         // envío mostrado pasó a llevar la subvención descontada: el 21-ago-2026 el resumen enseñó un
         // «Envío −2,28 €» (9,87 + 6,00 − 12,15 − 6,00) y el descuento contado dos veces. El total era
         // correcto, así que solo se vio en pantalla. El porte sale ahora de su propio dato.
+        // Todo lo que se enseña lleva el IVA dentro si le toca; los campos en céntimos de dólar van siempre sin él.
+        SaleTax saleTax = preview.totals().saleTax();
         int customsCents = preview.totals().customsHandlingCents();
-        BigDecimal customsDisplay = currencyService.usdToDisplay(BigDecimal.valueOf(customsCents).movePointLeft(2))
-                .setScale(2, RoundingMode.HALF_UP);
-        String customsFmt = customsCents > 0 ? currencyService.formatDisplay(customsDisplay, code) : "";
-        String shippingBaseFmt = currencyService.formatDisplay(
-                currencyService.usdToDisplay(BigDecimal.valueOf(preview.totals().shippingBaseCents()).movePointLeft(2))
-                        .setScale(2, RoundingMode.HALF_UP),
-                code);
-        // amountUsdCents = envío TOTAL (tarifa + recargo de despacho), que es lo que se cobrará. Si se
-        // devolviera la tarifa sin recargo, el front pintaría un envío distinto del facturado.
-        // Descuento en el envío: importe y porcentaje cubierto. El porcentaje se mide sobre lo que el
-        // cliente habría pagado de envío y aduana SIN la bolsa, que es lo que da sentido a «te cubrimos el
-        // 43 %»; medirlo sobre lo que queda por pagar daría un número que sube cuanto menos se cubre.
-        String subsidyFmt = subsidizedAmount(preview.totals().shippingSubsidyCents(), code);
-        String customsSubsidyFmt = subsidizedAmount(preview.totals().customsSubsidyCents(), code);
-        // Los netos SÍ se mandan siempre, aunque valgan cero: la línea «a pagar» se pinta en todos los
-        // casos, y un cero se lee mucho mejor que un hueco donde debería ir un importe.
-        String shippingNetFmt = exactAmount(preview.totals().shippingNetCents(), code);
-        String customsNetFmt = exactAmount(preview.totals().customsNetCents(), code);
+        String customsFmt = subsidizedAmount(customsCents, saleTax, code);
+        String shippingBaseFmt = exactAmount(preview.totals().shippingBaseCents(), saleTax, code);
+        // Las dos subvenciones van por separado porque son dos importes que el admin asigna aparte: una cubre el porte
+        // y la otra el arancel. Vacías si no hay, para que el front no pinte la línea.
+        String subsidyFmt = subsidizedAmount(preview.totals().shippingSubsidyCents(), saleTax, code);
+        String customsSubsidyFmt = subsidizedAmount(preview.totals().customsSubsidyCents(), saleTax, code);
+        // El porte se saca de la resta: así porte y arancel suman exactamente el envío que entra en el total.
+        BigDecimal customsNet = displayed(preview.totals().customsNetCents(), saleTax);
+        String customsNetFmt = currencyService.formatDisplay(customsNet, code);
+        String shippingNetFmt = currencyService.formatDisplay(preview.shippingDisplay().subtract(customsNet), code);
 
         QuoteResponse body = new QuoteResponse(q.supported(), q.countryCode(), preview.shippingUsdCents(), q.carrier(),
-                q.serviceName(), q.etaMinDays(), q.etaMaxDays(), q.zone(), preview.taxRateBps(),
+                q.serviceName(), q.etaMinDays(), q.etaMaxDays(), q.zone(),
+                // Con el IVA dentro no hay impuesto que sumar: a la app ya publicada se le dice que no pinte esa línea.
+                saleTax.included() ? 0 : preview.taxRateBps(),
                 currencyService.formatDisplay(preview.shippingDisplay(), code),
-                currencyService.formatDisplay(preview.taxDisplay(), code),
+                saleTax.included() ? "" : currencyService.formatDisplay(preview.taxDisplay(), code),
                 currencyService.formatDisplay(preview.totalDisplay(), code), preview.discountUsdCents(),
                 currencyService.formatDisplay(preview.discountDisplay(), code),
                 preview.totals().customs().deMinimisExceeded(), preview.totals().blocked(),
                 preview.totals().customs().taxMode().name(), preview.totals().customs().deMinimisLabel(),
                 preview.couponCode(), preview.couponError(),
-                q.options().stream().map(o -> publishedOption(o, preview.shippingBagUsdCents(), code)).toList(),
+                q.options().stream().map(o -> publishedOption(o, preview.shippingBagUsdCents(), saleTax, code))
+                        .toList(),
                 preview.shippingOption() != null ? preview.shippingOption().code() : null, preview.subtotalUsdCents(),
                 preview.totals().customsHandlingCents(), shippingBaseFmt, customsFmt,
                 currencyService.formatDisplay(preview.subtotalDisplay(), code),
@@ -339,13 +340,16 @@ public class ShippingQuoteController {
                         .toList(),
                 subsidyFmt, preview.totals().shippingSubsidyPercent(), customsSubsidyFmt,
                 preview.totals().customsSubsidyPercent(), shippingNetFmt, customsNetFmt,
-                preview.totals().freeShipping(),
-                preview.totals().totalCents(preview.subtotalUsdCents() - preview.discountUsdCents()),
+                preview.totals().freeShipping(), preview.totalUsdCents(),
                 preview.shippingOption() != null ? preview.shippingOption().carrier() : null, q.blockedReason(),
                 preview.totals().purchaseDiscountCents(),
                 preview.totals().purchaseDiscountCents() > 0
                         ? currencyService.formatDisplay(preview.purchaseDiscountDisplay(), code)
-                        : "");
+                        : "",
+                SaleTaxView.of(saleTax,
+                        saleTax.onDelivery()
+                                ? currencyService.formatDisplay(preview.estimatedTaxDisplay(), code)
+                                : null));
         return ResponseEntity.ok(body);
     }
 
@@ -354,25 +358,26 @@ public class ShippingQuoteController {
      * descontada la bolsa de envío. La resta es la misma que {@code CheckoutTotals.shippingNetCents()},
      * para que el neto de la opción aplicada y la línea «Envío» del resumen sean el mismo importe.
      */
-    private ShippingOptionOut publishedOption(ShippingOption o, int shippingBag, String code) {
+    private ShippingOptionOut publishedOption(ShippingOption o, int shippingBag, SaleTax saleTax, String code) {
         int net = Math.max(0, o.amountUsdCents() - shippingBag);
-        return new ShippingOptionOut(o.code(), o.amountUsdCents(), exactAmount(o.amountUsdCents(), code),
+        return new ShippingOptionOut(o.code(), o.amountUsdCents(), exactAmount(o.amountUsdCents(), saleTax, code),
                 o.etaMinDays(), o.etaMaxDays(), CarrierName.visibleOf(o.carrier()), o.carrier(), o.lineType(), net,
-                exactAmount(net, code));
+                exactAmount(net, saleTax, code));
     }
 
     /** Un importe formateado en la divisa del comprador, incluido el cero: aquí un 0,00 € es información. */
-    private String exactAmount(int cents, String code) {
-        return currencyService.formatDisplay(
-                currencyService.usdToDisplay(BigDecimal.valueOf(Math.max(0, cents)).movePointLeft(2)), code);
+    private String exactAmount(int cents, SaleTax saleTax, String code) {
+        return currencyService.formatDisplay(displayed(cents, saleTax), code);
+    }
+
+    private BigDecimal displayed(int cents, SaleTax saleTax) {
+        return currencyService.usdToDisplay(BigDecimal.valueOf(saleTax.grossCents(Math.max(0, cents)), 2)).setScale(2,
+                RoundingMode.HALF_UP);
     }
 
     /** Un importe de la bolsa, ya formateado en la divisa del comprador; cadena vacía si no hay nada. */
-    private String subsidizedAmount(int cents, String code) {
-        return cents <= 0
-                ? ""
-                : currencyService
-                        .formatDisplay(currencyService.usdToDisplay(BigDecimal.valueOf(cents).movePointLeft(2)), code);
+    private String subsidizedAmount(int cents, SaleTax saleTax, String code) {
+        return cents <= 0 ? "" : exactAmount(cents, saleTax, code);
     }
 
     @Operation(summary = "Países a los que se puede enviar (cobertura real del transportista)")

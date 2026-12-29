@@ -26,6 +26,7 @@ todas partes.
 | partida | `tariff line`, `hsCode` | |
 | arancel | `duty` | |
 | impuesto · IVA | `tax` · `vat` | |
+| IVA de una venta (dentro del precio, al recibir o ninguno) | `SaleTax` · `SaleTaxMode` | `gross` = con IVA; `net` = sin él |
 | recargo | `surcharge` | |
 | margen · ganancia | `margin` · `profit` | |
 | rebaja, descuento | `discount` | |

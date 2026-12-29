@@ -52,6 +52,19 @@ public enum InvoiceLabel {
     SHIPPING(new Translations("Envío", "Shipping", "Envio", "运费", "Livraison", "Versand", "Spedizione", "Verzending")),
     DISCOUNT(new Translations("Descuento", "Discount", "Desconto", "折扣", "Remise", "Rabatt", "Sconto", "Korting")),
     VAT(new Translations("IVA", "VAT", "IVA", "增值税", "TVA", "MwSt.", "IVA", "BTW")),
+    /** Junto al total cuando el IVA va dentro de los precios. Sin importe ni porcentaje, por decisión del titular. */
+    TAX_INCLUDED(new Translations("IVA incluido", "VAT included", "IVA incluído", "含增值税", "TVA incluse", "inkl. MwSt.",
+            "IVA inclusa", "Incl. btw")),
+    /** Donde no liquidamos el impuesto: se calcula, pero no entra en el total. {@code %s} es el tipo. */
+    TAX_ON_DELIVERY(new Translations("IVA estimado (%s %%)", "Estimated VAT (%s%%)", "IVA estimado (%s %%)",
+            "预估增值税（%s%%）", "TVA estimée (%s %%)", "Voraussichtliche MwSt. (%s %%)", "IVA stimata (%s%%)",
+            "Geschatte btw (%s%%)")),
+    TAX_ON_DELIVERY_NOTE(new Translations("Se paga al recibir. No está incluido en el total.",
+            "Payable on delivery. Not included in the total.", "Paga-se na entrega. Não está incluído no total.",
+            "收货时支付，未计入总额。", "À payer à la livraison. Non comprise dans le total.",
+            "Bei Erhalt zu zahlen. Nicht im Gesamtbetrag enthalten.",
+            "Si paga alla consegna. Non è inclusa nel totale.",
+            "Te betalen bij ontvangst. Niet inbegrepen in het totaal.")),
     /**
      * Derecho de aduana de la Unión. Se desglosa en la factura porque es un tributo que se recauda y se
      * entrega a la aduana: sumarlo al envío hacía que la factura mostrara un transporte inflado y que no

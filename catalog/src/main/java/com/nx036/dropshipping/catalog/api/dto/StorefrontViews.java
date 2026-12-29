@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.catalog.api.dto;
 
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.SaleTaxView;
 import com.nx036.dropshipping.catalog.application.service.SupplierImage;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -164,19 +165,19 @@ public final class StorefrontViews {
      *
      * @param perArticleDutyFormatted derecho por partida del país que mira ("3,00 EUR"); vacío donde no
      *                                exista, y entonces la guía no enseña el paso del arancel
-     * @param taxRateBps              impuesto del país de entrega, para que el ejemplo cuadre con lo que
-     *                                luego verá en el checkout
+     * @param saleTax                 si los precios llevan ya el IVA dentro o se paga al recibir
      * @param orderLimitFormatted     valor de mercancía por encima del cual el transportista no acepta
      *                                el pedido; vacío si ese destino no tiene tope
      */
     public record WelcomeExamplesResponse(java.util.List<WelcomeExample> examples, String perArticleDutyFormatted,
-            int taxRateBps, String orderLimitFormatted,
+            SaleTaxView saleTax, String orderLimitFormatted,
             /**
              * El mismo tope, en la divisa que se está mirando y como número.
              *
              * <p>La etiqueta ("150 EUR") va en su divisa LEGAL porque así lo fija la norma, pero el
              * simulador necesita comparar la mercancía de ejemplo con él, y para eso hace falta la cifra
-             * en la divisa del visitante. Cero donde ese destino no tenga tope.
+             * en la divisa del visitante. Lleva el IVA dentro si lo llevan los precios con los que se compara:
+             * el tope legal se mide sin él. Cero donde ese destino no tenga tope.
              */
             java.math.BigDecimal orderLimitAmount) {
     }
@@ -195,7 +196,7 @@ public final class StorefrontViews {
      */
     public record WelcomeSimulationResponse(String subtotalFormatted, String dutyFormatted, int dutyLines,
             String shippingFormatted, String shippingSubsidyFormatted, String shippingNetFormatted,
-            String customsSubsidyFormatted, String customsNetFormatted, String taxFormatted, int taxRateBps,
-            String totalFormatted, int weightGrams, boolean overLimit, String orderLimitFormatted) {
+            String customsSubsidyFormatted, String customsNetFormatted, SaleTaxView saleTax, String totalFormatted,
+            int weightGrams, boolean overLimit, String orderLimitFormatted) {
     }
 }

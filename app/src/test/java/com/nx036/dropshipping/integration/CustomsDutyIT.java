@@ -217,7 +217,7 @@ class CustomsDutyIT extends BaseIntegration {
         assertThat(totals.customsHandlingCents()).isZero();
         assertThat(totals.shippingCents()).isZero();
         assertThat(totals.taxCents()).isZero();
-        assertThat(totals.totalCents(0)).isZero();
+        assertThat(0 + totals.shippingCents() + totals.taxCents()).isZero();
     }
 
     /* ==================================================================================
@@ -570,7 +570,8 @@ class CustomsDutyIT extends BaseIntegration {
         // (10.000 + 500 + arancel) × 21 %. Hasta el 9-dic-2026 el arancel quedaba fuera y se cobraban
         // 2,28 $ de IVA de menos en este pedido. Ver docs/aduana/BASE-IVA-UE-2026-12-09.md.
         assertThat(t.taxCents()).isEqualTo(vatAt21(10_000 + 500 + dutyOf(2)));
-        assertThat(t.totalCents(10_000)).isEqualTo(10_000 + 500 + dutyOf(2) + vatAt21(10_000 + 500 + dutyOf(2)));
+        assertThat(10_000 + t.shippingCents() + t.taxCents())
+                .isEqualTo(10_000 + 500 + dutyOf(2) + vatAt21(10_000 + 500 + dutyOf(2)));
     }
 
     @Test
@@ -582,7 +583,7 @@ class CustomsDutyIT extends BaseIntegration {
         // redondea antes por línea ni se acumulan medios céntimos por el camino.
         CheckoutTotals t = checkoutTotals.compute("ES", null, 50, 0, List.of());
         assertThat(t.taxCents()).isEqualTo(11);
-        assertThat(t.totalCents(50)).isEqualTo(61);
+        assertThat(50 + t.shippingCents() + t.taxCents()).isEqualTo(61);
 
         // Un céntimo menos de base cae por debajo del medio céntimo y baja: 49 × 21% = 10,29 → 10.
         assertThat(checkoutTotals.compute("ES", null, 49, 0, List.of()).taxCents()).isEqualTo(10);
@@ -605,7 +606,7 @@ class CustomsDutyIT extends BaseIntegration {
         assertThat(previousOne.customsHandlingCents()).isEqualTo(entitlement);
         assertThat(previousOne.shippingCents()).isEqualTo(349 + entitlement);
         assertThat(previousOne.taxCents()).isEqualTo(vatAt21(7_777 + 349 + entitlement));
-        assertThat(previousOne.totalCents(7_777))
+        assertThat(7_777 + previousOne.shippingCents() + previousOne.taxCents())
                 .isEqualTo(7_777 + 349 + entitlement + vatAt21(7_777 + 349 + entitlement));
     }
 

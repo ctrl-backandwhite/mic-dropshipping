@@ -3,6 +3,7 @@ package com.nx036.dropshipping.orders.application.service;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductPriceTierRepository;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.customs.application.service.CustomsDeclarationGroupService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
@@ -87,6 +88,9 @@ class CheckoutPreviewQuantityTest {
         lenient().when(totals
                 .computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(), any(), any())
                 .quote()).thenReturn(null);
+        lenient().when(totals
+                .computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(), any(), any())
+                .totals().saleTax()).thenReturn(SaleTax.NONE);
         lenient().when(products.findById(productId)).thenReturn(Optional.of(product));
         lenient().when(pricing.priceFor(any(), any(), anyInt(), any()).retailUsd())
                 .thenReturn(new BigDecimal(retailUsd));
@@ -147,6 +151,9 @@ class CheckoutPreviewQuantityTest {
         lenient().when(totals
                 .computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(), any(), any())
                 .quote()).thenReturn(null);
+        lenient().when(totals
+                .computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(), any(), any())
+                .totals().saleTax()).thenReturn(SaleTax.NONE);
         lenient().when(products.findById(productId)).thenReturn(Optional.of(product));
         lenient().when(pricing.priceFor(any(), any(), anyInt(), any()).retailUsd())
                 .thenReturn(new BigDecimal(retailUsd));

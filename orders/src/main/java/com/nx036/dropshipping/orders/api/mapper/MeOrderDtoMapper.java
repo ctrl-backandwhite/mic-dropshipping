@@ -1,5 +1,7 @@
 package com.nx036.dropshipping.orders.api.mapper;
 
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.SaleTaxView;
+import com.nx036.dropshipping.common.domain.enums.SaleTaxMode;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.orders.api.dto.out.MeOrderAddressDtoOut;
@@ -81,10 +83,8 @@ public class MeOrderDtoMapper {
         // línea es exactamente el subtotal de arriba.
         List<MeOrderItemDetailDtoOut> items = new ArrayList<>();
         for (OrderItem item : model.getItems() == null ? List.<OrderItem>of() : model.getItems()) {
-            BigDecimal unit = currencyRateService.usdTo(BigDecimal.valueOf(item.getUnitPriceCents()).movePointLeft(2),
-                    ccy);
-            items.add(toItemDetail(item, unit,
-                    orderAmounts.lineSubtotal(item.getUnitPriceCents(), item.getQuantity(), ccy), ccy));
+            items.add(toItemDetail(item, orderAmounts.shown(item.getUnitPriceCents(), amounts.saleTax(), ccy),
+                    orderAmounts.lineSubtotal(item, amounts.saleTax(), ccy), ccy));
         }
         // Pedido ya pagado: mostramos EXACTAMENTE lo cobrado (settlement), no la re-conversión a la tasa
         // actual. Escalamos el desglose por settlement/total (la conversión es lineal) para que cuadre.
@@ -102,6 +102,12 @@ public class MeOrderDtoMapper {
             // El impuesto se despeja del resto: es el único componente que no se escala directamente,
             // así que absorbe el céntimo de redondeo y la suma sigue dando lo cobrado.
             tax = total.subtract(subtotal).add(discount).subtract(shipping).subtract(customsDuty);
+            if (amounts.tax().signum() == 0) {
+                // Sin impuesto aparte, el céntimo que sobra lo absorbe el subtotal: si no, saldría una línea de
+                // impuesto que ya está dentro de los precios.
+                subtotal = subtotal.add(tax);
+                tax = BigDecimal.ZERO;
+            }
         }
 
         return MeOrderDetailDtoOut.builder().id(model.getId()).orderNumber(model.getOrderNumber())
@@ -114,7 +120,12 @@ public class MeOrderDtoMapper {
                 .subtotalFormatted(currencyRateService.formatDisplay(subtotal, ccy))
                 .shippingFormatted(currencyRateService.formatDisplay(shipping, ccy))
                 .customsDutyFormatted(currencyRateService.formatDisplay(customsDuty, ccy))
-                .taxFormatted(currencyRateService.formatDisplay(tax, ccy))
+                .taxFormatted(
+                        amounts.saleTax().mode() == SaleTaxMode.NONE ? currencyRateService.formatDisplay(tax, ccy) : "")
+                .saleTax(SaleTaxView.of(amounts.saleTax(),
+                        amounts.saleTax().onDelivery()
+                                ? currencyRateService.formatDisplay(amounts.estimatedTax(), ccy)
+                                : null))
                 .totalFormatted(currencyRateService.formatDisplay(total, ccy))
                 .discountFormatted(currencyRateService.formatDisplay(discount.subtract(purchaseDiscount), ccy))
                 .purchaseDiscountFormatted(

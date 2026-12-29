@@ -3,6 +3,7 @@ package com.nx036.dropshipping.catalog.api.dto;
 import com.nx036.dropshipping.catalog.application.service.EuComplianceService.ProductComplianceView;
 import com.nx036.dropshipping.catalog.application.service.SupplierImage;
 import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
+import com.nx036.dropshipping.common.domain.model.SaleTax;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -138,6 +139,23 @@ public final class CatalogDtos {
     }
 
     /**
+     * El IVA de un precio: {@code INCLUDED} (va dentro), {@code ON_DELIVERY} (se paga al recibir) o {@code NONE}.
+     *
+     * @param rateBps         solo cuando se paga al recibir: con el IVA dentro el escaparate no enseña el porcentaje
+     * @param amountFormatted al recibir, la estimación (cotización y pedido). Dentro, cuánto del precio es IVA: SOLO ADMIN
+     */
+    public record SaleTaxView(String mode, int rateBps, String amountFormatted) {
+
+        public static SaleTaxView of(SaleTax tax, String amountFormatted) {
+            return new SaleTaxView(tax.mode().name(), tax.onDelivery() ? tax.rateBps() : 0, amountFormatted);
+        }
+
+        public SaleTaxView withoutAmount() {
+            return new SaleTaxView(mode, rateBps, null);
+        }
+    }
+
+    /**
      * El desglose del precio de UNA variante: las cuatro líneas que suman el suelo, las dos bolsas de
      * subvención y lo que se gana.
      *
@@ -161,7 +179,8 @@ public final class CatalogDtos {
             // Servicios de almacén (27-nov-2026). El valor PROPIO del producto (nulo = hereda el global) y el
             // importe que se aplica, ya en la moneda de la petición. SOLO ADMIN, como el resto del desglose.
             BigDecimal etiquetadoCny, BigDecimal reempaquetadoCny, String etiquetadoFormatted,
-            String reempaquetadoFormatted) {
+            String reempaquetadoFormatted, /** La parte del precio que es IVA. Va fuera de la ganancia. */
+            String saleTaxFormatted) {
     }
 
     public record VariantView(UUID id, String sku, String title, BigDecimal price, String priceFormatted, int stock,
@@ -459,7 +478,9 @@ public final class CatalogDtos {
             String reempaquetadoFormatted,
             // Países donde está físicamente el producto (ISO-3166 alfa-2, ordenados). SOLO informativo: no
             // cambia envío, aduana ni precio. Es PÚBLICO y sobrevive a sinDatosInternos(). Nunca nulo.
-            List<String> stockCountries) {
+            List<String> stockCountries,
+            /** Qué pasa con el IVA del precio de esta ficha en el país de quien mira. Es público. */
+            SaleTaxView saleTax) {
 
         /** Forma anterior a los países: lista vacía. Mantiene intactos los llamadores que no los conocen. */
         public ProductDetailView(UUID id, String slug, String source, String externalId, SupplierView supplier,
@@ -489,7 +510,7 @@ public final class CatalogDtos {
                     dutyUserFormatted, metaTitle, metaDescription, verified, videoUrl, hasVideo, originalFormatted,
                     discountPercent, promotionName, compliance, extraDutyCents, extraDutyFormatted, dutyGroupId,
                     dutyCovered, shippingCovered, labelingCny, repackagingCny, labelingFormatted, repackagingFormatted,
-                    List.of());
+                    List.of(), null);
         }
 
         /** Se garantiza «nunca nulo»: quien consume el JSON no tiene que distinguir ausente de vacío. */
@@ -510,7 +531,7 @@ public final class CatalogDtos {
                     dutyUserFormatted, metaTitle, metaDescription, verified, videoUrl, hasVideo, originalFormatted,
                     discountPercent, promotionName, compliance, extraDutyCents, extraDutyFormatted, dutyGroupId,
                     dutyCovered, shippingCovered, etiquetadoCny, reempaquetadoCny, etiquetadoFormatted,
-                    reempaquetadoFormatted, stockCountries);
+                    reempaquetadoFormatted, stockCountries, saleTax);
         }
 
         /**
@@ -554,7 +575,8 @@ public final class CatalogDtos {
                     null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
                     metaDescription, verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName,
                     complianceWithManufacturer(), extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered,
-                    shippingCovered, null, null, null, null, stockCountries);
+                    shippingCovered, null, null, null, null, stockCountries,
+                    saleTax == null ? null : saleTax.withoutAmount());
         }
 
         /**
@@ -582,7 +604,7 @@ public final class CatalogDtos {
                     null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
                     metaDescription, verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName,
                     compliance, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered, null,
-                    null, null, null, stockCountries);
+                    null, null, null, stockCountries, saleTax == null ? null : saleTax.withoutAmount());
         }
 
         /**

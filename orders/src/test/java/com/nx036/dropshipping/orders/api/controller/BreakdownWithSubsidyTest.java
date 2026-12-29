@@ -73,7 +73,8 @@ class BreakdownWithSubsidyTest {
         QuoteResponse r = controller.quote(request(), null).getBody();
 
         assertThat(r).isNotNull();
-        assertThat(r.shippingBaseFormatted()).isEqualTo("9.87");
+        // 9,87 con su 21 % dentro.
+        assertThat(r.shippingBaseFormatted()).isEqualTo("11.94");
         assertThat(new BigDecimal(r.shippingBaseFormatted())).isPositive();
     }
 
@@ -96,7 +97,7 @@ class BreakdownWithSubsidyTest {
 
         assertThat(r).isNotNull();
         assertThat(r.customsHandlingUsdCents()).isEqualTo(DUTY);
-        assertThat(r.customsHandlingFormatted()).isEqualTo("6.00");
+        assertThat(r.customsHandlingFormatted()).isEqualTo("7.26");
     }
 
     private static ShippingQuoteController.QuoteRequest request() {

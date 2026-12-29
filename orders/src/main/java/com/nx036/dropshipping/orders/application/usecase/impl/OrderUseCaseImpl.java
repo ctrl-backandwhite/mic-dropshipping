@@ -22,6 +22,7 @@ import com.nx036.dropshipping.common.application.service.Texts;
 import com.nx036.dropshipping.common.domain.enums.Languages;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
 import com.nx036.dropshipping.common.domain.enums.ShipmentPhase;
+import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
 import com.nx036.dropshipping.customs.application.service.CustomsDeclarationGroupService;
 import com.nx036.dropshipping.customs.application.service.DeclarationLine;
@@ -45,6 +46,7 @@ import com.nx036.dropshipping.orders.application.port.SupplierPurchases;
 import com.nx036.dropshipping.orders.application.service.CartService;
 import com.nx036.dropshipping.orders.application.service.CheckoutTotalsService;
 import com.nx036.dropshipping.orders.application.service.OperatorCommissionService;
+import com.nx036.dropshipping.orders.application.service.OrderAmounts;
 import com.nx036.dropshipping.orders.application.service.OrderChargeService;
 import com.nx036.dropshipping.orders.application.service.OrderEmailService;
 import com.nx036.dropshipping.orders.application.service.RefundPolicy;
@@ -113,6 +115,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Customer-order use case. Operates on the {@link Order} domain model and delegates
@@ -589,7 +592,10 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // producto no entra en la cuenta porque ya está descontada del precio de cada línea.
         UUID appliedCoupon = null;
         if (couponCode != null && !couponCode.isBlank()) {
-            PromotionService.CouponCheck check = promotionService.checkCoupon(couponCode, userId, subtotal);
+            SaleTax destinationTax = checkoutTotalsService.saleTaxFor(order.getShippingCountry(),
+                    order.getShippingState());
+            PromotionService.CouponCheck check = promotionService.checkCoupon(couponCode, userId,
+                    Math.toIntExact(destinationTax.grossCents(subtotal)));
             if (check.valid()) {
                 // Lo que la rebaja automática YA descontó de las líneas. El cupón se mide sobre el precio
                 // de tarifa y solo se cobra la DIFERENCIA, igual que en la vista previa del checkout: si
@@ -602,7 +608,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
                 // producto— sea idéntico; si los dos se midieran distinto, un cupón de categoría
                 // podría toparse con el margen de productos que no alcanza.
                 int ceiling = promotionService.reachableGrossCents(check.promotion(), marginByProduct);
-                int coupon = couponCappedToMargin(couponDiscountCents(check.promotion(), base), ceiling);
+                int coupon = couponCappedToMargin(couponDiscountCents(check.promotion(), base, destinationTax),
+                        ceiling);
                 int extra = couponExtraDiscountCents(coupon, grossSubtotal, subtotal, discount);
                 if (extra > 0) {
                     discount = extra;
@@ -692,8 +699,15 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // reparte estas dos cifras (OrderDeclaredValue), y el impuesto se cobró sobre ellas.
         order.setChargedFreightCents(totals.shippingNetCents());
         order.setChargedDutyCents(totals.customsNetCents());
+        // El IVA va dentro de lo que se enseñó, así que el total es la suma de esos importes y el impuesto, lo que
+        // queda al quitarle la base. Calcularlo por su lado cobraría céntimos distintos de los que se vieron.
+        SaleTax saleTax = totals.saleTax();
+        order.setPricesIncludeTax(saleTax.included());
+        order.setTaxRateBps(saleTax.rateBps());
         order.setTaxCents(totals.taxCents());
-        order.setTotalCents(totals.totalCents(discountedSubtotal));
+        OrderAmounts.Charge charge = OrderAmounts.Charge.of(order);
+        order.setTaxCents(charge.chargedTaxCents());
+        order.setTotalCents(charge.totalCents());
         return appliedCoupon;
     }
 
@@ -786,13 +800,18 @@ public class OrderUseCaseImpl implements OrderUseCase {
      *
      * <p>Nunca más que el propio subtotal: un cupón de importe fijo mayor que el carrito dejaría el
      * pedido en negativo.
+     *
+     * <p>El importe fijo está escrito como lo lee el comprador, con el IVA dentro: aquí se le quita para restarlo de
+     * importes que van sin él.
      */
-    private static int couponDiscountCents(PromotionEntity coupon, int subtotalCents) {
+    public static int couponDiscountCents(PromotionEntity coupon, int subtotalCents, SaleTax saleTax) {
         if (coupon.getPercentOff() != null) {
             return coupon.getPercentOff().multiply(BigDecimal.valueOf(subtotalCents))
                     .divide(BigDecimal.valueOf(100), 0, RoundingMode.DOWN).intValue();
         }
-        return coupon.getAmountOffCents() != null ? Math.min(coupon.getAmountOffCents(), subtotalCents) : 0;
+        return coupon.getAmountOffCents() != null
+                ? Math.min(Math.toIntExact(saleTax.netCents(coupon.getAmountOffCents())), subtotalCents)
+                : 0;
     }
 
     @Override
@@ -1001,6 +1020,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * corregir, así que en ese caso —y solo en ese— pisa también el título congelado.
      */
     private void mergeInto(OrderItem prev, OrderItem it) {
+        prev.setMergedQuantities(Stream.concat(prev.quantityParts().stream(), it.quantityParts().stream()).toList());
         prev.setQuantity(prev.getQuantity() + it.getQuantity());
         prev.setLineTotalCents(prev.getUnitPriceCents() * prev.getQuantity());
         boolean prevHasSku = prev.getSkuSnapshot() != null && !prev.getSkuSnapshot().isBlank();

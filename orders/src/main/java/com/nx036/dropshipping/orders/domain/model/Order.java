@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.orders.domain.model;
 
+import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.orders.domain.enums.OrderStatus;
 import com.nx036.dropshipping.shipping.domain.model.OrderShippingGroup;
 import lombok.AllArgsConstructor;
@@ -83,6 +84,10 @@ public class Order {
      */
     private Integer purchaseDiscountCents;
     private int totalCents;
+    /** ¿Se le enseñaron los precios con el IVA dentro? Nulo en los pedidos anteriores a la v221. */
+    private Boolean pricesIncludeTax;
+    /** Tipo de IVA del pedido en puntos básicos, vaya dentro o se pague al recibir. Nulo antes de la v221. */
+    private Integer taxRateBps;
     // Descuento de referido aplicado al comprador (céntimos USD). totalCents ya lo resta.
     private int discountCents;
     private String currency;
@@ -155,4 +160,17 @@ public class Order {
     private Instant updatedAt;
     private String createdBy;
     private String updatedBy;
+
+    /**
+     * El IVA con el que se enseña y se cobra este pedido. Los anteriores a la v221 no lo llevan dentro: conservan su
+     * línea de impuesto aparte, tal como se facturaron.
+     */
+    public SaleTax saleTax() {
+        if (taxRateBps == null) {
+            return SaleTax.NONE;
+        }
+        return Boolean.TRUE.equals(pricesIncludeTax)
+                ? SaleTax.includedAt(taxRateBps)
+                : SaleTax.onDeliveryAt(taxRateBps);
+    }
 }

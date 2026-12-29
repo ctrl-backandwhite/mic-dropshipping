@@ -75,7 +75,7 @@ class CartQuoteWeightTest {
         when(pricingService.priceFor(any(), any(), anyInt(), any())).thenReturn(
                 new PricedAmount(new BigDecimal("1.00"), new BigDecimal("10.00"), new BigDecimal("10.00"), "EUR", "€",
                         "10,00 €", null, null, new BigDecimal("8.00"), BigDecimal.ZERO, BigDecimal.ZERO, "", "", ""));
-        when(cartMath.lineSubtotal(any(), anyInt(), anyString())).thenReturn(new BigDecimal("10.00"));
+        when(cartMath.lineSubtotal(any(), anyInt(), any(), anyString())).thenReturn(new BigDecimal("10.00"));
         when(currencyService.formatDisplay(any(), anyString())).thenReturn("10,00 €");
     }
 

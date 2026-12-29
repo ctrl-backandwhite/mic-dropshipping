@@ -244,11 +244,17 @@ public class RedisCacheConfig {
     private RedisCacheConfiguration config(Duration ttl, JavaType kind) {
         JacksonJsonRedisSerializer<Object> values = new JacksonJsonRedisSerializer<>(redisObjectMapper(), kind);
         return RedisCacheConfiguration.defaultCacheConfig().entryTtl(ttl).disableCachingNullValues()
-                .computePrefixWith(name -> "nx036:cache:" + name + ":")
+                .computePrefixWith(name -> PREFIX + name + ":")
                 .serializeKeysWith(
                         RedisSerializationContext.SerializationPair.fromSerializer(new StringRedisSerializer()))
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(values));
     }
+
+    /**
+     * Se sube el número cuando cambia lo que significa un valor guardado: al desplegar conviven réplicas viejas y nuevas.
+     * La v2 es la de los precios con el IVA dentro (28-dic-2026).
+     */
+    private static final String PREFIX = "nx036:cache:v2:";
 
     private static final TypeFactory TYPES = TypeFactory.createDefaultInstance();
 

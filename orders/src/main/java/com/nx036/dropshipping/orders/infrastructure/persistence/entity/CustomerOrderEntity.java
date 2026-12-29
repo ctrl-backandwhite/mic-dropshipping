@@ -120,6 +120,14 @@ public class CustomerOrderEntity extends BaseEntity {
     @Column(name = "total_cents", nullable = false)
     private int totalCents;
 
+    /** ¿Precios con el IVA dentro? (v221). Nulo en pedidos anteriores. */
+    @Column(name = "prices_include_tax")
+    private Boolean pricesIncludeTax;
+
+    /** Tipo de IVA en puntos básicos (v221). Nulo en pedidos anteriores. */
+    @Column(name = "tax_rate_bps")
+    private Integer taxRateBps;
+
     // Descuento de referido aplicado al comprador (céntimos USD). total_cents ya lo resta.
     @Column(name = "discount_cents", nullable = false)
     private int discountCents;

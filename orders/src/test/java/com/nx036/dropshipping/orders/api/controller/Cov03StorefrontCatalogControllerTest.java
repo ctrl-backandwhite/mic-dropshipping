@@ -49,6 +49,7 @@ import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.api.exception.SessionRequiredException;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
+import com.nx036.dropshipping.customs.application.service.SaleTaxService;
 import com.nx036.dropshipping.orders.application.service.CheckoutCartMath;
 import com.nx036.dropshipping.orders.application.service.OrderAmounts;
 import com.nx036.dropshipping.pricing.application.service.MarginService;
@@ -150,6 +151,8 @@ class Cov03StorefrontCatalogControllerTest {
     CatalogDutyBadgeService dutyBadges;
     @Mock
     CustomsValuationService customsValuation;
+    @Mock
+    SaleTaxService saleTaxes;
 
     /** Sin cabecera de la app la regla no oculta nada: el mock responde «no oculto». */
     @Mock

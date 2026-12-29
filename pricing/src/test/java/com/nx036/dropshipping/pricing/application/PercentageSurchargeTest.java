@@ -7,6 +7,7 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductV
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
 import com.nx036.dropshipping.customs.application.service.WarehouseServiceSettingService;
+import com.nx036.dropshipping.pricing.SaleTaxes;
 import com.nx036.dropshipping.pricing.application.service.MarginService;
 import com.nx036.dropshipping.pricing.application.service.PricingService;
 import com.nx036.dropshipping.pricing.application.service.PromotionService;
@@ -69,7 +70,7 @@ class PercentageSurchargeTest {
         });
 
         pricingService = new PricingService(currencyService, withoutPromos, marginService, customs,
-                org.mockito.Mockito.mock(WarehouseServiceSettingService.class));
+                org.mockito.Mockito.mock(WarehouseServiceSettingService.class), SaleTaxes.none());
     }
 
     /**

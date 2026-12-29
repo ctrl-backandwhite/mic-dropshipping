@@ -4,6 +4,18 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.31] — 2026-12-28
+
+- **El precio lleva dentro el IVA del país** donde lo pagamos nosotros (UE, Canadá, México, Emiratos y Arabia Saudí): catálogo, ficha,
+  tramos, cesta, envío, arancel, pedido y factura. El total es la suma de lo que se ve y nadie vuelve a sumar el impuesto; solo se
+  dice «IVA incluido». El comprador paga lo mismo que antes, salvo algún céntimo de redondeo.
+- **Donde se paga al recibir** (hoy, Colombia) el precio va sin IVA y se avisa: la ficha dice el porcentaje, y el checkout, el pedido y la
+  factura, una estimación que no está en el total.
+- Campo nuevo `saleTax` en la ficha, la cotización y el pedido. Migración v221: `customer_order.prices_include_tax`. Los pedidos
+  anteriores conservan su desglose y su factura.
+- No cambian el valor declarado, el límite de 150 €, los precios que van a tiendas conectadas ni la comisión de los afiliados.
+- Cambiar desde el panel el IVA de un país, o la cobertura de un transportista, avisa a todas las réplicas.
+
 ## [0.1.0-alpha.30] — 2026-12-24
 
 - **`scripts/modules.py` prueba solo los módulos a los que alcanza un cambio.** El CI sigue pasando siempre todas las unitarias, ahora

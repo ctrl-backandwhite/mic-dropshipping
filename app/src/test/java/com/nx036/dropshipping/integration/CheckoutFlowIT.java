@@ -261,7 +261,6 @@ class CheckoutFlowIT extends BaseIntegration {
         assertThat(previousOne.get("subtotalUsdCents").asInt()).isEqualTo(cents(order, "subtotal"));
         assertThat(previousOne.get("amountUsdCents").asInt()).isEqualTo(cents(order, "shipping"));
         assertThat(previousOne.get("discountCents").asInt()).isEqualTo(cents(order, "discount"));
-        assertThat(textCents(previousOne.get("taxFormatted").asText())).isEqualTo(cents(order, "tax"));
         assertThat(textCents(previousOne.get("totalFormatted").asText()))
                 .as("lo que se le enseña al cliente antes de pagar es lo que se le cobra")
                 .isEqualTo(cents(order, "total"));
@@ -374,7 +373,10 @@ class CheckoutFlowIT extends BaseIntegration {
 
         JsonNode order = body(checkout(orderOf(3), null).expectStatus().isCreated());
 
-        assertThat(cents(order, "tax")).isEqualTo(expectedTax);
+        assertThat(savedTax(order)).isEqualTo(expectedTax);
+        assertThat(cents(order, "tax")).as("va dentro de los importes: no hay línea que sumar").isZero();
+        assertThat(cents(order, "subtotal")).isEqualTo(3630);
+        assertThat(cents(order, "shipping")).isEqualTo(605);
         assertThat(cents(order, "total")).isEqualTo(subtotal + SHIPPING_CENTS + expectedTax);
         assertThat(balanceInDb()).isEqualTo(AMPLE_BALANCE - (subtotal + SHIPPING_CENTS + expectedTax));
     }
@@ -389,9 +391,8 @@ class CheckoutFlowIT extends BaseIntegration {
 
         JsonNode order = body(checkout(orderOf(2), null).expectStatus().isCreated());
 
-        assertThat(cents(order, "subtotal")).isEqualTo(3002);
-        assertThat(cents(order, "tax")).isEqualTo(876);
-        assertThat(cents(order, "tax")).as("no se trunca a 875").isNotEqualTo(875);
+        assertThat(cents(order, "subtotal")).as("3.002 × 1,25 = 3.752,5").isEqualTo(3753);
+        assertThat(savedTax(order)).as("no se trunca a 875").isEqualTo(876);
         assertThat(cents(order, "total")).isEqualTo(3002 + SHIPPING_CENTS + 876);
     }
 
@@ -404,8 +405,9 @@ class CheckoutFlowIT extends BaseIntegration {
         JsonNode previousOne = body(quote(2, null).expectStatus().isOk());
         JsonNode order = body(checkout(orderOf(2), null).expectStatus().isCreated());
 
-        assertThat(previousOne.get("taxRateBps").asInt()).isEqualTo(2500);
-        assertThat(textCents(previousOne.get("taxFormatted").asText())).isEqualTo(cents(order, "tax"));
+        assertThat(previousOne.get("saleTax").get("mode").asText()).isEqualTo("INCLUDED");
+        assertThat(previousOne.get("taxFormatted").asText()).as("la app publicada no pinta la línea").isEmpty();
+        assertThat(textCents(previousOne.get("subtotalFormatted").asText())).isEqualTo(cents(order, "subtotal"));
         assertThat(textCents(previousOne.get("totalFormatted").asText())).isEqualTo(cents(order, "total"));
     }
 
@@ -675,12 +677,13 @@ class CheckoutFlowIT extends BaseIntegration {
         insertVat(COUNTRY, 2000);
         insertCoupon("MENOS10", null, 1000, null, null, true, null, 0, null);
 
-        // Subtotal 2000 − 1000 de cupón = 1000; base imponible 1000 + 500 = 1500; 20% = 300.
+        // El cupón de importe fijo se entiende con el IVA dentro: 10,00 $ para quien lo usa, 8,33 de base.
+        // Base imponible 2000 − 833 + 500 = 1667; total 2400 − 1000 + 600 = 2000; el IVA es la diferencia, 333.
         JsonNode order = body(checkout(orderOf(2, "MENOS10"), null).expectStatus().isCreated());
 
-        assertThat(cents(order, "discount")).isEqualTo(1000);
-        assertThat(cents(order, "tax")).isEqualTo(300);
-        assertThat(cents(order, "total")).isEqualTo(1000 + SHIPPING_CENTS + 300);
+        assertThat(cents(order, "discount")).as("descuenta los 10,00 que promete").isEqualTo(1000);
+        assertThat(savedTax(order)).isEqualTo(333);
+        assertThat(cents(order, "total")).isEqualTo(2000);
     }
 
     /* ==================================================================================
@@ -1593,6 +1596,12 @@ class CheckoutFlowIT extends BaseIntegration {
                         + " VALUES (?, ?, ?, ?, 'Variante', ?::numeric, 100, true, now(), now())",
                 id, product, "var-" + suffix, "SKU-" + suffix, price);
         return id;
+    }
+
+    /** El IVA que el pedido guarda, aunque al comprador no se le enseñe como línea. */
+    private int savedTax(JsonNode order) {
+        return jdbcTemplate.queryForObject("SELECT tax_cents FROM customer_order WHERE id = ?::uuid", Integer.class,
+                order.get("id").asText());
     }
 
     private void insertVat(String country, int rateBps) {

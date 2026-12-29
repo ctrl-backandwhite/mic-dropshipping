@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.orders.application.service;
 
+import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.storefront.application.port.CartMath;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -16,8 +17,8 @@ public class CheckoutCartMath implements CartMath {
     private final OrderAmounts orderAmounts;
 
     @Override
-    public BigDecimal lineSubtotal(BigDecimal unitUsd, int quantity, String currency) {
-        return orderAmounts.lineSubtotal(unitUsd, quantity, currency);
+    public BigDecimal lineSubtotal(BigDecimal unitUsd, int quantity, SaleTax saleTax, String currency) {
+        return orderAmounts.lineSubtotal(unitUsd, quantity, saleTax, currency);
     }
 
     @Override
@@ -26,7 +27,7 @@ public class CheckoutCartMath implements CartMath {
                 lines.stream().map(l -> new CheckoutPreviewService.Line(l.productId(), null, l.quantity())).toList(),
                 null);
         CheckoutTotalsService.CheckoutTotals t = p.totals();
-        return new Simulation(p.subtotalDisplay(), p.taxDisplay(), p.taxRateBps(), p.totalDisplay(),
+        return new Simulation(p.subtotalDisplay(), t.saleTax(), p.estimatedTaxDisplay(), p.totalDisplay(),
                 t.customsHandlingCents(), t.shippingBaseCents(), t.shippingSubsidyCents(), t.shippingNetCents(),
                 t.customsSubsidyCents(), t.customsNetCents(), t.customs().blocked() || t.customs().deMinimisExceeded());
     }

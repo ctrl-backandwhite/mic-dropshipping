@@ -1,8 +1,14 @@
 package com.nx036.dropshipping.catalog.domain.model;
 
+import com.nx036.dropshipping.common.domain.model.SaleTax;
+
 import java.math.BigDecimal;
 import java.util.UUID;
 
+/**
+ * El precio de un producto. Lo que acaba en {@code display}/{@code Formatted} y paga el comprador lleva el IVA dentro si
+ * {@link #saleTax} lo dice; los importes en dólares y el desglose del administrador van siempre sin IVA.
+ */
 public record PricedAmount(BigDecimal costUsd, BigDecimal retailUsd, BigDecimal displayAmount, String displayCurrency,
         String displaySymbol, String displayFormatted, UUID appliedRuleId, BigDecimal appliedMarginPercent,
         // Desglose (solo informativo, para el admin): base con margen + IVA + envío + recargo = total.
@@ -88,7 +94,30 @@ public record PricedAmount(BigDecimal costUsd, BigDecimal retailUsd, BigDecimal 
          * este producto —el propio o, si no lo tiene, el global—, ya en la moneda que se enseña. Cada
          * uno es una línea propia del desglose, sin margen ni tramo. SOLO ADMIN.
          */
-        String labelingFormatted, String repackagingFormatted) {
+        String labelingFormatted, String repackagingFormatted,
+
+        /** El IVA de este precio en el país de quien mira. */
+        SaleTax saleTax,
+
+        /** Cuánto de lo que se enseña es IVA. Nulo si no va dentro. SOLO ADMIN. */
+        String saleTaxFormatted) {
+
+    /** Sin IVA dentro: el canal de integración y los usos que no lo calculan. */
+    public PricedAmount(BigDecimal costUsd, BigDecimal retailUsd, BigDecimal displayAmount, String displayCurrency,
+            String displaySymbol, String displayFormatted, UUID appliedRuleId, BigDecimal appliedMarginPercent,
+            BigDecimal baseRetailUsd, BigDecimal internalMarginUsd, BigDecimal shippingUsd, String baseFormatted,
+            String internalMarginFormatted, String shippingFormatted, BigDecimal surchargeUsd,
+            String surchargeFormatted, String shippingUserFormatted, String dutyUserFormatted, String originalFormatted,
+            Integer discountPercent, String promotionName, BigDecimal originalRetailUsd, BigDecimal supplierShippingUsd,
+            String profitFormatted, String profitMarginFormatted, BigDecimal profitMarginUsd, String basePriceFormatted,
+            String labelingFormatted, String repackagingFormatted) {
+        this(costUsd, retailUsd, displayAmount, displayCurrency, displaySymbol, displayFormatted, appliedRuleId,
+                appliedMarginPercent, baseRetailUsd, internalMarginUsd, shippingUsd, baseFormatted,
+                internalMarginFormatted, shippingFormatted, surchargeUsd, surchargeFormatted, shippingUserFormatted,
+                dutyUserFormatted, originalFormatted, discountPercent, promotionName, originalRetailUsd,
+                supplierShippingUsd, profitFormatted, profitMarginFormatted, profitMarginUsd, basePriceFormatted,
+                labelingFormatted, repackagingFormatted, SaleTax.NONE, null);
+    }
 
     /**
      * Sin los servicios de almacén: la forma que tenía el record antes de la v190, para los usos que

@@ -8,10 +8,12 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductV
 import com.nx036.dropshipping.common.application.service.PricingChannelHolder;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
+import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.common.infrastructure.cache.CacheNames;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
+import com.nx036.dropshipping.customs.application.service.SaleTaxService;
 import com.nx036.dropshipping.customs.application.service.WarehouseServiceSettingService;
 import com.nx036.dropshipping.pricing.application.service.MarginService.PriceWithMargin;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +51,7 @@ public class PricingService implements ProductPricing {
     private final CustomsValuationService customsValuation;
     /** Importe global de etiquetado y reempaquetado; el del producto, si lo tiene, manda sobre él. */
     private final WarehouseServiceSettingService warehouseService;
+    private final SaleTaxService saleTaxes;
 
     private static final BigDecimal HUNDRED = new BigDecimal("100");
 
@@ -547,6 +550,23 @@ public class PricingService implements ProductPricing {
             BigDecimal factor = displayTotal.divide(deal.original().add(subsidies), 8, RoundingMode.HALF_UP);
             retailUsd = retailUsd == null ? null : retailUsd.multiply(factor).setScale(2, RoundingMode.HALF_UP);
         }
+        // EL IVA VA AL FINAL Y SOLO AQUÍ (28-dic-2026): se pone sobre el precio ya rebajado y en dólares, que es de
+        // donde sale el cobro. `retailUsd`, la ganancia y el suelo de las rebajas siguen sin IVA. Las tiendas
+        // conectadas ponen su propio impuesto, así que su canal no lo lleva.
+        BigDecimal netDisplay = displayTotal;
+        SaleTax saleTax = PricingChannelHolder.get() == PriceRuleChannel.STOREFRONT
+                ? saleTaxes.forBuyer(PricingCountryHolder.get())
+                : SaleTax.NONE;
+        String saleTaxFormatted = null;
+        if (saleTax.included() && retailUsd != null) {
+            displayTotal = currencyService.usdToDisplay(saleTax.gross(retailUsd));
+            saleTaxFormatted = currencyService.formatDisplay(round(displayTotal).subtract(round(netDisplay)),
+                    displayCode);
+            if (originalFormatted != null) {
+                originalFormatted = currencyService
+                        .formatDisplay(currencyService.usdToDisplay(saleTax.gross(originalRetailUsd)), displayCode);
+            }
+        }
         // El string formateado lo produce el BACKEND (locale de la moneda en BD); el frontend solo pinta.
         String displayFormatted = currencyService.formatDisplay(displayTotal, displayCode);
         String baseFormatted = currencyService.formatDisplay(baseR, displayCode);
@@ -573,10 +593,9 @@ public class PricingService implements ProductPricing {
         // no de una conversión aparte. Antes se reconvertían desde USD y podían diferir en un céntimo
         // de las líneas de encima, que es justo lo que hace dudar de un desglose.
         String profitFormatted = null;
-        if (displayTotal != null && costUsd != null) {
-            BigDecimal profit = displayTotal.setScale(2, RoundingMode.HALF_UP).subtract(shippingUserR)
-                    .subtract(dutyUserR).subtract(round(baseR)).subtract(shipR).subtract(labelingR)
-                    .subtract(repackagingR);
+        if (netDisplay != null && costUsd != null) {
+            BigDecimal profit = netDisplay.setScale(2, RoundingMode.HALF_UP).subtract(shippingUserR).subtract(dutyUserR)
+                    .subtract(round(baseR)).subtract(shipR).subtract(labelingR).subtract(repackagingR);
             profitFormatted = currencyService.formatDisplay(profit, displayCode);
         }
         return new PricedAmount(costUsd, retailUsd, displayTotal, displayCode, currencyService.symbolOf(displayCode),
@@ -585,7 +604,7 @@ public class PricingService implements ProductPricing {
                 internalMarginFormatted, shippingFormatted, surchargeUsd, surchargeFormatted, shippingUserFormatted,
                 dutyUserFormatted, originalFormatted, discountPercent, promotionName, originalRetailUsd,
                 supplierShippingUsd, profitFormatted, profitMarginFormatted, profitMarginUsd, basePriceFormatted,
-                labelingFormatted, repackagingFormatted);
+                labelingFormatted, repackagingFormatted, saleTax, saleTaxFormatted);
     }
 
     /** Un servicio de almacén (siempre en CNY) a USD; cero no se convierte, como las bolsas de subvención. */

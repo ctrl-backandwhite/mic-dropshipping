@@ -114,7 +114,11 @@ class PurchaseEndToEndIT extends BaseIntegration {
     private static final int IVA_CENTS = 1092;
     /** Lo que se cobra por envío = tarifa del canal elegido + arancel: 900 + 300. */
     private static final int SHIPPING_CHARGED_CENTS = 1200;
-    /** 4.000 + 1.200 + 1.092. */
+    /** Lo que ve el comprador, con su 21 % dentro: 4.000 → 4.840, 900 → 1.089 y 300 → 363. */
+    private static final int SHOWN_SUBTOTAL_CENTS = 4840;
+    private static final int SHOWN_FREIGHT_CENTS = 1089;
+    private static final int SHOWN_DUTY_CENTS = 363;
+    /** La suma de lo que se ve, que es también 4.000 + 1.200 + 1.092. */
     private static final int TOTAL_CENTS = 6292;
 
     private static final long INITIAL_BALANCE_CENTS = 100_000L;
@@ -221,7 +225,8 @@ class PurchaseEndToEndIT extends BaseIntegration {
                 .as("el envío cotizado incluye el arancel, que es lo que se va a cobrar")
                 .isEqualTo(SHIPPING_CHARGED_CENTS);
         assertThat(previousOne.get("customsHandlingUsdCents").asInt()).isEqualTo(DUTY_CENTS);
-        assertThat(textCents(previousOne.get("taxFormatted").asText())).isEqualTo(IVA_CENTS);
+        assertThat(previousOne.get("saleTax").get("mode").asText()).isEqualTo("INCLUDED");
+        assertThat(textCents(previousOne.get("subtotalFormatted").asText())).isEqualTo(SHOWN_SUBTOTAL_CENTS);
         assertThat(textCents(previousOne.get("totalFormatted").asText())).isEqualTo(TOTAL_CENTS);
 
         // 3 · Paga con el monedero. Lo enseñado antes de pagar tiene que ser lo cobrado, al céntimo.
@@ -230,14 +235,16 @@ class PurchaseEndToEndIT extends BaseIntegration {
         UUID orderId = UUID.fromString(order.get("id").asText());
 
         assertThat(order.get("status").asText()).isEqualTo(OrderStatus.PAID.name());
-        assertThat(cents(order, "subtotal")).isEqualTo(SUBTOTAL_CENTS);
+        assertThat(cents(order, "subtotal")).isEqualTo(SHOWN_SUBTOTAL_CENTS);
         assertThat(cents(order, "shipping"))
                 .as("en el PEDIDO el envío es solo el porte: el arancel va en su propia línea, no dentro")
-                .isEqualTo(CHOSEN_FREIGHT);
+                .isEqualTo(SHOWN_FREIGHT_CENTS);
         assertThat(cents(order, "customsDuty"))
                 .as("y el arancel se devuelve aparte, para que el desglose no tenga que deducirlo")
-                .isEqualTo(DUTY_CENTS);
-        assertThat(cents(order, "tax")).isEqualTo(IVA_CENTS);
+                .isEqualTo(SHOWN_DUTY_CENTS);
+        assertThat(cents(order, "tax")).as("el IVA va dentro: no hay línea que sumar").isZero();
+        assertThat(intOf("SELECT tax_cents FROM customer_order WHERE id = ?", orderId))
+                .as("pero el pedido guarda cuánto es").isEqualTo(IVA_CENTS);
         assertThat(cents(order, "total")).isEqualTo(TOTAL_CENTS);
         assertThat(intOf("SELECT customs_duty_cents FROM customer_order WHERE id = ?", orderId))
                 .as("el arancel se guarda aparte para que la factura pueda desglosar lo que se cobró")

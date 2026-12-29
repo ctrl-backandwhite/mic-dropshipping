@@ -7,6 +7,7 @@ import com.nx036.dropshipping.currency.infrastructure.integration.currency.Curre
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
 import com.nx036.dropshipping.customs.application.service.WarehouseServiceSettingService;
 import com.nx036.dropshipping.customs.application.service.WarehouseServiceSettingService.Amounts;
+import com.nx036.dropshipping.pricing.SaleTaxes;
 import com.nx036.dropshipping.pricing.application.service.MarginService;
 import com.nx036.dropshipping.pricing.application.service.PricingService;
 import com.nx036.dropshipping.pricing.application.service.PromotionService;
@@ -66,7 +67,8 @@ class WarehouseServicesInPriceTest {
         warehouse = mock(WarehouseServiceSettingService.class);
         lenient().when(warehouse.amountsCny()).thenReturn(global);
         promotions = discount;
-        pricingService = new PricingService(currencyService, promotions, marginService, customs, warehouse);
+        pricingService = new PricingService(currencyService, promotions, marginService, customs, warehouse,
+                SaleTaxes.none());
     }
 
     private static PromotionService withoutDiscount() {
@@ -148,7 +150,7 @@ class WarehouseServicesInPriceTest {
         });
         CustomsValuationService customs = mock(CustomsValuationService.class);
         PricingService withFactor = new PricingService(currencyService, withoutDiscount(), withMargin, customs,
-                warehouseWith(new Amounts(new BigDecimal("2"), new BigDecimal("0.5"))));
+                warehouseWith(new Amounts(new BigDecimal("2"), new BigDecimal("0.5"))), SaleTaxes.none());
 
         PricedAmount price = withFactor.priceFor(product("10.00", null, null));
 

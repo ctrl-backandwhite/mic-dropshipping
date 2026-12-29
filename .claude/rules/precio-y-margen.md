@@ -35,6 +35,21 @@ ambos.
 
 El porcentaje del tramo se escribe en `surcharge_pct`, que es el que manda.
 
+## El IVA va dentro del precio (28-dic-2026)
+
+**Regla del titular**: el comprador ve el precio con el IVA de su país ya sumado, y nada lo vuelve a sumar.
+
+- **Tres casos** (`SaleTaxService`, en `customs`): `INCLUDED` en destinos activos con DDP; `ON_DELIVERY` donde el impuesto se paga al
+  recibir (hoy, Colombia): precio sin IVA y una estimación **fuera del total**; `NONE` donde no se envía o el tipo es cero.
+- **Por dentro todo sigue SIN IVA**: `retailUsd`, líneas del pedido, cupones, suelo de rebajas, ganancia, límite de 150 € y valor declarado.
+  Lo pone `SaleTax.grossCents` al final, una sola vez. Un importe nuevo que lea el comprador pasa por ahí; uno interno, nunca.
+- **El catálogo usa el país del comprador; el checkout, el de entrega** y el régimen del transportista elegido. En Canadá, la provincia
+  solo se aplica con dirección.
+- Total = suma de lo que se ve (`OrderAmounts`); `tax_cents` = total − neto. `customer_order.prices_include_tax` distingue los pedidos
+  anteriores, que conservan su línea de impuestos.
+- **Solo el escaparate** (`STOREFRONT`): las tiendas conectadas reciben el precio sin IVA y ponen el suyo.
+- El comprador no ve importe ni porcentaje, solo «IVA incluido»; el panel de administración, sí.
+
 ## Las dos bolsas de subvención
 
 `shipping_user_cny` (CNY) descuenta del **porte** y `duty_user_eur` del **arancel**. Esta va en **EUROS

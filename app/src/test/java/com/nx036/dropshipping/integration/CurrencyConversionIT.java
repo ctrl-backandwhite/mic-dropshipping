@@ -714,7 +714,7 @@ class CurrencyConversionIT extends BaseIntegration {
         assertThat(totals.taxCents()).isZero();
         assertThat(totals.customsHandlingCents()).isZero();
         assertThat(totals.shippingCents()).isZero();
-        assertThat(totals.totalCents(2000)).isEqualTo(2000);
+        assertThat(2000 + totals.shippingCents() + totals.taxCents()).isEqualTo(2000);
 
         UUID buyer = UUID.randomUUID();
         CheckoutPreviewService.Preview preview = inCurrency("EUR", () -> checkoutPreviewService.compute("ES", null,

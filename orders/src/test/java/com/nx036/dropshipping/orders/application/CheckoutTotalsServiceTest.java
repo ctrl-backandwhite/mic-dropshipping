@@ -121,7 +121,7 @@ class CheckoutTotalsServiceTest {
 
         assertThat(t.taxCents()).isEqualTo(3_11);
         assertThat(t.shippingCents()).as("el envío sigue llevando dentro el arancel").isEqualTo(10_17);
-        assertThat(t.totalCents(4_64)).isEqualTo(4_64 + 10_17 + 3_11);
+        assertThat(total(t, 4_64)).isEqualTo(4_64 + 10_17 + 3_11);
     }
 
     /** Lo que cubre la bolsa del arancel no lo paga el comprador: no es contraprestación y no grava. */
@@ -182,7 +182,7 @@ class CheckoutTotalsServiceTest {
         CheckoutTotals t = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(Math.max(0, 100_00), 1)));
 
         // 100,00 + (20,00 + 3,00) + 25,20 = 148,20
-        assertThat(t.totalCents(100_00)).isEqualTo(148_20);
+        assertThat(total(t, 100_00)).isEqualTo(148_20);
     }
 
     @Test
@@ -263,7 +263,7 @@ class CheckoutTotalsServiceTest {
 
         assertThat(t.shippingCents()).isZero();
         assertThat(t.purchaseDiscountCents()).as("topado en la mercancía").isEqualTo(100_00);
-        assertThat(t.totalCents(100_00) - t.taxCents()).isZero();
+        assertThat(total(t, 100_00) - t.taxCents()).isZero();
         assertThat(t.subsidyCents())
                 .as("solo se apunta lo que de verdad se ha gastado de la bolsa, repartido en sus dos conceptos")
                 .isEqualTo(20_00 + t.customsHandlingCents());
@@ -462,7 +462,7 @@ class CheckoutTotalsServiceTest {
         assertThat(t.customsNetCents()).isZero();
         assertThat(t.purchaseDiscountCents()).as("sobran 10 € de los 15 pagados").isEqualTo(10_00);
         assertThat(t.taxCents()).as("21 % de 45 − 10 + 4 = 39").isEqualTo(8_19);
-        assertThat(t.totalCents(45_00)).isEqualTo(47_19);
+        assertThat(total(t, 45_00)).isEqualTo(47_19);
         assertThat(t.customsHandlingCents()).as("lo que cobra la aduana no cambia").isEqualTo(5_00);
     }
 
@@ -477,7 +477,7 @@ class CheckoutTotalsServiceTest {
 
         assertThat(t.purchaseDiscountCents()).isZero();
         assertThat(t.taxCents()).isEqualTo(3_99);
-        assertThat(t.totalCents(15_00)).isEqualTo(15_00 + 4_00 + 3_99);
+        assertThat(total(t, 15_00)).isEqualTo(15_00 + 4_00 + 3_99);
     }
 
     /** Una bolsa menor que el arancel no deja sobrante: el comprador paga la diferencia en el envío. */
@@ -520,7 +520,7 @@ class CheckoutTotalsServiceTest {
 
         assertThat(t.purchaseDiscountCents()).isEqualTo(10_00);
         assertThat(t.taxCents()).isZero();
-        assertThat(t.totalCents(30_00)).isEqualTo(30_00 - 10_00 + 4_00);
+        assertThat(total(t, 30_00)).isEqualTo(30_00 - 10_00 + 4_00);
     }
 
     /**
@@ -704,5 +704,10 @@ class CheckoutTotalsServiceTest {
         service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)));
 
         verify(contract, never()).rejectionByValue(any(), any(), any(), anyInt());
+    }
+
+    /** Lo que suma el checkout sin poner el IVA dentro: sirve para cuadrar el desglose. */
+    private static int total(CheckoutTotalsService.CheckoutTotals t, int discountedSubtotalCents) {
+        return discountedSubtotalCents - t.purchaseDiscountCents() + t.shippingCents() + t.taxCents();
     }
 }

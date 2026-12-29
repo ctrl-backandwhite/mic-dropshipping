@@ -149,14 +149,11 @@ class ShippingOptionCheckoutIT extends BaseIntegration {
         JsonNode cheap = quote(CHEAP_CHANNEL);
         JsonNode expensive = quote(EXPENSIVE_CHANNEL);
 
-        int cheapVat = textCents(cheap.get("taxFormatted").asText());
-        int expensiveVat = textCents(expensive.get("taxFormatted").asText());
-        assertThat(cheapVat).isEqualTo(vatOf(UNIT_CENTS + CHEAP_FREIGHT));
-        assertThat(expensiveVat).isEqualTo(vatOf(UNIT_CENTS + EXPENSIVE_FREIGHT));
-        assertThat(
-                textCents(expensive.get("totalFormatted").asText()) - textCents(cheap.get("totalFormatted").asText()))
-                .as("la diferencia de total es la del porte MÁS su impuesto")
-                .isEqualTo(EXPENSIVE_FREIGHT - CHEAP_FREIGHT + (expensiveVat - cheapVat));
+        assertThat(textCents(cheap.get("totalFormatted").asText())).as("el total lleva dentro el impuesto del porte")
+                .isEqualTo(withVat(UNIT_CENTS) + withVat(CHEAP_FREIGHT));
+        assertThat(textCents(expensive.get("totalFormatted").asText()))
+                .isEqualTo(withVat(UNIT_CENTS) + withVat(EXPENSIVE_FREIGHT));
+        assertThat(textCents(expensive.get("shippingFormatted").asText())).isEqualTo(withVat(EXPENSIVE_FREIGHT));
     }
 
     @Test
@@ -202,14 +199,14 @@ class ShippingOptionCheckoutIT extends BaseIntegration {
         JsonNode previousOne = quote(EXPENSIVE_CHANNEL);
         JsonNode order = checkout(EXPENSIVE_CHANNEL);
 
-        assertThat(previousOne.get("amountUsdCents").asInt()).isEqualTo(cents(order, "shipping"));
-        assertThat(textCents(previousOne.get("taxFormatted").asText())).isEqualTo(cents(order, "tax"));
+        assertThat(textCents(previousOne.get("shippingFormatted").asText())).isEqualTo(cents(order, "shipping"));
+        assertThat(textCents(previousOne.get("subtotalFormatted").asText())).isEqualTo(cents(order, "subtotal"));
         assertThat(textCents(previousOne.get("totalFormatted").asText())).isEqualTo(cents(order, "total"));
     }
 
-    /** El 21% de una base, al céntimo y redondeando como el sistema (mitad hacia arriba). */
-    private static int vatOf(int baseCents) {
-        return java.math.BigDecimal.valueOf(baseCents).multiply(java.math.BigDecimal.valueOf(2100))
+    /** Un importe con su 21 % dentro, al céntimo y redondeando como el sistema (mitad hacia arriba). */
+    private static int withVat(int baseCents) {
+        return java.math.BigDecimal.valueOf(baseCents).multiply(java.math.BigDecimal.valueOf(12_100))
                 .divide(java.math.BigDecimal.valueOf(10_000), 0, RoundingMode.HALF_UP).intValueExact();
     }
 

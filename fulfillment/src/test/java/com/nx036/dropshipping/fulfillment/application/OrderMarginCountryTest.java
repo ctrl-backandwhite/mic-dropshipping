@@ -7,6 +7,7 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.Prod
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductVariantRepository;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
+import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserAddressRepository;
@@ -181,7 +182,7 @@ class OrderMarginCountryTest {
         when(totals.blocked()).thenReturn(false);
         when(totals.shippingCents()).thenReturn(0);
         when(totals.taxCents()).thenReturn(0);
-        when(totals.totalCents(anyInt())).thenAnswer(i -> i.getArgument(0));
+        when(totals.saleTax()).thenReturn(SaleTax.NONE);
         when(checkoutTotalsService.computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
                 any(), any(), any()))
                 .thenAnswer(inv -> new CheckoutTotalsService.WithLimit(totals, inv.getArgument(4), null, 1));

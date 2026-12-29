@@ -150,21 +150,20 @@ class ShownPriceIsTheChargedPriceIT extends BaseIntegration {
                 .as("divisa %s (%s): lo enseñado y lo cobrado tienen que ser el MISMO texto", currency, reason)
                 .isEqualTo(previousOne.get("totalFormatted").asText());
         assertThat(order.get("subtotalFormatted").asText()).isEqualTo(previousOne.get("subtotalFormatted").asText());
-        assertThat(order.get("taxFormatted").asText()).isEqualTo(previousOne.get("taxFormatted").asText());
+        assertThat(order.get("shippingFormatted").asText()).isEqualTo(previousOne.get("shippingFormatted").asText());
     }
 
     @ParameterizedTest(name = "{0}")
     @CsvSource({"USD", "EUR", "SEK", "MXN", "JPY", "CLP"})
-    @DisplayName("el desglose suma el total: subtotal + envío + impuesto, sin un céntimo suelto")
+    @DisplayName("el desglose suma el total: subtotal + envío con el IVA dentro, sin un céntimo suelto")
     void theBreakdownAddsUp(String currency) {
         JsonNode previousOne = quote(currency);
 
         BigDecimal subtotal = amount(previousOne, "subtotalFormatted", currency);
         BigDecimal shipment = amount(previousOne, "shippingFormatted", currency);
-        BigDecimal tax = amount(previousOne, "taxFormatted", currency);
         BigDecimal total = amount(previousOne, "totalFormatted", currency);
 
-        assertThat(subtotal.add(shipment).add(tax))
+        assertThat(subtotal.add(shipment))
                 .as("en %s el cliente suma lo que ve; si no da el total, la pantalla miente", currency)
                 .isEqualByComparingTo(total);
     }
@@ -173,16 +172,16 @@ class ShownPriceIsTheChargedPriceIT extends BaseIntegration {
     @DisplayName("el margen lo pone el país del COMPRADOR y el impuesto el del DESTINO")
     void theMarginIsTheBuyersAndTheTaxTheDestinations() {
         // El comprador es mexicano (margen global 120 %) y envía a España (IVA 21 %). Coste 20 $ → con
-        // el 120 % son 44,00 $ la unidad. Si el margen saliera del destino serían 40,80 $.
+        // el 120 % son 44,00 $ la unidad, 53,24 $ con el IVA español. Con el margen del destino serían 49,37 $.
         JsonNode order = buy("USD");
 
         assertThat(order.get("subtotalFormatted").asText())
-                .as("con el margen del destino (104 %) saldrían 40,80 $: el país del comprador manda")
-                .isEqualTo("$44.00");
-        // El IVA español grava el producto MÁS el porte: 21 % de (44,00 + 7,85) = 10,8885 → 10,89.
-        assertThat(order.get("taxFormatted").asText())
+                .as("con el margen del destino (104 %) saldrían 49,37 $: el país del comprador manda")
+                .isEqualTo("$53.24");
+        // El IVA español grava también el porte: 7,85 → 9,50. Total 62,74, que es (44,00 + 7,85) × 1,21.
+        assertThat(order.get("totalFormatted").asText())
                 .as("el IVA es el español, porque el paquete entra en España venga de donde venga quien compra")
-                .isEqualTo("$10.89");
+                .isEqualTo("$62.74");
     }
 
     @Test
@@ -191,7 +190,7 @@ class ShownPriceIsTheChargedPriceIT extends BaseIntegration {
         JsonNode previousOne = quoteAs("USD", DESTINATION);
         JsonNode order = buyAs("USD", DESTINATION);
 
-        assertThat(previousOne.get("subtotalFormatted").asText()).isEqualTo("$40.80");
+        assertThat(previousOne.get("subtotalFormatted").asText()).isEqualTo("$49.37");
         assertThat(order.get("subtotalFormatted").asText())
                 .as("previa y cobro siguen coincidiendo cuando los dos países SÍ son el mismo")
                 .isEqualTo(previousOne.get("subtotalFormatted").asText());

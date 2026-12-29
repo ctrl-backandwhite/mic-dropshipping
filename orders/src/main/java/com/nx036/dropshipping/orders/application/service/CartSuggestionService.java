@@ -9,6 +9,7 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductV
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
+import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
@@ -234,7 +235,7 @@ public class CartSuggestionService {
         PackageBox packageBox = packageOf(base, country);
         int chargePerTariffLine = customsValuation.perArticleFeeUsdCents(country);
         Integer freeFromGlobal = chargePerTariffLine > 0 ? packageBox.freeGrams() : null;
-        String extraParcel = chargePerTariffLine > 0 ? formatted(chargePerTariffLine) : null;
+        String extraParcel = chargePerTariffLine > 0 ? formatted(chargePerTariffLine, base.totals().saleTax()) : null;
 
         List<UUID> inCart = cart.stream().map(Line::productId).filter(Objects::nonNull).distinct().toList();
         List<Checked> chosenOnes = best(candidates(inCart, base, packageBox, lang, chargePerTariffLine > 0), cart, base,
@@ -317,7 +318,8 @@ public class CartSuggestionService {
         CheckoutTotalsService.CheckoutTotals totals = measure.totals();
         boolean free = totals.freeShipping();
         return new PackageBox(measuredWeight, measure.parcels().size(), freeOnes, caps.maxWeightGrams(), free,
-                formatted(totals.shippingNetCents()), free || atSamePrice < MIN_USEFUL_STEP ? null : atSamePrice);
+                formatted(totals.shippingNetCents(), totals.saleTax()),
+                free || atSamePrice < MIN_USEFUL_STEP ? null : atSamePrice);
     }
 
     /** La línea por la que sale ESE bulto: en un envío dividido, los de batería van por la suya. */
@@ -445,8 +447,10 @@ public class CartSuggestionService {
         if (threshold <= 0) {
             return true;
         }
-        // En la MONEDA QUE SE MUESTRA, la única en la que el listado trae el precio (`priceUsd` viaja a nulo).
-        BigDecimal available = enDisplay(threshold - DE_MINIMIS_CUSHION_CENTS).subtract(enDisplay(base.netValue()));
+        // En la MONEDA QUE SE MUESTRA y con el IVA dentro, que es como trae el precio el listado (`priceUsd` viaja a nulo).
+        SaleTax saleTax = base.totals().saleTax();
+        BigDecimal available = enDisplay(threshold - DE_MINIMIS_CUSHION_CENTS, saleTax)
+                .subtract(enDisplay(base.netValue(), saleTax));
         return view.displayPrice() != null && view.displayPrice().signum() > 0
                 && view.displayPrice().compareTo(available) <= 0;
     }
@@ -472,21 +476,23 @@ public class CartSuggestionService {
     private Suggestion suggestion(Checked c, Measure base, String country, DutyBadge badge) {
         ProductSummaryView p = c.view();
         boolean byDuty = badge != null && badge.extraDutyCents() != null && badge.extraDutyCents() == 0;
+        SaleTax saleTax = base.totals().saleTax();
         String loose = null;
         if (!byDuty) {
             // Lo que costaría pedirlo aparte: «suma 0,40 €» solo se entiende comparado con el envío suelto.
             // Basta la tarifa: es una referencia, no un importe que se vaya a cobrar.
             ShippingQuote only = orNothing(() -> shippingQuotes.quote(country,
                     List.of(new ShippingQuoteService.Line(p.id(), c.candidate().heaviestVariant(), 1))));
-            loose = only == null || !only.supported() ? null : formatted(only.amountUsdCents());
+            loose = only == null || !only.supported() ? null : formatted(only.amountUsdCents(), saleTax);
         }
         // La diferencia se saca de los dos importes YA redondeados: es la que verá quien compare antes y después.
-        BigDecimal difference = enDisplay(c.withIt().totals().shippingNetCents())
-                .subtract(enDisplay(base.totals().shippingNetCents()));
-        BigDecimal duty = enDisplay(c.withIt().totals().customsNetCents())
-                .subtract(enDisplay(base.totals().customsNetCents()));
-        return new Suggestion(p.id(), p.slug(), p.title(), p.mainImage(), byDuty ? formatted(0) : null,
-                formatted(Math.max(0, c.withIt().totals().shippingBaseCents() - base.totals().shippingBaseCents())),
+        BigDecimal difference = enDisplay(c.withIt().totals().shippingNetCents(), saleTax)
+                .subtract(enDisplay(base.totals().shippingNetCents(), saleTax));
+        BigDecimal duty = enDisplay(c.withIt().totals().customsNetCents(), saleTax)
+                .subtract(enDisplay(base.totals().customsNetCents(), saleTax));
+        return new Suggestion(p.id(), p.slug(), p.title(), p.mainImage(), byDuty ? formatted(0, saleTax) : null,
+                formatted(Math.max(0, c.withIt().totals().shippingBaseCents() - base.totals().shippingBaseCents()),
+                        saleTax),
                 loose, byDuty ? BY_DUTY : BY_SHIPPING, c.candidate().grams(), c.candidate().withVariants(),
                 effect(base, c.withIt(), difference), difference.signum() == 0 ? null : written(difference.abs()),
                 c.raisesDuty() > 0 && duty.signum() > 0 ? written(duty) : null);
@@ -515,15 +521,15 @@ public class CartSuggestionService {
         }
     }
 
-    /** Céntimos de dólar llevados a la moneda que ve quien compra. */
-    private BigDecimal enDisplay(int usdCents) {
-        return currencyService.usdToDisplay(BigDecimal.valueOf(usdCents).movePointLeft(2)).setScale(2,
+    /** Céntimos de dólar llevados a la moneda que ve quien compra, con el IVA dentro si le toca. */
+    private BigDecimal enDisplay(int usdCents, SaleTax saleTax) {
+        return currencyService.usdToDisplay(BigDecimal.valueOf(saleTax.grossCents(usdCents), 2)).setScale(2,
                 RoundingMode.HALF_UP);
     }
 
     /** El importe ya escrito en la moneda del comprador: el front no calcula ni formatea importes. */
-    private String formatted(int usdCents) {
-        return written(enDisplay(usdCents));
+    private String formatted(int usdCents, SaleTax saleTax) {
+        return written(enDisplay(usdCents, saleTax));
     }
 
     private String written(BigDecimal amount) {

@@ -135,13 +135,23 @@
             <td align="left"  th:style="|padding:5px 0;color:${tema['texto_secundario']};|" th:text="${labelCustomsDuty}">Arancel UE</td>
             <td align="right" th:style="|padding:5px 0;color:${tema['texto']};font-variant-numeric:tabular-nums;white-space:nowrap;|" th:text="${customsDuty}">$0.00</td>
           </tr>
-          <tr>
+          <tr th:if="${hasTaxLine}">
             <td align="left"  th:style="|padding:5px 0;color:${tema['texto_secundario']};|" th:text="${labelTax}">IVA</td>
             <td align="right" th:style="|padding:5px 0;color:${tema['texto']};font-variant-numeric:tabular-nums;white-space:nowrap;|" th:text="${tax}">$0.00</td>
           </tr>
           <tr>
             <td align="left"  th:style="|padding:12px 0 4px;font-weight:700;font-size:15px;color:${tema['texto']};border-top:2px solid ${tema['borde']};|" th:text="${labelTotal}">Total</td>
             <td align="right" th:style="|padding:12px 0 4px;font-weight:700;font-size:17px;color:${tema['primario']};border-top:2px solid ${tema['borde']};font-variant-numeric:tabular-nums;white-space:nowrap;|" th:text="${total}">$0.00</td>
+          </tr>
+          <tr th:if="${taxIncludedNote != null}">
+            <td colspan="2" align="right" th:style="|padding:0 0 4px;font-size:12px;color:${tema['texto_secundario']};|" th:text="${taxIncludedNote}">IVA incluido</td>
+          </tr>
+          <tr th:if="${taxOnDelivery != null}">
+            <td align="left"  th:style="|padding:8px 0 0;font-size:12px;color:${tema['texto_secundario']};|" th:text="${labelTaxOnDelivery}">IVA estimado (19 %)</td>
+            <td align="right" th:style="|padding:8px 0 0;font-size:12px;color:${tema['texto_secundario']};font-variant-numeric:tabular-nums;white-space:nowrap;|" th:text="${taxOnDelivery}">$0.00</td>
+          </tr>
+          <tr th:if="${taxOnDelivery != null}">
+            <td colspan="2" align="right" th:style="|padding:2px 0 0;font-size:11px;color:${tema['texto_secundario']};|" th:text="${taxOnDeliveryNote}">Se paga al recibir</td>
           </tr>
           <tr th:if="${refundLine != null}">
             <td colspan="2" align="right" th:style="|padding:8px 0 0;font-size:12px;font-weight:700;color:${tema['anulada_texto']};|" th:text="${refundLine}">Reembolsado el 19/11/2026 · 10,00 € · Tarjeta</td>

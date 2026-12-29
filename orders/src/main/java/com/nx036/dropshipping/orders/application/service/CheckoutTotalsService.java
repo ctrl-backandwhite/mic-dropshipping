@@ -2,6 +2,7 @@ package com.nx036.dropshipping.orders.application.service;
 
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
+import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.customs.application.service.CountryTaxService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService.CustomsValuation;
@@ -83,6 +84,15 @@ public class CheckoutTotalsService {
     }
 
     /**
+     * El IVA de ese destino antes de saber con qué transportista va. Lo usan los cupones: su importe fijo y su mínimo
+     * están escritos con el IVA dentro, como los precios que ve el comprador.
+     */
+    @Transactional(readOnly = true)
+    public SaleTax saleTaxFor(String country, String region) {
+        return regimeOf(country, null).saleTax(taxService.rateBpsFor(country, region));
+    }
+
+    /**
      * Las opciones de una cotización que el contrato de su transportista no admite por valor.
      *
      * <p>Vive aquí —delegando en {@link CarrierContractService}— para que la vista previa y el cobro
@@ -121,7 +131,16 @@ public class CheckoutTotalsService {
      */
     public record CheckoutTotals(int shippingBaseCents, int customsHandlingCents, int shippingCents, int taxCents,
             int taxRateBps, CustomsValuation customs, int shippingSubsidyCents, int customsSubsidyCents,
-            int purchaseDiscountCents) {
+            int purchaseDiscountCents,
+            /** El IVA de este pedido con el transportista elegido: dentro de los precios, al recibir o ninguno. */
+            SaleTax saleTax) {
+
+        public CheckoutTotals(int shippingBaseCents, int customsHandlingCents, int shippingCents, int taxCents,
+                int taxRateBps, CustomsValuation customs, int shippingSubsidyCents, int customsSubsidyCents,
+                int purchaseDiscountCents) {
+            this(shippingBaseCents, customsHandlingCents, shippingCents, taxCents, taxRateBps, customs,
+                    shippingSubsidyCents, customsSubsidyCents, purchaseDiscountCents, SaleTax.includedAt(taxRateBps));
+        }
 
         /** Sin subvención: el atajo de los llamantes y las pruebas que no la usan. */
         public CheckoutTotals(int shippingBaseCents, int customsHandlingCents, int shippingCents, int taxCents,
@@ -183,17 +202,6 @@ public class CheckoutTotalsService {
         public int subsidyPercent() {
             int withoutBag = Math.addExact(shippingBaseCents, customsHandlingCents);
             return withoutBag <= 0 ? 0 : (int) Math.round(subsidyCents() * 100.0 / withoutBag);
-        }
-
-        /**
-         * Total a cobrar = (subtotal − descuento − descuento por la compra) + envío (con recargo) + impuesto.
-         *
-         * @param discountedSubtotalCents subtotal menos el descuento de cupón o referido, SIN el descuento por la
-         *                                compra: ese lo resta aquí, porque es este cálculo el que lo conoce
-         */
-        public int totalCents(int discountedSubtotalCents) {
-            return Math.addExact(Math.addExact(discountedSubtotalCents - purchaseDiscountCents, shippingCents),
-                    taxCents);
         }
 
         /** true si la política del país impide vender este pedido a ese destino. */
@@ -302,7 +310,8 @@ public class CheckoutTotalsService {
         boolean chargedHere = regime == TaxMode.DDP;
         // El tipo tambien se anula, no solo el importe: con tipo a 20 % e importe a cero el resumen
         // pintaria una linea «IVA (20 %) 0,00», que es justo lo contrario de lo que hay que comunicar.
-        int taxRateBps = chargedHere ? taxService.rateBpsFor(country, region) : 0;
+        SaleTax saleTax = regime.saleTax(taxService.rateBpsFor(country, region));
+        int taxRateBps = saleTax.included() ? saleTax.rateBps() : 0;
         int taxCents = chargedHere ? taxService.taxCentsFor(country, region, taxableBase) : 0;
 
         CustomsValuation customs = customsValuationService.valuate(country, intrinsic, taxCents, parcels, regime,
@@ -365,7 +374,7 @@ public class CheckoutTotalsService {
                 : taxService.taxCentsFor(country, region, chargedBase);
 
         return new CheckoutTotals(base, handling, chargedFreight + (handling - dutySubsidy), taxCentsFinal, taxRateBps,
-                customs, freightSubsidy, dutySubsidy, purchaseDiscount);
+                customs, freightSubsidy, dutySubsidy, purchaseDiscount, saleTax);
     }
 
     /**

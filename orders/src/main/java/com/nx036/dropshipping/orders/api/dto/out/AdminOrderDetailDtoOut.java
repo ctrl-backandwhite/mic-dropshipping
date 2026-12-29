@@ -28,7 +28,12 @@ public class AdminOrderDetailDtoOut {
     String source;
     int subtotalCents;
     int shippingCents;
+    /** El IVA cobrado. Con {@link #pricesIncludeTax} el comprador no lo vio como línea aparte. */
     int taxCents;
+    /** Nulo en los pedidos anteriores al IVA incluido. */
+    Boolean pricesIncludeTax;
+    /** Tipo aplicado, en puntos básicos; nulo en los anteriores. */
+    Integer taxRateBps;
     int totalCents;
     /** Total ya formateado por el backend en la divisa activa: el mismo importe que se cobró al cliente. */
     String totalFormatted;

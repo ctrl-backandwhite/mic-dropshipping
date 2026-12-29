@@ -5,6 +5,7 @@ import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.PriceTierView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductDetailView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductImageView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.SaleTaxView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.VariantOptionView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.VariantValueView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.VariantView;
@@ -195,7 +196,7 @@ public class ProductMapper {
                 // carrito ni del país, así que puede viajar dentro de la caché. Con la misma regla que
                 // toSummary, para que la ficha no desmienta a la tarjeta que ha traído hasta ella.
                 putFreightShare(p), labelingCny, repackagingCny, labelingFormatted, repackagingFormatted,
-                countriesOf(p));
+                countriesOf(p), SaleTaxView.of(priced.saleTax(), admin ? priced.saleTaxFormatted() : null));
     }
 
     /**
@@ -235,7 +236,7 @@ public class ProductMapper {
                         product.getSurchargePct(), priced.shippingUserFormatted(), priced.dutyUserFormatted(),
                         priced.basePriceFormatted(), priced.profitMarginFormatted(), priced.profitFormatted(),
                         product.getLabelingCny(), product.getRepackagingCny(), priced.labelingFormatted(),
-                        priced.repackagingFormatted())
+                        priced.repackagingFormatted(), priced.saleTaxFormatted())
                 : null;
         // Peso por variante: usa el del paquete (bruto) si existe, si no el neto. Dimensiones tal cual (mm).
         Integer weight = (v.getPackageWeightGrams() != null && v.getPackageWeightGrams() > 0)

@@ -7,6 +7,7 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductP
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductPriceTierRepository;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
@@ -17,7 +18,6 @@ import com.nx036.dropshipping.pricing.application.service.PricingService;
 import com.nx036.dropshipping.pricing.application.service.ProductSubsidyService;
 import com.nx036.dropshipping.pricing.application.service.PromotionService;
 import com.nx036.dropshipping.pricing.domain.enums.CouponMessage;
-import com.nx036.dropshipping.pricing.infrastructure.persistence.entity.PromotionEntity;
 import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.shipping.application.service.ParcelAggregator;
 import com.nx036.dropshipping.shipping.application.service.ShippingOptionResolver;
@@ -103,7 +103,11 @@ public class CheckoutPreviewService {
              * ({@code totals.descuentoCompraCents()}). Va aparte del descuento de cupón o referido
              * ({@code discountDisplay}) y el total ya lo resta.
              */
-            BigDecimal purchaseDiscountDisplay) {
+            BigDecimal purchaseDiscountDisplay,
+            /** Lo que se calcula que pagará de IVA al recibir. Fuera del total; cero si va dentro de los precios. */
+            BigDecimal estimatedTaxDisplay,
+            /** Lo que se cobraría, en céntimos de dólar: el mismo total que tendrá el pedido. */
+            int totalUsdCents) {
 
         /** Sin descuento por la compra. */
         public Preview(ShippingQuote quote, int subtotalUsdCents, int discountUsdCents, int shippingUsdCents,
@@ -113,7 +117,8 @@ public class CheckoutPreviewService {
                 List<PreviewLine> lines, ShippingOption shippingOption, int shippingBagUsdCents) {
             this(quote, subtotalUsdCents, discountUsdCents, shippingUsdCents, taxUsdCents, taxRateBps, subtotalDisplay,
                     discountDisplay, shippingDisplay, taxDisplay, totalDisplay, totals, couponCode, couponError,
-                    couponId, lines, shippingOption, shippingBagUsdCents, BigDecimal.ZERO);
+                    couponId, lines, shippingOption, shippingBagUsdCents, BigDecimal.ZERO, BigDecimal.ZERO,
+                    Math.addExact(Math.addExact(subtotalUsdCents - discountUsdCents, shippingUsdCents), taxUsdCents));
         }
 
         /** Sin cupón: el resto del sistema no tiene por qué pasar tres nulos. */
@@ -202,7 +207,6 @@ public class CheckoutPreviewService {
         Map<UUID, Integer> grossByProduct = new HashMap<>();
         /** Margen de ganancia por producto, en céntimos: el techo de lo que el cupón puede descontar. */
         Map<UUID, Integer> marginByProduct = new HashMap<>();
-        BigDecimal subtotalDisplaySum = BigDecimal.ZERO;
         // Unidades de cada producto en TODA la compra, para resolver el tramo por cantidad igual que lo
         // resuelven la cesta y el cobro. Contar por línea daría un precio distinto en cada pantalla.
         Map<UUID, Integer> unitsPerProduct = new HashMap<>();
@@ -219,7 +223,7 @@ public class CheckoutPreviewService {
         // Subtotal que admite descuento: sin las lineas cobradas a precio de mayoreo. Base del descuento
         // de referido, por la misma regla que deja el cupon fuera del mayoreo.
         int discountableSubtotalUsdCents = 0;
-        List<PreviewLine> previewLines = new ArrayList<>();
+        List<Charged> charged = new ArrayList<>();
         for (Line it : lines) {
             Integer unitCents = unitPriceUsdCents(it, unitsPerProduct, ladders);
             if (unitCents == null) {
@@ -258,14 +262,7 @@ public class CheckoutPreviewService {
             // unitario que ve, no le da el subtotal. Por eso el importe de línea deja de ser un cálculo
             // implícito y se PUBLICA junto al unitario (PreviewLine): el resumen enseña «0,14 € /ud ·
             // 13,80 €» y sumando lo que se ve se llega exactamente al total que se cobra.
-            BigDecimal lineSubtotal = orderAmounts.lineSubtotal((long) unitCents, qty, displayCode);
-            subtotalDisplaySum = subtotalDisplaySum.add(lineSubtotal);
-            // El unitario que se PINTA sigue saliendo del precio de la ficha (displayAmount): es el que el
-            // cliente ha visto en el catálogo y en el carrito, y cambiarlo aquí sería enseñarle otro.
-            BigDecimal unitDisplay = unitPriceDisplay(it, unitsPerProduct, ladders);
-            previewLines.add(new PreviewLine(it.productId(), it.variantId(), qty, unitDisplay,
-                    currencyService.formatDisplay(unitDisplay, displayCode), lineSubtotal,
-                    currencyService.formatDisplay(lineSubtotal, displayCode)));
+            charged.add(new Charged(it, unitCents, qty));
         }
 
         // Descuento de referido del COMPRADOR (10% del subtotal de producto) si tiene atribución de
@@ -278,7 +275,9 @@ public class CheckoutPreviewService {
         String couponError = null;
         UUID couponId = null;
         if (couponCode != null && !couponCode.isBlank()) {
-            PromotionService.CouponCheck check = promotionService.checkCoupon(couponCode, userId, subtotalUsdCents);
+            SaleTax destinationTax = checkoutTotalsService.saleTaxFor(country, region);
+            PromotionService.CouponCheck check = promotionService.checkCoupon(couponCode, userId,
+                    Math.toIntExact(destinationTax.grossCents(subtotalUsdCents)));
             if (!check.valid()) {
                 couponError = check.reason();
             } else {
@@ -292,8 +291,8 @@ public class CheckoutPreviewService {
                 // cálculo que hace el cobro en OrderUseCaseImpl: si los dos se separan, se enseña un
                 // total y se cobra otro, que es el fallo que esta duplicación existe para evitar.
                 int ceiling = promotionService.reachableGrossCents(check.promotion(), marginByProduct);
-                int couponCents = OrderUseCaseImpl.couponCappedToMargin(couponDiscountCents(check.promotion(), base),
-                        ceiling);
+                int couponCents = OrderUseCaseImpl.couponCappedToMargin(
+                        OrderUseCaseImpl.couponDiscountCents(check.promotion(), base, destinationTax), ceiling);
                 if (base == 0) {
                     // El cupón no alcanza NADA de este carrito. Hace falta decirlo con estas palabras y
                     // no dejar que caiga al «ya tienes un descuento mejor» de más abajo, que es lo que
@@ -367,43 +366,41 @@ public class CheckoutPreviewService {
             shippingOption = withCap.option();
         }
 
-        // Importes en la moneda activa: cada componente convertido y REDONDEADO a 2 decimales; el total
-        // es la SUMA de esos componentes redondeados (igual que el detalle del pedido), para que el
-        // desglose cuadre exactamente en pantalla (subtotal − descuento + envío + IVA = total). El
-        // subtotal ya viene sumado de importes de línea redondeados, así que este setScale sólo fija la
-        // escala; no vuelve a redondear nada.
-        BigDecimal subtotalDisplay = subtotalDisplaySum.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal discDisp = currencyService.usdToDisplay(usd(discountUsdCents)).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal shipDisp = currencyService.usdToDisplay(usd(totals.shippingCents())).setScale(2,
-                RoundingMode.HALF_UP);
-        BigDecimal taxDisp = currencyService.usdToDisplay(usd(totals.taxCents())).setScale(2, RoundingMode.HALF_UP);
-        // El descuento por la compra (lo que sobró de la subvención del arancel) es su propia línea.
-        // Se convierte la SUMA de los dos descuentos, como hace el cobro (OrderAmounts convierte discount_cents, que
-        // los lleva juntos), y la línea es la diferencia: convertirlos por separado podía enseñar un céntimo menos
-        // de total del que se cobra.
-        BigDecimal bothAvailable = currencyService.usdToDisplay(usd(discountUsdCents + totals.purchaseDiscountCents()))
-                .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal purchaseDisp = bothAvailable.subtract(discDisp);
-        BigDecimal totalDisp = subtotalDisplay.subtract(discDisp).subtract(purchaseDisp).add(shipDisp).add(taxDisp);
+        // Los importes que se enseñan los hace OrderAmounts, la misma cuenta con la que se cobrará el pedido: cada uno
+        // lleva el IVA dentro si le toca, y el total es la suma de lo que se ve.
+        SaleTax saleTax = totals.saleTax();
+        OrderAmounts.Charge charge = new OrderAmounts.Charge(
+                charged.stream().map(c -> new OrderAmounts.ChargedLine(c.unitCents(), c.quantity())).toList(),
+                subtotalUsdCents, Math.addExact(discountUsdCents, totals.purchaseDiscountCents()),
+                totals.purchaseDiscountCents(), totals.shippingCents(), totals.customsNetCents(), totals.taxCents(),
+                saleTax);
+        OrderAmounts.Breakdown amounts = orderAmounts.of(charge, displayCode);
+        List<PreviewLine> previewLines = charged.stream()
+                .map(c -> previewLine(c, saleTax, displayCode, unitsPerProduct, ladders)).toList();
 
         return new Preview(quote, subtotalUsdCents, discountUsdCents, totals.shippingCents(), totals.taxCents(),
-                totals.taxRateBps(), subtotalDisplay, discDisp, shipDisp, taxDisp, totalDisp, totals,
+                totals.taxRateBps(), amounts.subtotal(), amounts.discount().subtract(amounts.purchaseDiscount()),
+                amounts.shipping().add(amounts.customsDuty()), amounts.tax(), amounts.total(), totals,
                 couponId != null ? couponCode.trim().toUpperCase(Locale.ROOT) : null, couponError, couponId,
-                List.copyOf(previewLines), shippingOption, Math.max(0, bags.shippingCents()), purchaseDisp);
+                previewLines, shippingOption, Math.max(0, bags.shippingCents()), amounts.purchaseDiscount(),
+                amounts.estimatedTax(), charge.totalCents());
+    }
+
+    /** Una línea ya tarificada: lo pedido, su precio en céntimos de dólar sin IVA y las unidades que se cobran. */
+    private record Charged(Line line, int unitCents, int quantity) {
     }
 
     /**
-     * Cuánto descuenta un cupón sobre el subtotal.
-     *
-     * <p>El importe fijo se topa al subtotal: un cupón de 20 € en un pedido de 12 € no puede dejar un
-     * total negativo ni convertirse en dinero a devolver.
+     * La línea tal como se enseña. El importe sale de multiplicar en dólares y convertir al final (ver
+     * {@link OrderAmounts}), así que puede no dar el unitario por la cantidad: por eso se publican los dos.
      */
-    private static int couponDiscountCents(PromotionEntity coupon, int subtotalCents) {
-        if (coupon.getPercentOff() != null) {
-            return coupon.getPercentOff().multiply(BigDecimal.valueOf(subtotalCents))
-                    .divide(BigDecimal.valueOf(100), 0, RoundingMode.DOWN).intValue();
-        }
-        return coupon.getAmountOffCents() == null ? 0 : Math.min(coupon.getAmountOffCents(), subtotalCents);
+    private PreviewLine previewLine(Charged c, SaleTax saleTax, String currency, Map<UUID, Integer> unitsPerProduct,
+            Map<UUID, List<ProductPriceTierEntity>> ladders) {
+        BigDecimal unit = unitPriceDisplay(c, saleTax, currency, unitsPerProduct, ladders);
+        BigDecimal subtotal = orderAmounts.lineSubtotal((long) c.unitCents(), c.quantity(), saleTax, currency);
+        return new PreviewLine(c.line().productId(), c.line().variantId(), c.quantity(), unit,
+                currencyService.formatDisplay(unit, currency), subtotal,
+                currencyService.formatDisplay(subtotal, currency));
     }
 
     /**
@@ -512,23 +509,19 @@ public class CheckoutPreviewService {
     }
 
     /**
-     * Precio unitario EN LA MONEDA DEL CLIENTE, el mismo que pinta la ficha y el carrito. Se pide a
-     * {@code PricingService} en lugar de convertir el canónico para que el resumen del checkout sume
-     * exactamente lo que el cliente tiene delante.
+     * Precio unitario EN LA MONEDA DEL CLIENTE. Es el de la ficha, salvo que el IVA del destino no sea el mismo con el
+     * que se enseñó: quien mira desde España y envía a Colombia tiene que ver el precio sin él.
      */
-    private BigDecimal unitPriceDisplay(Line it, Map<UUID, Integer> unitsPerProduct,
+    private BigDecimal unitPriceDisplay(Charged c, SaleTax saleTax, String currency, Map<UUID, Integer> unitsPerProduct,
             Map<UUID, List<ProductPriceTierEntity>> ladders) {
-        if (it == null || it.productId() == null) {
-            return null;
-        }
-        ProductEntity p = productRepository.findById(it.productId()).orElse(null);
-        if (p == null) {
-            return null;
-        }
+        Line it = c.line();
+        ProductEntity p = productRepository.findById(it.productId()).orElseThrow();
         ProductVariantEntity v = it.variantId() == null
                 ? null
                 : p.getVariants().stream().filter(x -> it.variantId().equals(x.getId())).findFirst().orElse(null);
-        return withTier(p, v, it, unitsPerProduct, ladders).displayAmount();
+        PricedAmount priced = withTier(p, v, it, unitsPerProduct, ladders);
+        boolean sameAsSheet = !saleTax.included() && !priced.saleTax().included();
+        return sameAsSheet ? priced.displayAmount() : orderAmounts.shown(c.unitCents(), saleTax, currency);
     }
 
     /**
@@ -542,10 +535,6 @@ public class CheckoutPreviewService {
             Map<UUID, List<ProductPriceTierEntity>> ladders) {
         int units = unitsPerProduct.getOrDefault(p.getId(), Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY));
         return pricingService.priceFor(p, v, units, ladders.getOrDefault(p.getId(), List.of()));
-    }
-
-    private static BigDecimal usd(int cents) {
-        return BigDecimal.valueOf(cents).movePointLeft(2);
     }
 
     /**

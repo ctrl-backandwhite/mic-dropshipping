@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.shipping.api.controller;
 
+import com.nx036.dropshipping.catalog.application.port.PriceInvalidation;
 import com.nx036.dropshipping.shipping.application.service.CarrierCoverageService;
 import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
 import io.swagger.v3.oas.annotations.Operation;
@@ -43,6 +44,7 @@ import java.util.List;
 public class AdminCarrierCoverageController {
 
     private final CarrierCoverageService carrierCoverageService;
+    private final PriceInvalidation invalidation;
 
     /** Vista de salida de la cobertura de un (transportista, país). */
     public record CarrierCoverageDtoOut(String carrier, String countryCode, String countryName, String zone,
@@ -92,7 +94,10 @@ public class AdminCarrierCoverageController {
         CarrierShippingZoneEntity input = CarrierShippingZoneEntity.builder().carrier(carrier).countryCode(country)
                 .countryName(req.countryName()).zone(req.zone()).baseCents(req.baseCents()).perKgCents(req.perKgCents())
                 .etaMinDays(req.etaMinDays()).etaMaxDays(req.etaMaxDays()).enabled(req.enabled()).build();
-        return ResponseEntity.ok(CarrierCoverageDtoOut.from(carrierCoverageService.upsert(input)));
+        CarrierShippingZoneEntity stored = carrierCoverageService.upsert(input);
+        // Abrir o cerrar un destino pone o quita el IVA de sus precios, y cada réplica guarda los suyos.
+        invalidation.invalidateEverywhere();
+        return ResponseEntity.ok(CarrierCoverageDtoOut.from(stored));
     }
 
     /**
@@ -104,8 +109,10 @@ public class AdminCarrierCoverageController {
     @Operation(summary = "Borrar la cobertura de un transportista en un país")
     @DeleteMapping("/{carrier}/{country}")
     public ResponseEntity<Void> delete(@PathVariable String carrier, @PathVariable String country) {
-        return carrierCoverageService.delete(carrier, country)
-                ? ResponseEntity.noContent().build()
-                : ResponseEntity.notFound().build();
+        if (!carrierCoverageService.delete(carrier, country)) {
+            return ResponseEntity.notFound().build();
+        }
+        invalidation.invalidateEverywhere();
+        return ResponseEntity.noContent().build();
     }
 }

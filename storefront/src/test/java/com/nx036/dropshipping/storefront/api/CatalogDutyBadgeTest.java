@@ -3,11 +3,13 @@ package com.nx036.dropshipping.storefront.api;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.customs.application.service.CustomsDeclarationGroupService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
 import com.nx036.dropshipping.customs.application.service.DeclarationLine;
 import com.nx036.dropshipping.customs.application.service.DutyParcel;
+import com.nx036.dropshipping.customs.application.service.SaleTaxService;
 import com.nx036.dropshipping.customs.infrastructure.persistence.entity.CustomsDeclarationGroupEntity;
 import com.nx036.dropshipping.customs.infrastructure.persistence.repository.CustomsDeclarationGroupRepository;
 import com.nx036.dropshipping.pricing.application.service.ProductSubsidyService;
@@ -57,6 +59,8 @@ class CatalogDutyBadgeTest {
     private CustomsDutyLinesService dutyLines;
     private CatalogDutyBadgeService service;
 
+    private final SaleTaxService saleTaxes = org.mockito.Mockito.mock(SaleTaxService.class);
+
     @BeforeEach
     void setUp() {
         dutyLines = new CustomsDutyLinesService(null);
@@ -68,7 +72,9 @@ class CatalogDutyBadgeTest {
         lenient().when(currencyService.toUsd(any(BigDecimal.class), anyString()))
                 .thenAnswer(i -> i.getArgument(0, BigDecimal.class));
         service = new CatalogDutyBadgeService(productRepository, groupRepository, dutyLines, customsValuation,
-                declarationGroups, currencyService, new ProductSubsidyService(currencyService, customsValuation));
+                declarationGroups, currencyService, new ProductSubsidyService(currencyService, customsValuation),
+                saleTaxes);
+        lenient().when(saleTaxes.forBuyer(any())).thenReturn(SaleTax.NONE);
 
         lenient().when(customsValuation.perArticleFeeUsdCents("ES")).thenReturn(300);
         // El derecho real lo cuenta el mismo servicio que cobra: aquí se emula su regla —3 USD por línea

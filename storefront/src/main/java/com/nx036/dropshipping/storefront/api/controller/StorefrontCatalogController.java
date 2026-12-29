@@ -3,6 +3,7 @@ package com.nx036.dropshipping.storefront.api.controller;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.LivePromotionView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductDetailView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.SaleTaxView;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.StockCountryView;
 import com.nx036.dropshipping.catalog.api.dto.StorefrontViews;
 import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.AttributeKeyView;
@@ -56,11 +57,12 @@ import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
+import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
-import com.nx036.dropshipping.customs.application.service.CountryTaxService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
+import com.nx036.dropshipping.customs.application.service.SaleTaxService;
 import com.nx036.dropshipping.pricing.application.service.MarginService;
 import com.nx036.dropshipping.pricing.application.service.PricingService;
 import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.ShippingRateEntity;
@@ -149,7 +151,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     private final CurrencyRateService currencyService;
     private final ProductPriceTierRepository priceTierRepository;
     private final WelcomeExamplesService welcomeExamples;
-    private final CountryTaxService countryTaxService;
+    private final SaleTaxService saleTaxes;
     private final GuestShowcase showcase;
     private final CartMath cartMath;
     /** La cuenta del pedido: el carrito cotiza con la MISMA aritmética con la que se cobra. */
@@ -716,7 +718,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
         // —0,14 € × 100 = 14,00 € donde 100 unidades de 0,15 $ valen 13,80 €— y esa cifra es la que
         // acababa en la pasarela. El unitario se sigue enseñando redondeado porque es el precio que el
         // cliente eligió, pero ya no es la base de la cuenta.
-        BigDecimal lineTotal = cartMath.lineSubtotal(priced.retailUsd(), it.quantity(), displayCode);
+        BigDecimal lineTotal = cartMath.lineSubtotal(priced.retailUsd(), it.quantity(), priced.saleTax(), displayCode);
         return new CartQuoteLineOut(p.getId(), v != null ? v.getId() : null, unit, lineTotal,
                 currencyService.formatDisplay(unit, displayCode), currencyService.formatDisplay(lineTotal, displayCode),
                 netWeightOf(p, v));
@@ -809,17 +811,15 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
                             ? BigDecimal.ZERO
                             : currencyService.usdToDisplay(priced.supplierShippingUsd())));
         }
+        SaleTax saleTax = saleTaxes.forBuyer(country);
         int dutyUsdCents = customsValuation.perArticleFeeUsdCents(country);
-        String entitlement = dutyUsdCents <= 0
-                ? ""
-                : currencyService.formatDisplay(
-                        currencyService.usdToDisplay(BigDecimal.valueOf(dutyUsdCents).movePointLeft(2)), currency);
+        String entitlement = dutyUsdCents <= 0 ? "" : inCurrency(dutyUsdCents, saleTax, currency);
         int capUsdCents = customsValuation.deMinimisUsdCentsFor(country);
-        return new StorefrontViews.WelcomeExamplesResponse(examples, entitlement, countryTaxService.rateBpsFor(country),
+        return new StorefrontViews.WelcomeExamplesResponse(examples, entitlement, SaleTaxView.of(saleTax, null),
                 customsValuation.valuate(country, 0, 0, List.of()).deMinimisLabel(),
                 capUsdCents <= 0
                         ? BigDecimal.ZERO
-                        : currencyService.usdToDisplay(BigDecimal.valueOf(capUsdCents).movePointLeft(2)));
+                        : currencyService.usdToDisplay(BigDecimal.valueOf(saleTax.grossCents(capUsdCents), 2)));
     }
 
     /**
@@ -846,22 +846,26 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
                 .toList();
         if (items.isEmpty()) {
             String zero = currencyService.formatDisplay(BigDecimal.ZERO, currency);
-            return new StorefrontViews.WelcomeSimulationResponse(zero, zero, 0, zero, "", zero, "", zero, zero, 0, zero,
-                    0, false, "");
+            return new StorefrontViews.WelcomeSimulationResponse(zero, zero, 0, zero, "", zero, "", zero,
+                    SaleTaxView.of(saleTaxes.forBuyer(country), null), zero, 0, false, "");
         }
         CartMath.Simulation t = cartMath.simulate(country, items);
         int weightGrams = items.stream().mapToInt(i -> productRepository.findById(i.productId())
                 .map(pr -> ProductWeight.unitGrams(pr, null) * i.quantity()).orElse(0)).sum();
         return new StorefrontViews.WelcomeSimulationResponse(
                 currencyService.formatDisplay(t.subtotalDisplay(), currency),
-                inCurrency(t.customsHandlingCents(), currency), tariffLinesOf(t, country),
-                inCurrency(t.shippingBaseCents(), currency),
-                t.shippingSubsidyCents() > 0 ? inCurrency(t.shippingSubsidyCents(), currency) : "",
-                inCurrency(t.shippingNetCents(), currency),
-                t.customsSubsidyCents() > 0 ? inCurrency(t.customsSubsidyCents(), currency) : "",
-                inCurrency(t.customsNetCents(), currency), currencyService.formatDisplay(t.taxDisplay(), currency),
-                t.taxRateBps(), currencyService.formatDisplay(t.totalDisplay(), currency), weightGrams,
-                t.customsLimitReached(), customsValuation.valuate(country, 0, 0, List.of()).deMinimisLabel());
+                inCurrency(t.customsHandlingCents(), t.saleTax(), currency), tariffLinesOf(t, country),
+                inCurrency(t.shippingBaseCents(), t.saleTax(), currency),
+                t.shippingSubsidyCents() > 0 ? inCurrency(t.shippingSubsidyCents(), t.saleTax(), currency) : "",
+                inCurrency(t.shippingNetCents(), t.saleTax(), currency),
+                t.customsSubsidyCents() > 0 ? inCurrency(t.customsSubsidyCents(), t.saleTax(), currency) : "",
+                inCurrency(t.customsNetCents(), t.saleTax(), currency),
+                SaleTaxView.of(t.saleTax(),
+                        t.saleTax().onDelivery()
+                                ? currencyService.formatDisplay(t.estimatedTaxDisplay(), currency)
+                                : null),
+                currencyService.formatDisplay(t.totalDisplay(), currency), weightGrams, t.customsLimitReached(),
+                customsValuation.valuate(country, 0, 0, List.of()).deMinimisLabel());
     }
 
     /**
@@ -883,9 +887,10 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     }
 
     /** Un importe en céntimos de dólar, ya convertido y formateado en la divisa del visitante. */
-    private String inCurrency(int usdCents, String currency) {
+    private String inCurrency(int usdCents, SaleTax saleTax, String currency) {
         return currencyService.formatDisplay(
-                currencyService.usdToDisplay(BigDecimal.valueOf(Math.max(0, usdCents)).movePointLeft(2)), currency);
+                currencyService.usdToDisplay(BigDecimal.valueOf(saleTax.grossCents(Math.max(0, usdCents)), 2)),
+                currency);
     }
 
     /** Aplana el árbol de categorías (raíces + todas sus descendientes) en una lista plana. */

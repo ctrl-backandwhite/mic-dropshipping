@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.orders.api.dto.out;
 
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.SaleTaxView;
 import lombok.Builder;
 import lombok.Value;
 
@@ -44,6 +45,7 @@ public class MeOrderDetailDtoOut {
     // al pagar; enseñarlo dentro del envío en el pedido hacía dudar de lo cobrado, y en régimen DDP es
     // un concepto con nombre propio.
     BigDecimal customsDuty;
+    /** Impuesto que se sumó aparte. Cero si va dentro de los precios o se paga al recibir: ver {@link #saleTax}. */
     BigDecimal tax;
     BigDecimal total;
     // Descuento de referido del comprador (0 si no aplica). total ya lo resta.
@@ -56,7 +58,10 @@ public class MeOrderDetailDtoOut {
     String subtotalFormatted;
     String shippingFormatted;
     String customsDutyFormatted;
+    /** Vacío si no hay impuesto que sumar aparte. */
     String taxFormatted;
+    /** Dentro de los precios, al recibir (con su importe estimado, fuera del total) o ninguno. */
+    SaleTaxView saleTax;
     String totalFormatted;
     String discountFormatted;
     /** El descuento por la compra formateado; "" si no hay. */

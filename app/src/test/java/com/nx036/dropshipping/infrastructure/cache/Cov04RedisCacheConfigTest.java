@@ -117,7 +117,7 @@ class Cov04RedisCacheConfigTest {
     @Test
     void keysArePrefixedSoTheyDoNotClashWithAnotherAppInTheSameRedis() {
         assertThat(config(CACHE_PRODUCT_LIST).getKeyPrefixFor(CACHE_PRODUCT_LIST))
-                .isEqualTo("nx036:cache:product-list:");
+                .isEqualTo("nx036:cache:v2:product-list:");
     }
 
     @Test

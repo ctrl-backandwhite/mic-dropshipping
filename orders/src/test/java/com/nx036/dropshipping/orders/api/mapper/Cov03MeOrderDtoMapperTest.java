@@ -117,7 +117,7 @@ class Cov03MeOrderDtoMapperTest {
         // 9,99 x 0,925 = 9,24075 por línea; la suma sin redondear intermedio es 18,4815 -> 18,48
         assertThat(d.getSubtotal()).isEqualByComparingTo("18.48");
         assertThat(d.getItems()).hasSize(2);
-        assertThat(d.getItems().get(0).getUnitPrice()).isEqualByComparingTo("9.24075");
+        assertThat(d.getItems().get(0).getUnitPrice()).isEqualByComparingTo("9.24");
     }
 
     @Test

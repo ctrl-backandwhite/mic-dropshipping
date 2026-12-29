@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.customs.api.controller;
 
+import com.nx036.dropshipping.catalog.application.port.PriceInvalidation;
 import com.nx036.dropshipping.customs.application.service.CountryTaxService;
 import com.nx036.dropshipping.customs.infrastructure.persistence.entity.CountryTaxRateEntity;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,7 +23,7 @@ import java.util.List;
 
 /**
  * Admin de impuestos por país. Configura la tasa (IVA/sales tax) que se aplica al crear pedidos con destino
- * en ese país; el impuesto se incluye en el total, el cobro y la factura.
+ * en ese país; donde liquidamos el impuesto va dentro de los precios, y donde no, se avisa de que se paga al recibir.
  */
 @Tag(name = "Admin · Country tax")
 @RestController
@@ -31,6 +32,7 @@ import java.util.List;
 public class AdminCountryTaxController {
 
     private final CountryTaxService countryTaxService;
+    private final PriceInvalidation invalidation;
 
     /** Vista de salida (la tasa en % además de bps para la UI). */
     public record CountryTaxDtoOut(String countryCode, String label, int rateBps, double ratePercent, boolean active) {
@@ -53,14 +55,17 @@ public class AdminCountryTaxController {
     @PutMapping("/{country}")
     public ResponseEntity<CountryTaxDtoOut> upsert(@PathVariable String country,
             @Valid @RequestBody UpsertTaxDtoIn req) {
-        return ResponseEntity
-                .ok(CountryTaxDtoOut.from(countryTaxService.upsert(country, req.label(), req.rateBps(), req.active())));
+        CountryTaxRateEntity stored = countryTaxService.upsert(country, req.label(), req.rateBps(), req.active());
+        // El IVA va dentro de los precios: cambiarlo los cambia todos, y cada réplica guarda los suyos.
+        invalidation.invalidateEverywhere();
+        return ResponseEntity.ok(CountryTaxDtoOut.from(stored));
     }
 
     @Operation(summary = "Delete a country tax rate")
     @DeleteMapping("/{country}")
     public ResponseEntity<Void> delete(@PathVariable String country) {
         countryTaxService.delete(country);
+        invalidation.invalidateEverywhere();
         return ResponseEntity.noContent().build();
     }
 }

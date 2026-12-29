@@ -178,9 +178,9 @@ class ShippingQuoteOptionsControllerTest {
         when(checkoutPreview.compute(anyString(), nullable(String.class), any(), nullable(java.util.UUID.class),
                 nullable(String.class), nullable(String.class), nullable(String.class)))
                 .thenReturn(new CheckoutPreviewService.Preview(quote, 1000, 0, 785 - spent, 375, 2100,
-                        new BigDecimal("10.00"), BigDecimal.ZERO, BigDecimal.valueOf(785 - spent, 2),
-                        new BigDecimal("3.75"), new BigDecimal("21.60"), totals, null, null, null, List.of(),
-                        OPTIONS.getFirst(), bag));
+                        new BigDecimal("10.00"), BigDecimal.ZERO,
+                        BigDecimal.valueOf(totals.saleTax().grossCents(785 - spent), 2), new BigDecimal("3.75"),
+                        new BigDecimal("21.60"), totals, null, null, null, List.of(), OPTIONS.getFirst(), bag));
     }
 
     @Test
@@ -197,7 +197,7 @@ class ShippingQuoteOptionsControllerTest {
         assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::netAmountUsdCents)
                 .containsExactly(458, 494);
         assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::netAmountFormatted)
-                .containsExactly("4.58 €", "4.94 €");
+                .containsExactly("5.54 €", "5.98 €");
         // El bruto sigue viajando: la app móvil y los socios lo leen.
         assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::amountUsdCents)
                 .containsExactly(785, 821);
@@ -236,7 +236,7 @@ class ShippingQuoteOptionsControllerTest {
         assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::netAmountUsdCents)
                 .containsExactly(785, 821);
         assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::netAmountFormatted)
-                .containsExactly("7.85 €", "8.21 €");
+                .containsExactly("9.50 €", "9.93 €");
     }
 
     @Test
@@ -265,13 +265,25 @@ class ShippingQuoteOptionsControllerTest {
     }
 
     @Test
+    @DisplayName("con el IVA dentro no se manda impuesto que sumar: la app publicada pintaría una línea de más")
+    void includedTaxIsNotPublishedAsAnAmount() {
+        ShippingQuoteController.QuoteResponse res = quote(null);
+
+        assertThat(res.saleTax().mode()).isEqualTo("INCLUDED");
+        assertThat(res.saleTax().rateBps()).isZero();
+        assertThat(res.saleTax().amountFormatted()).isNull();
+        assertThat(res.taxRateBps()).isZero();
+        assertThat(res.taxFormatted()).isEmpty();
+    }
+
+    @Test
     @DisplayName("cada opción viaja con su precio ya formateado y su plazo, sin el nombre del canal")
     void optionsArePublishedFormatted() {
         ShippingQuoteController.QuoteResponse res = quote(null);
 
         assertThat(res.options()).hasSize(2);
         assertThat(res.options().getFirst().code()).isEqualTo("FZZXR");
-        assertThat(res.options().getFirst().amountFormatted()).isEqualTo("7.85 €");
+        assertThat(res.options().getFirst().amountFormatted()).isEqualTo("9.50 €");
         assertThat(res.options().getFirst().etaMinDays()).isEqualTo(5);
         assertThat(res.options().getFirst().etaMaxDays()).isEqualTo(8);
     }

@@ -330,7 +330,8 @@ de pedido (`subtotal / shipping / tax / total`) **no** desglosa la aduana como l
 **Base del impuesto (`tax`), en destinos DDP:** `(subtotal − descuento) + porte cobrado + arancel cobrado`. Desde el
 9-dic-2026 el arancel y la tasa **sí** entran en la base: cuando se le cobran al comprador en la venta son
 contraprestación (anexo de la Comisión a las notas explicativas del IVA, 6-oct-2026). Lo que cubren las bolsas de
-subvención no lo paga el comprador y no grava. En DDU `tax` es 0. Detalle y fuentes:
+subvención no lo paga el comprador y no grava. En DDU `tax` es 0. En esta API de socios los importes
+siguen **sin** IVA y `tax` va aparte; el IVA dentro del precio (28-dic-2026) es solo del escaparate (§5.5). Detalle y fuentes:
 `docs/aduana/BASE-IVA-UE-2026-12-09.md` en el repositorio principal.
 
 **Errores relevantes:**
@@ -396,6 +397,18 @@ precio que enseña el checkout web, tanto en la tarjeta de la opción como en la
 siguen siendo el precio íntegro, y los campos `shippingSubsidy*`/`customsSubsidy*` siguen viajando, pero el
 checkout web ya no los pinta: enseña un solo importe por concepto (`shippingNetFormatted`,
 `customsNetFormatted`).
+
+**IVA dentro de los importes (28-dic-2026).** `saleTax` dice qué pasa con el impuesto, en la cotización, en el detalle del
+producto (`GET /api/catalog/products/{slug}`) y en el pedido (`GET /api/me/orders/{id}`):
+
+| `saleTax.mode` | Qué significa | Qué enseñar |
+|---|---|---|
+| `INCLUDED` | Todos los `*Formatted` llevan el IVA dentro y suman el total | «IVA incluido», sin línea. `taxFormatted` llega vacío y `taxRateBps`, a 0 |
+| `ON_DELIVERY` | El total NO lleva IVA. `rateBps` es el tipo y `amountFormatted`, la estimación | La estimación, fuera del total |
+| `NONE` | No hay impuesto, o es un pedido anterior al cambio | `taxFormatted`, si llega |
+
+Los campos en céntimos de dólar (`subtotalUsdCents`, `amountUsdCents`, `customsHandlingUsdCents`, `discountCents`…) van siempre
+**sin** IVA, salvo `totalUsdCents`, que es lo que se cobra.
 
 Campos nuevos de la respuesta: **`selectedShippingCarrier`** (transportista de la opción con la que se calculó el
 desglose) y **`shippingBlockedReason`** (`PRODUCTO_SIN_PARTIDA` o `SIN_CANAL_ADMISIBLE` cuando `supported` es

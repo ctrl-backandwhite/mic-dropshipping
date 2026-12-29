@@ -9,6 +9,7 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.Prod
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
+import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserAddressEntity;
 import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
@@ -202,9 +203,10 @@ class CheckoutInvariantsTest {
         when(referralProgram.referralDiscountCents(any(), anyLong())).thenReturn(0L);
         CheckoutTotalsService.CheckoutTotals totals = mock(CheckoutTotalsService.CheckoutTotals.class);
         when(totals.blocked()).thenReturn(false);
-        when(totals.shippingCents()).thenReturn(0);
+        // 40,00 $ de producto; lo que falte hasta el total es envío.
+        when(totals.shippingCents()).thenReturn(Math.max(0, totalCents - 4000));
         when(totals.taxCents()).thenReturn(0);
-        when(totals.totalCents(anyInt())).thenReturn(totalCents);
+        when(totals.saleTax()).thenReturn(SaleTax.NONE);
         when(checkoutTotalsService.computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
                 any(), any(), any()))
                 .thenAnswer(inv -> new CheckoutTotalsService.WithLimit(totals, inv.getArgument(4), null, 1));

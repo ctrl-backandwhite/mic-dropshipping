@@ -13,6 +13,8 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductV
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductVariantRepository;
 import com.nx036.dropshipping.common.application.service.Texts;
+import com.nx036.dropshipping.common.domain.enums.SaleTaxMode;
+import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.common.infrastructure.integration.storage.ObjectStorageService;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.customs.application.service.CountryTaxService;
@@ -235,6 +237,15 @@ public class InvoiceService {
         m.put("purchaseDiscount", fmt(purchaseDisp, cur));
         m.put("labelPurchaseDiscount", InvoiceLabel.PURCHASE_DISCOUNT.of(lang));
         m.put("tax", fmt(taxDisp, cur));
+        // Tres casos y solo uno a la vez: el IVA va dentro (solo se dice), se paga al recibir (estimado, fuera del
+        // total) o se sumó aparte, que es como se facturaron los pedidos anteriores.
+        boolean separateTax = amounts.saleTax().mode() == SaleTaxMode.NONE;
+        m.put("hasTaxLine", separateTax);
+        m.put("taxIncludedNote", amounts.saleTax().included() ? InvoiceLabel.TAX_INCLUDED.of(lang) : null);
+        m.put("taxOnDelivery", amounts.saleTax().onDelivery() ? fmt(amounts.estimatedTax(), cur) : null);
+        m.put("labelTaxOnDelivery", InvoiceLabel.TAX_ON_DELIVERY.of(lang)
+                .formatted(BigDecimal.valueOf(amounts.saleTax().rateBps(), 2).stripTrailingZeros().toPlainString()));
+        m.put("taxOnDeliveryNote", InvoiceLabel.TAX_ON_DELIVERY_NOTE.of(lang));
         // Solo se pinta si el pedido llevaba arancel. Los anteriores a la v132 lo tienen a cero porque no
         // se guardaba: su factura sigue mostrando el envío completo, que es lo que se les cobró.
         m.put("customsDuty", amounts.customsDuty().signum() > 0 ? fmt(amounts.customsDuty(), cur) : null);
@@ -262,7 +273,8 @@ public class InvoiceService {
      * @param purchaseDiscount la parte que es «descuento por tu compra» (v211); cero en pedidos anteriores
      */
     public record InvoiceAmounts(BigDecimal subtotal, BigDecimal shipping, BigDecimal tax, BigDecimal discount,
-            BigDecimal total, int vatRate, BigDecimal customsDuty, BigDecimal purchaseDiscount) {
+            BigDecimal total, int vatRate, BigDecimal customsDuty, BigDecimal purchaseDiscount, SaleTax saleTax,
+            BigDecimal estimatedTax) {
     }
 
     /**
@@ -283,34 +295,24 @@ public class InvoiceService {
      */
     private InvoiceAmounts computeAmounts(Order o, String cur, String locale, List<Map<String, Object>> items,
             Map<String, String> inlineImages, boolean embedImages) {
-        BigDecimal subtotal = BigDecimal.ZERO;
+        // La cuenta la hace OrderAmounts, la misma del checkout y del detalle del pedido: aquí solo se pinta.
+        OrderAmounts.Breakdown order = orderAmounts.of(o, cur);
+        SaleTax saleTax = order.saleTax();
+        BigDecimal subtotal = order.subtotal();
+        BigDecimal shipping = order.shipping().add(order.customsDuty());
+        BigDecimal customsDuty = order.customsDuty();
+        BigDecimal tax = order.tax();
+        BigDecimal discount = order.discount();
+        BigDecimal purchaseDiscount = order.purchaseDiscount();
+        BigDecimal estimatedTax = order.estimatedTax();
+        BigDecimal total = order.total();
         List<OrderItem> lines = o.getItems() != null ? o.getItems() : List.of();
         List<BigDecimal> unitAmounts = new ArrayList<>();
         List<BigDecimal> amounts = new ArrayList<>();
         for (OrderItem it : lines) {
-            // El importe de la línea lo calcula OrderAmounts —multiplica en dólares y convierte al
-            // final—, que es la misma cuenta con la que se cobró. Multiplicar aquí el unitario ya
-            // convertido daba una factura por encima del cargo real (hasta un 1,45 %), y una factura
-            // que no dice lo que se cobró no vale como documento.
-            BigDecimal lineTotal = orderAmounts.lineSubtotal(it.getUnitPriceCents(), it.getQuantity(), cur);
-            unitAmounts.add(conv(it.getUnitPriceCents(), cur));
-            amounts.add(lineTotal);
-            subtotal = subtotal.add(lineTotal);
+            unitAmounts.add(orderAmounts.shown(it.getUnitPriceCents(), saleTax, cur));
+            amounts.add(orderAmounts.lineSubtotal(it, saleTax, cur));
         }
-        BigDecimal shipping = conv(o.getShippingCents(), cur);
-        // El arancel va DENTRO de `shipping`: se convierte aquí para poder enseñarlo desglosado, no para
-        // sumarlo otra vez.
-        // El arancel COBRADO, no el íntegro: con la subvención cubriéndolo, el íntegro dejaba el envío en negativo.
-        BigDecimal customsDuty = conv(OrderAmounts.chargedDutyCents(o), cur);
-        BigDecimal tax = conv(o.getTaxCents(), cur);
-        BigDecimal discount = conv(o.getDiscountCents(), cur);
-        int purchaseCents = o.getPurchaseDiscountCents() == null
-                ? 0
-                : Math.min(o.getPurchaseDiscountCents(), o.getDiscountCents());
-        BigDecimal purchaseDiscount = conv(purchaseCents, cur);
-        // Total = subtotal − DESCUENTO de referido + envío + IVA. total_cents del pedido ya resta el
-        // descuento, así que esto coincide con lo cobrado.
-        BigDecimal total = subtotal.subtract(discount).add(shipping).add(tax);
 
         BigDecimal settled = settlementTotal(o.getId(), cur);
         if (settled != null && total.signum() > 0) {
@@ -333,6 +335,12 @@ public class InvoiceService {
             customsDuty = customsDuty.multiply(factor).setScale(2, RoundingMode.HALF_UP);
             total = settled.setScale(2, RoundingMode.HALF_UP);
             tax = total.subtract(subtotal).add(discount).subtract(shipping);
+            estimatedTax = estimatedTax.multiply(factor).setScale(2, RoundingMode.HALF_UP);
+            if (order.tax().signum() == 0) {
+                // Sin impuesto aparte no hay línea que absorba el céntimo del redondeo: lo absorbe el subtotal.
+                subtotal = subtotal.add(tax);
+                tax = BigDecimal.ZERO;
+            }
         }
         // El tipo que se IMPRIME es el del país del envío, el mismo con el que se cobró (CountryTaxService).
         //
@@ -354,7 +362,7 @@ public class InvoiceService {
                     "image", lineImage(it, embedImages, i, inlineImages)));
         }
         return new InvoiceAmounts(subtotal, shipping.subtract(customsDuty), tax, discount, total, vatRate, customsDuty,
-                purchaseDiscount);
+                purchaseDiscount, saleTax, estimatedTax);
     }
 
     /** El tipo de IVA impreso, en porcentaje entero: el del país; sin país, el que sale de los importes. */
@@ -622,6 +630,7 @@ public class InvoiceService {
         m.put("subtotal", fmt(subtotal, cur));
         m.put("shipping", fmt(BigDecimal.ZERO, cur));
         m.put("tax", fmt(tax, cur));
+        m.put("hasTaxLine", true);
         m.put("total", fmt(total, cur));
 
         putIssuerBlock(m, locale, lang);
@@ -749,16 +758,6 @@ public class InvoiceService {
         }
         legal.append(!legal.isEmpty() ? " · " : "").append(documentNumber);
         return legal.toString();
-    }
-
-    /** Convierte céntimos USD canónicos a {@code currency} (2 decimales hacia arriba). */
-    private BigDecimal conv(int usdCents, String currency) {
-        BigDecimal usd = BigDecimal.valueOf(usdCents).movePointLeft(2);
-        // HALF_UP también en USD (antes UP): el catálogo, el carrito, el pedido y el cobro usan HALF_UP,
-        // así que la factura debe usar el MISMO redondeo o mostraría 1 céntimo de más por línea en USD.
-        return "USD".equalsIgnoreCase(currency)
-                ? usd.setScale(2, RoundingMode.HALF_UP)
-                : currencyRateService.usdTo(usd, currency);
     }
 
     /** Formatea un importe ya convertido con el símbolo de la moneda. */

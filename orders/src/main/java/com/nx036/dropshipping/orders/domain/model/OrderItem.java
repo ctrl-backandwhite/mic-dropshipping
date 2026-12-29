@@ -6,6 +6,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.With;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -33,6 +35,12 @@ public class OrderItem {
     private long costCnyCents;
     private int quantity;
     private int lineTotalCents;
+    /**
+     * Las cantidades con las que se cobró cada línea cuando se enseñan juntas varias del mismo producto. Cada una se
+     * redondeó por su lado, así que el importe se suma por partes y no se recalcula con la cantidad total.
+     */
+    @Builder.Default
+    private List<Integer> mergedQuantities = new ArrayList<>();
 
     // Read-only resolved fields (filled by the repository adapter from the managed
     // product/variant relations) so the api mappers can build line details without
@@ -79,4 +87,9 @@ public class OrderItem {
      * del producto, como siempre.
      */
     private String declaredDescriptionZh;
+
+    /** Las partes de la línea que se redondean por separado; una sola si no se ha juntado con otra. */
+    public List<Integer> quantityParts() {
+        return mergedQuantities == null || mergedQuantities.isEmpty() ? List.of(quantity) : mergedQuantities;
+    }
 }

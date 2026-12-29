@@ -165,6 +165,60 @@ class InvoiceAmountsTest {
         assertThat(subtotal.add(shipping).add(tax)).isEqualByComparingTo(total);
     }
 
+    /** El mismo pedido con el IVA de España dentro, como se guarda desde el 28-dic-2026. */
+    private Order orderWithTaxIncluded() {
+        Order o = order(0);
+        o.setPricesIncludeTax(true);
+        o.setTaxRateBps(2100);
+        o.setTaxCents(1890);
+        return o;
+    }
+
+    @Test
+    void withTaxIncludedTheInvoiceSaysSoAndAddsNothing() {
+        Map<String, Object> m = modelOf(orderWithTaxIncluded(), "EUR");
+
+        // 80,00 y 10,00 con su 21 % dentro. El IVA no vuelve a sumarse.
+        assertThat(m.get("subtotal")).hasToString("96.80");
+        assertThat(m.get("shipping")).hasToString("12.10");
+        assertThat(m.get("total")).hasToString("108.90");
+        assertThat(lines(m).get(0).get("unit")).hasToString("48.40");
+        assertThat(m).containsEntry("hasTaxLine", false).containsEntry("taxIncludedNote", "IVA incluido")
+                .containsEntry("taxOnDelivery", null);
+    }
+
+    @Test
+    void aPaidInvoiceWithTaxIncludedStillAddsUp() {
+        settledAt("100.00", "EUR");
+
+        Map<String, Object> m = modelOf(orderWithTaxIncluded(), "EUR");
+
+        assertThat(new BigDecimal(m.get("subtotal").toString()).add(new BigDecimal(m.get("shipping").toString())))
+                .isEqualByComparingTo("100.00");
+        assertThat(m).containsEntry("hasTaxLine", false);
+    }
+
+    @Test
+    void taxPaidOnDeliveryIsEstimatedOutsideTheTotal() {
+        Order o = order(0);
+        o.setTaxCents(0);
+        o.setPricesIncludeTax(false);
+        o.setTaxRateBps(1900);
+
+        Map<String, Object> m = modelOf(o, "COP");
+
+        assertThat(m.get("total")).hasToString("90.00");
+        assertThat(m.get("taxOnDelivery")).hasToString("17.10");
+        assertThat(m.get("labelTaxOnDelivery").toString()).contains("19");
+        assertThat(m).containsEntry("hasTaxLine", false).containsEntry("taxIncludedNote", null);
+    }
+
+    @Test
+    void anOlderOrderKeepsItsTaxLine() {
+        assertThat(modelOf(order(0), "EUR")).containsEntry("hasTaxLine", true).containsEntry("taxIncludedNote", null)
+                .containsEntry("taxOnDelivery", null);
+    }
+
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> lines(Map<String, Object> m) {
         return (List<Map<String, Object>>) m.get("items");

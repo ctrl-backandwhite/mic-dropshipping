@@ -4,8 +4,10 @@ import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductPriceTierEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
+import com.nx036.dropshipping.customs.application.service.SaleTaxService;
 import com.nx036.dropshipping.customs.application.service.WarehouseServiceSettingService;
 import com.nx036.dropshipping.pricing.application.service.MarginService;
 import com.nx036.dropshipping.pricing.application.service.MarginService.PriceWithMargin;
@@ -69,6 +71,10 @@ class PriceTierMatchesChargedPriceTest {
     @Mock
     private WarehouseServiceSettingService warehouseService;
 
+    /** Sin IVA: se mide la fórmula del tramo, no el impuesto. */
+    @Mock
+    private SaleTaxService saleTaxes;
+
     @InjectMocks
     private PricingService pricingService;
 
@@ -87,6 +93,7 @@ class PriceTierMatchesChargedPriceTest {
 
     @BeforeEach
     void setUp() {
+        when(saleTaxes.forBuyer(any())).thenReturn(SaleTax.NONE);
         // El motor de promociones devuelve el precio intacto: aquí no se miden rebajas.
         when(promotionService.applyAutomatic(any(), any(), any())).thenAnswer(inv -> {
             java.math.BigDecimal price = inv.getArgument(1);

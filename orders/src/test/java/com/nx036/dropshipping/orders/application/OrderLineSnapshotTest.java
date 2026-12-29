@@ -10,6 +10,7 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.Prod
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductVariantRepository;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
+import com.nx036.dropshipping.common.domain.model.SaleTax;
 import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserAddressRepository;
 import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.messaging.application.notifications.NotificationsPublisher;
@@ -182,7 +183,7 @@ class OrderLineSnapshotTest {
         when(totals.blocked()).thenReturn(false);
         when(totals.shippingCents()).thenReturn(0);
         when(totals.taxCents()).thenReturn(0);
-        when(totals.totalCents(anyInt())).thenAnswer(i -> i.getArgument(0));
+        when(totals.saleTax()).thenReturn(SaleTax.NONE);
         when(checkoutTotalsService.computeWithCap(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
                 any(), any(), any()))
                 .thenAnswer(inv -> new CheckoutTotalsService.WithLimit(totals, inv.getArgument(4), null, 1));
