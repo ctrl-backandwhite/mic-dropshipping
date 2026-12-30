@@ -1,7 +1,9 @@
 package com.nx036.dropshipping.fulfillment.application.service;
 
+import com.nx036.dropshipping.common.domain.enums.ShipmentPhase;
 import com.nx036.dropshipping.fulfillment.application.service.BuyerTimeline.Milestone;
 import com.nx036.dropshipping.fulfillment.application.service.FulfillmentService.TrackingEventView;
+import com.nx036.dropshipping.fulfillment.domain.enums.ShipmentPhaseLabel;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -11,6 +13,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -110,5 +113,24 @@ class BuyerTimelineTest {
                     .doesNotContainPattern("(?i)paquete|parcel|package|pacote|包裹|colis|paket|pacco|pakket|\\d");
             assertThat(step.location()).isNull();
         });
+    }
+
+    /** La web y la app juntan dos pasos del mismo estado si el texto de uno está dentro del otro, por palabras. */
+    @ParameterizedTest
+    @ValueSource(strings = {"es", "en", "pt", "zh", "fr", "de", "it", "nl"})
+    @DisplayName("la llegada parcial no contiene el nombre de ninguna fase: la web y la app la descartarían")
+    void partArrivalDoesNotContainAnyPhaseName(String lang) {
+        String partial = words(ShipmentPhaseLabel.PARTLY_DELIVERED.forLanguage(lang));
+
+        assertThat(ShipmentPhaseLabel.values()).allSatisfy(
+                label -> assertThat(partial).doesNotContain(words(ShipmentPhaseLabel.de(phaseOf(label), lang))));
+    }
+
+    private static ShipmentPhase phaseOf(ShipmentPhaseLabel label) {
+        return ShipmentPhase.valueOf(label.name());
+    }
+
+    private static String words(String text) {
+        return " " + text.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").strip() + " ";
     }
 }

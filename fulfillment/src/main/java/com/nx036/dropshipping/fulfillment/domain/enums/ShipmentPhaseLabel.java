@@ -32,9 +32,9 @@ public enum ShipmentPhaseLabel {
             "Part of your order has arrived; the rest is on its way",
             "Já chegou parte da sua encomenda; o resto está a caminho", "部分商品已送达，其余商品仍在途中",
             "Une partie de votre commande est arrivée ; le reste est en route",
-            "Ein Teil deiner Bestellung ist angekommen; der Rest ist unterwegs",
+            "Ein Teil deiner Bestellung ist angekommen; der Rest folgt noch",
             "È arrivata una parte del tuo ordine; il resto è in viaggio",
-            "Een deel van je bestelling is aangekomen; de rest is onderweg");
+            "Een deel van je bestelling is aangekomen; de rest volgt nog");
 
     private final Translations text;
 
