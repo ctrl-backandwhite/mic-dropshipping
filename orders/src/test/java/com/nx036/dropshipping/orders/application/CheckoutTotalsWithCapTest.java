@@ -290,6 +290,20 @@ class CheckoutTotalsWithCapTest {
         assertThat(r.option().amountUsdCents()).isEqualTo(FREIGHT_PER_PARCEL);
     }
 
+    /** Los artículos caros quedan detrás de las unidades que se reparten: nadie comprobaría su bulto contra el tope. */
+    @Test
+    void expensiveArticlesBehindTheUnitsThatAreSplitDoNotSkipTheCap() {
+        List<CustomsDutyLinesService.Line> lines = List.of(new CustomsDutyLinesService.Line(UUID.randomUUID(), "610910",
+                "Sticker", "CN", 10_000, 0, 1, 0, 0, 0, false, null), line("610910", "Cotton shirt", 14_000),
+                line("640520", "EVA slippers", 14_000));
+
+        org.assertj.core.api.Assertions
+                .assertThatThrownBy(() -> service.computeWithCap("ES", null, 28_000, 0, option(FREIGHT_PER_PARCEL),
+                        FREIGHT_PER_PARCEL, List.of(new ParcelSpec(1999, 0, 0, 0, false)), lines,
+                        CheckoutTotalsService.Subsidy.NONE, null, parcels -> quoteOf(parcels)))
+                .hasFieldOrPropertyWithValue("text", ErrorCode.SHIPPING_NOT_AVAILABLE);
+    }
+
     @Test
     void oneArticleThatReachesTheCapWithItsFreightIsNotSoldWhereTheOrderIsSplit() {
         List<CustomsDutyLinesService.Line> lines = List.of(line("610910", "Coat", 14_500));

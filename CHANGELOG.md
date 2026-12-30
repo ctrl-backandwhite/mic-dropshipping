@@ -16,6 +16,7 @@ git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 - **Arancel sin céntimos sueltos:** lo que los precios ya llevan se resta en euros y se convierte una vez. Salía 5,01 €, 3,99 € o 0,01 €.
 - La cotización trae `parcelCount` y `customsBlockedByItem`. Migración v224: `customer_order.max_parcel_value_cents` y la política de los
   27 países de la UE.
+- Con más de 10.000 unidades a un destino con tope por paquete solo se vende si el pedido entero, con envío y arancel, queda por debajo.
 
 ## [0.1.0-alpha.34] — 2026-12-29
 

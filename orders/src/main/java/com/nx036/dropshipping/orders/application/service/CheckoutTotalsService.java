@@ -559,6 +559,12 @@ public class CheckoutTotalsService {
             }
             int base = option != null ? option.amountUsdCents() : shippingBaseCents;
             totals = compute(country, region, discountedSubtotalCents, base, parcels, subsidy, shipment);
+            if (cap > 0 && !CustomsDutyLinesService.allUnitsAreSplit(lines)
+                    && (long) discountedSubtotalCents + totals.shippingNetCents() + totals.customsNetCents() >= cap) {
+                // FALLA CERRADO: las unidades que no se reparten no se han comprobado contra el tope. Solo pasa el pedido que
+                // entero, con su porte y su arancel, ya queda por debajo.
+                throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE);
+            }
             int neededLimit = maxValue;
             if (captured.allocation != null) {
                 neededLimit = SplitByDeclaredCap
