@@ -264,7 +264,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
         UUID sneakers = product("640399", "NONE", 1_200, 40.00, 0, "Leather boots"); // 640399: calzado, línea general
         UUID address = address("ES", "Madrid", "28013", "M");
 
-        Order p = purchase("ES", address, "THPHR", item(sneakers, 2));
+        Order p = purchase("ES", address, "THPHR", variantItem(sneakers, 1_200, 40.00, 2));
 
         assertThat(p.chargedParcels(THPHR_CENTS)).as("porte cobrado = 2 x 6,00 $").isEqualTo(2);
         assertThat(p.actualDuty).as("5,34 $ por partida y bulto: 1 partida x 2 bultos").isEqualTo(1_067);
@@ -474,16 +474,30 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
      *  El recorrido: compra por HTTP, pedido PAGADO, envío al proveedor y emisión
      * ================================================================================== */
 
-    private record Line(UUID product, int quantity) {
+    private record Line(UUID product, UUID variant, int quantity) {
     }
 
     private static Line item(UUID product, int quantity) {
-        return new Line(product, quantity);
+        return new Line(product, null, quantity);
+    }
+
+    /** Lo que compra casi todo el mundo: una variante, con su propio peso. */
+    private Line variantItem(UUID product, int grams, double price, int quantity) {
+        UUID variant = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO product_variant (id, product_id, external_id, sku, title, price, stock, weight_grams,"
+                        + " active, created_at, updated_at) VALUES (?, ?, ?, ?, 'Talla 42', ?::numeric, 100, ?, true,"
+                        + " now(), now())",
+                variant, product, "var-" + variant, "SKU-" + variant,
+                String.format(java.util.Locale.ROOT, "%.4f", price), grams);
+        return new Line(product, variant, quantity);
     }
 
     private Order purchase(String country, UUID address, String channel, Line... lines) {
         String items = "[" + java.util.Arrays.stream(lines)
-                .map(l -> "{\"productId\":\"" + l.product() + "\",\"quantity\":" + l.quantity() + "}")
+                .map(l -> "{\"productId\":\"" + l.product() + "\""
+                        + (l.variant() == null ? "" : ",\"variantId\":\"" + l.variant() + "\"") + ",\"quantity\":"
+                        + l.quantity() + "}")
                 .collect(java.util.stream.Collectors.joining(",")) + "]";
         // La vista previa y el cobro tienen que coincidir antes de emitir nada.
         JsonNode previousOne = body(client.post().uri(QUOTE).header(HttpHeaders.AUTHORIZATION, bearer(token))

@@ -112,7 +112,12 @@ public class AdminOrderChannelService {
         return List.copyOf(out);
     }
 
-    /** Por qué el pedido sale en varios envíos; vacío si va en uno o no se puede saber. */
+    /**
+     * Por qué el pedido sale en varios envíos; vacío si va en uno o no se puede saber.
+     *
+     * <p>Con transacción: el reparto lee el peso de cada variante, que se carga al pedirlo.
+     */
+    @Transactional(readOnly = true)
     public Optional<SplitReason> splitReasonOf(Order order) {
         boolean plans = order.getShippingCarrier() != null
                 && planner.name().equalsIgnoreCase(order.getShippingCarrier().trim());

@@ -15,6 +15,8 @@ git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 - **El panel recibe cada envío por separado desde que se paga**, antes de emitir la guía: contenido, peso, línea y motivo de la división.
   El previsto sale del mismo reparto con el que se emite. Buscar `NX-…-2` encuentra el pedido.
 - **Buscar un pedido por su número en el panel lo encuentra.** Devolvía todos los pedidos, porque le bastaba con que coincidiera el «NX».
+- **La ficha del pedido en el panel dice por qué se divide** también cuando se compra una variante. Salía vacío: el peso de la variante se
+  leía fuera de la transacción y el error solo quedaba en el registro.
 - El motivo `BUYER_CHOICE` pasa a `BATTERY`: el comprador ya no elige dividir; se divide porque la mercancía no puede viajar junta.
 
 ## [0.1.0-alpha.36] — 2026-12-30
