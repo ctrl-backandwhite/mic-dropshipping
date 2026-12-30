@@ -12,7 +12,7 @@ Decisión del titular: un pedido sale en el menor número posible de paquetes de
 
 1. **Peso real:** hasta 2.000 g por paquete (`carrier_channel_limit.max_weight_grams`).
 2. **Volumen:** la suma del de cada artículo, con `ParcelBox`. La base es la del artículo mayor; si el alto pasa de 35 cm, la base crece solo
-   lo necesario, hasta 60 × 40 cm. Se tarifa el mayor entre el peso real y el volumétrico.
+   lo necesario, hasta 60 × 40 cm. Si el alto lo impone un solo artículo, el lado largo encoge (la prenda se dobla). Se tarifa el mayor entre el peso real y el volumétrico.
 3. **Peso facturable máximo por destino:** `carrier_shipping_zone.max_billable_grams`. Con 2.000 (el valor inicial) también parte el volumen;
    con más, el volumen solo se cobra. Si hay varias zonas habilitadas para un país, cuenta la menor. Solo se sube cuando `carrier_rate`
    tiene tarifa hasta ese peso en todas las líneas que cotizan ese país: sin tarifa, el destino se quedaría sin envío.

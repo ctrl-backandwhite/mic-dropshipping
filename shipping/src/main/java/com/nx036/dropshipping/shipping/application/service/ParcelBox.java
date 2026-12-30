@@ -37,34 +37,48 @@ final class ParcelBox {
     }
 
     int lengthMm() {
-        if (!tooTall()) {
-            return longestMm;
-        }
-        return grown(longestMm, widthMm(), MAX_LENGTH_MM);
+        return sides().length;
     }
 
     int widthMm() {
-        return tooTall() ? grown(widestMm, longestMm, MAX_WIDTH_MM) : widestMm;
+        return sides().width;
     }
 
     int heightMm() {
-        return volumeMm3 == 0 ? 0 : heightOver(lengthMm(), widthMm());
+        return sides().height;
     }
 
     /** El peso volumétrico en gramos con ese divisor (mm³ por gramo); 0 si no se aplica. */
     long volumetricGrams(int divisor) {
-        return divisor <= 0 ? 0 : Math.ceilDiv((long) lengthMm() * widthMm() * heightMm(), divisor);
-    }
-
-    /** Sobre la base del artículo mayor quedaría más alto de lo admitido: hay que ensanchar la base. */
-    private boolean tooTall() {
-        return volumeMm3 > 0 && tallestMm <= MAX_HEIGHT_MM && heightOver(longestMm, widestMm) > MAX_HEIGHT_MM;
+        return divisor <= 0 ? 0 : Math.ceilDiv(sides().volumeMm3(), divisor);
     }
 
     /**
-     * Ese lado, crecido SOLO lo que hace falta para no pasar de la altura máxima. Crecer más de la cuenta inventa aire:
-     * cinco relojes de 60 g sobre la base máxima contaban como 2.400 g.
+     * Las medidas cuyo volumen es la suma de los artículos. Se parte de la base del mayor y se corrige lo que inventa aire:
+     * si queda más alto de lo admitido, la base crece lo justo; si el alto lo manda un artículo suelto (una prenda plana y
+     * la caja de un reloj), el lado largo encoge, porque la prenda se dobla.
      */
+    private Sides sides() {
+        if (volumeMm3 == 0) {
+            return new Sides(longestMm, widestMm, 0);
+        }
+        int length = longestMm;
+        int width = widestMm;
+        if (tallestMm <= MAX_HEIGHT_MM && heightOver(length, width) > MAX_HEIGHT_MM) {
+            width = grown(width, length, MAX_WIDTH_MM);
+            length = grown(length, width, MAX_LENGTH_MM);
+        }
+        int height = heightOver(length, width);
+        if ((long) length * width * (height - 1L) >= volumeMm3) {
+            int shortSide = Math.min(length, width);
+            int longSide = (int) Math.ceilDiv(volumeMm3, (long) shortSide * height);
+            length = Math.max(shortSide, longSide);
+            width = Math.min(shortSide, longSide);
+        }
+        return new Sides(length, width, height);
+    }
+
+    /** Ese lado, crecido SOLO lo que hace falta para no pasar de la altura máxima. */
     private int grown(int side, int otherSide, int maxSide) {
         long needed = Math.ceilDiv(volumeMm3, (long) otherSide * MAX_HEIGHT_MM);
         return (int) Math.max(side, Math.min(maxSide, needed));
@@ -73,5 +87,12 @@ final class ParcelBox {
     private int heightOver(int length, int width) {
         long byVolume = Math.ceilDiv(volumeMm3, (long) length * width);
         return (int) Math.min(Integer.MAX_VALUE, Math.max(tallestMm, byVolume));
+    }
+
+    private record Sides(int length, int width, int height) {
+
+        long volumeMm3() {
+            return (long) length * width * height;
+        }
     }
 }

@@ -207,6 +207,36 @@ class ParcelSplitterTest {
     }
 
     @Test
+    void aFlatGarmentWithAWatchDoesNotPayForAir() {
+        // PRO, 30-dic-2026: americana de 45x35x2 cm y reloj de 8 cm de alto. Con la base de una y el alto del otro contaba
+        // 1.575 g; la prenda se dobla y el volumen es la suma, 514 g.
+        List<Unit> cart = List.of(unit(0, 484, 450, 350, 20, "A"), clock(1));
+
+        Bin parcel = ParcelSplitter.split(cart, BY_REAL_WEIGHT).getFirst();
+
+        assertThat(ParcelSplitter.billableWeight(cart, List.of(), DIVISOR)).isBetween(544, 550);
+        assertThat(parcel.spec().heightMm()).as("cabe el artículo más alto").isGreaterThanOrEqualTo(80);
+        assertThat(parcel.spec().lengthMm()).isGreaterThanOrEqualTo(parcel.spec().widthMm());
+    }
+
+    @Test
+    void theVolumeIsNeverMoreThanTheSumOfTheItems() {
+        java.util.Random random = new java.util.Random(36);
+        for (int cart = 0; cart < 5_000; cart++) {
+            List<Unit> units = new java.util.ArrayList<>();
+            long volume = 0;
+            for (int i = 0; i < 1 + random.nextInt(8); i++) {
+                Unit u = unit(i, 1, 50 + random.nextInt(400), 50 + random.nextInt(300), 10 + random.nextInt(200), "A");
+                units.add(u);
+                volume += (long) u.lengthMm() * u.widthMm() * u.heightMm();
+            }
+            // El milímetro entero de cada lado redondea hacia arriba: como mucho 40 g.
+            assertThat((long) ParcelSplitter.billableWeight(units, List.of(), DIVISOR)).as("carrito %d", cart)
+                    .isBetween(volume / DIVISOR, volume / DIVISOR + 40);
+        }
+    }
+
+    @Test
     void twoKilosFitAndOneMoreGramDoesNot() {
         assertThat(ParcelSplitter.split(times(2, unit(0, 1000, 200, 200, 50, "A")), BY_REAL_WEIGHT)).hasSize(1);
         assertThat(ParcelSplitter.split(List.of(unit(0, 1000, 200, 200, 50, "A"), unit(1, 1001, 200, 200, 50, "A")),
