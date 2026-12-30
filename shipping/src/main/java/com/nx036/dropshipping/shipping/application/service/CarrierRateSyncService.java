@@ -66,10 +66,13 @@ public class CarrierRateSyncService {
      *
      * <p>Los que pasan de 2 kg son para el peso VOLUMÉTRICO (30-dic-2026): un bulto lleva 2 kg reales como mucho, pero
      * puede facturar más. 10.500 g es lo que factura la caja máxima, 60 × 40 × 35 cm entre 8000.
+     *
+     * <p>El precio por kilo de algunas líneas salta al pasar de 2 kg y de 5 kg (España, 86 → 89 RMB/kg): los pesos
+     * pegados al salto evitan que la recta lo reparta por todo el tramo y se cobre hasta 6 RMB de menos.
      */
     private static final int[] POLLS = {1, 10, 50, 100, 120, 150, 160, 200, 210, 220, 240, 250, 300, 350, 400, 450, 460,
             500, 600, 650, 700, 750, 800, 900, 1_000, 1_100, 1_200, 1_300, 1_400, 1_500, 1_600, 1_700, 1_800, 1_900,
-            2_000, 2_500, 3_000, 4_000, 5_000, 7_500, 10_500};
+            2_000, 2_010, 2_100, 2_500, 3_000, 4_000, 5_000, 5_010, 5_100, 7_500, 10_500};
 
     /**
      * Dos pesos que delatan si el canal redondea: caen en el mismo escalón de 100 g.

@@ -52,7 +52,7 @@ class CarrierRateSyncServiceTest {
     /** Los mismos pesos que sondea el servicio. */
     private static final int[] POLLS = {1, 10, 50, 100, 120, 150, 160, 200, 210, 220, 240, 250, 300, 350, 400, 450, 460,
             500, 600, 650, 700, 750, 800, 900, 1_000, 1_100, 1_200, 1_300, 1_400, 1_500, 1_600, 1_700, 1_800, 1_900,
-            2_000, 2_500, 3_000, 4_000, 5_000, 7_500, 10_500};
+            2_000, 2_010, 2_100, 2_500, 3_000, 4_000, 5_000, 5_010, 5_100, 7_500, 10_500};
 
     private FulfillmentProvider carrier;
     private CarrierRateRepository rateRepository;
@@ -494,6 +494,21 @@ class CarrierRateSyncServiceTest {
         ArgumentCaptor<List<CarrierRateEntity>> captor = ArgumentCaptor.captor();
         verify(rateRepository).deleteAll(captor.capture());
         assertThat(captor.getValue()).containsExactly(orphan);
+    }
+
+    @Test
+    @DisplayName("si el precio por kilo salta a los 2 kg, los bultos de poco más no se cobran de menos")
+    void reproducesThePriceJumpAtTwoKilos() {
+        IntFunction<Double> rate = g -> 18 + (g <= 2_000 ? 86 : g <= 5_000 ? 89 : 92) * g / 1000.0;
+        quotes("THPHR", rate);
+
+        synchronizer.refreshDestination("ES");
+
+        List<CarrierRateEntity> tiers = savedRows();
+        for (int g : new int[]{2_000, 2_010, 2_050, 2_300, 2_594, 3_500, 5_000, 5_010, 5_300, 9_000}) {
+            assertThat(accordingToTheTable(tiers, g).doubleValue()).as("a %d g", g).isCloseTo(rate.apply(g),
+                    org.assertj.core.api.Assertions.within(0.03));
+        }
     }
 
     @Test
