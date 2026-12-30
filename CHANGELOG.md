@@ -14,6 +14,7 @@ git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
   aún sin salir a reparto, «Una parte de tu pedido está en reparto». En los ocho idiomas, y también en los avisos ya guardados.
 - **El panel recibe cada envío por separado desde que se paga**, antes de emitir la guía: contenido, peso, línea y motivo de la división.
   El previsto sale del mismo reparto con el que se emite. Buscar `NX-…-2` encuentra el pedido.
+- **Buscar un pedido por su número en el panel lo encuentra.** Devolvía todos los pedidos, porque le bastaba con que coincidiera el «NX».
 - El motivo `BUYER_CHOICE` pasa a `BATTERY`: el comprador ya no elige dividir; se divide porque la mercancía no puede viajar junta.
 
 ## [0.1.0-alpha.36] — 2026-12-30

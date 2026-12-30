@@ -104,7 +104,9 @@ public class OrderSearchService {
             must.add("{\"term\":{\"status\":" + objectMapper.writeValueAsString(status.trim().toUpperCase()) + "}}");
         }
         if (q != null && !q.isBlank()) {
+            // Todas las partes, no una cualquiera: el número se trocea por los guiones y «NX» lo llevan todos.
             must.add("{\"multi_match\":{\"query\":" + objectMapper.writeValueAsString(q.trim())
+                    + ",\"type\":\"cross_fields\",\"operator\":\"and\""
                     + ",\"fields\":[\"orderNumber\",\"externalOrderId\",\"shippingName\"]}}");
         }
         OrderUseCase.AdminOrderDateFilter d = dates != null ? dates : OrderUseCase.AdminOrderDateFilter.EMPTY;

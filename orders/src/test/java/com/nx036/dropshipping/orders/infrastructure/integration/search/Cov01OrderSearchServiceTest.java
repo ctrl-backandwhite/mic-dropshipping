@@ -138,6 +138,21 @@ class Cov01OrderSearchServiceTest {
     }
 
     @Test
+    void searchingAWholeOrderNumberRequiresEveryPartOfIt() throws Exception {
+        stubOk(hitsBody(0));
+
+        service.pageIds(null, "NX-1797567837-5290", null, 0, 20);
+
+        // El analizador parte el número por los guiones y todos llevan «NX»: si bastara con una parte, buscar
+        // un pedido por su número devolvería la tienda entera ordenada por fecha.
+        JsonNode search = objectMapper.readTree(sentBody()).at("/query/bool/must/0/multi_match");
+        assertThat(search.path("query").asText()).isEqualTo("NX-1797567837-5290");
+        assertThat(search.path("operator").asText()).isEqualTo("and");
+        // Entre campos y no dentro de uno: «García 5290» (nombre y número) tiene que seguir encontrando.
+        assertThat(search.path("type").asText()).isEqualTo("cross_fields");
+    }
+
+    @Test
     void withoutFiltersAllOrdersAreRequestedNewestToOldest() throws Exception {
         stubOk(hitsBody(0));
 
