@@ -14,6 +14,7 @@ git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 - **Lo que cabe junto va junto.** La opción separada por batería solo se ofrece si no aumenta el número de paquetes, o si ninguna línea
   admite el pedido entero.
 - El carrito dice el peso real y el hueco que queda. La cotización, el arancel, el pedido y las guías reparten con los mismos límites.
+- Las sugerencias solo dicen «en vez de…» cuando juntar el producto sale más barato que enviarlo aparte.
 - El sondeo de tarifas mide además hasta 10,5 kg, con dos pesos pegados a los 2 y a los 5 kg (ahí salta el precio por kilo), y un fallo en esos pesos no borra lo ya medido.
 - Se sigue partiendo por más de 2 kg, por el valor máximo por paquete y para no mezclar parte del paquete de un proveedor con otro.
 

@@ -109,7 +109,7 @@ public class CartSuggestionService {
      *
      * @param dutyExtraFormatted     cero cuando comparte línea de aduana con el carrito; nulo si no
      * @param shippingExtraFormatted lo que sube la TARIFA del transportista, sin contar la bolsa
-     * @param shippingAloneFormatted lo que costaría enviarlo suelto
+     * @param shippingAloneFormatted lo que costaría enviarlo suelto; nulo si no es más caro que juntarlo
      * @param pesoGramos             lo que pesa su variante más pesada
      * @param conVariantes           hay que elegir talla o color antes de añadirlo
      * @param efecto                 qué pasa con lo que PAGA quien compra
@@ -483,13 +483,18 @@ public class CartSuggestionService {
         ProductSummaryView p = c.view();
         boolean byDuty = badge != null && badge.extraDutyCents() != null && badge.extraDutyCents() == 0;
         SaleTax saleTax = base.totals().saleTax();
+        int extraShipping = Math.max(0, c.withIt().totals().shippingBaseCents() - base.totals().shippingBaseCents());
         String loose = null;
         if (!byDuty) {
             // Lo que costaría pedirlo aparte: «suma 0,40 €» solo se entiende comparado con el envío suelto.
             // Basta la tarifa: es una referencia, no un importe que se vaya a cobrar.
             ShippingQuote only = orNothing(() -> shippingQuotes.quote(country,
                     List.of(new ShippingQuoteService.Line(p.id(), c.candidate().heaviestVariant(), 1))));
-            loose = only == null || !only.supported() ? null : formatted(only.amountUsdCents(), saleTax);
+            // Solo se compara si juntarlo sale más barato: con baterías en el paquete, su línea cuesta más por kilo y
+            // «+14,32 € en vez de 13,65 €» sería anunciar un ahorro que no existe.
+            loose = only == null || !only.supported() || only.amountUsdCents() <= extraShipping
+                    ? null
+                    : formatted(only.amountUsdCents(), saleTax);
         }
         // La diferencia se saca de los dos importes YA redondeados: es la que verá quien compare antes y después.
         BigDecimal difference = enDisplay(c.withIt().totals().shippingNetCents(), saleTax)
@@ -498,10 +503,9 @@ public class CartSuggestionService {
         BigDecimal duty = enDisplay(c.withIt().totals().customsNetCents(), SaleTax.NONE)
                 .subtract(enDisplay(base.totals().customsNetCents(), SaleTax.NONE));
         return new Suggestion(p.id(), p.slug(), p.title(), p.mainImage(), byDuty ? formatted(0, saleTax) : null,
-                formatted(Math.max(0, c.withIt().totals().shippingBaseCents() - base.totals().shippingBaseCents()),
-                        saleTax),
-                loose, byDuty ? BY_DUTY : BY_SHIPPING, c.candidate().grams(), c.candidate().withVariants(),
-                effect(base, c.withIt(), difference), difference.signum() == 0 ? null : written(difference.abs()),
+                formatted(extraShipping, saleTax), loose, byDuty ? BY_DUTY : BY_SHIPPING, c.candidate().grams(),
+                c.candidate().withVariants(), effect(base, c.withIt(), difference),
+                difference.signum() == 0 ? null : written(difference.abs()),
                 c.raisesDuty() > 0 && duty.signum() > 0 ? written(duty) : null);
     }
 

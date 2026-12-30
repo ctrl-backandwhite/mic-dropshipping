@@ -268,6 +268,21 @@ class CartSuggestionServiceTest {
     }
 
     @Test
+    @DisplayName("Si enviarlo suelto no es más caro, no se dice «en vez de»")
+    void doesNotCompareWhenTogetherIsNotCheaper() {
+        product(inCart, 70, 0);
+        product(30, 0);
+        // El paquete lleva pilas y va por la línea cara; suelto iría por la general y costaría 0,20.
+        Mockito.doReturn(new ShippingQuote(true, "ES", 20, "YUNEXPRESS", "Ropa", 5, 9, "EU", List.of()))
+                .when(shippingQuotes).quote(Mockito.any(), Mockito.any());
+
+        Suggestion s = query().items().getFirst();
+
+        assertEquals("0.30 €", s.shippingExtraFormatted());
+        assertNull(s.shippingAloneFormatted());
+    }
+
+    @Test
     @DisplayName("Con el envío cubierto, lo sugerido sigue gratis y no enseña ningún importe")
     void coveredShipping() {
         product(inCart, 70, 400);
