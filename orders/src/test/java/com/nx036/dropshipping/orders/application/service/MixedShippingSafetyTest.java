@@ -8,7 +8,6 @@ import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitSe
 import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.LimitSource;
 import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.shipping.application.service.ParcelAggregator;
-import com.nx036.dropshipping.shipping.application.service.ParcelSplitter;
 import com.nx036.dropshipping.shipping.application.service.ParcelSplitter.Bin;
 import com.nx036.dropshipping.shipping.application.service.ParcelSplitter.Limits;
 import com.nx036.dropshipping.shipping.application.service.ParcelSplitter.Unit;
@@ -49,28 +48,25 @@ class MixedShippingSafetyTest {
     // ---------------------------------------------------------------- IMPORTANTE 3: un solo divisor
 
     @Test
-    void aChannelWithoutRowSplitsWithTheSameDivisorUsedForPricing() {
-        // Qué se rompía: sin fila en carrier_channel_limit (THZXR, ZBZXRPH, DHZXRPH) el reparto no aplicaba volumétrico
-        // (divisor 0) y la tarifa sí (el global, 6000): se repartía un bulto que luego no tenía tarifa.
-        ChannelLimit global = new ChannelLimit("THZXR", "ES", 2000, 6000, 0, 0, 0, 0, false, LimitSource.GLOBAL);
+    void everyLineSplitsWithTheVolumeCapOfTheDestination() {
+        // Qué se rompía: la cotización repartía con 8000 y la guía con el divisor de cada línea (ninguno en la de ropa):
+        // se cobraban dos envíos y salía uno.
+        ChannelLimit clothing = new ChannelLimit("FZZXR", "ES", 2000, 0, 0, 0, 0, 0, false, LimitSource.CHANNEL);
+        ChannelLimit economy = new ChannelLimit("ZBZXRPH", "ES", 2000, 12000, 0, 0, 0, 0, false, LimitSource.CHANNEL);
+        CarrierChannelLimitService.VolumeCap spain = new CarrierChannelLimitService.VolumeCap(8000, 10_500);
 
-        assertThat(global.splitDivisor()).isEqualTo(6000);
-        assertThat(global.splitDivisor()).isEqualTo(global.volumetricDivisor());
+        assertThat(clothing.splitLimits(spain, 0, 0)).isEqualTo(economy.splitLimits(spain, 0, 0))
+                .isEqualTo(new Limits(2000, 0, 0).withVolume(8000, 10_500));
     }
 
     @Test
-    void ifTheGlobalScalarAppliesNoVolumetricNeitherDoesTheSplit() {
-        ChannelLimit global = new ChannelLimit("THZXR", "ES", 2000, 0, 0, 0, 0, 0, false, LimitSource.GLOBAL);
-
-        assertThat(global.splitDivisor()).isZero();
-    }
-
-    @Test
-    void bagsAndWatchesOnAChannelWithoutRowEndUpInParcelsThatHaveARate() {
-        // 2 bolsos + 2 relojes por THZXR sin fila (global, 6000): dos bolsos solos ya facturan 2.053 g, así que se
-        // reparten y NINGÚN bulto pasa de 2.000 g facturables: el que se cotiza es el que tiene tarifa.
+    void aChannelWithoutRowSplitsLikeTheQuote() {
+        // Una línea sin fila cae al divisor global (6000), pero el arancel cuenta los bultos que se cotizaron: con 8000 dos
+        // bolsos y dos relojes van en uno.
         ChannelLimit global = new ChannelLimit("THZXR", "ES", 2000, 6000, 0, 0, 0, 0, false, LimitSource.GLOBAL);
         CarrierChannelLimitService limits = mock(CarrierChannelLimitService.class);
+        org.mockito.Mockito.lenient().when(limits.volumeCap(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new CarrierChannelLimitService.VolumeCap(8000, 2000));
         when(limits.resolve(anyString(), anyString(), anyString())).thenReturn(global);
         CustomsDutyLinesService service = new CustomsDutyLinesService(limits);
         List<Bin> captured = new ArrayList<>();
@@ -85,9 +81,7 @@ class MixedShippingSafetyTest {
             return split.byWeight();
         });
 
-        assertThat(captured).hasSizeGreaterThanOrEqualTo(2);
-        assertThat(captured).allSatisfy(
-                b -> assertThat(ParcelSplitter.billableWeight(b.units(), List.of(), 6000)).isLessThanOrEqualTo(2000));
+        assertThat(captured).hasSize(1);
     }
 
     // ---------------------------------------------------------------- Decisión del titular: proveedor que cruza clases

@@ -36,7 +36,7 @@ class ParcelAggregatorTest {
     }
 
     @Test
-    void stacksHeightsAndKeepsLargestLengthAndWidth() {
+    void addsVolumesOverTheLargestLengthAndWidth() {
         ParcelAggregator agg = new ParcelAggregator();
         agg.add(product(200, 320, 240, 50, "NONE"), null, 2); // dos camisetas apiladas
         agg.add(product(450, 280, 200, 110, "NONE"), null, 1); // un bolso
@@ -46,7 +46,8 @@ class ParcelAggregatorTest {
         assertThat(parcel.weightGrams()).isEqualTo(200 * 2 + 450);
         assertThat(parcel.lengthMm()).isEqualTo(320);
         assertThat(parcel.widthMm()).isEqualTo(240);
-        assertThat(parcel.heightMm()).isEqualTo(50 * 2 + 110);
+        // Dos camisetas (3.840.000 mm3 cada una) y el bolso (6.160.000) sobre 320 x 240 mm.
+        assertThat(parcel.heightMm()).isEqualTo(181);
     }
 
     @Test

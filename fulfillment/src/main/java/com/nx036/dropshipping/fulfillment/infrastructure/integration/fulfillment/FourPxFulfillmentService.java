@@ -646,8 +646,10 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
 
     private List<ParcelSplitter.Bin> splitOrder(Order order) {
         ChannelLimit limit = limitsFor(channelOf(order), order.getShippingCountry());
-        ParcelSplitter.Limits limits = new ParcelSplitter.Limits(limit.maxWeightGrams(), maxParcelValueCents,
-                maxParcelUnits).withDivisor(limit.splitDivisor());
+        CarrierChannelLimitService.VolumeCap volume = channelLimits == null
+                ? new CarrierChannelLimitService.VolumeCap(limit.volumetricDivisor(), 0)
+                : channelLimits.volumeCap(order.getShippingCountry());
+        ParcelSplitter.Limits limits = limit.splitLimits(volume, maxParcelValueCents, maxParcelUnits);
         CustomsValuationService.DeclaredValueRule rule = customsValuation.declaredValueRule(order.getShippingCountry());
         return OrderDeclaration.chargedParcels(order, ValueLimitedSplit.of(declaration.unitsOf(order), limits),
                 rule != null ? rule : CustomsValuationService.DeclaredValueRule.GOODS_ONLY);

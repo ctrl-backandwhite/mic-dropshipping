@@ -76,4 +76,12 @@ public class CarrierShippingZoneEntity extends BaseEntity {
     @Column(nullable = false)
     @Builder.Default
     private boolean enabled = true;
+
+    /**
+     * Hasta qué peso facturable (el mayor del real y del volumétrico) hay tarifa de este transportista en este país. Un
+     * bulto se llena hasta 2 kg reales mientras su volumen no pase de aquí. 2.000 = no hay tarifa por encima de 2 kg.
+     */
+    @Column(name = "max_billable_grams", nullable = false)
+    @Builder.Default
+    private int maxBillableGrams = 2_000;
 }

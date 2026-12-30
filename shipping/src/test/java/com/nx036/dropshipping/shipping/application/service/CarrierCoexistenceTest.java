@@ -9,6 +9,7 @@ import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.Carrier
 import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.CarrierRateEntity;
 import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierChannelLimitRepository;
 import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierRateRepository;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -95,7 +96,8 @@ class CarrierCoexistenceTest {
                 eq(SHARED_CHANNEL), eq("ES"))).thenReturn(Optional.of(limit(YUN, 30_000)));
         lenient().when(repo.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(eq(FOURPX),
                 eq(SHARED_CHANNEL), eq("ES"))).thenReturn(Optional.of(limit(FOURPX, 2_000)));
-        CarrierChannelLimitService service = new CarrierChannelLimitService(repo);
+        CarrierChannelLimitService service = new CarrierChannelLimitService(repo,
+                org.mockito.Mockito.mock(CarrierShippingZoneRepository.class));
 
         ChannelLimit fromYun = service.resolve(YUN, SHARED_CHANNEL, "ES");
         ChannelLimit fromFourPx = service.resolve(FOURPX, SHARED_CHANNEL, "ES");
@@ -111,7 +113,8 @@ class CarrierCoexistenceTest {
     @DisplayName("sin canal elegido el transportista no interviene: se cae a la configuración global")
     void withoutChannelTheCarrierDoesNotIntervene() {
         CarrierChannelLimitRepository repo = mock(CarrierChannelLimitRepository.class);
-        CarrierChannelLimitService service = new CarrierChannelLimitService(repo);
+        CarrierChannelLimitService service = new CarrierChannelLimitService(repo,
+                org.mockito.Mockito.mock(CarrierShippingZoneRepository.class));
 
         ChannelLimit withoutChannel = service.resolve(FOURPX, null, "ES");
 

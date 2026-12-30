@@ -33,6 +33,8 @@ class FourPxSplitMatchesTheChargeTest {
     void threeBagsOnATwoKiloChannelComeOutInTheSameParcelsCustomsCounts() {
         ProductRepository products = mock(ProductRepository.class);
         CarrierChannelLimitService limits = mock(CarrierChannelLimitService.class);
+        org.mockito.Mockito.lenient().when(limits.volumeCap(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new CarrierChannelLimitService.VolumeCap(8000, 2000));
         when(limits.resolve(anyString(), anyString(), anyString())).thenReturn(new ChannelLimit("S5058", "ES", 2000,
                 8000, 0, 0, 0, 0, false, CarrierChannelLimitService.LimitSource.EXACT));
         CustomsDutyLinesService customs = new CustomsDutyLinesService(limits);

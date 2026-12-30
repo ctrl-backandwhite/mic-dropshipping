@@ -3,6 +3,26 @@
 Decisión del titular, 19-dic-2026 (`0.1.0-alpha.6`). Resuelve `SIN_CANAL_ADMISIBLE` en carritos que mezclan mercancía
 general y mercancía con batería.
 
+> **Cambiado el 30-dic-2026 (`0.1.0-alpha.36`).** El volumen ya no se calcula apilando alturas, y un pedido que cabe junto no se ofrece
+> partido. Manda el apartado «Reparto desde el 30-dic-2026»; el resto se conserva como historia de la decisión del 19-dic.
+
+## Reparto desde el 30-dic-2026
+
+Decisión del titular: un pedido sale en el menor número posible de paquetes de hasta 2 kg.
+
+1. **Peso real:** hasta 2.000 g por paquete (`carrier_channel_limit.max_weight_grams`).
+2. **Volumen:** la suma del de cada artículo, con `ParcelBox`. La base es la del artículo mayor; si el alto pasa de 35 cm, la base crece solo
+   lo necesario, hasta 60 × 40 cm. Se tarifa el mayor entre el peso real y el volumétrico.
+3. **Peso facturable máximo por destino:** `carrier_shipping_zone.max_billable_grams`. Con 2.000 (el valor inicial) también parte el volumen;
+   con más, el volumen solo se cobra. Si hay varias zonas habilitadas para un país, cuenta la menor. Solo se sube cuando `carrier_rate`
+   tiene tarifa hasta ese peso en todas las líneas que cotizan ese país: sin tarifa, el destino se quedaría sin envío.
+4. **Junto antes que separado:** `FulfillmentRouter.quoteMixed` no ofrece la combinada por batería si junto sale en menos paquetes.
+5. Se sigue partiendo por peso, por valor por paquete, y para no mezclar parte del paquete de un proveedor con otro.
+
+La cotización, la aduana, el pedido y la emisión toman el divisor y el tope de `CarrierChannelLimitService.volumeCap(país)`.
+
+Vuelta atrás, sin desplegar: `UPDATE carrier_shipping_zone SET max_billable_grams = 2000;`
+
 ## El problema (medido en PRE el 19-dic-2026)
 
 Dos bolsos (HS 420222, 350 g, 280×200×110 mm, sin batería) y dos relojes (HS 910211, 60 g, 120×100×80 mm, con pila) a
@@ -29,6 +49,8 @@ las tres medidas > 0).
 | Cotización (`ShippingQuoteService`, `OrderUseCaseImpl`) | `nexadrop.envio.divisor-volumetrico-por-bulto` (8000: el más restrictivo de las líneas contratadas) |
 | Aduana (`CustomsDutyLinesService.parcelsOf`) y emisión (`YunExpressFulfillmentService.splitOrder`) | El del canal: `CarrierChannelLimitService.resolve(...).divisorDeReparto()` |
 | `CartSuggestionService`, 4PX | Sin divisor (0) |
+
+**Desde el 30-dic-2026 todos usan `volumeCap(país)`**: el divisor de `nexadrop.envio.divisor-volumetrico-por-bulto` y el tope del destino.
 
 `divisorDeReparto()` es **el mismo divisor con el que se tarifa** el bulto (`YunExpressFulfillmentService.chargeableWeightGrams`): el
 del canal si tiene fila en `carrier_channel_limit` y, si no la tiene (`Origen.GLOBAL`: hoy THZXR, ZBZXRPH y DHZXRPH), el escalar de

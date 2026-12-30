@@ -11,6 +11,7 @@ import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitSe
 import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.CarrierChannelLimitEntity;
 import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierChannelLimitRepository;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,7 +68,8 @@ class YunExpressLimitPerChannelTest {
 
     @BeforeEach
     void seedTheQuoteLimits() {
-        limits = new CarrierChannelLimitService(limitRepository);
+        limits = new CarrierChannelLimitService(limitRepository,
+                org.mockito.Mockito.mock(CarrierShippingZoneRepository.class));
         // Lo que hoy traen las variables de entorno del sandbox: 2 kg y divisor 6000.
         ReflectionTestUtils.setField(limits, "maxParcelWeightGramsGlobal", 2000);
         ReflectionTestUtils.setField(limits, "volumetricDivisorGlobal", 6000);

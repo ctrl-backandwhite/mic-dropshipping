@@ -357,7 +357,7 @@ public class CheckoutPreviewService {
         boolean splitShipping = shippingOption != null && shippingOption.isMixed();
         CheckoutTotalsService.WithLimit withCap = checkoutTotalsService.computeWithCap(country, region,
                 discountedSubtotalUsdCents, discountUsdCents, shippingOption, shippingBaseUsdCents,
-                shippingQuoteService.parcelsOf(shippingLines, splitShipping), customsLines,
+                shippingQuoteService.parcelsOf(country, shippingLines, splitShipping), customsLines,
                 CheckoutTotalsService.Subsidy.of(bags),
                 // La opción cotizada: su transportista decide si el impuesto se cobra aquí, y su contrato
                 // si acepta este valor declarado.

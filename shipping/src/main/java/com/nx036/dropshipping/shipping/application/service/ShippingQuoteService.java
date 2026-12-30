@@ -28,6 +28,8 @@ public class ShippingQuoteService {
 
     private final ProductRepository productRepository;
     private final FulfillmentRouter router;
+    /** Nulo solo en pruebas unitarias: entonces el volumen cuenta hasta el mismo tope que el peso. */
+    private final CarrierChannelLimitService channelLimits;
 
     /**
      * Peso máximo por bulto (y por guía): 2 kg desde el 13-dic-2026, decisión del titular. Propiedad PROPIA y no
@@ -41,9 +43,8 @@ public class ShippingQuoteService {
     private int maxValuePerParcel;
 
     /**
-     * Divisor del peso volumétrico con que se reparte para cotizar (mm³ por gramo). El más restrictivo de las
-     * líneas contratadas —8000 en las de carga general—: partir de más se corrige al recotizar con el canal
-     * elegido, y partir de menos dejaría un bulto sin tarifa. 0 = sin volumétrico.
+     * Divisor del peso volumétrico con que se reparte (mm³ por gramo), el mismo para cotizar, contar el arancel y emitir
+     * las guías. 0 = sin volumétrico.
      */
     @org.springframework.beans.factory.annotation.Value("${nexadrop.envio.divisor-volumetrico-por-bulto:8000}")
     private int volumetricDivisor = 8000;
@@ -70,38 +71,28 @@ public class ShippingQuoteService {
     public ShippingQuote quote(String country, List<Line> lines) {
         List<ProductEntity> products = new ArrayList<>();
         ParcelAggregator parcel = aggregate(lines, products);
-        List<ShippingCarrier.ParcelSpec> parcels = parcel.parcels(caps());
-        if (parcel.allowsSplit(caps())) {
+        ParcelAggregator.Limits caps = caps(country);
+        List<ShippingCarrier.ParcelSpec> parcels = parcel.parcels(caps);
+        if (parcel.allowsSplit(caps)) {
             // Carrito con mercancía con batería y sin ella: además del envío junto se ofrece el dividido.
-            return router.quoteMixed(country, parcels, parcel.parcelsByClass(caps()), products);
+            return router.quoteMixed(country, parcels, parcel.parcelsByClass(caps), products);
         }
         return quoteWithProducts(country, parcels, products);
     }
 
     /** Los topes por bulto con que se reparte para cotizar (los mismos que usa el cobro del pedido). */
-    public ParcelAggregator.Limits caps() {
-        return new ParcelAggregator.Limits(maxWeightPerParcel, maxValuePerParcel, volumetricDivisor);
+    public ParcelAggregator.Limits caps(String country) {
+        return new ParcelAggregator.Limits(maxWeightPerParcel, maxValuePerParcel, volumetricDivisor,
+                channelLimits == null ? 0 : channelLimits.volumeCap(country).maxBillableGrams());
     }
 
     /**
-     * Los bultos con que se cotiza un carrito: 2 kg como máximo cada uno, y cada uno con su tarifa (es lo que
-     * se emite y lo que se cobra).
+     * Los bultos de un carrito a ese destino para el plan que se cobra: el JUNTO de siempre o el DIVIDIDO por clase
+     * (primero los generales, luego los de batería), que es el que emite la guía.
      */
-    public List<ShippingCarrier.ParcelSpec> parcelsOf(List<Line> lines) {
-        return parcelsOf(lines, new ArrayList<>());
-    }
-
-    /**
-     * Los bultos de un carrito para el plan que se cobra: el JUNTO de siempre o el DIVIDIDO por clase (primero
-     * los generales, luego los de batería), que es el que emite la guía.
-     */
-    public List<ShippingCarrier.ParcelSpec> parcelsOf(List<Line> lines, boolean split) {
+    public List<ShippingCarrier.ParcelSpec> parcelsOf(String country, List<Line> lines, boolean split) {
         ParcelAggregator parcel = aggregate(lines, new ArrayList<>());
-        return split ? parcel.parcelsByClass(caps()).all() : parcel.parcels(caps());
-    }
-
-    private List<ShippingCarrier.ParcelSpec> parcelsOf(List<Line> lines, List<ProductEntity> products) {
-        return aggregate(lines, products).parcels(caps());
+        return split ? parcel.parcelsByClass(caps(country)).all() : parcel.parcels(caps(country));
     }
 
     private ParcelAggregator aggregate(List<Line> lines, List<ProductEntity> products) {

@@ -2,6 +2,7 @@ package com.nx036.dropshipping.shipping.application.service;
 
 import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.CarrierChannelLimitEntity;
 import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierChannelLimitRepository;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -49,6 +50,11 @@ public class CarrierChannelLimitService {
     public static final String ANY_COUNTRY = "*";
 
     private final CarrierChannelLimitRepository repository;
+    private final CarrierShippingZoneRepository zones;
+
+    /** Divisor con que se reparte en bultos, igual para todas las líneas: el de las de carga general, el más estricto. */
+    @Value("${nexadrop.envio.divisor-volumetrico-por-bulto:8000}")
+    private int splitDivisor = 8000;
 
     /**
      * Peso máximo por bulto de la configuración, usado solo cuando el canal no está en la tabla.
@@ -97,18 +103,10 @@ public class CarrierChannelLimitService {
             return volumetricDivisor > 0;
         }
 
-        /**
-         * El divisor con que se REPARTE en bultos: el MISMO con el que se tarifa el bulto
-         * ({@code YunExpressFulfillmentService.chargeableWeightGrams}). En un canal sin fila en
-         * {@code carrier_channel_limit} ({@link Origen#GLOBAL}) es el escalar de configuración, y 0 si ese tampoco
-         * aplica volumétrico.
-         *
-         * <p>Qué se rompía (revisión de seguridad, 19-dic-2026): en GLOBAL se repartía sin volumétrico y se tarifaba
-         * con el global (6000), así que se formaba un bulto que luego no tenía tarifa. Reparto y tarifa no pueden
-         * medir con reglas distintas.
-         */
-        public int splitDivisor() {
-            return volumetricDivisor;
+        /** Los límites con que se reparte un pedido por este canal: su peso máximo y el volumen que admite el destino. */
+        public ParcelSplitter.Limits splitLimits(VolumeCap volume, int maxValueCents, int maxUnits) {
+            return new ParcelSplitter.Limits(maxWeightGrams, maxValueCents, maxUnits).withVolume(volume.divisor(),
+                    volume.maxBillableGrams());
         }
     }
 
@@ -142,6 +140,25 @@ public class CarrierChannelLimitService {
         log.debug("Sin límites sembrados para el canal {} de {} ({}): se usa la configuración global", channel,
                 requestedCarrier, country);
         return global(channel, country);
+    }
+
+    /**
+     * Cuánto puede abultar un bulto a ese destino al REPARTIR el pedido. No depende de la línea a propósito: la cotización
+     * reparte antes de saber cuál se elegirá, y si el arancel o la guía contaran con otra medida se cobrarían dos envíos
+     * y saldría uno (30-dic-2026).
+     *
+     * @param divisor          divisor del peso volumétrico (mm³ por gramo); 0 = el volumen no limita
+     * @param maxBillableGrams hasta qué peso facturable hay tarifa en ese destino
+     */
+    public record VolumeCap(int divisor, int maxBillableGrams) {
+    }
+
+    /** El tope de volumen por bulto del destino; sin cobertura guardada, el del peso real. */
+    @Transactional(readOnly = true)
+    public VolumeCap volumeCap(String countryCode) {
+        String country = normalize(countryCode);
+        Integer billable = country.isEmpty() ? null : zones.smallestMaxBillableGrams(country);
+        return new VolumeCap(splitDivisor, billable == null ? 0 : billable);
     }
 
     /** La fila, si existe y está activa. Desactivarla es volver al escalón siguiente sin perder el dato. */

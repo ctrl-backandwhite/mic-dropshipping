@@ -80,7 +80,7 @@ public class CartSuggestionService {
     /**
      * El paquete tal y como va ahora.
      *
-     * @param pesoGramos          lo que FACTURA el transportista por todos los bultos (real o volumétrico)
+     * @param pesoGramos          lo que pesan los artículos de todos los bultos
      * @param gramosLibres        lo que cabe en el bulto con más sitio
      * @param capacidadGramos     lo que admite un bulto
      * @param freeShipping         la bolsa de los productos cubre el envío entero
@@ -296,17 +296,15 @@ public class CartSuggestionService {
     }
 
     private PackageBox packageOf(Measure measure, String country) {
-        ParcelAggregator.Limits caps = shippingQuotes.caps();
+        ParcelAggregator.Limits caps = shippingQuotes.caps(country);
         int measuredWeight = 0;
         int freeOnes = 0;
         int atSamePrice = 0;
         for (ParcelSpec parcel : measure.parcels()) {
             ShippingOption line = lineOf(measure.option(), parcel);
             int billable = router.billableWeight(line.carrier(), line.code(), country, parcel);
-            measuredWeight = Math.addExact(measuredWeight, billable);
-            // El reparto cuenta el volumen aunque la línea no lo cobre: el hueco es el del MÁS exigente de los dos.
-            int occupied = Math.max(billable, weightWhenSplitting(parcel, caps.volumetricDivisor()));
-            int site = Math.max(0, caps.maxWeightGrams() - occupied);
+            measuredWeight = Math.addExact(measuredWeight, parcel.weightGrams());
+            int site = freeGrams(parcel, caps);
             if (site > freeOnes) {
                 freeOnes = site;
                 atSamePrice = Math.min(site, rates.gramsAtSamePrice(line.carrier(), line.code(), country, billable));
@@ -327,11 +325,23 @@ public class CartSuggestionService {
         return option.components().get(parcel.withBattery() ? 1 : 0);
     }
 
-    private static int weightWhenSplitting(ParcelSpec parcel, int divisor) {
-        if (divisor <= 0) {
-            return parcel.weightGrams();
-        }
-        return (int) Math.ceil((double) parcel.lengthMm() * parcel.widthMm() * parcel.heightMm() / divisor);
+    /** Lo que cabe todavía en el bulto: lo que falta para el peso máximo o, si abulta mucho, para llenar el volumen. */
+    private static int freeGrams(ParcelSpec parcel, ParcelAggregator.Limits caps) {
+        int byWeight = caps.maxWeightGrams() - parcel.weightGrams();
+        long byVolume = maxBillable(caps) - volumetricGrams(volumeOf(parcel), caps);
+        return (int) Math.max(0, Math.min(byWeight, byVolume));
+    }
+
+    private static int maxBillable(ParcelAggregator.Limits caps) {
+        return Math.max(caps.maxWeightGrams(), caps.maxBillableGrams());
+    }
+
+    private static long volumeOf(ParcelSpec parcel) {
+        return (long) parcel.lengthMm() * parcel.widthMm() * parcel.heightMm();
+    }
+
+    private static long volumetricGrams(long volumeMm3, ParcelAggregator.Limits caps) {
+        return caps.volumetricDivisor() <= 0 ? 0 : Math.ceilDiv(volumeMm3, caps.volumetricDivisor());
     }
 
     /**
@@ -380,6 +390,7 @@ public class CartSuggestionService {
     /** Añade a {@code chosenOnes}, por orden, los que pasan el filtro, hasta llegar a {@code cap} en total. */
     private void put(Map<UUID, Candidate> chosenOnes, List<UUID> ids, int cap, Measure base, int gap,
             boolean withBattery) {
+        ParcelAggregator.Limits caps = shippingQuotes.caps(PricingCountryHolder.get());
         List<UUID> newOnes = ids.stream().filter(id -> !chosenOnes.containsKey(id)).toList();
         if (chosenOnes.size() >= cap || newOnes.isEmpty()) {
             return;
@@ -398,7 +409,7 @@ public class CartSuggestionService {
             ProductVariantEntity heavy = variants.stream()
                     .max(Comparator.comparingInt(v -> ProductWeight.unitGrams(p, v))).orElse(null);
             int grams = ProductWeight.unitGrams(p, heavy);
-            if (grams > gap || !fitsByVolume(p, heavy, base)) {
+            if (grams > gap || !fitsByVolume(p, heavy, base, caps)) {
                 continue;
             }
             chosenOnes.put(id, new Candidate(p, heavy == null ? null : heavy.getId(), grams, variants.size() > 1));
@@ -409,21 +420,19 @@ public class CartSuggestionService {
     }
 
     /**
-     * ¿Cabe en algún paquete sin pasarse de VOLUMEN? Se juntan como lo hace el reparto: la base mayor y las alturas
-     * sumadas. Lo decide el pago; esto solo evita gastar una comprobación en lo que seguro que abre otro paquete.
+     * ¿Cabe en algún paquete sin pasarse de VOLUMEN? Se juntan como lo hace el reparto: los volúmenes se suman. Lo
+     * decide el pago; esto solo evita gastar una comprobación en lo que seguro que abre otro paquete.
      */
-    private boolean fitsByVolume(ProductEntity p, ProductVariantEntity v, Measure base) {
-        ParcelAggregator.Limits caps = shippingQuotes.caps();
+    private static boolean fitsByVolume(ProductEntity p, ProductVariantEntity v, Measure base,
+            ParcelAggregator.Limits caps) {
         int length = ParcelAggregator.dimension(p.getLengthMm(), v == null ? null : v.getLengthMm());
         int width = ParcelAggregator.dimension(p.getWidthMm(), v == null ? null : v.getWidthMm());
         int height = ParcelAggregator.dimension(p.getHeightMm(), v == null ? null : v.getHeightMm());
         if (length <= 0 || width <= 0 || height <= 0) {
             return true;
         }
-        return base.parcels().stream()
-                .map(b -> new ParcelSpec(b.weightGrams(), Math.max(b.lengthMm(), length), Math.max(b.widthMm(), width),
-                        b.heightMm() + height, b.withBattery()))
-                .anyMatch(b -> weightWhenSplitting(b, caps.volumetricDivisor()) <= caps.maxWeightGrams());
+        long added = (long) length * width * height;
+        return base.parcels().stream().anyMatch(b -> volumetricGrams(volumeOf(b) + added, caps) <= maxBillable(caps));
     }
 
     /** ¿Lo admite la línea que ya lleva el carrito? En un envío dividido, la de su clase. */

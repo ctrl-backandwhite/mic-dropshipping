@@ -237,8 +237,8 @@ class ShippingQuoteServiceTest {
         service.quote("ES", List.of(new ShippingQuoteService.Line(bagId, null, 2),
                 new ShippingQuoteService.Line(watchId, null, 2)));
 
-        // Junto: con el volumétrico a 8000 los dos bolsos y los dos relojes ya no caben en uno.
-        assertThat(parcelsCaptor.getValue()).hasSize(2);
+        // Junto: 820 g reales y 1.785 de volumen, un solo bulto.
+        assertThat(parcelsCaptor.getValue()).hasSize(1);
         assertThat(byClass.getValue().generalParcels()).hasSize(1);
         assertThat(byClass.getValue().batteries()).hasSize(1);
         assertThat(byClass.getValue().generalParcels().get(0).withBattery()).isFalse();
@@ -266,8 +266,8 @@ class ShippingQuoteServiceTest {
         List<ShippingQuoteService.Line> lines = List.of(new ShippingQuoteService.Line(watchId, null, 1),
                 new ShippingQuoteService.Line(bagId, null, 1));
 
-        List<ParcelSpec> split = service.parcelsOf(lines, true);
-        List<ParcelSpec> jointOnes = service.parcelsOf(lines, false);
+        List<ParcelSpec> split = service.parcelsOf("ES", lines, true);
+        List<ParcelSpec> jointOnes = service.parcelsOf("ES", lines, false);
 
         assertThat(split).extracting(ParcelSpec::withBattery).containsExactly(false, true);
         assertThat(jointOnes).hasSize(1);
@@ -281,7 +281,7 @@ class ShippingQuoteServiceTest {
         when(productRepository.findById(watchId)).thenReturn(Optional.of(clock()));
         org.springframework.test.util.ReflectionTestUtils.setField(service, "volumetricDivisor", 0);
 
-        List<ParcelSpec> jointOnes = service.parcelsOf(
+        List<ParcelSpec> jointOnes = service.parcelsOf("ES",
                 List.of(new ShippingQuoteService.Line(bagId, null, 2), new ShippingQuoteService.Line(watchId, null, 2)),
                 false);
 
@@ -308,7 +308,7 @@ class ShippingQuoteServiceTest {
         when(productRepository.findById(i1)).thenReturn(Optional.of(bagA));
         when(productRepository.findById(i2)).thenReturn(Optional.of(watchA));
         when(productRepository.findById(i3)).thenReturn(Optional.of(bagB));
-        when(router.quoteAllParcels(eq("ES"), anyList(), anyList())).thenReturn(okQuote());
+        when(router.quote(eq("ES"), any(), anyList())).thenReturn(okQuote());
 
         service.quote("ES", List.of(new ShippingQuoteService.Line(i1, null, 1),
                 new ShippingQuoteService.Line(i2, null, 1), new ShippingQuoteService.Line(i3, null, 1)));

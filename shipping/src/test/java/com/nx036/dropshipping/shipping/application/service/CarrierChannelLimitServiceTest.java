@@ -4,6 +4,7 @@ import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitSe
 import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.LimitSource;
 import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.CarrierChannelLimitEntity;
 import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierChannelLimitRepository;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -54,7 +55,8 @@ class CarrierChannelLimitServiceTest {
 
     @BeforeEach
     void sandboxGlobalConfiguration() {
-        service = new CarrierChannelLimitService(repository);
+        service = new CarrierChannelLimitService(repository,
+                org.mockito.Mockito.mock(CarrierShippingZoneRepository.class));
         // Los valores que hoy vienen de las variables de entorno: son el último recurso.
         ReflectionTestUtils.setField(service, "maxParcelWeightGramsGlobal", 2000);
         ReflectionTestUtils.setField(service, "volumetricDivisorGlobal", 6000);

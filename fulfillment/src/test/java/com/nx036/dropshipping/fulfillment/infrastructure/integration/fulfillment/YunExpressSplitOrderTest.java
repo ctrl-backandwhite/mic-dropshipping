@@ -116,6 +116,8 @@ class YunExpressSplitOrderTest {
                 TaxMode.DDP, 4500, false, OverThresholdPolicy.ALLOW, 0, false, "", true, "V1"));
         when(client.post(eq(PATH_SUBSCRIBE), any(Object.class))).thenReturn(ok("{\"success\":true}"));
         // Las dos líneas llevan 2 kg por bulto y dividen el volumen entre 8000, como en el contrato.
+        org.mockito.Mockito.lenient().when(channelLimits.volumeCap(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new CarrierChannelLimitService.VolumeCap(8000, 2000));
         for (String channel : List.of("THPHR", "THZXR")) {
             when(channelLimits.resolve(eq(YUN_NAME), eq(channel), anyString())).thenReturn(new ChannelLimit(channel,
                     "ES", 2000, 8000, 0, 0, 0, 0, false, CarrierChannelLimitService.LimitSource.CHANNEL));
@@ -189,16 +191,14 @@ class YunExpressSplitOrderTest {
     }
 
     @Test
-    void withoutPlanAllParcelsGoThroughTheOrderChannel() {
+    void withoutPlanEverythingGoesTogetherThroughTheOrderChannel() {
         Order order = splitOrder();
         order.setShippingGroups(new ArrayList<>());
         order.setShippingChannelCode("THZXR");
 
         List<ParcelSplitter.Bin> parcels = service.splitOrderBins(order).bins();
 
-        // Un solo canal con divisor 8000: los bolsos no pueden compartir bulto con los relojes (2.100 g facturables)
-        // y salen igualmente dos bultos, ambos por el único canal del pedido.
-        assertThat(parcels).hasSize(2);
+        assertThat(parcels).as("820 g reales y 1.785 de volumen").hasSize(1);
         assertThat(parcels).allSatisfy(b -> assertThat(service.channelFor(order, b)).isEqualTo("THZXR"));
     }
 

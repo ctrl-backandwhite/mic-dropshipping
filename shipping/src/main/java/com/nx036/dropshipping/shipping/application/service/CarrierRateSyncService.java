@@ -63,10 +63,13 @@ public class CarrierRateSyncService {
      *
      * <p>Esto nació de medir: con una rejilla redonda quedaban 22 desvíos, todos en pesos
      * intermedios, de hasta 1,75 RMB por envío.
+     *
+     * <p>Los que pasan de 2 kg son para el peso VOLUMÉTRICO (30-dic-2026): un bulto lleva 2 kg reales como mucho, pero
+     * puede facturar más. 10.500 g es lo que factura la caja máxima, 60 × 40 × 35 cm entre 8000.
      */
     private static final int[] POLLS = {1, 10, 50, 100, 120, 150, 160, 200, 210, 220, 240, 250, 300, 350, 400, 450, 460,
             500, 600, 650, 700, 750, 800, 900, 1_000, 1_100, 1_200, 1_300, 1_400, 1_500, 1_600, 1_700, 1_800, 1_900,
-            2_000};
+            2_000, 2_500, 3_000, 4_000, 5_000, 7_500, 10_500};
 
     /**
      * Dos pesos que delatan si el canal redondea: caen en el mismo escalón de 100 g.
@@ -281,12 +284,16 @@ public class CarrierRateSyncService {
      *
      * <p>Se borra <b>solo de los canales que esta pasada SÍ ha medido</b>. Un canal que no haya
      * contestado conserva lo suyo: una tarifa de hace tres horas sirve, y ninguna no.
+     *
+     * <p>Y nunca por encima del último peso medido: ahí no hay dos rectas que se mezclen, y si fallan los sondeos altos
+     * de una pasada los paquetes voluminosos se quedarían sin envío hasta la siguiente.
      */
     private void withdrawNoLongerPresent(String carrier, String channel, String country, List<Tier> tiers) {
         Set<Integer> inForceOnes = tiers.stream().map(Tier::upToGrams).collect(Collectors.toSet());
+        int heaviest = tiers.stream().mapToInt(Tier::upToGrams).max().orElse(0);
         List<CarrierRateEntity> leftover = rateRepository
                 .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(carrier, channel, country)
-                .stream().filter(f -> !inForceOnes.contains(f.getUpToGrams())).toList();
+                .stream().filter(f -> f.getUpToGrams() <= heaviest && !inForceOnes.contains(f.getUpToGrams())).toList();
         if (!leftover.isEmpty()) {
             log.info("El canal {} de {} a {} deja {} tramos que ya no mide", channel, carrier, country,
                     leftover.size());

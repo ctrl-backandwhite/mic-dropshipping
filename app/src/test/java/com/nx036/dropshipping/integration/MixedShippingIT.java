@@ -31,7 +31,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Un pedido que MEZCLA mercancía general y con batería, de la cotización al pedido guardado, por HTTP y con la base
- * real: dos bolsos (sin batería) y dos relojes con pila a España (19-dic-2026).
+ * real: dos bolsos (sin batería) y cinco relojes con pila a España, que no caben en un solo paquete.
  *
  * <p>Antes de este cambio ese carrito devolvía {@code SIN_CANAL_ADMISIBLE}. Aquí se comprueba el recorrido entero:
  * la cotización ofrece la combinada {@code THPHR+THZXR} (tipo {@code MIXTA}) junto a la línea común, el cobro y la vista
@@ -129,9 +129,9 @@ class MixedShippingIT extends BaseIntegration {
 
         assertThat(previousOne.get("selectedShippingOptionCode").asText()).isEqualTo("THPHR+THZXR");
         assertThat(previousOne.get("amountUsdCents").asInt()).isEqualTo(1590);
-        // Lo mostrado es lo cobrado: 4 x 10,00 $ + 15,90 $ de porte, sin impuesto ni aduana configurados.
+        // Lo mostrado es lo cobrado: 7 x 10,00 $ + 15,90 $ de porte, sin impuesto ni aduana configurados.
         assertThat(order.get("shipping").decimalValue().movePointRight(2).intValue()).isEqualTo(1590);
-        assertThat(totalCharged()).isEqualTo(4 * 1000 + 1590);
+        assertThat(totalCharged()).isEqualTo(7 * 1000 + 1590);
 
         // El pedido: canal del grupo general y el transportista común.
         Map<String, Object> row = jdbcTemplate.queryForMap(
@@ -166,6 +166,21 @@ class MixedShippingIT extends BaseIntegration {
     }
 
     @Test
+    @DisplayName("lo que cabe en un paquete va en uno: 2 bolsos y 2 relojes no se ofrecen partidos")
+    void whatFitsInOneParcelIsNotOfferedSplit() {
+        String body = """
+                {"country":"%s","items":[{"productId":"%s","quantity":2},{"productId":"%s","quantity":2}]}
+                """.formatted(COUNTRY, bag, clock);
+        JsonNode quote = body(client.post().uri(QUOTE).header(HttpHeaders.AUTHORIZATION, bearer(token))
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange().expectStatus().isOk());
+
+        assertThat(quote.get("supported").asBoolean()).isTrue();
+        assertThat(quote.get("parcelCount").asInt()).isEqualTo(1);
+        assertThat(quote.get("options")).extracting(o -> o.get("code").asText()).containsExactly("THZXR");
+        assertThat(quote.get("options").get(0).get("amountUsdCents").asInt()).isEqualTo(990);
+    }
+
+    @Test
     @DisplayName("un carrito SIN mezcla no ofrece combinadas: solo bolsos, como siempre")
     void withoutMixThereAreNoCombined() {
         String body = """
@@ -182,7 +197,7 @@ class MixedShippingIT extends BaseIntegration {
     /* ---------- Peticiones ---------- */
 
     private String items() {
-        return "[{\"productId\":\"" + bag + "\",\"quantity\":2},{\"productId\":\"" + clock + "\",\"quantity\":2}]";
+        return "[{\"productId\":\"" + bag + "\",\"quantity\":2},{\"productId\":\"" + clock + "\",\"quantity\":5}]";
     }
 
     private WebTestClient.ResponseSpec quoteSpec(String channel) {

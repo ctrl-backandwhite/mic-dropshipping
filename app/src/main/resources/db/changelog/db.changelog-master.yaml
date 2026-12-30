@@ -455,3 +455,5 @@ databaseChangeLog:
       file: db/changelog/schema-v223-envio-conjunto.sql
   - include:
       file: db/changelog/schema-v224-division-por-valor-en-la-ue.sql
+  - include:
+      file: db/changelog/schema-v225-peso-facturable-por-destino.sql

@@ -112,6 +112,8 @@ class FourPxFulfillmentServiceTest {
         turnOn();
         // Sin volumétrico y sin mínimo facturable, que es lo que publica la línea 联邮通 (A6 declara
         // billing_volume_weight = N): así el peso facturable es el real y las cifras se leen.
+        org.mockito.Mockito.lenient().when(limits.volumeCap(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new CarrierChannelLimitService.VolumeCap(8000, 2000));
         when(limits.resolve(anyString(), anyString(), anyString())).thenReturn(new ChannelLimit("QC", "KE", 30000, 0, 0,
                 0, 0, 0, false, CarrierChannelLimitService.LimitSource.EXACT));
         when(currencies.toUsd(any(), eq("CNY"))).thenAnswer(

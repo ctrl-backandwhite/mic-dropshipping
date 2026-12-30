@@ -333,11 +333,12 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
     @DisplayName("Mixto G+B a España: una guía por grupo, cada una por el canal de su clase y con su mercancía")
     void aMixedOrderGetsOneWaybillPerGroupWithItsClassChannel() {
         setsPricingCountry("ES");
-        UUID bag = product("420222", "NONE", 350, 25.00, 0, "Handbag", 280, 200, 110);
-        UUID clock = product("910211", "BUTTON_CELL", 60, 25.00, 0, "Quartz watch", 120, 100, 80);
+        // Dos bolsos y cinco relojes no caben en un paquete: salen dos, juntos o por clase.
+        UUID bag = product("420222", "NONE", 350, 10.00, 0, "Handbag", 280, 200, 110);
+        UUID clock = product("910211", "BUTTON_CELL", 60, 10.00, 0, "Quartz watch", 120, 100, 80);
         UUID address = address("ES", "Madrid", "28013", "M");
 
-        Order p = purchase("ES", address, "THPHR+THZXR", item(bag, 2), item(clock, 2));
+        Order p = purchase("ES", address, "THPHR+THZXR", item(bag, 2), item(clock, 5));
 
         assertThat(p.chargedFreight).as("porte de la combinada: 6,00 + 9,90").isEqualTo(THPHR_CENTS + THZXR_CENTS);
         assertThat(p.chargedDuty).as("una partida por bulto: 2 x 5,34 $").isEqualTo(1_067);
@@ -355,15 +356,15 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
         assertThat(battery.productCode).as("los relojes con pila por la línea con batería del grupo BATERIA")
                 .isEqualTo("THZXR");
         assertThat(general.units()).isEqualTo(2);
-        assertThat(battery.units()).isEqualTo(2);
-        assertThat(p.netOf(general)).isEqualTo(5_000);
+        assertThat(battery.units()).isEqualTo(5);
+        assertThat(p.netOf(general)).isEqualTo(2_000);
         assertThat(p.netOf(battery)).isEqualTo(5_000);
         assertThat(general.weightGrams()).isEqualTo(700);
-        assertThat(battery.weightGrams()).isEqualTo(120);
+        assertThat(battery.weightGrams()).isEqualTo(300);
         // El porte declarado de cada bulto sigue la tarifa de SU línea (6,00 y 9,90), no el peso.
-        assertThat(general.declaredCents()).as("5.000 + 600 + 534").isBetween(6_133, 6_134 + 2);
-        assertThat(battery.declaredCents()).as("5.000 + 990 + 534").isBetween(6_523, 6_524 + 2);
-        certifiesTheCommonParts(p, waybills, Map.of("420222", 2, "910211", 2), "ES");
+        assertThat(general.declaredCents()).as("2.000 + 600 + 534").isBetween(3_133, 3_134 + 2);
+        assertThat(battery.declaredCents()).as("5.000 + 990 + 534").isBetween(6_523, 6_524 + 5);
+        certifiesTheCommonParts(p, waybills, Map.of("420222", 2, "910211", 5), "ES");
     }
 
     /* ==================================================================================

@@ -50,6 +50,8 @@ class SplitByValueMatchesTheChargeTest {
 
     @BeforeEach
     void anOrderOf400ChargedInParcels() {
+        org.mockito.Mockito.lenient().when(limits.volumeCap(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new CarrierChannelLimitService.VolumeCap(8000, 2000));
         when(limits.resolve(anyString(), anyString(), anyString())).thenReturn(new ChannelLimit("CH", "ES", 2000, 8000,
                 0, 0, 0, 0, false, CarrierChannelLimitService.LimitSource.EXACT));
         when(customs.declaredValueRule("ES")).thenReturn(new DeclaredValueRule(true, CAP));

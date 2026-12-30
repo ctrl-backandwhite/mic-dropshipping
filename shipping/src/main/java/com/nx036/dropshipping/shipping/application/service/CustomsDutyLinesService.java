@@ -112,6 +112,11 @@ public class CustomsDutyLinesService {
                 : product.getSupplier().getId().toString();
     }
 
+    /** Hasta qué peso facturable se llena un bulto a ese destino; 0 = hasta el peso máximo (sin resolutor, en pruebas). */
+    public int maxBillableGrams(String countryCode) {
+        return channelLimits == null ? 0 : channelLimits.volumeCap(countryCode).maxBillableGrams();
+    }
+
     @Value("${nexadrop.yunexpress.max-parcel-weight-grams:0}")
     private int maxParcelWeightGrams;
     @Value("${nexadrop.yunexpress.max-parcel-value-cents:0}")
@@ -269,20 +274,15 @@ public class CustomsDutyLinesService {
     }
 
     /**
-     * Los límites de reparto de ese canal en ese destino —peso máximo y divisor volumétrico—, con la
-     * configuración global como último recurso (canal sin sembrar, o resolutor ausente en pruebas unitarias).
-     *
-     * <p>El divisor solo se aplica si el canal está SEMBRADO: el escalar global (6000) es un valor de reserva que
-     * no describe a ninguna línea contratada, y partir con él por un canal que nadie ha medido cambiaría los
-     * bultos de pedidos que hoy salen bien (el {@code BPA} del sandbox no lo aplica).
+     * Los límites de reparto de ese canal en ese destino, con la configuración global como último recurso (canal
+     * sin sembrar, o resolutor ausente en pruebas unitarias).
      */
     private ParcelSplitter.Limits limitsOf(String carrier, String channelCode, String countryCode) {
         if (channelLimits == null) {
             return new ParcelSplitter.Limits(maxParcelWeightGrams, maxParcelValueCents, maxParcelUnits);
         }
         ChannelLimit limit = channelLimits.resolve(carrier, channelCode, countryCode);
-        return new ParcelSplitter.Limits(limit.maxWeightGrams(), maxParcelValueCents, maxParcelUnits)
-                .withDivisor(limit.splitDivisor());
+        return limit.splitLimits(channelLimits.volumeCap(countryCode), maxParcelValueCents, maxParcelUnits);
     }
 
     /** Partidas distintas dentro de un bulto: las clasificaciones que de verdad viajan en ÉL, no en el pedido. */

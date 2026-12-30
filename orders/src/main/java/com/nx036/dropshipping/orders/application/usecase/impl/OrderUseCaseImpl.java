@@ -574,7 +574,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // enviaría otra — la misma familia de fallo que el descuadre del 18-ago-2026, por otra puerta.
         // Los MISMOS bultos que la vista previa (2 kg como máximo, cada uno con su tarifa).
         ParcelAggregator.Limits caps = new ParcelAggregator.Limits(maxWeightPerParcel, maxValuePerParcel,
-                volumetricDivisor);
+                volumetricDivisor, customsDutyLinesService.maxBillableGrams(order.getShippingCountry()));
         List<ShippingCarrier.ParcelSpec> parcels = parcel.parcels(caps);
         // Un carrito que mezcla mercancía con batería y sin ella ofrece además el envío DIVIDIDO por clase: la
         // misma decisión y el mismo enrutador que la vista previa, o el comprador elegiría una opción que aquí

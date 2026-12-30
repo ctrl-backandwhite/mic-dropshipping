@@ -4,6 +4,7 @@ import com.nx036.dropshipping.customs.application.service.DutyParcel;
 import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService.Line;
 import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.CarrierChannelLimitEntity;
 import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierChannelLimitRepository;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,11 +40,14 @@ class CustomsDutyLinesPerChannelLimitTest {
     @Mock
     private CarrierChannelLimitRepository limitRepository;
 
+    @Mock
+    private CarrierShippingZoneRepository zoneRepository;
+
     private CustomsDutyLinesService service;
 
     @BeforeEach
     void seedTheClothingLineLimits() {
-        CarrierChannelLimitService limits = new CarrierChannelLimitService(limitRepository);
+        CarrierChannelLimitService limits = new CarrierChannelLimitService(limitRepository, zoneRepository);
         ReflectionTestUtils.setField(limits, "maxParcelWeightGramsGlobal", 0);
         ReflectionTestUtils.setField(limits, "volumetricDivisorGlobal", 6000);
         row(CLOTHING, "*", 30000);

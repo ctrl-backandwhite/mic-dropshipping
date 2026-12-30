@@ -110,7 +110,7 @@ class CartSuggestionServiceTest {
         Mockito.when(customsValuation.deMinimisUsdCentsFor(Mockito.any())).thenReturn(15_000);
         Mockito.when(eligibility.acceptsChannel(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.anyBoolean()))
                 .thenReturn(true);
-        Mockito.when(shippingQuotes.caps()).thenReturn(new ParcelAggregator.Limits(CAP, 0, 8000));
+        Mockito.when(shippingQuotes.caps(Mockito.any())).thenReturn(new ParcelAggregator.Limits(CAP, 0, 8000));
         Mockito.when(shippingQuotes.quote(Mockito.any(), Mockito.any())).thenAnswer(i -> {
             int grams = i.<List<ShippingQuoteService.Line>>getArgument(1).stream()
                     .mapToInt(l -> weight(l.productId(), l.variantId()) * l.quantity()).sum();

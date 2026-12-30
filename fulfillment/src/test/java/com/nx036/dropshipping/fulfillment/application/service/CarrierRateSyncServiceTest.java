@@ -52,7 +52,7 @@ class CarrierRateSyncServiceTest {
     /** Los mismos pesos que sondea el servicio. */
     private static final int[] POLLS = {1, 10, 50, 100, 120, 150, 160, 200, 210, 220, 240, 250, 300, 350, 400, 450, 460,
             500, 600, 650, 700, 750, 800, 900, 1_000, 1_100, 1_200, 1_300, 1_400, 1_500, 1_600, 1_700, 1_800, 1_900,
-            2_000};
+            2_000, 2_500, 3_000, 4_000, 5_000, 7_500, 10_500};
 
     private FulfillmentProvider carrier;
     private CarrierRateRepository rateRepository;
@@ -483,7 +483,7 @@ class CarrierRateSyncServiceTest {
         // con el 150 saltándose el hueco, y el tramo viejo de 120 siguió ahí. La tabla quedó siendo
         // una escalera de dos mediciones que no encajan y 135 g se cobraba a 31,02 cuando el
         // transportista pasa 30,72. Había tres marcas de tiempo en 35 tramos del mismo canal.
-        CarrierRateEntity orphan = CarrierRateEntity.builder().channelCode("FZZXR").countryCode("ES").upToGrams(99_999)
+        CarrierRateEntity orphan = CarrierRateEntity.builder().channelCode("FZZXR").countryCode("ES").upToGrams(1_950)
                 .build();
         when(rateRepository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("YUNEXPRESS",
                 "FZZXR", "ES")).thenReturn(List.of(orphan));
@@ -494,6 +494,20 @@ class CarrierRateSyncServiceTest {
         ArgumentCaptor<List<CarrierRateEntity>> captor = ArgumentCaptor.captor();
         verify(rateRepository).deleteAll(captor.capture());
         assertThat(captor.getValue()).containsExactly(orphan);
+    }
+
+    @Test
+    @DisplayName("si fallan los sondeos altos, los tramos de más peso se conservan")
+    void keepsTheHeavierTiersWhenTheirProbesFail() {
+        CarrierRateEntity heavy = CarrierRateEntity.builder().channelCode("FZZXR").countryCode("ES").upToGrams(15_000)
+                .build();
+        when(rateRepository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("YUNEXPRESS",
+                "FZZXR", "ES")).thenReturn(List.of(heavy));
+        quotes("FZZXR", straightLine(18, 70));
+
+        synchronizer.refreshDestination("ES");
+
+        verify(rateRepository, never()).deleteAll(any());
     }
 
     @Test

@@ -984,8 +984,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider, Parcel
             return Optional.empty();
         }
         ParcelSplitter.Limits limits = splitLimits(limitChannelOf(order), order.getShippingCountry());
-        if (limits.maxWeightGrams() > 0 && ParcelSplitter.billableWeight(units, List.of(),
-                limits.volumetricDivisor()) > limits.maxWeightGrams()) {
+        if (ParcelSplitter.exceedsWeight(units, limits)) {
             return Optional.of(SplitReason.WEIGHT);
         }
         boolean tooManyUnits = limits.maxUnitsPerParcel() > 0 && units.size() > limits.maxUnitsPerParcel();
@@ -1019,13 +1018,15 @@ public class YunExpressFulfillmentService implements FulfillmentProvider, Parcel
     }
 
     /**
-     * Los límites con que se parte un bulto de ese canal en ese destino: peso máximo, valor y unidades, y el
-     * divisor volumétrico del canal (0 si no lo aplica o no está sembrado). Es lo que cuenta también la aduana.
+     * Los límites con que se parte un bulto de ese canal en ese destino: peso máximo, valor, unidades y volumen. Son
+     * los mismos con que se cotizó y con que se contó el arancel.
      */
     private ParcelSplitter.Limits splitLimits(String channel, String country) {
         ChannelLimit limit = limitsFor(channel, country);
-        return new ParcelSplitter.Limits(limit.maxWeightGrams(), maxParcelValueCents, maxParcelUnits)
-                .withDivisor(limit.splitDivisor());
+        CarrierChannelLimitService.VolumeCap volume = channelLimits == null
+                ? new CarrierChannelLimitService.VolumeCap(limit.volumetricDivisor(), 0)
+                : channelLimits.volumeCap(country);
+        return limit.splitLimits(volume, maxParcelValueCents, maxParcelUnits);
     }
 
     /** Cómo se declara a ese destino; sin reglas (pruebas) se declara solo la mercancía neta. */

@@ -149,17 +149,128 @@ class ParcelSplitterTest {
         return new Unit(line, 60, 1500, 120, 100, 80, true);
     }
 
-    @Test
-    void twoBagsAndAWatchSplitByVolumeThoughOnly800Grams() {
-        // Qué se rompía en producción: 810 g reales caben en 2 kg, pero apilados miden 280x200x300 mm =
-        // 2.100 g facturables a divisor 8000, y la tarifa guardada solo llega a 2.000 g: el pedido salía
-        // «sin canal admisible». El reparto tiene que contar el peso que tarifa el transportista.
-        List<Unit> cart = List.of(bag(0), bag(0), clock(1));
+    /** Tarifa medida hasta 10,5 kg facturables: lo normal en los destinos abiertos. */
+    private static final Limits BY_REAL_WEIGHT = new Limits(2000, 0, 0).withVolume(DIVISOR, 10_500);
 
-        List<Bin> bins = ParcelSplitter.split(cart, new Limits(2000, 0, 0).withDivisor(DIVISOR));
+    private static Unit unit(int line, int grams, int length, int width, int height, String supplier) {
+        return new Unit(line, grams, 1000, length, width, height, false, supplier, "partida-" + line);
+    }
+
+    private static List<Unit> times(int quantity, Unit unit) {
+        return java.util.Collections.nCopies(quantity, unit);
+    }
+
+    private static List<Unit> together(List<Unit> some, List<Unit> others) {
+        return java.util.stream.Stream.concat(some.stream(), others.stream()).toList();
+    }
+
+    @Test
+    void sneakersAndTwoWatchesOf932GramsGoInOneParcel() {
+        // El carrito del titular (30-dic-2026): apilados contaban 2.112 g de volumen y salía en dos paquetes.
+        List<Unit> cart = together(times(1, unit(0, 700, 320, 220, 80, "A")),
+                times(2, unit(1, 116, 120, 100, 80, "B")));
+
+        List<Bin> before = ParcelSplitter.split(cart, new Limits(2000, 0, 0).withDivisor(DIVISOR));
+        List<Bin> now = ParcelSplitter.split(cart, BY_REAL_WEIGHT);
+
+        assertThat(before).as("también donde no hay tarifa por encima de 2 kg").hasSize(1);
+        assertThat(now).hasSize(1);
+        assertThat(now.getFirst().spec().weightGrams()).isEqualTo(932);
+        // 5.632.000 + 2 x 960.000 mm3 = 944 g; con la altura en milímetros enteros, 951.
+        assertThat(ParcelSplitter.billableWeight(cart, List.of(), DIVISOR)).isEqualTo(951);
+    }
+
+    @Test
+    void lightAndBulkyGoesTogetherUpToTwoRealKilos() {
+        // Doce bodies de 120 g: 1.440 g reales y 2.594 de volumen. Uno solo, que paga por 2.594.
+        List<Unit> bodies = times(12, unit(0, 120, 240, 180, 40, "A"));
+
+        assertThat(ParcelSplitter.split(bodies, BY_REAL_WEIGHT)).hasSize(1);
+        assertThat(ParcelSplitter.billableWeight(bodies, List.of(), DIVISOR)).isEqualTo(2594);
+        assertThat(ParcelSplitter.split(bodies, new Limits(2000, 0, 0).withDivisor(DIVISOR)))
+                .as("sin tarifa por encima de 2 kg se sigue partiendo por volumen").hasSize(2);
+    }
+
+    @Test
+    void wideningTheBaseDoesNotInventVolume() {
+        // Cinco relojes: 40 cm de alto en columna. La base crece lo justo y el volumen sigue siendo el suyo, 600 g;
+        // puesta de golpe en 60x40 cm contaba 2.400 g y salían dos paquetes para 300 g.
+        List<Unit> watches = times(5, clock(0));
+
+        assertThat(ParcelSplitter.billableWeight(watches, List.of(), DIVISOR)).isBetween(600, 610);
+        assertThat(ParcelSplitter.split(watches, new Limits(2000, 0, 0).withDivisor(DIVISOR))).singleElement()
+                .satisfies(b -> assertThat(b.spec().heightMm()).isLessThanOrEqualTo(350));
+        for (int quantity = 1; quantity <= 80; quantity++) {
+            assertThat(ParcelSplitter.billableWeight(times(quantity, clock(0)), List.of(), DIVISOR))
+                    .as("%d relojes", quantity).isBetween(120 * quantity, 120 * quantity + 40);
+        }
+    }
+
+    @Test
+    void twoKilosFitAndOneMoreGramDoesNot() {
+        assertThat(ParcelSplitter.split(times(2, unit(0, 1000, 200, 200, 50, "A")), BY_REAL_WEIGHT)).hasSize(1);
+        assertThat(ParcelSplitter.split(List.of(unit(0, 1000, 200, 200, 50, "A"), unit(1, 1001, 200, 200, 50, "A")),
+                BY_REAL_WEIGHT)).hasSize(2);
+    }
+
+    @Test
+    void whatDoesNotFitInTheLargestBoxOpensAnotherParcel() {
+        // 40 x 32 x 12 cm y 200 g: seis llenan 92 litros y la caja máxima son 84.
+        List<Unit> coats = times(6, unit(0, 200, 400, 320, 120, "A"));
+
+        List<Bin> bins = ParcelSplitter.split(coats, BY_REAL_WEIGHT);
 
         assertThat(bins).hasSize(2);
-        assertThat(bins).anySatisfy(b -> assertThat(b.units()).hasSize(2));
+        assertThat(bins).allSatisfy(b -> {
+            assertThat(b.spec().lengthMm()).isLessThanOrEqualTo(600);
+            assertThat(b.spec().widthMm()).isLessThanOrEqualTo(400);
+            assertThat(b.spec().heightMm()).isLessThanOrEqualTo(350);
+        });
+    }
+
+    @Test
+    void aSupplierOverTwoKilosDoesNotMixWithAnother() {
+        // El almacén no junta un trozo del paquete de un proveedor con el de otro si salen varias guías.
+        List<Unit> cart = together(times(3, unit(0, 900, 200, 200, 50, "A")),
+                times(1, unit(1, 100, 100, 100, 50, "B")));
+
+        List<Bin> bins = ParcelSplitter.split(cart, BY_REAL_WEIGHT);
+
+        assertThat(bins).hasSize(3);
+        assertThat(bins).allSatisfy(b -> assertThat(b.units().stream().map(Unit::group).distinct()).hasSize(1));
+    }
+
+    /** Con artículos al azar: no se pierde nada, nadie pasa de los topes y nunca salen más paquetes que apilando. */
+    @Test
+    void randomCartsNeverNeedMoreParcelsThanStacking() {
+        int[][] kinds = {{700, 320, 220, 80}, {593, 340, 260, 70}, {375, 320, 240, 50}, {555, 360, 280, 80},
+                {77, 120, 100, 80}, {590, 380, 300, 100}, {387, 280, 200, 110}, {56, 220, 160, 30},
+                {456, 400, 320, 120}, {588, 350, 270, 140}, {17, 100, 80, 30}, {1900, 300, 200, 150}};
+        java.util.Random random = new java.util.Random(20261230);
+        Limits limits = BY_REAL_WEIGHT.withMaxValue(15_500);
+        int saved = 0;
+        for (int cart = 0; cart < 20_000; cart++) {
+            List<Unit> units = new java.util.ArrayList<>();
+            int count = 1 + random.nextInt(12);
+            for (int i = 0; i < count; i++) {
+                int[] k = kinds[random.nextInt(kinds.length)];
+                units.add(new Unit(i, k[0], 500 + random.nextInt(4000), k[1], k[2], k[3], false,
+                        "proveedor-" + random.nextInt(4), "partida-" + random.nextInt(5)));
+            }
+            List<Bin> bins = ParcelSplitter.split(units, limits);
+
+            assertThat(bins.stream().flatMap(b -> b.units().stream()).toList())
+                    .containsExactlyInAnyOrderElementsOf(units);
+            assertThat(bins).allSatisfy(b -> {
+                assertThat(b.spec().weightGrams()).isLessThanOrEqualTo(2000);
+                assertThat(b.valueCents()).isLessThanOrEqualTo(15_500);
+                assertThat(ParcelSplitter.billableWeight(b.units(), List.of(), DIVISOR)).isLessThanOrEqualTo(10_500);
+            });
+            int stacked = ParcelSplitter.split(units, limits.withDivisor(DIVISOR)).size();
+            assertThat(bins.size()).as("carrito %d", cart).isLessThanOrEqualTo(stacked);
+            saved += stacked - bins.size();
+        }
+        assertThat(saved).isPositive();
     }
 
     @Test
@@ -173,26 +284,24 @@ class ParcelSplitterTest {
 
     @Test
     void aBagAndAWatchFitTogetherAsTheirVolumeIsBelowTheCap() {
-        // 280x200x190 mm / 8000 = 1.330 g: dentro de 2 kg.
+        // 890 g de volumen: dentro de 2 kg.
         List<Bin> bins = ParcelSplitter.split(List.of(bag(0), clock(1)), new Limits(2000, 0, 0).withDivisor(DIVISOR));
 
         assertThat(bins).hasSize(1);
     }
 
     @Test
-    void twoBagsAndTwoWatchesGoInTwoParcelsTheChannelQuotes() {
-        List<Bin> bins = ParcelSplitter.split(List.of(bag(0), bag(0), clock(1), clock(1)),
-                new Limits(2000, 0, 0).withDivisor(DIVISOR));
+    void twoBagsAndTwoWatchesGoInOneParcelTheChannelQuotes() {
+        // El caso del 19-dic-2026, que salía «sin canal admisible»: por volumen real son 1.785 g y hay tarifa.
+        List<Unit> cart = List.of(bag(0), bag(0), clock(1), clock(1));
 
-        assertThat(bins).hasSize(2);
-        // Y ninguno pasa de 2 kg facturables: el que se cotiza no pide una tarifa que no existe.
-        assertThat(bins).allSatisfy(b -> assertThat(ParcelSplitter.billableWeight(b.units(), List.of(), DIVISOR))
-                .isLessThanOrEqualTo(2000));
+        assertThat(ParcelSplitter.split(cart, new Limits(2000, 0, 0).withDivisor(DIVISOR))).hasSize(1);
+        assertThat(ParcelSplitter.billableWeight(cart, List.of(), DIVISOR)).isLessThanOrEqualTo(2000);
     }
 
     @Test
     void aUnitWithoutMeasuresAddsNoVolume() {
-        // Mismo criterio que binOf: solo cuentan las unidades con las tres medidas.
+        // Solo cuentan las unidades con las tres medidas.
         Unit withoutMeasures = new Unit(0, 900, 100, 0, 0, 0, false);
 
         assertThat(ParcelSplitter.billableWeight(List.of(withoutMeasures, withoutMeasures), List.of(), DIVISOR))
@@ -201,7 +310,7 @@ class ParcelSplitterTest {
 
     @Test
     void chargeableWeightIsTheGreaterOfActualAndVolumetric() {
-        assertThat(ParcelSplitter.billableWeight(List.of(bag(0), bag(0)), List.of(clock(1)), DIVISOR)).isEqualTo(2100);
+        assertThat(ParcelSplitter.billableWeight(List.of(bag(0), bag(0)), List.of(clock(1)), DIVISOR)).isEqualTo(1666);
         // Un bulto denso: el real gana al volumétrico.
         Unit dense = new Unit(0, 1500, 100, 100, 100, 100, false);
         assertThat(ParcelSplitter.billableWeight(List.of(dense), List.of(), DIVISOR)).isEqualTo(1500);

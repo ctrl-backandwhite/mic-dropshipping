@@ -4,6 +4,19 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.36] — 2026-12-30
+
+- **Un paquete se llena hasta 2 kg de peso real.** Antes también lo partía el volumen, y mal medido: se apilaban todos los artículos sobre
+  la base del mayor. Unas zapatillas y dos relojes (932 g) contaban 2.112 g y salían en dos paquetes; ahora van en uno. El volumen es la
+  suma del de cada artículo (`ParcelBox`, la única cuenta de medidas).
+- **El volumen se sigue pagando, pero no parte el pedido** donde el transportista tarifa por encima de 2 kg. El tope de cada destino es un
+  dato: `carrier_shipping_zone.max_billable_grams` (migración v225). Vale 2.000 hasta que se mida su tarifa, y volver a 2.000 lo deshace.
+- **Lo que cabe junto va junto.** La opción separada por batería solo se ofrece si no aumenta el número de paquetes, o si ninguna línea
+  admite el pedido entero.
+- El carrito dice el peso real y el hueco que queda. La cotización, el arancel, el pedido y las guías reparten con los mismos límites.
+- El sondeo de tarifas mide además 2,5, 3, 4, 5, 7,5 y 10,5 kg, y un fallo en esos pesos no borra lo ya medido.
+- Se sigue partiendo por más de 2 kg, por el valor máximo por paquete y para no mezclar parte del paquete de un proveedor con otro.
+
 ## [0.1.0-alpha.35] — 2026-12-29
 
 - **Los pedidos de más de 150 € a la UE se dividen en paquetes**, cada uno con su guía, su envío y sus 5 € por partida, en vez de

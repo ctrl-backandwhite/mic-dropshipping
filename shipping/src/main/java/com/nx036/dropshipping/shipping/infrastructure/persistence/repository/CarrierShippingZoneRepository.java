@@ -2,6 +2,8 @@ package com.nx036.dropshipping.shipping.infrastructure.persistence.repository;
 
 import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -36,4 +38,9 @@ public interface CarrierShippingZoneRepository extends JpaRepository<CarrierShip
 
     /** La tabla entera para el panel, incluidos los destinos apagados. */
     List<CarrierShippingZoneEntity> findAllByOrderByCarrierAscCountryNameAsc();
+
+    /** El menor peso facturable con tarifa entre los transportistas que sirven ese país; nulo si no lo sirve ninguno. */
+    @Query("SELECT MIN(z.maxBillableGrams) FROM CarrierShippingZoneEntity z"
+            + " WHERE z.enabled = true AND UPPER(z.countryCode) = :country")
+    Integer smallestMaxBillableGrams(@Param("country") String country);
 }

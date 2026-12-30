@@ -61,6 +61,8 @@ class CheckoutTotalsSplitPlanTest {
         CustomsDutyLinesService lines = new CustomsDutyLinesService(limits);
         service = new CheckoutTotalsService(taxes, customs, carriers, contract, lines);
         // Las dos líneas llevan 2 kg por bulto y dividen el volumen entre 8000, como en el contrato real.
+        org.mockito.Mockito.lenient().when(limits.volumeCap(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new CarrierChannelLimitService.VolumeCap(8000, 2000));
         for (String channel : List.of("THPHR", "THZXR", "ZBZXRPH", "OTRA")) {
             when(limits.resolve(any(), eq(channel), any())).thenReturn(new ChannelLimit(channel, "ES", 2000, 8000, 0, 0,
                     0, 0, false, CarrierChannelLimitService.LimitSource.CHANNEL));
@@ -116,11 +118,11 @@ class CheckoutTotalsSplitPlanTest {
 
     @Test
     void withoutPlanSameCartTravelsInOneParcelAsItsVolumeIsUnderTheCap() {
-        // Contraste: por la línea común (THZXR) un bolso y un reloj apilan 280x200x190 mm = 1.330 g facturables.
+        // Contraste: por la línea común (THZXR) un bolso y un reloj ocupan 280x200x128 mm = 896 g facturables.
         ShippingOption common = new ShippingOption("THZXR", "Global battery", 990, 5, 8, "YUNEXPRESS");
 
         CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 4_500, 0, common, 990,
-                List.of(new ParcelSpec(410, 280, 200, 190, true)), List.of(handbags(1), watches(1)),
+                List.of(new ParcelSpec(410, 280, 200, 128, true)), List.of(handbags(1), watches(1)),
                 CheckoutTotalsService.Subsidy.NONE,
                 new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THZXR", 4_500), parcels -> {
                     throw new AssertionError("no hay que recotizar");

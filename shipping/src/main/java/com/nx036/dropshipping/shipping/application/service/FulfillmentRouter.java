@@ -195,7 +195,8 @@ public class FulfillmentRouter {
      *   <li><b>Junto</b> (la de siempre): una línea común a todos los bultos, repartidos juntos.</li>
      *   <li><b>Dividido</b>: cada línea general G del transportista combinada con la opción con batería B más
      *       barata de ESE mismo transportista ({@link ShippingOption#mixedOption}). Mismo transportista porque el
-     *       régimen fiscal y el IVA prepagado son del transportista: mezclar dos no tendría un régimen único.</li>
+     *       régimen fiscal y el IVA prepagado son del transportista: mezclar dos no tendría un régimen único. Solo si
+     *       no salen más bultos que juntos, o si ninguna línea admite el pedido junto.</li>
      * </ul>
      *
      * <p>Las combinadas se construyen ANTES del recorte y se deduplican por plazo aparte de las comunes: si
@@ -239,6 +240,10 @@ public class FulfillmentRouter {
                 .filter(o -> o.carrier() != null && divisibleOnes.contains(o.carrier().toUpperCase(Locale.ROOT)))
                 .toList(), ofBattery.options());
         List<ShippingOption> shared = ofJoint.options();
+        if (!shared.isEmpty() && totalParcels > jointOnes.size()) {
+            // Decisión del titular (30-dic-2026): un pedido que cabe junto no se parte para usar una línea más barata.
+            mixedOnes = List.of();
+        }
         List<ShippingOption> candidates = sort(concat(withoutRepeatedLines(shared), withoutRepeatedLines(mixedOnes)));
         List<ShippingOption> offerable = withOneOfEachFamily(cheapest(candidates), candidates);
         if (offerable.isEmpty()) {

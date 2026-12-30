@@ -17,8 +17,7 @@ import com.nx036.dropshipping.shipping.application.port.ShippingCarrier.ParcelSp
  *
  * <p>Medidas: se toman las del PRODUCTO, que son las del paquete (sembradas desde
  * {@code category_customs_profile}); las de la variante describen el artículo, no el embalaje, y solo se
- * usan si el producto no las trae. Al apilar varias unidades se conserva el mayor largo y el mayor ancho
- * y se suman las alturas, que es la aproximación conservadora habitual para un bulto único.
+ * usan si el producto no las trae. Las de varias unidades juntas las calcula {@link ParcelBox}.
  */
 public final class ParcelAggregator {
 
@@ -26,9 +25,7 @@ public final class ParcelAggregator {
     private static final int MAX_UNITS = 10_000;
 
     private int weightGrams;
-    private int maxLengthMm;
-    private int maxWidthMm;
-    private int totalHeightMm;
+    private final ParcelBox box = new ParcelBox();
     private boolean withBattery;
     /** Cada artículo por separado, con su proveedor y su partida: lo que necesita el reparto en bultos. */
     private final java.util.List<ParcelSplitter.Unit> units = new java.util.ArrayList<>();
@@ -46,11 +43,7 @@ public final class ParcelAggregator {
         int length = dimension(product.getLengthMm(), variant != null ? variant.getLengthMm() : null);
         int width = dimension(product.getWidthMm(), variant != null ? variant.getWidthMm() : null);
         int height = dimension(product.getHeightMm(), variant != null ? variant.getHeightMm() : null);
-        if (length > 0 && width > 0 && height > 0) {
-            maxLengthMm = Math.max(maxLengthMm, length);
-            maxWidthMm = Math.max(maxWidthMm, width);
-            totalHeightMm = Math.addExact(totalHeightMm, Math.multiplyExact(height, qty));
-        }
+        box.add(length, width, height, qty);
         if (hasBattery(product)) {
             withBattery = true;
         }
@@ -96,14 +89,19 @@ public final class ParcelAggregator {
      *
      * @param maxPesoGramos       peso máximo por bulto; 0 = sin tope
      * @param maxValueCents    valor declarado máximo por bulto; 0 = sin tope
-     * @param volumetricDivisor  divisor del peso volumétrico (mm³/g); 0 = el reparto solo mira el peso real. La
-     *                            cotización usa el MÁS restrictivo de las líneas contratadas
-     *                            ({@code nexadrop.envio.divisor-volumetrico-por-bulto}, 8000)
+     * @param volumetricDivisor  divisor del peso volumétrico (mm³/g); 0 = el reparto solo mira el peso real
+     * @param maxBillableGrams   peso facturable máximo por bulto en el destino; 0 = el mismo que el peso real
      */
-    public record Limits(int maxWeightGrams, int maxValueCents, int volumetricDivisor) {
+    public record Limits(int maxWeightGrams, int maxValueCents, int volumetricDivisor, int maxBillableGrams) {
+
+        /** El volumen cuenta hasta el mismo tope que el peso real. */
+        public Limits(int maxWeightGrams, int maxValueCents, int volumetricDivisor) {
+            this(maxWeightGrams, maxValueCents, volumetricDivisor, 0);
+        }
 
         ParcelSplitter.Limits limits() {
-            return new ParcelSplitter.Limits(maxWeightGrams, maxValueCents, 0).withDivisor(volumetricDivisor);
+            return new ParcelSplitter.Limits(maxWeightGrams, maxValueCents, 0).withVolume(volumetricDivisor,
+                    maxBillableGrams);
         }
     }
 
@@ -180,7 +178,7 @@ public final class ParcelAggregator {
 
     /** El bulto agregado, listo para {@code ShippingCarrier.quote}. */
     public ParcelSpec build() {
-        return new ParcelSpec(Math.max(1, weightGrams), maxLengthMm, maxWidthMm, totalHeightMm, withBattery);
+        return new ParcelSpec(Math.max(1, weightGrams), box.lengthMm(), box.widthMm(), box.heightMm(), withBattery);
     }
 
     /**

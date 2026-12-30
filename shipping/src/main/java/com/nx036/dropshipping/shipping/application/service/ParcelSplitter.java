@@ -66,27 +66,37 @@ public final class ParcelSplitter {
      * Límites del canal. Un valor {@code <= 0} significa "sin límite", que es el comportamiento cuando no
      * se ha configurado nada: entonces todo viaja en un solo bulto, como antes.
      *
-     * @param volumetricDivisor divisor del peso volumétrico (mm³ por gramo: 8000 en las líneas de carga
-     *                          general). Con él, el peso que se compara con {@code maxWeightGrams} es el
-     *                          FACTURABLE del bulto —el mayor del real y del volumétrico—, que es el que
-     *                          tarifa el transportista. {@code 0} = no se aplica, como antes de la v212.
+     * @param volumetricDivisor divisor del peso volumétrico (mm³ por gramo). {@code 0} = el volumen no limita.
+     * @param maxBillableGrams  peso FACTURABLE máximo del bulto (el mayor del real y del volumétrico): hasta dónde
+     *                          tarifa el transportista en ese destino. {@code 0} = el mismo que el peso real.
      */
     public record Limits(int maxWeightGrams, int maxValueCents, int maxUnitsPerParcel, boolean respectsGroup,
-            int volumetricDivisor) {
+            int volumetricDivisor, int maxBillableGrams) {
 
-        /** Sin volumétrico: el reparto de siempre, que solo mira el peso real. */
+        /** Sin volumétrico: solo cuenta el peso real. */
         public Limits(int maxWeightGrams, int maxValueCents, int maxUnitsPerParcel, boolean respectsGroup) {
-            this(maxWeightGrams, maxValueCents, maxUnitsPerParcel, respectsGroup, 0);
+            this(maxWeightGrams, maxValueCents, maxUnitsPerParcel, respectsGroup, 0, 0);
         }
 
         /** Con la restricción del almacén: no se mezcla un trozo de un paquete de entrada con otro. */
         public Limits(int maxWeightGrams, int maxValueCents, int maxUnitsPerParcel) {
-            this(maxWeightGrams, maxValueCents, maxUnitsPerParcel, true, 0);
+            this(maxWeightGrams, maxValueCents, maxUnitsPerParcel, true, 0, 0);
         }
 
-        /** Los mismos límites contando el peso volumétrico con ese divisor (0 = sin volumétrico). */
+        /** Los mismos límites contando el volumen con ese divisor, sin pasar del peso máximo (0 = sin volumétrico). */
         public Limits withDivisor(int divisor) {
-            return new Limits(maxWeightGrams, maxValueCents, maxUnitsPerParcel, respectsGroup, Math.max(0, divisor));
+            return withVolume(divisor, 0);
+        }
+
+        /** Los mismos límites contando el volumen con ese divisor hasta ese peso facturable (0 = el peso máximo). */
+        public Limits withVolume(int divisor, int maxBillable) {
+            return new Limits(maxWeightGrams, maxValueCents, maxUnitsPerParcel, respectsGroup, Math.max(0, divisor),
+                    Math.max(0, maxBillable));
+        }
+
+        /** El peso facturable máximo, que nunca es menor que el real. */
+        int maxBillable() {
+            return Math.max(maxWeightGrams, maxBillableGrams);
         }
 
         /** Los mismos límites con ese valor por bulto, si es más estricto que el que ya hay; {@code <= 0} = sin cambios. */
@@ -94,7 +104,8 @@ public final class ParcelSplitter {
             if (cents <= 0 || maxValueCents > 0 && maxValueCents <= cents) {
                 return this;
             }
-            return new Limits(maxWeightGrams, cents, maxUnitsPerParcel, respectsGroup, volumetricDivisor);
+            return new Limits(maxWeightGrams, cents, maxUnitsPerParcel, respectsGroup, volumetricDivisor,
+                    maxBillableGrams);
         }
 
         public boolean unlimited() {
@@ -242,8 +253,7 @@ public final class ParcelSplitter {
         if (limits.maxUnitsPerParcel() > 0 && bin.size() + group.size() > limits.maxUnitsPerParcel()) {
             return false;
         }
-        if (limits.maxWeightGrams() > 0
-                && billableWeight(bin, group, limits.volumetricDivisor()) > limits.maxWeightGrams()) {
+        if (!admitsWeight(bin, group, limits)) {
             return false;
         }
         return limits.maxValueCents() <= 0
@@ -265,46 +275,62 @@ public final class ParcelSplitter {
         if (limits.maxUnitsPerParcel() > 0 && bin.size() + 1 > limits.maxUnitsPerParcel()) {
             return false;
         }
-        if (limits.maxWeightGrams() > 0
-                && billableWeight(bin, List.of(unit), limits.volumetricDivisor()) > limits.maxWeightGrams()) {
+        if (!admitsWeight(bin, List.of(unit), limits)) {
             return false;
         }
         return limits.maxValueCents() <= 0 || sum(bin, Unit::valueCents) + unit.valueCents() <= limits.maxValueCents();
     }
 
-    /**
-     * El peso que el transportista TARIFA para un bulto formado por esas unidades: el mayor entre el peso
-     * real y el volumétrico, en gramos.
-     *
-     * <p><b>Qué se rompía.</b> El reparto miraba solo el peso real, y el bulto se cotiza con las medidas
-     * apiladas (mayor largo × mayor ancho × suma de alturas, como {@link #binOf}). Dos bolsos y un reloj
-     * pesaban 810 g pero medían 280×200×300 mm: 2.100 g facturables a divisor 8000, por encima de los
-     * 2.000 g hasta donde llega la tarifa guardada. No se partían y el pedido salía «sin canal
-     * admisible». Con {@code divisor <= 0} no hay volumétrico y devuelve el peso real, como antes.
-     */
-    public static int billableWeight(List<Unit> bin, List<Unit> others, int divisor) {
-        long real = 0;
-        long length = 0;
-        long width = 0;
-        long height = 0;
-        for (List<Unit> part : List.of(bin, others)) {
-            for (Unit u : part) {
-                real += u.weightGrams();
-                if (u.lengthMm() > 0 && u.widthMm() > 0 && u.heightMm() > 0) {
-                    length = Math.max(length, u.lengthMm());
-                    width = Math.max(width, u.widthMm());
-                    height += u.heightMm();
-                }
-            }
+    /** ¿Caben juntas por peso real y por volumen? Los dos límites son distintos: 2 kg reales pueden facturar más. */
+    private static boolean admitsWeight(List<Unit> bin, List<Unit> others, Limits limits) {
+        if (limits.maxWeightGrams() <= 0) {
+            return true;
         }
-        long volumetric = divisor > 0 ? Math.ceilDiv(length * width * height, divisor) : 0;
-        return (int) Math.min(Integer.MAX_VALUE, Math.max(real, volumetric));
+        long real = realWeight(bin) + realWeight(others);
+        return real <= limits.maxWeightGrams()
+                && volumetricWeight(bin, others, limits.volumetricDivisor()) <= limits.maxBillable();
     }
 
-    /** ¿La unidad se pasa del peso ella sola? Entonces ningún reparto la va a acomodar. */
+    /** ¿Se parte ese conjunto de unidades por peso o por volumen? */
+    public static boolean exceedsWeight(List<Unit> units, Limits limits) {
+        return !admitsWeight(units, List.of(), limits);
+    }
+
+    private static long realWeight(List<Unit> units) {
+        long grams = 0;
+        for (Unit unit : units) {
+            grams += unit.weightGrams();
+        }
+        return grams;
+    }
+
+    /**
+     * El peso que el transportista TARIFA para un bulto formado por esas unidades: el mayor entre el peso
+     * real y el volumétrico, en gramos, con las medidas de {@link ParcelBox}. Con {@code divisor <= 0} no hay
+     * volumétrico y devuelve el peso real.
+     */
+    public static int billableWeight(List<Unit> bin, List<Unit> others, int divisor) {
+        return (int) Math.min(Integer.MAX_VALUE,
+                Math.max(realWeight(bin) + realWeight(others), volumetricWeight(bin, others, divisor)));
+    }
+
+    private static long volumetricWeight(List<Unit> bin, List<Unit> others, int divisor) {
+        if (divisor <= 0) {
+            return 0;
+        }
+        ParcelBox box = new ParcelBox();
+        for (Unit unit : bin) {
+            box.add(unit);
+        }
+        for (Unit unit : others) {
+            box.add(unit);
+        }
+        return box.volumetricGrams(divisor);
+    }
+
+    /** ¿La unidad se pasa ella sola? Entonces ningún reparto la va a acomodar. */
     private static boolean tooHeavyAlone(Unit unit, Limits limits) {
-        return limits.maxWeightGrams() > 0
-                && billableWeight(List.of(), List.of(unit), limits.volumetricDivisor()) > limits.maxWeightGrams();
+        return exceedsWeight(List.of(unit), limits);
     }
 
     private static int sum(List<Unit> bin, java.util.function.ToIntFunction<Unit> field) {
@@ -313,8 +339,7 @@ public final class ParcelSplitter {
 
     /**
      * Convierte las unidades de un bulto en su {@link ParcelSpec}: pesos y valores se suman, y las
-     * medidas se apilan igual que en {@link ParcelAggregator} —mayor largo, mayor ancho, alturas
-     * sumadas—, que es la aproximación conservadora habitual para un paquete único.
+     * medidas son las de {@link ParcelBox}.
      */
     private static Bin toBin(List<Unit> units) {
         return binOf(units);
@@ -324,21 +349,15 @@ public final class ParcelSplitter {
     public static Bin binOf(List<Unit> units) {
         int weight = 0;
         int value = 0;
-        int maxLength = 0;
-        int maxWidth = 0;
-        int totalHeight = 0;
         boolean battery = false;
+        ParcelBox box = new ParcelBox();
         for (Unit unit : units) {
             weight += unit.weightGrams();
             value += unit.valueCents();
-            if (unit.lengthMm() > 0 && unit.widthMm() > 0 && unit.heightMm() > 0) {
-                maxLength = Math.max(maxLength, unit.lengthMm());
-                maxWidth = Math.max(maxWidth, unit.widthMm());
-                totalHeight += unit.heightMm();
-            }
+            box.add(unit);
             battery |= unit.withBattery();
         }
         return new Bin(List.copyOf(units),
-                new ParcelSpec(Math.max(1, weight), maxLength, maxWidth, totalHeight, battery), value);
+                new ParcelSpec(Math.max(1, weight), box.lengthMm(), box.widthMm(), box.heightMm(), battery), value);
     }
 }

@@ -495,11 +495,11 @@ class FulfillmentRouterTest {
         return p;
     }
 
-    /** El carrito del caso real: dos bolsos y dos relojes. */
+    /** Dos bolsos y cinco relojes: no caben en un bulto, así que juntos o por clase salen los mismos, dos. */
     private static ParcelAggregator cartOfBagsAndWatches(ProductEntity bag, ProductEntity clock) {
         ParcelAggregator parcel = new ParcelAggregator();
         parcel.add(bag, null, 2, 3000);
-        parcel.add(clock, null, 2, 1500);
+        parcel.add(clock, null, 5, 1500);
         return parcel;
     }
 
@@ -520,6 +520,49 @@ class FulfillmentRouterTest {
                 .as("combinadas por precio (600+990, 650+990) y la común de los dos bultos (2x990)")
                 .containsExactly("THPHR+THZXR", "ZBZXRPH+THZXR", "THZXR");
         assertThat(quote.options()).extracting(ShippingOption::amountUsdCents).containsExactly(1590, 1640, 1980);
+    }
+
+    @Test
+    @DisplayName("si el pedido cabe junto en un bulto, no se ofrece partirlo aunque salga más barato")
+    void whatFitsTogetherIsNotSplit() {
+        // Unas zapatillas y dos relojes, 932 g (30-dic-2026): la combinada costaba menos y el pedido salía en dos paquetes.
+        FulfillmentRouter router = onlyYunExpressWithRealLines();
+        when(yunexpress.quote(anyString(), any()))
+                .thenReturn(quote(new ShippingOption("THPHR", "Global general", 300, 6, 10),
+                        new ShippingOption("THZXR", "Global battery", 990, 5, 8)));
+        ProductEntity bag = bag();
+        ProductEntity clock = watchWithBattery();
+        ParcelAggregator parcel = new ParcelAggregator();
+        parcel.add(bag, null, 1, 3000);
+        parcel.add(clock, null, 2, 1500);
+
+        ShippingQuote quote = router.quoteMixed(COUNTRY, parcel.parcels(CAPS), parcel.parcelsByClass(CAPS),
+                List.of(bag, clock));
+
+        assertThat(quote.options()).extracting(ShippingOption::code).containsExactly("THZXR");
+    }
+
+    @Test
+    @DisplayName("si ninguna línea admite el pedido junto, se ofrece por clase aunque salgan más bultos")
+    void withoutAJointLineItIsSplitByClass() {
+        FulfillmentRouter router = onlyYunExpressWithRealLines();
+        // La línea con batería solo cotiza el bulto pequeño: junto no hay quien lo lleve.
+        when(yunexpress.quote(anyString(), any())).thenAnswer(i -> {
+            ShippingCarrier.ParcelSpec parcel = i.getArgument(1);
+            return parcel.weightGrams() > 200
+                    ? quote(new ShippingOption("THPHR", "Global general", 600, 6, 10))
+                    : quote(new ShippingOption("THZXR", "Global battery", 990, 5, 8));
+        });
+        ProductEntity bag = bag();
+        ProductEntity clock = watchWithBattery();
+        ParcelAggregator parcel = new ParcelAggregator();
+        parcel.add(bag, null, 1, 3000);
+        parcel.add(clock, null, 2, 1500);
+
+        ShippingQuote quote = router.quoteMixed(COUNTRY, parcel.parcels(CAPS), parcel.parcelsByClass(CAPS),
+                List.of(bag, clock));
+
+        assertThat(quote.options()).extracting(ShippingOption::code).containsExactly("THPHR+THZXR");
     }
 
     @Test
