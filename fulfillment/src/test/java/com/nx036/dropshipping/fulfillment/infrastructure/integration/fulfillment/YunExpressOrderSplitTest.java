@@ -215,6 +215,6 @@ class YunExpressOrderSplitTest {
         assertThat(service(2000, 100_000, 100).splitReasonOf(heavy)).contains(SplitReason.WEIGHT);
         assertThat(service(100_000, 2400, 100).splitReasonOf(expensive)).contains(SplitReason.VALUE);
         assertThat(service(100_000, 100_000, 2).splitReasonOf(many)).contains(SplitReason.UNITS);
-        assertThat(service(100_000, 100_000, 100).splitReasonOf(chosen)).contains(SplitReason.BUYER_CHOICE);
+        assertThat(service(100_000, 100_000, 100).splitReasonOf(chosen)).contains(SplitReason.BATTERY);
     }
 }

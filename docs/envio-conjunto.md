@@ -10,7 +10,7 @@ zapatos y un anillo de tres proveedores: un bulto, una guía y tres partidas. Un
 
 | Motivo (`SplitReason`) | Cuándo |
 |---|---|
-| `BUYER_CHOICE` | El comprador eligió el envío dividido en el pago |
+| `BATTERY` | Lleva batería y mercancía que no pueden viajar juntas |
 | `WEIGHT` | Pasa del peso facturable por bulto (2 kg) |
 | `VALUE` | Pasa del valor declarado máximo del destino |
 | `UNITS` | Pasa de las unidades máximas de la línea |

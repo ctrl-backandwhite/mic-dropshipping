@@ -4,11 +4,13 @@ import com.nx036.dropshipping.common.infrastructure.integration.currency.Currenc
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.orders.api.dto.out.MeOrderDetailDtoOut;
 import com.nx036.dropshipping.orders.application.service.OrderAmounts;
+import com.nx036.dropshipping.orders.application.service.OrderWaybills;
 import com.nx036.dropshipping.orders.domain.enums.OrderStatus;
 import com.nx036.dropshipping.orders.domain.enums.PaymentStatus;
 import com.nx036.dropshipping.orders.domain.model.Order;
 import com.nx036.dropshipping.orders.domain.model.OrderItem;
 import com.nx036.dropshipping.orders.infrastructure.persistence.entity.PaymentEntity;
+import com.nx036.dropshipping.orders.infrastructure.persistence.repository.OrderShipmentRepository;
 import com.nx036.dropshipping.orders.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,7 +52,8 @@ class Cov03MeOrderDtoMapperTest {
         lenient().when(currency.formatDisplay(any(BigDecimal.class), anyString()))
                 .thenAnswer(i -> i.getArgument(0) + " $");
         lenient().when(payments.findByOrderIdOrderByCreatedAtDesc(any(UUID.class))).thenReturn(List.of());
-        mapper = new MeOrderDtoMapper(currency, new OrderAmounts(currency), payments);
+        mapper = new MeOrderDtoMapper(currency, new OrderAmounts(currency), payments,
+                new OrderWaybills(mock(OrderShipmentRepository.class)));
     }
 
     @AfterEach

@@ -977,7 +977,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider, Parcel
     @Override
     public Optional<SplitReason> splitReasonOf(Order order) {
         if (ShippingPlan.de(order.getShippingGroups()) != null) {
-            return Optional.of(SplitReason.BUYER_CHOICE);
+            return Optional.of(SplitReason.BATTERY);
         }
         List<ParcelSplitter.Unit> units = declaration.unitsOf(order);
         if (units.isEmpty() || splitOrder(order).size() <= 1) {
@@ -989,6 +989,16 @@ public class YunExpressFulfillmentService implements FulfillmentProvider, Parcel
         }
         boolean tooManyUnits = limits.maxUnitsPerParcel() > 0 && units.size() > limits.maxUnitsPerParcel();
         return Optional.of(tooManyUnits ? SplitReason.UNITS : SplitReason.VALUE);
+    }
+
+    @Override
+    public List<PlannedParcel> plannedParcels(Order order) {
+        List<PlannedParcel> planned = new ArrayList<>();
+        for (ParcelSplitter.Bin bin : splitOrder(order)) {
+            planned.add(new PlannedParcel(planned.size() + 1, bin.spec().weightGrams(),
+                    Math.toIntExact(bin.valueCents()), channelFor(order, bin), contentsOf(bin)));
+        }
+        return planned;
     }
 
     /** Reparte el pedido en bultos según los límites configurados del canal. */

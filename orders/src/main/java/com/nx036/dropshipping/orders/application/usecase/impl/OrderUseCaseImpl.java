@@ -1003,6 +1003,14 @@ public class OrderUseCaseImpl implements OrderUseCase {
         return enrich(o);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Order getStoredOrder(UUID id, String lang) {
+        Order o = orderRepository.findById(id).orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
+        resolveItemTitles(o, lang);
+        return o;
+    }
+
     /**
      * DROP-632: collapses duplicated order lines for the same product+unit price into one
      * line (summing quantity), preferring the line that resolved a real SKU. This removes the
@@ -1789,7 +1797,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
      */
     private void noticeInApp(Order o, ShipmentPhase phase, String lang, boolean taxesOnDelivery) {
         try {
-            notificationUseCase.orderShipmentPhase(o.getUserId(), o.getId(), o.getOrderNumber(), phase, lang,
+            notificationUseCase.orderShipmentPhase(o.getUserId(), o.getId(), o.getOrderNumber(), phase, lang, false,
                     taxesOnDelivery);
         } catch (RuntimeException e) {
             log.warn("No se pudo dejar el aviso {} del pedido {} en el buzón: {}", phase.eventType(),

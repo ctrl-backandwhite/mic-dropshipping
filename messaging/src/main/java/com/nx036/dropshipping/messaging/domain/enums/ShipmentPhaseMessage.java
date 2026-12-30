@@ -1,6 +1,5 @@
 package com.nx036.dropshipping.messaging.domain.enums;
 
-import com.nx036.dropshipping.common.domain.enums.Languages;
 import com.nx036.dropshipping.common.domain.enums.ShipmentPhase;
 import com.nx036.dropshipping.messaging.domain.enums.OrderEmailLabel.Translations;
 
@@ -77,24 +76,38 @@ public enum ShipmentPhaseMessage {
                     "Das Paket deiner Bestellung {order} konnte nicht zugestellt werden und geht zurück. Wir melden uns bei dir, um gemeinsam das weitere Vorgehen zu klären.",
                     "Il pacco del tuo ordine {order} non ha potuto essere consegnato e sta tornando indietro. Ti contatteremo per decidere insieme come procedere.",
                     "Het pakket van je bestelling {order} kon niet worden bezorgd en gaat terug. We nemen contact met je op om samen te bepalen hoe we verdergaan.")),
+    /** Una parte del pedido sale a reparto y queda otra por salir. No se habla de paquetes: es una sola compra. */
+    PARTLY_OUT_FOR_DELIVERY(new Translations("Parte de tu pedido está en reparto",
+            "Part of your order is out for delivery", "Parte da sua encomenda está em distribuição", "您的部分商品正在派送",
+            "Une partie de votre commande est en cours de livraison", "Ein Teil deiner Bestellung ist in Zustellung",
+            "Una parte del tuo ordine è in consegna", "Een deel van je bestelling is onderweg voor bezorging"),
+            new Translations(
+                    "Una parte de tu pedido {order} está en reparto: llegará hoy o en los próximos días a tu dirección. El resto está en camino.",
+                    "Part of your order {order} is out for delivery and will reach your address today or in the next few days. The rest is on its way.",
+                    "Uma parte da sua encomenda {order} está em distribuição: chega à sua morada hoje ou nos próximos dias. O resto está a caminho.",
+                    "您的订单 {order} 有部分商品正在派送，将在今天或未来几天送达您的地址。其余商品仍在途中。",
+                    "Une partie de votre commande {order} est en cours de livraison : elle arrivera à votre adresse aujourd'hui ou dans les prochains jours. Le reste est en route.",
+                    "Ein Teil deiner Bestellung {order} ist in Zustellung und kommt heute oder in den nächsten Tagen bei dir an. Der Rest ist unterwegs.",
+                    "Una parte del tuo ordine {order} è in consegna: arriverà al tuo indirizzo oggi o nei prossimi giorni. Il resto è in viaggio.",
+                    "Een deel van je bestelling {order} is onderweg voor bezorging en komt vandaag of de komende dagen bij je aan. De rest is onderweg.")),
     /**
-     * Uno de los bultos de un pedido que viaja en varios ya está en casa. No sale de una fase (el pedido entero
-     * sigue «en camino» hasta el último): sin él, quien recibe un paquete de tres cree que le falta el resto.
+     * Ha llegado parte del pedido y el resto sigue en camino. No sale de una fase (el pedido entero sigue «en camino»):
+     * sin él, quien abre la primera caja cree que le falta mercancía.
      */
     PARCEL_DELIVERED(
-            new Translations("Ha llegado uno de tus paquetes", "One of your parcels has arrived",
-                    "Chegou um dos seus volumes", "您的一个包裹已送达", "Un de vos colis est arrivé",
-                    "Eines deiner Pakete ist angekommen", "È arrivato uno dei tuoi pacchi",
-                    "Een van je pakketten is aangekomen"),
+            new Translations("Ya ha llegado parte de tu pedido", "Part of your order has arrived",
+                    "Já chegou parte da sua encomenda", "您的部分商品已送达", "Une partie de votre commande est arrivée",
+                    "Ein Teil deiner Bestellung ist angekommen", "È arrivata una parte del tuo ordine",
+                    "Een deel van je bestelling is aangekomen"),
             new Translations(
-                    "Ya tienes una parte de tu pedido {order}. El resto sigue en camino y te avisaremos cuando llegue.",
-                    "Part of your order {order} has been delivered. The rest is still on its way and we will let you know when it arrives.",
-                    "Já recebeu uma parte da sua encomenda {order}. O resto continua a caminho e avisaremos quando chegar.",
-                    "您的订单 {order} 已有部分送达，其余包裹仍在途中，送达时我们会通知您。",
-                    "Une partie de votre commande {order} a été livrée. Le reste est encore en route et nous vous préviendrons à son arrivée.",
-                    "Ein Teil deiner Bestellung {order} wurde zugestellt. Der Rest ist noch unterwegs, wir sagen dir Bescheid, wenn er ankommt.",
-                    "Una parte del tuo ordine {order} è stata consegnata. Il resto è ancora in viaggio e ti avviseremo quando arriva.",
-                    "Een deel van je bestelling {order} is bezorgd. De rest is nog onderweg en we laten het je weten zodra het aankomt."));
+                    "Ya ha llegado parte de tu pedido {order}; el resto está en camino. Te avisaremos cuando llegue.",
+                    "Part of your order {order} has arrived; the rest is on its way. We will let you know when it arrives.",
+                    "Já chegou parte da sua encomenda {order}; o resto está a caminho. Avisaremos quando chegar.",
+                    "您的订单 {order} 已有部分商品送达，其余商品仍在途中，送达时我们会通知您。",
+                    "Une partie de votre commande {order} est arrivée ; le reste est en route. Nous vous préviendrons à son arrivée.",
+                    "Ein Teil deiner Bestellung {order} ist angekommen; der Rest ist unterwegs. Wir sagen dir Bescheid, wenn er da ist.",
+                    "È arrivata una parte del tuo ordine {order}; il resto è in viaggio. Ti avviseremo quando arriva.",
+                    "Een deel van je bestelling {order} is aangekomen; de rest is onderweg. We laten het je weten zodra het er is."));
 
     private static final Translations DDU = new Translations(
             "Recuerda: en tu país los impuestos de importación se pagan al recibir el paquete, y no están incluidos en lo que pagaste.",
@@ -129,6 +142,11 @@ public enum ShipmentPhaseMessage {
         };
     }
 
+    /** El mensaje de una fase a la que solo ha llegado una parte del pedido. */
+    public static ShipmentPhaseMessage of(ShipmentPhase phase, boolean partial) {
+        return partial && phase == ShipmentPhase.EN_REPARTO ? PARTLY_OUT_FOR_DELIVERY : of(phase);
+    }
+
     public String title(String lang) {
         return title.forLanguage(lang);
     }
@@ -148,26 +166,11 @@ public enum ShipmentPhaseMessage {
      * reparto, que es cuando se lo piden. Después ya lo pagó.
      */
     public boolean rememberTax() {
-        return this == SHIPPED || this == OUT_FOR_DELIVERY;
+        return this == SHIPPED || this == OUT_FOR_DELIVERY || this == PARTLY_OUT_FOR_DELIVERY;
     }
 
     /** La frase del impuesto en destino. */
     public static String ddu(String lang) {
         return DDU.forLanguage(lang);
-    }
-
-    /** «Paquete 1 de 2», cuando el pedido viaja en varios bultos. */
-    public static String parcel(String lang, int sequenceNo, int total) {
-        String word = switch (Languages.shortened(lang)) {
-            case "en" -> "Parcel %d of %d";
-            case "pt" -> "Volume %d de %d";
-            case "zh" -> "包裹 %d/%d";
-            case "fr" -> "Colis %d sur %d";
-            case "de" -> "Paket %d von %d";
-            case "it" -> "Pacco %d di %d";
-            case "nl" -> "Pakket %d van %d";
-            default -> "Paquete %d de %d";
-        };
-        return String.format(word, sequenceNo, total);
     }
 }

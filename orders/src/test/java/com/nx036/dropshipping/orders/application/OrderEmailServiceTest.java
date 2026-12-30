@@ -127,6 +127,7 @@ class OrderEmailServiceTest {
     @Test
     void shipped_includesTrackingAndCarrierInSpanishBody() {
         Order o = order("NX-200", "TRK-1", "Cainiao", "USD");
+        when(waybills.forBuyer(o)).thenReturn("TRK-1");
 
         service.shipped(o, "buyer@x.com", "es", false);
 
@@ -139,17 +140,16 @@ class OrderEmailServiceTest {
         assertThat(vars).containsEntry("ctaLabel", "Seguir mi pedido");
     }
 
+    /** Para el comprador es una sola compra: una guía, la del paquete que va más retrasado. */
     @Test
-    void shipped_withSeveralParcelsShowsEachWaybill() {
-        // Qué se rompería: el comprador recibe el segundo paquete y el correo solo le dio la guía del
-        // primero, así que no puede seguirlo ni sabe de qué pedido es.
+    void shipped_withSeveralParcelsShowsASingleWaybill() {
         Order o = order("NX-200", "YT1", "YunExpress", "USD");
-        when(waybills.de(o)).thenReturn(List.of("YT1", "YT2", "YT3"));
+        when(waybills.forBuyer(o)).thenReturn("YT2");
 
         service.shipped(o, "buyer@x.com", "es", false);
 
-        assertThat(vars().get("bodyHtml").toString())
-                .contains("<strong>YT1</strong>, <strong>YT2</strong>, <strong>YT3</strong>").contains("YunExpress");
+        assertThat(vars().get("bodyHtml").toString()).contains("<strong>YT2</strong>").doesNotContain("YT1")
+                .contains("YunExpress");
     }
 
     @Test
@@ -267,7 +267,7 @@ class OrderEmailServiceTest {
     void shipmentPhase_usesThePhaseOwnTextNotTheCarriers() {
         Order o = order("NX-500", "TRK-9", null, "USD");
 
-        service.shipmentPhase(o, "buyer@x.com", "en", ShipmentPhase.EN_REPARTO, "TRK-9", null, false);
+        service.shipmentPhase(o, "buyer@x.com", "en", ShipmentPhase.EN_REPARTO, "TRK-9", false, false);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> varsCap = ArgumentCaptor.forClass(Map.class);
@@ -282,20 +282,45 @@ class OrderEmailServiceTest {
     void shipmentPhase_inDduRemindsThatTaxIsPaidOnDelivery() {
         Order o = order("NX-500", "TRK-9", null, "USD");
 
-        service.shipmentPhase(o, "buyer@x.com", "en", ShipmentPhase.EN_REPARTO, "TRK-9", "Parcel 1 of 2", true);
+        service.shipmentPhase(o, "buyer@x.com", "en", ShipmentPhase.EN_REPARTO, "TRK-9", false, true);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> varsCap = ArgumentCaptor.forClass(Map.class);
         verify(emailQueue).enqueue(eq("buyer@x.com"), any(), eq("emails/notification"), varsCap.capture());
         String body = (String) varsCap.getValue().get("bodyHtml");
-        assertThat(body).contains("import taxes are paid when you receive").contains("Parcel 1 of 2");
+        assertThat(body).contains("import taxes are paid when you receive");
+    }
+
+    /** Sale a reparto una caja y queda otra: se dice «una parte», sin contar paquetes ni dar la guía de una sola. */
+    @Test
+    void shipmentPhase_whenOnlyPartIsOutForDeliverySaysSoWithoutAWaybill() {
+        service.shipmentPhase(order("NX-500", "TRK-9", null, "USD"), "buyer@x.com", "es", ShipmentPhase.EN_REPARTO,
+                null, true, false);
+
+        assertThat(noticeBody("Parte de tu pedido está en reparto")).contains("NX-500")
+                .contains("El resto está en camino").doesNotContain("TRK-9").doesNotContainIgnoringCase("paquete");
+    }
+
+    @Test
+    void parcelDelivered_saysPartOfTheOrderHasArrivedWithoutMentioningParcels() {
+        service.parcelDelivered(order("NX-500", "TRK-9", null, "USD"), "buyer@x.com", "es");
+
+        assertThat(noticeBody("Ya ha llegado parte de tu pedido")).contains("NX-500")
+                .contains("el resto está en camino").doesNotContain("TRK-9").doesNotContainIgnoringCase("paquete");
+    }
+
+    @SuppressWarnings("unchecked")
+    private String noticeBody(String subject) {
+        ArgumentCaptor<Map<String, Object>> varsCap = ArgumentCaptor.forClass(Map.class);
+        verify(emailQueue).enqueue(eq("buyer@x.com"), eq(subject), eq("emails/notification"), varsCap.capture());
+        return (String) varsCap.getValue().get("bodyHtml");
     }
 
     @Test
     void shipmentPhase_aPhaseWithoutNoticeSendsNothing() {
         Order o = order("NX-500", "TRK-9", null, "USD");
 
-        service.shipmentPhase(o, "buyer@x.com", "es", ShipmentPhase.EN_ALMACEN, "TRK-9", null, false);
+        service.shipmentPhase(o, "buyer@x.com", "es", ShipmentPhase.EN_ALMACEN, "TRK-9", false, false);
 
         verifyNoInteractions(emailQueue);
     }
@@ -306,7 +331,7 @@ class OrderEmailServiceTest {
         doThrow(new RuntimeException("queue down")).when(emailQueue).enqueue(any(), any(), any(), anyMap());
 
         assertThatCode(
-                () -> service.shipmentPhase(o, "buyer@x.com", "es", ShipmentPhase.EN_REPARTO, "TRK-9", null, true))
+                () -> service.shipmentPhase(o, "buyer@x.com", "es", ShipmentPhase.EN_REPARTO, "TRK-9", false, true))
                 .doesNotThrowAnyException();
     }
 }

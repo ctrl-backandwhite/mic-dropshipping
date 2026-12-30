@@ -171,8 +171,9 @@ class Cov01AdminOrderControllerTest {
         when(adminOrderMapper.toDetail(order)).thenReturn(AdminOrderDetailDtoOut.builder().id(id).build());
         when(orderChannel.de(order)).thenReturn(new AdminOrderChannelService.OrderChannel(
                 com.nx036.dropshipping.shipping.domain.enums.LineType.GENERAL, true, null, null));
-        when(orderChannel.parcelsOf(order)).thenReturn(List.of(
-                new AdminOrderChannelService.OrderParcel(1, "4PX", "QC", "T1", "W1", "FORWARDED", 500, 1000, true)));
+        when(orderUseCase.getStoredOrder(id, "es")).thenReturn(order);
+        when(orderChannel.parcelsOf(order)).thenReturn(List.of(new AdminOrderChannelService.OrderParcel(1, "4PX", "QC",
+                "T1", "W1", "FORWARDED", 500, 1000, true, false, List.of())));
 
         AdminOrderDetailDtoOut sheet = controller.detail(id, "es").getBody();
 
@@ -183,6 +184,47 @@ class Cov01AdminOrderControllerTest {
         assertThat(sheet.getShipments()).extracting(AdminOrderShipmentDtoOut::getProductCode).containsExactly("QC");
     }
 
+    /** Quien prepara el pedido ve los envíos en la lista; con uno solo no hay nada que desglosar. */
+    @Test
+    void aRowCarriesItsShipmentsOnlyWhenThereAreSeveral() {
+        Order split = Order.builder().id(UUID.randomUUID()).build();
+        Order whole = Order.builder().id(UUID.randomUUID()).build();
+        when(orderUseCase.pageAdminOrders(any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new OrderUseCase.OrderPage(List.of(split, whole), 0, 20, 2L));
+        when(adminOrderMapper.toRows(anyList()))
+                .thenReturn(List.of(AdminOrderRowDtoOut.builder().build(), AdminOrderRowDtoOut.builder().build()));
+        when(orderChannel.parcelsOf(split)).thenReturn(List.of(plannedParcel(1), plannedParcel(2)));
+        when(orderChannel.parcelsOf(whole)).thenReturn(List.of(plannedParcel(1)));
+
+        List<AdminOrderRowDtoOut> rows = controller.list(null, null, null, null, null, null, null, null, 0, 20)
+                .getBody().items();
+
+        assertThat(rows.get(0).getShipments()).extracting(AdminOrderShipmentDtoOut::getSequenceNo).containsExactly(1,
+                2);
+        assertThat(rows.get(0).getShipments()).allMatch(AdminOrderShipmentDtoOut::isPlanned);
+        assertThat(rows.get(0).getShipments().get(0).getItems())
+                .extracting(AdminOrderShipmentDtoOut.ShipmentItem::title).containsExactly("Reloj");
+        assertThat(rows.get(1).getShipments()).isEmpty();
+    }
+
+    private static AdminOrderChannelService.OrderParcel plannedParcel(int number) {
+        return new AdminOrderChannelService.OrderParcel(number, "YUNEXPRESS", "THZXR", null, null, null, 500, 1000,
+                true, true, List.of(new AdminOrderChannelService.ParcelItem("Reloj", "Negro", null, 2)));
+    }
+
+    @Test
+    void searchingAShipmentNumberFindsItsOrder() {
+        when(orderUseCase.pageAdminOrders(any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new OrderUseCase.OrderPage(List.of(), 0, 20, 0L));
+        when(adminOrderMapper.toRows(anyList())).thenReturn(List.of());
+
+        controller.list(null, " NX-1784936692-7159-2 ", null, null, null, null, null, null, 0, 20);
+        controller.list(null, "NX-1784936692-7159", null, null, null, null, null, null, 0, 20);
+
+        verify(orderUseCase, org.mockito.Mockito.times(2)).pageAdminOrders(any(), eq("NX-1784936692-7159"), any(),
+                anyInt(), anyInt());
+    }
+
     @Test
     void orderDetailSaysWhetherThereIsAnInvoiceDependingOnCharge() {
         UUID id = UUID.randomUUID();
@@ -190,6 +232,7 @@ class Cov01AdminOrderControllerTest {
                 .build();
         when(orderUseCase.getAdminOrderDetail(id, "es")).thenReturn(order);
         when(adminOrderMapper.toDetail(order)).thenReturn(AdminOrderDetailDtoOut.builder().id(id).build());
+        when(orderUseCase.getStoredOrder(id, "es")).thenReturn(order);
         when(orderChannel.parcelsOf(order)).thenReturn(List.of());
         when(orderChargeService.invoiceAvailable(id, com.nx036.dropshipping.orders.domain.enums.OrderStatus.CANCELLED))
                 .thenReturn(true);

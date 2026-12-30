@@ -132,7 +132,7 @@ class NotificationUseCaseImplTest {
         UUID userId = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();
 
-        useCase.orderShipmentPhase(userId, orderId, "NX-9", ShipmentPhase.EN_REPARTO, "en", false);
+        useCase.orderShipmentPhase(userId, orderId, "NX-9", ShipmentPhase.EN_REPARTO, "en", false, false);
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
@@ -146,16 +146,30 @@ class NotificationUseCaseImplTest {
     /** En DDU, quien recibe paga el impuesto en la puerta: el aviso de aduana y de reparto lo recuerda. */
     @Test
     void orderShipmentPhase_inDduRemindsOfTaxOnDelivery() {
-        useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", ShipmentPhase.EN_REPARTO, "es", true);
+        useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", ShipmentPhase.EN_REPARTO, "es", false,
+                true);
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
         assertThat(captor.getValue().getBody()).contains("impuestos de importación se pagan al recibir");
     }
 
+    /** Sale a reparto una caja y queda otra: el comprador lee «una parte», nunca que hay varios paquetes. */
+    @Test
+    void orderShipmentPhase_whenOnlyPartIsOutForDeliverySaysSo() {
+        useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", ShipmentPhase.EN_REPARTO, "es", true,
+                false);
+
+        ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(captor.capture());
+        assertThat(captor.getValue().getTitle()).isEqualTo("Parte de tu pedido está en reparto");
+        assertThat(captor.getValue().getPayload()).containsEntry("partial", true);
+    }
+
     @Test
     void orderShipmentPhase_orderNoticesDoNotCarryTheTaxReminder() {
-        useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", ShipmentPhase.ENTREGADO, "es", true);
+        useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", ShipmentPhase.ENTREGADO, "es", false,
+                true);
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
@@ -165,33 +179,35 @@ class NotificationUseCaseImplTest {
 
     @Test
     void orderShipmentPhase_withoutRecipientOrderOrNotifiablePhaseSavesNothing() {
-        useCase.orderShipmentPhase(null, UUID.randomUUID(), "NX-9", ShipmentPhase.EN_REPARTO, "es", false);
-        useCase.orderShipmentPhase(UUID.randomUUID(), null, "NX-9", ShipmentPhase.EN_REPARTO, "es", false);
-        useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", ShipmentPhase.EN_ALMACEN, "es", false);
-        useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", null, "es", false);
+        useCase.orderShipmentPhase(null, UUID.randomUUID(), "NX-9", ShipmentPhase.EN_REPARTO, "es", false, false);
+        useCase.orderShipmentPhase(UUID.randomUUID(), null, "NX-9", ShipmentPhase.EN_REPARTO, "es", false, false);
+        useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", ShipmentPhase.EN_ALMACEN, "es", false,
+                false);
+        useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", null, "es", false, false);
 
         verify(notificationRepository, never()).save(any());
     }
 
     @Test
-    void orderParcelDelivered_leavesThePackageNoticeWithItsNumberAndOrder() {
+    void orderParcelDelivered_saysPartOfTheOrderHasArrivedWithoutCountingParcels() {
         UUID orderId = UUID.randomUUID();
 
-        useCase.orderParcelDelivered(UUID.randomUUID(), orderId, "NX-9", 2, 3, "es");
+        useCase.orderParcelDelivered(UUID.randomUUID(), orderId, "NX-9", "es");
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
         PlatformNotification notice = captor.getValue();
         assertThat(notice.getEventType()).isEqualTo("ORDER_PARCEL_DELIVERED");
-        assertThat(notice.getTitle()).isEqualTo("Ha llegado uno de tus paquetes");
-        assertThat(notice.getBody()).contains("NX-9").contains("El resto sigue en camino").endsWith("Paquete 2 de 3");
+        assertThat(notice.getTitle()).isEqualTo("Ya ha llegado parte de tu pedido");
+        assertThat(notice.getBody()).contains("NX-9").contains("el resto está en camino")
+                .doesNotContainIgnoringCase("paquete");
         assertThat(notice.getPayload()).containsEntry("orderId", orderId.toString());
     }
 
     @Test
     void orderParcelDelivered_withoutRecipientOrOrderSavesNothing() {
-        useCase.orderParcelDelivered(null, UUID.randomUUID(), "NX-9", 1, 2, "es");
-        useCase.orderParcelDelivered(UUID.randomUUID(), null, "NX-9", 1, 2, "es");
+        useCase.orderParcelDelivered(null, UUID.randomUUID(), "NX-9", "es");
+        useCase.orderParcelDelivered(UUID.randomUUID(), null, "NX-9", "es");
 
         verify(notificationRepository, never()).save(any());
     }

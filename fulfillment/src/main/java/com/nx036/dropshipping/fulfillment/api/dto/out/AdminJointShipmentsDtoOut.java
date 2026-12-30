@@ -42,7 +42,7 @@ public class AdminJointShipmentsDtoOut {
         String orderNumber;
     }
 
-    /** Un pedido que saldrá en más de un paquete. {@code reason}: BUYER_CHOICE, WEIGHT, VALUE o UNITS. */
+    /** Un pedido que saldrá en más de un paquete. {@code reason}: BATTERY, WEIGHT, VALUE o UNITS. */
     @Value
     @Builder
     public static class Split {

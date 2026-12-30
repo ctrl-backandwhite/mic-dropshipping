@@ -34,7 +34,7 @@ import static org.mockito.Mockito.when;
  * real: dos bolsos (sin batería) y cinco relojes con pila a España, que no caben en un solo paquete.
  *
  * <p>Antes de este cambio ese carrito devolvía {@code SIN_CANAL_ADMISIBLE}. Aquí se comprueba el recorrido entero:
- * la cotización ofrece la combinada {@code THPHR+THZXR} (tipo {@code MIXTA}) junto a la línea común, el cobro y la vista
+ * la cotización ofrece la combinada {@code THPHR+THZXR} junto a la línea común, el cobro y la vista
  * previa coinciden, y el pedido guarda su plan en {@code order_shipping_group} con la línea y el porte de cada clase.
  *
  * <p><b>Qué NO cubre.</b> No emite las guías: el transportista es un doble (la cotización real es una llamada a
@@ -107,7 +107,7 @@ class MixedShippingIT extends BaseIntegration {
     }
 
     @Test
-    @DisplayName("la cotización ofrece la combinada y la común; la combinada es MIXTA y más barata")
+    @DisplayName("la cotización ofrece la combinada y la común; la combinada es más barata y no se anuncia como dos envíos")
     void theQuoteOffersTheCombinedAndTheCommonOne() {
         JsonNode previousOne = body(quoteSpec(null).expectStatus().isOk());
 
@@ -115,7 +115,8 @@ class MixedShippingIT extends BaseIntegration {
         JsonNode options = previousOne.get("options");
         assertThat(options).extracting(o -> o.get("code").asText()).containsExactly("THPHR+THZXR", "ZBZXRPH+THZXR",
                 "THZXR");
-        assertThat(options.get(0).get("lineType").asText()).isEqualTo("MIXTA");
+        assertThat(options.get(0).get("lineType").asText()).as("al comprador no se le dice que va en dos")
+                .isEqualTo("CON_BATERIA");
         assertThat(options.get(0).get("amountUsdCents").asInt()).isEqualTo(600 + 990);
         assertThat(options.get(2).get("lineType").asText()).isEqualTo("CON_BATERIA");
         assertThat(options.get(2).get("amountUsdCents").asInt()).as("dos bultos por la línea común").isEqualTo(2 * 990);
@@ -175,7 +176,7 @@ class MixedShippingIT extends BaseIntegration {
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange().expectStatus().isOk());
 
         assertThat(quote.get("supported").asBoolean()).isTrue();
-        assertThat(quote.get("parcelCount").asInt()).isEqualTo(1);
+        assertThat(quote.has("parcelCount")).as("el comprador no ve paquetes").isFalse();
         assertThat(quote.get("options")).extracting(o -> o.get("code").asText()).containsExactly("THZXR");
         assertThat(quote.get("options").get(0).get("amountUsdCents").asInt()).isEqualTo(990);
     }

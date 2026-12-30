@@ -336,26 +336,24 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
     @Override
     @Transactional
     public void orderShipmentPhase(UUID userId, UUID orderId, String orderNumber, ShipmentPhase phase, String lang,
-            boolean taxesOnDelivery) {
-        ShipmentPhaseMessage message = ShipmentPhaseMessage.of(phase);
+            boolean partial, boolean taxesOnDelivery) {
+        ShipmentPhaseMessage message = ShipmentPhaseMessage.of(phase, partial);
         if (userId == null || orderId == null || message == null || phase.eventType() == null) {
             return;
         }
         storeOrderNotice(userId, orderId, orderNumber, message.title(lang),
                 LocalizedNotice.phaseBody(lang, message, orderNumber, taxesOnDelivery), phase.eventType(),
-                Map.of(LocalizedNotice.TAXES_ON_DELIVERY, taxesOnDelivery));
+                Map.of(LocalizedNotice.TAXES_ON_DELIVERY, taxesOnDelivery, LocalizedNotice.PARTIAL, partial));
     }
 
     @Override
     @Transactional
-    public void orderParcelDelivered(UUID userId, UUID orderId, String orderNumber, int sequenceNo, int totalParcels,
-            String lang) {
+    public void orderParcelDelivered(UUID userId, UUID orderId, String orderNumber, String lang) {
         if (userId == null || orderId == null) {
             return;
         }
         storeOrderNotice(userId, orderId, orderNumber, ShipmentPhaseMessage.PARCEL_DELIVERED.title(lang),
-                LocalizedNotice.packageBody(lang, orderNumber, sequenceNo, totalParcels), "ORDER_PARCEL_DELIVERED",
-                Map.of(LocalizedNotice.PARCEL_NO, sequenceNo, LocalizedNotice.PARCEL_COUNT, totalParcels));
+                ShipmentPhaseMessage.PARCEL_DELIVERED.body(lang, orderNumber), "ORDER_PARCEL_DELIVERED", Map.of());
     }
 
     private void create(UUID userId, String title, String body, String eventType, Map<String, Object> payload) {

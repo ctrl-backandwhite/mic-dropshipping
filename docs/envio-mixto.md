@@ -23,6 +23,19 @@ La cotización, la aduana, el pedido y la emisión toman el divisor y el tope de
 
 Vuelta atrás, sin desplegar: `UPDATE carrier_shipping_zone SET max_billable_grams = 2000;`
 
+## Una sola compra (30-dic-2026, `0.1.0-alpha.37`)
+
+Decisión del titular: el pedido se divide solo cuando es obligatorio, y el comprador no ve la división.
+
+| Quién | Qué recibe |
+|---|---|
+| Comprador, carrito y pago | Peso, envío, arancel y total. Ni número de paquetes ni `MIXTA`: la opción combinada llega como `CON_BATERIA`, con su código compuesto |
+| Comprador, seguimiento | Un solo seguimiento (`BuyerTimeline`): una fase cuando la alcanzan todas las cajas, y la guía de la más retrasada (`OrderWaybills.forBuyer`) |
+| Comprador, llegada parcial | «Ya ha llegado parte de tu pedido; el resto está en camino», por correo, aviso y seguimiento |
+| Administrador | Cada envío por separado desde que se paga (`AdminOrderChannelService`), con su contenido y el motivo (`SplitReason`). Los previstos salen de `FulfillmentProvider.plannedParcels`, el reparto con el que se emite |
+
+El cobro, la factura, la cancelación y el reembolso son siempre de la compra entera.
+
 ## El problema (medido en PRE el 19-dic-2026)
 
 Dos bolsos (HS 420222, 350 g, 280×200×110 mm, sin batería) y dos relojes (HS 910211, 60 g, 120×100×80 mm, con pila) a
@@ -112,8 +125,7 @@ como discrepancia que el bulto de batería salga por la línea del grupo de bate
 
 ## Contrato de la API
 
-- `lineType` de una opción puede ser **`MIXTA`** (nuevo valor del enum `LineType`). El front debe traducirlo («Dos líneas:
-  general + batería») a los ocho idiomas.
+- `MIXTA` es un valor interno y del panel. Al comprador la opción le llega como `CON_BATERIA` (desde `0.1.0-alpha.37`).
 - El `code` de una opción mixta es compuesto, `GENERAL+BATERIA` (`THPHR+THZXR`). El cliente lo devuelve tal cual en
   `shippingOptionCode` junto con `shippingCarrier`; no hay que interpretarlo.
 - El pedido sigue mostrando `shippingChannelCode`/`shippingChannelName` (los del grupo general). Las guías (`shipments[]`) llevan

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nx036.dropshipping.messaging.application.chat.ChatContext;
 import com.nx036.dropshipping.messaging.application.chat.ChatTool;
 import com.nx036.dropshipping.messaging.infrastructure.integration.chat.ChatToolSpec;
+import com.nx036.dropshipping.orders.application.service.OrderWaybills;
 import com.nx036.dropshipping.orders.application.usecase.OrderUseCase;
 import com.nx036.dropshipping.orders.domain.model.Order;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,7 @@ public class OrdersTool implements ChatTool {
 
     private final OrderUseCase orders;
     private final ObjectMapper mapper;
+    private final OrderWaybills waybills;
 
     @Override
     public ChatToolSpec spec() {
@@ -68,7 +70,7 @@ public class OrdersTool implements ChatTool {
         node.put("enviado", order.getShippedAt() != null ? order.getShippedAt().toString() : null);
         node.put("entregado", order.getDeliveredAt() != null ? order.getDeliveredAt().toString() : null);
         node.put("transportista", order.getShippingCarrier());
-        node.put("seguimiento", order.getTrackingNumber());
+        node.put("seguimiento", waybills.forBuyer(order));
         node.put("estado_del_envio", order.getTrackingStatus());
         // El importe que pagó esa persona sí es suyo y puede preguntarlo. Va en la moneda del
         // pedido y ya sumado: aquí no se calcula nada, solo se lee lo que quedó registrado.

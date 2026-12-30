@@ -435,12 +435,11 @@ con la dirección (5.5).
 { "lang": "es", "items": [ { "productId": "…", "variantId": "…", "quantity": 1 } ] }
 ```
 
-`parcel` describe el paquete tal y como va. Es nulo si el carrito está vacío, no se puede enviar o no se pudo cotizar.
+`parcel` describe el envío tal y como va; no dice en cuántos paquetes (desde `0.1.0-alpha.37`). Es nulo si el carrito está vacío, no se puede enviar o no se pudo cotizar.
 
 | Campo | Qué es |
 |---|---|
 | `weightGrams` | Lo que factura el transportista por todos los paquetes: el peso real o el volumétrico, según la línea |
-| `parcels` | En cuántos paquetes sale |
 | `freeGrams` | Lo que cabe en el paquete con más sitio |
 | `capacityGrams` | Lo que admite un paquete (2000) |
 | `freeShipping` | La subvención cubre el envío entero |
@@ -484,9 +483,14 @@ Listado (`GET /api/admin/orders`):
 Ficha (`GET /api/admin/orders/{id}`), además de lo anterior: `shippingCarrierName` (nombre visible),
 `shippingChannelCode` y `shippingChannelName` (código **y** nombre del canal; en un pedido dividido, los del grupo general),
 `shippingLineType` (`ROPA`, `GENERAL`, `CON_BATERIA`, `MIXTA`, `DESCONOCIDA`), `canalAdmisible` / `canalMotivo` / `canalDetalle` y `shipments[]`: una
-entrada por bulto con `sequenceNo`, `carrier`, **`productCode`** (el canal con el que realmente se emitió),
+entrada por envío con `sequenceNo`, `carrier`, **`productCode`** (el canal con el que realmente se emitió),
 `trackingNumber`, `waybillNumber`, `status`, `weightGrams`, `declaredValueCents` y `coincideConElCanal` (falso =
 el bulto salió por un canal distinto del cobrado). También lleva **`invoiceAvailable`** (ver 5.8).
+
+Desde `0.1.0-alpha.37`, cada envío lleva además `planned` (cierto = previsto, aún sin guía; solo en pedidos cobrados) e `items[]`
+(`title`, `variantName`, `imageUrl`, `quantity`), y la ficha, `splitReason` (`BATTERY`, `WEIGHT`, `VALUE`, `UNITS`; nulo con un solo envío).
+El listado trae `shipments[]` solo si hay más de uno; la página se cuenta en pedidos. `q` admite el número con el sufijo del envío
+(`NX-…-2`).
 
 
 ### 5.7 Panel de administración: anuncio de productos al bus de catálogo
@@ -723,14 +727,14 @@ al seguir el viaje, y `DEVUELTO`, que cierra el viaje). Con 4PX el tramo `D` (13
 | raíz | `phase` | la del bulto **menos avanzado** (si hay uno devuelto, `DEVUELTO`; si hay una incidencia, `INCIDENCIA`) |
 | raíz | `trackingUrl` | enlace público de seguimiento del transportista del pedido (`null` si no hay) |
 | raíz | `taxesOnDelivery` | `true` si el envío va DDU y el impuesto se paga al recibir (`taxModeFor` del transportista) |
-| `shipments[]` | `phase`, `trackingUrl` | por bulto. **Al comprador `shipments[]` solo le llega con más de un bulto**; al admin, siempre |
+| `shipments[]` | `phase`, `trackingUrl` | por bulto. **Al comprador `shipments[]` le llega siempre vacío** (`0.1.0-alpha.37`); al admin, siempre completo |
 | `shipments[]` (solo admin) | `lastTrackedAt`, `labelUrl`, `openIncidents` | última consulta, etiqueta guardada y nº de incidencias abiertas del bulto; `null` para el comprador |
 | `events[]` | `phase` | fase que declara el hito |
 
-**Al comprador `events[]` le llega resumido** (22-dic-2026), en la raíz y en cada `shipments[]`: un paso por fase, con
-la fecha en que empezó, el nombre de la fase en `description` (en el idioma de la petición) y `location` y `source` a
-`null`. No incluye `EN_ALMACEN` ni hitos sin fase, y la raíz no incluye `ENTREGADO` hasta que han llegado todos los
-bultos. El administrador recibe todos los hitos, como los manda el transportista.
+**Al comprador `events[]` le llega resumido** (22-dic-2026) en la raíz: un paso por fase, con
+la fecha en que la alcanzó la última caja, el nombre de la fase en `description` (en el idioma de la petición) y `location` y `source` a
+`null`. No incluye `EN_ALMACEN` ni hitos sin fase, y no incluye `ENTREGADO` hasta que ha llegado todo; si
+ha llegado una parte, hay un paso sin fase que lo dice. El administrador recibe todos los hitos, como los manda el transportista.
 
 **No se exponen** `proofOfDeliveryUrl` ni `actualFreight` del contrato: `ds.xms.epod.query` y
 `ds.xms.order.getFreight` no se han implementado (sin un envío real no se conoce la forma de su respuesta).
@@ -743,7 +747,7 @@ buzón de la app y push con el mismo disparador. **Solo se avisa de lo esencial*
 `ORDER_AT_WAREHOUSE`, y se borraron del buzón los ya guardados (v219). **`orderId` va en `payload.orderId` del aviso del buzón
 (`PlatformNotificationDtoOut.payload`) y en `data.orderId` del push.** `ORDER_SHIPPED` y `ORDER_DELIVERED`
 salen una vez por pedido, con su correo de siempre, al cambiar el estado del pedido; el resto, por bulto.
-`ORDER_PARCEL_DELIVERED` (14-dic-2026) es el correo y el aviso «Paquete N de M entregado» de un pedido que viaja en
+`ORDER_PARCEL_DELIVERED` (14-dic-2026) es el correo y el aviso «Ya ha llegado parte de tu pedido» de un pedido que viaja en
 varios bultos, uno por bulto y solo mientras quede alguno en camino (con el último sale `ORDER_DELIVERED`). Si el
 pedido aún no ha salido, los avisos de fase del sondeo se mandan DESPUÉS de «va en camino». En DDU los avisos de
 enviado y de reparto añaden que el impuesto se paga al recibir. En DDP, el hito «impuestos pendientes»
@@ -780,8 +784,8 @@ uno nuevo se borran los más antiguos. Las `CONTACT_REQUEST` sin resolver ni cue
 **`title` y `body` salen en el idioma de la petición** (`X-Lang`), no en el que tenía el usuario cuando se mandó, para
 `ORDER_*`, `NEW_PRODUCTS` y `VIEWED_PRODUCTS` (estos, también con los títulos y categorías de `payload.groups`). Si al
 aviso le falta el dato para redactarlo, y en los mensajes escritos a mano por un administrador, sale el texto guardado.
-Los `ORDER_*` llevan `payload.orderNumber`; los de fase, `payload.taxesOnDelivery`; `ORDER_PARCEL_DELIVERED`,
-`payload.parcelNo` y `payload.parcelCount`.
+Los `ORDER_*` llevan `payload.orderNumber`; los de fase, `payload.taxesOnDelivery` y, si solo afectan a una parte del pedido, `payload.partial`. Ninguno lleva el número
+de paquetes.
 
 **Correos que ahora también dejan aviso** (`eventType`, categoría de push):
 

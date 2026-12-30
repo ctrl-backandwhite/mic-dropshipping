@@ -23,7 +23,7 @@ import java.util.UUID;
  *
  * <p>Un pedido no siempre cabe en un paquete — cada canal impone un peso y un valor máximos — así que se
  * reparte con {@code ParcelSplitter} y cada bulto se da de alta por separado. El
- * {@link #sequenceNo} permite enseñar "Paquete 1 de 3" de forma estable.
+ * {@link #sequenceNo} identifica el envío en el panel ({@code NX-…-1}) de forma estable; el comprador no lo ve.
  */
 @Entity
 @Table(name = "order_shipment")

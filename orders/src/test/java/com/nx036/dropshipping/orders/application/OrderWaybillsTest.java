@@ -63,4 +63,23 @@ class OrderWaybillsTest {
         assertThat(waybills.de(ORDER_ID, null)).isEmpty();
         assertThat(waybills.de(null, null)).isEmpty();
     }
+
+    /** El comprador recibe una sola guía: la que va más retrasada, para que no lea «entregado» antes de tiempo. */
+    @Test
+    void theBuyerGetsTheWaybillOfTheSlowestParcel() {
+        OrderShipmentEntity delivered = parcel(1, "YT1");
+        delivered.setPhase("ENTREGADO");
+        OrderShipmentEntity moving = parcel(2, "YT2");
+        moving.setPhase("EN_TRANSITO");
+        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(ORDER_ID)).thenReturn(List.of(delivered, moving));
+
+        assertThat(waybills.forBuyer(Order.builder().id(ORDER_ID).trackingNumber("YT1").build())).isEqualTo("YT2");
+    }
+
+    @Test
+    void withoutStoredParcelsTheBuyerGetsTheOrderWaybill() {
+        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(ORDER_ID)).thenReturn(List.of());
+
+        assertThat(waybills.forBuyer(Order.builder().id(ORDER_ID).trackingNumber("YT1").build())).isEqualTo("YT1");
+    }
 }

@@ -26,6 +26,16 @@ public enum ShipmentPhaseLabel {
             "Retourné à l'expéditeur", "An den Absender zurückgesendet", "Restituito al mittente",
             "Teruggestuurd naar de afzender"));
 
+    /** El paso del seguimiento cuando ha llegado una parte del pedido y queda otra en camino. */
+    public static final Translations PARTLY_DELIVERED = new Translations(
+            "Ya ha llegado parte de tu pedido; el resto está en camino",
+            "Part of your order has arrived; the rest is on its way",
+            "Já chegou parte da sua encomenda; o resto está a caminho", "部分商品已送达，其余商品仍在途中",
+            "Une partie de votre commande est arrivée ; le reste est en route",
+            "Ein Teil deiner Bestellung ist angekommen; der Rest ist unterwegs",
+            "È arrivata una parte del tuo ordine; il resto è in viaggio",
+            "Een deel van je bestelling is aangekomen; de rest is onderweg");
+
     private final Translations text;
 
     ShipmentPhaseLabel(Translations text) {

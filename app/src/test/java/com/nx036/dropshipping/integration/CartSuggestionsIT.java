@@ -95,7 +95,7 @@ class CartSuggestionsIT extends BaseIntegration {
         JsonNode packageBox = suggest(line(inTheCart, 1)).get("parcel");
 
         assertThat(packageBox.get("weightGrams").asInt()).isEqualTo(70);
-        assertThat(packageBox.get("parcels").asInt()).isEqualTo(1);
+        assertThat(packageBox.has("parcels")).as("al comprador no se le dice en cuántos paquetes sale").isFalse();
         assertThat(packageBox.get("freeGrams").asInt()).isEqualTo(1930);
         assertThat(packageBox.get("capacityGrams").asInt()).isEqualTo(2000);
         assertThat(packageBox.get("freeShipping").asBoolean()).isFalse();

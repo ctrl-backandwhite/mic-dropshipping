@@ -59,12 +59,26 @@ class ShipmentPhaseMessageTest {
     }
 
     @Test
-    void thePackageTextIsTranslated() {
-        assertThat(ShipmentPhaseMessage.parcel("en", 1, 2)).isEqualTo("Parcel 1 of 2");
-        assertThat(ShipmentPhaseMessage.parcel(null, 2, 3)).isEqualTo("Paquete 2 de 3");
-        assertThat(ShipmentPhaseMessage.parcel("zh", 1, 2)).isEqualTo("包裹 1/2");
-        for (String language : LANGUAGES) {
-            assertThat(ShipmentPhaseMessage.parcel(language, 1, 2)).isNotBlank();
+    void whenOnlyPartOfTheOrderIsOutForDeliveryItSaysSo() {
+        assertThat(ShipmentPhaseMessage.of(ShipmentPhase.EN_REPARTO, true))
+                .isEqualTo(ShipmentPhaseMessage.PARTLY_OUT_FOR_DELIVERY);
+        assertThat(ShipmentPhaseMessage.of(ShipmentPhase.EN_REPARTO, false))
+                .isEqualTo(ShipmentPhaseMessage.OUT_FOR_DELIVERY);
+        assertThat(ShipmentPhaseMessage.of(ShipmentPhase.INCIDENCIA, true)).isEqualTo(ShipmentPhaseMessage.INCIDENT);
+        assertThat(ShipmentPhaseMessage.PARTLY_OUT_FOR_DELIVERY.rememberTax()).isTrue();
+    }
+
+    /** Para el comprador es una sola compra: ningún aviso parcial cuenta paquetes ni los nombra. */
+    @Test
+    void thePartialNoticesNeverMentionParcels() {
+        for (ShipmentPhaseMessage message : List.of(ShipmentPhaseMessage.PARCEL_DELIVERED,
+                ShipmentPhaseMessage.PARTLY_OUT_FOR_DELIVERY)) {
+            for (String language : LANGUAGES) {
+                assertThat(message.title(language) + " " + message.body(language, "NX")).as(message + "/" + language)
+                        .contains("NX")
+                        .doesNotContainPattern("(?i)paquete|parcel|package|pacote|包裹|colis|paket|pacco|pakket|\\d");
+            }
+            assertThat(LANGUAGES.stream().map(message::title).distinct()).hasSize(8);
         }
     }
 }

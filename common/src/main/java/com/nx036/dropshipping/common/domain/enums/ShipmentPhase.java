@@ -52,6 +52,16 @@ public enum ShipmentPhase {
         return this == EN_REPARTO || this == INCIDENCIA || this == DEVUELTO;
     }
 
+    /** Lo avanzado que va un bulto en esta fase; sin fase todavía, menos que ninguna. */
+    public static int progressOf(ShipmentPhase phase) {
+        return phase == null ? Integer.MIN_VALUE : phase.rank;
+    }
+
+    /** ¿Es un tramo del viaje? Una incidencia y una devolución no lo son: pueden llegar en cualquier punto. */
+    public boolean isStage() {
+        return this != INCIDENCIA && this != DEVUELTO;
+    }
+
     /** ¿Después de esta fase ya no hay nada que seguir? */
     public boolean esFinal() {
         return this == ENTREGADO || this == DEVUELTO;

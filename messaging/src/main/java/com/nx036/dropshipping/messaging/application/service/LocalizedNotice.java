@@ -38,8 +38,8 @@ public class LocalizedNotice {
     /** Claves de {@code payload} que hacen falta para volver a redactar el aviso. */
     public static final String ORDER_NUMBER = "orderNumber";
     public static final String TAXES_ON_DELIVERY = "taxesOnDelivery";
-    public static final String PARCEL_NO = "parcelNo";
-    public static final String PARCEL_COUNT = "parcelCount";
+    /** El aviso es de una parte del pedido: queda otra en camino. */
+    public static final String PARTIAL = "partial";
     private static final String GROUPS = "groups";
     private static final String PRODUCTS = "products";
     private static final String SLUG = "slug";
@@ -110,19 +110,18 @@ public class LocalizedNotice {
                     .withBody(OrderEmailLabel.PAID_BODY.of(lang, order));
             case "ORDER_REFUNDED" -> notice.withTitle(OrderEmailLabel.REFUNDED_TITLE.of(lang))
                     .withBody(OrderEmailLabel.REFUNDED_INAPP_BODY.of(lang, order));
-            case "ORDER_PARCEL_DELIVERED" ->
-                data.get(PARCEL_NO) instanceof Number number && data.get(PARCEL_COUNT) instanceof Number total
-                        ? notice.withTitle(ShipmentPhaseMessage.PARCEL_DELIVERED.title(lang))
-                                .withBody(packageBody(lang, order, number.intValue(), total.intValue()))
-                        : notice;
-            default -> ofPhase(lang, notice, kind, order, data.get(TAXES_ON_DELIVERY));
+            // Los avisos anteriores al 30-dic-2026 guardan «Paquete 2 de 3»: se leen también con el texto de ahora.
+            case "ORDER_PARCEL_DELIVERED" -> notice.withTitle(ShipmentPhaseMessage.PARCEL_DELIVERED.title(lang))
+                    .withBody(ShipmentPhaseMessage.PARCEL_DELIVERED.body(lang, order));
+            default -> ofPhase(lang, notice, kind, order, data);
         };
     }
 
     private static PlatformNotification ofPhase(String lang, PlatformNotification notice, String kind, String order,
-            Object taxes) {
+            Map<String, Object> data) {
+        Object taxes = data.get(TAXES_ON_DELIVERY);
         ShipmentPhase phase = ShipmentPhase.fromEvent(kind);
-        ShipmentPhaseMessage message = ShipmentPhaseMessage.of(phase);
+        ShipmentPhaseMessage message = ShipmentPhaseMessage.of(phase, Boolean.TRUE.equals(data.get(PARTIAL)));
         // Sin el dato no se sabe si llevaba el recordatorio del impuesto: perderlo al traducir sería peor que
         // enseñarlo en el idioma en que se guardó.
         if (message == null || (taxes == null && message.rememberTax())) {
@@ -136,12 +135,6 @@ public class LocalizedNotice {
     public static String phaseBody(String lang, ShipmentPhaseMessage message, String order, boolean onDelivery) {
         String body = message.body(lang, order);
         return onDelivery && message.rememberTax() ? body + " " + ShipmentPhaseMessage.ddu(lang) : body;
-    }
-
-    /** El cuerpo de «ha llegado uno de tus paquetes», con «Paquete 2 de 3» al final. */
-    public static String packageBody(String lang, String order, int number, int total) {
-        return ShipmentPhaseMessage.PARCEL_DELIVERED.body(lang, order) + " "
-                + ShipmentPhaseMessage.parcel(lang, number, total);
     }
 
     /* ============ Los productos que lleva el aviso ============ */

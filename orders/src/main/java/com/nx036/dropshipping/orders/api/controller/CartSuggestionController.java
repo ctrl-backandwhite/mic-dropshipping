@@ -49,7 +49,7 @@ public class CartSuggestionController {
     private static CartParcelDtoOut packageBox(CartSuggestionService.PackageBox p) {
         return p == null
                 ? null
-                : CartParcelDtoOut.builder().weightGrams(p.weightGrams()).parcels(p.parcels()).freeGrams(p.freeGrams())
+                : CartParcelDtoOut.builder().weightGrams(p.weightGrams()).freeGrams(p.freeGrams())
                         .capacityGrams(p.capacityGrams()).freeShipping(p.freeShipping())
                         .shippingFormatted(p.shippingFormatted()).sameCostGrams(p.gramsWithoutPayingMore()).build();
     }

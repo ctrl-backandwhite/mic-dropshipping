@@ -3,8 +3,10 @@ package com.nx036.dropshipping.orders.api.mapper;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.orders.api.dto.out.MeOrderDetailDtoOut;
 import com.nx036.dropshipping.orders.application.service.OrderAmounts;
+import com.nx036.dropshipping.orders.application.service.OrderWaybills;
 import com.nx036.dropshipping.orders.domain.enums.OrderStatus;
 import com.nx036.dropshipping.orders.domain.model.Order;
+import com.nx036.dropshipping.orders.infrastructure.persistence.repository.OrderShipmentRepository;
 import com.nx036.dropshipping.orders.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,7 +41,8 @@ class MeOrderTrackingMappingTest {
         lenient().when(currency.decimalsOf(anyString())).thenReturn(2);
         lenient().when(currency.formatDisplay(any(BigDecimal.class), anyString())).thenReturn("$0.00");
         lenient().when(payments.findByOrderIdOrderByCreatedAtDesc(any(UUID.class))).thenReturn(List.of());
-        mapper = new MeOrderDtoMapper(currency, new OrderAmounts(currency), payments);
+        mapper = new MeOrderDtoMapper(currency, new OrderAmounts(currency), payments,
+                new OrderWaybills(mock(OrderShipmentRepository.class)));
     }
 
     private static Order dispatched() {

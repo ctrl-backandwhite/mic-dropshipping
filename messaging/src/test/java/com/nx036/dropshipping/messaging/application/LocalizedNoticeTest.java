@@ -55,9 +55,11 @@ class LocalizedNoticeTest {
     void refundAndDeliveredPackageToo() {
         assertThat(read("fr", notice("ORDER_REFUNDED", Map.of("orderNumber", "NX-9"))).getTitle())
                 .isEqualTo(OrderEmailLabel.REFUNDED_TITLE.of("fr"));
+        // Los avisos guardados antes del 30-dic llevan el número de paquete: se releen sin él.
         PlatformNotification packageBox = read("fr",
                 notice("ORDER_PARCEL_DELIVERED", Map.of("orderNumber", "NX-9", "parcelNo", 2, "parcelCount", 3)));
-        assertThat(packageBox.getBody()).contains("NX-9").endsWith("Colis 2 sur 3");
+        assertThat(packageBox.getBody()).contains("NX-9")
+                .isEqualTo(ShipmentPhaseMessage.PARCEL_DELIVERED.body("fr", "NX-9"));
     }
 
     /** En Colombia el impuesto se paga al recibir: el recordatorio no puede perderse al cambiar de idioma. */
@@ -73,12 +75,18 @@ class LocalizedNoticeTest {
     }
 
     @Test
+    void partlyOutForDeliveryIsReadAsPartOfTheOrder() {
+        Map<String, Object> partial = Map.of("orderNumber", "NX-9", "taxesOnDelivery", false, "partial", true);
+
+        assertThat(read("it", notice("ORDER_OUT_FOR_DELIVERY", partial)).getBody())
+                .isEqualTo(ShipmentPhaseMessage.PARTLY_OUT_FOR_DELIVERY.body("it", "NX-9"));
+    }
+
+    @Test
     void anOldNoticeWithoutDataStaysAsStored() {
         assertThat(read("de", notice("ORDER_PAID", null)).getBody()).isEqualTo("Cuerpo guardado");
         assertThat(read("de", notice("ORDER_OUT_FOR_DELIVERY", Map.of("orderNumber", "NX-9"))).getBody())
                 .as("no se sabe si llevaba el recordatorio del impuesto").isEqualTo("Cuerpo guardado");
-        assertThat(read("de", notice("ORDER_PARCEL_DELIVERED", Map.of("orderNumber", "NX-9"))).getBody())
-                .isEqualTo("Cuerpo guardado");
     }
 
     @Test

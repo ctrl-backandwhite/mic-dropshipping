@@ -639,6 +639,16 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
                 .of(LocaleHolder.get(), order.getOrderNumber(), String.join("; ", gaps)));
     }
 
+    @Override
+    public List<PlannedParcel> plannedParcels(Order order) {
+        List<PlannedParcel> planned = new ArrayList<>();
+        for (ParcelSplitter.Bin parcel : splitOrder(order)) {
+            planned.add(new PlannedParcel(planned.size() + 1, parcel.spec().weightGrams(),
+                    Math.toIntExact(parcel.valueCents()), channelOf(order), contentOf(parcel)));
+        }
+        return planned;
+    }
+
     /** El reparto del pedido en bultos, para las pruebas. */
     List<ParcelSplitter.Bin> splitOrderBins(Order order) {
         return splitOrder(order);

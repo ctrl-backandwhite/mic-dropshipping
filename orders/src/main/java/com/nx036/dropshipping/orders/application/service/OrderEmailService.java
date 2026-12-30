@@ -20,7 +20,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
  * Emails transaccionales del ciclo de vida del pedido. Encola directamente vía {@link EmailQueueService}
@@ -113,11 +112,10 @@ public class OrderEmailService {
         }
         String lang = InvoiceLabel.lang(locale);
         StringBuilder body = new StringBuilder(OrderEmailLabel.SHIPPED_BODY.of(lang, o.getOrderNumber()));
-        // Todas las guías del pedido, no solo la del bulto 1: cada bulto de 2 kg viaja con la suya.
-        List<String> allOnes = waybills.de(o);
-        if (!allOnes.isEmpty()) {
+        String waybill = waybills.forBuyer(o);
+        if (!blank(waybill)) {
             body.append(BR).append(OrderEmailLabel.TRACKING_NUMBER.of(lang));
-            body.append(allOnes.stream().map(g -> "<strong>" + g + "</strong>").collect(Collectors.joining(", ")));
+            body.append("<strong>").append(waybill).append("</strong>");
             if (!blank(o.getCarrier())) {
                 body.append(" (").append(o.getCarrier()).append(")");
             }
@@ -244,30 +242,28 @@ public class OrderEmailService {
      * el impuesto se paga al recibir. El correo sale con la plantilla y la paleta de siempre
      * ({@code emails/notification}, base {@code _marca.html}).
      *
-     * @param parcel texto «Paquete 1 de 2» cuando el pedido viaja en varios, o {@code null}
+     * @param trackingNumber la guía, o {@code null} si el aviso es de una parte del pedido
+     * @param partial queda otra parte del pedido por llegar a esa fase
      */
     public void shipmentPhase(Order o, String email, String locale, ShipmentPhase phase, String trackingNumber,
-            String parcel, boolean taxesOnDelivery) {
-        ShipmentPhaseMessage message = ShipmentPhaseMessage.of(phase);
+            boolean partial, boolean taxesOnDelivery) {
+        ShipmentPhaseMessage message = ShipmentPhaseMessage.of(phase, partial);
         if (message == null) {
             return;
         }
-        travelNotice(o, email, locale, message, trackingNumber, parcel, taxesOnDelivery, iconOf(phase));
+        travelNotice(o, email, locale, message, trackingNumber, taxesOnDelivery, iconOf(phase));
     }
 
     /**
-     * Uno de los bultos de un pedido que viaja en varios ya se entregó; el resto sigue en camino. El «entregado»
-     * del pedido sale aparte, cuando llega el último.
-     *
-     * @param parcel texto «Paquete 2 de 3»
+     * Ha llegado parte del pedido y el resto sigue en camino. El «entregado» del pedido sale aparte, con lo último.
+     * Sin hablar de paquetes ni dar la guía de la parte entregada: para el comprador es una sola compra.
      */
-    public void parcelDelivered(Order o, String email, String locale, String parcel, String trackingNumber) {
-        travelNotice(o, email, locale, ShipmentPhaseMessage.PARCEL_DELIVERED, trackingNumber, parcel, false,
-                "box-open");
+    public void parcelDelivered(Order o, String email, String locale) {
+        travelNotice(o, email, locale, ShipmentPhaseMessage.PARCEL_DELIVERED, null, false, "box-open");
     }
 
     private void travelNotice(Order o, String email, String locale, ShipmentPhaseMessage message, String trackingNumber,
-            String parcel, boolean taxesOnDelivery, String icon) {
+            boolean taxesOnDelivery, String icon) {
         if (blank(email)) {
             return;
         }
@@ -275,9 +271,6 @@ public class OrderEmailService {
         StringBuilder body = new StringBuilder(message.bodyHtml(lang, o.getOrderNumber()));
         if (taxesOnDelivery && message.rememberTax()) {
             body.append(BR).append(BR).append(ShipmentPhaseMessage.ddu(lang));
-        }
-        if (!blank(parcel)) {
-            body.append(BR).append(parcel);
         }
         if (!blank(trackingNumber)) {
             body.append(BR).append(OrderEmailLabel.TRACKING_NUMBER.of(lang)).append("<strong>").append(trackingNumber)

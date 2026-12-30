@@ -5,7 +5,6 @@ import com.nx036.dropshipping.fulfillment.infrastructure.persistence.repository.
 import com.nx036.dropshipping.identity.domain.model.User;
 import com.nx036.dropshipping.identity.domain.repository.UserRepository;
 import com.nx036.dropshipping.messaging.application.usecase.NotificationUseCase;
-import com.nx036.dropshipping.messaging.domain.enums.ShipmentPhaseMessage;
 import com.nx036.dropshipping.orders.application.port.OrderCompanions;
 import com.nx036.dropshipping.orders.application.service.OrderEmailService;
 import com.nx036.dropshipping.orders.domain.model.Order;
@@ -15,6 +14,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 /**
  * Avisa al comprador de que un bulto llegó a una fase del viaje: <b>un aviso por (bulto, fase)</b>, no uno
@@ -49,11 +50,12 @@ public class ShipmentPhaseNotifier {
     }
 
     /**
+     * @param parcels todos los bultos del pedido, para saber si queda otro por llegar a esa fase
      * @return {@code true} si este bulto acaba de reservar el aviso de esa fase y se ha intentado enviarlo
      */
     @Transactional
-    public boolean notifyBuyer(Order requested, OrderShipmentEntity shipment, ShipmentPhase phase, int totalParcels,
-            boolean taxesOnDelivery) {
+    public boolean notifyBuyer(Order requested, OrderShipmentEntity shipment, ShipmentPhase phase,
+            List<OrderShipmentEntity> parcels, boolean taxesOnDelivery) {
         Order order = named(requested);
         if (phase == null || !phase.notifiesBuyer() || order.getUserId() == null) {
             return false;
@@ -70,19 +72,20 @@ public class ShipmentPhaseNotifier {
         if (user == null) {
             return false;
         }
-        String parcel = totalParcels > 1
-                ? ShipmentPhaseMessage.parcel(shortLang(user.getLanguage()), shipment.getSequenceNo(), totalParcels)
-                : null;
+        boolean partial = parcels.stream().anyMatch(p -> !p.getId().equals(shipment.getId())
+                && ShipmentPhase.progressOf(ShipmentPhase.fromName(p.getPhase())) < ShipmentPhase.progressOf(phase));
+        // Con varias cajas, la guía de una sola haría creer que es la de todo el pedido.
+        String waybill = parcels.size() > 1 ? null : shipment.getTrackingNumber();
         try {
-            orderEmailService.shipmentPhase(order, user.getEmail(), user.getLanguage(), phase,
-                    shipment.getTrackingNumber(), parcel, taxesOnDelivery);
+            orderEmailService.shipmentPhase(order, user.getEmail(), user.getLanguage(), phase, waybill, partial,
+                    taxesOnDelivery);
         } catch (RuntimeException e) {
             log.warn("No se pudo mandar el correo de {} del pedido {}: {}", phase, order.getOrderNumber(),
                     e.getMessage());
         }
         try {
             notificationUseCase.orderShipmentPhase(order.getUserId(), order.getId(), order.getOrderNumber(), phase,
-                    user.getLanguage(), taxesOnDelivery);
+                    user.getLanguage(), partial, taxesOnDelivery);
         } catch (RuntimeException e) {
             log.warn("No se pudo dejar el aviso {} del pedido {} en el buzón: {}", phase.eventType(),
                     order.getOrderNumber(), e.getMessage());
@@ -91,9 +94,10 @@ public class ShipmentPhaseNotifier {
     }
 
     /**
-     * Uno de los bultos de un pedido que viaja en varios ya está entregado y quedan otros en camino: correo y
-     * buzón con «Paquete 2 de 3». Se reserva con la fase {@code ENTREGADO} del bulto, que por la vía de las fases
-     * no se avisa nunca (el «entregado» es del pedido entero), así que no choca con ningún otro aviso.
+     * Ha llegado parte del pedido y el resto sigue en camino: correo y buzón, sin hablar de paquetes porque para el
+     * comprador es una sola compra (decisión del titular, 30-dic-2026). Se reserva con la fase {@code ENTREGADO} del
+     * bulto, que por la vía de las fases no se avisa nunca (el «entregado» es del pedido entero), así que no choca con
+     * ningún otro aviso.
      *
      * <p>Quien llama decide que NO es el último: con todos entregados sale el «entregado» del pedido y este
      * diría que el resto sigue en camino.
@@ -113,18 +117,15 @@ public class ShipmentPhaseNotifier {
         if (user == null) {
             return false;
         }
-        String parcel = ShipmentPhaseMessage.parcel(shortLang(user.getLanguage()), shipment.getSequenceNo(),
-                totalParcels);
         try {
-            orderEmailService.parcelDelivered(order, user.getEmail(), user.getLanguage(), parcel,
-                    shipment.getTrackingNumber());
+            orderEmailService.parcelDelivered(order, user.getEmail(), user.getLanguage());
         } catch (RuntimeException e) {
             log.warn("No se pudo mandar el correo del paquete {} entregado del pedido {}: {}", shipment.getSequenceNo(),
                     order.getOrderNumber(), e.getMessage());
         }
         try {
             notificationUseCase.orderParcelDelivered(order.getUserId(), order.getId(), order.getOrderNumber(),
-                    shipment.getSequenceNo(), totalParcels, user.getLanguage());
+                    user.getLanguage());
         } catch (RuntimeException e) {
             log.warn("No se pudo dejar en el buzón el paquete {} entregado del pedido {}: {}", shipment.getSequenceNo(),
                     order.getOrderNumber(), e.getMessage());
@@ -136,9 +137,5 @@ public class ShipmentPhaseNotifier {
     private Order named(Order order) {
         OrderCompanions.Companions with = companions.of(order.getId());
         return with.orderNumbers().isEmpty() ? order : order.withOrderNumber(with.nameWith(order.getOrderNumber()));
-    }
-
-    private static String shortLang(String locale) {
-        return locale == null || locale.isBlank() ? "es" : locale.trim().toLowerCase().split("[-_]")[0];
     }
 }

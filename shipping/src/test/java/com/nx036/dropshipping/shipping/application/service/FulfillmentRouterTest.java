@@ -581,10 +581,8 @@ class FulfillmentRouterTest {
     }
 
     @Test
-    @DisplayName("la combinada sobrevive al filtro por plazo aunque otra línea común prometa lo mismo")
-    void theLeadTimeFilterDoesNotRemoveTheCombinedOption() {
-        // THZXR común (5-8 d) y la combinada THPHR+THZXR (6-10 d) no comparten plazo; pero si la común cae en el
-        // mismo plazo que la combinada, la combinada tiene que seguir ofrecida: es otra cosa (dos guías).
+    @DisplayName("junto o por dos líneas no es una elección del comprador: a igual plazo queda solo la más barata")
+    void withTheSameLeadTimeOnlyTheCheapestIsOffered() {
         FulfillmentRouter router = onlyYunExpressWithRealLines();
         when(yunexpress.quote(anyString(), any()))
                 .thenReturn(quote(new ShippingOption("THPHR", "Global general", 600, 5, 8),
@@ -592,27 +590,7 @@ class FulfillmentRouterTest {
 
         ShippingQuote quote = quotesMixed(router, bag(), watchWithBattery());
 
-        assertThat(quote.options()).extracting(ShippingOption::code).contains("THPHR+THZXR", "THZXR");
-    }
-
-    @Test
-    @DisplayName("con el recorte de opciones se queda al menos una combinada y una común")
-    void trimmingKeepsOneOfEachFamily() {
-        CarrierEligibilityService contract = new CarrierEligibilityService(TestContract.withTheContractedLines());
-        lenient().when(yunexpress.allowsSplitShipment()).thenReturn(true);
-        lenient().when(yunexpress.quote(anyString(), any()))
-                .thenReturn(quote(new ShippingOption("THPHR", "Global general", 600, 6, 10),
-                        new ShippingOption("ZBZXRPH", "Economy general", 650, 7, 12),
-                        new ShippingOption("DHZXRPH", "Express general", 700, 4, 6),
-                        new ShippingOption("THZXR", "Global battery", 990, 5, 8)));
-        // Solo caben 2: por precio saldrían las dos combinadas más baratas (1590, 1640) y la común (1980) quedaría
-        // fuera; el recorte tiene que dejarla.
-        FulfillmentRouter router = new FulfillmentRouter(List.of(yunexpress), contract, 2);
-
-        ShippingQuote quote = quotesMixed(router, bag(), watchWithBattery());
-
-        assertThat(quote.options()).hasSize(2);
-        assertThat(quote.options()).anyMatch(ShippingOption::isMixed).anyMatch(o -> !o.isMixed());
+        assertThat(quote.options()).extracting(ShippingOption::code).containsExactly("THZXR");
     }
 
     @Test

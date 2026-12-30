@@ -89,6 +89,7 @@ public abstract class AdminOrderMapper {
     // El indicador de canal lo calcula el listado con el servicio de canales, no el mapper.
     @Mapping(target = "canalAdmisible", ignore = true)
     @Mapping(target = "canalMotivo", ignore = true)
+    @Mapping(target = "shipments", ignore = true)
     public abstract AdminOrderRowDtoOut toRow(Order order);
 
     public abstract List<AdminOrderRowDtoOut> toRows(List<Order> orders);
@@ -133,6 +134,7 @@ public abstract class AdminOrderMapper {
     @Mapping(target = "canalMotivo", ignore = true)
     @Mapping(target = "canalDetalle", ignore = true)
     @Mapping(target = "shipments", ignore = true)
+    @Mapping(target = "splitReason", ignore = true)
     public abstract AdminOrderDetailDtoOut toDetail(Order order);
 
     @Mapping(target = "id", source = "id")

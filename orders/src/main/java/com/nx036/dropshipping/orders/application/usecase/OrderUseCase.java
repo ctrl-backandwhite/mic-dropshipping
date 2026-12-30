@@ -96,6 +96,9 @@ public interface OrderUseCase extends BaseUseCase<Order, Order, UUID> {
     /** Admin order detail (enriched, with items + shipping address), localised to {@code lang}. */
     Order getAdminOrderDetail(UUID id, String lang);
 
+    /** El pedido con sus líneas tal como se guardaron, sin juntar las del mismo producto; títulos en {@code lang}. */
+    Order getStoredOrder(UUID id, String lang);
+
     /** Move a payable order to FORWARDED and publish {@code order.forwarded}. */
     Order forwardOrder(UUID id);
 

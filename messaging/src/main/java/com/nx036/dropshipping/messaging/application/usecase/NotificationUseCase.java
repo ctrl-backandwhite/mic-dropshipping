@@ -79,18 +79,18 @@ public interface NotificationUseCase {
      * {@code ORDER_DELIVERED}, {@code ORDER_SHIPMENT_INCIDENT} u {@code ORDER_RETURNED}. El pedido va en
      * {@code payload.orderId}. Con {@code taxesOnDelivery} el texto recuerda que el impuesto se paga al recibir.
      *
+     * <p>{@code partial}: solo ha llegado a esa fase una parte del pedido, y el texto lo dice sin hablar de paquetes.
+     *
      * <p>No puede tumbar el seguimiento: se llama best-effort.
      */
     void orderShipmentPhase(UUID userId, UUID orderId, String orderNumber, ShipmentPhase phase, String lang,
-            boolean taxesOnDelivery);
+            boolean partial, boolean taxesOnDelivery);
 
     /**
-     * Deja en el buzón ({@code ORDER_PARCEL_DELIVERED}, y por él en el móvil) que uno de los paquetes de un pedido
-     * que viaja en varios ya se entregó: el {@code sequenceNo} de {@code totalParcels}.
-     * Se llama best-effort.
+     * Deja en el buzón ({@code ORDER_PARCEL_DELIVERED}, y por él en el móvil) que ha llegado parte del pedido y el
+     * resto sigue en camino. No dice cuántos paquetes son. Se llama best-effort.
      */
-    void orderParcelDelivered(UUID userId, UUID orderId, String orderNumber, int sequenceNo, int totalParcels,
-            String lang);
+    void orderParcelDelivered(UUID userId, UUID orderId, String orderNumber, String lang);
 
     /** Lists the user's notifications in a folder, newest first. */
     List<PlatformNotification> myNotifications(UUID userId, Folder folder);

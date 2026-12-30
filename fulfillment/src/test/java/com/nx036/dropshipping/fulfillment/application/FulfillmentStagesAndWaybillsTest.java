@@ -181,19 +181,28 @@ class FulfillmentStagesAndWaybillsTest {
         verify(mapper).toEventViews(milestones);
     }
 
-    /** Con un paquete entregado y otro en camino, «Entregado» en el pedido haría creer que ha llegado todo. */
+    /** Con una caja entregada y otra en camino el comprador ve un solo viaje, sin paquetes y con la guía de la otra. */
     @Test
-    void withAParcelStillInTransitTheOrderDoesNotShowTheDeliveredStep() {
+    void withAParcelStillInTransitTheBuyerSeesASingleJourney() {
         parcel.setPhase("ENTREGADO");
+        parcel.setTrackingNumber("YT-2");
         OrderShipmentEntity other = OrderShipmentEntity.builder().orderId(order.getId()).sequenceNo(3)
-                .waybillNumber("WB3").phase("EN_TRANSITO").build();
+                .waybillNumber("WB3").trackingNumber("YT-3").phase("EN_TRANSITO").build();
         other.setId(UUID.randomUUID());
         when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(parcel, other));
-        when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId())).thenReturn(List
-                .of(milestone("EN_TRANSITO", Instant.now().minusSeconds(60)), milestone("ENTREGADO", Instant.now())));
+        OrderTrackingEventEntity delivered = milestone("ENTREGADO", Instant.now());
+        delivered.setShipmentId(parcel.getId());
+        OrderTrackingEventEntity moving = milestone("EN_TRANSITO", Instant.now().minusSeconds(60));
+        moving.setShipmentId(other.getId());
+        when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId()))
+                .thenReturn(List.of(moving, delivered));
 
-        assertThat(service.myTrackingView(order.getUserId(), order.getId()).events())
-                .extracting(TrackingEventView::phase).containsExactly("EN_TRANSITO");
+        var view = service.myTrackingView(order.getUserId(), order.getId());
+
+        assertThat(view.shipments()).isEmpty();
+        assertThat(view.trackingNumber()).isEqualTo("YT-3");
+        assertThat(view.events()).extracting(TrackingEventView::phase).containsExactly("EN_TRANSITO", null);
+        assertThat(service.adminTrackingView(order.getId()).shipments()).as("el panel sí las ve").hasSize(2);
     }
 
     private OrderTrackingEventEntity milestone(String phase, Instant when) {

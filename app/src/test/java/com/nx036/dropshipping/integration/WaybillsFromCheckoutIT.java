@@ -522,6 +522,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
 
     /** Lo que hace el panel y el sondeo: «enviar al proveedor» y emitir las guías del pedido pagado. */
     private List<Waybill> issue(Order p) {
+        List<String> planned = shipmentsInThePanel(p, true);
         client.post().uri("/api/admin/orders/" + p.id + "/forward")
                 .header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin)).exchange().expectStatus().isOk();
         fulfillmentService.createShipment(p.id);
@@ -535,7 +536,46 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
                 waybills.add(Waybill.de(request));
             }
         }
+        // Lo que el panel enseñaba antes de emitir es lo que se ha emitido: mismos envíos, línea, peso y contenido.
+        assertThat(planned).isEqualTo(waybills.size() > 1 ? shipmentsInThePanel(p, false) : List.of());
+        buyerSeesASinglePurchase(p);
         return waybills;
+    }
+
+    /** Los envíos del pedido en el panel: los mismos en la lista (buscando por el número del segundo) y en la ficha. */
+    private List<String> shipmentsInThePanel(Order p, boolean planned) {
+        JsonNode sheet = get("/api/admin/orders/" + p.id, tokenAdmin);
+        JsonNode page = get("/api/admin/orders?page=0&size=20&q=" + p.number + "-2", tokenAdmin);
+        assertThat(page.get("items")).as("«NX-…-2» encuentra el pedido, y en una sola entrada").hasSize(1);
+        List<String> inTheSheet = described(sheet.get("shipments"));
+        assertThat(described(page.get("items").get(0).get("shipments")))
+                .isEqualTo(inTheSheet.size() > 1 ? inTheSheet : List.of());
+        sheet.get("shipments").forEach(s -> assertThat(s.get("planned").asBoolean()).isEqualTo(planned));
+        assertThat(sheet.path("splitReason").isTextual()).as("dividido, dice por qué").isEqualTo(inTheSheet.size() > 1);
+        return inTheSheet;
+    }
+
+    private static List<String> described(JsonNode shipments) {
+        List<String> out = new ArrayList<>();
+        shipments.forEach(s -> {
+            List<String> items = new ArrayList<>();
+            s.get("items").forEach(i -> items.add(i.get("title").asText() + " x" + i.get("quantity").asInt()));
+            out.add(s.get("sequenceNo").asInt() + " " + s.get("productCode").asText() + " "
+                    + s.get("weightGrams").asInt() + " g " + items);
+        });
+        return out;
+    }
+
+    private void buyerSeesASinglePurchase(Order p) {
+        JsonNode tracking = get("/api/me/orders/" + p.id + "/tracking", token);
+        assertThat(tracking.path("shipments").size()).as("el comprador no ve los paquetes").isZero();
+        assertThat(tracking.get("trackingNumber").asText()).isNotBlank();
+    }
+
+    private JsonNode get(String path, String bearerToken) {
+        String text = client.get().uri(path).header(HttpHeaders.AUTHORIZATION, bearer(bearerToken)).exchange()
+                .expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
+        return JSON.readTree(text);
     }
 
     /* ==================================================================================

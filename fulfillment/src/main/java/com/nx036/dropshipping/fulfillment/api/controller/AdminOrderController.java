@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 /**
  * Admin orders controller. Pure implementation of {@link AdminOrderApi}: injects the
@@ -49,6 +50,8 @@ import java.util.function.Consumer;
 @RequestMapping("/api/admin/orders")
 @RequiredArgsConstructor
 public class AdminOrderController implements AdminOrderApi {
+
+    private static final Pattern SHIPMENT_NUMBER = Pattern.compile("^(NX-\\d+-\\d+)-\\d+$", Pattern.CASE_INSENSITIVE);
 
     private final OrderUseCase orderUseCase;
     private final AdminOrderMapper adminOrderMapper;
@@ -64,16 +67,22 @@ public class AdminOrderController implements AdminOrderApi {
             Integer year, Integer month, Integer day, Boolean canalProblema, int page, int size) {
         OrderUseCase.AdminOrderDateFilter dates = new OrderUseCase.AdminOrderDateFilter(parseDate(from), parseDate(to),
                 year, month, day);
+        String query = withoutShipmentNumber(q);
         // Ausente = no filtres; true = solo los pedidos con el canal sin anotar o no admisible; false = solo
         // los que sí lo tienen en regla. Los dos últimos se resuelven en el servidor.
         OrderUseCase.OrderPage p = canalProblema == null
-                ? orderUseCase.pageAdminOrders(status, q, dates, page, PageSizeLimit.clamp(size))
-                : orderUseCase.pageAdminOrders(status, q, dates,
+                ? orderUseCase.pageAdminOrders(status, query, dates, page, PageSizeLimit.clamp(size))
+                : orderUseCase.pageAdminOrders(status, query, dates,
                         order -> orderChannel.hasChannelProblem(order) == canalProblema, page,
                         PageSizeLimit.clamp(size));
         List<AdminOrderRowDtoOut> items = withItsChannel(p.items(), adminOrderMapper.toRows(p.items()));
         PageRequest pageable = PageRequest.of(Math.max(0, p.page()), Math.max(1, p.size()));
         return ResponseEntity.ok(PageResponse.from(new PageImpl<>(items, pageable, p.total())));
+    }
+
+    /** «NX-…-…-2» es el envío 2 de un pedido: se busca el pedido, que es lo que está en el índice. */
+    private static String withoutShipmentNumber(String q) {
+        return q == null ? null : SHIPMENT_NUMBER.matcher(q.trim()).replaceFirst("$1");
     }
 
     /** Fecha ISO {@code yyyy-MM-dd} del filtro; en blanco o malformada no acota (se ignora, no es un 400). */
@@ -94,12 +103,13 @@ public class AdminOrderController implements AdminOrderApi {
         return ResponseEntity.ok(Map.of("indexed", orderIndexer.reindexAll()));
     }
 
-    /** Cada fila del listado con el indicador de si su canal saldría hoy. */
+    /** Cada fila del listado con el indicador de si su canal saldría hoy y, si son varios, sus envíos. */
     private List<AdminOrderRowDtoOut> withItsChannel(List<Order> orders, List<AdminOrderRowDtoOut> rows) {
         List<AdminOrderRowDtoOut> out = new ArrayList<>(rows.size());
         for (int i = 0; i < rows.size(); i++) {
             AdminOrderChannelService.OrderChannel channel = orderChannel.de(orders.get(i));
-            out.add(rows.get(i).toBuilder().canalAdmisible(channel.admissible()).canalMotivo(channel.reason()).build());
+            out.add(rows.get(i).toBuilder().canalAdmisible(channel.admissible()).canalMotivo(channel.reason())
+                    .shipments(severalOnly(shipmentsOf(orderChannel.parcelsOf(orders.get(i))))).build());
         }
         return out;
     }
@@ -108,19 +118,37 @@ public class AdminOrderController implements AdminOrderApi {
     public ResponseEntity<AdminOrderDetailDtoOut> detail(UUID id, String lang) {
         Order order = orderUseCase.getAdminOrderDetail(id, lang);
         AdminOrderChannelService.OrderChannel channel = orderChannel.de(order);
-        List<AdminOrderShipmentDtoOut> parcels = orderChannel.parcelsOf(order).stream()
-                .map(b -> AdminOrderShipmentDtoOut.builder().sequenceNo(b.sequenceNo()).carrier(b.carrier())
-                        .productCode(b.productCode()).trackingNumber(b.trackingNumber())
-                        .waybillNumber(b.waybillNumber()).status(b.status()).weightGrams(b.weightGrams())
-                        .declaredValueCents(b.declaredValueCents()).coincideConElCanal(b.matchesChannel()).build())
-                .toList();
+        // El reparto se calcula sobre el pedido tal cual se guardó: la ficha junta las líneas del mismo producto, y con
+        // variantes de distinto peso el envío previsto no sería el que se emite.
+        Order stored = orderUseCase.getStoredOrder(id, lang);
         return ResponseEntity.ok(adminOrderMapper.toDetail(order).toBuilder()
                 .shippingCarrierName(order.getShippingCarrier() == null
                         ? null
                         : ShippingQuoteController.CarrierName.visibleOf(order.getShippingCarrier()))
                 .shippingLineType(channel.lineType()).canalAdmisible(channel.admissible()).canalMotivo(channel.reason())
-                .canalDetalle(channel.detail()).shipments(parcels)
+                .canalDetalle(channel.detail()).shipments(shipmentsOf(orderChannel.parcelsOf(stored)))
+                .splitReason(orderChannel.splitReasonOf(stored).map(Enum::name).orElse(null))
                 .invoiceAvailable(orderChargeService.invoiceAvailable(id, order.getStatus())).build());
+    }
+
+    private static List<AdminOrderShipmentDtoOut> severalOnly(List<AdminOrderShipmentDtoOut> shipments) {
+        return shipments.size() > 1 ? shipments : List.of();
+    }
+
+    private static List<AdminOrderShipmentDtoOut> shipmentsOf(List<AdminOrderChannelService.OrderParcel> parcels) {
+        return parcels
+                .stream().map(
+                        b -> AdminOrderShipmentDtoOut.builder().sequenceNo(b.sequenceNo()).carrier(b.carrier())
+                                .productCode(b.productCode()).trackingNumber(b.trackingNumber())
+                                .waybillNumber(b.waybillNumber()).status(b.status()).weightGrams(b.weightGrams())
+                                .declaredValueCents(b.declaredValueCents()).coincideConElCanal(b.matchesChannel())
+                                .planned(b.planned()).items(
+                                        b.items().stream()
+                                                .map(i -> new AdminOrderShipmentDtoOut.ShipmentItem(i.title(),
+                                                        i.variantName(), i.imageUrl(), i.quantity()))
+                                                .toList())
+                                .build())
+                .toList();
     }
 
     @Override

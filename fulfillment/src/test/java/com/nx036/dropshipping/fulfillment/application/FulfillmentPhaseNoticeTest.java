@@ -123,10 +123,11 @@ class FulfillmentPhaseNoticeTest {
 
         service.pollEvents(order.getId());
 
-        verify(notifier, times(1)).notifyBuyer(eq(order), eq(parcel), eq(ShipmentPhase.EN_ADUANA), eq(1), eq(false));
+        verify(notifier, times(1)).notifyBuyer(eq(order), eq(parcel), eq(ShipmentPhase.EN_ADUANA), eq(List.of(parcel)),
+                eq(false));
         // Cuatro hitos y UNA sola llamada: la del cambio de fase. El tránsito que se atravesó por el camino
         // no se avisa, y los dos hitos de aduana no son dos avisos.
-        verify(notifier, times(1)).notifyBuyer(any(), any(), any(), eq(1), eq(false));
+        verify(notifier, times(1)).notifyBuyer(any(), any(), any(), any(), eq(false));
     }
 
     @Test
@@ -134,11 +135,11 @@ class FulfillmentPhaseNoticeTest {
     void doesNotRepeatTheNoticeOfAnAlreadyCountedPhase() {
         whenTheCarrierCounts(step("a", ShipmentPhase.EN_TRANSITO, 0), step("c", ShipmentPhase.EN_ADUANA, 2));
         service.pollEvents(order.getId());
-        verify(notifier, times(1)).notifyBuyer(any(), any(), any(), eq(1), eq(false));
+        verify(notifier, times(1)).notifyBuyer(any(), any(), any(), any(), eq(false));
 
         service.pollEvents(order.getId());
 
-        verify(notifier, times(1)).notifyBuyer(any(), any(), any(), eq(1), eq(false));
+        verify(notifier, times(1)).notifyBuyer(any(), any(), any(), any(), eq(false));
     }
 
     @Test
@@ -206,7 +207,7 @@ class FulfillmentPhaseNoticeTest {
 
         verify(incidents).register(eq("NX-AVISOS-1"), eq(parcel), any(), eq(List.of(incident)));
         ArgumentCaptor<ShipmentPhase> phase = ArgumentCaptor.forClass(ShipmentPhase.class);
-        verify(notifier).notifyBuyer(eq(order), eq(parcel), phase.capture(), eq(1), eq(false));
+        verify(notifier).notifyBuyer(eq(order), eq(parcel), phase.capture(), eq(List.of(parcel)), eq(false));
         assertThat(phase.getValue()).isEqualTo(ShipmentPhase.INCIDENCIA);
     }
 
@@ -235,7 +236,8 @@ class FulfillmentPhaseNoticeTest {
 
         service.notifyPending(order.getId(), progress.notices());
 
-        verify(notifier).notifyBuyer(eq(order), eq(parcel), eq(ShipmentPhase.EN_ADUANA), eq(1), eq(false));
+        verify(notifier).notifyBuyer(eq(order), eq(parcel), eq(ShipmentPhase.EN_ADUANA), eq(List.of(parcel)),
+                eq(false));
     }
 
     @Test
@@ -245,7 +247,8 @@ class FulfillmentPhaseNoticeTest {
 
         FulfillmentService.TrackingProgress progress = service.pollEvents(order.getId());
 
-        verify(notifier).notifyBuyer(eq(order), eq(parcel), eq(ShipmentPhase.EN_ADUANA), eq(1), eq(false));
+        verify(notifier).notifyBuyer(eq(order), eq(parcel), eq(ShipmentPhase.EN_ADUANA), eq(List.of(parcel)),
+                eq(false));
         assertThat(progress.notices()).isEmpty();
     }
 

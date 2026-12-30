@@ -148,6 +148,23 @@ public interface FulfillmentProvider extends ShippingCarrier {
     List<FulfillmentResult> createShipments(Order order);
 
     /**
+     * Un envío que todavía no tiene guía: el mismo bulto que se emitiría hoy.
+     *
+     * @param productCode el canal por el que saldría
+     */
+    record PlannedParcel(int sequenceNo, int weightGrams, int declaredValueCents, String productCode,
+            List<ParcelContent> contents) {
+    }
+
+    /**
+     * En qué envíos saldría el pedido si se emitiera ahora, con el MISMO reparto que {@link #createShipments(Order)}: es
+     * lo que ve el panel antes de que exista la guía. Vacío si no se puede calcular.
+     */
+    default List<PlannedParcel> plannedParcels(Order order) {
+        return List.of();
+    }
+
+    /**
      * Igual, pero SIN volver a emitir los bultos que ya tienen guía: es el reintento tras un fallo a mitad.
      * Un transportista que ya sea idempotente por sí mismo (4PX consulta su referencia antes de crear) puede
      * quedarse con la versión de siempre.

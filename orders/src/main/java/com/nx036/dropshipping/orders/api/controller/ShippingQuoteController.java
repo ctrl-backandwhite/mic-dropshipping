@@ -206,8 +206,6 @@ public class ShippingQuoteController {
             String purchaseDiscountFormatted,
             /** Qué pasa con el IVA: dentro de los precios, o al recibir con su importe estimado, que no está en el total. */
             SaleTaxView saleTax,
-            /** En cuántos paquetes viaja el pedido; 0 si no se puede enviar. */
-            int parcelCount,
             /** Se bloquea por UN artículo que él solo llega al límite de un paquete: dividir el pedido no lo arregla. */
             boolean customsBlockedByItem) {
     }
@@ -357,7 +355,6 @@ public class ShippingQuoteController {
                         saleTax.onDelivery()
                                 ? currencyService.formatDisplay(preview.estimatedTaxDisplay(), code)
                                 : null),
-                preview.parcels().size(),
                 preview.totals().blocked() && preview.totals().customs().policy() == OverThresholdPolicy.SPLIT);
         return ResponseEntity.ok(body);
     }
@@ -370,8 +367,16 @@ public class ShippingQuoteController {
     private ShippingOptionOut publishedOption(ShippingOption o, int shippingBag, SaleTax saleTax, String code) {
         int net = Math.max(0, o.amountUsdCents() - shippingBag);
         return new ShippingOptionOut(o.code(), o.amountUsdCents(), exactAmount(o.amountUsdCents(), saleTax, code),
-                o.etaMinDays(), o.etaMaxDays(), CarrierName.visibleOf(o.carrier()), o.carrier(), o.lineType(), net,
+                o.etaMinDays(), o.etaMaxDays(), CarrierName.visibleOf(o.carrier()), o.carrier(), lineShown(o), net,
                 exactAmount(net, saleTax, code));
+    }
+
+    /**
+     * La clase de línea que ve el comprador. Que un pedido se reparta en dos líneas lo resolvemos nosotros (decisión del
+     * titular, 30-dic-2026): se le presenta como el envío con batería que es.
+     */
+    private static LineType lineShown(ShippingOption o) {
+        return o.isMixed() ? LineType.CON_BATERIA : o.lineType();
     }
 
     /** Un importe formateado en la divisa del comprador, incluido el cero: aquí un 0,00 € es información. */

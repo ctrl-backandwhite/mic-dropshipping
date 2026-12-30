@@ -7,7 +7,7 @@
     <parent>
         <groupId>com.nx036.dropshipping</groupId>
         <artifactId>dropshipping-parent</artifactId>
-        <version>0.1.0-alpha.36</version>
+        <version>0.1.0-alpha.37</version>
     </parent>
 
     <artifactId>dropshipping-common</artifactId>

@@ -244,8 +244,9 @@ public class FulfillmentRouter {
             // Decisión del titular (30-dic-2026): un pedido que cabe junto no se parte para usar una línea más barata.
             mixedOnes = List.of();
         }
-        List<ShippingOption> candidates = sort(concat(withoutRepeatedLines(shared), withoutRepeatedLines(mixedOnes)));
-        List<ShippingOption> offerable = withOneOfEachFamily(cheapest(candidates), candidates);
+        // Para el comprador es una sola compra (30-dic-2026): ir junto o por dos líneas no es una elección suya, así que
+        // con el mismo plazo solo queda la más barata.
+        List<ShippingOption> offerable = cheapest(sort(withoutRepeatedLines(concat(shared, mixedOnes))));
         if (offerable.isEmpty()) {
             return new ShippingQuote(false, country, 0, null, null, 0, 0, null, offerable,
                     NoShippingReason.SIN_CANAL_ADMISIBLE);
@@ -297,30 +298,6 @@ public class FulfillmentRouter {
     private static List<ShippingOption> concat(List<ShippingOption> a, List<ShippingOption> b) {
         List<ShippingOption> out = new ArrayList<>(a);
         out.addAll(b);
-        return out;
-    }
-
-    /**
-     * Tras recortar por precio, garantiza que quede al menos una opción combinada y una común si las hubo: se
-     * cambia la última de la familia que tenga más de una por la más barata de la que falta.
-     */
-    private static List<ShippingOption> withOneOfEachFamily(List<ShippingOption> trimmedOnes,
-            List<ShippingOption> candidates) {
-        List<ShippingOption> out = new ArrayList<>(trimmedOnes);
-        for (boolean mixed : new boolean[]{true, false}) {
-            boolean available = out.stream().anyMatch(o -> o.isMixed() == mixed);
-            ShippingOption missing = candidates.stream().filter(o -> o.isMixed() == mixed).findFirst().orElse(null);
-            if (available || missing == null) {
-                continue;
-            }
-            for (int i = out.size() - 1; i >= 0; i--) {
-                boolean ofTheOther = out.get(i).isMixed() != mixed;
-                if (ofTheOther && out.stream().filter(o -> o.isMixed() != mixed).count() > 1) {
-                    out.set(i, missing);
-                    return sort(out);
-                }
-            }
-        }
         return out;
     }
 

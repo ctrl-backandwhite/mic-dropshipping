@@ -77,6 +77,8 @@ public class AdminOrderDetailDtoOut {
     InadmissibleChannelReason canalMotivo;
     /** El motivo escrito para una persona; nulo si es admisible. */
     String canalDetalle;
-    /** Los bultos emitidos, cada uno con el canal por el que realmente salió. */
+    /** Los envíos, cada uno con el canal por el que realmente salió; si aún no hay guía, los previstos cuando son varios. */
     List<AdminOrderShipmentDtoOut> shipments;
+    /** Por qué sale en varios envíos ({@code BATTERY}, {@code WEIGHT}, {@code VALUE}, {@code UNITS}); nulo si va en uno. */
+    String splitReason;
 }

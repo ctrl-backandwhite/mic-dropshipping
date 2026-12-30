@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Value;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -55,4 +56,9 @@ public class AdminOrderRowDtoOut {
     Boolean canalAdmisible;
     /** Por qué no es admisible; nulo si lo es o no se calculó. */
     InadmissibleChannelReason canalMotivo;
+    /**
+     * Los envíos en los que sale el pedido, si son varios: el panel pinta una fila por cada uno. Vacío o nulo si sale en
+     * uno, si no se ha pagado o si no se puede calcular. Solo en el listado paginado.
+     */
+    List<AdminOrderShipmentDtoOut> shipments;
 }

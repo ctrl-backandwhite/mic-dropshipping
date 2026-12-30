@@ -322,7 +322,7 @@ class EmailOrderContentIT extends EmailITSupport {
         Order order = orderWithOneLine();
         order.setTrackingNumber("YT2699999999999999");
 
-        orderEmailService.shipmentPhase(order, CLIENT, "en", ShipmentPhase.EN_REPARTO, "YT2699999999999999", null,
+        orderEmailService.shipmentPhase(order, CLIENT, "en", ShipmentPhase.EN_REPARTO, "YT2699999999999999", false,
                 true);
         dispatchQueue();
 

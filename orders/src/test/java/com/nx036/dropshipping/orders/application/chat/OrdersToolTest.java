@@ -3,9 +3,11 @@ package com.nx036.dropshipping.orders.application.chat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.messaging.application.chat.ChatContext;
+import com.nx036.dropshipping.orders.application.service.OrderWaybills;
 import com.nx036.dropshipping.orders.application.usecase.OrderUseCase;
 import com.nx036.dropshipping.orders.domain.enums.OrderStatus;
 import com.nx036.dropshipping.orders.domain.model.Order;
+import com.nx036.dropshipping.orders.infrastructure.persistence.repository.OrderShipmentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,7 +33,7 @@ class OrdersToolTest {
     @BeforeEach
     void setUp() {
         orders = Mockito.mock(OrderUseCase.class);
-        tool = new OrdersTool(orders, mapper);
+        tool = new OrdersTool(orders, mapper, new OrderWaybills(Mockito.mock(OrderShipmentRepository.class)));
     }
 
     private Order placeOrder(String number, Instant date, OrderStatus status) {

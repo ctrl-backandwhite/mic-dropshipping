@@ -4,6 +4,18 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.37] — 2026-12-30
+
+- **El comprador hace una sola compra, salga en los envíos que salga.** La API ya no le dice en cuántos paquetes viaja su pedido: el pago
+  y el carrito no llevan el número, `shipments` le llega vacío y la opción combinada se le presenta como `CON_BATERIA`. Los importes y el
+  reparto no cambian.
+- **Un solo seguimiento.** Una fase aparece cuando la han alcanzado todas las cajas, y la guía que se enseña es la de la más retrasada. Si
+  llega una parte, el correo, el aviso y el seguimiento dicen «Ya ha llegado parte de tu pedido; el resto está en camino»; con otra caja
+  aún sin salir a reparto, «Una parte de tu pedido está en reparto». En los ocho idiomas, y también en los avisos ya guardados.
+- **El panel recibe cada envío por separado desde que se paga**, antes de emitir la guía: contenido, peso, línea y motivo de la división.
+  El previsto sale del mismo reparto con el que se emite. Buscar `NX-…-2` encuentra el pedido.
+- El motivo `BUYER_CHOICE` pasa a `BATTERY`: el comprador ya no elige dividir; se divide porque la mercancía no puede viajar junta.
+
 ## [0.1.0-alpha.36] — 2026-12-30
 
 - **Un paquete se llena hasta 2 kg de peso real.** Antes también lo partía el volumen, y mal medido: se apilaban todos los artículos sobre

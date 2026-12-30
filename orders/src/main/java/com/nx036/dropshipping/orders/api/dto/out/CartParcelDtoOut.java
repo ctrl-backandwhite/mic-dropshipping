@@ -8,11 +8,8 @@ import lombok.Value;
 @Builder
 public class CartParcelDtoOut {
 
-    /** Peso facturable de todos los paquetes (el real o el volumétrico, según la línea). */
+    /** Peso del pedido entero. En cuántos paquetes sale no se le dice al comprador: para él es una sola compra. */
     int weightGrams;
-
-    /** En cuántos paquetes sale. */
-    int parcels;
 
     /** Gramos que caben en el paquete con más sitio. */
     int freeGrams;

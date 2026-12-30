@@ -8,6 +8,7 @@ import com.nx036.dropshipping.orders.api.dto.out.MeOrderAddressDtoOut;
 import com.nx036.dropshipping.orders.api.dto.out.MeOrderDetailDtoOut;
 import com.nx036.dropshipping.orders.api.dto.out.MeOrderItemDetailDtoOut;
 import com.nx036.dropshipping.orders.application.service.OrderAmounts;
+import com.nx036.dropshipping.orders.application.service.OrderWaybills;
 import com.nx036.dropshipping.orders.domain.enums.PaymentStatus;
 import com.nx036.dropshipping.orders.domain.model.Order;
 import com.nx036.dropshipping.orders.domain.model.OrderItem;
@@ -43,6 +44,7 @@ public class MeOrderDtoMapper {
     /** La cuenta del pedido, compartida con el checkout, el cobro y el panel. */
     private final OrderAmounts orderAmounts;
     private final PaymentJpaRepositoryAdapter paymentRepository;
+    private final OrderWaybills waybills;
 
     /**
      * Importe REALMENTE cobrado (settlement) del pago satisfactorio del pedido, si su moneda coincide con
@@ -133,7 +135,7 @@ public class MeOrderDtoMapper {
                 .shippingAddress(shippingAddress(model)).billingAddress(billingAddress(model)).notes(model.getNotes())
                 // Transportista y nº de seguimiento reales: la ficha del pedido los muestra en cuanto el
                 // envío existe, sin obligar al comprador a abrir el bloque de seguimiento para verlos.
-                .trackingCarrier(model.getCarrier()).trackingNumber(model.getTrackingNumber())
+                .trackingCarrier(model.getCarrier()).trackingNumber(waybills.forBuyer(model))
                 .placedAt(model.getPlacedAt()).shippedAt(model.getShippedAt()).deliveredAt(model.getDeliveredAt())
                 .cancelledAt(model.getCancelledAt()).items(items).build();
     }

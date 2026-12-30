@@ -15,7 +15,6 @@ import com.nx036.dropshipping.fulfillment.api.mapper.TrackingViewMapper;
 import com.nx036.dropshipping.fulfillment.application.port.JointShipments;
 import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentErrorCode;
 import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentMessage;
-import com.nx036.dropshipping.fulfillment.domain.enums.ShipmentPhaseLabel;
 import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.FulfillmentProvider.FulfillmentResult;
 import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingSnapshot;
@@ -27,6 +26,7 @@ import com.nx036.dropshipping.identity.domain.model.User;
 import com.nx036.dropshipping.identity.domain.repository.UserRepository;
 import com.nx036.dropshipping.messaging.application.service.OpsAlertService;
 import com.nx036.dropshipping.orders.application.service.OrderEmailService;
+import com.nx036.dropshipping.orders.application.service.OrderWaybills;
 import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import com.nx036.dropshipping.orders.domain.enums.OrderStatus;
 import com.nx036.dropshipping.orders.domain.model.Order;
@@ -52,7 +52,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -615,7 +614,7 @@ public class FulfillmentService {
             if (notice.deliveredParcel()) {
                 phaseNotifier.notifyParcelDelivered(o, shipment, notice.totalParcels());
             } else {
-                phaseNotifier.notifyBuyer(o, shipment, notice.phase(), notice.totalParcels(), notice.ddu());
+                phaseNotifier.notifyBuyer(o, shipment, notice.phase(), shipments, notice.ddu());
             }
         }
     }
@@ -687,7 +686,7 @@ public class FulfillmentService {
                 aggregated = effective;
             }
         }
-        // «Paquete 2 de 3 entregado» solo mientras quede alguno en camino: con el último sale el «entregado» del
+        // «Ya ha llegado parte de tu pedido» solo mientras quede alguno en camino: con el último sale el «entregado» del
         // pedido, y este aviso diría que el resto aún viaja.
         if (shipments.size() > 1 && aggregated != OrderStatus.DELIVERED) {
             for (OrderShipmentEntity shipment : justDelivered) {
@@ -888,38 +887,23 @@ public class FulfillmentService {
         FulfillmentProvider carrier = carriers.forTarget(o).orElse(null);
         ShipmentPhase phase = ShipmentPhase
                 .fromOrder(shipments.stream().map(sh -> ShipmentPhase.fromName(sh.getPhase())).toList());
-        // Con dos paquetes, que uno haya llegado no es «entregado» para el pedido: ese paso se ve en su paquete.
-        List<TrackingEventView> events = steps(all, forAdmin).stream().filter(e -> forAdmin || phase == null
-                || phase == ShipmentPhase.ENTREGADO || !ShipmentPhase.ENTREGADO.name().equals(e.phase())).toList();
+        List<TrackingEventView> events = forAdmin
+                ? trackingViewMapper.toEventViews(all)
+                : BuyerTimeline.of(
+                        all.stream()
+                                .map(e -> new BuyerTimeline.Milestone(e.getShipmentId(), e.getPhase(), e.getStatus(),
+                                        e.getOccurredAt()))
+                                .toList(),
+                        shipments.stream().map(OrderShipmentEntity::getId).toList(), LocaleHolder.get());
+        // El comprador ve una sola guía, la de lo que va más retrasado; el panel, la del pedido y las de cada bulto.
+        OrderShipmentEntity slowest = forAdmin ? null : OrderWaybills.slowest(shipments);
+        String waybill = slowest != null ? slowest.getTrackingNumber() : o.getTrackingNumber();
         boolean ddu = carrier != null && carrier.taxModeFor(o.getShippingCountry()) == TaxMode.DDU;
-        return new TrackingView(o.getStatus() != null ? o.getStatus().name() : null, o.getCarrier(),
-                o.getTrackingNumber(), o.getEstimatedDeliveryAt(), o.getLastTrackedAt(), events,
-                shipmentViews(o, all, shipments, carrier, forAdmin), forAdmin ? declarationViews(shipments) : List.of(),
-                phase != null ? phase.name() : null, urlOf(carrier, o.getTrackingNumber()), ddu);
-    }
-
-    /**
-     * Los pasos del viaje. El panel los ve todos, como los manda el transportista; el comprador, uno por fase —cuándo
-     * empezó— con el nombre de la fase en su idioma y sin el texto ni la ubicación del transportista, que llegan en
-     * inglés o en chino y cuentan movimientos internos. El nombre va en {@code description} porque la app y la web
-     * juntan en uno los pasos del mismo estado que llegan sin ella.
-     */
-    private List<TrackingEventView> steps(List<OrderTrackingEventEntity> milestones, boolean forAdmin) {
-        if (forAdmin) {
-            return trackingViewMapper.toEventViews(milestones);
-        }
-        String lang = LocaleHolder.get();
-        Map<ShipmentPhase, TrackingEventView> byPhase = new EnumMap<>(ShipmentPhase.class);
-        for (OrderTrackingEventEntity milestone : milestones) {
-            ShipmentPhase phase = ShipmentPhase.fromName(milestone.getPhase());
-            if (phase != null && phase != ShipmentPhase.EN_ALMACEN) {
-                byPhase.putIfAbsent(phase, new TrackingEventView(milestone.getStatus(),
-                        ShipmentPhaseLabel.de(phase, lang), null, null, milestone.getOccurredAt(), phase.name()));
-            }
-        }
-        return byPhase.values().stream().sorted(
-                Comparator.comparing(TrackingEventView::occurredAt, Comparator.nullsFirst(Comparator.naturalOrder())))
-                .toList();
+        return new TrackingView(o.getStatus() != null ? o.getStatus().name() : null, o.getCarrier(), waybill,
+                o.getEstimatedDeliveryAt(), o.getLastTrackedAt(), events,
+                forAdmin ? shipmentViews(o, all, shipments, carrier) : List.of(),
+                forAdmin ? declarationViews(shipments) : List.of(), phase != null ? phase.name() : null,
+                urlOf(carrier, waybill), ddu);
     }
 
     private static String urlOf(FulfillmentProvider carrier, String trackingNumber) {
@@ -964,14 +948,12 @@ public class FulfillmentService {
     }
 
     /**
-     * Desglose por bulto. Al comprador se le devuelve vacío cuando el pedido viaja en un solo paquete: en ese
-     * caso la lista global y los campos de la raíz ya lo dicen todo y añadir un "Paquete 1 de 1" solo sería
-     * ruido. El admin lo recibe SIEMPRE: es donde están la etiqueta, la anulación y las incidencias de cada
-     * guía, también cuando solo hay una.
+     * Desglose por bulto, solo para el panel: es donde están la etiqueta, la anulación y las incidencias de cada
+     * guía, también cuando solo hay una. Al comprador no le llega nunca: para él es una sola compra.
      */
     private List<ShipmentTrackingView> shipmentViews(Order o, List<OrderTrackingEventEntity> allEvents,
-            List<OrderShipmentEntity> shipments, FulfillmentProvider carrier, boolean forAdmin) {
-        if (shipments.isEmpty() || (shipments.size() <= 1 && !forAdmin)) {
+            List<OrderShipmentEntity> shipments, FulfillmentProvider carrier) {
+        if (shipments.isEmpty()) {
             return List.of();
         }
         // Contenido de todos los bultos de una vez: pedirlo dentro del bucle sería una consulta por
@@ -979,26 +961,24 @@ public class FulfillmentService {
         Map<UUID, List<OrderShipmentItemEntity>> contents = shipmentItemRepository
                 .findByShipmentIdIn(shipments.stream().map(OrderShipmentEntity::getId).toList()).stream()
                 .collect(Collectors.groupingBy(OrderShipmentItemEntity::getShipmentId));
-        Map<UUID, Integer> open = forAdmin
-                ? incidentService.openByParcel(shipments.stream().map(OrderShipmentEntity::getId).toList())
-                : Map.of();
+        Map<UUID, Integer> open = incidentService
+                .openByParcel(shipments.stream().map(OrderShipmentEntity::getId).toList());
         Map<UUID, OrderItem> lines = new HashMap<>();
         for (UUID id : jointShipments.sharingParcelWith(o.getId())) {
             Order inParcel = id.equals(o.getId()) ? o : orderRepository.findById(id).orElse(null);
-            // Al comprador solo le llega lo suyo por la guardia de arriba; el panel ve lo que lleva el paquete entero.
+            // El panel ve lo que lleva el paquete entero, también lo de los pedidos con los que viaja.
             if (inParcel != null && inParcel.getItems() != null) {
                 inParcel.getItems().forEach(i -> lines.put(i.getId(), i));
             }
         }
         List<ShipmentTrackingView> views = new ArrayList<>();
         for (OrderShipmentEntity shipment : shipments) {
-            List<TrackingEventView> own = steps(
-                    allEvents.stream().filter(e -> shipment.getId().equals(e.getShipmentId())).toList(), forAdmin);
+            List<TrackingEventView> own = trackingViewMapper
+                    .toEventViews(allEvents.stream().filter(e -> shipment.getId().equals(e.getShipmentId())).toList());
             views.add(trackingViewMapper.toShipmentView(shipment, own,
                     parcelItems(contents.getOrDefault(shipment.getId(), List.of()), lines),
-                    urlOf(carrier, shipment.getTrackingNumber()), forAdmin ? shipment.getLastTrackedAt() : null,
-                    forAdmin ? shipment.getLabelUrl() : null,
-                    forAdmin ? Integer.valueOf(open.getOrDefault(shipment.getId(), 0)) : null));
+                    urlOf(carrier, shipment.getTrackingNumber()), shipment.getLastTrackedAt(), shipment.getLabelUrl(),
+                    open.getOrDefault(shipment.getId(), 0)));
         }
         return views;
     }

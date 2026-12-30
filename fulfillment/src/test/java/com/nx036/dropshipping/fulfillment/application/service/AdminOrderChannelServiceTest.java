@@ -1,8 +1,12 @@
 package com.nx036.dropshipping.fulfillment.application.service;
 
+import com.nx036.dropshipping.fulfillment.application.port.ParcelPlanner;
 import com.nx036.dropshipping.fulfillment.application.service.AdminOrderChannelService.OrderChannel;
+import com.nx036.dropshipping.fulfillment.domain.enums.SplitReason;
+import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.orders.domain.enums.OrderStatus;
 import com.nx036.dropshipping.orders.domain.model.Order;
+import com.nx036.dropshipping.orders.domain.model.OrderItem;
 import com.nx036.dropshipping.orders.infrastructure.persistence.entity.OrderShipmentEntity;
 import com.nx036.dropshipping.orders.infrastructure.persistence.repository.OrderShipmentRepository;
 import com.nx036.dropshipping.shipping.domain.enums.InadmissibleChannelReason;
@@ -12,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,7 +37,10 @@ class AdminOrderChannelServiceTest {
     private final OrderShipmentRepository parcels = mock(OrderShipmentRepository.class);
     private final com.nx036.dropshipping.orders.infrastructure.persistence.repository.OrderShipmentItemRepository contents = mock(
             com.nx036.dropshipping.orders.infrastructure.persistence.repository.OrderShipmentItemRepository.class);
-    private final AdminOrderChannelService service = new AdminOrderChannelService(channel, parcels, contents);
+    private final FulfillmentProviderSelector carriers = mock(FulfillmentProviderSelector.class);
+    private final ParcelPlanner planner = mock(ParcelPlanner.class);
+    private final AdminOrderChannelService service = new AdminOrderChannelService(channel, parcels, contents, carriers,
+            planner);
 
     private static Order placeOrder(String carrier, String codeText, OrderStatus status, String tracking) {
         Order o = new Order();
@@ -78,10 +86,10 @@ class AdminOrderChannelServiceTest {
     @Test
     @DisplayName("cada bulto enseña el canal con el que realmente se emitió, y si coincide con el del pedido")
     void parcelsShowTheirChannel() {
-        OrderShipmentEntity first = OrderShipmentEntity.builder().sequenceNo(1).carrier("Standard Shipping")
-                .productCode("FZZXR").trackingNumber("T1").build();
-        OrderShipmentEntity second = OrderShipmentEntity.builder().sequenceNo(2).carrier("Standard Shipping")
-                .productCode("THPHR").trackingNumber("T2").build();
+        OrderShipmentEntity first = OrderShipmentEntity.builder().id(UUID.randomUUID()).sequenceNo(1)
+                .carrier("Standard Shipping").productCode("FZZXR").trackingNumber("T1").build();
+        OrderShipmentEntity second = OrderShipmentEntity.builder().id(UUID.randomUUID()).sequenceNo(2)
+                .carrier("Standard Shipping").productCode("THPHR").trackingNumber("T2").build();
         Order o = placeOrder("YUNEXPRESS", "fzzxr", OrderStatus.SHIPPED, "T1");
         when(parcels.findByOrderIdOrderBySequenceNoAsc(o.getId())).thenReturn(List.of(first, second));
 
@@ -154,12 +162,11 @@ class AdminOrderChannelServiceTest {
         when(parcels.findByOrderIdOrderBySequenceNoAsc(o.getId())).thenReturn(List.of(bagsGroup, watchesGroup));
         UUID bagLine = UUID.randomUUID();
         UUID watchLine = UUID.randomUUID();
-        when(contents.findByShipmentId(idGeneral)).thenReturn(
-                List.of(com.nx036.dropshipping.orders.infrastructure.persistence.entity.OrderShipmentItemEntity
-                        .builder().orderItemId(bagLine).quantity(2).build()));
-        when(contents.findByShipmentId(batteryId)).thenReturn(
-                List.of(com.nx036.dropshipping.orders.infrastructure.persistence.entity.OrderShipmentItemEntity
-                        .builder().orderItemId(watchLine).quantity(2).build()));
+        when(contents.findByShipmentIdIn(List.of(idGeneral, batteryId))).thenReturn(List.of(
+                com.nx036.dropshipping.orders.infrastructure.persistence.entity.OrderShipmentItemEntity.builder()
+                        .shipmentId(idGeneral).orderItemId(bagLine).quantity(2).build(),
+                com.nx036.dropshipping.orders.infrastructure.persistence.entity.OrderShipmentItemEntity.builder()
+                        .shipmentId(batteryId).orderItemId(watchLine).quantity(2).build()));
         when(channel.classOfLines(any(), org.mockito.ArgumentMatchers.argThat(c -> c != null && c.contains(bagLine))))
                 .thenReturn(com.nx036.dropshipping.shipping.domain.enums.ParcelClass.GENERAL);
         when(channel.classOfLines(any(), org.mockito.ArgumentMatchers.argThat(c -> c != null && c.contains(watchLine))))
@@ -169,5 +176,104 @@ class AdminOrderChannelServiceTest {
 
         // El bulto de bolsos salió por THZXR (línea de batería): NO es la de su clase, aunque THZXR sea un canal del pedido.
         assertThat(views).extracting(AdminOrderChannelService.OrderParcel::matchesChannel).containsExactly(false, true);
+    }
+
+    // ------------------------------------------------------------------ envíos previstos
+
+    @Test
+    @DisplayName("un pedido pagado y sin guía enseña los envíos en que saldrá, con lo que lleva cada uno")
+    void aPaidOrderShowsItsPlannedShipments() {
+        Order o = withTwoLines(OrderStatus.PAID, null);
+        carrierPlans(o, plan(1, "THPHR", 0, 2), plan(2, "THZXR", 1, 1));
+
+        var views = service.parcelsOf(o);
+
+        assertThat(views).extracting(AdminOrderChannelService.OrderParcel::planned).containsExactly(true, true);
+        assertThat(views).extracting(AdminOrderChannelService.OrderParcel::productCode).containsExactly("THPHR",
+                "THZXR");
+        assertThat(views.get(0).items())
+                .containsExactly(new AdminOrderChannelService.ParcelItem("Bolso", "Rojo", null, 2));
+        assertThat(views.get(1).items())
+                .containsExactly(new AdminOrderChannelService.ParcelItem("Reloj", "Negro", null, 1));
+    }
+
+    @Test
+    @DisplayName("si solo se ha emitido el primero, el segundo sigue como previsto")
+    void theIssuedOneReplacesItsPlannedOne() {
+        Order o = withTwoLines(OrderStatus.FORWARDED, null);
+        carrierPlans(o, plan(1, "THPHR", 0, 2), plan(2, "THZXR", 1, 1));
+        when(parcels.findByOrderIdOrderBySequenceNoAsc(o.getId())).thenReturn(List.of(OrderShipmentEntity.builder()
+                .id(UUID.randomUUID()).sequenceNo(1).productCode("THPHR").trackingNumber("T1").build()));
+
+        assertThat(service.parcelsOf(o))
+                .extracting(AdminOrderChannelService.OrderParcel::sequenceNo,
+                        AdminOrderChannelService.OrderParcel::planned)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(1, false),
+                        org.assertj.core.groups.Tuple.tuple(2, true));
+    }
+
+    @Test
+    @DisplayName("con un solo envío, sin pagar o con guía no se prevé nada")
+    void nothingIsPlannedWhenThereIsNothingToSplit() {
+        Order single = withTwoLines(OrderStatus.PAID, null);
+        carrierPlans(single, plan(1, "THPHR", 0, 2));
+        Order unpaid = withTwoLines(OrderStatus.PENDING, null);
+        carrierPlans(unpaid, plan(1, "THPHR", 0, 2), plan(2, "THZXR", 1, 1));
+        Order issued = withTwoLines(OrderStatus.FORWARDED, "T1");
+        carrierPlans(issued, plan(1, "THPHR", 0, 2), plan(2, "THZXR", 1, 1));
+
+        assertThat(service.parcelsOf(single)).isEmpty();
+        assertThat(service.parcelsOf(unpaid)).isEmpty();
+        assertThat(service.parcelsOf(issued)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("un pedido que no se puede repartir sale en una fila y no tumba el listado")
+    void anOrderThatCannotBePlannedDoesNotBreakTheList() {
+        Order o = withTwoLines(OrderStatus.PAID, null);
+        FulfillmentProvider carrier = mock(FulfillmentProvider.class);
+        when(carriers.forTarget(o)).thenReturn(Optional.of(carrier));
+        when(carrier.plannedParcels(o)).thenThrow(new IllegalStateException("sin peso"));
+
+        assertThat(service.parcelsOf(o)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("el motivo de la división sale del mismo reparto, solo mientras el pedido puede salir")
+    void theSplitReason() {
+        when(planner.name()).thenReturn("YUNEXPRESS");
+        Order paid = withTwoLines(OrderStatus.PAID, null);
+        Order cancelled = withTwoLines(OrderStatus.CANCELLED, null);
+        when(planner.splitReasonOf(any())).thenReturn(Optional.of(SplitReason.BATTERY));
+
+        assertThat(service.splitReasonOf(paid)).contains(SplitReason.BATTERY);
+        assertThat(service.splitReasonOf(cancelled)).isEmpty();
+    }
+
+    private static Order withTwoLines(OrderStatus status, String tracking) {
+        Order o = placeOrder("YUNEXPRESS", "THPHR", status, tracking);
+        o.setItems(new java.util.ArrayList<>(List.of(line("Bolso", "Rojo", 2), line("Reloj", "Negro", 1))));
+        return o;
+    }
+
+    private static OrderItem line(String title, String variant, int quantity) {
+        OrderItem line = new OrderItem();
+        line.setId(UUID.randomUUID());
+        line.setTitleSnapshot(title);
+        line.setVariantName(variant);
+        line.setQuantity(quantity);
+        return line;
+    }
+
+    private void carrierPlans(Order order, FulfillmentProvider.PlannedParcel... plan) {
+        FulfillmentProvider carrier = mock(FulfillmentProvider.class);
+        when(carrier.name()).thenReturn("YUNEXPRESS");
+        when(carrier.plannedParcels(order)).thenReturn(List.of(plan));
+        when(carriers.forTarget(order)).thenReturn(Optional.of(carrier));
+    }
+
+    private static FulfillmentProvider.PlannedParcel plan(int number, String channel, int line, int quantity) {
+        return new FulfillmentProvider.PlannedParcel(number, 500, 1000, channel,
+                List.of(new FulfillmentProvider.ParcelContent(line, quantity)));
     }
 }
